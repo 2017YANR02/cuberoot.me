@@ -18,6 +18,7 @@ import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { computeAoxr, aoxrKey, type AoxrCell } from '../../logic/aoxr';
 import { AoxrValue, aoxrHint } from './AoxrValue';
 import { useAoxrWorldRecords } from '../../logic/use-aoxr-records';
+import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { ROUND_ORDER, PERSON_ROUND_HINT, resultRoundLabel, resultPlacement, roundClass } from '@/lib/wca-round-meta';
 import { attemptHistoryStyle, AttemptsList } from './AttemptsList';
 import { AverageValueCell } from './AverageValueCell';
@@ -40,6 +41,8 @@ import { PendingProposals } from './PendingProposals';
 import { ResultChangeEditor, type ResultChangeTarget } from './ResultChangeEditor';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
+
+const eventOrder = new Map<string, number>(WCA_EVENT_ORDER.map((id, index) => [id, index]));
 
 interface Props {
   wcaId: string;
@@ -102,7 +105,10 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
       .filter((c) => byComp.has(c.id))
       .map((c) => {
         const rows = byComp.get(c.id)!.slice().sort((a, b) => {
-          if (a.event_id !== b.event_id) return a.event_id.localeCompare(b.event_id);
+          if (a.event_id !== b.event_id) {
+            return (eventOrder.get(a.event_id) ?? eventOrder.size) - (eventOrder.get(b.event_id) ?? eventOrder.size)
+              || a.event_id.localeCompare(b.event_id);
+          }
           return (ROUND_ORDER[a.round_type_id] ?? 99) - (ROUND_ORDER[b.round_type_id] ?? 99);
         });
         // AoXR 列跨该场同项目的全部轮次合并成一格:组首行记录组大小(= rowSpan),其余行记 0 不出格。

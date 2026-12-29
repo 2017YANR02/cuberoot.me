@@ -5,6 +5,7 @@
 import { wcaResultRowKey, type WcaResultRow, type WcaCompetition } from '@/lib/wca-person-api';
 import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
 import { personalRecordFlags } from '@cuberoot/shared/wca-records';
+import { decodeMbldFields, isMbldEvent } from '@/lib/mbf-average';
 import { CompetitionRankTracker } from '@/lib/competition-rank';
 
 export interface ProgressFlag {
@@ -18,13 +19,27 @@ function isValidValue(v: number): boolean {
   return v > 0;
 }
 
+/** A sort key only. Preserve the source encoding for display. The high digits
+ * can exceed 99 for old negative scores, so never decode this key again. */
+export function resultOrderValue(eventId: string, value: number): number {
+  if (value <= 0 || !isMbldEvent(eventId)) return value;
+  const { dd, seconds, missed } = decodeMbldFields(value);
+  return (dd * 100_000 + seconds) * 100 + missed;
+}
+
+function rankingRow(row: WcaResultRow): WcaResultRow {
+  if (!isMbldEvent(row.event_id)) return row;
+  const key = (value: number) => resultOrderValue(row.event_id, value);
+  return { ...row, best: key(row.best), average: key(row.average), attempts: row.attempts?.map(key) };
+}
+
 /** 给定本 person 全部 results + 全部 comps,返回比赛 / 项目 / 轮次业务 key → ProgressFlag.
  *  对每个 event:按 comp.start_date 升序,逐条扫描;若 best/average 严格优于此前最优,标 PB. */
 export function computeProgress(
   results: WcaResultRow[],
   comps: WcaCompetition[],
 ): Map<string, ProgressFlag> {
-  const sorted = chronologicalResults(results, comps);
+  const sorted = chronologicalResults(results, comps).map(rankingRow);
   const out = new Map<string, ProgressFlag>();
   for (const [row, flags] of personalRecordFlags(sorted)) out.set(wcaResultRowKey(row), flags);
   return out;
@@ -101,9 +116,9 @@ export function computePrRank(
   results: WcaResultRow[],
   comps: WcaCompetition[],
 ): Map<string, RankFlag> {
-  const sorted = chronologicalResults(results, comps);
+  const sorted = chronologicalResults(results, comps).map(rankingRow);
   const out = new Map<string, RankFlag>();
-  const { single: singleRankers, average: averageRankers } = rankTrackers(results);
+  const { single: singleRankers, average: averageRankers } = rankTrackers(sorted);
 
   for (const r of sorted) {
     const eid = r.event_id;

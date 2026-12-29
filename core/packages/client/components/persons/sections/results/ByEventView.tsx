@@ -25,7 +25,7 @@ import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { personResultRecord } from '@/lib/person-achievements';
 import { useTrendTheme } from './trendTheme';
 import { resultTrend } from '../../logic/result-trend';
-import { chronologicalResults, countPersonalRecords } from '../../logic/progress';
+import { chronologicalResults, countPersonalRecords, resultOrderValue } from '../../logic/progress';
 import { computeAoxr, aoxrKey } from '../../logic/aoxr';
 import { AoxrValue, aoxrHint } from './AoxrValue';
 import { useAoxrWorldRecords } from '../../logic/use-aoxr-records';
@@ -354,11 +354,11 @@ const EventRoundsList = memo(function EventRoundsList({
     const key = sort.key, dir = sort.dir;
     const valOf = (row: WcaResultRow): number => {
       const r = effectiveRows.get(wcaResultRowKey(row)) ?? row;
-      if (key === 'pos') return r.pos;            // 名次:数字越小越好,与单次/平均同向(≤0 垫底)
-      if (key === 'single') return mbld ? r.best : (metricValues.single.get(wcaResultRowKey(r)) ?? 0);
-      if (key === 'average') return mbld ? effectiveAverage(r, eventId) : (metricValues.average.get(wcaResultRowKey(r)) ?? 0);
+      if (key === 'pos') return r.dual_round_pos && r.dual_round_pos > 0 ? r.dual_round_pos : r.pos;
+      if (key === 'single') return mbld ? resultOrderValue(eventId, r.best) : (metricValues.single.get(wcaResultRowKey(r)) ?? 0);
+      if (key === 'average') return mbld ? resultOrderValue(eventId, effectiveAverage(r, eventId)) : (metricValues.average.get(wcaResultRowKey(r)) ?? 0);
       if (key === 'aoxr') return aoxrMap.get(aoxrKey(r.competition_id, eventId))?.value ?? 0;
-      return r.attempts?.[Number(key.slice(3))] ?? 0;
+      return resultOrderValue(eventId, r.attempts?.[Number(key.slice(3))] ?? 0);
     };
     return filtered.slice().sort((a, b) => {
       const va = valOf(a), vb = valOf(b);

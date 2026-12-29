@@ -1,6 +1,7 @@
 import { decodeMbldFields, isMbldEvent } from '@/lib/mbf-average';
 import type { ResultChange } from '@/lib/result-watch-api';
 import type { WcaResultRow } from '@/lib/wca-person-api';
+import { resultOrderValue } from './progress';
 import { correctedRow } from './use-person-rankings';
 
 function axisValue(value: number, event: string, single: boolean) {
@@ -12,10 +13,7 @@ function axisValue(value: number, event: string, single: boolean) {
 // Both MBLD encodings occur in historical results. Compare the fields, not
 // the plotted score, so a faster time or fewer misses can improve a record.
 function improves(value: number, previous: number, event: string) {
-  if (value <= 0) return false;
-  if (!previous || !isMbldEvent(event)) return !previous || value < previous;
-  const a = decodeMbldFields(value), b = decodeMbldFields(previous);
-  return (a.dd - b.dd || a.seconds - b.seconds || a.missed - b.missed) < 0;
+  return value > 0 && (!previous || resultOrderValue(event, value) < resultOrderValue(event, previous));
 }
 
 /** One event in chronological order, using the same approved values as the table. */
