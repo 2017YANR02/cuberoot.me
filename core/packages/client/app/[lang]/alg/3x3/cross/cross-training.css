@@ -49,6 +49,7 @@
 
 .stage-training-select {
   align-self: flex-start;
+  min-height: 44px;
   width: fit-content;
   max-width: 100%;
   padding: 6px 9px;
@@ -88,10 +89,11 @@
 
 .stage-training-button,
 .stage-training-primary {
+  min-height: 44px;
   padding: 7px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  background: var(--secondary);
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
   color: var(--foreground);
   font-size: 13px;
   cursor: pointer;
@@ -103,8 +105,9 @@
 }
 
 .stage-training-primary {
-  border-color: color-mix(in srgb, var(--signal-info) 45%, transparent);
-  background: color-mix(in srgb, var(--signal-info) 14%, transparent);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
 }
 
 .stage-training-loading,
@@ -199,7 +202,7 @@
 }
 
 .stage-training-number-button {
-  min-height: 42px;
+  min-height: 44px;
   padding: 6px;
   border: 1px solid var(--border-default);
   border-radius: 6px;
@@ -269,6 +272,11 @@
   opacity: 0.5;
 }
 
+.stage-training-actions .training-nav-button,
+.stage-training-prompt .training-stats-action {
+  min-height: 44px;
+}
+
 .stage-training-actions {
   display: flex;
   align-items: center;
@@ -307,7 +315,6 @@
   }
 
   .stage-training-select {
-    min-height: 44px;
     font-size: 16px;
   }
 
@@ -328,11 +335,5 @@
 
   .stage-training-number-grid {
     grid-template-columns: repeat(4, minmax(44px, 1fr));
-  }
-
-  .stage-training-number-button,
-  .stage-training-button,
-  .stage-training-primary {
-    min-height: 44px;
   }
 }

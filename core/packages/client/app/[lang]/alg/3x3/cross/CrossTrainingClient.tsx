@@ -121,6 +121,7 @@ export default function CrossTrainingClient() {
   const [transparent, setTransparent] = useState(true);
   const [result, setResult] = useState<TrainingResult | null>(null);
   const [smartPhase, setSmartPhase] = useState<SmartPhase>('disconnected');
+  const [restart, setRestart] = useState(0);
   const [smartMoveCount, setSmartMoveCount] = useState(0);
   const [smartMoves, setSmartMoves] = useState<string[]>([]);
   const [connectError, setConnectError] = useState('');
@@ -153,7 +154,7 @@ export default function CrossTrainingClient() {
   const gripPrefix = stageGripPrefix(colors.subsetKey, effectiveGripMode);
   const gripColors = stageGripColors(gripPrefix);
   const displayScramble = reframeStageAlg(question?.scramble ?? '', gripPrefix);
-  const displaySmartMoves = reframeStageAlg(mode === 'smart' ? smartMoves.join(' ') : '', gripPrefix);
+  const displaySmartMoves = reframeStageAlg(mode === 'smart' && !revealed ? smartMoves.join(' ') : '', gripPrefix);
   const simScramble = applyOrientationPrefix(
     [displayScramble, displaySmartMoves].filter(Boolean).join(' '),
     gripPrefix,
@@ -264,12 +265,20 @@ export default function CrossTrainingClient() {
     restoreSnapshot(next);
   }, [autoAdvance.cancel, future, newQuestion, restoreSnapshot]);
 
+  // A different grading mode needs a fresh question even with the same scramble style.
   useEffect(() => {
     setPast([]);
     setFuture([]);
     newQuestion(false);
     return () => { requestRef.current++; };
-  }, [newQuestion]);
+  }, [newQuestion, statKey]);
+
+  useEffect(() => {
+    if (mode !== 'smart') {
+      resolveMac(null);
+      setConnectError('');
+    }
+  }, [mode, resolveMac]);
 
   useEffect(() => () => cubeRef.current.clearHijack(), []);
   useEffect(() => () => {
@@ -277,9 +286,17 @@ export default function CrossTrainingClient() {
     macResolverRef.current = null;
   }, []);
 
+  const locked = reviewingHistory || (mode === 'smart' && (revealed || result !== null));
+  const resetSmartAttempt = () => {
+    autoAdvance.cancel();
+    setRevealed(false);
+    setReviewingHistory(false);
+    setRestart(value => value + 1);
+  };
+
   // Arm the chosen smart-cube flow whenever a fresh question or connection arrives.
   useEffect(() => {
-    if (reviewingHistory) {
+    if (locked) {
       cubeRef.current.clearHijack();
       return;
     }
@@ -304,11 +321,11 @@ export default function CrossTrainingClient() {
     cubeRef.current.clearHijack();
     const physical = cubeRef.current.getFaces();
     setPhase(physical && isSolvedFaces(physical) ? 'scrambling' : 'needs-solved');
-  }, [cube.status.connected, mode, question, reviewingHistory, smartMode, target, setPhase]);
+  }, [cube.status.connected, mode, question, locked, restart, smartMode, target, setPhase]);
 
   useEffect(() => {
     moveHandlerRef.current = (move, timestamp) => {
-      if (reviewingHistory || mode !== 'smart' || !question || !target || answeredRef.current) return;
+      if (locked || mode !== 'smart' || !question || !target || answeredRef.current) return;
       const faces = cubeRef.current.getFaces();
       if (!faces) return;
 
@@ -344,7 +361,7 @@ export default function CrossTrainingClient() {
       if (correct) autoAdvance.schedule(nextQuestion);
     };
     return () => { moveHandlerRef.current = () => {}; };
-  }, [autoAdvance, config, mode, nextQuestion, question, recordResult, reviewingHistory, setPhase, smartMode, target]);
+  }, [autoAdvance, config, mode, nextQuestion, question, recordResult, locked, setPhase, smartMode, target]);
 
   const answerGuess = (answer: number) => {
     if (!question || result) return;
@@ -370,9 +387,7 @@ export default function CrossTrainingClient() {
   const simMasks = useMemo(() => (
     question ? stageTrainingMasks(question, stage, colors.subsetKey) : []
   ), [colors.subsetKey, question, stage]);
-  const playerAlg = question && (
-    (mode === 'plan' && revealed) || (mode === 'guess' && result)
-  ) ? reframeStageAlg(question.solution, gripPrefix) : '';
+  const canAdvance = mode === 'smart' || future.length > 0 || revealed;
   const displaySolution = question ? reframeStageAlg(question.solution, gripPrefix) : '';
   const colorName = (color: ColorLetter) => tr(COLOR_NAME[color]);
   const gripSummary = effectiveGripMode === 'base-down'
@@ -499,9 +514,9 @@ export default function CrossTrainingClient() {
                 <CuberReconPlayer
                   order={3}
                   scramble={simScramble}
-                  alg={playerAlg}
+                  alg={revealed ? displaySolution : ''}
                   backView={false}
-                  hideControls={!playerAlg}
+                  hideControls={!revealed || !displaySolution}
                   transparent={transparent}
                   stickeringMasks={simMasks}
                   ariaLabel={tr({ zh: `${stageName(stage)} 训练打乱`, en: `${stageName(stage)} training scramble` })}
@@ -551,7 +566,14 @@ export default function CrossTrainingClient() {
                   </div>
                 )}
 
-                {mode === 'smart' && (
+                {mode === 'smart' && revealed && (
+                  <div className="stage-training-answer">
+                    <strong>{tr({ zh: `最优步数：${question.optimal} HTM`, en: `Optimal: ${question.optimal} HTM` })}</strong>
+                    <span>{frameText}</span>
+                    <code>{displaySolution || tr({ zh: '已完成', en: 'Already solved' })}</code>
+                  </div>
+                )}
+                {mode === 'smart' && !revealed && (
                   <div className="stage-training-smart">
                     {smartPhase === 'disconnected' && (
                       <div className="stage-training-connect">
@@ -610,14 +632,26 @@ export default function CrossTrainingClient() {
                   </div>
                 )}
 
-                {(past.length > 0 || future.length > 0 || (mode === 'plan' ? revealed : !!result)) && (
+                {(past.length > 0 || canAdvance) && (
                   <div className="stage-training-actions">
                     {past.length > 0 && (
                       <TrainingNavButton direction="previous" onClick={previousQuestion}>
                         {tr({ zh: '上一题', en: 'Previous question' })}
                       </TrainingNavButton>
                     )}
-                    {(future.length > 0 || (mode === 'plan' ? revealed : !!result)) && (
+                    {mode === 'smart' && !result && !macPrompt && (
+                      <>
+                        {!revealed && (
+                          <button type="button" className="stage-training-button" onClick={() => setRevealed(true)}>
+                            {tr({ zh: '显示最优答案', en: 'Reveal optimal answer' })}
+                          </button>
+                        )}
+                        <button type="button" className="stage-training-button" onClick={resetSmartAttempt}>
+                          {tr({ zh: '重置本题', en: 'Reset attempt' })}
+                        </button>
+                      </>
+                    )}
+                    {canAdvance && (
                       <TrainingNavButton direction="next" onClick={nextQuestion}>{tr({ zh: '下一题', en: 'Next question' })}</TrainingNavButton>
                     )}
                   </div>
