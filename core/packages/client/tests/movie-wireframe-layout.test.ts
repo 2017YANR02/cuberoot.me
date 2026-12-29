@@ -10,7 +10,8 @@ it('avoids the observed cube after mirroring, rotating and cropping a one-handed
     measureText: (s: string) => ({ width: s.length * 15 }),
     save() {}, restore() {}, scale() {}, strokeText() {}, fillText() {},
   } as unknown as CanvasRenderingContext2D;
-  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(vi.fn(() => ctx));
+  const canvas: { getContext(id: '2d'): CanvasRenderingContext2D | null } = HTMLCanvasElement.prototype;
+  const context = vi.spyOn(canvas, 'getContext').mockImplementation(id => id === '2d' ? ctx : null);
   const track = movieTrack(oneHanded.frames);
   const cues = prepareCaptions(oneHanded.cues);
   try {
