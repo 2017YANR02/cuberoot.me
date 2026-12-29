@@ -221,7 +221,7 @@ import {
 } from '../_lib/marks';
 import { getLastPickedCase, type TrainerKind } from '../_lib/scramble/training';
 import { makeManualSolve } from '../_lib/manual-entry';
-import { useTimer, type TimerPhase } from '../_shared/useTimer';
+import { useTimer, useCancelSoloPressOnBlur, type TimerPhase } from '../_shared/useTimer';
 import { inspectionPenalty } from '../_shared/inspection';
 import { bestSingle, bestAverageOfN, bestMbldSolve, compareMbld, timerSessionSummary } from '../_lib/stats';
 import type { EventId, Penalty, Solve } from '../_lib/types';
@@ -2718,6 +2718,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
 
   // ── Press input wiring (pointer + mouse fallback) ───────────────
   const { cancelArm, cancelPress } = timer;
+  useCancelSoloPressOnBlur(cancelPress);
   const reset = useCallback(() => {
     timer.reset();
     phaseSnapshotRef.current = 'idle';

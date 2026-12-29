@@ -67,6 +67,19 @@ function machineConfig(): TimerMachineConfig {
   };
 }
 
+/** A release may be delivered to another window. Preserve ongoing solves and inspection. */
+export function useCancelSoloPressOnBlur(cancelPress: () => void) {
+  useEffect(() => {
+    const hidden = () => { if (document.hidden) cancelPress(); };
+    window.addEventListener('blur', cancelPress);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('blur', cancelPress);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [cancelPress]);
+}
+
 export function useTimer(
   onSolve?: (result: SolveResult) => void,
   onStart?: (startedAtMs: number, cubeStart?: TimerMachineState['cubeStart']) => void,

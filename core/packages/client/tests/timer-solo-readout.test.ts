@@ -2,7 +2,7 @@
 import { act, createElement, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { useTimer, type TimerHandle } from '@/app/[lang]/timer/_shared/useTimer';
+import { useTimer, useCancelSoloPressOnBlur, type TimerHandle } from '@/app/[lang]/timer/_shared/useTimer';
 import { createRunningClock } from '@/app/[lang]/timer/_shared/runningClock';
 import { SoloDigits, SoloTarget } from '@/app/[lang]/timer/_components/TimerReadout';
 
@@ -82,6 +82,48 @@ it.each([0, 300])('arms at the %ims threshold and emits the start cue once on re
     expect(sound.play.mock.calls).toEqual([['start']]);
   } finally {
     await act(async () => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(['blur', 'visibilitychange'])('cancels solo holds on %s without interrupting a run', async trigger => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  const root = createRoot(document.createElement('div'));
+  let timer!: TimerHandle;
+  function Shell() {
+    timer = useTimer(undefined, undefined, () => ({ holdMs: 200 }));
+    useCancelSoloPressOnBlur(timer.cancelPress);
+    return null;
+  }
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const loseFocus = () => {
+    hidden.mockReturnValue(true);
+    (trigger === 'blur' ? window : document).dispatchEvent(new Event(trigger));
+  };
+  try {
+    await act(async () => root.render(createElement(Shell)));
+    act(() => {
+      timer.onPressDown();
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(timer.snapshot().phase).toBe('holding');
+      loseFocus();
+      vi.advanceTimersByTime(200);
+      expect(timer.snapshot().phase).toBe('idle');
+      timer.onPressDown();
+      vi.advanceTimersByTime(200);
+      expect(timer.snapshot().phase).toBe('ready');
+      loseFocus();
+      timer.onPressUp();
+      expect(timer.snapshot().phase).toBe('idle');
+      timer.startNow();
+      loseFocus();
+      expect(timer.snapshot().phase).toBe('running');
+    });
+  } finally {
+    await act(async () => root.unmount());
+    hidden.mockRestore();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   }
