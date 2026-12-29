@@ -26,12 +26,24 @@ const ReconstructReport = memo(lazy(() => import('./reconstruct/ReconstructRepor
 const SharedHistoryRow = memo(TimerHistoryRow);
 const LiveDigits = memo(function LiveDigits({ state, online, clockOffset }: { state: TimerLiveState | undefined; online: boolean; clockOffset: number }) {
   const [now, setNow] = useState(0);
+  const ticking = online && (state?.phase === 'running' || state?.phase === 'inspecting');
   useEffect(() => {
-    setNow(Date.now());
-    if (!online) return;
-    const id = setInterval(() => setNow(Date.now()), 30);
-    return () => clearInterval(id);
-  }, [online, state?.sampledAt]);
+    if (!ticking) return;
+    let id: ReturnType<typeof setInterval> | undefined;
+    const tick = () => setNow(Date.now());
+    const sync = () => {
+      clearInterval(id);
+      if (document.hidden) return;
+      tick();
+      id = setInterval(tick, 30);
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      clearInterval(id);
+    };
+  }, [ticking]);
   const elapsed = online && state ? Math.max(0, Math.min(8000, now + clockOffset - state.sampledAt)) : 0;
   const digits = state ? formatTimerTimingDisplay({ phase: state.phase, displayMs: state.elapsedMs + (state.phase === 'running' ? elapsed : 0),
     inspectionDisplayMs: state.inspectionMs + (state.phase === 'inspecting' ? elapsed : 0),

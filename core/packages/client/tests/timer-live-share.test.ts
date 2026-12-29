@@ -117,3 +117,50 @@ it('remembers failed stop intent and allows a fresh share once that link expires
   await act(async () => root.render(createElement(View)));
   expect(share.session).toBeNull(); expect(share.paused).toBe(false);
 });
+
+it('runs the viewer clock only while active, connected and visible', async () => {
+  const { TimerLiveWatch } = await import('@cuberoot/timer-ui/live-watch');
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const start = vi.spyOn(globalThis, 'setInterval');
+  const stop = vi.spyOn(globalThis, 'clearInterval');
+  const clocks = () => start.mock.calls.filter(([, delay], index) =>
+    delay === 30 && !stop.mock.calls.some(([id]) => id === start.mock.results[index].value)).length;
+  try {
+    await act(async () => root.render(createElement(TimerLiveWatch, {
+      transport, credential, language: 'en', host: {} as Parameters<typeof TimerLiveWatch>[0]['host'],
+    })));
+    const socket = Socket.instances[0];
+    const status = (online: boolean) => socket.receive({ type: 'status', online, viewers: 1 });
+    const phase = (phase: TimerLiveSnapshot['state']['phase']) => act(async () => {
+      socket.receive({ type: 'snapshot', revision: 1, snapshot: {
+        ...snapshot, state: { ...snapshot.state, phase, sampledAt: Date.now(), scramble: '' },
+      } });
+    });
+    const hide = (value: boolean) => act(async () => {
+      hidden.mockReturnValue(value);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await act(async () => {
+      socket.receive({ type: 'ready', serverNow: Date.now() });
+      status(true);
+    });
+    await phase('idle');
+    expect(clocks()).toBe(0);
+    await phase('inspecting');
+    expect(clocks()).toBe(1);
+    await hide(true);
+    expect(clocks()).toBe(0);
+    await phase('running');
+    expect(clocks()).toBe(0);
+    await hide(false);
+    expect(clocks()).toBe(1);
+    await act(async () => status(false));
+    expect(clocks()).toBe(0);
+    await act(async () => status(true));
+    expect(clocks()).toBe(1);
+    await phase('stopped');
+    expect(clocks()).toBe(0);
+  } finally {
+    start.mockRestore(); stop.mockRestore(); hidden.mockRestore();
+  }
+});
