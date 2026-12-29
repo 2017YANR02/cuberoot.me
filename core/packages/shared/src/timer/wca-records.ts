@@ -2,7 +2,7 @@ import { WCA_EVENT_ORDER } from '../wca_events';
 import { selectCurrentRecords, type WcaRecordRow } from '../wca_records';
 import { formatWcaResult } from '../wca_format_result';
 import { fromWcaSpelling, toWcaSpelling, type EventId, type Solve } from './types';
-import { bestAverageOfN, bestMeanOfN, bestMbldSolve, bestSingle, formatEventMs, formatSolveResult } from './stats';
+import { TimerBestWindows, bestMbldSolve, bestSingle, formatEventMs, formatSolveResult } from './stats';
 
 export function hasTimerWcaRecords(event: EventId): boolean {
   return WCA_EVENT_ORDER.some(id => id === toWcaSpelling(event));
@@ -17,9 +17,11 @@ export function selectTimerWcaRecords(event: EventId, rows: readonly WcaRecordRo
 }
 
 /** Compare in timer units, retaining WCA raw values for the record formatter. */
-export function compareTimerWcaRecord(record: WcaRecordRow, solves: Solve[]) {
+export function compareTimerWcaRecord(record: WcaRecordRow, solves: Solve[], cached?: TimerBestWindows) {
   const event = fromWcaSpelling(record.e);
-  const attempts = solves.filter(solve => solve.event === event);
+  const windows = cached?.solves === solves && solves.every(solve => solve.event === event)
+    ? cached : new TimerBestWindows(solves.filter(solve => solve.event === event));
+  const attempts = windows.solves;
   const recordText = formatWcaResult(record.v, record.e, record.t === 's' ? 'single' : 'average');
   if (event === '333mbld') {
     const best = bestMbldSolve(attempts);
@@ -30,8 +32,8 @@ export function compareTimerWcaRecord(record: WcaRecordRow, solves: Solve[]) {
   // format, which may be Bo3 for big BLD or Ao5 for big cubes.
   const n = record.a?.length;
   const pb = record.t === 's' ? bestSingle(attempts, event)
-    : n === 3 ? bestMeanOfN(attempts, 3)
-    : n === 5 ? bestAverageOfN(attempts, 5) : null;
+    : n === 3 ? windows.bestMo3()
+    : n === 5 ? windows.average(5)?.value ?? null : null;
   if (pb === null || !Number.isFinite(pb)) {
     return { recordText, pbText: null, gap: null, gapText: null };
   }

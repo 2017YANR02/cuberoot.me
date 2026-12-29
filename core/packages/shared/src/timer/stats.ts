@@ -297,6 +297,25 @@ export function scanTimerAverages(solves: readonly Solve[], n: number, visit?: (
   return { start, value: start < 0 ? best : roundMeanFor(solves.slice(start, start + n), best) };
 }
 
+/** One immutable history snapshot per report range. Share the exact winning
+ * index as well as its rounded value with the deviation and WR rows. */
+export class TimerBestWindows {
+  private averages = new Map<number, ReturnType<typeof scanTimerAverages>>();
+  private mean3?: number | null;
+
+  constructor(readonly solves: Solve[]) {}
+
+  average(n: number) {
+    if (!this.averages.has(n)) this.averages.set(n, scanTimerAverages(this.solves, n));
+    return this.averages.get(n) ?? null;
+  }
+
+  bestMo3() {
+    if (this.mean3 === undefined) this.mean3 = bestMeanOfN(this.solves, 3);
+    return this.mean3;
+  }
+}
+
 /** Best avg of N across the entire solve history. */
 export function bestAverageOfN(solves: Solve[], n: number): number | null {
   return scanTimerAverages(solves, n)?.value ?? null;
@@ -734,8 +753,8 @@ export function sdOfLastN(solves: Solve[], n: number): number | null {
 }
 
 /** σ (ms) of the window that yields the best aoN (the same window bestAverageOfN picks). */
-export function sdOfBestAoN(solves: Solve[], n: number): number | null {
-  const bestStart = scanTimerAverages(solves, n)?.start ?? -1;
+export function sdOfBestAoN(solves: Solve[], n: number, windows?: TimerBestWindows): number | null {
+  const bestStart = (windows?.solves === solves ? windows.average(n) : scanTimerAverages(solves, n))?.start ?? -1;
   if (bestStart < 0) return null;
   return sdOfTimes(solves.slice(bestStart, bestStart + n).map(effectiveMs));
 }
@@ -912,7 +931,8 @@ export function timerSessionSummary(solves: Solve[], event?: EventId) {
 }
 
 /** Historical best windows are needed only in the detailed report. */
-export function summarize(solves: Solve[], event?: EventId): StatsSummary {
+export function summarize(solves: Solve[], event?: EventId, cached?: TimerBestWindows): StatsSummary {
+  const windows = cached?.solves === solves ? cached : new TimerBestWindows(solves);
   const f = (ms: number | null) => (event ? formatEventMs(event, ms) : formatMs(ms));
   if (event === '333mbld') return {
     ...timerSessionSummary(solves, event),
@@ -929,12 +949,12 @@ export function summarize(solves: Solve[], event?: EventId): StatsSummary {
     ao100: f(averageOfN(solves, 100)),
     ao1000: f(averageOfN(solves, 1000)),
     bo3: f(bestOfN(solves, 3)),
-    bestAo5: f(bestAverageOfN(solves, 5)),
-    bestAo12: f(bestAverageOfN(solves, 12)),
-    bestAo50: f(bestAverageOfN(solves, 50)),
-    bestAo100: f(bestAverageOfN(solves, 100)),
-    bestAo1000: f(bestAverageOfN(solves, 1000)),
-    bestMo3: f(bestMeanOfN(solves, 3)),
+    bestAo5: f(windows.average(5)?.value ?? null),
+    bestAo12: f(windows.average(12)?.value ?? null),
+    bestAo50: f(windows.average(50)?.value ?? null),
+    bestAo100: f(windows.average(100)?.value ?? null),
+    bestAo1000: f(windows.average(1000)?.value ?? null),
+    bestMo3: f(windows.bestMo3()),
     bestBo3: f(bestBestOfN(solves, 3)),
     sd: sd === null ? '—' : f(Math.round(sd)),
     cv: formatPct(coefficientOfVariation(solves)),

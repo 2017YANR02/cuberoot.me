@@ -4,6 +4,7 @@ import {
   bestMeanOfN,
   meanOfN,
   scanTimerAverages,
+  type TimerBestWindows,
 } from './stats';
 import type { EventId, Solve } from './types';
 
@@ -166,9 +167,12 @@ export function projectRollingStats(
   return new Map(columns.map(key => [key, rollingStatSeries(solves, key)]));
 }
 
-export function rollingStatBest(solves: Solve[], key: RollingStatKey): number | null {
+export function rollingStatBest(solves: Solve[], key: RollingStatKey, windows?: TimerBestWindows): number | null {
   const definition = parseRollingStatKey(key);
   if (!definition) return null;
+  if (windows?.solves === solves) {
+    return definition.kind === 'mean' ? windows.bestMo3() : windows.average(definition.size)?.value ?? null;
+  }
   return definition.kind === 'mean'
     ? bestMeanOfN(solves, definition.size)
     : bestAverageOfN(solves, definition.size);

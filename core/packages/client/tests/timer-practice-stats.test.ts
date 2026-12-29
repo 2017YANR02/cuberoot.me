@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  TimerBestWindows, rollingStatBest, summarize,
   averageOfN, bestAverageOfN, effectiveMs, rollingStatCurrent, rollingStatSeries, sdOfBestAoN,
   parseStreakSeconds, stdDev, timerNextRecord, timerRecordWindows, timerSessionComparison, timerTimeStreak, trimmedMean,
   type RollingStatKey, type Solve,
@@ -96,4 +97,27 @@ describe('practice statistics', () => {
     expect(compare('best').rows.map(row => row.difference)).toEqual(['−1.00', 'Current']);
     expect(data).toEqual(original);
   });
+});
+
+it.each(['333', '333fm'] as const)('shares winning windows and exact deviations for 5000 %s results', event => {
+  let reads = 0;
+  const history = attempts(Array.from({length: 5000}, (_, i) =>
+    event === '333fm' ? (25 + i % 29) * 1000 : 8100 + (i * 17) % 1501), event)
+    .map((s, i): Solve => ({
+      ...s, penalty: i % 19 === 0 ? 'DNF' : i % 43 === 0 ? 'DNS' : i % 13 === 0 ? '+2' : 'ok',
+      get timeMs() { reads++; return s.timeMs; },
+    }));
+  const windows = new TimerBestWindows(history);
+  for (const n of [5, 12, 25, 50, 100, 1000]) {
+    const best = bestAverageOfN(history, n);
+    const deviation = sdOfBestAoN(history, n);
+    expect(rollingStatBest(history, `ao${n}`, windows)).toBe(best);
+    reads = 0;
+    expect(sdOfBestAoN(history, n, windows)).toBe(deviation);
+    expect(rollingStatBest(history, `ao${n}`, windows)).toBe(best);
+    expect(reads).toBeLessThanOrEqual(n);
+  }
+  expect(summarize(history, event, windows)).toEqual(summarize(history, event));
+  const replaced = history.slice(-5);
+  expect(rollingStatBest(replaced, 'ao5', windows)).toBe(averageOfN(replaced, 5));
 });
