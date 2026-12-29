@@ -75,8 +75,17 @@
 }
 
 .fc-header .site-segment-label { font-weight: 600; }
-@media (max-width: 380px) {
+@media (max-width: 760px) {
+  .fc-header .segment-fieldset { max-width: 100%; order: 3; }
   .fc-header .site-segment-label > svg { display: none; }
+}
+@media (max-width: 540px) {
+  .fc-header:lang(en) .site-segment-label {
+    width: min-content;
+    white-space: normal;
+    font-size: 12px;
+    line-height: 1.1;
+  }
 }
 
 /* Keep the offline link's space so the settings and mode switch never reflow. */
