@@ -125,6 +125,7 @@ export default function MobileEmbedBridge() {
     let index = 0;
     let replacingEntry: string | undefined;
     let toolsRequest: MobileEmbedNavigationMessage['sessionRequest'];
+    let recoveryRequested = false;
     let pendingWebTicket: string | null = null;
     let webSessionGeneration = 0;
     let active = true;
@@ -614,6 +615,7 @@ export default function MobileEmbedBridge() {
         if (ok) toolsRequest = undefined;
         postToParent(mobileEmbedWebSessionResultMessage(ok, webSession.requestId, true, surface));
         if (ok && surface === 'account' && session.user.uid) {
+          recoveryRequested = false;
           setInstalledAccountHandoff({
             uid: session.user.uid,
             replaceEntry: path => {
@@ -647,7 +649,6 @@ export default function MobileEmbedBridge() {
     });
     // A protected read can return 401 while the cached profile still exists.
     // Use the host's bounded recovery, never the explicit sign-out message.
-    let recoveryRequested = false;
     const recoverAccount = (event: Event) => {
       if (surface !== 'account' || !parentOrigin || pendingWebTicket || clearingFromHost
         || recoveryRequested || getRolePreview()) return;

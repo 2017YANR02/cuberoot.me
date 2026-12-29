@@ -136,6 +136,7 @@ describe('session ticket lifecycle under Apple bridge reuse', () => {
 
   it('requests one recovery for unauthorized reads without signing out the native account', () => {
     const rejectRead = () => window.dispatchEvent(new Event(EMBEDDED_ACCOUNT_UNAUTHORIZED));
+    expect(mocks.post).toHaveBeenCalledExactlyOnceWith({ type: 'cuberoot:mobile:request-init', surface: 'account' }, '*');
     mocks.post.mockClear();
     rejectRead();
     expect(mocks.post).not.toHaveBeenCalled();
@@ -144,6 +145,27 @@ describe('session ticket lifecycle under Apple bridge reuse', () => {
     rejectRead();
     rejectRead();
     expect(mocks.post).toHaveBeenCalledExactlyOnceWith(mobileEmbedAuthClearMessage(), origin);
+    expect(mocks.logout).not.toHaveBeenCalled();
+  });
+
+  it('rearms account recovery only after a fresh session is persisted', async () => {
+    const rejectRead = () => window.dispatchEvent(new Event(EMBEDDED_ACCOUNT_UNAUTHORIZED));
+    send(mobileEmbedInitMessage('account'));
+    mocks.post.mockClear();
+    rejectRead();
+    const pending = deferredSession();
+    mocks.exchange.mockReturnValueOnce(pending.promise);
+    mocks.applySession.mockReturnValueOnce(true);
+    send(mobileEmbedWebSessionMessage(ticketA, 'request-A'));
+    rejectRead();
+    const requests = () => mocks.post.mock.calls.filter(([message]) => message.type === mobileEmbedAuthClearMessage().type);
+    expect(requests()).toHaveLength(1);
+    await act(async () => pending.resolve(sessionA));
+    rejectRead();
+    mocks.exchange.mockRejectedValueOnce(new Error('Exchange failed'));
+    await act(async () => send(mobileEmbedWebSessionMessage(ticketB, 'request-B')));
+    rejectRead();
+    expect(requests()).toEqual(Array(2).fill([mobileEmbedAuthClearMessage(), origin]));
     expect(mocks.logout).not.toHaveBeenCalled();
   });
 

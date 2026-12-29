@@ -72,11 +72,12 @@ describe('mobile Account login delegation', () => {
     expect(mobileEmbedAccountAuthRequest(document.getElementById('outside'))).toBeNull();
   });
 
-  it('sends only the public init request before an origin-bound handshake', () => {
+  it('allows only the two public frame readiness signals before an origin-bound handshake', () => {
     expect(bridgeSource).toContain('let parentOrigin: string | null = null');
     expect(bridgeSource).toContain('const init = decodeMobileEmbedInit(event.data)');
     expect(bridgeSource).toContain('parentOrigin = event.origin');
     expect(bridgeSource.match(/postMessage\([^)]*,\s*['"]\*['"]\)/g)).toEqual([
+      "postMessage({ type: MOBILE_PRACTICE_SHEET }, '*')",
       "postMessage({ type: 'cuberoot:mobile:request-init', surface }, '*')",
     ]);
   });
