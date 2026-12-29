@@ -2845,7 +2845,8 @@ describe('online competition views', () => {
       await act(async () => publishCubeState(true, facelets));
     }
     await turn('U');
-    expect(visible()).toEqual(turns.slice(0, 8));
+    // Show the remaining quarter turn in the same slot until U2 is complete.
+    expect(visible()).toEqual(['U', ...turns.slice(1, 8)]);
     expect(slots()[0]).toBe(halfTurn);
     await turn('U');
     expect(visible()).toEqual(turns.slice(1, 9));
