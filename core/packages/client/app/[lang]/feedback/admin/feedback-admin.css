@@ -80,8 +80,9 @@
 .fba-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; font-size: 12px; }
 .fba-who { font-weight: 600; color: var(--foreground); }
 .fba-contact { color: var(--accent); }
-.fba-pageurl { display: inline-flex; align-items: center; gap: 3px; color: var(--muted-foreground); text-decoration: none; }
-.fba-pageurl:hover { color: var(--foreground); text-decoration: underline; }
+.fba-pageurl { max-width: 100%; min-height: 44px; overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: 3px; color: var(--muted-foreground); text-decoration: none; }
+.fba-pageurl svg { flex: none; }
+.fba-pageurl:is(:hover, :focus-visible) { color: var(--foreground); text-decoration: underline; }
 .fba-env {
   padding: 1px 7px; border-radius: 5px; color: var(--muted-foreground);
   background: color-mix(in srgb, var(--foreground) 7%, transparent);

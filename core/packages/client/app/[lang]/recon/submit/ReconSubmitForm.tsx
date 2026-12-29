@@ -77,10 +77,9 @@ import { fetchAttempts, fetchCubingAttempts, fetchResultRow, fetchCubingPrRanks,
 import { fetchAttemptPrRank } from '@/lib/recon-attempt-pr-rank';
 import { fetchPb, type PbByEvent } from '@/lib/wca-pb';
 import {
-  fetchWcaPersonResults, fetchWcaPersonCompetitions, fetchWcaPersonLiveResults, wcaResultRowKey,
-  type WcaResultRow, type WcaCompetition, type PersonLiveResultsResponse,
+  wcaResultRowKey,
 } from '@/lib/wca-person-api';
-import { mergePersonLive } from '@/lib/person-live-merge';
+import { personRoundHistory } from '@/lib/person-round-history';
 import { computePrRank } from '@/components/persons/logic/progress';
 import { syncReconPlayerCursorFromText, findIllegalNotationChars } from '@/lib/recon-alg-utils';
 import { buildNormalizedSolution, hasNormalizableCrossMove } from '@/lib/recon-norm-cross-extract';
@@ -90,7 +89,9 @@ import { simPuzzleForReconEvent, buildSimQuery } from '@/lib/sim-recon-link';
 import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
 import {
   checkReconCompletion,
+  EMPTY_RECON_SOLUTION_STATS,
   validateReconTiming,
+  validateReconVideoUrls,
   getReconScramble,
   normalizeReconScrambleSpacing,
   normalizeReconSolution,
@@ -187,6 +188,13 @@ function VideoLinkEntry({ id, onCancel, onVideo }: { id: string; onCancel: () =>
 function videoDraftKey(owner: string, form: Partial<ReconSolve>) {
   return JSON.stringify([owner, form.event, form.official, form.personId || form.person, form.compWcaId || form.comp,
     form.round, form.groupId, form.solveNum]);
+}
+
+function optionalTime(raw: string) {
+  // parseTimeInput accepts numeric prefixes. A partially edited value isn't a result.
+  if (!/^(?:-?(?:\d+(?:\.\d*)?|\.\d+)|\d+:\d{1,2}(?:\.\d+)?)$/.test(raw.trim())) return undefined;
+  const seconds = parseTimeInput(raw);
+  return Number.isFinite(seconds) ? seconds : undefined;
 }
 
 function withInheritedRoundGroup(form: Partial<ReconSolve>, group: string | null) {
@@ -419,7 +427,21 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   const [timeInput, setTimeInput] = useState('');
   const [avgInput, setAvgInput] = useState('');
   const [execInput, setExecInput] = useState('');
-  const [dupId, setDupId] = useState<number | null>(null);
+  // Scope the warning to this exact request, including the debounce window and A → B → A edits.
+  const duplicateQuery = useMemo(() => ({
+    viewer: editViewerKey,
+    params: {
+      personId: form.personId,
+      person: form.person,
+      event: form.event,
+      wcaScramble: normalizeReconScrambleSpacing(form.event || '', form.wcaScramble || ''),
+      optimalScramble: normalizeReconScrambleSpacing(form.event || '', form.optimalScramble || ''),
+      scramble: normalizeReconScrambleSpacing(form.event || '', form.scramble || ''),
+      excludeId: isEditing && editId ? Number(editId) : undefined,
+    },
+  }), [editViewerKey, form.event, form.personId, form.person, form.wcaScramble, form.optimalScramble, form.scramble, isEditing, editId]);
+  const [duplicate, setDuplicate] = useState<{ query: typeof duplicateQuery; id: number } | null>(null);
+  const dupId = duplicate?.query === duplicateQuery ? duplicate.id : null;
   const [unsolvedSubmissionKey, setUnsolvedSubmissionKey] = useState<string | null>(null);
   const [avgUserTouched, setAvgUserTouched] = useState(false);
   const [avgAutoSource, setAvgAutoSource] = useState<string | null>(null);
@@ -641,9 +663,9 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       loadedTimeKeySnapshot.current = `${baseKey}|${solve.solveNum ?? ''}`;
       loadedRecordKeySnapshot.current = `${baseKey}|${solve.solveNum ?? ''}`;
       loadedScrambleKeySnapshot.current = `${solve.compWcaId ?? ''}|${solve.event ?? ''}|${solve.round ?? ''}|${solve.groupId ?? ''}|${solve.solveNum ?? ''}`;
-      if (solve.rawTime != null) setTimeInput(formatTimeInput(solve.rawTime));
-      if (solve.average != null) setAvgInput(formatTimeInput(solve.average));
-      if (solve.execTime != null) setExecInput(formatTimeInput(solve.execTime));
+      setTimeInput(formatTimeInput(solve.rawTime));
+      setAvgInput(formatTimeInput(solve.average));
+      setExecInput(formatTimeInput(solve.execTime));
       // Loaded recon already has its own method/cube — don't let the history-based
       // default (item 4) clobber it once personId/event are resolved.
       setMethodUserTouched(true);
@@ -864,29 +886,15 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
 
   // Live rows disappear on publication, before the daily mirror catches up.
   // Refresh both official lists just like the person page, in either arrival order.
-  const [personMerged, setPersonMerged] = useState<ReturnType<typeof mergePersonLive> | null>(null);
+  const [personMerged, setPersonMerged] = useState<Awaited<ReturnType<typeof personRoundHistory>> | null>(null);
   useEffect(() => {
     setPersonMerged(null);
     if (!form.personId || form.official !== 'wca') return;
     let cancelled = false;
-    let results: WcaResultRow[] | undefined;
-    let comps: WcaCompetition[] | undefined;
-    let live: PersonLiveResultsResponse | null | undefined;
-    const publish = () => {
-      if (cancelled || !results || !comps || live === undefined) return;
-      setPersonMerged(mergePersonLive(results, comps, live?.results ?? [], live?.comps ?? []));
+    const publish = (history: Awaited<ReturnType<typeof personRoundHistory>>) => {
+      if (!cancelled) setPersonMerged(history);
     };
-    void Promise.all([
-      fetchWcaPersonResults(form.personId, fresh => { results = fresh; publish(); }).catch(() => []),
-      fetchWcaPersonCompetitions(form.personId, fresh => { comps = fresh; publish(); }).catch(() => []),
-      fetchWcaPersonLiveResults(form.personId).catch(() => null),
-    ]).then(([initialResults, initialComps, liveRows]) => {
-      // A fast official refresh may already have beaten the live request.
-      results ??= initialResults;
-      comps ??= initialComps;
-      live = liveRows;
-      publish();
-    });
+    void personRoundHistory(form.personId, publish).then(publish);
     return () => { cancelled = true; };
   }, [form.personId, form.official]);
 
@@ -1018,24 +1026,15 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
 
   // ── Time / avg parse ──
   useEffect(() => {
-    const parsed = parseTimeInput(timeInput);
-    if (!isNaN(parsed)) setField('rawTime', parsed);
+    setField('rawTime', optionalTime(timeInput));
   }, [timeInput, setField]);
 
   useEffect(() => {
-    const parsed = parseTimeInput(avgInput);
-    if (!isNaN(parsed)) setField('average', parsed);
+    setField('average', optionalTime(avgInput));
   }, [avgInput, setField]);
 
-  // ── BLD exec parse ──
   useEffect(() => {
-    if (!isBldEvent(form.event ?? '')) return;
-    if (execInput.trim() === '') {
-      setField('execTime', undefined);
-      return;
-    }
-    const parsed = parseTimeInput(execInput);
-    if (!isNaN(parsed)) setField('execTime', parsed);
+    if (isBldEvent(form.event ?? '')) setField('execTime', optionalTime(execInput));
   }, [execInput, form.event, setField]);
 
   // ── BLD memo = raw − exec ──
@@ -1195,7 +1194,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
             );
             if (sibling && sibling.average != null) {
               foundAvg = sibling.average;
-              foundSource = (isZh ? `自动:同轮 #${sibling.solveNum ?? '?'}` : `auto: same round #${sibling.solveNum ?? '?'}`);
+              foundSource = tr({ zh: `自动:同轮 #${sibling.solveNum ?? '?'}`, en: `auto: same round #${sibling.solveNum ?? '?'}` });
             }
           } catch { /* fall through */ }
         }
@@ -1312,7 +1311,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
               // v may be a DNF/DNS sentinel (negative); still counts as "found".
               if (v != null) {
                 foundTime = v;
-                foundSource = (isZh ? `自动:${label}` : `auto: ${label}`);
+                foundSource = tr({ zh: `自动:${label}`, en: `auto: ${label}` });
               }
             }
           } catch { /* fall through */ }
@@ -1372,14 +1371,17 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   useEffect(() => {
     if (form.official === 'wca') return;
     if (singleUserTouched) return;
-    if (form.rawTime == null || isNaN(form.rawTime)) return;
+    if (form.rawTime == null || isNaN(form.rawTime)) {
+      if (timeUserTouched) setField('value', '');
+      return;
+    }
     if (form.rawTime < 0) {
       setField('value', formatTime(form.rawTime));
       return;
     }
     const truncated = truncateCs(form.rawTime);
     setField('value', formatTimeInput(truncated));
-  }, [form.official, form.rawTime, singleUserTouched, setField]);
+  }, [form.official, form.rawTime, singleUserTouched, timeUserTouched, setField]);
 
   // ── WCA official scramble auto-fill (by comp / event / round / group / #) ──
   // Pulls the exact scramble the player got — same data as /scramble/gen. Only
@@ -1591,27 +1593,23 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
 
   // ── Duplicate detection(同选手 + 同打乱;与后端拒绝口径一致)──
   useEffect(() => {
-    const scramble = getReconScramble(form);
-    const personKey = form.personId || form.person;
-    if (!scramble || !personKey) {
-      setDupId(null);
-      return;
-    }
+    const { params } = duplicateQuery;
+    setSubmitError(error => error?.field === 'dupReason' ? null : error);
+    if (!getReconScramble(params) || !(params.personId || params.person)) return;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const result = await checkDuplicate({
-          personId: form.personId,
-          person: form.person,
-          wcaScramble: form.wcaScramble,
-          optimalScramble: form.optimalScramble,
-          scramble: form.scramble,
-          excludeId: isEditing && editId ? Number(editId) : undefined,
-        });
-        setDupId(result.exists ? (result.id ?? null) : null);
-      } catch { setDupId(null); }
+        const result = await checkDuplicate(params, controller.signal);
+        if (!controller.signal.aborted && result.exists && result.id != null) {
+          setDuplicate({ query: duplicateQuery, id: result.id });
+        }
+      } catch { /* Submit still enforces duplicates if this advisory request failed. */ }
     }, 500);
-    return () => clearTimeout(timer);
-  }, [form.wcaScramble, form.optimalScramble, form.scramble, form.personId, form.person, isEditing, editId]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [duplicateQuery]);
 
   // ── Person picker handlers ──
   const handleSolverPick = useCallback((p: WcaPersonLite | null) => {
@@ -1699,13 +1697,12 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
 
   // ── Auto-fill reconer from auth user (once on login) ──
   useEffect(() => {
-    if (!authUser) return;
-    setForm(p => ({
-      ...p,
-      reconer: p.reconer || authUser.name,
-      reconerId: p.reconerId || authUser.wcaId,
-    }));
-  }, [authUser]);
+    if (!authUser || isEditing) return;
+    // A free-text name without a WCA ID is already a complete identity.
+    setForm(p => p.reconer || p.reconerId ? p : {
+      ...p, reconer: authUser.name, reconerId: authUser.wcaId,
+    });
+  }, [authUser, isEditing]);
 
   // ── Normalized cross toggle ──
   const [normalized, setNormalized] = useState(false);
@@ -1834,6 +1831,11 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       setSubmitError({ field: 'solution', message: tr({ zh: '请填写解法。', en: 'Enter a solution.' }) });
       return;
     }
+    const videoError = validateReconVideoUrls(form.videoUrl);
+    if (videoError) {
+      setSubmitError({ field: 'videoUrl', message: tr(videoError) });
+      return;
+    }
     const timingError = validateReconTiming({ ...form, recordType: timingOnly ? 'timing' : 'reconstruction' });
     if (timingError) {
       const isValidDuration = (v: unknown) =>
@@ -1874,9 +1876,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     submitting.current = true;
     setSaving(true);
     try {
-      const wcaScramble = normalizeReconScrambleSpacing(form.event || '', form.wcaScramble || '');
-      const optimalScramble = normalizeReconScrambleSpacing(form.event || '', form.optimalScramble || '');
-      const scramble = normalizeReconScrambleSpacing(form.event || '', form.scramble || '');
+      const { wcaScramble, optimalScramble, scramble } = duplicateQuery.params;
       if (solution !== (form.solution || '') || wcaScramble !== (form.wcaScramble || '') || optimalScramble !== (form.optimalScramble || '') || scramble !== (form.scramble || '')) {
         setForm(previous => ({ ...previous, solution, wcaScramble, optimalScramble, scramble }));
       }
@@ -1968,7 +1968,18 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       }
       if (isEditing && editId) {
         if (installedCommunityDisabled() && loadedSolve?.visibility !== 'private') return;
-        await updateRecon(Number(editId), data);
+        // An omitted key leaves the saved column untouched. Empty controls must clear it.
+        await updateRecon(Number(editId), {
+          ...data,
+          rawTime: data.rawTime ?? null,
+          average: data.average ?? null,
+          execTime: data.execTime ?? null,
+          memoTime: data.memoTime ?? null,
+          solveNum: data.solveNum ?? null,
+          dupReason: data.dupReason ?? null,
+          tps: statsTime > 0 ? data.tps ?? null : null,
+          ...(timingOnly ? EMPTY_RECON_SOLUTION_STATS : {}),
+        });
         // Bust the detail page's 24h ISR/Data cache (server) so it doesn't show
         // stale fields, then router.refresh() drops the client Router Cache.
         await revalidateRecon(editId);
@@ -2008,6 +2019,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       setForm(draft.form);
       setTimeInput(draft.timeInput);
       setAvgInput(draft.avgInput);
+      setExecInput(formatTimeInput(draft.form.execTime));
       solutionFieldRef.current?.setText(draft.form.solution || '', draft.form.solutionHtml);
     } catch { /* No valid pending checkout draft. */ }
   }, [mounted, loadingEdit, readOnly, authUser?.uid]);
@@ -2912,10 +2924,10 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                         <label className="submit-label" htmlFor={index === 0 ? 'recon-video-urls' : 'recon-video-urls-' + index}>
                           {tr({ zh: '视频', en: 'Video' })} {index + 1}
                         </label>
-                        {group && <ClearButton variant="standalone" onClick={() => setField('videoUrl', groups.map((value, i) => i === index ? '' : value).join('\n\n'))} />}
-                        {groups.length > 1 && <ClearButton variant="standalone"
+                        {groups.length > 1 ? <ClearButton variant="standalone"
                           ariaLabel={tr({ zh: `移除视频 ${index + 1}`, en: `Remove video ${index + 1}` })}
-                          onClick={() => setField('videoUrl', groups.filter((_, i) => i !== index).join('\n\n'))} />}
+                          onClick={() => setField('videoUrl', groups.filter((_, i) => i !== index).join('\n\n'))} />
+                          : group && <ClearButton variant="standalone" onClick={() => setField('videoUrl', '')} />}
                         {index === 0 && <button type="button" className="submit-reuse-btn submit-video-add"
                           onClick={() => setField('videoUrl', (form.videoUrl || '') + '\n\n')}>
                           {tr({ zh: '添加视频', en: 'Add video' })}

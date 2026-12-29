@@ -1,22 +1,29 @@
-import { dateKey, dayDelta, parseDateTime, timeKey, wallPartsIn, wallToUtc, zoneOffsetMinutes, type WallParts } from '@cuberoot/shared/tz';
+import { dateKey, dayDelta, dayNumber, parseDateTime, timeKey, wallPartsIn, wallToUtc, zoneOffsetMillis, type WallParts } from '@cuberoot/shared/tz';
 
 /** Minutes on a local wall-clock week, not elapsed UTC minutes. */
 export interface AvailabilityRange { start: number; end: number }
 const DAY = 1440;
 export const WEEK = DAY * 7;
+export const MAX_RANGES = 100;
 
 export function shiftDate(date: string, days: number): string {
   const p = parseDateTime(date, '00:00');
-  if (!p) return '';
-  const d = new Date(Date.UTC(p.y, p.mo - 1, p.d + days));
-  return dateKey({ y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate() });
+  if (!p || !Number.isInteger(days)) return '';
+  const d = new Date((dayNumber(p) + days) * 86_400_000);
+  const y = d.getUTCFullYear();
+  if (!(y >= 1 && y <= 9999)) return '';
+  return dateKey({ y, mo: d.getUTCMonth() + 1, d: d.getUTCDate() });
 }
 
 export function weekOf(date: string): string | null {
   const p = parseDateTime(date, '00:00');
-  if (!p || p.y < 100 || shiftDate(date, 0) !== date) return null;
+  if (!p || p.y < 100) return null;
   const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
-  return shiftDate(date, -((weekday + 6) % 7));
+  const monday = shiftDate(date, -((weekday + 6) % 7));
+  // Include Beijing spill on either side, the day-8 endpoint and the calendar's exclusive end.
+  const first = shiftDate(monday, -1);
+  if (first < '0100-01-01' || !shiftDate(monday, 10)) return null;
+  return monday;
 }
 
 export function mergeRanges(ranges: AvailabilityRange[]): AvailabilityRange[] {
@@ -31,15 +38,22 @@ export function mergeRanges(ranges: AvailabilityRange[]): AvailabilityRange[] {
   return out;
 }
 
-export function readRanges(raw: string): AvailabilityRange[] {
-  return mergeRanges(raw.split(',').slice(0, 100).flatMap((part) => {
+export function readRangeState(raw: string) {
+  const merged = mergeRanges(raw.split(',').flatMap((part) => {
     const match = /^(\d+)-(\d+)$/.exec(part);
     return match ? [{ start: Number(match[1]), end: Number(match[2]) }] : [];
   }));
+  return { ranges: merged.slice(0, MAX_RANGES), overflow: merged.length > MAX_RANGES };
+}
+
+export function readRanges(raw: string): AvailabilityRange[] {
+  return readRangeState(raw).ranges;
 }
 
 export function writeRanges(ranges: AvailabilityRange[]): string {
-  return mergeRanges(ranges).map(({ start, end }) => `${start}-${end}`).join(',');
+  const merged = mergeRanges(ranges);
+  if (merged.length > MAX_RANGES) throw new RangeError(`At most ${MAX_RANGES} availability ranges`);
+  return merged.map(({ start, end }) => `${start}-${end}`).join(',');
 }
 
 export function wallAt(week: string, minute: number): WallParts {
@@ -56,15 +70,15 @@ function resolveEndpoint(zone: string, wall: WallParts): Date | null {
   const at = wallToUtc(zone, wall);
   const sameWall = (d: Date) => {
     const p = wallPartsIn(zone, d);
-    return dateKey(p) === dateKey(wall) && timeKey(p) === timeKey(wall);
+    return dateKey(p) === dateKey(wall) && timeKey(p) === timeKey(wall) && p.s === wall.s;
   };
   // A skipped hour must not silently turn into a different appointment time.
   if (!sameWall(at)) return null;
   // Reject repeated wall times rather than silently picking one side of a clock change.
-  const offset = zoneOffsetMinutes(zone, at);
+  const offset = zoneOffsetMillis(zone, at);
   for (const days of [-2, 2]) {
-    const other = zoneOffsetMinutes(zone, new Date(at.getTime() + days * 86_400_000));
-    const candidate = new Date(at.getTime() + (offset - other) * 60_000);
+    const other = zoneOffsetMillis(zone, new Date(at.getTime() + days * 86_400_000));
+    const candidate = new Date(at.getTime() + offset - other);
     if (other !== offset && sameWall(candidate)) return null;
   }
   return at;

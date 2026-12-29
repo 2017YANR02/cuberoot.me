@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PATCH, POST as establish } from '@/app/api/web-session/route';
-import { GET, PUT, POST, DELETE } from '@/app/api/web-session/account/[...path]/route';
+import { DEFAULT_SITE_SETTINGS } from '@cuberoot/shared/appearance';
+import * as account from '@/lib/account-api';
+import { sessionFetch } from '@/lib/session-fetch';
+import { GET, PUT, POST, DELETE, PATCH as accountPatch } from '@/app/api/web-session/account/[...path]/route';
+vi.mock('@/lib/auth-store', () => ({ getSessionToken: () => 'web-session:marker' }));
+vi.mock('@/lib/session-fetch', () => ({ sessionFetch: vi.fn() }));
 const generation = '00000000-0000-4000-8000-000000000001';
 const nextGeneration = '00000000-0000-4000-8000-000000000002';
 const user = (uid = 7) => ({ uid, wcaId: null, name: 'Canonical', avatar: '', avatarSource: 'auto', avatarPreset: null, isAdmin: false });
@@ -35,6 +40,75 @@ describe('same-origin account bridge', () => {
       expect((await GET(request('/account/me', 'GET', undefined, headers), context('me'))).status).toBe(200);
       expect((await GET(request('/account/me', 'GET', undefined, { ...headers, 'X-Web-Session': other }), context('me'))).status).toBe(401);
     }
+  });
+
+  it('forwards every authenticated account client operation under its actual method and path', async () => {
+    // Only pre-login requests and the dedicated identity-choice bridge bypass this route.
+    const separate = new Set([
+      'sendEmailCode', 'verifyEmailCode', 'loginPassword', 'sendPhoneCode', 'verifyPhoneCode',
+      'sendPhonePasswordResetCode', 'verifyPhonePasswordResetCode', 'loginGoogle', 'loginWca',
+      'loginSocial', 'completeIdentityChoice', 'startWechatBrowserLogin', 'exchangeWechatBrowserLogin',
+      'fetchAuthProviders',
+    ]);
+    const calls = {
+      setPassword: () => account.setPassword('password'), removePassword: () => account.removePassword(),
+      deleteAccount: () => account.deleteAccount('user'), issueAccountMergeCode: () => account.issueAccountMergeCode(7),
+      issueIdentityLinkCode: () => account.issueIdentityLinkCode(7), mergeAccount: () => account.mergeAccount('code', 7),
+      updateDisplayName: () => account.updateDisplayName('name'), fetchTeacherSignature: () => account.fetchTeacherSignature(),
+      updateTeacherSignature: () => account.updateTeacherSignature({ mode: 'name', organization: '' }, 7),
+      fetchAccountDeskPetSelection: () => account.fetchAccountDeskPetSelection(),
+      updateAccountDeskPetSelection: () => account.updateAccountDeskPetSelection('pet', 7),
+      fetchAccountBasicProfile: () => account.fetchAccountBasicProfile(),
+      updateAccountBasicProfile: () => account.updateAccountBasicProfile({
+        fullName: null, birthDate: null, gender: null, countryIso2: null, regionCode: null, cityName: null,
+      }),
+      fetchAdminUser: () => account.fetchAdminUser(42), fetchAdminUsers: () => account.fetchAdminUsers({}),
+      deleteAdminUser: () => account.deleteAdminUser(42, '42'),
+      updateAdminDisplayName: () => account.updateAdminDisplayName(42, 'name'),
+      updateAdminRole: () => account.updateAdminRole(42, false), updateAvatar: () => account.updateAvatar({ kind: 'wca' }),
+      linkEmailSend: () => account.linkEmailSend('mail'), linkEmailVerify: () => account.linkEmailVerify('mail', 'code'),
+      replaceEmailVerify: () => account.replaceEmailVerify('mail', 'code'), linkPhoneSend: () => account.linkPhoneSend('phone'),
+      linkPhoneVerify: () => account.linkPhoneVerify('phone', 'code'), replacePhoneVerify: () => account.replacePhoneVerify('phone', 'code'),
+      linkWca: () => account.linkWca('access'), unlinkIdentity: () => account.unlinkIdentity('wca'),
+      linkGoogle: () => account.linkGoogle('assertion'), fetchIdentities: () => account.fetchIdentities(),
+      linkSocial: () => Promise.all(account.REDIRECT_AUTH_PROVIDERS.map(p => account.linkSocial(p, 'code', 'state'))),
+      fetchSocialAuthorization: () => Promise.all(account.REDIRECT_AUTH_PROVIDERS.map(p => account.fetchSocialAuthorization(p, 'link'))),
+      syncSiteSettings: () => Promise.all([undefined, { seed: DEFAULT_SITE_SETTINGS, patch: {} }]
+        .map(update => account.syncSiteSettings(7, new AbortController().signal, update))),
+    };
+    expect(Object.keys(calls).sort()).toEqual(Object.entries(account)
+      .filter(([name, fn]) => typeof fn === 'function' && !separate.has(name)).map(([name]) => name).sort());
+    const handlers: Record<string, typeof GET> = { GET, PUT, POST, DELETE, PATCH: accountPatch };
+    const capture = vi.mocked(sessionFetch).mockRejectedValue(new Error('request captured'));
+    fetcher.mockImplementation(async () => json({ ok: true }));
+    for (const [operation, invoke] of Object.entries(calls)) {
+      capture.mockClear();
+      await expect(invoke()).rejects.toThrow('request captured');
+      expect(capture, operation).toHaveBeenCalled();
+      for (const [input, init] of capture.mock.calls) {
+        expect(new Headers(init?.headers).get('authorization'), operation).toBe('Bearer web-session:marker');
+        const path = new URL(String(input), 'https://example.com').pathname.replace(/^\/v1\/auth\//, '');
+        const method = init?.method ?? 'GET';
+        const handler = handlers[method];
+        if (!handler) throw new Error('Unknown account method ' + method);
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        const response = await handler(request('/account/' + path, method, body), context(path));
+        expect(response.status, operation + ' ' + path).toBe(200);
+        expect(fetcher.mock.lastCall?.[1]).toMatchObject({ method, headers: { Authorization: 'Bearer ' + long } });
+      }
+    }
+  });
+  it('preserves the confirmation and upstream denial without ending the administrator session', async () => {
+    const path = 'admin/users/42/delete';
+    const body = { confirmUserId: '42' };
+    fetcher.mockResolvedValue(json({ error: 'Super administrator required' }, 403));
+    const response = await POST(request('/account/' + path, 'POST', body), context(path));
+    expect(response.status).toBe(403);
+    expect(fetcher.mock.lastCall?.[1]?.body).toBe(JSON.stringify(body));
+    expect(response.headers.has('set-cookie')).toBe(false);
+    expect((await GET(request('/account/' + path, 'GET'), context(path))).status).toBe(404);
+    expect((await POST(request('/account/admin/users/0/delete'), context('admin/users/0/delete'))).status).toBe(404);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it('bridges onboarding reads and idempotent writes without widening PUT access', async () => {

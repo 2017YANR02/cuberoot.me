@@ -610,6 +610,13 @@ export function buildCompSimLeaderboard(args: {
   });
 }
 
+// Locate the practice row by its actual position, since tied ranks can span two pages.
+export function comparisonPagination(count: number, size: number, ownIndex: number, requested: number | null) {
+  const totalPages = Math.max(1, Math.ceil(count / size));
+  const page = Math.min(totalPages, Math.max(1, requested ?? Math.floor(ownIndex / size) + 1));
+  return { page, totalPages, offset: (page - 1) * size };
+}
+
 export function advancesFromRound(
   row: CompSimLeaderboardRow,
   condition: CompWcifRound['advancementCondition'],

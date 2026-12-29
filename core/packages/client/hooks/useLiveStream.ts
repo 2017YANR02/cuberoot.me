@@ -1,3 +1,4 @@
+import { compareRoundScores, isAvgRankedFormat } from '@cuberoot/shared/wca-round';
 import { ensureCompetitionAccess } from '@/lib/competition-access';
 import { useEffect, useRef, useState } from 'react';
 import type { fetchCubingLiveRound } from '@cuberoot/shared/cubing-live';
@@ -53,24 +54,6 @@ export interface RoundMetaForSort {
 }
 
 export type WsStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'error' | 'blocked';
-
-/** 上游 live.min.js 的比较器,移植 1:1。f=`a`/`m`/`''` 用平均优先,其余用单次。 */
-function compareResult(a: LiveResultRow, b: LiveResultRow, format: string): number {
-  let r = 0;
-  if (format === 'a' || format === 'm') {
-    if (a.a > 0 && b.a <= 0) return -1;
-    if (b.a > 0 && a.a <= 0) return 1;
-    r = a.a - b.a;
-  }
-  if (r === 0) {
-    if (a.b > 0 && b.b <= 0) return -1;
-    if (b.b > 0 && a.b <= 0) return 1;
-    r = a.b - b.b;
-  }
-  // 同分按号码升序兜底,跟 upstream 一致
-  if (r === 0) r = a.n - b.n;
-  return r;
-}
 
 interface UseLiveStreamArgs {
   cubingSlug: string | null;
@@ -328,6 +311,7 @@ export function applyResultPatch(
   } else {
     next = arr.concat(incoming);
   }
-  next.sort((x, y) => compareResult(x, y, patch.roundFormat));
+  const byAverage = isAvgRankedFormat(patch.roundFormat);
+  next.sort((x, y) => compareRoundScores(x, y, byAverage) || x.n - y.n);
   return next;
 }

@@ -9,7 +9,7 @@ export interface CollaborativeDocument {
   id: string;
   title: string;
   kind: DocumentKind;
-  ownerKey: string;
+  ownerKey?: string;
   role: DocumentRole;
   createdAt: string;
   updatedAt: string;
@@ -62,6 +62,10 @@ export async function fetchDocumentLibrary(kind: DocumentKind | 'all' = 'documen
 
 export async function fetchDocuments(kind: DocumentKind | 'all' = 'document', search = '', signal?: AbortSignal): Promise<CollaborativeDocument[]> {
   return (await fetchDocumentLibrary(kind, search, signal)).documents;
+}
+
+export function normalizeDocumentId(id: string): string {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id.toLowerCase() : '';
 }
 
 export class DocumentApiError extends Error {
@@ -124,9 +128,9 @@ export async function updateDocumentTitle(id: string, title: string): Promise<vo
   }));
 }
 
-export async function searchDocumentPeople(q: string): Promise<DocumentPerson[]> {
+export async function searchDocumentPeople(id: string, q: string): Promise<DocumentPerson[]> {
   const result = await handleApi<{ people: DocumentPerson[] }>(await sessionFetch(
-    apiUrl(`/v1/documents/people?q=${encodeURIComponent(q)}`),
+    apiUrl(`/v1/documents/people?documentId=${encodeURIComponent(id)}&q=${encodeURIComponent(q)}`),
     { headers: authHeaders(false), cache: 'no-store' },
   ));
   return result.people;

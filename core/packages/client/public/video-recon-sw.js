@@ -36,11 +36,11 @@ async function fetchAndCache(request, key, cache, shell = false) {
 }
 
 self.addEventListener('fetch', event => {
-  if (route !== '/frame-count') return;
+  if (route !== '/frame-count' && route !== '/vendor/video-recon/workers') return;
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== scope.origin || request.headers.has('Range')) return;
-  const shell = request.mode === 'navigate' && url.pathname.replace(/\/$/, '') === path;
+  const shell = route === '/frame-count' && request.mode === 'navigate' && url.pathname.replace(/\/$/, '') === path;
   if (!shell && !isAsset(url)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName).catch(() => undefined);
@@ -83,7 +83,12 @@ self.addEventListener('message', event => {
     for (let index = 0; index < assets.length; index += 4) {
       await Promise.allSettled(assets.slice(index, index + 4).map(async url => {
         const key = cacheKey(url);
-        if (!await cache.match(key)) await fetchAndCache(new Request(url, { credentials: 'omit' }), key, cache);
+        // The entry scripts keep their names across builds but import a fresh
+        // set of hashed chunks. Refresh them alongside the new offline shell.
+        const entry = /^\/vendor\/video-recon\/workers\/[a-z-]+\.(?:js|json)$/.test(url.pathname);
+        if (entry || !await cache.match(key)) {
+          await fetchAndCache(new Request(url, { credentials: 'omit', cache: entry ? 'no-cache' : 'default' }), key, cache);
+        }
       }));
     }
   })().catch(() => { /* Online use does not depend on offline storage. */ }));

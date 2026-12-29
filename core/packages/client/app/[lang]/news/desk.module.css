@@ -76,8 +76,8 @@
 .desk .icon {
   display: inline-grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
   color: var(--sub);
 }
@@ -860,7 +860,7 @@
   .clock { display: none; }
   .desk .record { grid-template-columns: auto minmax(0, 1fr); }
   .record .gain { grid-column: 1 / -1; text-align: start; }
-  .meta .icon { height: 42px; width: 42px; margin-block: -8px; }
+  .meta .icon { margin-block: -8px; }
   .meta { gap: 4px 10px; }
   .selection { padding-top: 4px; }
 }

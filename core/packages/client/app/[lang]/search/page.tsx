@@ -1,20 +1,19 @@
 'use client';
 
 import { parseAsString, useQueryState } from 'nuqs';
-import { isAdminWcaId } from '@cuberoot/shared/admin';
 import BackHome from '@/components/BackHome';
 import LandingSearch from '@/components/LandingSearch';
 import { tr, useLang } from '@/i18n/tr';
-import { useAuthUser } from '@/lib/auth-store';
+import { useIsAdmin } from '@/lib/auth-store';
 import { SEARCH_CARDS, isLandingSearchCardVisible } from '@/lib/landing-sections';
 import './search.css';
 
 export default function SearchPage() {
   const lang = useLang() === 'en' ? 'en' : 'zh';
-  const user = useAuthUser();
+  const admin = useIsAdmin();
   const [query, setQuery] = useQueryState('q', parseAsString.withDefault(''));
   const cards = SEARCH_CARDS.filter((card) => (
-    isLandingSearchCardVisible(card, isAdminWcaId(user?.wcaId))
+    isLandingSearchCardVisible(card, admin)
   ));
 
   return (

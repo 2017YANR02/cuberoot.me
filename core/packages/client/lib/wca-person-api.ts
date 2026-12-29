@@ -12,6 +12,7 @@ import { personDataPath, officialPersonMisc, validPersonMisc, type PersonMisc } 
 
 import { API_ORIGIN, apiUrl } from './api-base';
 import { persistItem } from './safe-storage';
+import { ALL_EVENT_IDS } from './event-constants';
 
 const BASE = 'https://www.worldcubeassociation.org/api/v0';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -101,7 +102,7 @@ export interface PersonPageBundle {
 const MIRROR_TIMEOUT_MS = 10 * 1000;
 const _mirrorInflight = new Map<string, Promise<PersonPageBundle | null>>();
 
-function mirrorBundle(wcaId: string): Promise<PersonPageBundle | null> {
+function mirrorBundle(wcaId: string, retain = true): Promise<PersonPageBundle | null> {
   const hit = _mirrorInflight.get(wcaId);
   if (hit) return hit;
   const ctrl = new AbortController();
@@ -118,7 +119,10 @@ function mirrorBundle(wcaId: string): Promise<PersonPageBundle | null> {
   _mirrorInflight.set(wcaId, p);
   // 合流只覆盖「同一次开页的并发调用」:软导航到别人主页再回来要重新取,
   // 否则这个 Map 会把整个会话的数据钉死(直播成绩当天会变)。
-  void p.then(() => { setTimeout(() => _mirrorInflight.delete(wcaId), 30_000); });
+  void p.then(() => {
+    if (retain) setTimeout(() => _mirrorInflight.delete(wcaId), 30_000);
+    else _mirrorInflight.delete(wcaId);
+  });
   return p;
 }
 
@@ -166,6 +170,10 @@ export async function fetchWcaPerson(
     enhanceFromOfficial(`wca:person:${wcaId}`, () => officialProfile(wcaId), onFresh);
     return bundle.profile;
   }
+  return fallbackProfile(wcaId, onFresh);
+}
+
+function fallbackProfile(wcaId: string, onFresh?: (p: WcaPersonProfile) => void) {
   return cachedFetch(`wca:person:${wcaId}`, () => officialProfile(wcaId), onFresh);
 }
 
@@ -247,18 +255,56 @@ export async function fetchWcaPersonResults(
   wcaId: string,
   onFresh?: (rows: WcaResultRow[]) => void,
 ): Promise<WcaResultRow[]> {
-  const path = `/persons/${encodeURIComponent(wcaId)}/results`;
-  const cacheKey = `wca:results:v3:${wcaId}`;
   const bundle = await mirrorBundle(wcaId);
   if (bundle) {
-    enhanceFromOfficial(cacheKey, () => officialResults(path), onFresh);
+    enhanceFromOfficial(`wca:results:v3:${wcaId}`, () => officialResults(`/persons/${encodeURIComponent(wcaId)}/results`), onFresh);
     return bundle.results;
   }
+  return fallbackResults(wcaId, onFresh);
+}
+
+async function fallbackResults(wcaId: string, onFresh?: (rows: WcaResultRow[]) => void) {
+  const path = `/persons/${encodeURIComponent(wcaId)}/results`;
+  const cacheKey = `wca:results:v3:${wcaId}`;
   try {
     return await cachedFetch(cacheKey, () => officialResults(path), onFresh);
   } catch {
     return cachedFetch(`wca:results:v2:${wcaId}`, async () => normalizeOfficialResults(await wcaJson<OfficialResult[]>(path)), onFresh);
   }
+}
+
+export interface StudentMeta {
+  countryIso2: string;
+  competedEventIds: string[];
+  personalRecords: WcaPersonProfile['personal_records'];
+}
+
+/** Retain summaries only. A student who has only DNFs can still have competed in an event. */
+export async function fetchStudentMetadata(ids: string[], signal: AbortSignal) {
+  const summaries = new Map<string, StudentMeta>();
+  const queue = new Set(ids).values();
+  const worker = async () => {
+    while (!signal.aborted) {
+      const next = queue.next();
+      if (next.done) return;
+      const id = next.value;
+      try {
+        const bundle = await mirrorBundle(id, false);
+        if (signal.aborted) return;
+        const profile = bundle?.profile ?? await fallbackProfile(id);
+        if (signal.aborted) return;
+        const results = bundle?.results ?? await fallbackResults(id);
+        const events = new Set(results.map(r => r.event_id));
+        summaries.set(id, {
+          countryIso2: profile.person.country_iso2,
+          competedEventIds: ALL_EVENT_IDS.filter(event => events.has(event)),
+          personalRecords: profile.personal_records,
+        });
+      } catch { /* A missing student profile should not hide other students. */ }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(ids.length, 4) }, worker));
+  return summaries;
 }
 
 // 历史身份(曾用名 / 曾用国籍)。WCA 公开 API 不含此项,走我们后端的 wca_person_aka 小表。
@@ -327,18 +373,29 @@ export interface ChampionshipPodiumRow {
   averageRecord: string | null;
 }
 
+const pendingPodiums = new Map<string, Promise<ChampionshipPodiumRow[]>>();
+
 export async function fetchWcaPersonChampionshipPodiums(wcaId: string): Promise<ChampionshipPodiumRow[]> {
-  // v2:数据由管道异步灌库,早期空表会被缓存成 []。bump key 作废旧空缓存;且只缓存非空结果,
-  // 避免「暂未灌库」的空数组被缓存 导致数据到位后仍显示「暂无」。
-  const key = `wca:champPodiums:v2:${wcaId}`;
-  const cached = cacheGet<ChampionshipPodiumRow[]>(key);
-  if (cached) return cached;
-  const res = await fetch(apiUrl(personDataPath('podiums', wcaId)));
-  if (!res.ok) throw new Error(`person-championship-podiums ${res.status}`);
-  const json = (await res.json()) as { rows?: ChampionshipPodiumRow[] };
-  const out = Array.isArray(json.rows) ? json.rows : [];
-  if (out.length) cacheSet(key, out);
-  return out;
+  const id = wcaId.trim().toUpperCase();
+  const key = `wca:champPodiums:v2:${id}`;
+  const hit = cacheRead<ChampionshipPodiumRow[]>(key);
+  // A missing podium can mean the statistics import is still in progress.
+  if (hit && Array.isArray(hit.v) && hit.age >= 0 && hit.age < (hit.v.length ? REVALIDATE_AFTER_MS : 30_000)) {
+    return hit.v;
+  }
+  const pending = pendingPodiums.get(id);
+  if (pending) return pending;
+  const request = fetch(apiUrl(personDataPath('podiums', id)), { signal: AbortSignal.timeout(WCA_TIMEOUT_MS) })
+    .then(async res => {
+      if (!res.ok) throw new Error(`person-championship-podiums ${res.status}`);
+      const json = (await res.json()) as { rows?: ChampionshipPodiumRow[] };
+      if (!Array.isArray(json.rows)) return [];
+      cacheSet(key, json.rows);
+      return json.rows;
+    })
+    .finally(() => pendingPodiums.delete(id));
+  pendingPodiums.set(id, request);
+  return request;
 }
 
 export interface WcaCompetition {

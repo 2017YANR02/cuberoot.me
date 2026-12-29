@@ -1,4 +1,5 @@
 'use client';
+import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 
 import { useState } from 'react';
 import MoreToggle from '@/components/MoreToggle';
@@ -52,7 +53,7 @@ export default function TestComparison({ regression, item }: { regression: Regre
       </select> : <span>{tr({ zh: '全量回归', en: 'Regression' })}</span>}
       <span data-result={status}>{tr(statuses[status])}</span>
       <InfoTooltip ariaLabel={tr({ zh: '测试详情', en: 'Test details' })} content={[
-        timestamp && new Date(timestamp).toLocaleString(),
+        timestamp && toLocalIsoDateTime(Date.parse(timestamp)),
         individual && item.latestRun && 'v' + item.latestRun.revision,
         commit, fingerprint,
         tr({ zh: '单样本测试与全量回归可能来自不同代码版本；播放器使用当前代码。', en: 'Individual tests and regression runs may use different code versions. Playback uses current code.' }),

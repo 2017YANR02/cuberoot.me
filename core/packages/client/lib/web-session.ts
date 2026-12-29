@@ -131,7 +131,8 @@ async function accept(
 function withSessionLock<T>(name: 'cookie' | 'handoff', action: () => Promise<T>, mode: LockMode = 'exclusive'): Promise<T> {
   if (!globalThis.navigator?.locks) return action();
   const key = webSessionStorageKey('cuberoot-session-' + name);
-  return navigator.locks.request(key, { mode, signal: sessionTimeout() }, action);
+  // Older DOM declarations nest an async callback's Promise in the lock result.
+  return Promise.resolve(navigator.locks.request(key, { mode, signal: sessionTimeout() }, action));
 }
 
 // Older WebViews have storage events but no Web Locks. Wait for the writer

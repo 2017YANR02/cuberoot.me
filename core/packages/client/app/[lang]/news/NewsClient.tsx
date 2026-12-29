@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { compLocalDate, formatDateRangeIso, toLocalIsoDate, toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import { displayCuberName } from '@/lib/cuber-name-display';
+import { RECORD_BADGE_CONTINENT } from '@/components/ContinentIcon';
 import CubeRootLogo from '@/components/CubeRootLogo';
 import Link from '@/components/AppLink';
 import { useRecentRecords, type RecentRecord } from '@/components/RecentRecords';
@@ -88,12 +89,17 @@ const UNTIMED_EVENTS = new Set(['333fm', '333mbf']);
 const WORLD_TAGS = new Set(['WR', 'FWR', 'NWR']);
 const FLAG_EMOJI = /[\u{1F1E6}-\u{1F1FF}]{2}/gu;
 
+function isContinental(tag: string) {
+  return tag === 'CR' || Object.hasOwn(RECORD_BADGE_CONTINENT, tag);
+}
+
 function recordLevelText(tag: string, t: Translate) {
   if (tag === 'WR') return t('世界纪录', 'World record');
   if (tag === 'FWR') return t('女子世界纪录', 'Female WR');
   if (tag === 'NWR') return t('新人世界纪录', 'Newcomer WR');
   if (tag === 'NR') return t('国家/地区纪录', 'National record');
-  return t('洲际纪录', 'Continental record');
+  if (isContinental(tag)) return t('洲际纪录', 'Continental record');
+  return t('现场成绩', 'Live result');
 }
 
 function recordStory(r: RecentRecord, rank: number, t: Translate, zh: boolean): Story {
@@ -147,7 +153,7 @@ export default function NewsClient({ archive }: { archive: Archive[] }) {
     { id: 'official', label: t('WCA 公告', 'WCA news') },
   ];
 
-  const priority = (r: RecentRecord) => r.tag === 'WR' ? 0 : WORLD_TAGS.has(r.tag) ? 1 : r.tag === 'NR' ? 3 : 2;
+  const priority = (r: RecentRecord) => r.tag === 'WR' ? 0 : WORLD_TAGS.has(r.tag) ? 1 : isContinental(r.tag) ? 2 : r.tag === 'NR' ? 3 : 4;
   const results = [...filled].sort((a,b) => priority(a) - priority(b)
     || (b.recordedAt ?? '').localeCompare(a.recordedAt ?? ''))
     .map((r, i) => recordStory(r, i + 1, t, zh));
@@ -187,7 +193,8 @@ export default function NewsClient({ archive }: { archive: Archive[] }) {
     const rawScore = solve.value || solve.rawTime;
     const score = rawScore ? String(rawScore) : '';
     const title = [person, event, score, t('还原复盘', 'reconstruction')].filter(Boolean).join(' ');
-    const summary = [solve.comp, solve.method, solve.reconer].filter(Boolean).join(' / ');
+    const competition = solve.comp ? localizeCompName(solve.compWcaId ?? '', solve.comp, zh, { date: null }) : '';
+    const summary = [competition, solve.method, solve.reconer].filter(Boolean).join(' / ');
     const date = solve.createdAt ? new Date(solve.createdAt * 1000).toISOString() : solve.reconDate || solve.date;
     const item: Story = {
       ...story('solve-' + solve.id, title, summary, 'person', 'CubeRoot', '/recon/' + reconPathSeg(solve), date),
@@ -289,7 +296,7 @@ export default function NewsClient({ archive }: { archive: Archive[] }) {
   for (const r of results.slice(0, 6)) {
     const score = r.performance;
     if (!score) continue;
-    const breaking = WORLD_TAGS.has(score.tag ?? '') || score.tag !== 'NR';
+    const breaking = WORLD_TAGS.has(score.tag ?? '') || isContinental(score.tag ?? '');
     wire.push({
       id: 'wire-' + r.id,
       prefix: recordLevelText(score.tag ?? '', t),

@@ -28,7 +28,7 @@ import {
   fetchNotifications, markNotificationsRead, markNotificationsUnread, fetchEmailNotifyPref, setEmailNotifyPref,
   type SiteNotification, type NotificationKind,
 } from '@/lib/notifications-api';
-import { refreshNotificationsUnread } from '@/lib/notifications-unread';
+import { refreshNotificationsUnread, useNotificationsUnread } from '@/lib/notifications-unread';
 import './notifications.css';
 import TrafficAlert from './_TrafficAlert';
 import { EMBEDDED_ACCOUNT_HANDOFF_MISSING } from '@/lib/mobile-embed-auth';
@@ -277,7 +277,13 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
   const [preview, setPreview] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [missing, setMissing] = useState(false);
-  const [markingAll, setMarkingAll] = useState(false);
+  const unreadCount = useNotificationsUnread();
+  const [savingEmail, setSavingEmail] = useState(false);
+  // Render optimistic flags separately from fetched rows. A failed write only
+  // drops its own flag, never an entire (possibly filtered or paged) snapshot.
+  const [pending, setPending] = useState(new Map<number | 'all', boolean>());
+  const markingAll = pending.has('all');
+  const revision = useRef(0);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -395,14 +401,22 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
       if (fetching || (background && document.hidden)) return;
       fetching = true;
       try {
-        const rows = await fetchNotifications(51, {
-          q: term,
-          kinds: matchingKinds.split(',').filter(Boolean),
-          before,
-          unreadOnly: statusFilter === 'unread',
-          categoryKinds: categoryKey ? categoryKey.split(',') : undefined,
-        });
-        if (!active) return;
+        let rows: SiteNotification[];
+        // Discard stale polls. Retry foreground reads so changing filters or
+        // paging during a write doesn't leave the new list empty.
+        while (true) {
+          const started = revision.current;
+          rows = await fetchNotifications(51, {
+            q: term,
+            kinds: matchingKinds.split(',').filter(Boolean),
+            before,
+            unreadOnly: statusFilter === 'unread',
+            categoryKinds: categoryKey ? categoryKey.split(',') : undefined,
+          });
+          if (!active) return;
+          if (started === revision.current) break;
+          if (background) return;
+        }
         setErr(null);
         // Older API deployments ignore the cursor on an unfiltered inbox.
         if (before && rows.some(row => row.id === before)) {
@@ -435,55 +449,59 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
 
   useEffect(() => {
     if (!user || mode !== 'inbox') return;
-    fetchEmailNotifyPref().then(setEmailNotify).catch(() => {});
+    void refreshNotificationsUnread();
+    let active = true;
+    fetchEmailNotifyPref().then(value => { if (active) setEmailNotify(value); }).catch(() => {});
+    return () => { active = false; };
   }, [user, mode]);
 
   // Apply client-side safety filtering so older API deployments still honor status & category filters.
   const visibleItems = useMemo(() => {
     if (!items) return null;
     const allowed = category === 'all' ? null : new Set<NotificationKind>(CATEGORY_KINDS[category]);
-    return items.filter((n) => {
+    return items.map(item => {
+      const read = markingAll || (pending.get(item.id) ?? item.read);
+      return read === item.read ? item : { ...item, read };
+    }).filter((n) => {
       if (statusFilter === 'unread' && n.read) return false;
       if (allowed && !allowed.has(n.kind)) return false;
       return true;
     });
-  }, [items, statusFilter, category]);
+  }, [items, statusFilter, category, markingAll, pending]);
 
-  const hasUnreadInList = Boolean(items?.some((n) => !n.read));
+  // A complete, unfiltered result takes precedence over a lagging badge.
+  // Otherwise older or filtered-out messages can still be marked read.
+  const mayHaveHiddenRows = hasMore || category !== 'all' || Boolean(term);
+  const hasUnread = items?.some(item => !item.read) || (mayHaveHiddenRows && unreadCount > 0);
   const hasFilters = statusFilter !== 'all' || category !== 'all' || Boolean(term);
 
-  async function setReadState(id: number, read: boolean) {
-    const previous = items;
-    setItems((current) => current?.map((item) => (item.id === id ? { ...item, read } : item)) ?? null);
-    try {
-      if (read) await markNotificationsRead([id]);
-      else await markNotificationsUnread([id]);
-      await refreshNotificationsUnread();
-    } catch (e) {
-      setItems(previous);
-      setErr(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function markAllRead() {
-    if (markingAll) return;
-    const previous = items;
-    setMarkingAll(true);
+  async function setReadState(id: number | 'all', read: boolean) {
+    if (markingAll || pending.has(id) || (id === 'all' && pending.size)) return;
+    setPending(current => new Map(current).set(id, read));
     setErr(null);
-    setItems((current) => current?.map((item) => ({ ...item, read: true })) ?? null);
     try {
-      await markNotificationsRead();
-      await refreshNotificationsUnread();
+      if (id === 'all') await markNotificationsRead();
+      else if (read) await markNotificationsRead([id]);
+      else await markNotificationsUnread([id]);
+      revision.current++;
+      setItems(current => current?.map(item =>
+        id === 'all' || item.id === id ? { ...item, read } : item) ?? null);
+      void refreshNotificationsUnread();
     } catch (e) {
-      setItems(previous);
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setMarkingAll(false);
+      setPending(current => {
+        const next = new Map(current);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
   // 乐观切换:失败回滚,免开关卡在错的位置。
   async function toggleEmail(next: boolean) {
+    if (savingEmail) return;
+    setSavingEmail(true);
     const prev = emailNotify;
     setEmailNotify(next);
     try {
@@ -491,6 +509,8 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
     } catch (e) {
       setEmailNotify(prev);
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingEmail(false);
     }
   }
 
@@ -554,6 +574,7 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
             <div className="ntf-prefs">
               <BoolToggle
                 value={emailNotify}
+                disabled={savingEmail}
                 onChange={toggleEmail}
                 label={t('新消息也发邮件给我', 'Also email me about new notifications')}
               />
@@ -590,8 +611,8 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
             <button
               type="button"
               className="ntf-mark-all-btn"
-              disabled={markingAll || (!hasUnreadInList && statusFilter !== 'unread')}
-              onClick={() => void markAllRead()}
+              disabled={pending.size > 0 || !hasUnread}
+              onClick={() => void setReadState('all', true)}
             >
               <CheckCheck size={15} aria-hidden="true" />
               <span>{t('全部已读', 'Mark all read')}</span>
@@ -691,6 +712,7 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
                         {...tip}
                         type="button"
                         className="ntf-read-toggle"
+                        disabled={markingAll || pending.has(n.id)}
                         aria-label={toggleLabel}
                         onClick={() => void setReadState(n.id, !n.read)}
                       >

@@ -59,8 +59,8 @@ for (const config of configs) {
 
 const lines = [
   '/**',
-  ' * Generated from mikavilpas/squanmate algsets. Keep names, order, parity',
-  ' * grouping, and algorithms byte-for-byte equivalent to the upstream data.',
+  ' * Generated from mikavilpas/squanmate algsets. Keep names, order and parity',
+  ' * grouping. Normalize primes and correct the duplicated PLL Z turn.',
   ' * Regenerate from core with:',
   ' * node packages/client/scripts/generate-sq1-alg-trainer-data.mjs ../../squanmate',
   ' */',
@@ -90,7 +90,12 @@ for (const config of configs) {
   for (const parity of ['even', 'odd']) {
     config[parity].forEach((item, index) => {
       const id = `${config.id}:${parity}:${index + 1}`;
-      lines.push(`    { id: ${JSON.stringify(id)}, groupId: ${JSON.stringify(config.id)}, parity: ${JSON.stringify(parity)}, name: ${JSON.stringify(item.name)}, algorithm: ${JSON.stringify(item.algorithm)} },`);
+      let algorithm = item.algorithm.replaceAll('\u2019', "'");
+      // The upstream PLL Z has a duplicate final M2. Match the EP Z / - case.
+      if (id === 'permute-last-layer:even:3' && algorithm === "M2 U' M2 U M2 M2") {
+        algorithm = "M2 U' M2 U M2";
+      }
+      lines.push(`    { id: ${JSON.stringify(id)}, groupId: ${JSON.stringify(config.id)}, parity: ${JSON.stringify(parity)}, name: ${JSON.stringify(item.name)}, algorithm: ${JSON.stringify(algorithm)} },`);
     });
   }
   lines.push('  ] },');

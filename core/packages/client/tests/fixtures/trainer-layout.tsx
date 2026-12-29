@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import MobileEmbedBridge from '@/components/MobileEmbedBridge';
 import TimerTrainingWorkspace from '@/app/[lang]/timer/_shell/TimerTrainingWorkspace';
 import { TimerPracticeUrlProvider } from '@/lib/timer-practice-url-adapter';
-import { useTrainerStore } from '@/lib/trainer-store';
+import { TimerState, useTrainerStore } from '@/lib/trainer-store';
 import type { AlgCase } from '@cuberoot/shared/alg';
 
 const mix = new URLSearchParams(location.search).get('content') === 'mix';
@@ -26,6 +26,14 @@ const cases = Array.from({ length: mix ? 493 : 472 }, (_, i): AlgCase => ({
 const store = useTrainerStore.getState();
 if (mix) store.loadMixSession('3x3', ['pll', 'zbll'], cases);
 else store.loadSession('3x3', 'zbll', cases, { defaultAll: true });
+
+if (new URLSearchParams(location.search).has('timed')) {
+  store.setTiming(true);
+  const now = Date.now();
+  store.startTimer(now - 1234);
+  store.stopTimer(now);
+  store.setTimerState(TimerState.NOT_RUNNING);
+}
 
 createRoot(document.getElementById('app')!).render(
   <TimerPracticeUrlProvider>

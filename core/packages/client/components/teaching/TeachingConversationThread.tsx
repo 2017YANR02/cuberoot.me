@@ -249,6 +249,7 @@ export default function TeachingConversationThread({
           {!hosted && <h2>{t('回复', 'Reply')}</h2>}
           <form
             className="teaching-form"
+            data-org-dirty={!!replyBody}
             onSubmit={submitReply}
             onChange={() => { resetReplyKey(); setReplyMessage(''); setReplyError(''); }}
           >

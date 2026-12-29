@@ -1,3 +1,4 @@
+import type { EMPTY_RECON_SOLUTION_STATS } from '@cuberoot/shared/recon-completion';
 import { optionalSessionGet, sessionFetch } from '@/lib/session-fetch';
 // Full port of packages/client-vite/src/utils/recon_api.ts to client.
 // Auth + write endpoints included.
@@ -18,7 +19,7 @@ function originForUrl(): string {
 
 async function apiGet<T>(
   path: string, params: Record<string, string> = {},
-  { cache, viewer }: { cache?: RequestCache; viewer?: 'optional' | 'required' } = {},
+  { cache, viewer, signal }: { cache?: RequestCache; signal?: AbortSignal; viewer?: 'optional' | 'required' } = {},
 ): Promise<T> {
   const url = new URL(`${API_BASE}${path}`, originForUrl());
   url.searchParams.set('v', '2');
@@ -26,8 +27,12 @@ async function apiGet<T>(
     if (v) url.searchParams.set(k, v);
   }
   const response = viewer === undefined
-    ? await fetch(url.toString(), { credentials: 'omit', cache })
-    : await (viewer === 'optional' ? optionalSessionGet : sessionFetch)(url.toString(), { headers: authHeaders(false), cache });
+    ? await fetch(url.toString(), { credentials: 'omit', cache, signal })
+    : await (viewer === 'optional' ? optionalSessionGet : sessionFetch)(url.toString(), { headers: authHeaders(false), cache, signal });
+  return handleReconResponse<T>(response);
+}
+
+async function handleReconResponse<T>(response: Response): Promise<T> {
   try {
     return await handleApi<T>(response);
   } catch (error) {
@@ -36,19 +41,19 @@ async function apiGet<T>(
 }
 
 async function apiPost<T>(path: string, body: unknown): Promise<T> {
-  return handleApi<T>(await sessionFetch(`${API_BASE}${path}`, {
+  return handleReconResponse<T>(await sessionFetch(`${API_BASE}${path}`, {
     method: 'POST', headers: authHeaders(), body: JSON.stringify(body),
   }));
 }
 
 async function apiPut<T>(path: string, body: unknown): Promise<T> {
-  return handleApi<T>(await sessionFetch(`${API_BASE}${path}`, {
+  return handleReconResponse<T>(await sessionFetch(`${API_BASE}${path}`, {
     method: 'PUT', headers: authHeaders(), body: JSON.stringify(body),
   }));
 }
 
 async function apiDelete<T>(path: string, body?: unknown): Promise<T> {
-  return handleApi<T>(await sessionFetch(`${API_BASE}${path}`, {
+  return handleReconResponse<T>(await sessionFetch(`${API_BASE}${path}`, {
     method: 'DELETE', headers: authHeaders(body !== undefined),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }));
@@ -58,6 +63,13 @@ async function apiDelete<T>(path: string, body?: unknown): Promise<T> {
 
 export async function listRecons(wcaId?: string): Promise<ReconSolve[]> {
   return apiGet<ReconSolve[]>('/list', wcaId ? { wcaId } : {}, { viewer: 'optional' });
+}
+
+export async function listRelatedRecons({ personId, person, compWcaId, event }: Pick<ReconSolve, 'personId' | 'person' | 'compWcaId' | 'event'>): Promise<ReconSolve[]> {
+  if (!event || !(personId || person || compWcaId)) return [];
+  return apiGet<ReconSolve[]>('/list', {
+    related: '1', event, wcaId: personId || '', person: personId ? '' : person || '', comp: compWcaId || '',
+  }, { viewer: 'optional', cache: 'no-store' });
 }
 
 // 某场比赛的全部 recon(/wca/comp 逐把成绩→复盘跳转用)。
@@ -75,7 +87,7 @@ export async function getRecon(id: number): Promise<ReconSolve> {
 // 同一打乱串的其它复盘(轻量,只回匹配行)。详情页「相同打乱的复盘」用,
 // 替代旧的「拉全量 /list 再客户端过滤」。
 export async function getSameScramble(id: number): Promise<ReconSolve[]> {
-  return apiGet<ReconSolve[]>(`/${id}/same-scramble`, { v: '2' }, { cache: 'no-cache' });
+  return apiGet<ReconSolve[]>(`/${id}/same-scramble`, { v: '3' }, { cache: 'no-cache' });
 }
 
 // 个人复盘主页:某选手参与的全部 recon(作为选手 / 合作者 / 复盘者 / 添加者)。
@@ -133,7 +145,10 @@ export async function addRecon(solve: Partial<ReconSolve>): Promise<ReconSolve> 
   return apiPost<ReconSolve>('', solve);
 }
 
-export async function updateRecon(id: number, fields: Partial<ReconSolve>): Promise<{ ok: boolean }> {
+// On edits an omitted key preserves the column. Explicit null clears it.
+type ClearableField = 'rawTime' | 'average' | 'execTime' | 'memoTime' | 'solveNum' | 'dupReason' | keyof typeof EMPTY_RECON_SOLUTION_STATS;
+type ReconEdit = Partial<Omit<ReconSolve, ClearableField>> & { [K in ClearableField]?: ReconSolve[K] | null };
+export async function updateRecon(id: number, fields: ReconEdit): Promise<{ ok: boolean }> {
   return apiPut<{ ok: boolean }>(`/${id}`, fields);
 }
 
@@ -247,23 +262,25 @@ export async function deleteComment(commentId: number): Promise<{ ok: boolean }>
 interface DuplicateResult { exists: boolean; id?: number }
 
 // 判重口径 = 同选手 + 同打乱(与后端 buildDuplicateQuery 同源)。
-// 选手 = personId(优先)否则 person 名;打乱 = wcaScramble(优先),再回退 optimalScramble / scramble。
+// 选手 = personId(优先)否则 person 名;打乱 = 官方、最优、普通三栏交叉匹配。
 export async function checkDuplicate(params: {
+  event?: string;
   person?: string;
   personId?: string;
   wcaScramble?: string;
   optimalScramble?: string;
   scramble?: string;
   excludeId?: number;
-}): Promise<DuplicateResult> {
+}, signal?: AbortSignal): Promise<DuplicateResult> {
   const queryParams: Record<string, string> = {};
+  if (params.event) queryParams.event = params.event;
   if (params.personId) queryParams.personId = params.personId;
   if (params.person) queryParams.person = params.person;
   if (params.wcaScramble) queryParams.wcaScramble = params.wcaScramble;
   if (params.optimalScramble) queryParams.optimalScramble = params.optimalScramble;
   if (params.scramble) queryParams.scramble = params.scramble;
   if (params.excludeId) queryParams.excludeId = String(params.excludeId);
-  return apiGet<DuplicateResult>('/check-duplicate', queryParams);
+  return apiGet<DuplicateResult>('/check-duplicate', queryParams, { viewer: 'optional', cache: 'no-store', signal });
 }
 
 // ── Person / comp search ──
@@ -296,7 +313,7 @@ export interface MethodCubeHistory { methods: string[]; cubes: string[] }
 export async function fetchMethodCubeHistory(wcaId: string, event: string): Promise<MethodCubeHistory> {
   if (!wcaId || !event) return { methods: [], cubes: [] };
   try {
-    return await apiGet<MethodCubeHistory>('/method-cube-history', { wcaId, event });
+    return await apiGet<MethodCubeHistory>('/method-cube-history', { wcaId, event, v: '3' }, { cache: 'no-store' });
   } catch {
     return { methods: [], cubes: [] };
   }

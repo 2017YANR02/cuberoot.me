@@ -1200,6 +1200,22 @@ describe('online competition views', () => {
     expect(host.querySelector('.competition-registrations, .competition-supervision-desk')).toBeNull();
   });
 
+  it('shows the host one payment notice and one pending draw action', async () => {
+    api.user = { uid: 7, isAdmin: true };
+    const competition = fixture('draw-pending', {
+      canManage: true, isEntrant: false, format: 'advancement',
+      registrationClosesAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    api.listCompetitionRegistrations.mockResolvedValue({ registrations: [{
+      ...smartEntry('reservation'), userId: 8, status: 'reserved', reservationExpiresAt: new Date(Date.now() + 300_000).toISOString(),
+    }] });
+    api.getCompetitionBrackets.mockResolvedValue({ generated: false, matches: [], standings: [] });
+    await renderWorkspace(['manage', competition.id]);
+    expect(host.textContent?.match(/仍有待付款名额。/g)).toHaveLength(1);
+    expect(host.textContent?.match(/签表尚未生成，查看桌台/g)).toHaveLength(1);
+  });
+
   it('keeps workspace navigation in the sidebar and quick test creation on overview only', async () => {
     api.user = { uid: 7, isAdmin: true };
     const managed = fixture('managed', { canManage: true, isEntrant: false });
@@ -1272,10 +1288,10 @@ describe('online competition views', () => {
   it.each([
     { lang: 'zh', segments: ['supervise'], query: {}, target: '/zh/competitions/workspace/supervise' },
     { lang: 'en', segments: ['supervise', 'session'], query: { match: 'table', tag: ['a', 'b'] },
-      target: '/competitions/workspace/supervise/session?match=table&tag=a&tag=b' },
+      target: '/en/competitions/workspace/supervise/session?match=table&tag=a&tag=b' },
     { lang: 'zh', segments: ['admin', 'review'], query: {}, target: '/zh/competitions/workspace/review' },
     { lang: 'en', segments: ['admin', 'organizer-applications'], query: { tab: 'events' },
-      target: '/competitions/workspace/review?tab=organizers' },
+      target: '/en/competitions/workspace/review?tab=organizers' },
   ])('redirects legacy $lang entry $segments to $target', async ({ lang, segments, query, target }) => {
     await expect(CompetitionPage({
       params: Promise.resolve({ lang, segments }), searchParams: Promise.resolve(query),

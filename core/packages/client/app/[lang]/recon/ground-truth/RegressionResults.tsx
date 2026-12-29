@@ -1,4 +1,5 @@
 'use client';
+import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import PageHeading from '@/components/PageHeading';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { ContentSkeleton, SkeletonBlock } from '@/components/ContentSkeleton';
@@ -211,7 +212,7 @@ export default function RegressionResults({ title: heading }: { title?: ReactNod
         <label className="gt-filter-label"><span>{tr({ zh: '检查历史', en: 'Check history' })}</span>
           <select className="gt-filter-select" value={run?.id ?? ''} onChange={e => { setRunId(e.target.value); setCasePage(1); }}>
             {!history?.runs.length && <option value="">{tr(!history && !error ? { zh: '加载中…', en: 'Loading…' } : { zh: '还没有检查记录', en: 'No checks recorded yet' })}</option>}
-            {history?.runs.map(item => <option key={item.id} value={item.id}>{new Date(item.startedAt).toLocaleString()}&ensp;{tr(STATUS[item.status])}</option>)}
+            {history?.runs.map(item => <option key={item.id} value={item.id}>{toLocalIsoDateTime(Date.parse(item.startedAt))}&ensp;{tr(STATUS[item.status])}</option>)}
           </select>
         </label>
         <button className="gt-refresh" type="button" disabled={!offset || loading} onClick={() => { setOffset(Math.max(0, offset - 20)); setRunId(''); }}>{tr({ zh: '较新记录', en: 'Newer' })}</button>

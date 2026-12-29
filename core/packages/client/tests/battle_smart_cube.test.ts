@@ -228,6 +228,32 @@ describe('一颗魔方轮流拧(shared)', () => {
 });
 
 describe('和按键那条路并存', () => {
+  it.each([true, false])('同步观察混排可按住后松手开局，魔方先预备 %s', cubeFirst => {
+    useBattleStore.setState({ syncStart: true, inspectionTime: 15 });
+    const store = useBattleStore.getState();
+    if (cubeFirst) store.cubeArm(0);
+    store.playerDown(1);
+    store.playerUp(1);
+    store.playerDown(1);
+    if (!cubeFirst) store.cubeArm(0);
+    vi.advanceTimersByTime(DELAY - 1);
+    expect(P(1).canStart).toBe(false);
+    vi.advanceTimersByTime(2);
+    expect([P(0).canStart, P(1).canStart]).toEqual([true, true]);
+    store.playerUp(1);
+    expect([P(0).isTiming, P(1).isTiming]).toEqual([true, true]);
+    expect(P(0).startTime).toBe(P(1).startTime);
+  });
+
+  it('同步观察不能把仍在观察的按键选手当作已按住', () => {
+    useBattleStore.setState({ syncStart: true, inspectionTime: 15 });
+    const store = useBattleStore.getState();
+    for (const id of [0, 1]) { store.playerDown(id); store.playerUp(id); }
+    store.playerDown(1);
+    vi.advanceTimersByTime(DELAY + 1);
+    expect([P(0).canStart, P(1).canStart]).toEqual([false, false]);
+  });
+
   it('同步观察后由魔方第一手带所有玩家起表', () => {
     useBattleStore.setState({ syncStart: true, inspectionTime: 15 });
     const store = useBattleStore.getState();

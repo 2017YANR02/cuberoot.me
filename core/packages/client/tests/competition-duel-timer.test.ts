@@ -81,6 +81,17 @@ describe('ordinary duel timer', () => {
     expect(api.recordCompetitionDuel).toHaveBeenCalledWith('match', 2, { centiseconds: 123, penalty: 'none' }, expect.any(String));
   });
 
+  it('keeps a 1:58 stop during the three seconds before confirmation', async () => {
+    await act(async () => root.render(createElement(DuelTimer, {
+      duel: duel({ inspectAt: iso(epoch), solveAt: iso(epoch) }), clockOffset: epoch, onSaved: vi.fn(),
+    })));
+    await act(async () => { vi.advanceTimersByTime(118_000); keyboard('keydown', 'k'); });
+    await act(async () => { vi.advanceTimersByTime(3_000); });
+    expect(api.setCompetitionDuelPhase).not.toHaveBeenCalled();
+    await act(async () => button('提交本局成绩').click());
+    expect(api.recordCompetitionDuel).toHaveBeenCalledExactlyOnceWith('match', 2, { centiseconds: 11800, penalty: 'none' }, expect.any(String));
+  });
+
   it('keeps a self-service timer idle until the entrant holds and releases Space', async () => {
     const onResult = vi.fn();
     await act(async () => root.render(createElement(CompetitionSelfTimer, { disabled: false, onResult })));

@@ -45,6 +45,38 @@ describe('Mini Program web-view bridge', () => {
     expect(switchTab).not.toHaveBeenCalled();
   });
 
+  it.each(['success', 'fail', 'switched'] as const)('reopens the WeChat account tab for WCA linking on iOS: %s', async result => {
+    const navigateTo = vi.fn();
+    const reLaunch = vi.fn((options: { url: string; success(): void; fail(): void }) => options[result === 'success' ? 'success' : 'fail']());
+    const ticket = 'a'.repeat(43);
+    const url = 'https://cuberoot.me/auth/miniprogram/wca-link?ticket=' + ticket;
+    const getEnv = vi.fn((cb: (env: object) => void) => cb({ miniprogram: true }));
+    vi.stubGlobal('window', {
+      addEventListener: vi.fn(), clearTimeout, setTimeout, navigator: { userAgent: 'iPhone MicroMessenger' },
+      wx: { miniProgram: { navigateTo, reLaunch, getEnv } },
+    });
+    let marker = 'native-session';
+    vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'cuberoot_web_session_marker' ? marker : null });
+    const removeItem = vi.fn();
+    vi.stubGlobal('sessionStorage', { getItem: (key: string) => key === 'wca_oauth_intent' ? 'link' : null, removeItem });
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      if (result === 'switched') marker = 'different-session';
+      return Response.json({ ticket, url });
+    }));
+    const { authActions } = await import('@/lib/auth-store');
+    const pending = authActions.loginWithWca();
+    if (result === 'success') await expect(pending).resolves.toBeUndefined();
+    else await expect(pending).rejects.toThrow('WCA link unavailable');
+    expect(removeItem).toHaveBeenCalledWith('wca_oauth_intent');
+    expect(getEnv).toHaveBeenCalledOnce();
+    expect(navigateTo).not.toHaveBeenCalled();
+    if (result === 'switched') {
+      expect(reLaunch).not.toHaveBeenCalled();
+      return;
+    }
+    expect(reLaunch.mock.calls[0][0].url).toBe(`/pages/account/index?wcaLink=${ticket}&wcaUrl=${encodeURIComponent(url)}`);
+  });
+
   it('opens native WeChat order checkout without forwarding credentials or an arbitrary URL', async () => {
     const navigateTo = vi.fn((options: { success(): void }) => options.success());
     vi.stubGlobal('window', { addEventListener: vi.fn(), clearTimeout, setTimeout, navigator: { userAgent: 'MicroMessenger miniProgram' }, wx: { miniProgram: { navigateTo } } });
@@ -90,10 +122,29 @@ describe('Mini Program web-view bridge', () => {
     expect(postMessage).toHaveBeenCalledWith({
       data: { type: 'cuberoot:session', action: 'logout' },
     });
-    expect(navigateBack).toHaveBeenCalledWith({ delta: 1 });
+    expect(navigateBack).toHaveBeenCalledWith({ delta: 1, fail: expect.any(Function) });
     expect(postMessage.mock.invocationCallOrder[0]).toBeLessThan(
       navigateBack.mock.invocationCallOrder[0],
     );
+  });
+
+  it.each(['tools', 'timer', 'no-stack', 'throw'] as const)('flushes logout by recreating the account tab at a root page: %s', async scenario => {
+    const postMessage = vi.fn();
+    const reLaunch = vi.fn();
+    const navigateBack = vi.fn(({ fail }) => {
+      if (scenario === 'throw') throw new Error('no parent');
+      fail({ errMsg: 'no parent' });
+    });
+    vi.stubGlobal('sessionStorage', { getItem: (key: string) => key === 'cuberoot.native-tab' ? scenario : null });
+    vi.stubGlobal('window', {
+      addEventListener: vi.fn(), clearTimeout, setTimeout, navigator: { userAgent: 'MicroMessenger miniProgram' },
+      wx: { miniProgram: { navigateBack, navigateTo: vi.fn(), postMessage, reLaunch } },
+    });
+    const { notifyMiniProgramLogout } = await import('@/lib/miniprogram-bridge');
+    await expect(notifyMiniProgramLogout()).resolves.toBe(true);
+    expect(navigateBack).toHaveBeenCalledTimes(scenario === 'tools' || scenario === 'timer' ? 0 : 1);
+    expect(reLaunch).toHaveBeenCalledWith({ url: '/pages/account/index' });
+    expect(postMessage.mock.invocationCallOrder[0]).toBeLessThan(reLaunch.mock.invocationCallOrder[0]);
   });
 
   it('does nothing in an ordinary browser', async () => {

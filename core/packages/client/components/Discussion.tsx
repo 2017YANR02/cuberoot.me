@@ -56,13 +56,13 @@ export function DiscussionComposer({
 
   if (!user) {
     return (
-      <div
+      <button
+        type="button"
         className="detail-comment-login-hint"
         onClick={() => authActions.login()}
-        style={{ cursor: 'pointer' }}
       >
         <Key size={16} /> {loginHint}
-      </div>
+      </button>
     );
   }
 

@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { correctedCompetitionResults, computeCompRecords } from '@/app/[lang]/wca/comp/[slug]/record-news';
+import { computePodiumGroups, type LiveResult, type PodiumSnapshot } from '@/lib/competition-podium';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildDualRows,
+  classifyPr,
   computeOverallAdvancers,
   computePlaces,
   computePsychTieRanks,
@@ -9,12 +14,15 @@ import {
   makeEffRank,
   rankComparator,
   resolveEffectiveRoundValues,
+  resolveResultsTableRow,
   safeDecodeURIComponent,
   shouldShowRoundAverage,
   type CompRankResult,
   type CompRankUser,
 } from '@/app/[lang]/wca/comp/[slug]/comp-ranking';
 import { personRoundChangeKey, type ResultChange } from '@/lib/result-watch-api';
+
+vi.mock('@/components/LangToggle', () => ({ default: () => null }));
 
 function res(overrides: Partial<CompRankResult> & { n: number }): CompRankResult {
   return {
@@ -128,6 +136,25 @@ describe('comp-ranking single source of truth', () => {
     expect(computeRoundPlaceForCompetitor([r1, r2], 2, 'a', users, changeMap)).toBe(2);
   });
 
+  it('shows pending videos without applying pending scores and recalculates PR after approval', () => {
+    const row = { ...res({ n: 1, b: 700, a: 950 }), pS: 1, pA: 3 };
+    const ranks = { world_rank: 20, continental_rank: 5, national_rank: 2 };
+    const pb = { '333': { single: { best: 750, ...ranks }, average: { best: 900, ...ranks } } };
+    const pendingVideo = 'https://youtu.be/abcdefghijk';
+    const changes = [
+      approvedChange({ fields: [{ field: 'best', old: 700, new: 800 }] }),
+      approvedChange({ status: 'pending', fields: [
+        { field: 'best', old: 800, new: 600 },
+        { field: 'attempt_videos', old: [], new: [pendingVideo] },
+      ] }),
+    ];
+    expect(resolveResultsTableRow(row, pb, changes)).toMatchObject({
+      best: 800, singleRank: null, averageRank: 3, pendingVideos: [pendingVideo], chain: [changes[0]],
+    });
+    changes.push(approvedChange({ fields: [{ field: 'average', old: 950, new: 880 }] }));
+    expect(resolveResultsTableRow(row, pb, changes).averageRank).toBe(1);
+  });
+
   it('applies changeMap inside buildDualRows so corrected round wins and dual places update', () => {
     const users: Record<string, CompRankUser> = {
       '1': { number: 1, wcaid: '2020ALIC01' },
@@ -199,5 +226,101 @@ describe('comp-ranking single source of truth', () => {
     expect(safeDecodeURIComponent('WCA%20Open%202026')).toBe('WCA Open 2026');
     expect(safeDecodeURIComponent('bad%E0%A4%Aslug')).toBe('bad%E0%A4%Aslug');
     expect(safeDecodeURIComponent('%')).toBe('%');
+  });
+});
+
+it('keeps tied best singles together at an average cutoff even with different invalid averages', () => {
+  const rows = [res({ n: 1, a: -1, b: 800, v: [800, -1, -1] }), res({ n: 2, a: 0, b: 800, v: [800] }),
+    res({ n: 3, a: -2, b: -2, v: [-2] }), res({ n: 4, a: -1, b: -1, v: [-1] })];
+  expect(computePlaces(rows, true)).toEqual([1, 1, 3, 3]);
+  expect(computeOverallAdvancers(rows, 'a', new Set(), false, 1)).toEqual(new Set([1, 2]));
+});
+
+function finalSnapshot(scores: number[], dual = false): PodiumSnapshot {
+  const round = (i: string) => ({ i, e: '333bf', f: '3', co: 0, tl: 0, n: 0, s: 1, rn: 1, tt: 3, name: i });
+  const rows = scores.map((b, index): LiveResult => ({
+    i: index, c: 1, n: index + 1, e: '333bf', r: 'f', f: '3', b, a: -1, v: [b, -1, -1], sr: '', ar: '',
+  }));
+  return {
+    slug: 'TestComp2026',
+    events: [{ i: '333bf', name: 'Blind', dual, rs: dual ? [round('1'), round('f')] : [round('f')] }],
+    users: { '1': { number: 1, name: 'Test', wcaid: '2020TEST01', region: 'CN' } },
+    resultsByRound: { '333bf:f': rows, '333bf:1': [{ ...rows[0], r: '1', b: 500, v: [500] }] },
+  };
+}
+
+describe('competition podium eligibility', () => {
+  it.each([[], [710], [710, 820], [710, 820, 930, 930]].map(scores => ({ scores })))('keeps valid singles $scores including ties and drops all failures', ({ scores }) => {
+    const data = finalSnapshot([...scores, -1, -2, 0, -1]);
+    expect(computePodiumGroups(data, 2026, undefined).flatMap(g => g.rows.map(r => r.b))).toEqual(scores);
+  });
+
+  it('takes the better valid round after approval, without counting a pending edit', () => {
+    const data = finalSnapshot([710, 820], true);
+    const changes = new Map<string, ResultChange[]>(['1', 'f'].map(r =>
+      [personRoundChangeKey('2020TEST01', '333bf', r), [approvedChange({
+        status: r === '1' ? 'approved' : 'pending', fields: [{ field: 'best', old: 500, new: -1 }],
+      })]]));
+    expect(computePodiumGroups(data, 2026, undefined, changes)[0].rows.map(r => r.r)).toEqual(['f', 'f']);
+    data.events[0].dual = false;
+    changes.get(personRoundChangeKey('2020TEST01', '333bf', 'f'))![0].status = 'approved';
+    expect(computePodiumGroups(data, 2026, undefined, changes)[0].rows.map(r => r.n)).toEqual([2]);
+  });
+});
+
+describe('effective scores for competitor dialogs, attempt columns and records', () => {
+  it('renders corrected places, attempts, PRs and the same averages in the competitor dialog and Ao2R', async () => {
+    const { CuberModal } = await import('@/app/[lang]/wca/comp/[slug]/CompDetailPage');
+    const data = finalSnapshot([710, 820], true);
+    data.events[0].dual = false;
+    const final = data.resultsByRound['333bf:f'][0];
+    Object.assign(final, { a: 740, v: [710, 740, 770], pS: 1, pA: 1 });
+    Object.assign(data.resultsByRound['333bf:1'][0], { b: 905, a: 1000, v: [905, 1000, 1095] });
+    const changes = new Map([[personRoundChangeKey('2020TEST01', '333bf', 'f'), [
+      approvedChange({ eventId: '333bf', roundTypeId: 'f', fields: [
+        { field: 'best', old: 710, new: 870 },
+        { field: 'average', old: 740, new: 880 },
+        { field: 'attempts', old: final.v, new: [870, 880, 890] },
+      ] }),
+    ]]]);
+    const ranks = { world_rank: 20, continental_rank: 5, national_rank: 2 };
+    const html = renderToStaticMarkup(createElement(CuberModal, {
+      data: { ...data, ...correctedCompetitionResults(data, changes), compId: 1, name: 'Test', type: 'wca', fetchedAt: 0 },
+      number: 1, changeMap: changes, isZh: false,
+      pbMap: { '2020TEST01': { '333bf': { single: { best: 800, ...ranks }, average: { best: 900, ...ranks } } } },
+      onClose() {}, onSelectRound() {},
+    }));
+    const rows = Array.from(html.matchAll(/<tr[^>]*>(.*?)<\/tr>/g), m => m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+    expect(rows.find(row => row.includes('8.70'))).toContain('2 8.70 8.80 PR 8.70 8.80 8.90');
+    expect(rows).toContain('Ao2R 9.40');
+  });
+
+  it.each([-1, 870])('discards obsolete ranks and uses approved attempts when the best becomes %s', best => {
+    const data = finalSnapshot([710, 820]);
+    const original = data.resultsByRound['333bf:f'][0];
+    Object.assign(original, { pS: 1, sr: 'WR' });
+    const changes = new Map([[personRoundChangeKey('2020TEST01', '333bf', 'f'), [
+      approvedChange({ fields: [
+        { field: 'best', old: 710, new: best },
+        { field: 'attempts', old: [710, -1, -1], new: [best, -1, -1] },
+        { field: 'regional_single_record', old: 'WR', new: best < 0 ? null : 'NR' },
+      ] }),
+      approvedChange({ status: 'pending', fields: [{ field: 'best', old: best, new: 590 }] }),
+    ]]]);
+    const corrected = { ...data, ...correctedCompetitionResults(data, changes) };
+    const row = corrected.resultsByRound['333bf:f'][0];
+    expect(row.v[0]).toBe(best);
+    expect(classifyPr(row, null).singleRank).toBeNull();
+    const records = computeCompRecords(corrected).flatMap(g => g.rows);
+    if (best < 0) expect(records).toEqual([]);
+    else expect(records).toMatchObject([{ tag: 'NR', value: best, res: { v: [best, -1, -1] } }]);
+    expect(original).toMatchObject({ b: 710, pS: 1, sr: 'WR', v: [710, -1, -1] });
+  });
+
+  it('sorts newcomer WR alongside female WR before continental and national records', () => {
+    const data = finalSnapshot([710, 820, 920, 970, 1100]);
+    const rows = data.resultsByRound['333bf:f'];
+    ['WR', 'AsR', 'NR', 'NWR', 'FWR'].forEach((tag, i) => { rows[i].sr = tag; });
+    expect(computeCompRecords(data)[0].rows.map(row => row.tag)).toEqual(['WR', 'NWR', 'FWR', 'AsR', 'NR']);
   });
 });

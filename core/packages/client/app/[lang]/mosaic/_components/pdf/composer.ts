@@ -1,4 +1,7 @@
 import { jsPDF } from 'jspdf';
+import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
+import { columnLabel } from '@/lib/spreadsheet-model';
+import { saveBlob } from '@/lib/puzzle-image/image-export';
 import type { PaletteColor, PdfConfig, RGB } from '../state/types';
 import { buildColorLookup } from '../engine/palette';
 
@@ -64,16 +67,11 @@ export async function generatePdf(args: GenerateArgs): Promise<void> {
     }
   }
 
-  doc.save(`Mosaic ${fileName} ${dateStr()}.pdf`);
-}
-
-function dateStr() {
-  const t = new Date();
-  return `${t.getDate()}-${t.getMonth() + 1}-${t.getFullYear()}`;
+  saveBlob(doc.output('blob'), `Mosaic ${fileName} ${toLocalIsoDate()}.pdf`);
 }
 
 function blockName(row: number, col: number, blocksH: number) {
-  const letter = String.fromCharCode(65 + col);
+  const letter = columnLabel(col);
   const number = String(blocksH - row);
   return { row: number, column: letter, name: letter + number };
 }
@@ -112,28 +110,15 @@ function drawBlock(
           const idx = (x + y * mosaic.width) * 4;
           const rgb: RGB = [d[idx], d[idx + 1], d[idx + 2]];
 
-          if (config.bwPrinter) doc.setFillColor(255, 255, 255);
-          else doc.setFillColor(rgb[0], rgb[1], rgb[2]);
-
+          const fill: RGB = config.bwPrinter ? [255, 255, 255] : rgb;
+          doc.setFillColor(...fill);
           doc.rect(cubePosX + sj * stickerSize, cubePosY + si * stickerSize, stickerSize, stickerSize, 'FD');
 
           if (config.drawLetters) {
-            const bgDark = rgb[0] + rgb[1] + rgb[2] < 128;
-            let letterRgb: RGB;
-            if (config.bwPrinter) {
-              const v = bgDark ? 255 : 0;
-              letterRgb = [v, v, v];
-            } else {
-              const add = 30;
-              const delta = bgDark ? add : -add;
-              letterRgb = [
-                clamp(rgb[0] + delta, 0, 255),
-                clamp(rgb[1] + delta, 0, 255),
-                clamp(rgb[2] + delta, 0, 255),
-              ];
-            }
+            // Pick black or white ink against the actual printed background.
+            const [r, g, b] = fill.map(v => v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+            doc.setTextColor(0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? 0 : 255);
             const pad = stickerSize / 10;
-            doc.setTextColor(letterRgb[0], letterRgb[1], letterRgb[2]);
             drawTextInRect(
               doc, lookup.letter(rgb), true,
               cubePosX + sj * stickerSize + pad,
@@ -259,7 +244,24 @@ function drawHeader(doc: jsPDF, mosaic: ImageData, cubeDimen: number, rect: Rect
 
 function drawFooter(doc: jsPDF, mosaic: ImageData, cubeDimen: number, palette: PaletteColor[], rect: Rect) {
   const text = nearlySolvedText(mosaic, cubeDimen, palette) + 'Made with Rubik\'s cube mosaic tool';
-  drawTextInMidRect(doc, text, rect, 12);
+  if (/^[\x20-\x7e\n]*$/.test(text)) {
+    drawTextInMidRect(doc, text, rect, 12);
+    return;
+  }
+  // jsPDF's built-in Helvetica cannot render Chinese palette names.
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(rect.width * 10);
+  canvas.height = Math.ceil(rect.height * 10);
+  const ctx = canvas.getContext('2d')!;
+  ctx.font = `${12 * PT2MM * 10}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lines = text.split('\n');
+  lines.forEach((line, i) => {
+    const y = canvas.height / 2 + (i - (lines.length - 1) / 2) * 60;
+    ctx.fillText(line, canvas.width / 2, y, canvas.width);
+  });
+  doc.addImage(canvas, 'PNG', rect.x, rect.y, rect.width, rect.height);
 }
 
 function nearlySolvedText(mosaic: ImageData, cubeDimen: number, palette: PaletteColor[]): string {
@@ -341,8 +343,4 @@ function miniatureArea(pageW: number, pageH: number, margin: number, pixW: numbe
   if (calcH > allowedH) mini = { x: margin, y: margin, width: calcW, height: allowedH };
   const blockName: Rect = { x: margin + mini.width, y: margin, width: allowedW, height: allowedH };
   return { mini, blockName };
-}
-
-function clamp(x: number, lo: number, hi: number) {
-  return Math.max(lo, Math.min(hi, x));
 }

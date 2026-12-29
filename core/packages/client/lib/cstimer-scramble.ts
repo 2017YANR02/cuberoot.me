@@ -97,7 +97,7 @@ export const CSTIMER_REDI_KEY = 'redim';
 
 export const CSTIMER_EVENTS: ReadonlyArray<CstimerEvent> = [
   // Random-state (length ignored by solver), plus csTimer's MoYu Redi mode.
-  { id: 'redi_cube', key: CSTIMER_REDI_KEY, length: 8, zh: '热帝', en: 'Redi Cube', iconClass: 'unofficial-redi', family: 'twist', solvable: true },
+  { id: 'redi_cube', key: CSTIMER_REDI_KEY, length: 8, zh: '热帝', en: 'Redi Cube', iconClass: 'unofficial-redi', family: 'twist' },
   { id: 'gear',    key: 'gearso',  zh: '齿轮',         en: 'Gear Cube',         iconClass: 'puzzle-gear', family: 'twist',  solvable: true
 },
   { id: 'ivy',     key: 'ivyso',   zh: '枫叶',         en: 'Ivy Cube',          iconClass: 'unofficial-ivy', family: 'twist',  solvable: true
@@ -141,7 +141,7 @@ export const CSTIMER_EVENTS: ReadonlyArray<CstimerEvent> = [
 },
   { id: 'sia113',  key: 'sia113',  length: 25, zh: '联体 113',       en: 'Siamese 113',     iconClass: 'puzzle-sia113', family: 'siamese'
 },
-  { id: 'sia123',  key: 'sia123',  length: 25, zh: '联体 123',       en: 'Siamese 123',     iconClass: 'puzzle-sia123', family: 'siamese'
+  { id: 'sia123',  key: 'sia123',  length: 25, zh: '联体 123',       en: 'Siamese 123',     iconClass: 'puzzle-sia123', family: 'siamese', solvable: true
 },
   { id: 'sia222',  key: 'sia222',  length: 12, zh: '联体 222',       en: 'Siamese 222',     iconClass: 'puzzle-sia222', family: 'siamese', solvable: true
 },

@@ -211,9 +211,9 @@ export interface PublicCalendar {
 }
 
 /** 公开分享页读取(免登录)。busy 档下服务端已经把内容抹掉了,前端拿到的就是空标题。 */
-export async function fetchPublicCalendar(token: string, from: number, to: number): Promise<PublicCalendar> {
+export async function fetchPublicCalendar(token: string, from: number, to: number, signal?: AbortSignal): Promise<PublicCalendar> {
   const r = await sessionFetch(apiUrl(`/v1/calendar/public/${encodeURIComponent(token)}?from=${from}&to=${to}`), {
-    cache: 'no-store',
+    cache: 'no-store', signal,
   });
   const data = await handleApi<PublicCalendar>(r);
   return { ...data, events: data.events.map(normalizeCompetitionEvent) };

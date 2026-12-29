@@ -11,7 +11,7 @@ import type { WcaPerson } from '@cuberoot/shared/wca-search';
 import { loadCompetitionSearch, searchComps, type Comp } from '@/lib/comp-search';
 import { fetchWcaStatIndex, type StatEntry, type StatCategory, type StatIndex, type MetricEntry } from '@/lib/wca-stat-index';
 import { listRecons } from '@/lib/recon-api';
-import { loadCachedSolves, saveCachedSolves } from '@/lib/recon-cache';
+import { observeReconViewer, useReconViewerRevision } from '@/lib/recon-cache';
 import { compNameZh } from '@/lib/country-flags';
 import { useFlagData } from '@/hooks/useFlagData';
 import { formatTime, formatAvg, expandContinentRecord } from '@/lib/recon-utils';
@@ -295,23 +295,10 @@ function buildReconRecord(r: ReconSolve): ReconRecord {
 }
 
 let reconRecordsPromise: Promise<ReconRecord[] | null> | null = null;
+observeReconViewer(() => { reconRecordsPromise = null; });
+
 function loadReconRecords(): Promise<ReconRecord[] | null> {
-  if (reconRecordsPromise) return reconRecordsPromise;
-  reconRecordsPromise = (async () => {
-    const cached = loadCachedSolves();
-    const fresh = listRecons().then(rows => {
-      saveCachedSolves(rows);
-      return rows;
-    }).catch(() => null);
-    if (cached) {
-      void fresh.then(rows => {
-        if (rows) reconRecordsPromise = Promise.resolve(rows.map(buildReconRecord));
-      });
-      return cached.map(buildReconRecord);
-    }
-    return (await fresh)?.map(buildReconRecord) ?? null;
-  })();
-  return reconRecordsPromise;
+  return reconRecordsPromise ??= listRecons().then(rows => rows.map(buildReconRecord)).catch(() => null);
 }
 
 interface AlgSetRow { puzzle: string; setSlug: string }
@@ -437,13 +424,16 @@ export function useSiteSearch(
   const [statIndex, setStatIndex] = useState<StatIndex | null>(null);
   const [personMatches, setPersonMatches] = useState<WcaPerson[]>([]);
   const [competitions, setCompetitions] = useState<Comp[] | null>(null);
-  const [recons, setRecons] = useState<ReconRecord[] | null>(null);
+  const viewer = useReconViewerRevision();
+  const [reconIndex, setReconIndex] = useState<{ viewer: number; rows: ReconRecord[] | null } | null>(null);
+  const recons = reconIndex?.viewer === viewer ? reconIndex.rows : null;
   const [platformHits, setPlatformMatches] = useState<PlatformSearchHit[]>([]);
   const platformMatches = forumDisabled ? platformHits.filter(item => !isInstalledCommunityHref(item.href)) : platformHits;
   const [platformSearchError, setPlatformSearchError] = useState(false);
   const [forumSearch, setForumSearch] = useState<{ query: string; data: SearchData | null; error: boolean } | null>(null);
   const [algSets, setAlgSets] = useState(CATALOG_ALG_SET_RECORDS);
-  const [xLoaded, setXLoaded] = useState(false);
+  const [loadedViewer, setLoadedViewer] = useState<number | null>(null);
+  const xLoaded = loadedViewer === viewer;
 
   const [localEntries, setLocalEntries] = useState<Partial<LocalEntries>>(() => ({ ...localEntriesCache }));
   const [localSearchError, setLocalSearchError] = useState(false);
@@ -562,9 +552,9 @@ export function useSiteSearch(
       void Promise.allSettled([
         loadPersonsIndex(reportSearchFailure),
         loadCompetitionSearch().then(rows => { if (!cancelled) setCompetitions(rows); }),
-        loadReconRecords().then(rows => { if (!cancelled) setRecons(rows); }),
+        loadReconRecords().then(rows => { if (!cancelled) setReconIndex({ viewer, rows }); }),
         loadAlgSets().then(rows => { if (!cancelled) setAlgSets(rows); }),
-      ]).then(() => { if (!cancelled) setXLoaded(true); });
+      ]).then(() => { if (!cancelled) setLoadedViewer(viewer); });
     };
 
     // Eager, but not during the caller's entrance animation: the desk-pet overlay
@@ -592,7 +582,7 @@ export function useSiteSearch(
     }
     kick();
     return () => { cancelled = true; };
-  }, [prefetch, xSearchEnabled, xLoaded]);
+  }, [prefetch, xSearchEnabled, xLoaded, viewer]);
 
   // Publish persons as soon as their own index is ready. A failed load may be
   // retried by the next query, independently of the other categories' xLoaded.

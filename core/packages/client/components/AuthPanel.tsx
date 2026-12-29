@@ -19,7 +19,7 @@ import type { MobileAuthProvider } from '@cuberoot/shared/auth/web-session';
 import AppLink from '@/components/AppLink';
 import { CredentialUsername, PasswordInput, rememberBrowserPassword } from '@/components/PasswordInput';
 import { ClearButton } from '@/components/ClearButton';
-import { applySession, useAuthUser, authActions, getAuthUser } from '@/lib/auth-store';
+import { applySession, useAuthUser, authActions, getAuthUser, getSessionToken } from '@/lib/auth-store';
 import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import {
@@ -175,7 +175,7 @@ function SsoButton({ icon, label, busy, mobileAuthProvider, onClick }: {
   );
 }
 
-/** 移除密码(退回纯验证码登录)。凭据要求与改密一致:无「刚验过邮箱」的 grant 就得输当前密码。 */
+/** 移除密码(退回纯验证码登录)。无「刚验过邮箱」的 grant 就得输当前密码。 */
 function RemovePasswordForm({ username, needCurrent, onDone, onCancel }: {
   username: string; needCurrent: boolean; onDone: () => void; onCancel: () => void;
 }) {
@@ -562,11 +562,13 @@ function LoginFormFields({
  * 让 callback 页走 link 分支(加身份)而不是 login 分支(另建账号)。
  * returnTo:授权完成后落到哪。新人引导用它把人直接送回 ?next= 的来处,不在账号页多停一站。
  */
-function startWcaLink(onStorageError: () => void, returnTo?: string): void {
+async function startWcaLink(setError: (message: string) => void, t: ReturnType<typeof useT>, returnTo?: string) {
+  setError('');
   try {
     sessionStorage.setItem('wca_oauth_intent', 'link');
-    authActions.loginWithWca(returnTo);
-  } catch { onStorageError(); }
+    const pending = authActions.loginWithWca(returnTo);
+    if (pending) await pending.catch(() => setError(t('无法打开 WCA 绑定，请返回小程序重试。', 'Could not open WCA linking. Return to the Mini Program and try again.')));
+  } catch { setError(authErrorText('session storage failed', t)); }
 }
 
 /**
@@ -579,10 +581,10 @@ function startWcaLink(onStorageError: () => void, returnTo?: string): void {
  */
 export function WcaLinkPrompt({ returnTo, onSkip }: { returnTo?: string | null; onSkip: () => void }) {
   const t = useT();
-  const [storageError, setStorageError] = useState(false);
+  const [linkError, setLinkError] = useState('');
   return <>
-    <WcaLinkOffer t={t} onSkip={onSkip} onLink={() => startWcaLink(() => setStorageError(true), returnTo ?? undefined)} />
-    {storageError && <p role="alert" className="auth-error">{authErrorText('session storage failed', t)}</p>}
+    <WcaLinkOffer t={t} onSkip={onSkip} onLink={() => startWcaLink(setLinkError, t, returnTo ?? undefined)} />
+    {linkError && <p role="alert" className="auth-error">{linkError}</p>}
   </>;
 }
 
@@ -658,8 +660,9 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
   const [identityLoadFailed, setIdentityLoadFailed] = useState(false);
   const identityRequest = useRef(0);
   const [hasPassword, setHasPassword] = useState(false);
-  // 本次会话刚用邮箱验证码登录 → 改 / 移除密码免输当前密码(忘了密码的人正是这样进来的)。
+  // 短信找回授权仅能免旧密码改密，移除密码单独判断。
   const [canReset, setCanReset] = useState(false);
+  const [canRemove, setCanRemove] = useState(false);
   const [pwAction, setPwAction] = useState<'set' | 'remove' | null>(null);
   const [linking, setLinking] = useState<'email' | 'phone' | null>(null);
   // 换绑邮箱 / 手机号。与 linking 互斥:同时展开两个验证码表单,用户分不清哪个码填哪儿。
@@ -704,6 +707,7 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
       setIdentities(acct.identities);
       setHasPassword(acct.hasPassword);
       setCanReset(acct.canResetPassword);
+      setCanRemove(acct.canRemovePassword);
     } catch {
       if (requestId !== identityRequest.current || getAuthUser()?.uid !== currentUid) return;
       setIdentities(null);
@@ -737,8 +741,18 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
     setError(null);
     setUnlinking(true);
     try {
-      await unlinkIdentity(provider, providerUid);
+      const current = () => currentUid !== undefined && getAuthUser()?.uid === currentUid;
+      const marker = getSessionToken();
+      if (!current() || !marker) throw new Error('account changed');
+      const result = await unlinkIdentity(provider, providerUid);
+      // The account proxy already rotated the cookie. Adopt the new identity
+      // even when the user has since navigated away from this panel.
+      if (!current() || getSessionToken() !== marker) return;
+      if (!result.token || !result.user || result.user.uid !== currentUid ||
+          !(await applySession(result.token, result.user, current))) throw new Error('session storage failed');
+      if (!mounted.current || !current()) return;
       setConfirmKey(null);
+      setIdentities(result.identities);
       await reload();
     } catch (e) {
       setError(authErrorText(e instanceof Error ? e.message : String(e), t));
@@ -750,7 +764,7 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
   // 绑完回本页(账号设置就是来处),故不传 returnTo。
   const linkBlocked = (provider: MobileAuthProvider) => linkAccountMismatch
     || Boolean(requestedProvider && requestedProvider !== provider);
-  const linkWcaStart = () => !linkBlocked('wca') && getAuthUser()?.uid === currentUid && startWcaLink(() => setError(authErrorText('session storage failed', t)));
+  const linkWcaStart = () => !linkBlocked('wca') && getAuthUser()?.uid === currentUid && startWcaLink(setError, t);
 
   const linkGoogleStart = async () => {
     const { googleClientId: clientId, googleRelayUrl: relayUrl } = avail;
@@ -1102,7 +1116,7 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
       {pwAction === 'remove' && (
         <RemovePasswordForm
           username={primaryHandle(identities ?? [], currentUid)}
-          needCurrent={!canReset}
+          needCurrent={!canRemove}
           onDone={() => { setPwAction(null); void reload(); }}
           onCancel={() => setPwAction(null)}
         />

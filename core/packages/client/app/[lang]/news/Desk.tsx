@@ -12,6 +12,7 @@ import { Flag } from "@/components/Flag";
 import HeaderToggles from "@/components/HeaderToggles";
 import LiquidGlassChips from "@/components/LiquidGlassChips";
 import { RecordBadge } from "@/components/RecordBadge/RecordBadge";
+import { useModalBackdrop } from "@/hooks/useModalDismiss";
 import SearchInput from "@/components/SearchInput";
 import { Tooltip } from "@/components/Tooltip";
 import { WcaPersonIdentity } from "@/components/WcaPersonIdentity";
@@ -109,6 +110,7 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
   const [unread, setUnread] = useState(0);
   const seen = useRef<Set<string> | null>(null);
   const modal = useRef<HTMLDialogElement>(null);
+  const backdrop = useModalBackdrop(() => modal.current?.close());
   const sidebar = useRef<HTMLElement>(null);
   const [limit, setLimit] = useState(12);
 
@@ -568,25 +570,27 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
                   <h2><span className={styles.wireDot} aria-hidden="true" />{t("魔方电报", "Live wire")}</h2>
                   <LiquidGlassChips ariaLabel={t("电报范围", "Wire filter")} items={wireTabs} value={wireScope} onChange={setWireScope} />
                 </div>
-                <ol className={styles.wireList}>
-                  {visibleWire.map(entry => <li key={entry.id} className={entry.breaking ? styles.wireBreaking : styles.wireItem}>
-                    <button className={styles.wireBtn} onClick={() => {
-                      if (entry.story) show(entry.story);
-                      else if (entry.action) navigate(entry.action.view, entry.action.filter ?? "");
-                    }}>
-                      <span className={styles.wireTime}>
-                        <time dateTime={entry.date}>{wireStamp(entry.date)}</time>
-                        {entry.breaking && <span className={styles.wireHot}>{t("重磅", "Major")}</span>}
-                      </span>
-                      <span className={styles.wireText}>
-                        <strong>{t("【" + entry.prefix + "】", entry.prefix + " — ")}</strong>
-                        {entry.body}
-                        {entry.recordTag && <> <RecordBadge record={entry.recordTag} variant="inline" iso2={entry.recordIso2?.toLowerCase()} /></>}
-                      </span>
-                      {entry.meta && <small className={styles.wireMeta}>{entry.meta}</small>}
-                    </button>
-                  </li>)}
-                </ol>
+                {visibleWire.length === 0
+                  ? <p role="status" className={styles.note}>{t("暂无重磅动态", "No major updates yet")}</p>
+                  : <ol className={styles.wireList}>
+                      {visibleWire.map(entry => <li key={entry.id} className={entry.breaking ? styles.wireBreaking : styles.wireItem}>
+                        <button className={styles.wireBtn} onClick={() => {
+                          if (entry.story) show(entry.story);
+                          else if (entry.action) navigate(entry.action.view, entry.action.filter ?? "");
+                        }}>
+                          <span className={styles.wireTime}>
+                            <time dateTime={entry.date}>{wireStamp(entry.date)}</time>
+                            {entry.breaking && <span className={styles.wireHot}>{t("重磅", "Major")}</span>}
+                          </span>
+                          <span className={styles.wireText}>
+                            <strong>{t("【" + entry.prefix + "】", entry.prefix + " — ")}</strong>
+                            {entry.body}
+                            {entry.recordTag && <> <RecordBadge record={entry.recordTag} variant="inline" iso2={entry.recordIso2?.toLowerCase()} /></>}
+                          </span>
+                          {entry.meta && <small className={styles.wireMeta}>{entry.meta}</small>}
+                        </button>
+                      </li>)}
+                    </ol>}
                 <div className={styles.wireFoot}>
                   <button className={styles.wireLink} onClick={() => navigate("all")}>{t("全部动态", "All updates")} <ChevronRight /></button>
                   <button className={styles.wireLink} onClick={() => navigate("rank")}>{t("全部纪录", "All records")} <ChevronRight /></button>
@@ -642,7 +646,7 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
     </main>
 
     <dialog ref={modal} className={styles.detail} aria-label={t("资讯详情","Story details")}
-      onClick={event => { if (event.target === event.currentTarget) modal.current?.close(); }}>
+      {...backdrop}>
       {detail && <div className={styles.paper}>
         <div className={styles.between}>
           <span>{label(detail.category)} {detail.rank && detail.tag}</span>

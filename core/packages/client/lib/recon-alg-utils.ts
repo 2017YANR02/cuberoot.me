@@ -7,7 +7,7 @@ export { findTokenPositions, type TokenPosition } from '@cuberoot/timer-ui/recon
 import { parsePyraMoves } from '@cuberoot/shared/pyra-notation';
 import { parseSkewbAlgorithm } from '@cuberoot/shared/skewb-notation';
 import { cleanFtoReconAlgForPlayer, parseClockAlgorithm } from '@cuberoot/shared/recon-completion';
-import { etm, stripGripMarks } from '@cuberoot/shared/alg-notation';
+import { etm } from '@cuberoot/shared/alg-notation';
 import { detectWastedWork, wastedDisplaySpans } from '@cuberoot/shared/timer/reconstruct/error-detect';
 import { simplifyAlg } from '@/lib/cube3';
 import { getPuzzleId } from '@/lib/recon-utils';
@@ -17,16 +17,10 @@ import { CUBE_COLOR_LETTER_FOR_FACE, CUBE_FACE_FOR_COLOR_LETTER } from '@/lib/cu
 import { crossColorFromReconText } from '@cuberoot/timer-ui/CubeColorChip';
 import {
   cleanReconAlgForPlayer,
+  stripReconAnnotations,
   expandReconGroupRepeats,
   normalizeReconSolution,
 } from '@cuberoot/shared/recon-completion';
-
-/**
- * 装饰性标注字符:`·`(间隔)、`↑↓`(方向 / regrip 记号)、分数 `⅓⅔`、ASCII `.`、各类零宽字符。
- * 这些都不是真转动 —— cleanForPlayer 喂播放器前会静默剥掉,findIllegalNotationChars 校验也
- * 据此放行(否则「非 ASCII = 非法」会把它们拦下、提交被拒)。两处共用同一来源,改一处即可。
- */
-const COSMETIC_ANNOTATION_CHARS = '.·↑↓⅓⅔​‌‍﻿';
 
 /**
  * 展开分组重复记号 `(...)N` → 把括号里的招式重复 N 遍(内层优先,迭代到不动点,支持嵌套)。
@@ -303,7 +297,7 @@ export function extractAlgFromText(text: string): string {
  * 校验记号文本(解法 / 打乱)里的非法字符。
  * cube 记号区(每行 `//` 注释之外)只能用英文字母和符号(ASCII);中文等任何文字
  * 必须写在 `//` 之后当注释,否则播放器会把它当成转动 → 复盘无法播放。
- * 例外:装饰性标注字符(`↑↓·` 等 COSMETIC_ANNOTATION_CHARS)放行 —— 播放器会静默剥掉,不影响复盘。
+ * 换手标记和辅助记号与播放器使用同一套清洗规则。
  * 返回有问题的行(行号从 1 起 + 去注释后的记号片段 + 命中的非 ASCII 字符,去重),
  * 全部合法时返回空数组。
  */
@@ -321,8 +315,8 @@ export function findIllegalNotationChars(text: string): NotationViolation[] {
     const commentIdx = lines[i].indexOf('//');
     const instr = commentIdx >= 0 ? lines[i].slice(0, commentIdx) : lines[i];
     const bad = new Set<string>();
-    for (const ch of stripGripMarks(instr)) {
-      if ((ch.codePointAt(0) ?? 0) > 0x7f && !COSMETIC_ANNOTATION_CHARS.includes(ch)) bad.add(ch);
+    for (const ch of stripReconAnnotations(instr)) {
+      if ((ch.codePointAt(0) ?? 0) > 0x7f) bad.add(ch);
     }
     if (bad.size > 0) {
       out.push({ line: i + 1, snippet: instr.trim(), chars: [...bad].join(' ') });

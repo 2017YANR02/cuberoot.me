@@ -4,11 +4,12 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlgCase } from '@cuberoot/shared/alg';
-import { dayKey } from '@cuberoot/shared/practice/alg-srs';
+import { dayKey, newSrsRec, scheduleNext } from '@cuberoot/shared/practice/alg-srs';
 
 const mocks = vi.hoisted(() => ({
   token: 'test-session-token' as string | null,
   fetchMock: vi.fn(),
+  scramble: vi.fn(() => "R U R' U'"),
 }));
 
 vi.mock('@cuberoot/timer-ui/practice/services', async () => {
@@ -17,7 +18,8 @@ vi.mock('@cuberoot/timer-ui/practice/services', async () => {
       getItem: (k: string) => localStorage.getItem(k),
       setItem: (k: string, v: string) => localStorage.setItem(k, v),
       removeItem: (k: string) => localStorage.removeItem(k),
-      keys: () => Object.keys(localStorage),
+      get length() { return localStorage.length; },
+      key: (i: number) => localStorage.key(i),
     },
     persistItem: (k: string, v: string) => { localStorage.setItem(k, v); return true; },
     sessionFetch: (input: RequestInfo | URL, init?: RequestInit) => mocks.fetchMock(input, init),
@@ -44,24 +46,22 @@ vi.mock('@cuberoot/timer-ui/practice/trainer-components', () => ({
 
 vi.mock('@cuberoot/timer-ui/practice/trainer-scramble', async (importOriginal) => ({
   ...await importOriginal<typeof import('@cuberoot/timer-ui/practice/trainer-scramble')>(),
-  generateScramble: () => "R U R' U'",
+  generateScramble: mocks.scramble,
   purifyScramble: (_puzzle: string, s: string) => s,
 }));
 
-vi.mock('@cuberoot/timer-ui/practice/alg-preferred-algs', () => ({
-  findPreferredAlg: () => null,
-  nonPreferredSolutions: (algs: unknown[]) => algs,
-  preferredAlgSlot: () => null,
-  usePreferredAlgs: (sel: (s: { snapshots: Record<string, unknown>; load: () => void }) => unknown) =>
-    sel({ snapshots: {}, load: vi.fn() }),
-}));
-
+import { preferredAlgRef, preferredAlgSlot, usePreferredAlgs } from '@cuberoot/timer-ui/practice/alg-preferred-algs';
 import {
   flushSrs,
+  foldLocalSrs,
+  loadSrsDashboard,
   resetAlgSrsProfile,
+  resetSetSrs,
+  resetSrsDaily,
   useAlgSrs,
 } from '@cuberoot/timer-ui/practice/alg-srs-store';
-import { useTrainerMarks, markStatus } from '@cuberoot/timer-ui/practice/trainer-marks';
+import { flushSweep, memoSweepBaseline, readSweep, resetAlgSweepProfile, useAlgSweep } from '@cuberoot/timer-ui/practice/alg-sweep-store';
+import { useTrainerMarks, markStatus, resetSetMarks } from '@cuberoot/timer-ui/practice/trainer-marks';
 import { useTrainerStore } from '@cuberoot/timer-ui/practice/trainer-store';
 import { caseKey } from '@cuberoot/shared/practice/trainer-case-key';
 import MemoryTrainer from '@cuberoot/timer-ui/practice/MemoryTrainer';
@@ -86,13 +86,240 @@ describe('alg-srs-store cloud sync recovery & undo', () => {
     mocks.token = 'test-session-token';
     mocks.fetchMock.mockReset();
     resetAlgSrsProfile();
+    resetAlgSweepProfile();
     useTrainerMarks.setState({ puzzle: '3x3', set: 'pll', sets: null, marks: {} });
   });
 
   afterEach(() => {
     resetAlgSrsProfile();
+    resetAlgSweepProfile();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('merges resets before excluding unscheduled cards and fully reset sets from progress', async () => {
+    const now = Date.now();
+    const reset = { ...newSrsRec(), t: now };
+    const graded = scheduleNext(undefined, 0, now - 100);
+    localStorage.setItem('srs:recs:3x3/oll', JSON.stringify({ A: reset }));
+    localStorage.setItem('srs:recs:3x3/pll', JSON.stringify({ T: graded, Y: graded, Z: reset }));
+    mocks.fetchMock.mockResolvedValue(okJson({ sets: [
+      { puzzle: '3x3', set: 'oll', recs: { A: graded } },
+      { puzzle: '3x3', set: 'pll', recs: { T: reset } },
+      { puzzle: '3x3', set: 'f2l', recs: { B: reset } },
+    ] }));
+    const dashboard = await loadSrsDashboard(now);
+    expect(dashboard.recs).toEqual({ '3x3/pll': { Y: graded } });
+    expect(Object.keys(dashboard.overview)).toEqual(['3x3/pll']);
+    expect(dashboard.overview['3x3/pll'].due).toBe(1);
+
+    mocks.token = null;
+    expect((await loadSrsDashboard(now)).recs).toEqual({ '3x3/pll': { T: graded, Y: graded } });
+  });
+
+  it.each([true, false])('waits for cloud memory before establishing the sweep baseline (all rated %s)', async full => {
+    const card = scheduleNext(undefined, 2, Date.now());
+    let finish!: (response: Response) => void;
+    mocks.fetchMock.mockImplementation(() => new Promise<Response>(resolve => { finish = resolve; }));
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    const baseline = () => memoSweepBaseline(useAlgSrs.getState(), '3x3', 'pll', ['T', 'Y']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(baseline()).toBeNull();
+    finish(okJson({ recs: { T: card, Y: full ? card : newSrsRec() } }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(baseline()).toBe(full);
+    expect(memoSweepBaseline(useAlgSrs.getState(), '3x3', 'oll', ['T'])).toBeNull();
+    if (!full) {
+      useAlgSrs.getState().grade('Y', 2);
+      expect(baseline()).toBe(true);
+    }
+  });
+
+  it.each(['same', 'switched', 'failed'])('protects late cloud marks when a remote sweep arrives first (%s)', async outcome => {
+    const now = Date.now();
+    const old = scheduleNext(undefined, 2, now - 1000);
+    const storage = 'srs:recs:3x3/lsll';
+    localStorage.setItem(storage, JSON.stringify({ T: old, Y: old }));
+    let finish!: (response: Response) => void;
+    mocks.fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/marks/3x3/lsll')) return new Promise<Response>(resolve => { finish = resolve; });
+      if (url.includes('/marks/')) return okJson({ marks: {} });
+      return okJson({ sweeps: { zbls: 1 }, foldedAt: now });
+    });
+    useTrainerMarks.getState().loadMarks('3x3', 'lsll');
+    useAlgSweep.getState().loadSweep('3x3', 'lsll');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useAlgSweep.getState().foldedAt).toBe(now);
+    expect(JSON.parse(localStorage.getItem(storage)!)).toEqual({ T: old, Y: old });
+    if (outcome === 'switched') useTrainerMarks.getState().loadMarks('3x3', 'oll');
+    finish(outcome === 'failed' ? new Response(null, { status: 503 }) : okJson({ marks: { T: { s: 'mastered', t: now } } }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(JSON.parse(localStorage.getItem(storage)!)).toEqual(outcome === 'same' ? { T: old } : { T: old, Y: old });
+  });
+
+  function seedOfflineReviews() {
+    const rec = { d: Date.now(), iv: 1, ef: 2.5, n: 1, l: 0, st: 1, t: Date.now(), h: 2 };
+    const cards = Object.fromEntries(Array.from({ length: 2137 }, (_, i) => [`case${i}`, rec]));
+    localStorage.setItem('srs:recs:3x3/1lll', JSON.stringify(cards));
+    useAlgSrs.getState().loadSrs('3x3', '1lll');
+  }
+
+  it('splits large local merges and retries only the failed chunk without overwriting a newer grade', async () => {
+    const writes: Array<Array<{ k: string; n: number }>> = [];
+    mocks.fetchMock.mockImplementation(async (_url, init) => {
+      if (!init?.body) return okJson({ recs: {} });
+      const { items } = JSON.parse(init.body);
+      if (items) {
+        writes.push(items);
+        if (writes.length === 2) {
+          useAlgSrs.getState().grade(items[0].k, 2);
+          return new Response('offline', { status: 503 });
+        }
+      }
+      return okJson({ ok: true });
+    });
+    seedOfflineReviews();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(writes.map(chunk => chunk.length)).toEqual([1000, 1000, 137]);
+    expect(new Set(writes.flat().map(item => item.k)).size).toBe(2137);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(writes).toHaveLength(4);
+    expect(writes[3].map(item => item.k)).toEqual(writes[1].map(item => item.k));
+    expect(writes[3][0].n).toBe(2);
+  });
+
+  it('does not send the remaining chunks under a different account', async () => {
+    mocks.fetchMock.mockImplementation(async (_url, init) => {
+      if (init?.method === 'PUT') mocks.token = 'other-account';
+      return okJson({ recs: {} });
+    });
+    seedOfflineReviews();
+    await vi.advanceTimersByTimeAsync(1200);
+    await flushSrs();
+    expect(mocks.fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
+  });
+
+  it('omits folded cards from unsent chunks and keeps daily requests within their separate limit', async () => {
+    const days = Array.from({ length: 401 }, (_, i) => dayKey(new Date(2026, 11, 31 - i, 12).getTime()));
+    localStorage.setItem('srs:daily', JSON.stringify(Object.fromEntries(days.map(day => [day, [1, 0]]))));
+    const sent: string[] = [];
+    let sentDays: string[] = [];
+    mocks.fetchMock.mockImplementation(async (_url, init) => {
+      if (!init?.body) return okJson({ recs: {} });
+      const payload = JSON.parse(init.body);
+      if (payload.days) sentDays = payload.days.map(([day]: [string]) => day);
+      if (payload.items) {
+        if (!sent.length) foldLocalSrs('3x3', '1lll', ['case2136']);
+        sent.push(...payload.items.map((item: { k: string }) => item.k));
+      }
+      return okJson({ ok: true });
+    });
+    seedOfflineReviews();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(sentDays).toEqual(days.slice(0, 400).reverse());
+    expect(sent).toHaveLength(2136);
+    expect(sent).not.toContain('case2136');
+  });
+
+  it('waits for the debounced upload and any new grades before requesting the progress dashboard', async () => {
+    let finish!: (res: Response) => void;
+    const held = new Promise<Response>(resolve => { finish = resolve; });
+    const events: string[] = [];
+    mocks.fetchMock.mockImplementation(async (url, init) => {
+      if (init?.body) {
+        const { items } = JSON.parse(init.body);
+        if (items) {
+          events.push(items[0].k);
+          if (events.length === 1) return held;
+        }
+      } else if (url.endsWith('/alg/srs')) events.push('dashboard');
+      return okJson({ recs: {} });
+    });
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    await vi.advanceTimersByTimeAsync(0);
+    useAlgSrs.getState().grade('T', 2);
+    await vi.advanceTimersByTimeAsync(1200);
+    useAlgSrs.getState().grade('Y', 2);
+    const dashboard = loadSrsDashboard(Date.now());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events).toEqual(['T']);
+    finish(okJson({ ok: true }));
+    await dashboard;
+    expect(events).toEqual(['T', 'Y', 'dashboard']);
+  });
+
+  it.each(['other-account', null])('discards pending daily, schedule and sweep writes after switching to %s', async token => {
+    mocks.fetchMock.mockImplementation(async () => okJson({ recs: {}, sweeps: {} }));
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    useAlgSweep.getState().loadSweep('3x3', 'pll');
+    await vi.advanceTimersByTimeAsync(0);
+    useAlgSrs.getState().grade('T', 2);
+    useAlgSweep.getState().recordSweep(null, []);
+    mocks.fetchMock.mockClear();
+    mocks.token = token;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(mocks.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('does not let a slow overview response erase a round completed after entering the trainer', async () => {
+    let finish!: (response: Response) => void;
+    mocks.fetchMock.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(okJson({ sweeps: {} }));
+    const overview = readSweep('3x3', 'pll');
+    useAlgSweep.getState().loadSweep('3x3', 'pll');
+    await vi.advanceTimersByTimeAsync(0);
+    useAlgSweep.getState().recordSweep(null, []);
+    finish(okJson({ sweeps: {} }));
+    expect((await overview).counts).toEqual({ '': 1 });
+    mocks.fetchMock.mockResolvedValueOnce(okJson({ sweeps: { '': 1 } }));
+    await flushSweep();
+    expect(JSON.parse(mocks.fetchMock.mock.calls.at(-1)![1].body).sweeps).toEqual({ '': 1 });
+  });
+
+  it('recovers after a failed read and retries a failed write without dropping rapid set changes', async () => {
+    mocks.fetchMock.mockRejectedValueOnce(new Error('offline')).mockImplementation(async (_url, init) =>
+      okJson(init?.body ? JSON.parse(init.body) : { sweeps: {} }));
+    useAlgSweep.getState().loadSweep('3x3', 'pll');
+    await vi.advanceTimersByTimeAsync(0);
+    useAlgSweep.getState().recordSweep(null, []);
+    useAlgSweep.getState().loadSweep('3x3', 'oll');
+    useAlgSweep.getState().recordSweep(null, []);
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.fetchMock.mockRejectedValueOnce(new Error('connection lost'));
+    await flushSweep();
+    await flushSweep();
+    const writes = mocks.fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT');
+    expect(writes.map(([url]) => url.split('/').pop())).toEqual(['pll', 'oll', 'pll']);
+    for (const [, init] of writes) expect(JSON.parse(init.body).sweeps).toEqual({ '': 1 });
+  });
+
+  it('does not claim a successful reset when a second device cannot read the cloud', async () => {
+    mocks.fetchMock.mockRejectedValue(new Error('offline'));
+    await expect(resetSetSrs('3x3', 'pll')).rejects.toThrow('cloud read failed');
+    await expect(resetSetMarks('3x3', 'pll')).rejects.toThrow('cloud read failed');
+    expect(localStorage.length).toBe(0);
+    localStorage.setItem('srs:daily', '{"2025-01-01":[1,0]}');
+    await expect(resetSrsDaily()).rejects.toThrow('offline');
+    expect(localStorage.getItem('srs:daily')).toContain('2025-01-01');
+  });
+
+  it('forces cloud-only cards back to zero without an older clock reviving them', async () => {
+    const ahead = Date.now() + 60000;
+    mocks.fetchMock.mockResolvedValueOnce(okJson({ recs: { Y: { t: ahead, n: 2 } } }))
+      .mockResolvedValueOnce(okJson({ ok: true }));
+    await resetSetSrs('3x3', 'pll');
+    const [, init] = mocks.fetchMock.mock.calls[1];
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body).items).toEqual([expect.objectContaining({ k: 'Y', n: 0, force: true, t: ahead })]);
+  });
+
+  it('stops between reset requests when the account changes', async () => {
+    mocks.fetchMock.mockImplementationOnce(async () => {
+      mocks.token = 'owner-b';
+      return okJson({ recs: { Y: { t: 1, n: 1 } } });
+    });
+    await expect(resetSetSrs('3x3', 'pll')).rejects.toThrow();
+    expect(mocks.fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('sends force: true on restore() for both brand-new and previously reviewed cards and decrements daily counts', async () => {
@@ -173,8 +400,11 @@ describe('MemoryTrainer undo mark restoration & async cloud hydration', () => {
     mocks.token = 'test-session-token';
     mocks.fetchMock.mockReset();
     resetAlgSrsProfile();
+    resetAlgSweepProfile();
     useTrainerStore.setState({ srsNewLimit: 20, srsSessionLimit: 20, srsAutoMark: true, srsFillExtra: false });
     useTrainerMarks.setState({ puzzle: '3x3', set: 'pll', sets: null, marks: {} });
+    usePreferredAlgs.setState({ snapshots: {} });
+    mocks.fetchMock.mockImplementation(async () => okJson({ items: {}, updatedAt: 0 }));
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
@@ -184,7 +414,63 @@ describe('MemoryTrainer undo mark restoration & async cloud hydration', () => {
     await act(async () => root.unmount());
     host.remove();
     resetAlgSrsProfile();
+    resetAlgSweepProfile();
     vi.restoreAllMocks();
+  });
+
+  it('keeps the revealed card and scramble when the preferred algorithm arrives, then conceals the next card', async () => {
+    const preferred = { alg: "R U R' U' R' F R2 U' R' U' R U R' F'" };
+    const t = CASES[0]!;
+    const cases = [{ ...t, algs: [[...t.algs[0]!, preferred]] }, CASES[1]!];
+    let deliver!: (res: Response) => void;
+    const response = new Promise<Response>(resolve => { deliver = resolve; });
+    mocks.fetchMock.mockReturnValueOnce(response);
+    mocks.scramble.mockClear();
+    await act(async () => root.render(createElement(MemoryTrainer, {
+      puzzle: '3x3', set: 'pll', cases, pool: cases.map(caseKey), scrambleKind: 'inv', onExit: vi.fn(),
+    })));
+    expect(mocks.fetchMock.mock.calls[0]?.[0]).toContain('/preferred-algs/3x3/pll');
+    const click = (selector: string) => act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
+    await click('.srs-reveal-btn');
+    const answer = () => host.querySelector('.srs-answer-alg')?.textContent;
+    expect(answer()).toBeTruthy();
+    expect(answer()).not.toBe(preferred.alg);
+    await act(async () => deliver(okJson({
+      items: { [preferredAlgSlot(t)]: preferredAlgRef(preferred) },
+      updatedAt: Date.now(),
+    })));
+    expect(answer()).toBe(preferred.alg);
+    expect(mocks.scramble).toHaveBeenCalledTimes(1);
+    await click('.srs-grade.is-good');
+    expect(answer()).toBeUndefined();
+    expect(mocks.scramble).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['button', 'keyboard'])('restores the revealed answer and exact scramble via %s undo', async mode => {
+    mocks.scramble.mockClear().mockReturnValueOnce('R U').mockReturnValueOnce('F R');
+    mocks.token = null;
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    await act(async () => root.render(createElement(MemoryTrainer, {
+      puzzle: '3x3', set: 'pll', cases: CASES, pool: CASES.map(caseKey), scrambleKind: 'inv', onExit: vi.fn(),
+    })));
+    const click = (selector: string) => act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
+    await click('.srs-reveal-btn');
+    const answer = host.querySelector('.srs-answer')!.textContent;
+    expect(host.querySelector('.srs-scramble')?.textContent).toBe('R U');
+    await click('.srs-grade.is-good');
+    expect(host.querySelector('.srs-scramble')?.textContent).toBe('F R');
+    if (mode === 'keyboard') {
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU' })); });
+    } else {
+      const undo = [...host.querySelectorAll<HTMLButtonElement>('.srs-card-foot button')].find(b => /Undo|撤销/.test(b.textContent ?? ''));
+      await act(async () => undo!.click());
+    }
+    expect(host.querySelector('.srs-answer')?.textContent).toBe(answer);
+    expect(host.querySelector('.srs-scramble')?.textContent).toBe('R U');
+    expect(mocks.scramble).toHaveBeenCalledTimes(2);
+    await click('.srs-grade.is-good');
+    expect(host.querySelector('.srs-reveal-btn')).not.toBeNull();
+    expect(mocks.scramble).toHaveBeenCalledTimes(3);
   });
 
   it('restores previous mark state and daily count when undoing a grade in MemoryTrainer', async () => {

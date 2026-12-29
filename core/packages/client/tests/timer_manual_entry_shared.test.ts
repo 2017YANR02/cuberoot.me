@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import ManualEntryModal from '../app/[lang]/timer/_components/ManualEntryModal';
+import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -113,6 +115,9 @@ describe('shared timer manual-entry rules', () => {
   it('returns stable error codes for every normal-time failure', () => {
     expect(validateTimerManualEntry(draft()).error).toBe('time-required');
     expect(validateTimerManualEntry(draft({ time: '1:60' })).error).toBe('time-invalid');
+    for (const time of ['+2 abc', '+2 1:60', '+2 +2 1.99']) {
+      expect(validateTimerManualEntry(draft({ time })).error).toBe('time-invalid');
+    }
     expect(validateTimerManualEntry(draft({ time: '+2 1.99' })).error).toBe('plus-two-under-two');
     expect(validateTimerManualEntry(draft({ time: '0' })).error).toBe('time-invalid');
   });
@@ -212,6 +217,28 @@ describe('shared timer manual-entry modal', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     host.remove();
+  });
+
+  it.each([false, true])('persists SQ1 provenance only for the displayed scramble (custom: %s)', async custom => {
+    const onSubmit = vi.fn();
+    const scramble = '(1, 0) / (3, -3) /';
+    const currentScramble = formatScrambleForEvent('sq1', scramble);
+    expect(currentScramble).not.toBe(scramble);
+    await act(async () => root.render(createElement(ManualEntryModal, {
+      event: 'sq1', currentScramble, onSubmit, onClose: vi.fn(),
+      slot: { scramble, wca: { slot: 'Open2026/sq1/r1/A/2' }, caseId: 'shape-2', scrambleSource: null },
+    })));
+    await act(async () => {
+      setValue(host.querySelector<HTMLInputElement>('input:not([type=radio])')!, '12.34');
+      if (custom) setValue(host.querySelector<HTMLTextAreaElement>('textarea')!, '(0, -1) /');
+    });
+    await act(async () => host.querySelector<HTMLButtonElement>('.timer-manual-entry__action--primary')!.click());
+    expect(onSubmit).toHaveBeenCalledOnce();
+    const solve = onSubmit.mock.calls[0][0];
+    expect(solve.timeMs).toBe(12340);
+    expect(solve.scramble).toBe(custom ? '(0, -1) /' : scramble);
+    expect(solve.scrambleSource).toEqual(custom ? undefined : { kind: 'wca', identity: 'Open2026/sq1/r1/A/2' });
+    expect(solve.caseId).toBe(custom ? undefined : 'shape-2');
   });
 
   it.each([

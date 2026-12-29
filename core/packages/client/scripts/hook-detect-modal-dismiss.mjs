@@ -11,7 +11,7 @@ export function scanModalDismiss(source, filePath = 'source.tsx') {
   function collect(node) {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)
       && node.initializer && ts.isCallExpression(node.initializer)
-      && /^(useModalBackdrop|useModalDismiss)$/.test(node.initializer.expression.getText(sf))) {
+      && /^(useModalBackdrop|useModalDismiss|useNativeDialogBackdrop)$/.test(node.initializer.expression.getText(sf))) {
       backdropBindings.add(node.name.text);
     }
     ts.forEachChild(node, collect);
@@ -57,15 +57,26 @@ export function scanModalDismiss(source, filePath = 'source.tsx') {
       const classInitializer = attrs.find(a => a.name?.getText(sf) === 'className')?.initializer;
       const className = classInitializer?.getText(sf) ?? '';
       const element = ts.isJsxOpeningElement(node) ? node.parent : node;
-      const isBackdrop = /(?:backdrop|scrim|modal-overlay|dialog-layer)(?:\b|_)/.test(className)
+      // <dialog open> is non-modal and uses its surrounding backdrop. A
+      // showModal() dialog instead owns the native ::backdrop.
+      const native = node.tagName.getText(sf) === 'dialog' && !attrs.some(a => a.name?.getText(sf) === 'open');
+      const isBackdrop = native || /(?:backdrop|scrim|modal-overlay|dialog-layer)(?:\b|_)/.test(className)
         || (/overlay/.test(className) && /(?:aria-modal|role=["']dialog["'])/.test(element.getText(sf)));
-      const wired = attrs.some(a =>
-        /^(onClick|onMouseDown|onPointerDown)$/.test(a.name?.getText(sf) ?? '')
-          ? !!a.initializer && !/^(?:\{(?:undefined|null|false)\})$/.test(a.initializer.getText(sf))
-          : ts.isJsxSpreadAttribute(a) && (backdropBindings.has(a.expression.getText(sf))
-            || conditionalBackdropWired(a.expression, classInitializer)));
-      if (isBackdrop && /^[a-z]/.test(node.tagName.getText(sf)) && !wired) {
-        hits.push({ line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, className });
+      if (isBackdrop && /^[a-z]/.test(node.tagName.getText(sf))) {
+        const active = a => !!a.initializer && !/^(?:\{(?:undefined|null|false)\})$/.test(a.initializer.getText(sf));
+        const shared = a => ts.isJsxSpreadAttribute(a) && (backdropBindings.has(a.expression.getText(sf))
+          || conditionalBackdropWired(a.expression, classInitializer));
+        const wired = attrs.findLastIndex(shared);
+        const clicked = attrs.findLastIndex(a => a.name?.getText(sf) === 'onClick' && active(a));
+        const press = attrs.some(a => /^(onMouseDown|onPointerDown)$/.test(a.name?.getText(sf) ?? '') && active(a));
+        // Some full-screen dialogs place a dedicated scrim immediately inside the top layer.
+        const inner = native && element.children?.some(child => ts.isJsxElement(child)
+          && child.openingElement.attributes.properties.some(shared));
+        const button = node.tagName.getText(sf) === 'button' && clicked !== -1;
+        if (!button && !inner && !press && (wired === -1 || clicked > wired)) {
+          hits.push({ line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+            className, kind: clicked !== -1 ? 'bare-click' : native ? 'native' : 'missing' });
+        }
       }
     }
     ts.forEachChild(node, visit);
@@ -83,7 +94,12 @@ export function violationsFromHookPayload(payload, readSource = path => {
       || /\/(?:tests|node_modules|\.next)\//.test(path)) return [];
     const before = scanModalDismiss(write.before, path);
     const after = scanModalDismiss(write.after, path);
-    return after.slice(before.length).map(hit => ({ ...hit, filePath: path }));
+    return after.filter(hit => {
+      const previous = before.findIndex(old => old.kind === hit.kind && old.className === hit.className);
+      if (previous === -1) return true;
+      before.splice(previous, 1);
+      return false;
+    }).map(hit => ({ ...hit, filePath: path }));
   });
 }
 

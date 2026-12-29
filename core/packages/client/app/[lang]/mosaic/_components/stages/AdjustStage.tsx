@@ -1,5 +1,7 @@
 'use client';
 
+import { tr } from '@/i18n/tr';
+import { saveBlob } from '@/lib/puzzle-image/image-export';
 import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -43,6 +45,7 @@ export default function AdjustStage() {
   const [gradRanges, setGradRanges] = useState<number[] | null>(null);
   const [ditherRatio, setDitherRatio] = useState<number>(0);
   const [showFx, setShowFx] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [showPdfOpts, setShowPdfOpts] = useState(false);
 
   // Initialize param inputs from selection
@@ -80,9 +83,10 @@ export default function AdjustStage() {
   }, [base, selection, effects, gradRanges, ditherRatio, plasticColor]);
 
   const handleExport = async () => {
-    if (!mosaicRef.current || !canvasRef.current) return;
+    setExportError(null);
     setPdfProgress(0);
     try {
+      if (!mosaicRef.current || !canvasRef.current) throw new Error('Preview unavailable');
       await generatePdf({
         mosaic: mosaicRef.current,
         miniatureDataUrl: canvasRef.current.toDataURL('image/png'),
@@ -92,42 +96,45 @@ export default function AdjustStage() {
         fileName: fileName || 'mosaic',
         onProgress: setPdfProgress,
       });
+    } catch {
+      setExportError(tr({ zh: 'PDF 导出失败，请重试。', en: 'PDF export failed. Please try again.' }));
     } finally {
       setPdfProgress(null);
     }
   };
 
-  const downloadHighRes = (heightPx: number) => {
-    if (!mosaicRef.current) return;
-    const src = mosaicRef.current;
-    const outH = heightPx;
-    const outW = Math.round(src.width * outH / src.height);
-    const step = outW / src.width;
-    const cv = document.createElement('canvas');
-    cv.width = outW;
-    cv.height = outH;
-    const ctx = cv.getContext('2d')!;
-    ctx.imageSmoothingEnabled = false;
-    const d = src.data;
-    for (let y = 0; y < src.height; y++) {
-      for (let x = 0; x < src.width; x++) {
-        const i = (x + y * src.width) * 4;
-        ctx.fillStyle = `rgb(${d[i]},${d[i + 1]},${d[i + 2]})`;
-        ctx.fillRect(x * step, y * step, step, step);
-        if (plasticColor) {
-          ctx.strokeStyle = plasticColor;
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x * step, y * step, step, step);
+  const downloadHighRes = async (heightPx: number) => {
+    setExportError(null);
+    try {
+      if (!mosaicRef.current) throw new Error('Preview unavailable');
+      const src = mosaicRef.current;
+      const outH = heightPx;
+      const outW = Math.round(src.width * outH / src.height);
+      const step = outW / src.width;
+      const cv = document.createElement('canvas');
+      cv.width = outW;
+      cv.height = outH;
+      const ctx = cv.getContext('2d')!;
+      ctx.imageSmoothingEnabled = false;
+      const d = src.data;
+      for (let y = 0; y < src.height; y++) {
+        for (let x = 0; x < src.width; x++) {
+          const i = (x + y * src.width) * 4;
+          ctx.fillStyle = `rgb(${d[i]},${d[i + 1]},${d[i + 2]})`;
+          ctx.fillRect(x * step, y * step, step, step);
+          if (plasticColor) {
+            ctx.strokeStyle = plasticColor;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x * step, y * step, step, step);
+          }
         }
       }
+      const blob = await new Promise<Blob | null>(resolve => cv.toBlob(resolve, 'image/jpeg', 0.92));
+      if (!blob) throw new Error('JPEG encoding failed');
+      saveBlob(blob, `${fileName || 'mosaic'}_${outW}x${outH}px.jpg`);
+    } catch {
+      setExportError(tr({ zh: '预览图导出失败，请重试。', en: 'Preview export failed. Please try again.' }));
     }
-    const url = cv.toDataURL('image/jpeg', 0.92);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${fileName || 'mosaic'}_${outW}x${outH}px.jpg`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
   };
 
   const totalCubes = useMemo(() => {
@@ -155,6 +162,7 @@ export default function AdjustStage() {
         <button className="mosaic-btn mosaic-btn-success" onClick={handleExport} disabled={pdfProgress !== null}>
           {pdfProgress === null ? '📄 ' + t('mosaic.adjust.exportPdf') : `⏳ ${Math.round(pdfProgress * 100)}%`}
         </button>
+        {exportError && <div role="alert" style={{ color: 'var(--destructive)' }}>{exportError}</div>}
         {pdfProgress !== null && (
           <div className="mosaic-progress"><div style={{ width: `${pdfProgress * 100}%` }} /></div>
         )}
@@ -243,13 +251,13 @@ export default function AdjustStage() {
               <input
                 type="number" min={1} max={20}
                 value={pdfConfig.blockWidthCubes}
-                onChange={e => setPdfConfig({ blockWidthCubes: Math.max(1, Math.min(20, Number(e.target.value) || 1)) })}
+                onChange={e => setPdfConfig({ blockWidthCubes: Math.max(1, Math.min(20, Math.trunc(Number(e.target.value)) || 1)) })}
               />
               <label>H</label>
               <input
                 type="number" min={1} max={20}
                 value={pdfConfig.blockHeightCubes}
-                onChange={e => setPdfConfig({ blockHeightCubes: Math.max(1, Math.min(20, Number(e.target.value) || 1)) })}
+                onChange={e => setPdfConfig({ blockHeightCubes: Math.max(1, Math.min(20, Math.trunc(Number(e.target.value)) || 1)) })}
               />
             </div>
             <BoolToggle

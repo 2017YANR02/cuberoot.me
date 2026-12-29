@@ -215,7 +215,7 @@ async function enumerateMetric(metric: Metric, options: ProductCheckpointOptions
   }
   verificationMs += performance.now() - finalVerifyStart;
   return {
-    id: model.definition.id, label: `Pyramorphix / 二阶金字塔${metric === 'QTM' ? ' (QTM)' : ''}`,
+    id: model.definition.id, label: `Pyramorphix / 魔金${metric === 'QTM' ? ' (QTM)' : ''}`,
     metric: `${model.definition.description}; whole rotations ignored by fixed DBL corner; flat-piece twists invisible`,
     stateCount: graph.total, total: graph.total, godsNumber: histogram.length - 1, histogram, examples,
     allStates: productCoordinateAllStates(model.product, model.moveNames, graph, model.inverseMove),

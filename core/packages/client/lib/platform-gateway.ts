@@ -1,7 +1,7 @@
 import { optionalSessionGet, sessionFetch } from '@/lib/session-fetch';
 import { authHeaders, handleApi } from '@/lib/admin-api';
 import { apiUrl } from '@/lib/api-base';
-import { createPlatformOrder } from './platform-checkout';
+import { createPlatformOrder, orderPriceLock } from './platform-checkout';
 import { platformDisplayText } from './platform-types';
 import type { PlatformOrderWrite } from '@cuberoot/shared';
 import type {
@@ -618,9 +618,7 @@ function orderPayload(payload: Record<string, unknown>): Record<string, unknown>
       ...(line.sellableType === 'platform_membership' ? { membershipPlanId: line.sellableId } : {}),
       quantity: line.quantity,
     })),
-    ...(sellableType === 'course' && payload.expectedTotalAmountMinor != null ? {
-      expectedTotalAmountMinor: payload.expectedTotalAmountMinor, expectedCurrency: payload.expectedCurrency,
-    } : {}),
+    ...(sellableType === 'platform_membership' ? {} : orderPriceLock(payload.expectedTotalAmountMinor, payload.expectedCurrency)),
     ...(intent.couponCode ? { couponCode: intent.couponCode } : {}),
     ...(intent.shippingAddressId ? { shippingAddressId: intent.shippingAddressId } : {}),
   };

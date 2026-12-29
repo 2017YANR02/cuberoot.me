@@ -9,6 +9,8 @@ export function useWbData() {
   const [data, setData] = useState<WbDataset | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let cancelled = false;
     fetch(statsUrl(URL))
@@ -16,7 +18,11 @@ export function useWbData() {
       .then((j: WbDataset) => { if (!cancelled) setData(j); })
       .catch((e) => { if (!cancelled) setError(userErrorMessage(e, { zh: '世界最佳纪录加载失败，请重试。', en: 'Could not load world bests.' })); });
     return () => { cancelled = true; };
-  }, []);
+  }, [attempt]);
 
-  return { data, error };
+  function retry() {
+    setError(null);
+    setAttempt(value => value + 1);
+  }
+  return { data, error, retry };
 }

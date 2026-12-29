@@ -501,7 +501,8 @@ function BasicProfileEditor() {
       : <p className="auth-hint account-basic-profile-status"><Loader2 size={14} className="auth-spin" />{t('正在加载基本资料…', 'Loading basic profile…')}</p>;
   }
 
-  const countryLocked = profile.countrySource === 'wca';
+  // Unlinking changes the live session while this editable draft stays mounted.
+  const countryLocked = Boolean(user?.wcaId) && profile.countrySource === 'wca';
   const nameLocked = Boolean(user?.wcaId);
   const fullNameValue = nameLocked ? (user?.name ?? '') : (draft.fullName ?? '');
   const dirty = (normalizeDisplayName(fullNameValue) || null) !== profile.fullName

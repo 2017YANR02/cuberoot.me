@@ -9,6 +9,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { TimerConfirmDialog } from '@cuberoot/timer-ui/confirm-dialog';
 import {
+  MOBILE_PRACTICE_SHEET,
   decodeMobileEmbedAuthClear,
   decodeMobileEmbedAccountManageResult,
   decodeMobileEmbedBack,
@@ -80,6 +81,38 @@ export default function MobileEmbedBridge() {
 
   useEffect(() => {
     if (window.parent === window) return;
+    // A dedicated one-shot frame renders printable training sheets. It never
+    // receives an account ticket or participates in the Tools navigation stack.
+    if (window.name === MOBILE_PRACTICE_SHEET) {
+      let active = true;
+      const render = async (event: MessageEvent) => {
+        if (event.source !== window.parent || !MOBILE_PARENT_ORIGINS.has(event.origin)
+          || event.data?.type !== MOBILE_PRACTICE_SHEET || !event.ports[0]) return;
+        window.removeEventListener('message', render);
+        const port = event.ports[0];
+        try {
+          const [{ trainerSheetFromCases }, { buildAlgSheet }] = await Promise.all([
+            import('@/lib/alg_pdf/from_trainer'), import('@/lib/alg_pdf/sheet'),
+          ]);
+          const sheet = await trainerSheetFromCases(event.data.options);
+          const doc = await buildAlgSheet({
+            ...sheet,
+            theme: event.data.theme === 'dark' ? 'dark' : 'light',
+            url: event.data.url,
+            shouldCancel: () => !active,
+            onProgress: (done, total) => port.postMessage(Math.round(100 * done / total)),
+          });
+          if (active) port.postMessage(doc?.output('blob') ?? null);
+        } catch {
+          if (active) port.postMessage(null);
+        } finally {
+          port.close();
+        }
+      };
+      window.addEventListener('message', render);
+      window.parent.postMessage({ type: MOBILE_PRACTICE_SHEET }, '*');
+      return () => { active = false; window.removeEventListener('message', render); };
+    }
     const surface = mobileEmbedSurfaceFromFrameName(window.name);
     if (!surface) return;
     const generativeAiDisabled = mobileEmbedDisablesGenerativeAi(window.name);
@@ -246,6 +279,13 @@ export default function MobileEmbedBridge() {
       postToParent(navigation);
     };
 
+    const returnToToolsHome = (home: string) => {
+      // Both WebKit restoration and the router fallback replace the current
+      // entry. Mark the root before either can synchronously write history.
+      replacingEntry = new URL(home, location.origin).href;
+      if (!restoreInstalledToolsHome(home)) routerRef.current.replace(home);
+    };
+
     const recordRoute = (href: string) => {
       if (replacingEntry === href) {
         stack.splice(0, stack.length, href);
@@ -373,7 +413,7 @@ export default function MobileEmbedBridge() {
       const anchor = target instanceof Element ? target.closest<HTMLAnchorElement>('a[href]') : null;
       if (parentOrigin && (capabilities?.shellNavigation || inlineAccount()) && event.button === 0
         && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-        let destination: 'timer' | 'chat' | 'account' | 'appearance' | 'timer-external' | null = target instanceof Element
+        let destination: 'timer' | 'chat' | 'competition' | 'account' | 'appearance' | 'timer-external' | null = target instanceof Element
           && target.closest('[data-mobile-open-settings="appearance"]') ? 'appearance' : null;
         if (!destination && anchor && !anchor.hasAttribute('download') && (!anchor.target || anchor.target === '_self')) {
           const next = new URL(anchor.href, window.location.href);
@@ -393,6 +433,9 @@ export default function MobileEmbedBridge() {
               else if (surface !== 'tools' || (!isTimerTraining(next.searchParams)
                 && !['stage', 'practice'].includes(next.searchParams.get('assess') ?? '') && !next.searchParams.get('lessonTask')
                 && !next.searchParams.has('smartCubeTask'))) destination = 'timer-external';
+            }
+            else if (capabilities?.competitionNavigation && path === '/wca/comp' && !next.search && !next.hash) {
+              destination = 'competition';
             }
             else if (surface === 'tools' && path === '/chat' && currentPath !== '/chat' && !next.search && !next.hash) {
               destination = 'chat';
@@ -490,6 +533,11 @@ export default function MobileEmbedBridge() {
         return;
       }
       if (event.origin !== parentOrigin) return;
+      if (surface === 'tools' && event.data?.type === 'cuberoot:desktop:refresh-chat') {
+        // Retain client state, including temporary conversations and unsent drafts.
+        routerRef.current.refresh();
+        return;
+      }
       if (surface === 'tools' && event.data?.type === 'cuberoot:mobile:focus-site-search') {
         document.querySelector<HTMLElement>('.site-search-page .landing-search-field')?.focus();
         return;
@@ -519,9 +567,7 @@ export default function MobileEmbedBridge() {
       const back = decodeMobileEmbedBack(event.data);
       if (back?.surface === surface) {
         if (surface === 'tools' && back.homeLanguage) {
-          const home = '/' + back.homeLanguage;
-          replacingEntry = new URL(home, location.origin).href;
-          if (!restoreInstalledToolsHome(home)) routerRef.current.replace(home);
+          returnToToolsHome('/' + back.homeLanguage);
           return;
         }
         if (index === 0) { postNavigation(); return; }
@@ -529,7 +575,7 @@ export default function MobileEmbedBridge() {
         if (surface === 'tools' && previous) {
           const target = new URL(previous);
           if (target.origin === location.origin && isToolsHomePath(target.pathname + target.search + target.hash)) {
-            if (!restoreInstalledToolsHome(previous)) routerRef.current.replace(target.pathname);
+            returnToToolsHome(target.pathname);
             return;
           }
         }

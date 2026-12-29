@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
 
+import { TimerPlayersSelect } from '@cuberoot/timer-ui';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { createElement } from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -8,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean })
   .IS_REACT_ACT_ENVIRONMENT = true;
 
+vi.mock('@/components/HomeLink', () => ({ default: () => null }));
 vi.mock('@/app/[lang]/timer/_battle/engine/engine_loader', () => ({
   isScrambleEngineReady: () => true,
   loadScrambleEngine: () => Promise.resolve(),
@@ -27,6 +30,7 @@ vi.mock('@/app/[lang]/timer/_lib/scramble/wca_pool', () => ({
 localStorage.clear();
 const { useBattleStore } = await import('@/app/[lang]/timer/_battle/engine/battle_store');
 const {
+  default: BattleView,
   TimerArea,
   battlePointerReleaseAction,
   formatBattleInspection,
@@ -68,6 +72,81 @@ beforeEach(() => {
 });
 
 describe('battle overlay keyboard suppression', () => {
+  it('blocks local timing inputs while the event picker is open and restores them on close', async () => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const down = vi.spyOn(useBattleStore.getState(), 'playerDown').mockReturnValue(false);
+    const press = () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    };
+    try {
+      await act(async () => root.render(createElement(NuqsTestingAdapter, {
+        children: createElement(BattleView, { playerCount: 2 }),
+      })));
+      const otherPlayer = host.querySelectorAll<HTMLElement>('.player-area')[1]!;
+      otherPlayer.setPointerCapture = vi.fn();
+      const tap = () => {
+        otherPlayer.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7 }));
+        otherPlayer.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7 }));
+      };
+      act(() => useBattleStore.getState().setEventPickerOpen(0, true));
+      act(press);
+      act(tap);
+      expect(down).not.toHaveBeenCalled();
+      act(() => useBattleStore.getState().setEventPickerOpen(0, false));
+      act(press);
+      expect(down).toHaveBeenCalledOnce();
+      act(tap);
+      expect(down).toHaveBeenCalledTimes(2);
+    } finally {
+      down.mockRestore();
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
+  it.each([2, 3, 4])('guards player count, content and scramble source menus for %i players', async playerCount => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const down = vi.spyOn(useBattleStore.getState(), 'playerDown').mockReturnValue(false);
+    const press = () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    };
+    try {
+      await act(async () => root.render(createElement(NuqsTestingAdapter, {
+        children: createElement(BattleView, {
+          playerCount, onPracticeSelect: vi.fn(),
+          playersControl: menu => createElement(TimerPlayersSelect, {
+            ...menu, ariaLabel: 'Players', value: 2, playerLabel: String, onlineLabel: 'Online',
+          }),
+        }),
+      })));
+      const otherPlayer = host.querySelectorAll<HTMLElement>('.player-area')[1]!;
+      otherPlayer.setPointerCapture = vi.fn();
+      for (const selector of ['.shell-players-select button', '.timer-practice-control--content button',
+        'button.compact-select-trigger:not(.shell-players-select button)']) {
+        const trigger = host.querySelector<HTMLButtonElement>(selector)!;
+        await act(async () => trigger.click());
+        expect(trigger.getAttribute('aria-expanded'), selector).toBe('true');
+        act(press);
+        act(() => {
+          otherPlayer.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7, bubbles: true, cancelable: true }));
+          otherPlayer.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7, bubbles: true }));
+        });
+        expect(down).not.toHaveBeenCalled();
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      }
+      act(press);
+      expect(down).toHaveBeenCalledOnce();
+    } finally {
+      down.mockRestore();
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
   it('blocks only the smart-cube player and restores keyboard input after disconnect', () => {
     const host = document.createElement('div');
     const root = createRoot(host);

@@ -3,6 +3,8 @@
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useEffect, useState } from 'react';
 import { useQueryState, parseAsStringEnum } from 'nuqs';
+import { Flag } from '@/components/Flag';
+import { countryName } from '@/lib/country-name';
 import PersonCell from '../_components/PersonCell';
 import { fetchStats, type StatsResponse } from '../_data/nemesizerApi';
 import { ListSelect } from '@/components/ListSelect';
@@ -76,7 +78,7 @@ export default function StatsMode({ isZh }: Props) {
           <PeopleTable persons={data.persons ?? []} isZh={isZh} />
           {data.truncated && (
             <p className="nemesizer-small-muted" style={{ textAlign: 'center', padding: 12 }}>
-              {(isZh ? `仅显示前 500 行（共 ${data.totalCount}）。` : `Showing first 500 of ${data.totalCount}.`)}
+              {tr({ zh: `仅显示前 500 行（共 ${data.totalCount}）。`, en: `Showing first 500 of ${data.totalCount}.` })}
             </p>
           )}
         </>
@@ -142,7 +144,7 @@ function PeopleTable({ persons, isZh }: {
   );
 }
 
-function CountriesTable({ rows }: {
+function CountriesTable({ rows, isZh }: {
   rows: { iso2: string; peopleCount: number; sumNemesis: number; sumNemesized: number }[];
   isZh: boolean;
 }) {
@@ -162,7 +164,7 @@ function CountriesTable({ rows }: {
         <tbody>
           {rows.map(r => (
             <tr key={r.iso2}>
-              <td>{r.iso2.toUpperCase()}</td>
+              <td><Flag iso2={r.iso2} className="nemesizer-flag-icon" />{countryName(r.iso2, isZh)}</td>
               <td>{r.peopleCount}</td>
               <td>{r.sumNemesis}</td>
               <td>{r.sumNemesized}</td>

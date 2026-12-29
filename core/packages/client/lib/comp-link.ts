@@ -1,7 +1,17 @@
 // Ported from packages/client-vite/src/utils/comp_link.ts.
 // 比赛页内部链接 + WCA URL anchor 解析. compLinkProps tweaked for Next: returns
 // `href` (next/link) instead of `to` (react-router).
+import { isInstalledWebsiteSurface } from './installed-content';
 import type { CompResultLocation } from '@cuberoot/shared/wca-comp-link';
+
+/** Internal navigation outside AppLink. Read the actual path at click time:
+ * a rewritten English page and an explicit /en embed share the same route params. */
+export function localizedCompetitionHref(href: string, zh?: boolean): string {
+  const path = typeof window === 'undefined' ? '' : window.location.pathname;
+  const chinese = zh ?? /^\/zh(?:\/|$)/.test(path);
+  const prefix = chinese ? '/zh' : /^\/en(?:\/|$)/.test(path) || isInstalledWebsiteSurface() ? '/en' : '';
+  return prefix + href.replace(/^\/(?:en|zh)(?=\/|$)/, '');
+}
 
 export interface CompLinkOpts {
   event?: string;

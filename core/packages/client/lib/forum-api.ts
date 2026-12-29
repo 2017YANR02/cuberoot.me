@@ -324,6 +324,14 @@ export async function deleteForumVideo(id: number): Promise<{ ok: boolean }> {
   return apiSend('DELETE', `/video/${id}`);
 }
 
+export async function fetchPendingVideo(token: string, signal: AbortSignal): Promise<Blob> {
+  const response = await sessionFetch(forumVideoUrl(token), {
+    headers: authHeaders(false), signal, cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('Video unavailable');
+  return response.blob();
+}
+
 export function forumVideoUrl(token: string): string {
   return `${API_BASE}/video/${encodeURIComponent(token)}?crMedia=1`;
 }
@@ -334,7 +342,7 @@ export async function createPost(
   return apiSend('POST', '/posts', { threadId, content, aiGenerated });
 }
 
-export async function updatePost(id: number, content: string, aiGenerated?: boolean): Promise<{ ok: boolean }> {
+export async function updatePost(id: number, content: string, aiGenerated?: boolean): Promise<{ ok: boolean; status: ForumReviewStatus }> {
   return apiSend('PATCH', `/posts/${id}`, { content, aiGenerated });
 }
 
@@ -348,7 +356,7 @@ export async function deleteThread(id: number): Promise<{ ok: boolean }> {
 
 export async function updateThread(
   id: number, patch: { aiGenerated?: boolean; title?: string; isPinned?: boolean; isLocked?: boolean },
-): Promise<{ ok: boolean }> {
+): Promise<{ ok: boolean; status: ForumReviewStatus }> {
   return apiSend('PATCH', `/threads/${id}`, patch);
 }
 
@@ -366,6 +374,7 @@ export async function trackThreadView(id: number): Promise<void> {
 }
 
 export interface ForumReport {
+  postNo: number;
   aiGenerated?: boolean;
   aiDetected?: boolean;
   id: number;
@@ -389,7 +398,7 @@ export async function reportPost(id: number, reason: string): Promise<{ ok: bool
 }
 
 export async function fetchReports(all: boolean): Promise<{ reports: ForumReport[] }> {
-  return apiGet<{ reports: ForumReport[] }>('/reports', all ? { all: '1' } : {});
+  return apiGet<{ reports: ForumReport[] }>('/reports', all ? { all: '1', v: '3' } : { v: '3' });
 }
 
 export async function resolveReport(id: number): Promise<{ ok: boolean }> {
@@ -398,6 +407,7 @@ export async function resolveReport(id: number): Promise<{ ok: boolean }> {
 
 // ── 审核队列(管理员)─────────────────────────────────────────────────────────
 export interface ReviewItem {
+  videos: ForumVideo[];
   aiGenerated?: boolean;
   aiDetected?: boolean;
   type: 'thread' | 'post';
@@ -415,7 +425,7 @@ export interface ReviewItem {
 }
 
 export async function fetchReviewQueue(): Promise<{ items: ReviewItem[] }> {
-  return apiGet<{ items: ReviewItem[] }>('/review');
+  return apiGet<{ items: ReviewItem[] }>('/review', { v: '3' });
 }
 
 export async function moderateReview(

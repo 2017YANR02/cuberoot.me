@@ -258,7 +258,7 @@ function routeLanguage(req: NextRequest) {
   if (rest.replace(/\/$/, '') === '/competitions/admin/review') {
     const lang = locale ?? preferredLocale(req);
     const target = url.clone();
-    target.pathname = (lang === 'zh' ? '/zh' : '') + competitionWorkspaceHref('review');
+    target.pathname = (lang === 'zh' ? '/zh' : locale === 'en' ? '/en' : '') + competitionWorkspaceHref('review');
     const res = NextResponse.redirect(target, 307);
     setLangCookie(res, lang);
     return res;

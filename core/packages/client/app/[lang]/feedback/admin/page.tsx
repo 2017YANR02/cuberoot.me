@@ -2,11 +2,12 @@
 
 /**
  * /feedback/admin — admin 审核反馈(需求 / Bug / 其他)。
- * 仅 admin 可见(isAdminWcaId 门控,登录态读自 auth-store);非 admin / 未登录早返。
+ * 仅 admin 可见(useIsAdmin 门控,登录态读自 auth-store);非 admin / 未登录早返。
  * 媒体(截图/短视频)经公开 GET /v1/feedback/media/:id 直接做 <img>/<video> 的 src
  * (immutable 长缓存)。双主题走 globals.css token。文案本地 t(简,en)。
  */
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { feedbackPageUrl } from '@cuberoot/shared/feedback-url';
 import MoreToggle from '@/components/MoreToggle';
 import { useCallback, useEffect, useState } from 'react';
 import { useT } from '@/hooks/useT';
@@ -15,8 +16,7 @@ import { Trash2, Lightbulb, Bug, MessageSquare, ExternalLink } from '@app-founda
 import PageBackLink from '@/components/PageBackLink';
 import FeedbackConversation from '@/components/FeedbackConversation';
 import { UserIdLabel } from '@/components/UserIdLabel';
-import { useAuthUser } from '@/lib/auth-store';
-import { isAdminWcaId } from '@cuberoot/shared/admin';
+import { useIsAdmin } from '@/lib/auth-store';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import {
   fetchFeedbackList, updateFeedbackStatus, deleteFeedback, feedbackMediaUrl,
@@ -49,9 +49,8 @@ export default function FeedbackAdminPage() {
   const isZh = i18n.language.startsWith('zh');
   const t = useT();
 
-  const user = useAuthUser();
+  const admin = useIsAdmin();
   const [mounted, setMounted] = useState(false);
-  const admin = isAdminWcaId(user?.wcaId);
 
   const [filter, setFilter] = useState<FeedbackStatus | 'all'>('all');
   const [items, setItems] = useState<AdminFeedbackItem[] | null>(null);
@@ -140,6 +139,7 @@ export default function FeedbackAdminPage() {
       <div className="fba-list">
         {items?.map((it) => {
           const Icon = KIND_ICON[it.kind];
+          const source = feedbackPageUrl(it.pageUrl);
           const expanded = open.has(it.id);
           return (
             <article key={it.id} className={`fba-card fba-status-${it.status}${it.unread ? ' is-unread' : ''}`}>
@@ -164,9 +164,9 @@ export default function FeedbackAdminPage() {
                 <span className="fba-who">{displayCuberName(it.wcaName, isZh) || it.wcaId}</span>
                 <UserIdLabel contact userId={it.userId} />
                 {it.contact && <span className="fba-contact">{it.contact}</span>}
-                {it.pageUrl && (
-                  <a className="fba-pageurl" href={it.pageUrl} target="_blank" rel="noreferrer">
-                    {t('查看反馈页面', 'View reported page')} <ExternalLink size={11} />
+                {source && (
+                  <a className="fba-pageurl" href={source} target="_blank" rel="noopener noreferrer">
+                    <bdi dir="ltr">{source}</bdi> <ExternalLink size={13} aria-hidden />
                   </a>
                 )}
               </div>

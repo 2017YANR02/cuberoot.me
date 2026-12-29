@@ -34,7 +34,7 @@ export function buildChooseSets(palette: PaletteColor[]): ChooseSet[] {
     });
     for (const pal of getPalettesExcludingColors(palette)) {
       sets.push({
-        id: `errorDiffusion_wo_${pal.excludedName}`,
+        id: `errorDiffusion_wo_${pal.excludedIndex}`,
         method: 'errorDiffusion',
         palette: pal.colors,
         opts: [1.0, 2.5, 3.5, 6.2],

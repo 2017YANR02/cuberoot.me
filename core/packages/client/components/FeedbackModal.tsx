@@ -15,6 +15,7 @@ import AppLink from '@/components/AppLink';
 import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { submitFeedback, uploadFeedbackImage, uploadFeedbackVideo } from '@/lib/feedback-api';
 import { prepareImageUpload } from '@/lib/image-upload';
+import { feedbackPageUrl, FEEDBACK_URL_MAX } from '@cuberoot/shared/feedback-url';
 import { formatUserError } from '@cuberoot/shared/user-error';
 import './feedback-modal.css';
 
@@ -29,7 +30,6 @@ const MAX_IMAGES = 6;
 const VIDEO_MAX_BYTES = 20 * 1024 * 1024;
 const VIDEO_MAX_SEC = 15;
 const BODY_MAX = 8000;
-const PAGE_URL_MAX = 500;
 
 interface PendingImage { dataB64: string; mime: string; previewUrl: string; }
 interface PendingVideo { file: File; durationMs: number; previewUrl: string; }
@@ -52,7 +52,7 @@ export default function FeedbackModal({ lang, onClose: onClosed, embedded = fals
   const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
 
   const [text, setText] = useState('');
-  const [pageUrl, setPageUrl] = useState(() => typeof window === 'undefined' ? '' : window.location.href);
+  const [pageUrl, setPageUrl] = useState(() => typeof window === 'undefined' ? '' : feedbackPageUrl(window.location.href) ?? feedbackPageUrl(window.location.pathname) ?? '');
   const [images, setImages] = useState<PendingImage[]>([]);
   const [video, setVideo] = useState<PendingVideo | null>(null);
   const [imgBusy, setImgBusy] = useState(false);
@@ -127,6 +127,11 @@ export default function FeedbackModal({ lang, onClose: onClosed, embedded = fals
 
   const handleSubmit = async () => {
     if (!canSubmit || installedCommunityDisabled()) return;
+    const source = feedbackPageUrl(pageUrl);
+    if (pageUrl.trim() && !source) {
+      setError(t('请输入有效的站内路径或 HTTP、HTTPS 网址，也可以留空。', 'Enter a valid site path or HTTP or HTTPS URL, or leave it blank.'));
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -135,7 +140,7 @@ export default function FeedbackModal({ lang, onClose: onClosed, embedded = fals
       const { id } = await submitFeedback({
         kind: 'other',
         body: text.trim().slice(0, BODY_MAX),
-        pageUrl: pageUrl.trim().slice(0, PAGE_URL_MAX),
+        pageUrl: source ?? undefined,
         lang,
         theme,
         viewport: `${window.innerWidth}x${window.innerHeight}`,
@@ -202,10 +207,10 @@ export default function FeedbackModal({ lang, onClose: onClosed, embedded = fals
               <input
                 autoComplete="off"
                 className="fb-url-input"
-                type="url"
+                type="text"
                 inputMode="url"
                 value={pageUrl}
-                maxLength={PAGE_URL_MAX}
+                maxLength={FEEDBACK_URL_MAX}
                 onChange={(e) => setPageUrl(e.target.value)}
               />
             </label>

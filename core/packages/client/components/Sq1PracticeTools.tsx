@@ -3,6 +3,7 @@
 import MoreToggle from '@/components/MoreToggle';
 import { SettingsPopover } from '@/components/TrainingSettings';
 import TrainingStatsPanel, { TrainingSelfPractice } from '@/components/TrainingStatsPanel';
+import { allowsTrainingShortcut } from '@/lib/training-shortcut';
 import { useTrainingStats } from '@/hooks/useTrainingStats';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -134,11 +135,6 @@ function parityExplanation(sequence: readonly ColorLetter[]): { missing: ColorLe
   return { missing, swaps };
 }
 
-function hasInteractiveFocus(target: EventTarget | null): boolean {
-  return target instanceof Element
-    && Boolean(target.closest('button, a, input, textarea, select, [contenteditable="true"], [role="button"]'));
-}
-
 export function Sq1ParityGame() {
   const [sequence, setSequence] = useState<ColorLetter[]>(['O', 'B', 'R']);
   const [streak, setStreak] = useState(0);
@@ -163,9 +159,10 @@ export function Sq1ParityGame() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (hasInteractiveFocus(event.target)) return;
-      if (event.key === 'ArrowLeft') { event.preventDefault(); answer(true); }
-      if (event.key === 'ArrowRight') { event.preventDefault(); answer(false); }
+      if (!allowsTrainingShortcut(event) || event.shiftKey) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      if (!event.repeat) answer(event.key === 'ArrowLeft');
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -269,19 +266,24 @@ export function Sq1ShapeTrainer() {
     } catch { /* Invalid local data should not block training. */ }
     setLoading(true);
     setError(false);
+    let active = true;
     Promise.all([loadAlg('sq1', 'cs'), loadAlg('sq1', 'csp')])
       .then((files) => {
+        if (!active) return;
         setCases(files.flatMap((file) => file.cases.map(parseTrainingCase).filter((item): item is TrainingCase => item !== null)));
         setLoading(false);
       })
-      .catch(() => { setError(true); setLoading(false); });
+      .catch(() => { if (active) { setError(true); setLoading(false); } });
+    return () => { active = false; };
   }, [allNames, reloadKey]);
 
   useEffect(() => {
+    // Never replace saved preferences with the first render's defaults.
+    if (loading || error) return;
     persistItem('sq1:shape-trainer', JSON.stringify({
       top: [...selectedTop], bottom: [...selectedBottom], inspection, excluded: [...excluded], middle: middleMode,
     }));
-  }, [excluded, inspection, middleMode, selectedBottom, selectedTop]);
+  }, [error, excluded, inspection, loading, middleMode, selectedBottom, selectedTop]);
 
   useEffect(() => {
     if (countdown == null || countdown <= 0) return;
@@ -399,14 +401,17 @@ export function Sq1ShapeTrainer() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (hasInteractiveFocus(event.target)) return;
+      if (!allowsTrainingShortcut(event)) return;
       if (event.code === 'Space') {
         event.preventDefault();
-        if (event.shiftKey) excludeCurrent(); else pick();
+        if (event.repeat || generating) return;
         repeatPrefixUntil.current = 0;
+        if (event.shiftKey) excludeCurrent();
+        else if (countdown && countdown > 0) setCountdown(null);
+        else pick();
         return;
       }
-      if (event.repeat) return;
+      if (event.repeat || generating) return;
       const key = event.key.toLowerCase();
       const now = Date.now();
       if (key === 'r') {
@@ -426,7 +431,7 @@ export function Sq1ShapeTrainer() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [excludeCurrent, pick, pickParity, repeat, swap]);
+  }, [countdown, excludeCurrent, generating, pick, pickParity, repeat, swap]);
 
   const toggle = (which: 'top' | 'bottom', name: string) => {
     const setter = which === 'top' ? setSelectedTop : setSelectedBottom;
@@ -447,7 +452,7 @@ export function Sq1ShapeTrainer() {
     <TrainingSelfPractice group="sq1-shape-pair" attempt={current} disabled={!current || generating} />
     <div className={styles.trainerToolbar}>
       <button type="button" className={styles.primary} disabled={!eligibleGroups.length || generating} onClick={() => pick()}>{tr({ zh: '新题', en: 'New scramble' })}</button>
-      <BoolToggle value={inspection} onChange={setInspection} label={tr({ zh: '15 秒观察', en: '15-second inspection' })} />
+      <BoolToggle value={inspection} onChange={(enabled) => { setInspection(enabled); if (!enabled) setCountdown(null); }} label={tr({ zh: '15 秒观察', en: '15-second inspection' })} />
       <SettingsPopover label={tr({ zh: '练习设置', en: 'Practice settings' })}>
         <label className={styles.trainerSetting}>
           <span>{tr({ zh: '中层', en: 'Middle layer' })}</span>
@@ -466,7 +471,7 @@ export function Sq1ShapeTrainer() {
         </>}
         {excluded.size > 0 && <button type="button" className={styles.button} onClick={() => setExcluded(new Set())}>{tr({ zh: '恢复排除题', en: 'Restore excluded' })}</button>}
         <p className={styles.hint}>{tr({ zh: '中层选项决定新打乱完成后中层是否翻转。', en: 'The middle-layer option controls whether the new scramble finishes with the middle layer flipped.' })}</p>
-        <p className={styles.hint} role="status" aria-live="polite">{tr({ zh: `当前可抽 ${eligibleGroups.length} 种组合。Space 新题，Shift+Space 排除；R R 重复，R S 同奇偶，R O 反奇偶，R F 交换上下层。`, en: `${eligibleGroups.length} shape ${eligibleGroups.length === 1 ? 'pair' : 'pairs'} available. Space: new; Shift+Space: exclude; R R: repeat; R S: same parity; R O: opposite parity; R F: swap layers.` })}</p>
+        <p className={styles.hint} role="status" aria-live="polite">{tr({ zh: `当前可抽 ${eligibleGroups.length} 种组合。空格键提前看答案或出新题，Shift+Space 排除；R R 重复，R S 同奇偶，R O 反奇偶，R F 交换上下层。`, en: `${eligibleGroups.length} shape ${eligibleGroups.length === 1 ? 'pair' : 'pairs'} available. Space: reveal or next; Shift+Space: exclude; R R: repeat; R S: same parity; R O: opposite parity; R F: swap layers.` })}</p>
       </SettingsPopover>
     </div>
     {generating && <p className={styles.hint} role="status">{tr({ zh: '正在生成新的随机打乱…', en: 'Generating a fresh random scramble…' })}</p>}
@@ -494,7 +499,9 @@ export function Sq1ShapeTrainer() {
       <div>
         {countdown != null && countdown > 0 ? <>
           <p className={styles.countdown}>{countdown}</p>
-          <p className={styles.hint}>{tr({ zh: '观察形状，倒计时结束后显示答案。', en: 'Study the shapes. The answer appears when inspection ends.' })}</p>
+          <button type="button" className="btn-secondary" onClick={() => setCountdown(null)}>
+            {tr({ zh: '提前看答案', en: 'Show answer now' })}
+          </button>
         </> : <>
           <h2>{current.top} / {current.bottom} ({current.parity === 'odd' ? tr({ zh: '奇', en: 'Odd' }) : tr({ zh: '偶', en: 'Even' })})</h2>
           <p className={styles.scramble}>{current.scramble}</p>

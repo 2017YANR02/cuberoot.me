@@ -276,3 +276,21 @@ it('uses legacy metadata to disable live requests when the snapshot carries no d
   await act(async () => vi.advanceTimersByTimeAsync(300_000));
   expect(request).not.toHaveBeenCalled();
 });
+
+it('shows live links from the venue day before the first round, regardless of the viewer clock', async () => {
+  vi.setSystemTime(new Date('2026-12-11T10:59:59Z'));
+  function Link({ zone }: { zone: string }) {
+    const timing = useCompetitionWindow({
+      startDate: '2026-12-12', firstRoundAt: Date.parse('2026-12-11T20:00:00Z'),
+    }, null, zone);
+    return timing.beforeVenueDay ? null : createElement('a', null, 'Live');
+  }
+  await act(async () => root.render(createElement(Link, { zone: 'Pacific/Auckland' })));
+  expect(host.textContent).toBe('');
+  await act(async () => vi.advanceTimersByTimeAsync(1_000));
+  expect(host.textContent).toBe('Live');
+  await act(async () => root.render(createElement(Link, { zone: 'Asia/Shanghai' })));
+  expect(host.textContent).toBe('');
+  await act(async () => vi.advanceTimersByTimeAsync(5 * 3600_000));
+  expect(host.textContent).toBe('Live');
+});

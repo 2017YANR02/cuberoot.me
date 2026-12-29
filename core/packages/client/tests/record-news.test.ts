@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { stripRecordNewsPrefix } from '@/lib/record-news';
 import { RecentRecordsList } from '@/components/RecentRecords';
-import { COMP_RECORD_NEWS, competitionRecordNews, withNewcomerRecords } from '@/app/[lang]/wca/comp/[slug]/record-news';
+import { recordCompetition, COMP_RECORD_NEWS, competitionRecordNews, withNewcomerRecords } from '@/app/[lang]/wca/comp/[slug]/record-news';
 import { formatRecord } from '@/lib/recon-utils';
 
 vi.mock('@/components/AppLink', () => ({
@@ -11,6 +11,12 @@ vi.mock('@/components/AppLink', () => ({
 }));
 
 describe('record news presentation', () => {
+  it('uses fresh competition metadata when the directory has not caught up', () => {
+    expect(recordCompetition('NewCompetition2027', 'New Competition 2027', '新比赛2027', 'CN')).toEqual({
+      zh: '新比赛2027', en: 'New Competition 2027', iso2: 'cn',
+    });
+  });
+
   it.each([['CN', '中国', '🇨🇳'], ['HK', '中国香港', '🇭🇰'], ['RU', '俄罗斯', '🇷🇺']])(
     'localizes national record country %s through the Bark formatter', (region, country, flag) => {
       const [news] = competitionRecordNews('FutureCompetition2027', [], {

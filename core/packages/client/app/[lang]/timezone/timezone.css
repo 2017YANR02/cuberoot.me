@@ -268,6 +268,57 @@ img.tz-card-flag { object-fit: cover; }
 }
 .tz-copy-btn:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
 
+.tz-copy-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.tz-copy-fallback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+  margin: 0.75rem 0 1rem;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.tz-actions:has(+ .tz-copy-fallback) { margin-bottom: 0.75rem; }
+/* 不让失败提示撑宽按内容排版的时间码列表。 */
+.tz-stamp-list .tz-copy-fallback { contain: inline-size; }
+
+.tz-copy-fallback :is(input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  user-select: text;
+}
+
+.tz-copy-fallback textarea {
+  resize: vertical;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.tz-copy-fallback :is(input, textarea):focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
 /* ── Discord 时间码 ────────────────────────────────────────────────────── */
 .tz-discord { margin-bottom: 2rem; }
 
@@ -401,6 +452,16 @@ img.tz-card-flag { object-fit: cover; }
   line-height: 1.55;
 }
 
+.tz-shift-note {
+  margin: 0 0 0.8rem;
+  padding: 0.4rem 0.65rem;
+  border-inline-start: 3px solid var(--signal-warning);
+  background: color-mix(in srgb, var(--signal-warning) 10%, transparent);
+  color: var(--foreground);
+  font-size: 0.85rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
 /* 窄屏横向滚动;首列吸左,滚出去也认得出是哪个时区 */
 .tz-strip-scroll {
   overflow-x: auto;
@@ -471,7 +532,18 @@ img.tz-card-flag { object-fit: cover; }
   line-height: 1.15;
   cursor: pointer;
 }
-.tz-strip-cell:hover { border-color: color-mix(in srgb, var(--foreground) 35%, transparent); }
+.tz-strip-cell:enabled:hover { border-color: color-mix(in srgb, var(--foreground) 35%, transparent); }
+.tz-strip-cell:disabled {
+  border: 1px dashed var(--muted-foreground);
+  background: var(--muted);
+  color: var(--foreground);
+  cursor: not-allowed;
+}
+.tz-strip-cell:focus-visible {
+  outline: none;
+  color: var(--accent);
+  border-color: currentColor;
+}
 .tz-strip-cell.is-selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
@@ -595,12 +667,6 @@ img.tz-card-flag { object-fit: cover; }
 .tz-window-zone-name {
   margin-right: 0.35rem;
   color: var(--foreground);
-}
-
-.tz-window-day {
-  margin-left: 0.3rem;
-  font-style: normal;
-  color: var(--signal-warning);
 }
 
 .tz-foot {

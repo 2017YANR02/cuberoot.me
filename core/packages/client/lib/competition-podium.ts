@@ -1,7 +1,7 @@
-import { trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
-import { isMbldEvent, computeMbfMo3 } from '@/lib/mbf-average';
 import { statsUrl } from '@/lib/stats-base';
-import { personRoundChangeKey, effectiveFieldValue, splitChainByStatus, type ResultChange } from '@/lib/result-watch-api';
+import type { ResultChange } from '@/lib/result-watch-api';
+import { isAvgRankedFormat, makeEffRank, rankComparator, buildDualRows } from './competition-ranking';
+export { computePlaces, isAvgRankedFormat, makeEffRank } from './competition-ranking';
 import type { KeatonedInfo } from '@/lib/record-tag';
 
 export interface PodiumSnapshot {
@@ -48,117 +48,14 @@ export interface LiveResult {
   i: number; c: number; n: number; e: string; r: string; f: string;
   b: number; a: number; v: number[]; sr: string; ar: string | number;
   pS?: number; pA?: number;
+  rankSource?: { b: number; a: number };
   // 「日掩」:够到了该级地区纪录,但同一日历日已有更快的(Reg 9i2).服务端 enrich 时填.
   sk?: KeatonedInfo | null; ak?: KeatonedInfo | null;
-}
-
-
-// 盲拧项目:上游不计算平均,需从 attempts 现算并展示 (3BLD 今年起 bo5 → 展示 ao5;4/5BLD 仍 bo3 → 展示 mo3).
-// 三者都按单次排名,平均只作附加列.
-const BLIND_AVG_EVENTS = new Set(['333bf', '444bf', '555bf']);
-export function isBlindAvgEvent(eventId: string): boolean { return BLIND_AVG_EVENTS.has(eventId); }
-
-// 按平均排名的赛制:ao5 ('a')、mo3 ('m')、未知 ('').盲拧 bo5/bo3 ('5'/'3') 仍按单次排名.
-export function isAvgRankedFormat(f: string): boolean {
-  return f === 'a' || f === 'm' || f === '';
-}
-
-// WCA 平均/均值取整:≥10 分钟取到整秒,否则取到百分秒.
-function roundWcaAvg(cs: number): number {
-  if (cs >= 60000) return Math.round(cs / 100) * 100;
-  return Math.round(cs);
-}
-
-// 从一轮 attempts 算 WCA 平均:5 次有效 → ao5 (去掉最好+最差);3 次 → mo3 (直接均值).
-// 失败次数过多 → DNF (-1);非 3/5 次 → 0.
-function computeWcaAverage(attempts: number[]): number {
-  const counted = attempts.filter(v => v !== 0);
-  const n = counted.length;
-  if (n !== 3 && n !== 5) return 0;
-  const fails = counted.filter(v => v < 0).length;
-  if (n === 5) {
-    if (fails >= 2) return -1;
-    const sorted = [...counted].sort((a, b) => (a < 0 ? Infinity : a) - (b < 0 ? Infinity : b));
-    const mid = sorted.slice(1, 4);
-    return roundWcaAvg(mid.reduce((s, v) => s + v, 0) / mid.length);
-  }
-  if (fails >= 1) return -1;
-  return roundWcaAvg(counted.reduce((s, v) => s + v, 0) / n);
-}
-
-// 展示/排名用的平均值:上游有值用上游,否则现算.
-// 盲拧项目上游本就不给平均,全程现算(百分秒同尺度).
-// 其他平均赛制(如 FMC mo3)若某次 DNF,上游平均给 0 而非 -1 → 漏判,
-// 此时现算只用来补 DNF(-1);正值不回填(避免 FMC 等异尺度误差),仍以上游为准.
-export function effectiveAvg(r: LiveResult): number {
-  if (r.a && r.a !== 0) return r.a;
-  if (isMbldEvent(r.e)) return computeMbfMo3(r.v); // 多盲非官方 Mo3
-  if (isBlindAvgEvent(r.e)) return computeWcaAverage(r.v);
-  const computed = computeWcaAverage(r.v);
-  return computed < 0 ? computed : r.a;
 }
 
 export function roundKey(e: string, r: string): string { return `${e}:${r}`; }
 
 export interface PodiumGroup { ev: EventMeta; rd: RoundMeta; rows: LiveResult[]; }
-
-// 排名/名次用的「有效值」:把已批准的成绩变更覆盖层 (best/average) 叠加到 live 值上,
-// 使名次按订正后的成绩排序。否则订正后变慢的成绩仍挂旧名次 (显示 4.87 却排在 4.78 前)。
-// 按「订正后的值」重排,而非套用变更里的 pos 字段 —— pos 仅对被关注选手存在,按值排才全局自洽。
-type EffRank = (r: LiveResult) => { b: number; a: number };
-export function makeEffRank(
-  users: Record<string, User>,
-  changeMap?: Map<string, ResultChange[]>,
-): EffRank {
-  return (r) => {
-    const wcaid = users[String(r.n)]?.wcaid;
-    const { approved } = splitChainByStatus(
-      wcaid ? changeMap?.get(personRoundChangeKey(wcaid, r.e, r.r)) : undefined,
-    );
-    return {
-      b: effectiveFieldValue(approved, 'best', r.b),
-      a: effectiveFieldValue(approved, 'average', effectiveAvg(r)),
-    };
-  };
-}
-
-// WCA 名次比较 (Reg 9f13/9f14):先比排名成绩 (平均赛制按平均、否则按单次),平均并列再比
-// 更好的单次;两者全等才返回 0 (= 并列同名次,Reg 9f15)。live 表 / 领奖台 / 名次计算共用同一口径。
-// eff 给定时按「成绩变更覆盖层」订正后的值排名 (best/average),否则用 live 原值。
-export function rankComparator(byAvg: boolean, eff?: EffRank): (x: LiveResult, y: LiveResult) => number {
-  const rankKey = (v: number) => (v > 0 ? v : Infinity);
-  const cmp = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
-  const bOf = (r: LiveResult) => (eff ? eff(r).b : r.b);
-  const aOf = (r: LiveResult) => (eff ? eff(r).a : effectiveAvg(r));
-  const att = (r: LiveResult) => (trimEmptyAttempts(r.v).length > 0 ? 1 : 0);
-  return (x, y) => {
-    const primary = byAvg
-      ? cmp(rankKey(aOf(x)), rankKey(aOf(y)))
-      : cmp(rankKey(bOf(x)), rankKey(bOf(y)));
-    if (primary !== 0) return primary;
-    const secondary = cmp(rankKey(bOf(x)), rankKey(bOf(y)));
-    if (secondary !== 0) return secondary;
-    // 都无有效成绩时:全 DNF 的行仍排在一把没打的空行之前(否则靠源顺序,空行会插到 DNF 中间)。
-    return att(y) - att(x);
-  };
-}
-
-// 已排序结果 → 每行竞赛名次 (并列同名次、跳号,Reg 9f15);无成绩 (b===0) → null (显示 '-')。
-export function computePlaces(results: LiveResult[], byAvg: boolean, eff?: EffRank): (number | null)[] {
-  const cmpRank = rankComparator(byAvg, eff);
-  const places: (number | null)[] = [];
-  let prevPlace = 0;
-  results.forEach((r, idx) => {
-    if (r.b === 0) { places.push(null); return; }
-    if (idx > 0 && results[idx - 1].b !== 0 && cmpRank(results[idx - 1], r) === 0) {
-      places.push(prevPlace);
-    } else {
-      prevPlace = idx + 1;
-      places.push(prevPlace);
-    }
-  });
-  return places;
-}
 
 // 各项目决赛前三名 — 仅当该项目「决赛已结束」时才出领奖台。
 // 决赛 = 结构上的最后一轮 (ev.rs 末项);只有它 s===1(已结束)才算数,避免:
@@ -178,7 +75,7 @@ export function computePodiumGroups(
   changeMap?: Map<string, ResultChange[]>,
 ): PodiumGroup[] {
   const out: PodiumGroup[] = [];
-  const eff = makeEffRank(data.users, changeMap);
+  const eff = makeEffRank<User, LiveResult>(data.users, changeMap);
   for (const ev of data.events) {
     const finalRd = ev.rs[ev.rs.length - 1];
     if (!finalRd || finalRd.s !== 1) continue;
@@ -189,7 +86,7 @@ export function computePodiumGroups(
       const byAvg = isAvgRankedFormat(dp.r1.f);
       const r1res = data.resultsByRound[roundKey(ev.i, dp.r1.i)] || [];
       const r2res = data.resultsByRound[roundKey(ev.i, dp.r2.i)] || [];
-      const dualRows = buildDualRows(r1res, r2res, byAvg).filter(r => r.hasResult);
+      const dualRows = buildDualRows(r1res, r2res, byAvg, eff).filter(r => eff(r.better).b > 0);
       if (dualRows.length === 0) continue;
       let cut = Math.min(3, dualRows.length);
       while (cut < dualRows.length && dualRows[cut].place === dualRows[cut - 1].place) cut++;
@@ -198,7 +95,7 @@ export function computePodiumGroups(
     }
     const cmpRank = rankComparator(isAvgRankedFormat(finalRd.f), eff);
     const ranked = (data.resultsByRound[roundKey(ev.i, finalRd.i)] || []).slice()
-      .filter(r => r.b !== 0)
+      .filter(r => eff(r).b > 0)
       .sort(cmpRank);
     let cut = Math.min(3, ranked.length);
     while (cut < ranked.length && cmpRank(ranked[cut], ranked[cut - 1]) === 0) cut++;
@@ -255,69 +152,4 @@ export function dualPairFor(
   const n2 = (resultsByRound[roundKey(ev.i, r2.i)] || []).length;
   if (n1 >= 4 && n2 >= n1 * 0.8) return { r1, r2 };
   return null;
-}
-
-// 两个成绩按赛制比较:返回 <0 表示 a 更好。avg 赛制比平均 (并列比单次),否则比单次。
-export function compareDualResults(a: LiveResult, b: LiveResult, byAvg: boolean): number {
-  const k = (v: number) => (v > 0 ? v : Infinity);
-  const pa = byAvg ? k(effectiveAvg(a)) : k(a.b);
-  const pb = byAvg ? k(effectiveAvg(b)) : k(b.b);
-  if (pa !== pb) return pa - pb;
-  const sa = k(a.b); const sb = k(b.b);
-  if (sa === sb) return 0; // 单次相同 / 两边都无效 (避免 Infinity-Infinity=NaN 破坏排序)
-  return sa - sb; // 平均并列 → 看更好那轮的单次
-}
-
-export interface DualRow {
-  n: number;
-  r1: LiveResult | null;
-  r2: LiveResult | null;
-  better: LiveResult;
-  betterRound: 1 | 2;
-  place: number;      // 竞赛名次 (并列同名次)
-  hasResult: boolean; // 至少一轮有有效成绩
-  attempted: boolean; // 至少动过一把 (含 DNF);全空 = 报了名没出场,排在 DNF 行之后
-}
-
-// 两轮成绩按选手合并 → 取更好的排名,算竞赛名次 (并列同名次,跳号)。
-export function buildDualRows(r1res: LiveResult[], r2res: LiveResult[], byAvg: boolean): DualRow[] {
-  const byNum = new Map<number, { r1: LiveResult | null; r2: LiveResult | null }>();
-  for (const r of r1res) {
-    const e = byNum.get(r.n) || { r1: null, r2: null };
-    e.r1 = r; byNum.set(r.n, e);
-  }
-  for (const r of r2res) {
-    const e = byNum.get(r.n) || { r1: null, r2: null };
-    e.r2 = r; byNum.set(r.n, e);
-  }
-  const ranked: Omit<DualRow, 'place'>[] = [];
-  for (const [n, pair] of byNum) {
-    const { r1, r2 } = pair;
-    let better: LiveResult; let betterRound: 1 | 2;
-    if (r1 && r2) {
-      if (compareDualResults(r1, r2, byAvg) <= 0) { better = r1; betterRound = 1; }
-      else { better = r2; betterRound = 2; }
-    } else if (r1) { better = r1; betterRound = 1; }
-    else { better = r2 as LiveResult; betterRound = 2; }
-    const hasResult = better.b > 0 || effectiveAvg(better) > 0;
-    const attempted = trimEmptyAttempts(r1?.v ?? []).length > 0 || trimEmptyAttempts(r2?.v ?? []).length > 0;
-    ranked.push({ n, r1, r2, better, betterRound, hasResult, attempted });
-  }
-  ranked.sort((a, b) => {
-    const c = compareDualResults(a.better, b.better, byAvg);
-    if (c !== 0) return c;
-    // 无有效成绩的行彼此都"相等",此时全 DNF 的行仍排在一把没打的空行之前。
-    if (a.attempted !== b.attempted) return a.attempted ? -1 : 1;
-    return a.n - b.n;
-  });
-  const out: DualRow[] = [];
-  let prev: LiveResult | null = null;
-  let prevPlace = 0;
-  ranked.forEach((row, i) => {
-    let place: number;
-    if (prev && compareDualResults(prev, row.better, byAvg) === 0) place = prevPlace;
-    else { place = i + 1; prevPlace = place; prev = row.better; }
-    out.push({ ...row, place });
-  });
-  return out;
 }

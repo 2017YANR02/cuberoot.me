@@ -64,7 +64,7 @@ describe('3x3 solver input actions', () => {
     // URL hydration supplies the initial value; after that, only textarea input may change it.
     expect(solverSource.match(/setScrambles\(/g)).toHaveLength(2);
     expect(solverSource).toMatch(/const decoded = scrParam\.replace\([^;]+\.trim\(\);\s*if \(decoded\) \{\s*setScrambles\(decoded\);/);
-    expect(solverSource).toContain('onChange={(e) => setScrambles(e.target.value)}');
+    expect(solverSource).toMatch(/onChange=\{\(e\) => \{\s*setScrambles\(e.target.value\);/);
     expect(solverSource).not.toContain('setScrambles(cleaned)');
     expect(solverSource).not.toContain("setScrambles(optimalScrambleLinesRef.current.join('\\n'))");
   });

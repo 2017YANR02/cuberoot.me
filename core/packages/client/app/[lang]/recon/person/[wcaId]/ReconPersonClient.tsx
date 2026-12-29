@@ -1,4 +1,5 @@
 'use client';
+import { ownerKey } from '@cuberoot/shared/account';
 import { reconMethod } from '@/lib/recon-labels';
 import { currentEntryHref } from '@/lib/entry-navigation';
 import PageHeading from '@/components/PageHeading';
@@ -17,6 +18,7 @@ import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useTranslation } from 'react-i18next';
 import { Bookmark, LogOut, TriangleAlert } from '@app-foundation/icons/lucide';
 import type { ReconSolve } from '@cuberoot/shared';
+import { useReconViewerRevision } from '@/lib/recon-cache';
 import { listPersonRecons } from '@/lib/recon-api';
 import {
   formatAvg, formatRound, formatReconSingle,
@@ -48,6 +50,10 @@ interface RoleFlags { solver: boolean; reconer: boolean; adder: boolean }
 const PAGE_SIZE = 60;
 
 export default function ReconPersonClient() {
+  return <ViewerPersonList key={useReconViewerRevision()} />;
+}
+
+function ViewerPersonList() {
   // Route ships as ONE prerendered sentinel shell ("_") reused for every wcaId (see
   // page.tsx + next.config rewrite): the real id can't come from useParams (yields
   // "_"), so derive it from the browser path. usePathname is the dep so this re-runs
@@ -64,10 +70,11 @@ export default function ReconPersonClient() {
   const isZh = i18n.language === 'zh';
 
   const user = useAuthUser();
+  const myKey = ownerKey(user?.uid, user?.wcaId);
   const { requestSignOut, signOutDialog } = useSignOutConfirmation(
     (zh, en) => tr({ zh, en }), user?.uid ?? user?.wcaId, authActions.logout,
   );
-  const isSelf = !!user && user.wcaId === wcaId;
+  const isSelf = !!myKey && myKey === wcaId;
 
   const [solves, setSolves] = useState<ReconSolve[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,13 +93,14 @@ export default function ReconPersonClient() {
     if (!wcaId) return;
     let alive = true;
     setLoading(true);
+    setSolves([]);
     setDisplayCount(PAGE_SIZE);
     listPersonRecons(wcaId)
       .then(rows => { if (alive) { setSolves(rows); setError(null); } })
       .catch(e => { if (alive) setError((e as Error).message); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [wcaId]);
+  }, [wcaId, myKey]);
 
   const roleOf = useCallback((s: ReconSolve): RoleFlags => ({
     ...reconRoles(s, wcaId),

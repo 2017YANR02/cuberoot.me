@@ -1,0 +1,33 @@
+import { createFilmScene } from '@/lib/video-tools/round/scene';
+import { framingKey } from '@/lib/video-tools/round/framing';
+window.prepare = async (take) => {
+  const { clip, tableKey } = take;
+  if (clip.from !== 0 || clip.replay.manual.puzzle !== '333' || !clip.replay.simulation)
+    throw Error('Expected one untrimmed manual 3x3 film');
+  const sync = clip.replay.manual.sync;
+  if (!clip.source?.file?.name || !tableKey) throw Error('Provide a source name and table key');
+  if (sync?.alignment && sync.view !== framingKey(clip)) throw Error('Mismatched video alignment');
+  window.take = take;
+  const film = await createFilmScene(clip, new AbortController().signal, tableKey);
+  const out = document.createElement('canvas');
+  out.width = 1080;
+  out.height = 988;
+  const ctx = out.getContext('2d');
+  const exposure = out.cloneNode();
+  const sum = exposure.getContext('2d');
+  if (!sync || !Number.isFinite(sync.start) || !(sync.start < sync.stop))
+    throw Error('Missing start and stop times');
+  const { start, stop } = sync;
+  window.getFrame = (t) => {
+    const moving = t > start - 0.046 && t < stop + 0.17,
+      n = moving ? 9 : t >= stop + 0.17 && t <= stop + 0.81 ? 3 : 1;
+    const shutter = t < start + 0.194 || t > stop - 0.13 ? 0.0065 : 0.0072;
+    for (let i = 0; i < n; i++) {
+      const ts = n === 1 ? t : t + (i / (n - 1) - 0.5) * shutter;
+      film.drawTable(ctx, ts);
+      sum.globalAlpha = 1 / (i + 1);
+      sum.drawImage(out, 0, 0);
+    }
+    return exposure.toDataURL('image/jpeg', 0.974);
+  };
+};

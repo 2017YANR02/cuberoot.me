@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import JsonLd from '@/components/JsonLd';
 import ReconDetailClient from './ReconDetailClient';
 import {
   fetchReconForSeo, fetchSameScrambleForSeo, fetchCompNamesForSeo, buildReconTitle, buildReconDescription, reconCanonical,
@@ -93,12 +94,7 @@ export default async function Page({ params }: {
 
   return (
     <>
-      {videoJsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(videoJsonLd) }}
-        />
-      )}
+      {videoJsonLd && <JsonLd data={videoJsonLd} />}
       {/* Title/description/canonical/robots come from generateMetadata; this
           JSON-LD + the client island (which SSRs the full visible recon, incl.
           its own <h1 className="detail-title">) are the indexable body. No hidden

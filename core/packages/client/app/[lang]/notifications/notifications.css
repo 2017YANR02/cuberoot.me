@@ -33,7 +33,7 @@
   color: var(--muted-foreground);
   cursor: pointer;
 }
-.ntf-settings-button:hover,
+.ntf-settings-button:is(:hover, :focus-visible),
 .ntf-settings-button[aria-expanded="true"] {
   color: var(--foreground);
   background: color-mix(in srgb, var(--foreground) 7%, transparent);
@@ -182,7 +182,7 @@
   color: var(--muted-foreground);
   cursor: pointer;
 }
-.ntf-read-toggle:hover {
+.ntf-read-toggle:is(:hover, :focus-visible) {
   color: var(--accent);
   background: color-mix(in srgb, var(--foreground) 7%, transparent);
 }
@@ -305,3 +305,11 @@
 .ntf-traffic .btn-primary { margin-top: 14px; }
 .ntf-detail-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 button.ntf-item { text-align: left; background: transparent; border: 0; font: inherit; cursor: pointer; }
+
+@media (pointer: coarse) {
+  .ntf-settings-button, .ntf-read-toggle, .ntf-mark-all-btn, .ntf-reset-btn, .ntf-login-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .ntf-read-toggle { margin: 2px 0 0; }
+}

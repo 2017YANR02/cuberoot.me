@@ -360,20 +360,28 @@ export function SiteAssistantResult({artifact, lang, sources, previous, alternat
 // These are service filings, not the application's own registration.
 const mainlandModelFilings = [
   {
-    name: { zh: '通义千问大模型（Qwen3.8-Flash）', en: 'Tongyi Qianwen (Qwen3.8-Flash)' },
+    name: { zh: '通义千问大模型', en: 'Tongyi Qianwen' },
     number: 'ZheJiang-TongYiQianWen-20230901',
     source: 'https://help.aliyun.com/zh/model-studio/model-filing-information-publicity',
   },
 ] as const;
 
-function AssistantModelFilings() {
-  return <div className="site-assistant-note site-assistant-filings">
-    <span>{tr({ zh: '中国大陆模型备案信息', en: 'Model filings in mainland China' })}</span>
-    {mainlandModelFilings.map(({ name, number, source }) => (
-      <a key={number} href={source} target="_blank" rel="noopener noreferrer">
-        {tr(name)} <span>{number}</span>
-      </a>
-    ))}
+function AssistantDisclosure() {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  return <div className="site-assistant-note site-assistant-disclosure">
+    <span>{tr({ zh: 'AI 生成，请核实。', en: 'AI-generated. Verify.' })}</span>
+    <MoreToggle expanded={expanded} onToggle={() => setExpanded(!expanded)} aria-controls={id}>
+      {tr({ zh: '模型备案与数据说明', en: 'Model filing & data' })}
+    </MoreToggle>
+    <div id={id} className="site-assistant-filings" data-expanded={expanded}>
+      <span>{tr({ zh: 'WCA 数据可能滞后。', en: 'WCA data may lag.' })}</span>
+      {mainlandModelFilings.map(({ name, number, source }) => (
+        <a key={number} href={source} target="_blank" rel="noopener noreferrer">
+          {tr({ zh: '大陆备案', en: 'Mainland China filing' })} {tr(name)} <span>{number}</span>
+        </a>
+      ))}
+    </div>
   </div>;
 }
 
@@ -975,8 +983,7 @@ export default function SiteAssistantDialog({workspaceOwner,temporary=false,save
       {imageError && <p role="alert">{imageError}</p>}
       {!!images.length && <p className="site-assistant-note">{tr({zh:'发送后，图片会保存为私有会话附件并交给 AI 识别。追问可参考最近 3 张图片。',en:'Sent images are saved as private chat attachments and processed by AI. Follow-ups can reference the latest 3 images.'})}</p>}
       {providers.includes('openai') && <p className="site-assistant-note">{tr({zh:'使用 GPT 或回退到 GPT 时，本次问题、最近对话和附件将交由 OpenAI 处理。',en:'When GPT is selected or used as a fallback, OpenAI processes your question, recent conversation and attachments.'})}</p>}
-      <p className="site-assistant-note">{tr({zh:'AI 回答可能有误，请核对来源。WCA 数据以最近导入为准。',en:'AI can make mistakes. Check sources. WCA data reflects the latest import.'})}</p>
-      <AssistantModelFilings/>
+      <AssistantDisclosure/>
     </form>
     </div>;
   return embedded ? content : <AssistantModal onClose={onClose} motionRef={motionRef}>{content}</AssistantModal>;

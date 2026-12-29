@@ -6,7 +6,7 @@ import {
 import { buildFaceletMap } from '@/components/sim-embed/faceletMap';
 import { F2L_SLOTS, PSF2L_SLOT_PAIRS } from '@/lib/f2l-slots';
 import { FM_DIM, FM_OUTLINE, FM_REGULAR } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
-import { insertions, generatePairQuiz, PAIR_COUNTS, stickers, crossMask } from '@/app/[lang]/predict/_lib/pair-quiz';
+import { insertions, canAdvancePair, generatePairQuiz, PAIR_COUNTS, stickers, crossMask } from '@/app/[lang]/predict/_lib/pair-quiz';
 import { getPuzzle, identityPerm } from '@/app/[lang]/predict/_lib/puzzles';
 import { cornerFaceletIdx, edgeFaceletIdx, solvedCube, applyAlg, toFacelets, CORNER_COLORS, EDGE_COLORS } from '@/lib/lsll/cube333';
 import { invertAlg } from '@/lib/cube3';
@@ -275,6 +275,16 @@ describe('generateChallenge', () => {
 });
 
 describe('F+F', () => {
+  it('advances after a correct choice only, keeping mistakes and history available to review', () => {
+    const filled = PSF2L_SLOT_PAIRS[0];
+    const first = F2L_SLOTS.find(slot => !filled.includes(slot))!;
+    const { quiz } = generatePairQuiz(2, filled, first, seeded(516));
+    expect(canAdvancePair(quiz, null, false)).toBe(false);
+    expect(canAdvancePair(quiz, (quiz.correct + 1) % quiz.options.length, false)).toBe(false);
+    expect(canAdvancePair(quiz, quiz.correct, false)).toBe(true);
+    expect(canAdvancePair(quiz, quiz.correct, true)).toBe(false);
+  });
+
   it('uses all 41 standard cases and covers 149 unsolved positions with U adjustments', () => {
     const positions = new Set<string>();
     for (const alg of insertions) {

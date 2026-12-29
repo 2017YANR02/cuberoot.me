@@ -8,6 +8,12 @@ export function isQuotaError(error: unknown): boolean {
     && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED');
 }
 
+/** Access to the storage object itself can throw in a restricted webview. */
+export function readPersistedItem(key: string): string | null {
+  try { return window.localStorage.getItem(key); }
+  catch { return null; }
+}
+
 /** Best-effort writes must not interrupt the caller's UI update. */
 export function persistItem(key: string, value: string): boolean {
   if (typeof window === 'undefined') return false;

@@ -24,7 +24,7 @@ import AppLink from '@/components/AppLink';
 import { AccountChoiceRequired, getIdentityChoice, identityChoiceEntryPath, identityReturnPath, rememberIdentityChoice, updateIdentityChoice } from '@/lib/identity-choice';
 
 export default function AuthCallbackPage() {
-  const [appLink, setAppLink] = useState<URLSearchParams>();
+  const [appLink, setAppLink] = useState<URLSearchParams | null>();
   const router = useRouter();
   const [errorMsg, setErrorMsg] = useState('');
   const [retryLinkUid, setRetryLinkUid] = useState<number>();
@@ -56,6 +56,7 @@ export default function AuthCallbackPage() {
       setAppLink(params);
       return;
     }
+    setAppLink(null);
 
     // 一次性读取并清空所有 OAuth 会话标记 —— 无论走哪条早退分支(error / 无 token / state
     // 不匹配)都不残留脏 intent。否则一次中断的绑定会把 intent='link' 卡在 sessionStorage,
@@ -182,6 +183,8 @@ export default function AuthCallbackPage() {
     }
   }
 
+  // The fragment is unavailable during SSR. Avoid flashing a sign-in prompt during binding.
+  if (appLink === undefined) return <AuthCallbackStatus pendingLabel="" />;
   if (appLink) return <InstalledLinkCallback params={appLink} />;
   return (
     <AuthCallbackStatus

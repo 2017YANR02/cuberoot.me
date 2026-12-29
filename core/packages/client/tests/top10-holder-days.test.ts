@@ -9,7 +9,10 @@ const History: React.FC<NonNullable<Parameters<typeof Top10HistoryPage>[0]>> = T
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' } }) }));
 vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
-vi.mock('@/components/wca-stats/BarRaceChart', () => ({ default: () => null }));
+vi.mock('@/components/wca-stats/BarRaceChart', () => ({
+  default: ({ rows }: { rows: { rankLabel: number }[] }) =>
+    createElement('output', null, rows.map(row => row.rankLabel).join(',')),
+}));
 vi.mock('@/components/CompactSelect', () => ({ CompactSelect: () => null }));
 vi.mock('@/components/WcaEventSelector', () => ({ default: () => null }));
 vi.mock('@/components/LangToggle', () => ({ default: () => null }));
@@ -85,4 +88,22 @@ it('keeps the server render independent of the wall clock', () => {
   const first = renderToString(createElement(History, { controlledEventId: '333' }));
   vi.setSystemTime(new Date('2026-10-12T00:00:00Z'));
   expect(renderToString(createElement(History, { controlledEventId: '333' }))).toBe(first);
+});
+
+it('preserves ties and never relabels singles after a controlled switch', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+    ok: true,
+    json: async () => url.endsWith('/top10_history.json')
+      ? { events: ['333'], eventInfo: { '333': { hasAverage: false } }, topK: 10, persons, comps: {} }
+      : { single_r: [{ ...events[0], v: 390 }, ...events.slice(1)] },
+  })));
+  const render = (event: string, metric: 'single' | 'average') => act(async () => root.render(createElement(History, {
+    controlledEventId: event, controlledMetric: metric, controlledMode: 'results',
+  })));
+  await render('333', 'single');
+  expect(host.querySelector('output')?.textContent).toBe('1,1,3');
+  await render('333', 'average');
+  expect(host.querySelector('output')).toBeNull();
+  await render('333fm', 'single');
+  expect(host.querySelector('output')).toBeNull();
 });

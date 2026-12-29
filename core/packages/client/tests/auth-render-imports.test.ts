@@ -9,6 +9,10 @@ const eslint = new ESLint({ cwd, overrideConfigFile: 'eslint.auth.config.mjs' })
 describe('standard ESLint auth import boundary', () => {
   it.each([
     "import { useAuthStore } from '@/lib/auth-store';",
+    "import { isAdminWcaId as canManage } from '@cuberoot/shared/admin';",
+    "import * as roles from '@cuberoot/shared/admin';",
+    "export { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';",
+    "import { ADMIN_WCA_IDS as owners } from '@/lib/auth-store';",
     "import { useAuthStore as useSession } from '@/lib/auth-store';",
     "import { isAdmin } from '../lib/auth-store';",
     "import * as auth from '@/lib/auth-store';",
@@ -19,6 +23,14 @@ describe('standard ESLint auth import boundary', () => {
     const [result] = await eslint.lintText(code, { filePath: 'components/Fixture.tsx' });
     expect(result.messages.some(message => message.ruleId === 'no-restricted-imports')).toBe(true);
   });
+
+  it.each(['components/account/AdminAccountDelete.tsx', 'app/[lang]/workspace/WorkspaceNavigation.tsx'])(
+    'allows root-only controls in %s without bypassing safe rendering', async filePath => {
+      const [result] = await eslint.lintText("import { isAdminWcaId } from '@cuberoot/shared/admin'; import { useAuthStore } from '@/lib/auth-store';", { filePath });
+      expect(result.errorCount).toBe(1);
+      expect(result.messages[0].message).toContain('useAuthStore');
+    },
+  );
 
   it('accepts safe rendering and imperative commands in TSX', async () => {
     const [result] = await eslint.lintText(`

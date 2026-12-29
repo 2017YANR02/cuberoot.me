@@ -256,7 +256,7 @@ for (const [id, zh, en, icon] of [
   ['ufo', '项目 UFO 模型', 'Project UFO model', 'unofficial-ufo'],
   ['dino-mirror', '恐龙（接受镜像配色）', 'Dino (mirror colors accepted)', 'unofficial-dino'],
   ['pyram-tips', '金字塔（含小尖）', 'Pyraminx (including tips)', 'event-pyram'],
-  ['pyramorphix-qtm', '二阶金字塔 QTM', 'Pyramorphix QTM', 'unofficial-pyramorphix'],
+  ['pyramorphix-qtm', '魔金 QTM', 'Pyramorphix QTM', 'unofficial-pyramorphix'],
 ]) catalog.set(id, { id, name: text(zh, en), icon });
 
 export const PUZZLE_DISTRIBUTION_COVERAGE: readonly PuzzleDistributionCoverageEntry[] =

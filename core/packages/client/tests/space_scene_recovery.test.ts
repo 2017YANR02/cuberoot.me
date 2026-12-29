@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StreetParking } from '@/app/[lang]/space/space-street-play';
 import { SpaceScene } from '@/app/[lang]/space/space-scene';
 import { INITIAL_LAYOUT, type Environment } from '@/app/[lang]/space/space-state';
 import { companyLayout, restoreRoom } from '@/app/[lang]/space/space-company';
+import { memoryPressure, SpaceRecoveryController } from '@/app/[lang]/space/space-recovery';
 import type { SpaceAssetProgress } from '@/app/[lang]/space/space-blender';
 
 type Asset = {
@@ -52,12 +54,12 @@ function fixture(environment: Environment = 'original') {
   const root = new THREE.Group(), entry = { root, data: layout.objects[0] };
   const callbacks = { roomState: vi.fn(), cityState: vi.fn(), assetProgress: vi.fn(), cruising: vi.fn(), change: vi.fn(), unavailable: vi.fn() };
   const view = vi.fn(), create = vi.fn((_data: typeof entry.data) => entry), render = vi.fn();
-  const renderer = { domElement: { style: {} }, compileAsync: vi.fn(async () => graph), getRenderTarget: () => null, setRenderTarget: vi.fn() };
+  const renderer = { info:{programs:[]}, domElement: { style: {} }, compileAsync: vi.fn(async () => graph), getRenderTarget: () => null, setRenderTarget: vi.fn() };
   const weather = { forgetRoom: vi.fn(), patchSurfaces: vi.fn(), set: vi.fn(), setTime: vi.fn(),
     engine: { ready: Promise.resolve(), abort: new AbortController() }, daylight: { day: .2, sun: .1, direction: new THREE.Vector3(0, 1, 0) },
     lighting: () => ({ fog: new THREE.Fog(0, 1, 10), sun: 1, ambient: 1 }), update: vi.fn() };
   Object.assign(scene, { scene: graph, camera, host: { clientWidth: 800 }, disposed: false, contextLost: false,
-    entrance: { clear: vi.fn() }, parking: new Map(), audio: { enable: vi.fn(), dispose: vi.fn() },
+    entrance: { clear: vi.fn() }, parking: new StreetParking(), audio: { enable: vi.fn(), dispose: vi.fn() },
     room: null, city: null, cityPreparation: 0, preparingCity: false, cityCompilation: null,
     weather, renderer, composer: { readBuffer: null }, environment: { texture: new THREE.Texture() },
     hemisphere: new THREE.HemisphereLight(), sun: new THREE.DirectionalLight(), fill: new THREE.DirectionalLight(), bloom: {}, ao: {},
@@ -73,6 +75,50 @@ function fixture(environment: Environment = 'original') {
 describe('space asset recovery', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
   beforeEach(() => { vi.stubGlobal('document', { hidden: false }); assets.rooms.length = 0; assets.cities.length = 0; });
+
+  it('does not mistake an allocated heap or a transient loading spike for sustained pressure', () => {
+    expect(memoryPressure({ usedJSHeapSize: 98, totalJSHeapSize: 100 })).toBe('normal');
+    expect(memoryPressure({ deviceMemory: 1 })).toBe('critical');
+    const recovery = new SpaceRecoveryController(null);
+    recovery.updateRenderPressure(0, 'constrained');
+    recovery.updateRenderPressure(300, 'normal');
+    expect(recovery.renderPressure).toBe('normal');
+    expect(recovery.needsMemoryCheck).toBe(false);
+    recovery.updateRenderPressure(500, 'constrained');
+    recovery.updateRenderPressure(1200, 'constrained');
+    expect(recovery.renderPressure).toBe('constrained');
+  });
+
+  it('protects immediately and restores the parked scene only after stable headroom', () => {
+    const { scene } = fixture('shanghai');
+    const recovery = new SpaceRecoveryController(null);
+    const ratio = vi.fn(), render = vi.fn();
+    Object.assign(scene, {
+      recovery, renderer: { getPixelRatio: () => 2 }, composer: { setPixelRatio: ratio, render },
+      lastMotion: -Infinity, ao: { enabled: false, setSize: vi.fn() }, bloom: { strength: .18 },
+    });
+    const sample = vi.spyOn(recovery, 'memoryPressure', 'get');
+    const frame = (time: number) => {
+      scene['protectMemory'](time);
+      scene['drawFrame'](scene['adjustTravelResolution'](time, false));
+    };
+    sample.mockReturnValue('critical');
+    frame(0);
+    expect(ratio).toHaveBeenLastCalledWith(.5);
+    sample.mockReturnValue('normal');
+    frame(400);
+    sample.mockReturnValue('critical');
+    frame(800);
+    sample.mockReturnValue('normal');
+    frame(1200);
+    expect(ratio).toHaveBeenCalledOnce();
+    expect(recovery.needsMemoryCheck).toBe(true);
+    frame(2300);
+    expect(ratio).toHaveBeenLastCalledWith(2);
+    expect(scene['travelResolution']).toBeUndefined();
+    expect(scene['bloom'].strength).toBe(.18);
+    expect(recovery.needsMemoryCheck).toBe(false);
+  });
 
   it('resets progress on replacement and ignores retired or unavailable scene downloads', () => {
     const f = fixture('shanghai'); f.sync();

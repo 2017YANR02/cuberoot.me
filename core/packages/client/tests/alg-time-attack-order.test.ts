@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AlgCase } from '@cuberoot/shared';
+import { ALG_CATALOG, type AlgCase } from '@cuberoot/shared';
 import {
   casesForTimeAttackScope,
   newerTimeAttackOrder,
@@ -7,6 +7,8 @@ import {
   readLocalTimeAttackOrder,
   timeAttackOrderStorageKey,
   timeAttackScopes,
+  timeAttackPuzzles,
+  resolveTimeAttackSelection,
 } from '@/lib/alg-time-attack-order';
 
 function algCase(subgroup: string, name: string): AlgCase {
@@ -16,6 +18,19 @@ function algCase(subgroup: string, name: string): AlgCase {
 describe('algorithm time attack order', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('lists only usable puzzles and recovers stale seven-layer links without keeping their scope', () => {
+    expect(timeAttackPuzzles).not.toContain('7x7');
+    for (const puzzle of timeAttackPuzzles) {
+      expect(ALG_CATALOG[puzzle].length).toBeGreaterThan(0);
+      expect(resolveTimeAttackSelection(puzzle, 'missing', 'u').setSlug).toBe(ALG_CATALOG[puzzle][0].slug);
+    }
+    for (const puzzle of ['7x7', 'invalid', 'constructor']) {
+      expect(resolveTimeAttackSelection(puzzle, 'zbll', 'u')).toMatchObject({ puzzle: '3x3', setSlug: 'oll', scope: '' });
+    }
+    expect(resolveTimeAttackSelection('2x2', 'missing', 'u')).toMatchObject({ puzzle: '2x2', setSlug: 'ortega-oll', scope: '' });
+    expect(resolveTimeAttackSelection('3x3', 'zbll', 'u')).toMatchObject({ puzzle: '3x3', setSlug: 'zbll', scope: 'u' });
   });
 
   it('uses the time attack storage namespace', () => {

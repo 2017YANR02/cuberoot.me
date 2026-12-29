@@ -14,7 +14,8 @@
 import { create } from 'zustand';
 import type { Bounds, Camera, PaintDoc, Shape, ToolId } from './types';
 import { getShapeBounds, setIdSeed, genId, SHAPE_UTILS } from './registry';
-import { unionBounds, aabbOfRotated } from './geometry';
+import { applyShapePatch, cloneTrees, shapeTree } from './shape-tree';
+import { unionBounds, aabbOfRotated, boundsCenter, rotatePoint } from './geometry';
 import { loadDoc, saveDoc, DOC_KEY } from './export';
 import { DEFAULT_PAPER, paperInk } from './paper';
 
@@ -120,7 +121,7 @@ function initialDoc(): PaintDoc {
   if (loaded) {
     // seed id counter past any numeric ids to avoid collisions.
     let max = 0;
-    for (const id of loaded.order) {
+    for (const id of Object.keys(loaded.shapes)) {
       const m = id.match(/(\d+)$/);
       if (m) max = Math.max(max, parseInt(m[1], 36) || 0);
     }
@@ -141,6 +142,18 @@ export const usePaint = create<PaintState>((set, get) => {
       return { _past: past, _future: [] };
     });
     scheduleSave(snapshot(get()));
+  };
+
+  const insertCopies = (source: Shape[]) => {
+    if (!source.length) return;
+    const prev = snapshot(get());
+    const clones = cloneTrees(source);
+    const children = new Set(clones.flatMap(s => s.type === 'group' ? s.children : []));
+    const selection = clones.map(s => s.id).filter(id => !children.has(id));
+    const shapes = { ...get().shapes };
+    for (const shape of clones) shapes[shape.id] = shape;
+    set({ shapes, order: [...get().order, ...selection], selection });
+    pushHistory(prev);
   };
 
   return {
@@ -200,12 +213,12 @@ export const usePaint = create<PaintState>((set, get) => {
             aabbOfRotated(getShapeBounds(s), s.rotation)
           );
         const bb = unionBounds(boxes);
-        if (!bb || bb.width === 0 || bb.height === 0) {
+        if (!bb) {
           return { camera: { x: -viewportW / 2, y: -viewportH / 2, zoom: 1 } };
         }
         const zoom = Math.min(
-          (viewportW - pad * 2) / bb.width,
-          (viewportH - pad * 2) / bb.height,
+          (viewportW - pad * 2) / Math.max(1, bb.width),
+          (viewportH - pad * 2) / Math.max(1, bb.height),
           8
         );
         const z = Math.max(0.02, zoom);
@@ -240,29 +253,21 @@ export const usePaint = create<PaintState>((set, get) => {
       if (commit) pushHistory(prev);
     },
 
-    updateShape: (id, patch, commit = false) => {
-      const prev = snapshot(get());
-      set((st) => {
-        const s = st.shapes[id];
-        if (!s) return {};
-        return { shapes: { ...st.shapes, [id]: { ...s, ...patch } as Shape } };
-      });
-      if (commit) pushHistory(prev);
-    },
+    updateShape: (id, patch, commit = false) => get().updateShapes([id], patch, commit),
 
     updateShapes: (ids, patch, commit = false) => {
-      const prev = snapshot(get());
+      const prev = commit ? snapshot(get()) : null;
       set((st) => {
         const shapes = { ...st.shapes };
         for (const id of ids) {
           const s = shapes[id];
           if (!s) continue;
           const p = typeof patch === 'function' ? patch(s) : patch;
-          shapes[id] = { ...s, ...p } as Shape;
+          applyShapePatch(shapes, s, p, pendingSnapshot?.shapes ?? st.shapes);
         }
         return { shapes };
       });
-      if (commit) pushHistory(prev);
+      if (prev) pushHistory(prev);
     },
 
     removeShapes: (ids) => {
@@ -271,7 +276,7 @@ export const usePaint = create<PaintState>((set, get) => {
       const idSet = new Set(ids);
       set((st) => {
         const shapes = { ...st.shapes };
-        for (const id of ids) delete shapes[id];
+        for (const s of shapeTree(shapes, ids)) delete shapes[s.id];
         return {
           shapes,
           order: st.order.filter((o) => !idSet.has(o)),
@@ -397,7 +402,7 @@ export const usePaint = create<PaintState>((set, get) => {
             ny = s.y + (bb.y + bb.height - (b.y + b.height));
           else if (edge === 'centerY')
             ny = s.y + (bb.y + bb.height / 2 - (b.y + b.height / 2));
-          next[id] = { ...s, x: nx, y: ny } as Shape;
+          applyShapePatch(next, s, { x: nx, y: ny }, st.shapes);
         }
         return { shapes: next };
       });
@@ -424,8 +429,7 @@ export const usePaint = create<PaintState>((set, get) => {
           const c = startC + step * i;
           const cur = next[s.id];
           if (!cur) return;
-          if (axis === 'x') next[s.id] = { ...cur, x: c - b.width / 2 } as Shape;
-          else next[s.id] = { ...cur, y: c - b.height / 2 } as Shape;
+          applyShapePatch(next, cur, axis === 'x' ? { x: c - b.width / 2 } : { y: c - b.height / 2 }, st.shapes);
         });
         return { shapes: next };
       });
@@ -439,7 +443,7 @@ export const usePaint = create<PaintState>((set, get) => {
       const members = selection
         .map((id) => shapes[id])
         .filter((s): s is Shape => !!s);
-      const bb = unionBounds(members.map((s) => getShapeBounds(s)));
+      const bb = unionBounds(members.map((s) => aabbOfRotated(getShapeBounds(s), s.rotation)));
       if (!bb) return;
       const gid = genId('grp');
       // children ordered by current z-order.
@@ -490,6 +494,17 @@ export const usePaint = create<PaintState>((set, get) => {
         for (const g of groups) {
           if (g.type !== 'group') continue;
           const gi = order.indexOf(g.id);
+          if (gi < 0) continue;
+          for (const id of g.children) {
+            const child = shapes[id];
+            if (!child) continue;
+            const c = rotatePoint(boundsCenter(child), boundsCenter(g), g.rotation);
+            applyShapePatch(nextShapes, child, {
+              x: c.x - child.width / 2, y: c.y - child.height / 2,
+              rotation: child.rotation + g.rotation, opacity: child.opacity * g.opacity,
+              hidden: child.hidden || g.hidden, locked: child.locked || g.locked,
+            }, shapes);
+          }
           order.splice(gi, 1, ...g.children);
           delete nextShapes[g.id];
           freed.push(...g.children);
@@ -500,63 +515,16 @@ export const usePaint = create<PaintState>((set, get) => {
     },
 
     duplicateSelected: () => {
-      const { selection, shapes } = get();
-      if (!selection.length) return;
-      const prev = snapshot(get());
-      const clones: Shape[] = [];
-      for (const id of selection) {
-        const s = shapes[id];
-        if (!s) continue;
-        clones.push({
-          ...structuredClone(s),
-          id: genId(s.type),
-          x: s.x + 16,
-          y: s.y + 16,
-        } as Shape);
-      }
-      set((st) => {
-        const next = { ...st.shapes };
-        const order = [...st.order];
-        for (const c of clones) {
-          next[c.id] = c;
-          order.push(c.id);
-        }
-        return { shapes: next, order, selection: clones.map((c) => c.id) };
-      });
-      pushHistory(prev);
+      const { selection, shapes, order } = get();
+      insertCopies(shapeTree(shapes, order.filter(id => selection.includes(id))));
     },
 
     copy: () => {
-      const { selection, shapes } = get();
-      clipboard = selection
-        .map((id) => shapes[id])
-        .filter((s): s is Shape => !!s)
-        .map((s) => structuredClone(s));
+      const { selection, shapes, order } = get();
+      clipboard = structuredClone(shapeTree(shapes, order.filter(id => selection.includes(id))));
     },
 
-    paste: () => {
-      if (!clipboard.length) return;
-      const prev = snapshot(get());
-      const clones = clipboard.map(
-        (s) =>
-          ({
-            ...structuredClone(s),
-            id: genId(s.type),
-            x: s.x + 16,
-            y: s.y + 16,
-          }) as Shape
-      );
-      set((st) => {
-        const next = { ...st.shapes };
-        const order = [...st.order];
-        for (const c of clones) {
-          next[c.id] = c;
-          order.push(c.id);
-        }
-        return { shapes: next, order, selection: clones.map((c) => c.id) };
-      });
-      pushHistory(prev);
-    },
+    paste: () => insertCopies(clipboard),
 
     nudge: (dx, dy) => {
       const { selection } = get();
@@ -567,7 +535,7 @@ export const usePaint = create<PaintState>((set, get) => {
         for (const id of selection) {
           const s = next[id];
           if (!s || s.locked) continue;
-          next[id] = { ...s, x: s.x + dx, y: s.y + dy } as Shape;
+          applyShapePatch(next, s, { x: s.x + dx, y: s.y + dy }, st.shapes);
         }
         return { shapes: next };
       });
@@ -618,7 +586,7 @@ export const usePaint = create<PaintState>((set, get) => {
           paper: prevDoc.paper ?? DEFAULT_PAPER,
           _past: past,
           _future: [...st._future, cur],
-          selection: st.selection.filter((id) => prevDoc.shapes[id]),
+          selection: st.selection.filter((id) => prevDoc.order.includes(id)),
           ephemeral: null,
           marquee: null,
           snapLines: null,
@@ -639,7 +607,7 @@ export const usePaint = create<PaintState>((set, get) => {
           paper: nextDoc.paper ?? DEFAULT_PAPER,
           _future: future,
           _past: [...st._past, cur],
-          selection: st.selection.filter((id) => nextDoc.shapes[id]),
+          selection: st.selection.filter((id) => nextDoc.order.includes(id)),
           ephemeral: null,
           marquee: null,
           snapLines: null,
@@ -667,8 +635,9 @@ export const usePaint = create<PaintState>((set, get) => {
     // drawings (undo must not cross documents). Re-seeds the id counter past any
     // numeric ids in the loaded doc to avoid collisions (mirrors initialDoc).
     resetDocument: (doc) => {
+      pendingSnapshot = null;
       let max = 0;
-      for (const id of doc.order) {
+      for (const id of Object.keys(doc.shapes)) {
         const m = id.match(/(\d+)$/);
         if (m) max = Math.max(max, parseInt(m[1], 36) || 0);
       }

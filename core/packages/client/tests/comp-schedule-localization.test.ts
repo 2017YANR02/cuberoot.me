@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 import { localizeActivityName } from '@/lib/comp-schedule';
+import { competitionPresentation, stripCompYear } from '@/lib/comp-localize';
+import { recordCompetition } from '@/app/[lang]/wca/comp/[slug]/record-news';
 
 it.each([
   ['other-misc', '3BLD Check-in', '三盲检录'],
@@ -12,4 +14,19 @@ it.each([
 ])('translates %s / %s', (activityCode, name, expected) => {
   const activity = { activityCode, name, id: 1, startTime: '', endTime: '', roomId: 1, roomName: '', roomColor: '' };
   expect(localizeActivityName(activity, {}, true)).toBe(expected);
+});
+
+it('keeps the public schedule, tab and cancelled calendar localized before results arrive', () => {
+  const id = 'ShanghaiSample2027';
+  const info = { name: 'Shanghai A &amp; B 2027', city: 'Shanghai', country_iso2: 'CN', venue_address: 'Hall A &amp; B' };
+  const meta = { nameZh: '2027WCA上海魔方公开赛', location: '上海市体育馆' };
+  const early = competitionPresentation(id, undefined, info, meta, true);
+  expect(early.calendar).toEqual({ title: '2027WCA上海魔方公开赛', location: '上海市体育馆' });
+  const titles = recordCompetition(id, early.name, early.explicitNameZh, info.country_iso2);
+  expect(titles).toEqual({ zh: '上海公开赛2027', en: 'Shanghai A & B 2027', iso2: 'cn' });
+  expect(stripCompYear(titles.zh, '2027-03-01')).toBe('上海公开赛');
+  expect(competitionPresentation(id, info.name, info, meta, true)).toEqual(early);
+  expect(competitionPresentation(id, undefined, info, null, true).calendar.location).toMatch(/^上海.*Hall A & B$/);
+  expect(competitionPresentation(id, undefined, info, meta, false).calendar)
+    .toEqual({ title: 'Shanghai A & B 2027', location: 'Shanghai Hall A & B' });
 });

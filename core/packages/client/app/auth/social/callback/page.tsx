@@ -17,7 +17,7 @@ import { AuthCallbackStatus, callbackVerificationError } from '../../_components
 import { AccountChoiceRequired, getIdentityChoice, identityChoiceEntryPath, rememberIdentityChoice, updateIdentityChoice } from '@/lib/identity-choice';
 
 export default function SocialCallbackPage() {
-  const [appLink, setAppLink] = useState<URLSearchParams>();
+  const [appLink, setAppLink] = useState<URLSearchParams | null>();
   const router = useRouter();
   const [errorMsg, setErrorMsg] = useState('');
   const [returnPath, setReturnPath] = useState('/account?view=signin');
@@ -55,6 +55,7 @@ export default function SocialCallbackPage() {
       setAppLink(params);
       return;
     }
+    setAppLink(null);
     // sessionStorage 优先；OAuth App 把回调送回新的 tab 时用同源 localStorage 兜底。
     const returnUrl = takeSocialReturnUrl();
     const target = (provider === 'alipay' && intent === 'login' ? alipayReturnPath(state) : null)
@@ -119,6 +120,8 @@ export default function SocialCallbackPage() {
     }));
   }
 
+  // The fragment is unavailable during SSR. Avoid flashing a sign-in prompt during binding.
+  if (appLink === undefined) return <AuthCallbackStatus pendingLabel="" />;
   if (appLink) return <InstalledLinkCallback params={appLink} />;
   return (
     <AuthCallbackStatus

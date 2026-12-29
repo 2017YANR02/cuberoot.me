@@ -16,6 +16,14 @@ import { planHomeStroke, gestureForLayers, classifyHandGesture, classifyLayers, 
 const BOTH_HOME: HandGripNames = { R: 'home', L: 'home' };
 const R_DOWN: HandGripNames = { R: 'down', L: 'home' };
 
+it('keeps inspection rotations on the timeline without treating later rotations as inspection', () => {
+  const steps = (text: string) => withFormulaLessons(3, parseNxnItems(text))
+    .map(item => item.kind === 'move' && [item.action.value, item.inspectionAxis]);
+  expect(steps("x // insp\nR U' x")).toEqual([['x', 'x'], ['R', undefined], ["U'", undefined], ['x', undefined]]);
+  expect(steps("// note\ny2 z' // Inspection\nx // 观察")).toEqual([['y2', 'y'], ["z'", 'z'], ['x', 'x']]);
+  expect(steps('x R // insp\ny // insp')).toEqual(steps('x R y'));
+});
+
 it('pairs only opposite-hand upper flicks with an explicitly marked lower push', () => {
   for (const [text, dir] of [["U D'p", 1], ["U' Dp", -1], ["U D'", undefined], ['U Dp', undefined],
     ["U' D'p", undefined], ["U2 D'p", 1], ["U2' Dp", -1], ["U2 Dp", undefined], ["U2' D'p", undefined], ["Up D'p", undefined], ["U[R2:@C] D'p", undefined],
@@ -485,15 +493,17 @@ describe('simulateGrips(握姿持久化静态推演,quarters 符号 = 引擎 con
     expect(near(g.R, gripQuat('home'))).toBe(true);
   });
 
-  it.each([2, 3, 4])('carries x and y, composes their inverses, and recovers z on order %i', order => {
+  it.each([2, 3, 4])('exchanges grips without accumulating wrist rotation on order %i', order => {
     const layers = Array.from({ length: order }, (_, i) => i);
     for (const axis of ['x', 'y', 'z'] as const) {
       const turn = { axis, layers, quarters: -1 };
       const landed = simulateGrips([turn], order);
-      const target = axis === 'x' ? gripQuat('down') : axis === 'z' ? gripQuat('home')
-        : new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+      const target = gripQuat('home');
+      const entry = simulateGrips([{ grip: 'up', side: 'R' }, { grip: 'down', side: 'L' }], order);
+      const half = simulateGrips([{ ...turn, quarters: 2 }], order, entry);
       const restored = simulateGrips([{ ...turn, quarters: 1 }], order, landed);
       for (const hand of ['L', 'R'] as const) {
+        expect(near(half[hand], entry[hand])).toBe(true);
         expect(near(landed[hand], target)).toBe(true);
         expect(near(restored[hand], gripQuat('home'))).toBe(true);
       }

@@ -1,9 +1,10 @@
 'use client';
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQueryStates, parseAsString } from 'nuqs';
 import NemesizerPersonPicker from '../_components/NemesizerPersonPicker';
+import { AnalysisError } from '../_components/AnalysisError';
 import PersonCell from '../_components/PersonCell';
 import { NEMESIZER_EVENTS } from '@cuberoot/shared/nemesizer-format';
 import {
@@ -30,6 +31,26 @@ export default function WhatIfMode({ isZh }: Props) {
 
   const person = (q.person ?? '').toUpperCase();
   const view: RelationView = (q.view as RelationView) || 'myNem';
+  return (
+    <div>
+      {!person && (
+        <p className="nemesizer-results-summary">
+          {tr({ zh: '假设你在某些项目上的排名不同，看看新的宿敌关系。', en: 'Enter alternate ranks for one or more events to see the new you.' })}
+        </p>
+      )}
+      <NemesizerPersonPicker showSelectedPerson showSelfButton isZh={isZh} initialQuery={person}
+        onPick={id => setQ({ person: id || null })} />
+      {person && <WhatIfAnalysis key={person} person={person} isZh={isZh} view={view} onView={v => setQ({ view: v })} />}
+    </div>
+  );
+}
+
+// A new person starts with a fresh set of overrides and owns all pending requests.
+function WhatIfAnalysis({ person, view, isZh, onView }: Props & {
+  person: string;
+  view: RelationView;
+  onView: (view: RelationView) => void;
+}) {
   const [overrides, setOverrides] = useState<Map<number, string>>(new Map());
 
   const override = useMemo(() => {
@@ -41,62 +62,45 @@ export default function WhatIfMode({ isZh }: Props) {
     return m;
   }, [overrides]);
 
-  const setParam = (k: string, v: string) => {
-    setQ({ [k]: v || null });
-  };
-
+  const [personRetry, setPersonRetry] = useState(0);
   const [personData, setPersonData] = useState<PersonDetailResponse | null>(null);
   const [personErr, setPersonErr] = useState<string | null>(null);
   useEffect(() => {
-    if (!person) { setPersonData(null); setPersonErr(null); return; }
+    setPersonErr(null);
     const ctl = new AbortController();
     fetchPerson(person, ctl.signal)
       .then(r => { if (!ctl.signal.aborted) { setPersonData(r); setPersonErr(null); } })
       .catch(e => { if (!ctl.signal.aborted) setPersonErr(e instanceof Error ? e.message : String(e)); });
     return () => ctl.abort();
-  }, [person]);
+  }, [person, personRetry]);
 
   const [result, setResult] = useState<WhatIfResponse | null>(null);
   const [resultLoading, setResultLoading] = useState(false);
-  const inflight = useRef<AbortController | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [resultError, setResultError] = useState(false);
+  const [resultRetry, setResultRetry] = useState(0);
   useEffect(() => {
-    if (!person) { setResult(null); return; }
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      inflight.current?.abort();
-      const ctl = new AbortController();
-      inflight.current = ctl;
-      setResultLoading(true);
+    if (!personData) return;
+    const ctl = new AbortController();
+    setResultLoading(true);
+    setResultError(false);
+    const timer = setTimeout(() => {
       fetchWhatIf(person, view, override, ctl.signal)
-        .then(r => { if (!ctl.signal.aborted) { setResult(r); setResultLoading(false); } })
-        .catch(e => {
+        .then(r => { if (!ctl.signal.aborted) setResult(r); })
+        .catch(() => {
           if (ctl.signal.aborted) return;
-          setResultLoading(false);
-          console.error('whatif fetch:', e);
-        });
+          setResult(null);
+          setResultError(true);
+        })
+        .finally(() => { if (!ctl.signal.aborted) setResultLoading(false); });
     }, DEBOUNCE_MS);
-    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [person, view, override]);
+    return () => {
+      clearTimeout(timer);
+      ctl.abort();
+    };
+  }, [person, personData, view, override, resultRetry]);
 
-  if (!person) {
-    return (
-      <div>
-        <p className="nemesizer-results-summary">
-          {tr({ zh: '假设你在某些项目上的排名不同，看看新的宿敌关系。', en: 'Enter alternate ranks for one or more events to see the new you.'
-        })}
-        </p>
-        <NemesizerPersonPicker showSelectedPerson showSelfButton isZh={isZh} onPick={id => setParam('person', id)} />
-      </div>
-    );
-  }
-
-  if (personErr && personErr.startsWith('404')) {
-    return (
-      <div>
-        <NemesizerPersonPicker showSelectedPerson showSelfButton isZh={isZh} initialQuery={person} onPick={id => setParam('person', id)} />
-      </div>
-    );
+  if (personErr) {
+    return <AnalysisError notFound={personErr.startsWith('404')} onRetry={() => setPersonRetry(r => r + 1)} />;
   }
 
   if (!personData) {
@@ -111,14 +115,10 @@ export default function WhatIfMode({ isZh }: Props) {
   }
 
   return (
-    <div>
-      <NemesizerPersonPicker showSelectedPerson showSelfButton isZh={isZh} initialQuery={person} onPick={id => setParam('person', id)} />
-      <div className="nemesizer-whatif-layout">
-      <div className="nemesizer-filters nemesizer-whatif-filter"><RelationPicker view={view} onChange={v => setParam('view', v)} /></div>
+    <div className="nemesizer-whatif-layout">
+      <div className="nemesizer-filters nemesizer-whatif-filter"><RelationPicker view={view} onChange={onView} /></div>
       {result && (<div className="nemesizer-results-summary nemesizer-whatif-summary">
-            {(isZh
-                                    ? `原 ${result.origCount}  →  假设后 ${result.newCount}`
-                                    : `Original ${result.origCount}  →  After what-if ${result.newCount}`)}
+            {tr({ zh: `原 ${result.origCount} → 假设后 ${result.newCount}`, en: `Original ${result.origCount} → After what-if ${result.newCount}` })}
             {resultLoading && <span className="nemesizer-small-muted" style={{ marginLeft: 8 }}>{tr({ zh: '更新中…', en: 'updating…' })}</span>}
           </div>)}
       <div className="nemesizer-whatif-grid">
@@ -179,9 +179,9 @@ export default function WhatIfMode({ isZh }: Props) {
           </div>
         </>
       )}
+      {resultError && <AnalysisError onRetry={() => setResultRetry(r => r + 1)} />}
       {!result && resultLoading && <div className="nemesizer-loading">{tr({ zh: '计算中…', en: 'Computing…'
     })}</div>}
-      </div>
       </div>
     </div>
   );

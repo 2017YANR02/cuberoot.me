@@ -351,12 +351,12 @@
   flex-shrink: 0;
 }
 
-.wiki-action-btn:hover {
+.wiki-action-btn:is(:hover, :focus-visible) {
   color: var(--foreground);
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
-.wiki-action-btn.wiki-action-btn-danger:hover {
+.wiki-action-btn.wiki-action-btn-danger:is(:hover, :focus-visible) {
   color: var(--accent);
   background: var(--accent-soft);
 }
@@ -713,4 +713,14 @@ body:has(.wiki-fab) :is(.clawd-deskpet:not(.dragging,[data-bottom-peek-phase]), 
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
   }
+}
+
+@media (pointer: coarse) {
+  .wiki-action-btn, .wiki-add-note-btn, .wiki-btn-mini {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .wiki-entry-head-row { align-items: center; }
+  .wiki-entry-head-row .wiki-entry-head, .wiki-addition-meta > span { min-width: 0; overflow-wrap: anywhere; }
 }

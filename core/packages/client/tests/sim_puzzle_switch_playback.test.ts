@@ -18,8 +18,12 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }),
   useParams: () => ({ lang: 'en' }),
   usePathname: () => '/sim',
 }));
-vi.mock('@/lib/cubing-scramble', () => ({ tnoodleRandomScramble: async () => 'F' }));
+vi.mock('@/lib/cubing-scramble', () => ({ tnoodleRandomScramble: vi.fn(async () => 'F') }));
 
+import * as auth from '@/lib/auth-store';
+import { tnoodleRandomScramble } from '@/lib/cubing-scramble';
+import * as localScramble from '@/lib/scramble-from-solution';
+import * as cloud from '@/lib/cloud-optimal-scramble';
 import PlayerControls, { type SimPuzzle } from '@/app/[lang]/sim/PlayerControls';
 import { DEFAULT_SETTINGS, mapFrames } from '@/app/[lang]/sim/SettingDrawer';
 import World from '@/app/[lang]/sim/engine/world';
@@ -46,6 +50,7 @@ describe('sim playback across active cube changes', () => {
   let setPuzzle: (kind: SimPuzzle) => void;
   let publishAlg: (value: string) => void;
   let pickFormula: (setup: string, alg: string) => void;
+  const moveHistoryRef: NonNullable<ComponentProps<typeof PlayerControls>['moveHistoryRef']> = { current: null };
   const userMoveRef: NonNullable<ComponentProps<typeof PlayerControls>['userMoveRef']> = { current: null };
   let publishWorld: () => void;
   let setActive: (active: boolean) => void;
@@ -109,11 +114,11 @@ describe('sim playback across active cube changes', () => {
       }, [kind, readyWorld]);
       return createElement(PlayerControls, {
         active, world: readyWorld, activeCube, clearFrozen: () => world.controller.clearFrozen(),
-        setup, alg, userMoveRef, formulaSelection, onSetupChange: () => {}, onAlgChange,
+        setup, alg, userMoveRef, moveHistoryRef, formulaSelection, onSetupChange: () => {}, onAlgChange,
         order: typeof kind === 'number' ? kind : 3,
         puzzleKind: kind, renderer: kind === 'fto' ? 'group' : undefined,
         settings, onSettingsChange: setSettings, canUseCustomLogo: false,
-        keymap: {}, onKeymapChange: () => {}, onResetKeymap: () => {},
+        keymap: { KeyI: { sign: 'R' }, KeyK: { sign: 'R', reverse: true } }, onKeymapChange: () => {}, onResetKeymap: () => {},
       });
     }
     await act(async () => root.render(createElement(Harness)));
@@ -273,6 +278,95 @@ describe('sim playback across active cube changes', () => {
       sessionStorage.removeItem('sim.ftoPlayback');
       cube.dispose();
     }
+  });
+
+  it('aborts an outstanding optimal scramble when leaving the editor', async () => {
+    vi.spyOn(auth, 'useAuthUser').mockReturnValue({
+      wcaId: '', name: 'Player', avatar: '', avatarSource: 'auto', avatarPreset: null, country: '', isAdmin: false,
+    });
+    vi.spyOn(localScramble, 'deriveScrambleFromSolution').mockResolvedValue('F');
+    const request = vi.spyOn(cloud, 'cloudOptimalScramble').mockImplementation((_raw, _progress, signal) =>
+      new Promise<never>((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason))));
+    await mount();
+    await act(async () => button('Derive optimal scramble').click());
+    const signal = request.mock.calls[0]?.[2];
+    expect(signal?.aborted).toBe(false);
+    await act(async () => setActive(false));
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('undoes a reduced keyboard step and redoes it in the editor, URL and cube', async () => {
+    const changed = vi.fn((text: string) => publishAlg(text));
+    await mount(3, false, changed);
+    await act(async () => pickFormula('U', ''));
+    await act(async () => button('Keymap keyboard').click());
+    const alg = host.querySelector<HTMLTextAreaElement>('#sim-alg')!;
+    const press = (code: string, ctrlKey = false) => act(async () => {
+      alg.dispatchEvent(new KeyboardEvent('keydown', { code, ctrlKey, bubbles: true }));
+    });
+    await press('KeyI');
+    await press('KeyI');
+    expect(alg.value.trim()).toBe('R2');
+    await press('KeyZ', true);
+    expect(alg.value).toBe('');
+    expect(changed.mock.calls.at(-1)?.[0]).toBe('');
+    expectState('U');
+    await press('KeyY', true);
+    expect(alg.value.trim()).toBe('R2');
+    expect(changed.mock.calls.at(-1)?.[0].trim()).toBe('R2');
+    expect(host.querySelector<HTMLInputElement>('.playback-scrubber')!.valueAsNumber).toBe(1);
+    expectState('U R2');
+    await act(async () => button('Play').click());
+    await press('KeyZ', true);
+    expect(button('Play')).not.toBeNull();
+    expectState('U');
+  });
+
+  it('restores a wide turn and its anchor when editing in the middle of a solution', async () => {
+    await mount(3, false, undefined, false, false, 'algorithm');
+    await scrub(1);
+    expectState("R F'");
+    await act(async () => { userMoveRef.current!('R'); });
+    await act(async () => { userMoveRef.current!("M'"); });
+    const alg = host.querySelector<HTMLTextAreaElement>('#sim-alg')!;
+    expect(alg.value.trim()).toBe('U r F');
+    await act(async () => moveHistoryRef.current!(false));
+    expect(alg.value.trim()).toBe('U F');
+    expectState("R F'");
+    await act(async () => moveHistoryRef.current!(true));
+    expect(alg.value.trim()).toBe('U r F');
+    expect(host.querySelector<HTMLInputElement>('.playback-scrubber')!.valueAsNumber).toBe(2);
+    expectState("R F' r");
+  });
+
+  it('reduces physical and virtual key turns together and ignores a rejected twist', async () => {
+    await mount();
+    await act(async () => publishAlg(''));
+    await act(async () => button('Keymap keyboard').click());
+    const alg = host.querySelector<HTMLTextAreaElement>('#sim-alg')!;
+    const press = () => alg.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI', bubbles: true }));
+    await act(async () => { press(); });
+    expect(alg.value.trim()).toBe('R');
+    const inverse = Array.from(host.querySelectorAll('.sim-qwerty-keypad button'))
+      .find(el => el.querySelector('.sim-key-move')?.textContent === "R'")!;
+    await act(async () => { inverse.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
+    expect(alg.value).toBe('');
+    vi.spyOn((world.cube as Cube).twister, 'twist').mockReturnValueOnce(false);
+    await act(async () => { press(); });
+    expect(alg.value).toBe('');
+  });
+
+  it.each([
+    [3, 'R (U'],
+    ['megaminx', 'DR ?'],
+    ['fto', 'BL ?'],
+  ] as const)('keeps incomplete %s solutions when requesting an inverse', async (kind, source) => {
+    const onChange = vi.fn();
+    await mount(kind, true, onChange);
+    await act(async () => publishAlg(source));
+    await act(async () => button('Invert').click());
+    expect(host.querySelector<HTMLTextAreaElement>('#sim-alg')?.value).toBe(source);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -572,12 +666,22 @@ describe('sim playback across active cube changes', () => {
     expectTextPreserved();
   });
 
+  it('pauses playback and seeks to the inverse solution on a new end anchor', async () => {
+    await mount(3, false, undefined, false, false, 'algorithm');
+    await act(async () => button('Play').click());
+    await act(async () => button('Random scramble').click());
+    expect(button('Play').disabled).toBe(false);
+    expect(host.querySelector<HTMLInputElement>('.playback-scrubber')!.valueAsNumber).toBe(0);
+    expectState("F F' U'");
+    await act(async () => button('Skip to end').click());
+    expectState('F');
+  });
+
   it('discards an old random-scramble completion after switching cubes', async () => {
     await mount();
-    const previous = world.cube as Cube;
     let release!: () => void;
-    vi.spyOn(previous.twister, 'setupAsync').mockImplementationOnce((setup) => new Promise<void>((resolve) => {
-      release = () => { previous.twister.setup(setup); resolve(); };
+    vi.mocked(tnoodleRandomScramble).mockImplementationOnce(() => new Promise<string>((resolve) => {
+      release = () => resolve('F');
     }));
     await act(async () => button('Random scramble').click());
     expect(release).toBeTypeOf('function');

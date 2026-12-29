@@ -101,6 +101,16 @@ describe('article-markdown directives → whitelisted elements', () => {
     expect(html).toMatch(/^<div class="article-alg-embed">[\s\S]*<\/div>$/);
   });
 
+  it('accepts lowercase wide turns and splits formatting inside a single table cell', () => {
+    const html = render("| A | B |\n| --- | --- |\n| **a :alg[r U R' U' r' F R F'] b** | [c :alg[u2] d](/forum) |");
+    expect(html.match(/<td>/g)).toHaveLength(2);
+    expect(html.match(/class="article-alg-embed"/g)).toHaveLength(2);
+    expect(html).toMatch(/<td><strong>a <\/strong>\s*<div class="article-alg-embed">/);
+    expect(html).toMatch(/<td><a href="\/forum">c <\/a>\s*<div class="article-alg-embed">/);
+    expect(html).toContain('<strong> b</strong>');
+    expect(html).toContain('<a href="/forum"> d</a>');
+  });
+
   it('keeps players outside paragraphs and formatting without losing surrounding text', () => {
     const html = render("Start **here :alg[R U] next** and finish.\n\n:alg[F] :alg[L]");
     expect(html).toMatch(/^<p>Start <strong>here <\/strong><\/p>\s*<div class="article-alg-embed">/);

@@ -315,14 +315,14 @@ describe('数据形状(.sync/blddb_postprocess.mjs 的产物)', () => {
   });
 
   it('起手编码翻成文案:重复的只显示一次', () => {
-    expect(thumbLabel('h', true)).toBe('中');
-    expect(thumbLabel('hH', true)).toBe('中'); // 左右两侧的中立文案相同
-    expect(thumbLabel('du', true)).toBe('下 / 上');
-    expect(thumbLabel('du', false)).toBe('Down / Up');
-    expect(thumbLabel('-', true)).toBeNull();
-    expect(thumbLabel(undefined, true)).toBeNull();
+    expect(thumbLabel('h', 'zh')).toBe('中');
+    expect(thumbLabel('hH', 'zh')).toBe('中'); // 左右两侧的中立文案相同
+    expect(thumbLabel('du', 'zh')).toBe('下 / 上');
+    expect(thumbLabel('du', 'en')).toBe('Down / Up');
+    expect(thumbLabel('-', 'zh')).toBeNull();
+    expect(thumbLabel(undefined, 'zh')).toBeNull();
     // 短标签跟在公式后面,完整说明挂 title
-    expect(thumbTitle('d', true)).toBe('右手拇指朝下');
-    expect(thumbTitle('D', false)).toBe('Left thumb down');
+    expect(thumbTitle('d', 'zh')).toBe('右手拇指朝下');
+    expect(thumbTitle('D', 'en')).toBe('Left thumb down');
   });
 });

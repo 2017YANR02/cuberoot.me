@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   m2pSolve: vi.fn(),
   loadMarkOverview: vi.fn(),
   loadSrsDashboard: vi.fn(),
+  resetSrsDaily: vi.fn(),
   sessionFetch: vi.fn(),
 }));
 
@@ -42,7 +43,7 @@ vi.mock('@/lib/trainer-marks', () => ({
 vi.mock('@/lib/alg-srs-store', () => ({
   loadSrsDashboard: (...args: unknown[]) => mocks.loadSrsDashboard(...args),
   resetSetSrs: vi.fn(),
-  resetSrsDaily: vi.fn(),
+  resetSrsDaily: mocks.resetSrsDaily,
 }));
 vi.mock('@/lib/session-fetch', () => ({
   sessionFetch: (...args: unknown[]) => mocks.sessionFetch(...args),
@@ -53,6 +54,10 @@ vi.mock('@/lib/alg-sweep-store', () => ({
 }));
 
 import { CodeTrainer } from '@/app/[lang]/alg/3bld/_components/CodeTrainer';
+import ParityPage from '@/app/[lang]/alg/3bld/parity/page';
+import LtctPage from '@/app/[lang]/alg/3bld/ltct/page';
+import { parseTrainingCodes, trainingLetters } from '@/app/[lang]/alg/3bld/_lib/training-codes';
+import { fromChichu } from '@/app/[lang]/alg/3bld/_lib/blddb';
 import BldTimerPage from '@/app/[lang]/alg/3bld/timer/page';
 import AlgProgressPage from '@/app/[lang]/alg/progress/page';
 import { dayKey } from '@/lib/alg-srs';
@@ -86,6 +91,55 @@ describe('3BLD CodeTrainer, BldTimerPage & AlgProgressPage fixes', () => {
     vi.restoreAllMocks();
   });
 
+  async function enterTrainingPairs(text: string) {
+    const enterBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.includes('输入训练编码') || b.textContent?.includes('Enter letter pairs'),
+    )!;
+    await act(async () => enterBtn.click());
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        textarea,
+        text,
+      );
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      textarea.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const confirmBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.bld-modal-actions button')).find(
+      (b) => b.classList.contains('bld-btn-primary'),
+    )!;
+    await act(async () => confirmBtn.click());
+  }
+
+  it.each(['unmount', 'mode change'])('interrupts warm targeted solves on %s', async action => {
+    await act(async () => root.render(createElement(CodeTrainer, { pieceType: 'edge' })));
+    await enterTrainingPairs('ce\n'.repeat(120));
+    mocks.m2pSolve.mockResolvedValue('R U');
+    vi.useFakeTimers();
+    try {
+      const generate = host.querySelector<HTMLButtonElement>('.bld-btn-primary')!;
+      await act(async () => generate.click());
+      const completed = mocks.m2pSolve.mock.calls.length;
+      expect(completed).toBeGreaterThan(0);
+      expect(completed).toBeLessThan(120);
+      if (action === 'unmount') {
+        act(() => root.render(null));
+      } else {
+        const select = host.querySelector<HTMLSelectElement>('#bld-mode')!;
+        act(() => {
+          select.value = '1';
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        expect(generate.disabled).toBe(false);
+      }
+      await act(async () => { await vi.runAllTimersAsync(); });
+      expect(mocks.m2pSolve).toHaveBeenCalledTimes(completed);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('CodeTrainer guards empty newCodes in Random mode and resets busy in try/finally when m2pSolve rejects', async () => {
     await act(async () => root.render(createElement(CodeTrainer, { pieceType: 'edge' })));
 
@@ -107,31 +161,35 @@ describe('3BLD CodeTrainer, BldTimerPage & AlgProgressPage fixes', () => {
       modeSelect.value = '0';
       modeSelect.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    const enterBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
-      (b) => b.textContent?.includes('输入训练编码') || b.textContent?.includes('Enter letter pairs'),
-    )!;
-    await act(async () => enterBtn.click());
-
-    const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
-        textarea,
-        'cd\nef\ngh\nij\nkl',
-      );
-      textarea.dispatchEvent(new Event('input', { bubbles: true }));
-      textarea.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    const confirmBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.bld-modal-actions button')).find(
-      (b) => b.classList.contains('bld-btn-primary'),
-    )!;
-    await act(async () => confirmBtn.click());
-
+    await enterTrainingPairs('ce\neg\ngi\nik\nkm');
     mocks.m2pSolve.mockRejectedValueOnce(new Error('worker crashed'));
     await act(async () => genBtn.click());
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="code-out"]')?.getAttribute('data-busy')).toBe('false');
     });
+    expect(mocks.m2pSolve).toHaveBeenCalledOnce();
     expect(genBtn.disabled).toBe(false);
+  });
+
+  it.each([ParityPage, LtctPage])('allows retry after generation fails in %s', async Page => {
+    await act(async () => root.render(createElement(Page)));
+    const open = host.querySelector<HTMLButtonElement>('button.bld-btn:not(.bld-btn-primary)')!;
+    await act(async () => open.click());
+    const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'dg\ngj\njm\nmp\nps');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => document.querySelector<HTMLButtonElement>('.bld-modal-actions .bld-btn-primary')!.click());
+    const generate = host.querySelector<HTMLButtonElement>('.bld-btn-primary')!;
+    mocks.m2pSolve.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { generate.click(); await new Promise(r => setTimeout(r, 10)); });
+    expect(mocks.m2pSolve).toHaveBeenCalledOnce();
+    expect(generate.disabled).toBe(false);
+    expect(host.querySelector('[data-testid="code-out"]')?.textContent).toMatch(/try again|重试/);
+    mocks.m2pSolve.mockResolvedValue('R U');
+    await act(async () => { generate.click(); await new Promise(r => setTimeout(r, 10)); });
+    expect(host.querySelector('[data-testid="code-out"]')?.getAttribute('data-count')).toBe('5');
   });
 
   it('BldTimerPage disables spacebar timer when scramble list is empty', async () => {
@@ -147,6 +205,24 @@ describe('3BLD CodeTrainer, BldTimerPage & AlgProgressPage fixes', () => {
     expect(display()).toBeNull();
   });
 
+  it('AlgProgressPage can cancel a destructive reset and reports a failed confirmation', async () => {
+    mocks.resetSrsDaily.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => root.render(createElement(AlgProgressPage)));
+    const click = async (selector: string) => {
+      const button = document.querySelector<HTMLButtonElement>(selector);
+      expect(button).not.toBeNull();
+      await act(async () => button!.click());
+    };
+    await click('.alg-prog-reset-all');
+    await click('[data-confirm-cancel]');
+    expect(mocks.resetSrsDaily).not.toHaveBeenCalled();
+    await click('.alg-prog-reset-all');
+    await click('.timer-confirm-btn--danger');
+    expect(mocks.resetSrsDaily).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.timer-confirm-message')?.textContent).toMatch(/重置未完成|Reset did not finish/);
+    await click('[data-confirm-accept]');
+  });
+
   it('AlgProgressPage keeps Heatmap scrollLeft stable across same-day re-renders', async () => {
     await act(async () => root.render(createElement(AlgProgressPage)));
     await vi.waitFor(() => {
@@ -160,5 +236,25 @@ describe('3BLD CodeTrainer, BldTimerPage & AlgProgressPage fixes', () => {
     // Trigger a parent re-render on the same calendar day (same props/dayKey).
     await act(async () => root.render(createElement(AlgProgressPage)));
     expect(heat.scrollLeft).toBe(123);
+  });
+});
+
+describe('training targets in the configured sticker alphabet', () => {
+  const config = { eBuf: 'A', cBuf: 'J', scheme: 'chichu' } as const;
+  it.each(['parity', 'ltct', 'edge', 'corner'] as const)('validates %s before sticker mapping', kind => {
+    for (const pair of ['uD', 'Dv']) {
+      expect(parseTrainingCodes(pair, kind, config)).toMatchObject({ error: expect.stringMatching(/U.*V/) });
+    }
+  });
+  it('normalizes parity to edge then corner and accepts bracketed LTCT codes', () => {
+    expect(parseTrainingCodes('cd\nef\ngg\nih\nki', 'parity', config)).toMatchObject({ codes: ['cD','eF','gG','iH','kI'] });
+    expect(parseTrainingCodes('a[d]\ndg\ngm\nmp\nps', 'ltct', config)).toMatchObject({ codes: ['AD','DG','GM','MP','PS'] });
+  });
+  it.each(['corner', 'edge'] as const)('round trips all 24 Speffz %s stickers and rejects Y/Z', piece => {
+    const raw = 'ABCDEFGHIJKLMNOPQRSTUVWX';
+    const canonical = trainingLetters(raw, piece, 'speffz')!;
+    expect(canonical).not.toEqual(raw);
+    expect(fromChichu(canonical.toUpperCase(), piece, 'speffz')).toEqual(raw);
+    expect(trainingLetters('YZ', piece, 'speffz')).toBeNull();
   });
 });

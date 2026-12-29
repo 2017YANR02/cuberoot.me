@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchCompSchedule, getCachedCompSchedule, prefetchCompSchedule } from '@/lib/comp-schedule';
 import ScheduleView from '@/app/[lang]/wca/comp/[slug]/ScheduleView';
+import CompPoster from '@/app/[lang]/wca/comp/[slug]/CompPoster';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -218,4 +219,41 @@ describe('competition schedule preloading', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('ScheduleA2026/schedule');
     expect(String(fetchMock.mock.calls[1]?.[0])).toContain('ScheduleB2026/schedule');
   });
+});
+
+it('refits the poster when a time-zone change joins two days into one column', async () => {
+  const schedule = { venues: [], rounds: {}, activities: [15, 16].map((hour, i) => ({
+    id: i + 1, name: 'Round', activityCode: '333-r' + (i + 1), roomName: 'Main',
+    startTime: `2027-03-01T${hour}:00:00Z`, endTime: `2027-03-01T${hour}:15:00Z`,
+  })) };
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ schedule })));
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const render = (tz: string) => act(async () => root.render(createElement(CompPoster, {
+    slug: 'ZoneChange2027', compName: 'Public Schedule', compIso2: '', info: null, isZh: false, tz,
+  })));
+  // Two-column rows have too little width at the default scale. The same text
+  // fits in one column, so the new layout should discard its old shrink factor.
+  const width = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+    return this.closest('.comp-poster-days--grid') ? 100 : 200;
+  });
+  const scroll = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+    return 150 * (parseFloat(this.closest<HTMLElement>('.comp-poster-days')?.style.fontSize ?? '') || 1);
+  });
+  try {
+    await render('Asia/Shanghai');
+    expect(host.querySelectorAll('.comp-poster-day')).toHaveLength(2);
+    expect(host.textContent).toContain('00:00-00:15');
+    const days = host.querySelector<HTMLElement>('.comp-poster-days')!;
+    expect(parseFloat(days.style.fontSize)).toBeLessThan(1);
+    await render('UTC');
+    expect(host.querySelectorAll('.comp-poster-day')).toHaveLength(1);
+    expect(days.style.fontSize).toBe('');
+    expect(host.textContent).toContain('16:00-16:15');
+  } finally {
+    width.mockRestore();
+    scroll.mockRestore();
+    await act(async () => root.unmount());
+  }
 });

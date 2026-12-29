@@ -1,4 +1,5 @@
 'use client';
+import { ownerKey } from '@cuberoot/shared/account';
 
 import { reconLocation, reconMethod } from '@/lib/recon-labels';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
@@ -20,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import { useQueryState, parseAsBoolean, parseAsStringEnum } from 'nuqs';
 import { Plus, BarChart3, HelpCircle, TriangleAlert, LayoutGrid, List, TestTube2, Check, Bookmark } from '@app-foundation/icons/lucide';
 import type { ReconSolve } from '@cuberoot/shared';
+import { useReconViewerRevision } from '@/lib/recon-cache';
 import { useReconStore, type SortKey, type SortDir } from '@/lib/recon-store';
 import {
   formatResult, formatAvg, formatAoXR, formatRound, localizeRound,
@@ -213,6 +215,11 @@ function DateRangeFilter({ min, max, onChange }: DateRangeFilterProps) {
 // ── 主组件 ──
 
 export default function ReconListPage() {
+  // Remount to discard the old viewer's favorites, selections and admin state.
+  return <ViewerList key={useReconViewerRevision()} />;
+}
+
+function ViewerList() {
   const router = useRouter();
   const { t, i18n } = useTranslation();
   const isZh = i18n.language === 'zh';
@@ -253,6 +260,7 @@ export default function ReconListPage() {
     }
   };
   const user = useAuthUser();
+  const myKey = ownerKey(user?.uid, user?.wcaId);
   const owner = String(user?.uid ?? '');
   const ownerRef = useRef(owner);
   ownerRef.current = owner;
@@ -1007,7 +1015,7 @@ export default function ReconListPage() {
               <TestTube2 size={17} />
             </Link>
           ) : null}
-          <WcaAuth href={user?.wcaId ? `/recon/person/${user.wcaId}` : '/account'} />
+          <WcaAuth href={myKey ? `/recon/person/${myKey}` : '/account'} />
         </div>
         <Link href="/recon/submit" className="btn-primary recon-submit-link">
           <Plus size={16} aria-hidden="true" />

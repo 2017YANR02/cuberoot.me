@@ -6,7 +6,7 @@ import CubeSim from '@/app/[lang]/alg/_roux/_components/CubeSim';
 import { Face } from '@/lib/roux/Defs';
 
 const resources = vi.hoisted(() => ({
-  renderers: [] as { dispose: ReturnType<typeof vi.fn> }[],
+  renderers: [] as { dispose: ReturnType<typeof vi.fn>, forceContextLoss: ReturnType<typeof vi.fn>, render: ReturnType<typeof vi.fn> }[],
   controls: [] as { dispose: ReturnType<typeof vi.fn> }[],
   geometries: new Set<object>(),
   materials: new Set<object>(),
@@ -23,7 +23,8 @@ vi.mock('three', async (importOriginal) => {
       setSize() {}
       setClearColor() {}
       setPixelRatio() {}
-      render() {}
+      render = vi.fn();
+      forceContextLoss = vi.fn();
     },
     BufferGeometry: class extends actual.BufferGeometry {
       constructor() {
@@ -54,7 +55,10 @@ vi.mock('three/examples/jsm/controls/OrbitControls.js', () => ({
     enabled = true;
     dispose = vi.fn();
     constructor() { resources.controls.push(this); }
-    update() {}
+    target = { set() {} };
+    addEventListener() {}
+    removeEventListener() {}
+    update() { return false; }
   },
 }));
 
@@ -91,35 +95,39 @@ afterEach(() => {
 const cube = [Face.U, Face.D, Face.F, Face.B, Face.L, Face.R].map(face => Array<Face>(9).fill(face));
 const colors = ['white', 'yellow', 'green', 'blue', 'orange', 'red', 'gray'];
 const view = (width = 200) => React.createElement(CubeSim, {
-  cube, width, height: 200, colorScheme: colors, facesToReveal: [], theme: 'dark',
+  cube: cube.map(face => [...face]), width, height: 200, colorScheme: [...colors], facesToReveal: [], theme: 'dark',
 });
 
 function expectReleased() {
   expect(frames.size).toBe(0);
   expect(resources.geometries.size).toBe(0);
   expect(resources.materials.size).toBe(0);
-  for (const renderer of resources.renderers) expect(renderer.dispose).toHaveBeenCalledOnce();
+  for (const renderer of resources.renderers) {
+    expect(renderer.dispose).toHaveBeenCalledOnce();
+    expect(renderer.forceContextLoss).toHaveBeenCalledOnce();
+  }
   for (const controls of resources.controls) expect(controls.dispose).toHaveBeenCalledOnce();
 }
 
 it('releases loops, canvas and all GPU resources across StrictMode remounts and configuration changes', () => {
   act(() => root!.render(React.createElement(StrictMode, null, view())));
-  expect(frames.size).toBe(1);
+  expect(frames.size).toBe(0);
   expect(host.querySelectorAll('canvas')).toHaveLength(1);
   expect(resources.renderers).toHaveLength(2);
   expect(resources.renderers[0].dispose).toHaveBeenCalledOnce();
 
-  // Same-view rerenders retain the renderer and release old sticker resources.
-  const geometryCount = resources.geometries.size;
+  // Equal facelet and color values must retain the existing meshes.
+  const geometrySnapshot = [...resources.geometries];
   const materialCount = resources.materials.size;
   act(() => root!.render(React.createElement(StrictMode, null, view())));
   expect(resources.renderers).toHaveLength(2);
-  expect(resources.geometries.size).toBe(geometryCount);
+  expect([...resources.geometries].every((geo, i) => geo === geometrySnapshot[i])).toBe(true);
+  expect(resources.renderers[1].render).toHaveBeenCalledOnce();
   expect(resources.materials.size).toBe(materialCount);
 
   act(() => root!.render(React.createElement(StrictMode, null, view(250))));
-  expect(resources.renderers).toHaveLength(3);
-  expect(frames.size).toBe(1);
+  expect(resources.renderers).toHaveLength(2);
+  expect(frames.size).toBe(0);
   expect(host.querySelectorAll('canvas')).toHaveLength(1);
   act(() => root!.unmount());
   root = null;
@@ -143,7 +151,36 @@ it('removes both keyboard listeners when returning from Roux to another trainer'
   expectReleased();
 
   act(() => root!.render(view()));
-  expect(frames.size).toBe(1);
+  expect(frames.size).toBe(0);
   act(() => root!.render(null));
   expectReleased();
+});
+
+it('only switches camera for a deliberate digit press outside controls', () => {
+  act(() => root!.render(view()));
+  const field = document.createElement('input');
+  host.appendChild(field);
+  field.focus();
+  const press = (target: Element, key: string, init: KeyboardEventInit = {}, type = 'keydown') => {
+    act(() => { target.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, ...init })); });
+  };
+  press(field, '2');
+  field.blur();
+  press(host, '2', { ctrlKey: true });
+  press(host, '2', { metaKey: true });
+  expect(resources.renderers).toHaveLength(1);
+  const { render } = resources.renderers[0];
+  expect(render).toHaveBeenCalledOnce();
+  const geometry = [...resources.geometries][0];
+  const canvas = host.querySelector('canvas');
+  for (const key of '12390'.repeat(5)) {
+    press(host, key);
+    press(host, '4', {}, 'keyup');
+    press(host, key, {}, 'keyup');
+  }
+  expect(render).toHaveBeenCalledTimes(51);
+  expect(host.querySelector('canvas')).toBe(canvas);
+  expect(resources.geometries.has(geometry)).toBe(true);
+  expect(resources.renderers).toHaveLength(1);
+  expect(frames.size).toBe(0);
 });

@@ -3,6 +3,7 @@ import { act, createElement, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PLATFORM_INSTRUCTOR_PLEDGE_VERSION } from '@cuberoot/shared/platform';
+import { OrderQuoteConflict } from '@/lib/platform-checkout';
 import type { PlatformActionId, PlatformActionResult } from '@/lib/platform-types';
 import type { TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 
@@ -133,6 +134,10 @@ it('does not offer administrative creation actions to visitors or ordinary learn
   }
   expect(state.load).not.toHaveBeenCalled();
   state.admin = true;
+  await render('admin-events');
+  expect(state.load).toHaveBeenCalledWith('admin-events', expect.objectContaining({ activitiesOnly: true }));
+  await render('admin-event');
+  expect(state.load).toHaveBeenLastCalledWith('admin-events', expect.objectContaining({ activitiesOnly: true }));
   await render('admin-events');
   expect(host.querySelector('a[href="/platform/admin/events/new"]')).not.toBeNull();
 });
@@ -1008,6 +1013,7 @@ it('renders the managed course as a standalone editor without a redundant entity
   expect(reviewButtons()).toHaveLength(0);
   const newQuiz = [...panel.querySelectorAll('button')].find(button => button.textContent === '新建测验')!;
   await act(async () => newQuiz.click());
+  expect(panel.querySelector('dialog[open] form')).not.toBeNull();
   expect(reviewButtons()).toHaveLength(0);
   await fillCourseField('标题', '课后练习', 1);
   expect(reviewButtons()).toHaveLength(0);
@@ -1290,7 +1296,9 @@ it('manages course listing and learner reviews without approval actions', async 
     await renderCourse(false);
     await click('重新上架');
     expect(runAction).toHaveBeenLastCalledWith('admin-save', 'course', { isPublic: true });
-    const note = host.querySelector('textarea')!;
+    expect(host.querySelector('textarea')).toBeNull();
+    await click('隐藏评价');
+    const note = host.querySelector<HTMLTextAreaElement>('dialog[open] textarea')!;
     expect(host.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(true);
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, '  垃圾广告  ');
@@ -2501,6 +2509,28 @@ it('shows learner progress, retries certificate issuance with the same operation
   expect([...host.querySelectorAll('button')].some(button=>button.textContent==='签发证书')).toBe(false);
 });
 
+it.each([
+  ['zh', '/zh/platform/account/membership', '课程会员已生效。'],
+  ['en', '/platform/account/membership', 'Your course membership is active.'],
+] as const)('opens the signed-in membership after redeeming a plan (%s)', async (lang, path, message) => {
+  state.locale = lang;
+  state.execute.mockResolvedValueOnce({ membershipId: 'membership', courseId: null, entitlementId: null });
+  await render('account-invites');
+  await act(async () => { await state.action!('redeem-invite', undefined, { code: 'PLAN' }); });
+  expect(host.querySelector('[role=status]')?.textContent).toBe(message);
+  expect(state.replace).toHaveBeenCalledWith(path);
+  expect(state.load).not.toHaveBeenCalled();
+});
+
+it('still opens a redeemed course directly', async () => {
+  state.execute.mockResolvedValueOnce({ courseId: 'course-id', membershipId: null });
+  await render('account-invites');
+  state.entry.mockReturnValueOnce('#redeemed');
+  await act(async () => { await state.action!('redeem-invite', undefined, { code: 'COURSE' }); });
+  expect(state.entry).toHaveBeenCalledWith('/zh/platform/courses/course-id', 'replace');
+  expect(state.replace).not.toHaveBeenCalled();
+});
+
 it('does not continue a former account redemption after its response arrives', async () => {
   let finish!: (result: PlatformActionResult) => void;
   state.execute.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
@@ -2803,6 +2833,18 @@ it.each([
   await act(async () => { await state.action!('create-order'); });
   expect(state.push).toHaveBeenCalledWith(target);
   expect(state.load).not.toHaveBeenCalled();
+});
+
+it('shows a changed ticket price and requests a fresh quote without navigating', async () => {
+  state.load.mockResolvedValue({ items: [{ id: 'event', title: 'Sample' }] });
+  state.execute.mockRejectedValueOnce(new OrderQuoteConflict('Order total changed'));
+  await render('event-detail');
+  await act(async () => {
+    const next = await state.action!('create-order', undefined, { expectedCurrency: 'CNY', expectedTotalAmountMinor: 500 });
+    expect(next).toEqual({ status: 'requote' });
+  });
+  expect(host.textContent).toContain('价格已变动，请重新确认。');
+  expect(state.push).not.toHaveBeenCalled();
 });
 
 it('keeps the checkout step separate and sends guests back to it after signing in', async () => {

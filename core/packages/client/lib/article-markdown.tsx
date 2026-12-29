@@ -213,8 +213,13 @@ function articleDirectives() {
     });
 
     if (hasInlinePlayer) {
-      visit(tree as MarkdownRoot, ['paragraph', 'heading'], (node, index, parent) => {
-        if (!parent || index === undefined) return;
+      visit(tree as MarkdownRoot, (node, index, parent) => {
+        // Keep each table cell intact. Only its inline wrappers can split.
+        if (node.type === 'tableCell') {
+          if (node.children) node.children = node.children.flatMap(splitAroundPlayers);
+          return SKIP;
+        }
+        if ((node.type !== 'paragraph' && node.type !== 'heading') || !parent || index === undefined) return;
         const parts = splitAroundPlayers(node);
         if (parts[0] === node) return;
         parent.children.splice(index, 1, ...parts);

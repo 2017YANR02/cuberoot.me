@@ -538,7 +538,13 @@ img.recon-inline-flag {
 }
 
 /* --- 评论区登录提示 --- */
+.detail-comment-login-hint:focus-visible {
+  color: var(--primary);
+}
+
 .detail-comment-login-hint {
+  cursor: pointer;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;

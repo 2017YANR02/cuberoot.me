@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { X, Plus, Trash2, Pencil, Check, Images } from '@app-foundation/icons/lucide';
 import { Spinner } from '@/components/Spinner/Spinner';
-import { tr } from '@/i18n/tr';
+import { useTimerConfirmController } from '@cuberoot/timer-ui/confirm-dialog';
+import { tr, useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import {
   usePaintCloud,
@@ -21,6 +22,7 @@ interface Props {
 
 export default function DrawingsPanel({ open, onClose }: Props) {
   const t = useT();
+  const { confirm, dialog } = useTimerConfirmController(useLang());
   const drawings = usePaintCloud((s) => s.drawings);
   const activeId = usePaintCloud((s) => s.activeId);
   const loading = usePaintCloud((s) => s.loading);
@@ -55,12 +57,17 @@ export default function DrawingsPanel({ open, onClose }: Props) {
     }
   };
   const del = async (id: number, title: string) => {
-    if (!window.confirm(t(`删除作品「${title}」?此操作不可撤销。`, `Delete "${title}"? This cannot be undone.`))) return;
+    if (!await confirm({
+      message: t(`删除作品「${title}」？此操作不可撤销。`, `Delete "${title}"? This cannot be undone.`),
+      destructive: true,
+      confirmLabel: t('删除', 'Delete'),
+    })) return;
     await removeDrawing(id);
   };
 
   return (
     <div className="paint-drawings-panel" role="dialog" aria-label={tr({ zh: '我的作品', en: 'My drawings' })}>
+      {dialog}
       <div className="paint-sh-head">
         <Images size={15} />
         <span className="paint-sh-title">{t('我的作品', 'My drawings')}</span>

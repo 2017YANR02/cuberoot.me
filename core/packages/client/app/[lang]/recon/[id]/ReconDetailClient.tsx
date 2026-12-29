@@ -23,13 +23,15 @@ import { useParams } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useTranslation } from 'react-i18next';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { Box, PenLine, Calendar, UserPlus, StickyNote, Video, TriangleAlert, Pencil, Trash2, Pin, PinOff, Plus, Key, Maximize2, Minimize2, Lock, Link2, LogIn, ExternalLink, Share2 } from '@app-foundation/icons/lucide';
+import { handoffReconstruction } from '@/lib/video-tools/round/recon-handoff';
+import { filmPuzzle } from '@/lib/video-tools/round/manual-timing';
+import { Clapperboard, Box, PenLine, Calendar, UserPlus, StickyNote, Video, TriangleAlert, Pencil, Trash2, Pin, PinOff, Plus, Key, Maximize2, Minimize2, Lock, Link2, LogIn, ExternalLink, Share2 } from '@app-foundation/icons/lucide';
 import type { ReconSolve, ReconComment, ReconAlternative } from '@cuberoot/shared';
 import { cleanFtoReconAlgForPlayer, getReconScramble } from '@cuberoot/shared/recon-completion';
 import { ReconCompletionBadge } from '@/components/recon/ReconCompletionBadge';
 import {
   listComments, addComment, updateComment, deleteComment, pinComment, getDouyinCover,
-  listRecons, deleteAlternative, getSameScramble,
+  listRelatedRecons, deleteAlternative, getSameScramble,
 } from '@/lib/recon-api';
 import { revalidateRecon } from '../revalidate-action';
 import { ReconCommentVotes } from './ReconCommentVotes';
@@ -123,12 +125,13 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
   // Seeded from the server-fetched recon (page.tsx) so the first paint has data
   // (no flash of loading), then check the API: ISR can belong to another
   // deployment or predate an edit made while this tab was closed.
-  const { solve, loading, error } = useReconDetailData(id, initialSolve);
+  const commentViewer = useAuthUser();
+  const viewer = commentViewer?.uid ?? commentViewer?.wcaId;
+  const { solve, loading, error, setAlternatives } = useReconDetailData(id, initialSolve, viewer);
   const communityDisabled = useInstalledCommunityDisabled();
   const [comments, setComments] = useState<ReconComment[]>([]);
   const [commentsRevision, setCommentsRevision] = useState(0);
   const refreshComments = useCallback(() => setCommentsRevision(revision => revision + 1), []);
-  const commentViewer = useAuthUser();
   useEffect(() => {
     setComments([]);
   }, [id, commentViewer?.uid]);
@@ -214,9 +217,11 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
   return (
     <div className={`recon-page detail-page${fullscreen ? ' detail-page--fullscreen' : ''}`}>
       <ReconDetailBody
+        key={JSON.stringify([viewer, solve.id, solve.personId, solve.person, solve.compWcaId, solve.comp, solve.event, solve.round])}
         scramble={scramble}
         solutionText={solutionText}
         solve={solve}
+        setAlternatives={setAlternatives}
         comments={comments}
         onUpdate={refreshComments}
         initialSameScramble={initialSameScramble}
@@ -298,17 +303,30 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
   );
 }
 
-function ReconDetailBody({ children, scramble, solutionText, solve, comments, onUpdate, initialSameScramble, fullscreenButton, communityDisabled }: {
+function ReconDetailBody({ children, scramble, solutionText, solve, setAlternatives, comments, onUpdate, initialSameScramble, fullscreenButton, communityDisabled }: {
   children: ReactNode;
   scramble: string;
   solutionText: string;
   solve: ReconSolve;
+  setAlternatives: (rows: ReconAlternative[]) => void;
   comments: ReconComment[];
   onUpdate: () => void;
   initialSameScramble?: ReconSolve[];
   fullscreenButton?: ReactNode;
   communityDisabled: boolean;
 }) {
+  const [related, setRelated] = useState<ReconSolve[]>([]);
+  const { personId, person, compWcaId, event } = solve;
+  const needsRelated = !!(solve.comp && solve.round || personId && (compWcaId || solve.comp)
+    || solve.official !== 'wca' && solve.average != null);
+  useEffect(() => {
+    if (!needsRelated) return;
+    let active = true;
+    listRelatedRecons({ personId, person, compWcaId, event }).then(rows => {
+      if (active) setRelated(rows);
+    }).catch(() => { /* Existing links remain usable during a transient outage. */ });
+    return () => { active = false; };
+  }, [personId, person, compWcaId, event, needsRelated]);
   const [sameCompHasRows, setSameCompHasRows] = useState(false);
   const [sameSessionHasRows, setSameSessionHasRows] = useState(false);
   const { t, i18n } = useTranslation();
@@ -320,9 +338,9 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
   const [expandedCancellation, setExpandedCancellation] = useState<{ text: string; line: number } | null>(null);
   const [sourceViewId, setSourceViewId] = useState<number | null>(null);
   const sourceView = sourceViewId === solve.id;
+  const filmLabel = tr({ zh: '制作视频', en: 'Make video' });
   const sourceText = [scramble, solutionText].filter(Boolean).join('\n');
   const imageRef = useRef<HTMLDivElement>(null);
-  const [alts, setAlts] = useState<ReconAlternative[]>(solve.alternatives ?? []);
 
   const canToggle = useMemo(
     () => hasNormalizableCrossMove(solutionText),
@@ -415,7 +433,14 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
           }}
           onChange={view => setSourceViewId(view === 'source' ? solve.id : null)}
           formattedText={fullCopyText} sourceText={sourceText} copyKey={String(solve.id)}
-          imageRef={imageRef} imageName={`recon-${solve.id}`} />}
+          imageRef={imageRef} imageName={`recon-${solve.id}`}>
+          {solve.id > 0 && solutionText.trim() && filmPuzzle(toWcaEventId(solve.event)) &&
+            <Link href={`/frame-count?mode=film&recon=${solve.id}`} prefetch={false}
+              onNavigate={() => handoffReconstruction(solve)}
+              className="detail-source-copy" title={filmLabel} aria-label={filmLabel}>
+              <Clapperboard size={15} aria-hidden />
+            </Link>}
+        </ReconNotationToolbar>}
     </div>
     <div className="detail-layout">
       {solve.recordType !== 'timing' && <div className="detail-player-pane" data-player-fullscreen-surface>
@@ -522,23 +547,23 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
         </div>
 
         {solve.comp && solve.event && solve.round && !sameCompHasRows && !sameSessionHasRows && (
-          <SameRoundNav key={`same-round-${solve.id}`} solve={solve} />
+          <SameRoundNav solve={solve} related={related} />
         )}
 
         {solve.event && solve.personId && (solve.compWcaId || solve.comp) && (
-          <SameCompEventTable solve={solve} onHasRows={setSameCompHasRows} />
+          <SameCompEventTable solve={solve} related={related} onHasRows={setSameCompHasRows} />
         )}
 
         {/* 非 WCA 比赛 / 练习:WCA 官方成绩里查不到这场,同场表只能由复盘记录自身拼(见 SameSessionTable)。
             万一非 WCA 的比赛名恰好撞上某场 WCA 比赛,上面那张官方表已经出行 → 这里让位。 */}
         {solve.official !== 'wca' && !sameCompHasRows && (
-          <SameSessionTable solve={solve} onHasRows={setSameSessionHasRows} />
+          <SameSessionTable solve={solve} related={related} onHasRows={setSameSessionHasRows} />
         )}
 
         {!communityDisabled && <AlternativesSection
           reconId={solve.id}
-          alts={alts}
-          setAlts={setAlts}
+          alts={solve.alternatives ?? []}
+          setAlts={setAlternatives}
           solveTime={(isBldEvent(solve.event) ? solve.execTime : solve.rawTime)}
           event={solve.event}
         />}
@@ -803,10 +828,16 @@ function parsePastedAttempts(raw: string): (number | null)[] {
   });
 }
 
-function SameRoundNav({ solve }: { solve: ReconSolve }) {
+type RelatedProps = { solve: ReconSolve; related: ReconSolve[] };
+function samePersonAndCompetition(a: ReconSolve, b: ReconSolve) {
+  return (a.personId && b.personId ? a.personId === b.personId : a.person === b.person)
+    && (a.compWcaId && b.compWcaId ? a.compWcaId === b.compWcaId : a.comp === b.comp)
+    && a.event === b.event;
+}
+
+function SameRoundNav({ solve, related }: RelatedProps) {
   const { t } = useTranslation();
-  const [siblings, setSiblings] = useState<ReconSolve[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const siblings = related.filter(s => samePersonAndCompetition(s, solve) && s.round === solve.round && s.id !== solve.id);
   const [wcaAttempts, setWcaAttempts] = useState<(number | null)[] | null>(null);
   const [scrambles, setScrambles] = useState<(string | null)[] | null>(null);
   const [pastedAttempts, setPastedAttempts] = useState<(number | null)[] | null>(null);
@@ -814,17 +845,6 @@ function SameRoundNav({ solve }: { solve: ReconSolve }) {
   const [pasteRaw, setPasteRaw] = useState('');
   const [attemptsLoading, setAttemptsLoading] = useState(true);
   const [attemptsRequest, setAttemptsRequest] = useState(0);
-
-  useEffect(() => {
-    if (loaded) return;
-    listRecons().then(all => {
-      const sameRound = all.filter(
-        s => s.person === solve.person && s.comp === solve.comp && s.event === solve.event && s.round === solve.round && s.id !== solve.id
-      ).sort((a, b) => (a.solveNum ?? 0) - (b.solveNum ?? 0));
-      setSiblings(sameRound);
-      setLoaded(true);
-    }).catch(() => setLoaded(true));
-  }, [solve, loaded]);
 
   useEffect(() => {
     if (!solve.compWcaId || !solve.personId || !solve.event || !solve.round) {
@@ -1023,25 +1043,25 @@ function ao5Mean(vals: number[]): number {
   return (sum - Math.min(...vals) - Math.max(...vals)) / (vals.length - 2);
 }
 
-function SameCompEventTable({ solve, onHasRows }: { solve: ReconSolve; onHasRows: (v: boolean) => void }) {
+function SameCompEventTable({ solve, related, onHasRows }: RelatedProps & { onHasRows: (v: boolean) => void }) {
   const { i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
   const [official, setOfficial] = useState<WcaResultsRow[] | null>(null);
   const [officialComps, setOfficialComps] = useState<WcaCompetition[] | null>(null);
   const [live, setLive] = useState<{ results: WcaResultsRow[]; comps: WcaCompetition[] } | null>(null);
   const [competitionRows, setCompetitionRows] = useState<WcaResultsRow[] | null>(null);
   const [competitionInfo, setCompetitionInfo] = useState<WcaCompetition | null>(null);
-  const [reconByRoundSolve, setReconByRoundSolve] = useState<Map<string, ReconSolve>>(new Map());
 
   useEffect(() => {
     if (!solve.personId) return;
-    fetchWcaPersonResults(solve.personId).then(setOfficial).catch(() => setOfficial([]));
-    fetchWcaPersonCompetitions(solve.personId).then(setOfficialComps).catch(() => setOfficialComps([]));
+    let active = true;
+    fetchWcaPersonResults(solve.personId).catch(() => []).then(rows => { if (active) setOfficial(rows); });
+    fetchWcaPersonCompetitions(solve.personId).catch(() => []).then(rows => { if (active) setOfficialComps(rows); });
     // 直播·非官方成绩(cubing.com / WCA Live):官方尚未收录的近期比赛(如刚办完还没上传 WCA)
     // 靠这条撑起同场表 —— 与 /wca/persons 逐场表同一合并口径。
     fetchWcaPersonLiveResults(solve.personId)
-      .then(j => setLive({ results: j.results, comps: j.comps }))
-      .catch(() => setLive({ results: [], comps: [] }));
+      .catch(() => ({ results: [], comps: [] }))
+      .then(j => { if (active) setLive({ results: j.results, comps: j.comps }); });
+    return () => { active = false; };
   }, [solve.personId]);
 
   // The person-page mirror and pre-official live table deliberately hand off at different moments.
@@ -1110,17 +1130,13 @@ function SameCompEventTable({ solve, onHasRows }: { solve: ReconSolve; onHasRows
     }];
   }, [merged, effectiveCompWcaId, competitionInfo, solve.comp, solve.country, solve.date]);
 
-  useEffect(() => {
-    listRecons().then(all => {
-      const m = new Map<string, ReconSolve>();
-      for (const s of all) {
-        if (s.person === solve.person && s.comp === solve.comp && s.event === solve.event && s.round && s.solveNum != null) {
-          m.set(`${s.round}|${s.solveNum}`, s);
-        }
-      }
-      setReconByRoundSolve(m);
-    }).catch(() => { /* ignore */ });
-  }, [solve.person, solve.comp, solve.event]);
+  const reconByRoundSolve = useMemo(() => {
+    const m = new Map<string, ReconSolve>();
+    for (const s of related) {
+      if (samePersonAndCompetition(s, solve) && s.round && s.solveNum != null) m.set(`${s.round}|${s.solveNum}`, s);
+    }
+    return m;
+  }, [related, solve]);
 
   const findReconStatsForCell = (roundTypeId: string, attemptNum: number): ReconSolve | undefined => {
     for (const reconRound of ['1', '2', '3', 'f']) {
@@ -1181,7 +1197,7 @@ function SameCompEventTable({ solve, onHasRows }: { solve: ReconSolve; onHasRows
                   <span className="wp-th-info">
                     {tr({ zh: '轮次', en: 'Round'
                     })}
-                    <InfoTooltip content={(isZh ? ROUND_HINT_ZH : ROUND_HINT_EN)} />
+                    <InfoTooltip content={tr({ zh: ROUND_HINT_ZH, en: ROUND_HINT_EN })} />
                   </span>
                 </th>
                 <th className="wp-th-narrow">{tr({ zh: '排名', en: 'Pos' })}</th>
@@ -1327,18 +1343,12 @@ function SameCompEventTable({ solve, onHasRows }: { solve: ReconSolve; onHasRows
  * 该平均下还没复盘的把 = 空槽,渲染成「+」链接跳 /recon/submit?from=<本条>&solveNum=<第几把>,
  * 由 ?from= 把性质 / 选手 / 场地 / 日期 / 平均一并带过去,用户只补这一把的解法。
  */
-function SameSessionTable({ solve, onHasRows }: { solve: ReconSolve; onHasRows: (v: boolean) => void }) {
-  const [all, setAll] = useState<ReconSolve[] | null>(null);
-
-  useEffect(() => {
-    listRecons().then(setAll).catch(() => setAll([]));
-  }, []);
-
+function SameSessionTable({ solve, related, onHasRows }: RelatedProps & { onHasRows: (v: boolean) => void }) {
   const rows = useMemo(() => {
-    if (!all || solve.average == null || !solve.event) return [];
+    if (solve.average == null || !solve.event) return [];
     const personOf = (s: ReconSolve) => s.personId || s.person || '';
     const dayOf = (s: ReconSolve) => (s.date ?? '').slice(0, 10);
-    const siblings = all.filter(s =>
+    const siblings = related.filter(s =>
       s.official === solve.official
       && s.event === solve.event
       && s.average != null
@@ -1376,7 +1386,7 @@ function SameSessionTable({ solve, onHasRows }: { solve: ReconSolve; onHasRows: 
       .sort((a, b) => (a.round && b.round
         ? (ROUND_ORDER[a.round] ?? 99) - (ROUND_ORDER[b.round] ?? 99)
         : (b.group[0].createdAt ?? 0) - (a.group[0].createdAt ?? 0)));
-  }, [all, solve]);
+  }, [related, solve]);
 
   // 有平均就出表 —— 哪怕只复盘了一把:表格给出这把所在的平均,并把其余几把亮成可补的空槽。
   const show = rows.length > 0;
@@ -1697,7 +1707,7 @@ function AlternativesSection({ reconId, alts, setAlts, solveTime, event }: {
   // 非空即已登录,故同时兼作「是否登录」门控与「是不是我的评论/另解」判定。
   const myKey = user ? computeOwnerKey(user.uid, user.wcaId) : '';
   const isAdminUser = useIsAdmin();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
 
   const handleDelete = async (idx: number) => {
@@ -1729,9 +1739,9 @@ function AlternativesSection({ reconId, alts, setAlts, solveTime, event }: {
           </Link>
         </div>
       ) : (
-        <div className="detail-comment-login-hint" onClick={() => authActions.login()} style={{ cursor: 'pointer' }}>
+        <button type="button" className="detail-comment-login-hint" onClick={() => authActions.login()}>
           <Key size={16} /> {t('recon.loginToAddAlternative')}
-        </div>
+        </button>
       )}
 
       {alts.length > 0 && (
@@ -1775,7 +1785,7 @@ function AlternativesSection({ reconId, alts, setAlts, solveTime, event }: {
                   <ItemMenu items={[
                     ...(canEdit ? [{
                       icon: <Pencil size={14} />, label: t('recon.edit'),
-                      onClick: () => router.push(`/recon/${reconId}/alt/${idx}/edit`),
+                      onClick: () => router.push(`${i18n.language === 'zh' ? '/zh' : ''}/recon/${reconId}/alt/${idx}/edit`),
                     }] : []),
                     ...(canDelete ? [{
                       icon: <Trash2 size={14} />, label: t('recon.delete'),

@@ -2,7 +2,7 @@
 
 import { useContext, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { currentEntryHref, navigateVideoToolDocument } from '@/lib/entry-navigation';
+import { currentEntryHref, navigateIsolatedToolDocument } from '@/lib/entry-navigation';
 import { PlatformNavigationContext } from '@/lib/platform-navigation-context';
 import { platformNavigationHref } from '@/lib/platform-navigation';
 
@@ -14,11 +14,11 @@ export function useEntryRouter(): ReturnType<typeof useRouter> {
     ...router,
     push: (href, options) => {
       const target = currentEntryHref(platform ? platformNavigationHref(href) : href);
-      if (!navigateVideoToolDocument(target)) router.push(target, options);
+      if (!navigateIsolatedToolDocument(target)) router.push(target, options);
     },
     replace: (href, options) => {
       const target = currentEntryHref(platform ? platformNavigationHref(href) : href, 'replace');
-      if (!navigateVideoToolDocument(target, true)) router.replace(target, options);
+      if (!navigateIsolatedToolDocument(target, true)) router.replace(target, options);
     },
   } satisfies ReturnType<typeof useRouter>), [router, platform]);
 }

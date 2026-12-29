@@ -11,8 +11,8 @@ import { decodeMobileEmbedInit, decodeMobileEmbedSelectTab, decodeMobileEmbedOpe
   mobileEmbedOpenSettingsMessage, mobileEmbedAppearanceMessage, decodeMobileEmbedAppearance,
   mobileEmbedExternalMessage, mobileEmbedNavigationMessage } from '@cuberoot/shared/mobile-embed';
 import { DEFAULT_APPEARANCE_PREFERENCES } from '@cuberoot/shared/appearance';
-const state = vi.hoisted(() => ({ path: '/en/account', back: null as string | null, post: vi.fn(), replace: vi.fn() }));
-vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ replace: state.replace }) }));
+const state = vi.hoisted(() => ({ path: '/en/account', back: null as string | null, post: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ replace: state.replace, refresh: state.refresh }) }));
 vi.mock('next/navigation', () => ({ usePathname: () => state.path }));
 vi.mock('@/lib/auth-store', () => ({
   clearInstalledFrameSession: vi.fn(), getRolePreview: () => null,
@@ -213,6 +213,29 @@ it('keeps the Back depth through query-only replaceState and follows popstate wi
     expect(state.post).toHaveBeenLastCalledWith(mobileEmbedNavigationMessage('tools', at('/zh/recon?tab=2'), 1), origin);
   } finally { window.history.replaceState(null, '', previousUrl); }
 });
+it.each(['capacitor://localhost', 'https://localhost', 'http://localhost', 'tauri://localhost', 'https://tauri.localhost'])(
+  'returns the tools frame to depth zero on a single Back from %s', async hostOrigin => {
+    window.name = 'cuberoot-mobile-tools';
+    const previousUrl = location.href;
+    const home = hostOrigin.startsWith('https:') ? '/en' : '/zh';
+    try {
+      window.history.replaceState(null, '', home);
+      await act(async () => root.render(createElement(MobileEmbedBridge)));
+      send(mobileEmbedInitMessage('tools'), parent, hostOrigin);
+      vi.runAllTimers();
+      window.history.pushState(null, '', home + '/recon');
+      expect(state.post).toHaveBeenLastCalledWith(expect.objectContaining({ depth: 1 }), hostOrigin);
+      state.replace.mockImplementationOnce((path: string) => window.history.replaceState(null, '', path));
+      send(mobileEmbedBackMessage('tools'), parent, hostOrigin);
+      expect(state.post).toHaveBeenLastCalledWith(mobileEmbedNavigationMessage('tools', new URL(home, previousUrl).href, 0), hostOrigin);
+      const back = vi.spyOn(window.history, 'back');
+      send(mobileEmbedBackMessage('tools'), parent, hostOrigin);
+      expect(back).not.toHaveBeenCalled();
+      expect(state.replace).toHaveBeenCalledExactlyOnceWith(home);
+      window.history.pushState(null, '', home + '/wiki');
+      expect(state.post).toHaveBeenLastCalledWith(expect.objectContaining({ depth: 1 }), hostOrigin);
+    } finally { window.history.replaceState(null, '', previousUrl); }
+  });
 it('restores the original history methods when the bridge unmounts', async () => {
   const push = window.history.pushState; const replace = window.history.replaceState;
   await act(async () => root.render(createElement(MobileEmbedBridge)));
@@ -290,7 +313,24 @@ it('keeps standalone and SSR BackHome, hides the installed Account root, and ret
   expect(host.querySelector('a')?.getAttribute('href')).toBe('/zh');
   expect(host.querySelector('a img')?.getAttribute('src')).toBe('/icons/CubeRoot.png?v=r21');
 });
-it('validates only the three shell tabs and explicit appearance settings capability', () => {
+it('delegates only the competition center to a capable host outside its own competition frame', async () => {
+  window.name = 'cuberoot-mobile-tools';
+  await act(async () => root.render(createElement(MobileEmbedBridge)));
+  for (const competitionNavigation of [undefined, false, true]) {
+    send(mobileEmbedInitMessage('tools', { shellNavigation: true, competitionNavigation }));
+    state.post.mockClear();
+    for (const href of ['/wca/comp', '/zh/wca/comp/', '/en/wca/comp']) {
+      const handler = click(`<a href="${href}">Competitions</a>`);
+      expect(handler).toHaveBeenCalledTimes(competitionNavigation ? 0 : 1);
+      if (competitionNavigation) expect(state.post).toHaveBeenLastCalledWith(mobileEmbedSelectTabMessage('tools', 'competition'), origin);
+    }
+    for (const href of ['/wca/comp/Example2026', '/wca/comp?view=list', '/wca/comp#today']) {
+      expect(click(`<a href="${href}">Competitions</a>`)).toHaveBeenCalledOnce();
+    }
+  }
+});
+
+it('validates only the supported shell tabs and explicit appearance settings capability', () => {
   expect(decodeMobileEmbedSelectTab(mobileEmbedSelectTabMessage('tools', 'timer'))?.tab).toBe('timer');
   expect(decodeMobileEmbedSelectTab({ surface: 'tools', type: 'cuberoot:mobile:select-tab', tab: '/timer' })).toBeNull();
   expect(decodeMobileEmbedSelectTab({ surface: 'other', type: 'cuberoot:mobile:select-tab', tab: 'timer' })).toBeNull();
@@ -627,4 +667,18 @@ it('keeps the embedded top row when the page becomes inert and stays idle on Too
     html.removeAttribute('data-installed-subpage-top');
     if (!previousObserver) html.removeAttribute('data-embedded-row-observer');
   }
+});
+
+it('refreshes a desktop Assistant route in place only for its initialized shell', async () => {
+  window.name = 'cuberoot-mobile-tools';
+  state.path = '/en/chat';
+  await act(async () => root.render(createElement(MobileEmbedBridge)));
+  const message = { type: 'cuberoot:desktop:refresh-chat' };
+  send(message);
+  send(mobileEmbedInitMessage('tools', { shellNavigation: true }));
+  send(message, parent, 'https://untrusted.invalid');
+  expect(state.refresh).not.toHaveBeenCalled();
+  send(message);
+  expect(state.refresh).toHaveBeenCalledOnce();
+  expect(state.replace).not.toHaveBeenCalled();
 });

@@ -1,5 +1,8 @@
 'use client';
 
+import { useTimerConfirmController } from '@cuberoot/timer-ui/confirm-dialog';
+import { tr, useLang } from '@/i18n/tr';
+import { saveBlob } from '@/lib/puzzle-image/image-export';
 import MoreToggle from '@/components/MoreToggle';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +24,7 @@ function hexToRgb(hex: string): RGB {
 
 export default function PaletteStage() {
   const { t } = useTranslation();
+  const confirmation = useTimerConfirmController(useLang());
   const palette = useMosaicStore(s => s.palette);
   const setPalette = useMosaicStore(s => s.setPalette);
   const resetPalette = useMosaicStore(s => s.resetPalette);
@@ -35,13 +39,12 @@ export default function PaletteStage() {
   const addColor = () => setPalette([...palette, newColor()]);
 
   const doExport = () => {
-    const blob = new Blob([JSON.stringify(palette, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'palette.json';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    setErr(null);
+    try {
+      saveBlob(new Blob([JSON.stringify(palette, null, 2)], { type: 'application/json' }), 'palette.json');
+    } catch {
+      setErr(tr({ zh: '调色板导出失败，请重试。', en: 'Palette export failed. Please try again.' }));
+    }
   };
 
   const doImport = (f: File) => {
@@ -50,21 +53,27 @@ export default function PaletteStage() {
       try {
         const data = JSON.parse(reader.result as string);
         const v = validatePalette(data);
-        if (!v.valid) { setErr(v.msg); return; }
+        if (!v.valid) { setErr(tr({ zh: '调色板格式有误，请检查颜色和名称。', en: 'Invalid palette. Check the colors and names.' })); return; }
         setErr(null);
         setPalette(data as PaletteColor[]);
       } catch {
         setErr(t('mosaic.palette.errParse'));
       }
     };
+    reader.onerror = () => setErr(t('mosaic.upload.errRead'));
     reader.readAsText(f);
   };
 
   return (
     <div>
+      {confirmation.dialog}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-        <button className="mosaic-btn mosaic-btn-danger" onClick={() => {
-          if (window.confirm(t('mosaic.palette.resetConfirm'))) resetPalette();
+        <button className="mosaic-btn mosaic-btn-danger" onClick={async () => {
+          if (await confirmation.confirm({
+            message: t('mosaic.palette.resetConfirm'),
+            confirmLabel: t('mosaic.palette.reset'),
+            destructive: true,
+          })) resetPalette();
         }}>
           ↺ {t('mosaic.palette.reset')}
         </button>
@@ -90,7 +99,7 @@ export default function PaletteStage() {
           </>
         )}
       </div>
-      {err && <div style={{ color: 'var(--danger)', marginBottom: 8 }}>{err}</div>}
+      {err && <div role="alert" style={{ color: 'var(--destructive)', marginBottom: 8 }}>{err}</div>}
 
       <table className="mosaic-palette-table">
         <thead>
@@ -120,10 +129,7 @@ export default function PaletteStage() {
                   type="text"
                   value={c.name}
                   maxLength={24}
-                  onChange={e => {
-                    const v = e.target.value;
-                    if (/^[0-9A-Za-z]*$/.test(v) && v.length > 0) update(i, { name: v });
-                  }}
+                  onChange={e => update(i, { name: e.target.value })}
                 />
               </td>
               <td style={{ width: 60 }}>

@@ -9,6 +9,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -55,7 +56,7 @@ import AppLink from '@/components/AppLink';
 import BackHome from '@/components/BackHome';
 import { ClearButton } from '@/components/ClearButton';
 import { useCopy } from '@/hooks/useCopy';
-import { useModalBackdrop, useModalDismiss } from '@/hooks/useModalDismiss';
+import { useModalDismiss } from '@/hooks/useModalDismiss';
 import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import { useAuthUser, authActions } from '@/lib/auth-store';
@@ -117,6 +118,25 @@ interface PreviewState {
   url: string;
 }
 
+function DrivePreviewDialog({ preview, onClose }: { preview: PreviewState | null; onClose: () => void }) {
+  const t = useT();
+  const backdropProps = useModalDismiss(onClose);
+  return (
+    <div className="drive-preview-backdrop" {...backdropProps} role="dialog" aria-modal="true" aria-label={t('文件预览', 'File preview')}>
+      <div className="drive-preview">
+        <div className="drive-preview-head"><strong>{preview?.node.name ?? t('正在准备预览…', 'Preparing preview…')}</strong><ClearButton variant="standalone" ariaLabel={t('关闭预览', 'Close preview')} onClick={onClose} /></div>
+        <div className="drive-preview-body">
+          {!preview && <Loader2 className="drive-spin" />}
+          {preview?.node.mimeType?.startsWith('image/') && <img src={preview.url} alt={preview.node.name} />}
+          {preview?.node.mimeType?.startsWith('video/') && <video src={preview.url} controls autoPlay />}
+          {preview?.node.mimeType?.startsWith('audio/') && <audio src={preview.url} controls autoPlay />}
+          {preview && !/^(image|video|audio)\//.test(preview.node.mimeType ?? '') && <iframe src={preview.url} title={preview.node.name} sandbox="allow-same-origin" />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface DriveShareDialogProps {
   node: DriveNode;
   url: string | null;
@@ -128,14 +148,14 @@ interface DriveShareDialogProps {
 function DriveShareDialog({ node, url, busy, onVisibilityChange, onClose }: DriveShareDialogProps) {
   const t = useT();
   const { copied, copy } = useCopy();
-  useModalDismiss(onClose, busy);
+  const backdropProps = useModalDismiss(onClose, busy);
   const folder = node.kind === 'folder';
   const legacy = folder && node.memberShared && !node.membershipShared;
 
   return (
     <div
       className="drive-preview-backdrop"
-      onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}
+      {...backdropProps}
     >
       <div className="drive-preview drive-share-dialog" role="dialog" aria-modal="true" aria-label={folder ? t('文件夹共享', 'Folder sharing') : t('分享下载链接', 'Share download link')}>
         <div className="drive-preview-head">
@@ -206,7 +226,7 @@ function DriveCompressionDialog({ node, onQueued, onClose }: {
   const [error, setError] = useState<string | null>(null);
   const job = node.compressions?.find((item) => item.resolution === resolution);
   const pending = job && !['ready', 'failed'].includes(job.status);
-  useModalDismiss(onClose, busy);
+  const backdropProps = useModalDismiss(onClose, busy);
 
   const start = async () => {
     setBusy(true);
@@ -236,7 +256,7 @@ function DriveCompressionDialog({ node, onQueued, onClose }: {
   };
 
   return (
-    <div className="drive-preview-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+    <div className="drive-preview-backdrop" {...backdropProps}>
       <div className="drive-preview drive-share-dialog" role="dialog" aria-modal="true" aria-label={t('压缩视频', 'Compress video')}>
         <div className="drive-preview-head">
           <strong>{node.name}</strong>
@@ -306,7 +326,6 @@ function DrivePageContent() {
     parseAsString.withOptions({ history: 'push', scroll: false }),
   );
   const [snapshot, setSnapshot] = useState<DriveSnapshot | null>(null);
-  const previewBackdropProps = useModalBackdrop(() => void setPreviewId(null));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
@@ -346,34 +365,49 @@ function DrivePageContent() {
     setDownloadTasks(downloadTasksRef.current);
   }, []);
 
-  const load = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    setError(null);
-    try {
-      setSnapshot(await fetchDrive(view === 'trash' ? null : folderId, view === 'trash', view === 'members', view === 'all'));
-    } catch {
-      setSnapshot(null);
-      setError(t('网盘加载失败，请稍后重试。', 'Could not load Drive. Try again later.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [folderId, t, user, view]);
+  // Uploads can finish after navigation. Their refresh must target the active folder.
+  const reloadRef = useRef<(() => Promise<void>) | null>(null);
+  const load = useCallback(async () => { await reloadRef.current?.(); }, []);
+
+  useLayoutEffect(() => {
+    setSnapshot(null);
+    if (!mounted || !user) return;
+    let active: AbortController | undefined;
+    reloadRef.current = async () => {
+      active?.abort();
+      active = new AbortController();
+      const { signal } = active;
+      setLoading(true);
+      setError(null);
+      try {
+        const next = await fetchDrive(view === 'trash' ? null : folderId, view === 'trash', view === 'members', view === 'all', signal);
+        if (!signal.aborted) setSnapshot(next);
+      } catch {
+        if (signal.aborted) return;
+        setSnapshot(null);
+        setError(t('网盘加载失败，请稍后重试。', 'Could not load Drive. Try again later.'));
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      reloadRef.current = null;
+      active?.abort();
+    };
+  }, [folderId, load, mounted, t, user, view]);
 
   useEffect(() => {
-    if (mounted && user) void load();
-  }, [load, mounted, user]);
-
-  useEffect(() => {
-    if (!user || !snapshot?.nodes.some((node) => node.compressions?.some((job) => !['ready', 'failed'].includes(job.status)))) return;
-    let cancelled = false;
+    if (loading || !user || !snapshot?.nodes.some((node) => node.compressions?.some((job) => !['ready', 'failed'].includes(job.status)))) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     const timer = window.setTimeout(() => {
-      fetchDrive(view === 'trash' ? null : folderId, view === 'trash', view === 'members', view === 'all')
-        .then((next) => { if (!cancelled) setSnapshot(next); })
-        .catch(() => { if (!cancelled) setError(t('压缩进度暂时无法刷新，请重新加载页面。', 'Could not refresh compression progress. Reload the page.')); });
+      fetchDrive(view === 'trash' ? null : folderId, view === 'trash', view === 'members', view === 'all', signal)
+        .then((next) => { if (!signal.aborted) setSnapshot(next); })
+        .catch(() => { if (!signal.aborted) setError(t('压缩进度暂时无法刷新，请重新加载页面。', 'Could not refresh compression progress. Reload the page.')); });
     }, 5000);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [folderId, snapshot, t, user, view]);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [folderId, loading, snapshot, t, user, view]);
 
   const runUpload = useCallback(async (taskId: string) => {
     let current = tasksRef.current.find((task) => task.id === taskId);
@@ -974,20 +1008,7 @@ function DrivePageContent() {
 
       {dragging && view === 'files' && <div className="drive-drop-overlay"><Upload aria-hidden="true" /><strong>{t('松开即可上传', 'Drop to upload')}</strong></div>}
 
-      {previewId && (
-        <div className="drive-preview-backdrop" {...previewBackdropProps} role="dialog" aria-modal="true" aria-label={t('文件预览', 'File preview')}>
-          <div className="drive-preview">
-            <div className="drive-preview-head"><strong>{preview?.node.name ?? t('正在准备预览…', 'Preparing preview…')}</strong><ClearButton variant="standalone" ariaLabel={t('关闭预览', 'Close preview')} onClick={() => void setPreviewId(null)} /></div>
-            <div className="drive-preview-body">
-              {!preview && <Loader2 className="drive-spin" />}
-              {preview?.node.mimeType?.startsWith('image/') && <img src={preview.url} alt={preview.node.name} />}
-              {preview?.node.mimeType?.startsWith('video/') && <video src={preview.url} controls autoPlay />}
-              {preview?.node.mimeType?.startsWith('audio/') && <audio src={preview.url} controls autoPlay />}
-              {preview && !/^(image|video|audio)\//.test(preview.node.mimeType ?? '') && <iframe src={preview.url} title={preview.node.name} sandbox="allow-same-origin" />}
-            </div>
-          </div>
-        </div>
-      )}
+      {previewId && <DrivePreviewDialog preview={preview} onClose={() => void setPreviewId(null)} />}
 
       {compressionNode && <DriveCompressionDialog key={compressionNode.id} node={compressionNode} onQueued={load} onClose={() => setCompressionNodeId(null)} />}
 

@@ -3,28 +3,27 @@ import { act, createElement, type AnchorHTMLAttributes } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ listPlans: vi.fn(), getEnv: vi.fn(), login: vi.fn(), directApp: false }));
+const mocks = vi.hoisted(() => ({ router: { push: vi.fn(), replace: vi.fn() }, user: null as null | { uid: number }, getMyMembership: vi.fn(), setMyContact: vi.fn(), listPlans: vi.fn(), getEnv: vi.fn(), login: vi.fn(), directApp: false }));
 vi.mock('@/lib/wechat-js-sdk', () => ({
   loadWeChatJsSdk: async () => ({ miniProgram: { navigateTo: vi.fn(), getEnv: mocks.getEnv } }),
 }));
 vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh', tr: ({ zh }: { zh: string }) => zh }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/zh/membership', useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/zh/membership', useRouter: () => mocks.router }));
 vi.mock('nuqs', () => ({ useQueryState: () => [null, vi.fn()] }));
 vi.mock('@/lib/auth-store', () => ({
-  useAuthUser: () => null, hasAdminAccess: () => false, authActions: { login: mocks.login }, useAuthStore: (select: (state: unknown) => unknown) => select({ user: null, login: mocks.login }),
-  isAdmin: () => false, getSessionToken: () => null, getWcaToken: () => null,
+  useAuthUser: () => mocks.user, getAuthUser: () => mocks.user, hasAdminAccess: () => false, authActions: { login: mocks.login }, useAuthStore: (select: (state: unknown) => unknown) => select({ user: null, login: mocks.login }),
+  isAdmin: () => false, getSessionToken: () => mocks.user && 'test-session', getWcaToken: () => null,
 }));
 vi.mock('@/lib/apple-membership-bridge', () => ({ isIosMembershipSurface: () => false, useAppleMembershipAvailable: () => false }));
 vi.mock('@/lib/web-membership-bridge', () => ({ useWebMembershipAvailable: () => mocks.directApp, webMembershipAvailable: () => mocks.directApp }));
 vi.mock('@/lib/membership-api', async (original) => ({
-  ...await original<typeof import('@/lib/membership-api')>(), listPlans: mocks.listPlans, renewalAvailability: async () => ({ available: false, termsVersion: '2026-10-14' }),
+  ...await original<typeof import('@/lib/membership-api')>(), listPlans: mocks.listPlans, getMyMembership: mocks.getMyMembership, setMyContact: mocks.setMyContact, renewalAvailability: async () => ({ available: false, termsVersion: '2026-10-14' }),
 }));
 vi.mock('@/components/AppLink', () => ({ default: ({ prefetch: _prefetch, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) => createElement('a', props) }));
 vi.mock('@/components/CubeRootLogo', () => ({ default: () => null }));
 vi.mock('@/components/DonateModal', () => ({ default: () => null }));
 vi.mock('@/components/MemberProfileEditor', () => ({ default: () => null }));
 vi.mock('@/app/[lang]/membership/PayModal', () => ({ default: () => null }));
-vi.mock('@/app/[lang]/membership/MemberContact', () => ({ default: () => null }));
 vi.mock('@/app/[lang]/membership/AutoRenewModal', () => ({ default: () => null }));
 vi.mock('@/app/[lang]/membership/AppleMembership', () => ({ default: () => null }));
 import MembershipPage from '@/app/[lang]/membership/page';
@@ -38,6 +37,7 @@ describe('membership in the WeChat browser', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone) MicroMessenger/8.0');
     mocks.getEnv.mockReset().mockImplementation((callback) => { reply = callback; });
     mocks.login.mockReset();
+    mocks.user = null;
     mocks.directApp = false;
     mocks.listPlans.mockReset().mockResolvedValue({
       plans: [{ slug: 'monthly', nameZh: '月度会员', nameEn: 'Monthly', period: 'month', periodCount: 1, priceCents: 3999, currency: 'CNY', perks: [] }],
@@ -90,6 +90,25 @@ describe('membership in the WeChat browser', () => {
       expect(host.querySelector('.mem-plan-cta')?.textContent).toBe('立即开通');
       expect(host.querySelector('.mem-plan-amount')?.textContent).toBe('¥29.99');
     }
+  });
+
+  it('saves a private renewal contact without WCA and clears it on account switch', async () => {
+    mocks.user = { uid: 12 };
+    const membership = { active: true, contact: 'member@example.test', wcaId: 'u12', planSlug: 'monthly', expiresAt: '2030-01-01T00:00:00Z' };
+    mocks.getMyMembership.mockResolvedValue({ membership });
+    mocks.setMyContact.mockResolvedValue({ membership });
+    await act(async () => root.render(createElement(MembershipPage)));
+    await act(async () => reply({ miniprogram: false }));
+    const save = host.querySelector<HTMLButtonElement>('.mem-contact-save')!;
+    await act(async () => save.click());
+    expect(mocks.setMyContact).toHaveBeenCalledWith({ contact: membership.contact, contactKind: 'email' });
+    expect(save.querySelector('svg')).not.toBeNull();
+
+    mocks.user = { uid: 13 };
+    mocks.getMyMembership.mockResolvedValue({ membership: { ...membership, wcaId: 'u13', contact: null } });
+    await act(async () => root.render(createElement(MembershipPage)));
+    await act(async () => reply({ miniprogram: false }));
+    expect(host.querySelector<HTMLInputElement>('.mem-contact-input')?.value).toBe('');
   });
 
   it('selects between monthly and annual pricing with one checkout and visible benefits', async () => {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { TravelMotion } from '@/app/[lang]/space/space-travel-motion';
 import { SpaceScene } from '@/app/[lang]/space/space-scene';
 import { INITIAL_LAYOUT } from '@/app/[lang]/space/space-state';
 
@@ -28,7 +29,7 @@ function fixture() {
     host: { parentElement: null }, audio: { enable: vi.fn(), dispose: vi.fn() },
     scene: new THREE.Scene(), renderer: { domElement: canvas }, composer: { render: vi.fn() },
     inViewport: true, frame: 0, navigation: 'orbit', room: null, city: null,
-    surfaces: [], snap: false, touches: new Map(), walkKeys: new Map(),
+    surfaces: [], snap: false, touches: new Map(), walkKeys: new Map(), motion:new TravelMotion(),
     orbit: { enabled: true }, transform, callbacks, render,
     cast: vi.fn(), placementHit: vi.fn(),
   });

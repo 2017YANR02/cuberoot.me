@@ -25,7 +25,7 @@ patchedDependencies:
   '@app-foundation/workspace-policy@0.1.0': 5ce2edfb78beaeed3d5ceea263ec0e8bd2c08e563bcb0932efe34011f394b583
   '@app-foundation/workspace-ui@0.1.0': 6d55af8fe957e65627da32c60e5db9b0b6f36095f37aaf4bf31d99d846736266
   '@ffmpeg/ffmpeg@0.12.15': d090b58375aee305ddf5682a64c6ff2ea4397b71a6469fc4f7156fa2863b8d1d
-  cubing@0.63.3: 026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6
+  cubing@0.63.3: 23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01
   glisse@1.0.2: eb7ced6ed6ef5fd6cdca51fc71d3ca83423288cbecc20bc28843cc5d70c6397b
   next@16.4.6: f875e221f7f5ee62851d1067a4459518c2b46a681f248d6d0654fcc54bce4a1b
   wx-to-tt@0.3.0-beta.3: 111e6a7835324d3221f89b15b1bf005abbaaa6e95272e1c3ba4ad75a80baf537
@@ -156,7 +156,7 @@ importers:
         version: 7.0.137(zod@4.6.7)
       cubing:
         specifier: ^0.63.3
-        version: 0.63.3(patch_hash=026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6)
+        version: 0.63.3(patch_hash=23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01)
       fast-xml-parser:
         specifier: 5.7.3
         version: 5.7.3
@@ -485,7 +485,7 @@ importers:
         version: 1.2.0
       cubing:
         specifier: ^0.63.3
-        version: 0.63.3(patch_hash=026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6)
+        version: 0.63.3(patch_hash=23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01)
       fast-glob:
         specifier: ^3.3.2
         version: 3.3.3
@@ -640,7 +640,7 @@ importers:
         version: 19.2.3(@types/react@19.2.14)
       cubing:
         specifier: ^0.63.3
-        version: 0.63.3(patch_hash=026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6)
+        version: 0.63.3(patch_hash=23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01)
       fake-indexeddb:
         specifier: ^6.2.5
         version: 6.2.5
@@ -680,6 +680,9 @@ importers:
       '@app-foundation/icons':
         specifier: file:../../vendor/app-foundation/app-foundation-icons-0.1.0.tgz
         version: file:vendor/app-foundation/app-foundation-icons-0.1.0.tgz(lucide-react@1.8.0(react@19.2.4))(react@19.2.4)
+      '@app-foundation/image-compression':
+        specifier: file:../../vendor/app-foundation/app-foundation-image-compression-0.1.0.tgz
+        version: file:vendor/app-foundation/app-foundation-image-compression-0.1.0.tgz
       '@app-foundation/navigation-ui':
         specifier: file:../../vendor/app-foundation/app-foundation-navigation-ui-0.2.9.tgz
         version: file:vendor/app-foundation/app-foundation-navigation-ui-0.2.9.tgz(patch_hash=460614bb91f5e34679bced38d8640d84817bae86d56c2a8d01d775a4e411abfe)(@2017yanr02/continuous-corners@file:vendor/continuous-corners-0.3.2.tgz(patch_hash=123f405e83a5685d7449c446a9d4e470cbf9b2daf9448dc1051700cf8cc28ea5)(react@19.2.4))(react@19.2.4)
@@ -853,7 +856,7 @@ importers:
         version: 7.0.3
       cubing:
         specifier: ^0.63.3
-        version: 0.63.3(patch_hash=026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6)
+        version: 0.63.3(patch_hash=23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01)
       docx:
         specifier: ^9.7.1
         version: 9.7.1
@@ -983,6 +986,9 @@ importers:
       svg2pdf.js:
         specifier: ^2.7.0
         version: 2.7.0(jspdf@4.2.1)
+      svgpath:
+        specifier: ^2.6.0
+        version: 2.6.0
       three:
         specifier: ^0.183.2
         version: 0.183.2
@@ -1017,6 +1023,12 @@ importers:
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@9.39.4(jiti@2.7.0)(supports-color@7.2.0))
+      '@maplibre/geojson-vt':
+        specifier: 6.1.2
+        version: 6.1.2
+      '@maplibre/vt-pbf':
+        specifier: 4.3.2
+        version: 4.3.2
       '@playwright/test':
         specifier: ^1.65.1
         version: 1.65.1
@@ -1080,9 +1092,6 @@ importers:
       svg-path-properties:
         specifier: ^2.1.0
         version: 2.1.0
-      svgpath:
-        specifier: ^2.6.0
-        version: 2.6.0
       tailwindcss:
         specifier: ^4.2.2
         version: 4.3.0
@@ -1109,7 +1118,7 @@ importers:
         version: link:../timer-ui
       cubing:
         specifier: ^0.63.3
-        version: 0.63.3(patch_hash=026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6)
+        version: 0.63.3(patch_hash=23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01)
       lucide-react:
         specifier: 1.8.0
         version: 1.8.0(react@19.2.4)
@@ -1162,7 +1171,7 @@ importers:
         version: link:../visualcube
       cubing:
         specifier: ^0.63.3
-        version: 0.63.3(patch_hash=026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6)
+        version: 0.63.3(patch_hash=23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01)
       three:
         specifier: ^0.183.2
         version: 0.183.2
@@ -1187,7 +1196,7 @@ importers:
         version: 0.1.5
       cubing:
         specifier: ^0.63.3
-        version: 0.63.3(patch_hash=026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6)
+        version: 0.63.3(patch_hash=23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01)
     devDependencies:
       esbuild:
         specifier: ^0.28.2
@@ -1209,7 +1218,7 @@ importers:
         version: 1.20.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
       cubing:
         specifier: ^0.63.3
-        version: 0.63.3(patch_hash=026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6)
+        version: 0.63.3(patch_hash=23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01)
       fflate:
         specifier: 0.8.3
         version: 0.8.3
@@ -1290,7 +1299,7 @@ importers:
         version: 2.9.23(livekit-client@2.21.0(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tslib@2.8.1)
       cubing:
         specifier: ^0.63.3
-        version: 0.63.3(patch_hash=026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6)
+        version: 0.63.3(patch_hash=23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01)
       flag-icons:
         specifier: ^7.5.0
         version: 7.5.0
@@ -1474,6 +1483,11 @@ packages:
     peerDependencies:
       lucide-react: '>=1 <2'
       react: '>=19'
+
+  '@app-foundation/image-compression@file:vendor/app-foundation/app-foundation-image-compression-0.1.0.tgz':
+    resolution: {integrity: sha512-1Bnu7cuKmVp4HOl13mx1jptgVXpaTMWQBMXF9SZEdrfpEpwgg3SozEnwnAHvrWUQgO/4o/wcwP+ZJmx7dEWZHQ==, tarball: file:vendor/app-foundation/app-foundation-image-compression-0.1.0.tgz}
+    version: 0.1.0
+    engines: {node: '>=22'}
 
   '@app-foundation/messaging@https://github.com/2017YANR02/app-foundation/releases/download/v0.2.0/app-foundation-messaging-0.1.0.tgz':
     resolution: {integrity: sha512-O0v0KUH5Ha7RCF3ZFdLTLMVh9VE6GIM1EBaBWBnvFMPZE+5VSRHgXd/605l1ZVTodhzcf608iuIkd2TIeKSjXg==, tarball: https://github.com/2017YANR02/app-foundation/releases/download/v0.2.0/app-foundation-messaging-0.1.0.tgz}
@@ -7145,6 +7159,8 @@ snapshots:
       react: 19.2.4
       react-icons: 5.7.0(react@19.2.4)
 
+  '@app-foundation/image-compression@file:vendor/app-foundation/app-foundation-image-compression-0.1.0.tgz': {}
+
   '@app-foundation/messaging@https://github.com/2017YANR02/app-foundation/releases/download/v0.2.0/app-foundation-messaging-0.1.0.tgz': {}
 
   '@app-foundation/navigation-ui@file:vendor/app-foundation/app-foundation-navigation-ui-0.2.9.tgz(patch_hash=460614bb91f5e34679bced38d8640d84817bae86d56c2a8d01d775a4e411abfe)(@2017yanr02/continuous-corners@file:vendor/continuous-corners-0.3.2.tgz(patch_hash=123f405e83a5685d7449c446a9d4e470cbf9b2daf9448dc1051700cf8cc28ea5)(react@19.2.4))(react@19.2.4)':
@@ -9633,7 +9649,7 @@ snapshots:
 
   csv-parse@7.0.3: {}
 
-  cubing@0.63.3(patch_hash=026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6):
+  cubing@0.63.3(patch_hash=23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01):
     dependencies:
       '@optique/core': 1.0.2
       '@optique/run': 1.0.2
@@ -12090,7 +12106,7 @@ snapshots:
 
   scramble-display@0.59.1:
     dependencies:
-      cubing: 0.63.3(patch_hash=026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6)
+      cubing: 0.63.3(patch_hash=23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01)
 
   sdp-transform@2.15.0: {}
 

@@ -22,8 +22,9 @@ import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { Copy } from '@app-foundation/icons/lucide';
 import { useCopy } from '@/hooks/useCopy';
 import { tr, useLang } from '@/i18n/tr';
-import { localZone, zoneOffsetMinutes } from '@cuberoot/shared/tz';
+import { localZone, zoneOffsetMillis } from '@cuberoot/shared/tz';
 import { zoneLabel } from '@/lib/tz-zones';
+import CopyFallback from './CopyFallback';
 
 interface StampStyle {
   /** Discord 样式字母 */
@@ -93,7 +94,9 @@ function relativeLabel(at: Date, now: Date, locale: string): string {
   return f.format(Math.round(diff / (365 * DAY)), 'year');
 }
 
-export default function DiscordStamps({ at, now, homeTz }: {
+export default function DiscordStamps({ at, now, homeTz, isLive }: {
+  /** 由页面显式区分实时走时与钉住时刻 */
+  isLive: boolean;
   /** 页面钉住的时刻(未钉住时就是此刻) */
   at: Date;
   /** 真正的此刻 —— 只有 R 用得上,不能拿 at 顶替(钉住时 at 早已不是现在) */
@@ -101,15 +104,26 @@ export default function DiscordStamps({ at, now, homeTz }: {
   /** 页面上选的「我的时区」—— 只用来判断要不要提示预览读数和它对不上 */
   homeTz: string;
 }) {
-  const { copiedKey, copy } = useCopy();
   const isZh = useLang() === 'zh';
   const locale = tr({ zh: 'zh-CN', en: 'en-US' });
   const unix = Math.floor(at.getTime() / 1000);
+  // 实时走时保留点击时的值；切换模式、基准时区或钉住的秒数时重置。
+  const { copiedKey, copy, feedback, reset } = useCopy({
+    scope: `${homeTz}|${isLive ? 'live' : unix}`,
+    persist: 'failure',
+  });
+  const failedText = feedback?.copied === false ? feedback.target : '';
+  function copyValue(text: string) {
+    reset();
+    void copy(text, text);
+  }
+  // 走时跨秒后仍按点击时的样式定位反馈，不用当前秒重新生成复制值。
+  const copiedStyle = copiedKey ? STYLES.find((s) => copiedKey.endsWith(`:${s.code}>`)) : undefined;
 
   // 「我的时区」被改成了别处(比如替朋友挑时间)时,预览的钟点会和上面的卡片对不上 ——
   // 那不是错,但不说一句必被当成 bug。比的是偏移不是名字:上海 / 澳门同偏移,提示无意义。
   const previewTz = localZone();
-  const previewDiffers = zoneOffsetMinutes(previewTz, at) !== zoneOffsetMinutes(homeTz, at);
+  const previewDiffers = zoneOffsetMillis(previewTz, at) !== zoneOffsetMillis(homeTz, at);
 
   const rows = useMemo(() => STYLES.map((s) => ({
     ...s,
@@ -140,8 +154,8 @@ export default function DiscordStamps({ at, now, homeTz }: {
             <button
               type="button"
               className="tz-stamp"
-              onClick={() => copy(r.text, r.code)}
-              aria-label={tr({ zh: `复制 ${r.zh} 时间码`, en: `Copy ${r.en} timestamp` })}
+              onClick={() => copyValue(r.text)}
+              aria-label={tr({ zh: `复制${r.zh}时间码`, en: `Copy ${r.en} timestamp` })}
             >
               <span className="tz-stamp-preview">{r.preview}</span>
               <span className="tz-stamp-name">
@@ -151,10 +165,11 @@ export default function DiscordStamps({ at, now, homeTz }: {
                 )}
               </span>
               <code className="tz-stamp-code">{r.text}</code>
-              <span className={`tz-stamp-icon${copiedKey === r.code ? ' is-copied' : ''}`} aria-hidden="true">
-                {copiedKey === r.code ? <CopySuccessIcon size={15} /> : <Copy size={15} />}
+              <span className={`tz-stamp-icon${copiedStyle?.code === r.code ? ' is-copied' : ''}`} aria-hidden="true">
+                {copiedStyle?.code === r.code ? <CopySuccessIcon size={15} /> : <Copy size={15} />}
               </span>
             </button>
+            {failedText.endsWith(`:${r.code}>`) && <CopyFallback text={failedText} />}
           </li>
         ))}
       </ul>
@@ -164,12 +179,19 @@ export default function DiscordStamps({ at, now, homeTz }: {
         <button
           type="button"
           className="tz-stamp-unix-btn"
-          onClick={() => copy(String(unix), 'unix')}
+          onClick={() => copyValue(String(unix))}
+          aria-label={tr({ zh: `复制 Unix 秒 ${unix}`, en: `Copy Unix seconds ${unix}` })}
         >
           <code>{unix}</code>
-          {copiedKey === 'unix' ? <CopySuccessIcon size={13} /> : <Copy size={13} aria-hidden="true" />}
+          {copiedKey && !copiedStyle ? <CopySuccessIcon size={13} /> : <Copy size={13} aria-hidden="true" />}
         </button>
       </p>
+      {failedText && !failedText.startsWith('<t:') && <CopyFallback text={failedText} />}
+      <span className="tz-copy-status" role="status" aria-atomic="true">
+        {copiedKey && (copiedStyle
+          ? tr({ zh: `已复制${copiedStyle.zh}时间码`, en: `Copied ${copiedStyle.en} timestamp` })
+          : tr({ zh: `已复制 Unix 秒 ${copiedKey}`, en: `Copied Unix seconds ${copiedKey}` }))}
+      </span>
     </section>
   );
 }

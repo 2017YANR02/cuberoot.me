@@ -13,6 +13,7 @@ import { retiredAlgTrainerHref } from './timer-training-catalog';
 export { trainingQueryKey } from './timer-training-location';
 
 export interface TrainingHost {
+  inputBlocked?: boolean;
   path: string;
   params: Readonly<Record<string, string | string[]>>;
   mapHref(href: string): string;

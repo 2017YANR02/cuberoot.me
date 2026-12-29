@@ -22,6 +22,10 @@ function render(overrides: Partial<AttemptsListProps> = {}) {
 }
 
 describe('wrapped person attempts', () => {
+  it('leaves the locale to AppLink on reconstruction links', () => {
+    expect(render({ isZh: true }).querySelector('[data-recon-href^="/recon/9"]')?.getAttribute('data-recon-href')).toBe('/recon/9');
+  });
+
   it('keeps all 23 attempts and attaches the ninth reconstruction to its own solve without empty statistic rows', () => {
     const document = render();
     expect([...document.querySelectorAll('button')].map(el => Number(el.dataset.value))).toEqual(attempts);

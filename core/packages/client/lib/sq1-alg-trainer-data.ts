@@ -1,6 +1,6 @@
 /**
- * Generated from mikavilpas/squanmate algsets. Keep names, order, parity
- * grouping, and algorithms byte-for-byte equivalent to the upstream data.
+ * Generated from mikavilpas/squanmate algsets. Keep names, order and parity
+ * grouping. Normalize primes and correct the duplicated PLL Z turn.
  * Regenerate from core with:
  * node packages/client/scripts/generate-sq1-alg-trainer-data.mjs ../../squanmate
  */
@@ -32,9 +32,9 @@ export const SQ1_ALG_TRAINER_GROUPS: readonly Sq1AlgTrainerGroup[] = [
     { id: "edge-permutation:even:2", groupId: "edge-permutation", parity: "even", name: "2. - / U+", algorithm: "0,-1/3,0/0,1/0,-3/0,-1/-3,0/0,1/0,3/" },
     { id: "edge-permutation:even:3", groupId: "edge-permutation", parity: "even", name: "3. U- / -", algorithm: "1,0/0,-3/-1,0/3,0/1,0/0,3/-1,0/-3,0/" },
     { id: "edge-permutation:even:4", groupId: "edge-permutation", parity: "even", name: "4. - / U-", algorithm: "/0,-3/0,-1/3,0/0,1/0,3/0,-1/-3,0/0,1" },
-    { id: "edge-permutation:even:5", groupId: "edge-permutation", parity: "even", name: "5. Z / -", algorithm: "M2 U’ M2 U M2" },
-    { id: "edge-permutation:even:6", groupId: "edge-permutation", parity: "even", name: "6. - / Z", algorithm: "M2 D M2 D’ M2" },
-    { id: "edge-permutation:even:7", groupId: "edge-permutation", parity: "even", name: "7. H / -", algorithm: "M2 U’ M2 U2 M2 U’ M2" },
+    { id: "edge-permutation:even:5", groupId: "edge-permutation", parity: "even", name: "5. Z / -", algorithm: "M2 U' M2 U M2" },
+    { id: "edge-permutation:even:6", groupId: "edge-permutation", parity: "even", name: "6. - / Z", algorithm: "M2 D M2 D' M2" },
+    { id: "edge-permutation:even:7", groupId: "edge-permutation", parity: "even", name: "7. H / -", algorithm: "M2 U' M2 U2 M2 U' M2" },
     { id: "edge-permutation:even:8", groupId: "edge-permutation", parity: "even", name: "8. - / H", algorithm: "M2 D M2 D2 M2 D M2" },
     { id: "edge-permutation:even:9", groupId: "edge-permutation", parity: "even", name: "19. U+ / U+", algorithm: "1,0/5,-1/-3,0/1,1/-3,0/-1 *" },
     { id: "edge-permutation:even:10", groupId: "edge-permutation", parity: "even", name: "20. U- / U-", algorithm: "1,0/3,0/-1,-1/3,0/-5,1/-1 *" },
@@ -131,8 +131,8 @@ export const SQ1_ALG_TRAINER_GROUPS: readonly Sq1AlgTrainerGroup[] = [
   { id: "permute-last-layer", label: "Permute last layer (PLL)", cases: [
     { id: "permute-last-layer:even:1", groupId: "permute-last-layer", parity: "even", name: "1. Ua", algorithm: "/3,0/1,0/0,-3/-1,0/-3,0/1,0/0,3/-1" },
     { id: "permute-last-layer:even:2", groupId: "permute-last-layer", parity: "even", name: "2. Ub", algorithm: "1,0/0,-3/-1,0/3,0/1,0/0,3/-1,0/-3,0/" },
-    { id: "permute-last-layer:even:3", groupId: "permute-last-layer", parity: "even", name: "3. Z", algorithm: "M2 U’ M2 U M2 M2" },
-    { id: "permute-last-layer:even:4", groupId: "permute-last-layer", parity: "even", name: "4. H", algorithm: "U’ M2 U2 M2 U’ M2" },
+    { id: "permute-last-layer:even:3", groupId: "permute-last-layer", parity: "even", name: "3. Z", algorithm: "M2 U' M2 U M2" },
+    { id: "permute-last-layer:even:4", groupId: "permute-last-layer", parity: "even", name: "4. H", algorithm: "U' M2 U2 M2 U' M2" },
     { id: "permute-last-layer:even:5", groupId: "permute-last-layer", parity: "even", name: "5. Aa", algorithm: "1,0/-3,0/3,3/0,-3/2,0/-3,0/3,3/0,-3/" },
     { id: "permute-last-layer:even:6", groupId: "permute-last-layer", parity: "even", name: "6. Ab", algorithm: "/-3,0/3,3/0,-3/-2,0/-3,0/3,3/0,-3/-1" },
     { id: "permute-last-layer:even:7", groupId: "permute-last-layer", parity: "even", name: "7. E", algorithm: "/3,3/1,-2/2,2/-3,0/-3,-3/" },

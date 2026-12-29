@@ -26,8 +26,8 @@
  * Those two facts together pin the rule to `points < 0 || solved < 2`.
  *
  * `timeMs` stays a real millisecond duration — the WCA's packed DDDTTTTTMM
- * integer is deliberately NOT stored, so charts/averages/sorts are untouched
- * and only ranking + labelling special-case MBLD.
+ * integer is deliberately NOT stored,
+ * while the statistics UI uses points for valid multi-blind attempts.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -47,6 +47,8 @@ import {
   mbldPoints,
   pbSingleIndex,
   summarize,
+  subXBreakdown,
+  timerSessionSummary,
 } from '@/app/[lang]/timer/_lib/stats';
 
 let seq = 0;
@@ -348,6 +350,11 @@ describe('formatPrimary / formatBestPrimary / summarize', () => {
     expect(formatBestPrimary([mbld(1, 5, 10)], fmt, '333mbld')).toBe('DNF');
   });
 
+  it('distinguishes an empty multi-blind session from one with only unranked attempts', () => {
+    expect(timerSessionSummary([], '333mbld').best).toBe('-');
+    expect(timerSessionSummary([mbld(1, 5, 10)], '333mbld').best).toBe('DNF');
+  });
+
   it('summarize().best is the WCA result string for MBLD', () => {
     const solves = [mbld(5, 5, 10), mbld(11, 13, 58, 2)];
     expect(summarize(solves, '333mbld').best).toBe('11/13 58:02');
@@ -442,5 +449,23 @@ describe('timeMs is not a packed WCA integer', () => {
     const s = mbld(1, 5, 10);
     expect(isMbldDnf(s)).toBe(true);
     expect(s.timeMs).toBe(600_000);
+  });
+});
+
+describe('event-specific distributions', () => {
+  it('counts minimum multi-blind scores, including a valid zero and excluding failed attempts', () => {
+    const attempts = [mbld(2, 4, 2), mbld(3, 4, 3), mbld(4, 4, 4), mbld(8, 10, 5), mbld(9, 10, 6),
+      mbld(1, 2, 1), mbld(9, 9, 9, 0, 'DNS')];
+    expect(subXBreakdown(attempts)).toContainEqual({ threshold: 4, label: '≥4', pct: 60 });
+    expect(summarize(attempts, '333mbld')).toMatchObject({
+      solved: 5, best: '9/10 6:00', mean: '-', ao5: '-', bestAo5: '-', sd: '-',
+    });
+  });
+
+  it('formats integer FMC thresholds as moves even at and above 60', () => {
+    const attempts = [30, 45, 60, 65, 70, 75, 80].map(n => ({ ...plain(n * 1000), event: '333fm' as const }));
+    const rows = subXBreakdown(attempts);
+    expect(rows.some(r => r.threshold >= 60_000)).toBe(true);
+    for (const row of rows) expect(row.label).toBe('sub-' + row.threshold / 1000);
   });
 });

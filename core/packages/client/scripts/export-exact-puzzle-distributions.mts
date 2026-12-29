@@ -137,11 +137,11 @@ const descriptions: Record<string, { metric: Bilingual; scope: Bilingual }> = {
   },
   pyramorphix: {
     metric: { en: 'HTM: quarter and half turns each count as one move.', zh: 'HTM：90°、180°、270° 面转均计一步。' },
-    scope: { en: 'Full shape-changing Pyramorphix; DBL corner fixed, invisible twists of the four flat pieces ignored. U/R/F use 2×2 corner coordinates.', zh: '完整可变形二阶金字塔；固定 DBL 真角，忽略四个单色平块不可见的扭转。U/R/F 使用二阶角块坐标记号。' },
+    scope: { en: 'Full shape-changing Pyramorphix; DBL corner fixed, invisible twists of the four flat pieces ignored. U/R/F use 2×2 corner coordinates.', zh: '完整可变形魔金；固定 DBL 真角，忽略四个单色平块不可见的扭转。U/R/F 使用二阶角块坐标记号。' },
   },
   'pyramorphix-qtm': {
     metric: { en: 'QTM: quarter turns count as one move; half turns count as two.', zh: 'QTM：90°、270° 面转计一步，180° 计两步。' },
-    scope: { en: 'Full shape-changing Pyramorphix; DBL corner fixed, invisible twists of the four flat pieces ignored. U/R/F use 2×2 corner coordinates.', zh: '完整可变形二阶金字塔；固定 DBL 真角，忽略四个单色平块不可见的扭转。U/R/F 使用二阶角块坐标记号。' },
+    scope: { en: 'Full shape-changing Pyramorphix; DBL corner fixed, invisible twists of the four flat pieces ignored. U/R/F use 2×2 corner coordinates.', zh: '完整可变形魔金；固定 DBL 真角，忽略四个单色平块不可见的扭转。U/R/F 使用二阶角块坐标记号。' },
   },
   tetraminx: {
     metric: { en: 'Each ±120° vertex turn counts as one move.', zh: '每次 ±120° 顶点转动计一步。' },

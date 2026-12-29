@@ -34,87 +34,17 @@ interface Props {
 }
 
 export default function AltSubmitForm({ parentId, editIdx }: Props) {
-  const isMobile = useIsMobile();
   const isEditing = editIdx != null;
-  const router = useRouter();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const detailHref = `${i18n.language === 'zh' ? '/zh' : ''}/recon/${parentId}`;
   const title = isEditing ? t('recon.editAlternative') : t('recon.addAlternative');
   const user = useAuthUser();
   const login = authActions.login;
 
-  const [parent, setParent] = useState<ReconSolve | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [solution, setSolution] = useState('');
-  const [solutionHtml, setSolutionHtml] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const playerRef = useRef<any>(null);
-
-  useEffect(() => {
-    if (!parentId) return;
-    let cancelled = false;
-    getRecon(Number(parentId))
-      .then(p => {
-        if (cancelled) return;
-        setParent(p);
-        if (isEditing && editIdx != null) {
-          const alt = p.alternatives?.[editIdx];
-          if (alt) { setSolution(alt.solution); setSolutionHtml(alt.solutionHtml ?? ''); }
-          else setError(t('recon.notFound'));
-        }
-        setLoading(false);
-      })
-      .catch((e: unknown) => { if (!cancelled) { setError(userErrorMessage(e, { zh: '复盘加载失败，请重试。', en: 'Could not load reconstruction.' })); setLoading(false); } });
-    return () => { cancelled = true; };
-  }, [parentId, isEditing, editIdx, t]);
-
-  const scramble = parent ? getReconScramble(parent) : '';
-  const displayScramble = parent?.event === 'sq1' ? formatScrambleForEvent('sq1', scramble) : scramble;
-
-  const stats = useMemo(
-    () => computeAllStats(solution, parent?.rawTime ?? 0, parent?.event),
-    [solution, parent?.rawTime, parent?.event],
-  );
-
-  const handleSubmit = async () => {
-    const trimmed = normalizeReconSolution(solution).trim();
-    if (!trimmed || !parentId) return;
-    if (trimmed !== solution) setSolution(trimmed);
-    setSubmitting(true);
-    try {
-      if (isEditing && editIdx != null) {
-        const expected = parent?.alternatives?.[editIdx];
-        if (!expected || parent?.id !== Number(parentId)) throw new Error(t('recon.notFound'));
-        await updateAlternative(Number(parentId), editIdx, trimmed, expected, solutionHtml);
-      } else {
-        await addAlternative(Number(parentId), trimmed, solutionHtml);
-      }
-      // Bust the parent recon's ISR cache so its alternatives section isn't stale.
-      await revalidateRecon(parentId);
-      router.push(`/recon/${parentId}`);
-      router.refresh();
-    } catch (e) {
-      setError((e as Error).message);
-      setSubmitting(false);
-    }
-  };
-
-  if (loading) {
-    return <ClientLoadStatus />;
-  }
-  if (error || !parent) {
-    return (
-      <div className="recon-page">
-        <div className="recon-error"><TriangleAlert size={16} /> {error || t('recon.notFound')}</div>
-      </div>
-    );
-  }
   if (!user) {
     return (
       <div className="recon-page">
-        <div className="recon-page-header"><PageHeading backHref={`/recon/${parentId}`}>{title}</PageHeading></div>
+        <div className="recon-page-header"><PageHeading backHref={detailHref}>{title}</PageHeading></div>
         <div style={{ padding: 24, textAlign: 'center' }}>
           <p style={{ marginBottom: 16 }}>{isEditing
             ? tr({ zh: '请先登录再编辑另解。', en: 'Sign in to edit this alternative.' })
@@ -128,12 +58,96 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
     );
   }
 
+  // Only mount an editor for the signed-in viewer. A late guest response
+  // during hydration must never overwrite a draft or a private solve.
+  return <AlternativeEditor key={`${user.uid ?? user.wcaId}:${parentId}:${editIdx ?? 'new'}`}
+    parentId={parentId} editIdx={editIdx} title={title} detailHref={detailHref} />;
+}
+
+function AlternativeEditor({ parentId, editIdx, title, detailHref }: Props & { title: string; detailHref: string }) {
+  const { t } = useTranslation();
+  const isMobile = useIsMobile();
+  const isEditing = editIdx != null;
+  const router = useRouter();
+  const [parent, setParent] = useState<ReconSolve | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [solution, setSolution] = useState('');
+  const [solutionHtml, setSolutionHtml] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const playerRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (!parentId) { setLoading(false); return; }
+    let cancelled = false;
+    getRecon(Number(parentId))
+      .then(p => {
+        if (cancelled) return;
+        setParent(p);
+        if (isEditing && editIdx != null) {
+          const alt = p.alternatives?.[editIdx];
+          if (alt) { setSolution(alt.solution); setSolutionHtml(alt.solutionHtml ?? ''); }
+          else setError(tr({ zh: '未找到另解。', en: 'Alternative not found.' }));
+        }
+        setLoading(false);
+      })
+      .catch((e: unknown) => { if (!cancelled) { setError(userErrorMessage(e, { zh: '复盘加载失败，请重试。', en: 'Could not load reconstruction.' })); setLoading(false); } });
+    return () => { cancelled = true; };
+  }, [parentId, isEditing, editIdx]);
+
+  const scramble = parent ? getReconScramble(parent) : '';
+  const displayScramble = parent?.event === 'sq1' ? formatScrambleForEvent('sq1', scramble) : scramble;
+
+  const stats = useMemo(
+    () => computeAllStats(solution, parent?.rawTime ?? 0, parent?.event),
+    [solution, parent?.rawTime, parent?.event],
+  );
+
+  const handleSubmit = async () => {
+    const trimmed = normalizeReconSolution(solution).trim();
+    if (!trimmed || !parentId || submitting) return;
+    setSaveError(null);
+    setSubmitting(true);
+    try {
+      if (isEditing && editIdx != null) {
+        const expected = parent?.alternatives?.[editIdx];
+        if (!expected || parent?.id !== Number(parentId)) throw new Error(t('recon.notFound'));
+        await updateAlternative(Number(parentId), editIdx, trimmed, expected, solutionHtml);
+      } else {
+        await addAlternative(Number(parentId), trimmed, solutionHtml);
+      }
+    } catch (e) {
+      setSaveError((e as { status?: number } | null)?.status === 409
+        ? tr({ zh: '另解已变更。请先复制你的内容，再刷新页面核对。', en: 'This alternative has changed. Copy your draft before refreshing to review it.' })
+        : userErrorMessage(e, { zh: '另解保存失败，请重试。', en: 'Could not save the alternative. Please try again.' }));
+      setSubmitting(false);
+      return;
+    }
+    // The write already succeeded. A cache refresh failure must not invite a duplicate submission.
+    await revalidateRecon(parentId).catch(() => {});
+    router.push(detailHref);
+    router.refresh();
+  };
+
+  if (loading) {
+    return <ClientLoadStatus />;
+  }
+  if (error || !parent) {
+    return (
+      <div className="recon-page">
+        <div className="recon-error"><TriangleAlert size={16} /> {error || t('recon.notFound')}</div>
+      </div>
+    );
+  }
   return (
     <div className="recon-page submit-page">
       <div className="submit-header">
         <div className="detail-header">
 
-          <PageHeading backHref={`/recon/${parentId}`}>{title}</PageHeading>
+          <PageHeading backHref={detailHref}>{title}</PageHeading>
         </div>
       </div>
 
@@ -200,11 +214,12 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
               />
             </div>
 
+            {saveError && <div className="recon-error" role="alert">{saveError}</div>}
             <div className="submit-actions">
               <button
                 type="button"
                 className="recon-btn"
-                onClick={() => router.push(`/recon/${parentId}`)}
+                onClick={() => router.push(detailHref)}
               >
                 {t('recon.cancel')}
               </button>

@@ -1,4 +1,5 @@
 // Display formatters shared across membership surfaces.
+import { isValidIsoDate, toLocalIsoDate } from '@cuberoot/shared/iso-date';
 
 /** Compact display only; retain the original identifier for storage and API calls. */
 export function fmtVipId(vipId: string): string {
@@ -12,9 +13,12 @@ export function fmtPrice(cents: number, currency: string): string {
   return sym + (Number.isInteger(n) ? String(n) : n.toFixed(2));
 }
 
-/** ISO timestamp → YYYY-MM-DD (UTC); empty string when null. */
+/** Keep calendar dates unchanged and show timestamps on the local calendar. */
 export function fmtDate(iso: string | null): string {
-  return iso ? new Date(iso).toISOString().slice(0, 10) : '';
+  if (!iso) return '';
+  if (isValidIsoDate(iso)) return iso;
+  const date = new Date(iso);
+  return Number.isFinite(date.getTime()) ? toLocalIsoDate(date) : '';
 }
 
 /** Older store bridges expose formatted prices only. Omit the badge when either

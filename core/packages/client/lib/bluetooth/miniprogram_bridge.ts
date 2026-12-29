@@ -181,6 +181,10 @@ export async function connectMiniProgramCubeBridge(
       lastMoveSeq = payload.relaySeq;
     }
     if (payload.type === 'status') {
+      if (!deviceMode && payload.phase === 'disconnected' && !settled) {
+        abort();
+        return;
+      }
       if (payload.phase === 'error' && !settled) {
         settled = true;
         close(false);

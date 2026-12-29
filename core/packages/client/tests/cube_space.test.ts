@@ -1,4 +1,5 @@
-import { readGamepadInput } from '@/app/[lang]/space/space-input-controller';
+import { TravelMotion } from '@/app/[lang]/space/space-travel-motion';
+import { readGamepadInput, TravelKeys, travelForward, travelLateral } from '@/app/[lang]/space/space-input-controller';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import Cube from '@/components/puzzle-models/nxn/cube';
@@ -35,13 +36,13 @@ describe('Shanghai first draw preparation', () => {
     const scene = Object.create(SpaceScene.prototype) as SpaceScene;
     const graph = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
     const cityReady = deferred<void>(), roomReady = deferred<void>(), weatherReady = deferred<void>(), gpu = deferred<THREE.Object3D>();
-    const city = { root: new THREE.Group(), ready: cityReady.promise, setWeather: vi.fn(), update: vi.fn(), dispose: vi.fn() };
+    const city = { root: new THREE.Group(), ready: cityReady.promise, setWeather: vi.fn(), visitReflectionMaterial: vi.fn(), update: vi.fn(), dispose: vi.fn() };
     const room = { root: new THREE.Group(), ready: roomReady.promise, update: vi.fn(), dispose: vi.fn() };
     graph.add(new THREE.DirectionalLight(), city.root, room.root);
     city.root.add(new THREE.SpotLight()); room.root.add(new THREE.RectAreaLight());
     const readBuffer = new THREE.WebGLRenderTarget(), originalTarget = new THREE.WebGLRenderTarget();
     let target = originalTarget;
-    const renderer = { getRenderTarget: () => target, setRenderTarget: vi.fn((value: THREE.WebGLRenderTarget) => { target = value; }), compileAsync: vi.fn(() => gpu.promise) };
+    const renderer = { info: { programs: [] }, getRenderTarget: () => target, setRenderTarget: vi.fn((value: THREE.WebGLRenderTarget) => { target = value; }), compileAsync: vi.fn(() => gpu.promise) };
     const weather = { engine: { ready: weatherReady.promise }, daylight: { day: .8, direction: new THREE.Vector3(0, 1, 0) }, patchSurfaces: vi.fn(), update: vi.fn(), environment: new THREE.Texture() };
     const callbacks = { cityState: vi.fn(), roomState: vi.fn() }, render = vi.fn();
     Object.assign(scene, { scene: graph, camera, city, room, renderer, composer: { readBuffer }, weather, callbacks, render,
@@ -140,7 +141,7 @@ describe('space viewport resizing', () => {
     const camera = new THREE.PerspectiveCamera(27, 2);
     camera.position.set(100, 70, 200);
     const host = { clientWidth: 390, clientHeight: 480 };
-    const renderer = { setSize: vi.fn() }, composer = { setSize: vi.fn() }, ao = { setSize: vi.fn() };
+    const renderer = { getPixelRatio: () => 1, setSize: vi.fn() }, composer = { setSize: vi.fn() }, ao = { setSize: vi.fn() };
     const room = { root: new THREE.Group(), resize: vi.fn(), style: 'modern' }, render = vi.fn();
     Object.assign(scene, { host, camera, renderer, composer, ao, room, render, currentView: 'interior', freeCamera: false });
     return { scene, camera, host, renderer, composer, ao, room, render };
@@ -231,12 +232,25 @@ describe('space drone controls', () => {
     expect(droneMovement(facing, new Set(), 10, .05).length()).toBe(0);
   });
 
+  it('preserves partial axes, pedals and explicit keyboard input with a connected pad', () => {
+    const buttons=Array.from({length:16},(_,i)=>({value:i===7?.62:0}));
+    const input=readGamepadInput([{axes:[.43,-.85,.14,-.1],buttons}]);
+    const walk=new TravelKeys().withPad(input,false,false);
+    expect(travelLateral(walk)).toBeGreaterThan(0);
+    expect(travelLateral(walk)).toBeLessThan(travelForward(walk));
+    expect(travelForward(walk)).toBeLessThan(1);
+    expect(input.lookX).toBe(0);
+    expect(travelForward(new TravelKeys().withPad(input,true,false))).toBe(input.pedal);
+    expect(travelForward(new TravelKeys(['back']).withPad(input,true,false))).toBe(-1);
+    expect(new TravelKeys().withPad(readGamepadInput([{connected:false,axes:[1,1],buttons}]),true,false).size).toBe(0);
+  });
+
   it('clamps explicit altitude without changing framing and tracks independent input sources', () => {
     const scene = Object.create(SpaceScene.prototype) as SpaceScene;
     const camera = new THREE.PerspectiveCamera(); camera.position.set(100, 70, 200);
     const target = new THREE.Vector3(20, 30, 50), offset = target.clone().sub(camera.position);
     const keys: SpaceScene['walkKeys'] = new Map();
-    Object.assign(scene, { camera, orbit: { target }, host: { parentElement: null }, gamepadInput: readGamepadInput([]), navigation: 'drone', walkKeys: keys, render: () => {}, callbacks: { altitude: () => {} } });
+    Object.assign(scene, { camera, orbit: { target }, host: { parentElement: null }, gamepadInput: readGamepadInput([]), motion:new TravelMotion(), navigation: 'drone', walkKeys: keys, render: () => {}, callbacks: { altitude: () => {} } });
     scene.setDroneHeight(350); expect(camera.position.y).toBe(350);
     expect(target.clone().sub(camera.position).toArray()).toEqual(offset.toArray());
     scene.setDroneHeight(Infinity); expect(camera.position.y).toBe(350);

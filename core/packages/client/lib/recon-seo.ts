@@ -14,7 +14,7 @@
 
 import { reconLocation, reconMethod } from './recon-labels';
 import type { ReconSolve } from '@cuberoot/shared';
-import { getReconScramble } from '@cuberoot/shared/recon-completion';
+import { getReconScramble, isReconVideoUrl } from '@cuberoot/shared/recon-completion';
 import { apiUrl, SITE_READER_HEADERS } from './api-base';
 import { displayCuberName } from './cuber-name-display';
 import { localizeCompName, createCompNameEnResolver, type LocalizeCompOpts } from '@cuberoot/shared/comp-localize';
@@ -118,7 +118,7 @@ export async function fetchReconForSeo(id: string): Promise<ReconSolve | 'privat
  *  /list download). Returns [] on any failure. */
 export async function fetchSameScrambleForSeo(id: string): Promise<ReconSolve[]> {
   try {
-    const res = await fetch(apiUrl(`/v1/recon/${encodeURIComponent(id)}/same-scramble?v=2`), {
+    const res = await fetch(apiUrl(`/v1/recon/${encodeURIComponent(id)}/same-scramble?v=3`), {
       headers: SITE_READER_HEADERS,
       next: { revalidate: REVALIDATE, tags: [reconCacheTag(id), RECON_SAME_SCRAMBLE_TAG] },
     });
@@ -299,9 +299,9 @@ function isoUploadDate(date: string | undefined): string | undefined {
  * a valid thumbnailUrl). Non-YouTube / missing video → null (Google flags
  * incomplete VideoObjects, so we don't emit a partial one).
  */
-export function buildVideoJsonLd(solve: ReconSolve, lang: string, names?: LocalizeCompOpts): object | null {
-  if (!solve.videoUrl) return null;
-  const urls = solve.videoUrl.split('\n').map((u) => u.trim()).filter(Boolean);
+export function buildVideoJsonLd(solve: ReconSolve, lang: string, names?: LocalizeCompOpts): Record<string, unknown> | null {
+  if (typeof solve.videoUrl !== 'string') return null;
+  const urls = solve.videoUrl.split('\n').map((u) => u.trim()).filter(isReconVideoUrl);
   let id: string | null = null;
   for (const u of urls) {
     id = youTubeId(u);
