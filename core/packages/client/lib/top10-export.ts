@@ -7,7 +7,7 @@ import { localizeCompName } from '@/lib/comp-localize';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { axisFor, tickLabel, type Metric } from '@/lib/top10-axis';
 import { EVENT_ZH, EVENT_EN } from '@/lib/event-constants';
-import { COUNTRY_TO_CONTINENT, type Continent } from '@/lib/country-continents';
+import { barColors } from '@/lib/bar-race-colors';
 import { createCanvasVideoEncoder, type ExportProgress } from '@/lib/canvas-video-export';
 import { saveBlob } from '@/lib/document-export';
 
@@ -31,31 +31,6 @@ const H = 1080;
 const FPS = 30;
 const BITRATE = 12_000_000;
 const MAX_FRAMES = 30 * 60 * FPS; // 30 min hard cap
-
-// === 颜色:rank 1 金色,其余按大洲 hue + 选手 ID 抖动亮度/饱和度(与页面一致) ===
-const RANK1_COLOR = '#e9b341';
-const CONTINENT_HUE: Record<Continent, number> = {
-  'Asia': 0, 'Europe': 220, 'Africa': 30,
-  'North America': 140, 'South America': 280, 'Oceania': 180,
-  'Multiple Continents': 0,
-};
-function hashStr(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return h;
-}
-function colorForRow(pid: string, country: string | null | undefined, isRank1: boolean): string {
-  if (isRank1) return RANK1_COLOR;
-  const ph = hashStr(pid);
-  const continent = country ? COUNTRY_TO_CONTINENT[country] : undefined;
-  if (!continent || continent === 'Multiple Continents') {
-    return `hsl(0 0% ${42 + ((ph >>> 0) % 16)}%)`;
-  }
-  const hue = CONTINENT_HUE[continent];
-  const lightness = 42 + ((ph >>> 0) % 16);
-  const saturation = 55 + ((ph >>> 4) % 20);
-  return `hsl(${hue} ${saturation}% ${lightness}%)`;
-}
 
 function isoToMs(iso: string): number { return new Date(iso + 'T00:00:00Z').getTime(); }
 function msToIso(ms: number): string { return new Date(ms).toISOString().slice(0, 10); }
@@ -358,7 +333,7 @@ function renderFrame(ctx: Ctx2D, p: FrameParams): void {
     const compName = localizeCompName(row.c, compNameRaw, p.isZh);
     const personName = person ? displayCuberName(person.name, p.isZh) : row.pid;
     const widthPx = (row.v / p.axis.max) * barFracW;
-    const color = colorForRow(row.pid, person?.country, isRank1);
+    const bar = barColors(row.pid, person?.country, isRank1);
     const compIso = compFlagIso2(row.c);
 
     const rowY = barsY + rank * ROW_H;
@@ -373,7 +348,7 @@ function renderFrame(ctx: Ctx2D, p: FrameParams): void {
 
     // bar
     const barY = rowCy - BAR_H / 2;
-    ctx.fillStyle = color;
+    ctx.fillStyle = bar.background;
     ctx.fillRect(barsX, barY, Math.max(0, widthPx), BAR_H);
 
     // bar 内右对齐:flag + name
@@ -388,7 +363,7 @@ function renderFrame(ctx: Ctx2D, p: FrameParams): void {
     if (widthPx >= innerNeed) {
       // 内容能塞进 bar
       const nameRightX = barsX + widthPx - padR;
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = bar.color;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillText(personName, nameRightX, rowCy);

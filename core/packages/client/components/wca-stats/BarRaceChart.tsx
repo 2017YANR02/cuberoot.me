@@ -5,7 +5,7 @@
 // 数据来源不同(逐日 PB vs 年帧 SOR)由各自上层算好 rows + 轴再喂进来。复用 top10_history.css。
 import type { ReactNode } from 'react';
 import { Flag } from '@/components/Flag';
-import { colorForRow } from '@/lib/bar-race-colors';
+import { barColors } from '@/lib/bar-race-colors';
 
 const BAR_FRAC = 60;
 
@@ -60,7 +60,7 @@ export default function BarRaceChart({
           <div key={row.key} className="t10h-row" style={{ transform: `translateY(${i * rowH}px)` }}>
             <div className="t10h-rank">{row.rankLabel}</div>
             <a className="t10h-bar" href={row.href} target="_blank" rel="noopener"
-              style={{ width: left(row.value), background: colorForRow(row.colorKey ?? row.key, row.country) }} title={row.name}>
+              style={{ width: left(row.value), ...barColors(row.colorKey ?? row.key, row.country) }} title={row.name}>
               {row.label ?? <>
                 {row.iso2 && <Flag iso2={row.iso2} className="t10h-bar-flag" />}
                 <span className="t10h-bar-name">{row.name}</span>

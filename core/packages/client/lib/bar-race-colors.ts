@@ -1,6 +1,7 @@
 // NOTE: bar-chart-race 横条配色 — 按大洲固定 hue + 选手 ID 微调亮度/饱和度
 //   6 大洲 + Multiple Continents 各自一个固定色相;country(WCA id)→ continent 走静态映射表
-//   Top10HistoryPage / SorRace 共用,避免各写一份。
+//   图表与导出使用同一组底色和文字颜色。
+import { customAccentColor } from '@cuberoot/shared/appearance';
 import { COUNTRY_TO_CONTINENT, type Continent } from '@/lib/country-continents';
 
 export const CONTINENT_HUE: Record<Continent, number> = {
@@ -19,14 +20,27 @@ export function hashStr(s: string): number {
   return h;
 }
 
-export function colorForRow(pid: string, country: string | null | undefined): string {
-  const ph = hashStr(pid);
-  const continent = country ? COUNTRY_TO_CONTINENT[country] : undefined;
-  if (!continent || continent === 'Multiple Continents') {
-    return `hsl(0 0% ${42 + ((ph >>> 0) % 16)}%)`;  // 灰阶
+// Convert the generated HSL swatch to the same sRGB bytes used to choose
+// the site accent foreground. Hue alone cannot account for the per-person tint.
+function swatch(hue: number, saturation: number, lightness: number) {
+  const amplitude = saturation * Math.min(lightness, 1 - lightness);
+  function channel(offset: number) {
+    const k = (offset + hue / 30) % 12;
+    const value = lightness - amplitude * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(value * 255).toString(16).padStart(2, '0');
   }
+  return '#' + channel(0) + channel(8) + channel(4);
+}
+
+export function barColors(pid: string, country?: string | null, gold = false) {
+  const hash = hashStr(pid) >>> 0;
+  const continent = (country && COUNTRY_TO_CONTINENT[country]) || 'Multiple Continents';
   const hue = CONTINENT_HUE[continent];
-  const lightness = 42 + ((ph >>> 0) % 16);    // 42-57%
-  const saturation = 55 + ((ph >>> 4) % 20);   // 55-74%
-  return `hsl(${hue} ${saturation}% ${lightness}%)`;
+  const colored = continent !== 'Multiple Continents' && typeof hue === 'number';
+  const background = gold ? '#e9b341' : swatch(
+    colored ? hue : 0,
+    colored ? (55 + ((hash >>> 4) % 20)) / 100 : 0,
+    (42 + hash % 16) / 100,
+  );
+  return { background, color: customAccentColor(background)!.foreground! };
 }
