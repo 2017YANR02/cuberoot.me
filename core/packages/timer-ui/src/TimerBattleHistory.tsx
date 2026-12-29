@@ -1,3 +1,4 @@
+import { toLocalIsoDate, toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import { useEffect, useState, type ReactNode } from 'react';
 import { effectiveMs, formatMs, summarizeLocalBattleRounds, type LocalBattleRound } from '@cuberoot/shared/timer';
 import { TimerRoomDialog } from './TimerRoomDialog';
@@ -44,7 +45,7 @@ export function TimerBattleHistory({ rounds, playerCount, language, precision, w
     {detail ? <>
       <div className="timer-room-actions"><button type="button" onClick={() => { setDetailId(null); setConfirm(null); }}>{copy.back}</button></div>
       <h3>{copy.round} {rounds.indexOf(detail) + 1}</h3>
-      <time dateTime={new Date(detail.ts).toISOString()}>{new Date(detail.ts).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US')}</time>
+      <time dateTime={new Date(detail.ts).toISOString()}>{toLocalIsoDateTime(detail.ts)}</time>
       <div className="timer-battle-history-results">{detail.attempts.map(({ playerId, solve }) => <div key={playerId}>
         <span>{copy.player} {playerId + 1}&ensp;{solve.event}</span><strong>{result(solve)}</strong>
         {detail.winners.includes(playerId) && <Trophy size={18} aria-label={copy.wins} />}
@@ -83,7 +84,7 @@ export function TimerBattleHistory({ rounds, playerCount, language, precision, w
         <ol className="timer-battle-history-list">{[...rounds].reverse().map((round, index) => <li key={round.id}>
           <button type="button" onClick={() => { setDetailId(round.id); setConfirm(null); }}>
             <span>{copy.round} {rounds.length - index}</span>
-            <time dateTime={new Date(round.ts).toISOString()}>{new Date(round.ts).toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en-US')}</time>
+            <time dateTime={new Date(round.ts).toISOString()}>{toLocalIsoDate(new Date(round.ts))}</time>
             <span>{round.attempts.map(({ playerId, solve }) => `${copy.player} ${playerId + 1}: ${result(solve)}`).join(' ')}</span>
           </button>
         </li>)}</ol>

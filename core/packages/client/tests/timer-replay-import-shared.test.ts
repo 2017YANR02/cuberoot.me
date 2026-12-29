@@ -106,11 +106,12 @@ it('skips spare empty groups, opens the committed ID and drops the success scree
   }));
   await act(async () => render(original));
   const input = container.querySelector('input[type=file]')!;
-  const file = JSON.stringify({ session1: [[[0,1343], 'R', '', 1798102518]], session2: [],
+  const file = JSON.stringify({ session1: [[[0,1343], 'R', '', new Date(2026, 0, 2, 0, 3).getTime() / 1000]], session2: [],
     properties: { sessionData: JSON.stringify({ 1: { name: 1, opt: {} }, 2: { name: 2, opt: {} } }) } });
   Object.defineProperty(input, 'files', { value: [{ size: file.length, arrayBuffer: async () => new TextEncoder().encode(file).buffer }] });
   await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
   expect(container.querySelectorAll('.cstimer-import-row')).toHaveLength(1);
+  expect(container.querySelector('.migration-next small')?.textContent).toBe('2026-01-02');
   await act(async () => container.querySelector<HTMLButtonElement>('[data-setting-id="settings.data.import-complete"]')!.click());
   expect(importSessions).toHaveBeenCalledWith([expect.objectContaining({name:'1', event:'333'})], expect.any(Function));
   await act(async () => render(committed));

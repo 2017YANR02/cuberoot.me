@@ -1,5 +1,6 @@
 'use client';
 import './timer-data-settings.css';
+import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_TIMER_BACKUP_BYTES, eventInfo, TIMER_EVENT_PICKER_GROUPS, summarizeTimerDatabase, type TimerDatabase, type EventId } from '@cuberoot/shared/timer';
 import { planTimerImport, previewTimerMigration, type TimerImportSession, type TimerImportPlan } from '@cuberoot/shared/timer/import-timer';
@@ -116,7 +117,7 @@ export function TimerImportSettings({ language, database, web, disabled = false,
   const plan = useMemo(() => planTimerImport(selected, targets), [selected,targets]);
   const preview = useMemo(() => previewTimerMigration(plan, sessions.length ? database : undefined), [plan,database,sessions]);
   const skipped = sessions.reduce((sum, item) => sum + (item.skipped ?? 0), 0);
-  const date = (ts: number) => new Date(ts).toLocaleDateString(language);
+  const date = (ts: number) => toLocalIsoDate(new Date(ts));
   const blocked = disabled || busy;
   const count = database ? summarizeTimerDatabase(database).solveCount : 0;
 
