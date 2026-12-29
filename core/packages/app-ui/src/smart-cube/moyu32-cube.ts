@@ -83,7 +83,7 @@ export class Moyu32CubeConnection {
   }
 
   private async connectDevice(device: BleDeviceRef): Promise<void> {
-    if (!matchesMoyu32Name(device.name)) throw new Error('unsupported MoYu32 protocol');
+    if (!matchesMoyu32Name(device.name) && !this.transport.getServices) throw new Error('unsupported MoYu32 protocol');
     const generation = ++this.generation;
     if (generation !== this.generation) throw new Error('smart cube connection closed');
 

@@ -31,6 +31,8 @@ export interface BleDevicePickerLabels {
 
 export interface BleRequestOptions {
   captureManufacturerData?: boolean;
+  /** Already reserved by other player slots, including connections still closing. */
+  excludedDeviceIds?: readonly string[];
   namePrefix: string;
   /** Additional prefixes for native pickers that can filter by service UUID. */
   namePrefixes?: readonly string[];

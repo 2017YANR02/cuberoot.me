@@ -21,7 +21,7 @@ export async function resolveCubeMac(
       const mac = extractGanV4MacFromAdvertisement(segment);
       if (mac) return mac;
     }
-    const fullMac = /([0-9a-f]{12})$/i.exec(device.name)?.[1];
+    const fullMac = device.name === device.id ? undefined : /([0-9a-f]{12})$/i.exec(device.name)?.[1];
     if (fullMac) return macStringToBytes(fullMac.match(/.{2}/g)!.join(':'));
   }
   // MoYu32 uses resolveMoyu32Address with a verified encrypted handshake.

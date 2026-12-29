@@ -347,7 +347,7 @@ describe('mobile scramble-source parity contract', () => {
     expect(app).toContain("const dockHistory = wideLayout && view === 'history' && timerMode === 1;");
     expect(app).toContain("const timerVisible = storeLoaded && !practice && (view === 'timer' || view === 'settings' || dockHistory);");
     expect(app).toMatch(
-      /canStart: training \? Boolean\(training\.activeId\) : attemptCanStart,[\s\S]*?enabled: view !== 'settings' && timerVisible\s+&& timerMode === 1\s+&& timingEnabled\s+&& !manualEntryOpen\s+&& !timerOverlayBlocking\s+&& !timerContextMutationBusy/,
+      /canStart: training \? Boolean\(training\.activeId\) : attemptCanStart && timerEventUsesStopwatch\(activeEvent\),[\s\S]*?enabled: view !== 'settings' && timerVisible\s+&& timerMode === 1\s+&& timingEnabled\s+&& !manualEntryOpen\s+&& !timerOverlayBlocking\s+&& !timerContextMutationBusy/,
     );
     expect(app).toContain('&& !manualEntryOpen');
     expect(app).toContain('&& !timerOverlayBlocking');

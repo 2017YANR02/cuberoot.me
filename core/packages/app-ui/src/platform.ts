@@ -50,6 +50,7 @@ export interface InstalledAppAuth {
   error: boolean;
   accountReadError: boolean;
   appScheme?(): Promise<string>;
+  listenForLinkReturn?(listener: (receipt: string) => void): () => void;
   issueWebSessionTicket(): Promise<WebSessionTicketEnvelope>;
   installCredentialSession(session: WebSession, isCurrent: () => boolean): Promise<boolean>;
   loading: boolean;
@@ -205,7 +206,7 @@ export interface InstalledAppHost {
   netBattle?: InstalledAppNetBattle;
   openExternal(url: string): Promise<void>;
   print(title: string): Promise<void>;
-  exportPdf?(pdf: Blob, filename: string): Promise<void>;
+  exportBlob?(blob: Blob, filename: string): Promise<void>;
   exportFile?(text: string, filename: string, mime: string): Promise<void>;
   writeClipboardText(text: string): Promise<void>;
   useAuth(language: SupportedLanguage): InstalledAppAuth;

@@ -17,6 +17,7 @@ import type { InstalledAppHost, InstalledAppSmartCube, InstalledAppSmartCubeOpti
 import { writeRealScrambleCache } from './data/real-scramble-pool';
 import { useCompetitionEntry } from './data/competition-entry';
 import { readAppearancePreferences } from './appearance';
+import { COPY } from './copy';
 
 const memory = vi.hoisted(() => ({ data: undefined as unknown,
   fixup: vi.fn<(from: string, to: string) => Promise<string | null>>(),
@@ -45,11 +46,18 @@ vi.mock('@cuberoot/timer-ui/SimCubeView', () => ({
 vi.mock('@cuberoot/timer-ui/TimerSolverBody', () => ({ default: ({ solutionsFooter }: { solutionsFooter?: ReactNode }) => <div data-solver-body-fixture>{solutionsFooter}</div> }));
 
 import { App } from './App';
+import { TimerRepository } from './data/timer-repository';
+import * as liveModule from '@cuberoot/timer-ui/live-share';
 
 let options: InstalledAppSmartCubeOptions;
 let setRadio: (value: InstalledAppSmartCube) => void;
 let radio: InstalledAppSmartCube;
-let backListener: (() => void) | null = null;
+let backListener: ((source?: 'edge') => void) | null = null;
+let backSurface: () => HTMLElement | null;
+const backPreview = vi.fn();
+const pressKey = (code: string) => act(async () => {
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: code, code, bubbles: true }));
+});
 let now = 1_000;
 let phase: TimerPhase = 'idle';
 const stackmatListeners = new Set<(event: ExternalTimerEvent) => void>();
@@ -67,7 +75,9 @@ let extraRadio: { options?: InstalledAppSmartCubeOptions; state: InstalledAppSma
   update?: (cube: InstalledAppSmartCube) => void } | undefined;
 const host: InstalledAppHost = {
   createStackmatSource: () => stackmatSource,
-  addBackButtonListener: async (listener) => {
+  setBackPreview: backPreview,
+  addBackButtonListener: async (listener, surface) => {
+    backSurface = surface;
     backListener = listener;
     return { remove: async () => { if (backListener === listener) backListener = null; } };
   },
@@ -111,6 +121,12 @@ const mediaListeners = new Set<() => void>();
 let root: Root;
 let container: HTMLDivElement;
 const saved = () => activeTimerSolves(memory.data as TimerStoreData, '333');
+// A previous completed attempt may advance the cached WCA pool to its second slot.
+const displayedScramble = () => vi.waitFor(() => {
+  const displayed = container.querySelector('.scramble-moves')?.textContent?.trim() ?? '';
+  expect(['R', 'F']).toContain(displayed);
+  return displayed;
+}, { timeout: 3_000 });
 const move = (token: string, at: number) => {
   now = at;
   const facelets = cubeMove(radio.facelets, token);
@@ -118,6 +134,12 @@ const move = (token: string, at: number) => {
   options.onMove(token, at, facelets);
 };
 const settle = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 30)); }); };
+
+// AccountHome loads lazily on the first visit, including isolated test runs.
+const waitForAccountHome = () => vi.waitFor(async () => {
+  await settle();
+  expect(container.querySelector('.installed-account-action')).not.toBeNull();
+}, { timeout: 5000 });
 
 beforeEach(async () => {
   extraRadio = undefined;
@@ -168,6 +190,65 @@ afterEach(async () => {
 });
 
 describe('installed App GAN lifecycle integration', () => {
+  it.each(['333bld', '333ni'] as const)('starts %s manually and records through cube completion', async event => {
+    await act(async () => root.unmount());
+    const data = createTimerStoreData(Date.now(), 'blind-session', 'en');
+    data.settings = { ...data.settings, event, language: 'en', manualScrambles: 'R',
+      bluetoothAutoReady: 'scrambled', inspectionSec: 0, autoRecap: false };
+    memory.data = data;
+    root = createRoot(container);
+    await act(async () => root.render(<App host={host} />));
+    await settle();
+    await act(async () => container.querySelector<HTMLButtonElement>('.timer-scramble-source-trigger')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.timer-scramble-source-option')]
+      .find(button => button.textContent?.includes(TIMER_SCRAMBLE_SOURCE_COPY.manualOption.en))!.click());
+    await settle();
+    await act(async () => setRadio({ ...radio, phase: 'connected', deviceName: 'GAN16ui', facelets: SOLVED_3X3 }));
+    await act(async () => move('R', 1_100));
+    expect(phase).toBe('idle');
+    const press = async (down: boolean) => act(async () => {
+      if (event === '333bld') {
+        document.body.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code: 'Space', bubbles: true }));
+      } else {
+        const input = new Event(down ? 'pointerdown' : 'pointerup', { bubbles: true, cancelable: true });
+        Object.assign(input, { pointerType: 'touch', pointerId: 1, button: 0, clientX: 100, clientY: 100 });
+        container.querySelector('.timer-display-value')!.dispatchEvent(input);
+      }
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await press(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+    expect(phase).toBe('ready');
+    now = 2_000;
+    await press(false);
+    vi.useRealTimers();
+    expect(phase).toBe('running');
+    await act(async () => move("R'", 2_750));
+    await act(async () => options.onSolved?.(2_750));
+    await settle();
+    expect(phase).toBe('stopped');
+    expect(activeTimerSolves(memory.data as TimerStoreData, event)).toMatchObject([
+      { timeMs: 750, moves: [{ m: "R'", ts: 750 }] },
+    ]);
+  });
+
+  it('retains in-app fullscreen after OS denial and exposes an iOS edge return to the timer', async () => {
+    const request = vi.fn().mockRejectedValue(new DOMException('Denied'));
+    Object.defineProperty(document.documentElement, 'requestFullscreen', { configurable: true, value: request });
+    try {
+      await pressKey('KeyF');
+      expect(request).toHaveBeenCalledOnce();
+      expect(backPreview).toHaveBeenLastCalledWith(expect.objectContaining({ page: 'timer/fullscreen', parent: 'timer' }));
+      expect(backSurface()).toBe(container.querySelector('.view-container'));
+      expect(backSurface()).not.toBeNull();
+      await act(async () => backListener?.('edge'));
+      expect(backPreview).toHaveBeenLastCalledWith(expect.objectContaining({ page: 'timer', parent: null }));
+      expect(backSurface()).toBeNull();
+    } finally {
+      Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
+    }
+  });
+
   it('keeps floating navigation and its clearance while the content picker is open', async () => {
     vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
     await act(async () => root.render(<App host={{ ...host, floatingNavigation: 'draggable' }} />));
@@ -238,14 +319,167 @@ describe('installed App GAN lifecycle integration', () => {
     expect(renders.mock.calls.some(([state]) => state === null)).toBe(false);
   });
 
+  const stopTimedSolve = async () => {
+    await act(async () => setRadio({ ...radio, phase: 'idle', deviceName: '', facelets: '' }));
+    await settle();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await pressKey('Space');
+    await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+    await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true })); });
+    vi.useRealTimers();
+    now += 1234;
+    await pressKey('Space');
+    await settle();
+    expect(phase).toBe('stopped');
+  };
+  const clickText = (text: string) => act(async () => {
+    const button = [...document.querySelectorAll('button')].find(b => b.textContent === text);
+    expect(button, text).toBeDefined();
+    button!.click();
+  });
+  const clickControl = (selector: string) => act(async () => {
+    const button = document.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull();
+    button!.click();
+  });
+
+  it('keeps the timed readout through manual edits and restores a deleted non-tail time', async () => {
+    const live = vi.spyOn(liveModule, 'useTimerLiveShare');
+    const snapshot = () => live.mock.lastCall![1].snapshot();
+    await stopTimedSolve();
+    const timed = saved()[0];
+    await clickControl('[aria-label="Settings"]');
+    await clickControl('.settings-category-button[data-category="data"]');
+    await clickText('Manual entry');
+    const field = document.querySelector<HTMLInputElement>('.timer-manual-entry__input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '1.234');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await clickControl('.timer-manual-entry__action--primary');
+    await settle();
+    expect(saved()).toHaveLength(2);
+    await pressKey('Digit2');
+    await settle();
+    expect(saved()[1].penalty).toBe('+2');
+    expect(snapshot().state).toMatchObject({ phase: 'stopped', elapsedMs: 1234, lastPenalty: 'ok' });
+    expect(container.querySelector('.timer-display-value')?.textContent).toContain('1.23');
+    await pressKey('KeyZ');
+    await settle();
+    expect(saved()).toEqual([timed]);
+    expect(phase).toBe('stopped');
+    await clickText('Undo');
+    await settle();
+    await clickControl('.shell-stat-rail');
+    await vi.waitFor(async () => {
+      await settle();
+      expect(container.querySelectorAll('.timer-history-row')).toHaveLength(2);
+    }, { timeout: 5000 });
+    const quickAction = async (action: string) => {
+      const row = [...container.querySelectorAll('.timer-history-row')].find(r => r.querySelector('.idx')?.textContent === '1')!;
+      await act(async () => { row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })); });
+      await clickControl('[data-history-action-id="history.quick.' + action + '"]');
+      await settle();
+    };
+    await quickAction('penalty-dnf');
+    expect(snapshot().state.lastPenalty).toBe('DNF');
+    await quickAction('delete');
+    expect(saved()).toHaveLength(1);
+    expect(phase).toBe('idle');
+    await clickText('Undo');
+    await settle();
+    expect(saved()[0].id).toBe(timed.id);
+    expect(snapshot().state).toMatchObject({ phase: 'stopped', elapsedMs: 1234, lastPenalty: 'DNF' });
+  }, 15000);
+
+  it('leaves a cleared readout idle when undoing a history deletion', async () => {
+    await stopTimedSolve();
+    await pressKey('Escape');
+    expect(phase).toBe('idle');
+    await pressKey('KeyZ');
+    await settle();
+    expect(saved()).toHaveLength(0);
+    await clickText('Undo');
+    await settle();
+    expect(saved()).toHaveLength(1);
+    expect(phase).toBe('idle');
+    expect(container.querySelector('.timer-display-value')?.textContent).toMatch(/^0\.0+$/);
+  });
+
+  it('clears deleted and cleared times and restores the penalty with Undo', async () => {
+    await stopTimedSolve();
+    await pressKey('Digit2');
+    await settle();
+    const digits = () => container.querySelector('.timer-display-value')?.textContent;
+    const penalized = digits();
+    expect(penalized).toContain('3.23');
+    await pressKey('KeyZ');
+    await settle();
+    expect(saved()).toHaveLength(0);
+    expect(digits()).toMatch(/^0\.0+$/);
+    await clickText('Undo');
+    await settle();
+    expect(saved()).toHaveLength(1);
+    expect(digits()).toBe(penalized);
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.settings-category-button[data-category="data"]')!.click());
+    await clickText('Clear current data');
+    await clickText('Clear');
+    await settle();
+    expect(saved()).toHaveLength(0);
+    expect(digits()).toMatch(/^0\.0+$/);
+  });
+
+  it('resets a keyboard-only run on Escape without creating a solve', async () => {
+    await act(async () => setRadio({ ...radio, phase: 'idle', deviceName: '', facelets: '' }));
+    await settle();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await pressKey('Space');
+    await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+    await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true })); });
+    vi.useRealTimers();
+    expect(phase).toBe('running');
+    await pressKey('Escape');
+    expect(phase).toBe('idle');
+    expect(saved()).toHaveLength(0);
+  });
+
+  it('refreshes the completed cube attempt in live snapshots after a penalty edit', async () => {
+    const live = vi.spyOn(liveModule, 'useTimerLiveShare');
+    const snapshot = () => live.mock.lastCall![1].snapshot();
+    const scramble = await displayedScramble();
+    await act(async () => move(scramble, 1_000));
+    await act(async () => move('U', 2_000));
+    now = 3_000;
+    await pressKey('Escape');
+    await settle();
+    expect(snapshot().attempt?.solve).toMatchObject({ id: saved()[0].id, penalty: 'DNF' });
+    await act(async () => backListener?.());
+    await settle();
+    await pressKey('Digit2');
+    await settle();
+    expect(snapshot().attempt?.solve).toMatchObject({ id: saved()[0].id, penalty: '+2' });
+    expect(snapshot().state.lastPenalty).toBe('+2');
+  });
+
+  it('finishes the smart cube recording exactly once on Escape', async () => {
+    const scramble = await displayedScramble();
+    await act(async () => move(scramble, 1_000));
+    await act(async () => move('U', 2_000));
+    expect(phase).toBe('running');
+    now = 3_000;
+    await pressKey('Escape');
+    await settle();
+    expect(phase).toBe('stopped');
+    expect(saved()[0]).toMatchObject({ penalty: 'DNF', timeMs: 1000, moves: [{ m: 'U', ts: 0 }] });
+    await act(async () => options.onSolved?.(3_100));
+    expect(saved()).toHaveLength(1);
+  });
+
   it.each([false, true])('stops from the visible button and saves one DNF (disconnected: %s)', async (disconnected) => {
     const stopButton = () => [...container.querySelectorAll<HTMLButtonElement>('button')]
       .find(button => button.getAttribute('aria-label') === 'Stop (DNF)');
-    const scramble = await vi.waitFor(() => {
-      const displayed = container.querySelector('.scramble-moves')?.textContent?.trim() ?? '';
-      expect(['R', 'F']).toContain(displayed);
-      return displayed;
-    }, { timeout: 3_000 });
+    const scramble = await displayedScramble();
     expect(stopButton()).toBeUndefined();
     await act(async () => move(scramble, 1_000));
     await act(async () => move('U', 2_000));
@@ -290,6 +524,43 @@ describe('installed App GAN lifecycle integration', () => {
     expect(Object.fromEntries(target.searchParams)).toMatchObject({
       hints: 'true', compId: 'Test2026', scramble, stage: 'cross', subset: 'BGORWY', bottom: 'R',
     });
+  });
+
+  it.each([false, true])('routes a Tools invitation through the installed lobby while respecting community restriction (%s)', async restricted => {
+    const joinNetRoom = vi.fn(async () => { throw new Error('room not found'); });
+    const onlineHost: InstalledAppHost = { ...host, communityRestricted: restricted, getNetworkStatus: async () => true,
+      netBattle: {
+        client: { joinNetRoom } as unknown as NonNullable<InstalledAppHost['netBattle']>['client'],
+        sessions: { load: async () => null, save: async () => {}, clear: async () => {} },
+      },
+    };
+    await act(async () => root.render(<App host={onlineHost} />));
+    const tools = await vi.waitFor(() => {
+      const button = container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Tools"]');
+      expect(button?.disabled).toBe(false);
+      return button!;
+    });
+    await act(async () => tools.click());
+    const source = await vi.waitFor(() => {
+      const frame = container.querySelector<HTMLIFrameElement>('.web-surface[aria-label="Tools"]:not([hidden]) iframe');
+      expect(frame?.contentWindow).toBeTruthy();
+      return frame!.contentWindow!;
+    });
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', {
+        origin: 'https://cuberoot.me', source,
+        data: { type: 'cuberoot:mobile:practice', href: 'https://cuberoot.me/zh/timer?players=net&room=0123' },
+      }));
+    });
+    await act(async () => vi.dynamicImportSettled());
+    if (restricted) {
+      await vi.waitFor(() => expect(container.querySelector('.toast')?.textContent).toBe(COPY.en.actionFailed));
+      expect(joinNetRoom).not.toHaveBeenCalled();
+      expect(container.querySelector('.timer-room-lobby')).toBeNull();
+    } else {
+      await vi.waitFor(() => expect(joinNetRoom).toHaveBeenCalledExactlyOnceWith('0123', expect.any(Object)));
+      expect(container.querySelector('.timer-room-lobby h2')?.textContent).toContain('0123');
+    }
   });
 
   it('defers the remote tools frame until opened on privacy-sensitive hosts', async () => {
@@ -343,10 +614,15 @@ describe('installed App GAN lifecycle integration', () => {
     await send('https://cuberoot.me', frame.contentWindow);
     expect(frame.closest<HTMLElement>('.web-surface')?.hidden).toBe(true);
     expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Timer');
-    expect(container.querySelectorAll('iframe')).toHaveLength(1);
+    // The competition preload may already have completed on a slow test host.
+    expect(container.querySelector('.web-surface[aria-label="Tools"] iframe')).toBe(frame);
     // Both public pages use the Tools protocol. Back must follow the active
     // document's history without disturbing the other tab or remounting it.
-    await select('Competitions');
+    await select('Tools');
+    await act(async () => window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://cuberoot.me', source: frame.contentWindow, data: { ...message, tab: 'competition' },
+    })));
+    expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Competitions');
     const competition = container.querySelector<HTMLIFrameElement>('.web-surface[aria-label="Competitions"] iframe')!;
     expect(competition.src).toBe('https://cuberoot.me/en/wca/comp');
     expect(container.querySelectorAll('iframe')).toHaveLength(2);
@@ -537,6 +813,7 @@ describe('installed App GAN lifecycle integration', () => {
     };
     await act(async () => root.render(<App host={accountHost} />));
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
+    await waitForAccountHome();
     const detail = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
       .find(button => button.textContent?.trim() === label)!;
     await act(async () => detail.click());
@@ -919,14 +1196,14 @@ describe('installed App GAN lifecycle integration', () => {
     expect(saved()).toHaveLength(0);
   });
 
-  it.each(['Recall', 'manual', 'virtual'])('opens recall or the installed trainer in Timer for PLL (%s)', async method => {
+  it.each(['Recall', 'manual', 'virtual', 'Random state', 'Custom scrambles'])('opens recall or the installed trainer in Timer for PLL (%s)', async method => {
     const { useTrainerStore } = await import('@cuberoot/timer-ui/practice/trainer-store');
     useTrainerStore.getState().resetProfile();
     const item = { name: 'Aa', subgroup: 'Adj', sticker: { kind: 'raw', tag: '', attrs: {} },
       setup: 'R U', algs: [[{ alg: "U' R'" }]] };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url).includes('/alg/sets/3x3/pll')
       ? Response.json({ puzzle: '3x3', set: 'pll', cases: [item] }) : new Response('{}', { status: 503 })));
-    if (method !== 'Recall') localStorage.setItem('guest:trainer:smart-cube-practice', method);
+    if (method === 'manual' || method === 'virtual') localStorage.setItem('guest:trainer:smart-cube-practice', method);
     const openExternal = vi.spyOn(host, 'openExternal');
     const clickText = async (selector: string, text: string) => {
       const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find(node => node.textContent?.trim() === text)!;
@@ -949,6 +1226,14 @@ describe('installed App GAN lifecycle integration', () => {
       await clickText('[role="option"]', 'Recall');
     } else {
       await act(async () => container.querySelector<HTMLButtonElement>('.installed-practice [aria-label="Scramble source"]')!.click());
+      if (method === 'Random state' || method === 'Custom scrambles') {
+        await clickText('[role="option"]', method);
+        await settle();
+        expect(container.querySelector('.installed-practice')).toBeNull();
+        expect((memory.data as TimerStoreData).settings.event).toBe('pll');
+        expect(Boolean(container.querySelector('[aria-label="Manual scrambles"]'))).toBe(method === 'Custom scrambles');
+        return;
+      }
       await clickText('[role="option"]', 'Selected cases');
     }
     // InstalledPractice is lazy. Finish loading it inside act before interacting
@@ -968,6 +1253,34 @@ describe('installed App GAN lifecycle integration', () => {
     if (method === 'Recall') return;
     await act(async () => useTrainerStore.setState({ currentScramble: 'R U' }));
     await settle();
+    if (method === 'virtual') {
+      const practice = container.querySelector('.installed-practice')!;
+      const stage = practice.querySelector('.timer-training-workspace__content')!;
+      for (const selector of ['.pp-trigger', '.timer-practice-control--content button',
+        '[aria-label="Practice method"]', '[aria-label="Scramble source"]']) {
+        const button = practice.querySelector<HTMLButtonElement>(selector)!;
+        const before = useTrainerStore.getState();
+        await act(async () => button.click());
+        expect(stage.hasAttribute('inert'), selector).toBe(true);
+        await pressKey('Space');
+        await act(async () => {
+          document.body.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space', bubbles: true }));
+          move("U'", 1_100);
+        });
+        await act(async () => {
+          const readout = stage.querySelector('.trainer-timer')!;
+          for (const type of ['pointerdown', 'pointerup']) {
+            readout.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch' }));
+          }
+        });
+        expect(useTrainerStore.getState().timerState, selector).toBe(before.timerState);
+        expect(useTrainerStore.getState().currentScramble, selector).toBe('R U');
+        expect(useTrainerStore.getState().solves, selector).toHaveLength(0);
+        // Outside presses dismiss the pointer menu, while some pickers consume them.
+        if (button.getAttribute('aria-expanded') === 'true') await act(async () => button.click());
+        expect(stage.hasAttribute('inert'), selector).toBe(false);
+      }
+    }
     if (method === 'manual') {
       await act(async () => move('R', 1_200));
       await act(async () => move('U', 1_500));
@@ -1027,6 +1340,7 @@ describe('installed App GAN lifecycle integration', () => {
       .find(button => button.textContent?.includes(TIMER_SCRAMBLE_SOURCE_COPY.manualOption.en))!.click());
     await settle();
     await act(async () => setRadio({ ...radio, phase: 'connected', deviceName: 'GAN16ui', facelets: SOLVED_3X3 }));
+    await expectExternalStartBlocked();
     for (const [token, timestamp] of [['D', 2000], ['L2', 2100], ['L', 3000], ['L', 3250]] as const) {
       await act(async () => move(token, timestamp));
     }
@@ -1140,6 +1454,57 @@ describe('installed App GAN lifecycle integration', () => {
     expect(container.querySelector('.timing-surface')).not.toBeNull();
   });
 
+  it.each(['pll-chain', '333'] as const)('opens imported history for %s with the same preview and report rules as web', async event => {
+    await act(async () => root.unmount());
+    const data = createTimerStoreData(Date.now(), 'imported', 'en');
+    data.settings.event = event;
+    data.database.dataBySession[data.database.activeSessionId] = {
+      [event]: [{ id: 'imported-solve', event, ts: Date.now(), timeMs: 3400, penalty: 'ok' as const,
+        scramble: event === '333' ? 'R' : '', moves: [{ m: "R'", ts: 100 }] }],
+    };
+    memory.data = data;
+    root = createRoot(container);
+    await act(async () => root.render(<App host={host} />));
+    await settle();
+    await act(async () => container.querySelector<HTMLButtonElement>('.shell-stat-rail')!.click());
+    await vi.waitFor(async () => {
+      await settle();
+      expect(container.querySelector('.timer-history-row')).not.toBeNull();
+    }, { timeout: 5000 });
+    await act(async () => container.querySelector<HTMLElement>('.timer-history-row')!.click());
+    await settle();
+    const dialog = document.querySelector('.timer-solve-detail-modal')!;
+    expect(dialog.classList.contains('timer-solve-detail-modal--full')).toBe(event === '333');
+    if (event === 'pll-chain') expect(dialog.querySelector('.timer-solve-detail-preview')).toBeNull();
+  });
+
+  it('keeps reanalyzing when switching settings categories and preserves the result', async () => {
+    let finish!: () => void;
+    const wait = new Promise<void>(resolve => { finish = resolve; });
+    const run = vi.spyOn(TimerRepository.prototype, 'reanalyze').mockImplementation(async () => {
+      await wait;
+      return { data: memory.data as TimerStoreData, scanned: 12, updated: 3 };
+    });
+    const category = (id: string) => act(async () => document.querySelector<HTMLButtonElement>(
+      '.settings-category-button[data-category="' + id + '"]')!.click());
+    const selector = '[data-setting-id="settings.data.reanalyze"]';
+    const button = () => document.querySelector<HTMLButtonElement>(selector + ' button')!;
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
+    await category('data');
+    await act(async () => button().click());
+    await category('timer');
+    expect(document.querySelector(selector)).toBeNull();
+    await category('data');
+    expect(button().disabled).toBe(true);
+    await act(async () => button().click());
+    expect(run).toHaveBeenCalledOnce();
+    await category('timer');
+    await act(async () => finish());
+    await category('data');
+    expect(button().disabled).toBe(false);
+    expect(document.querySelector(selector + ' [role="status"]')?.textContent).toBe('Scanned 12 solves; updated 3.');
+  });
+
   it('applies shared typography settings to the installed timing surface', async () => {
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
     const timerNode = container.querySelector('.timing-surface');
@@ -1246,6 +1611,7 @@ describe('installed App GAN lifecycle integration', () => {
   });
 
   it('queues a second GAN without recording its scramble on the running cube', async () => {
+    expect(container.querySelector('[aria-label="Video review"]')).not.toBeNull();
     const scanDevices = vi.fn(async () => undefined);
     const disconnect = vi.fn(async () => undefined);
     extraRadio = { state: { phase: 'idle', deviceName: '', facelets: '', lastMove: '', scanDevices, disconnect,
@@ -1263,6 +1629,7 @@ describe('installed App GAN lifecycle integration', () => {
     await settle();
     expect([...document.querySelectorAll('.bt-cube-name')].map(node => node.textContent)).toEqual(['GAN16ui', 'GANi3']);
     expect(document.querySelectorAll('.training-cube-preview')).toHaveLength(2);
+    expect(container.querySelector('[aria-label="Video review"]')).toBeNull();
     await act(async () => move('R', 1000));
     await settle();
     expect(phase).toBe('ready');
@@ -1618,6 +1985,115 @@ describe('installed App GAN lifecycle integration', () => {
   });
 });
 
+const expectExternalStartBlocked = async () => {
+  expect(stackmatListeners.size).toBeGreaterThan(0);
+  await act(async () => { for (const listener of stackmatListeners) listener({ state: 'RUNNING' }); });
+  expect(phase).toBe('idle');
+  await act(async () => { for (const listener of stackmatListeners) listener({ state: 'STOPPED', solveTime: 20 }); });
+  await settle();
+  expect(saved()).toHaveLength(0);
+};
+
+it.each([{ timingEnabled: false }, { manualInput: true }])('rejects external starts with %o', async settings => {
+  const data = memory.data as TimerStoreData;
+  data.settings = { ...data.settings, ...settings };
+  await act(async () => root.render(<App key="blocked" host={host} />));
+  await settle();
+  await expectExternalStartBlocked();
+});
+
+it.each(['menu', 'shell mouse', 'iframe mouse'])('navigates the active desktop account document with %s', async input => {
+  let command!: Parameters<NonNullable<InstalledAppHost['listenDesktopNavigation']>>[1];
+  await act(async () => root.render(<App host={{ ...host, getNetworkStatus: async () => true,
+    listenDesktopNavigation: async (_, cb) => {
+      command = cb;
+      return { remove: async () => undefined };
+    },
+    useAuth: () => ({ ...host.useAuth('en'), issueWebSessionTicket: async () => ({ ticket: 'a'.repeat(43), expiresIn: 90 }),
+      session: { token: 'test-session', user: {
+        uid: 7, wcaId: null, name: 'Test', avatar: '', avatarSource: 'auto', avatarPreset: null, isAdmin: false,
+      } } }),
+  }} />));
+  await act(async () => command('account'));
+  await waitForAccountHome();
+  await act(async () => container.querySelector<HTMLButtonElement>('.installed-account-membership')!.click());
+  const activeFrame = () => container.querySelector<HTMLIFrameElement>('.web-surface--account:not([hidden]) iframe');
+  const frame = activeFrame()!;
+  const origin = new URL(frame.src).origin;
+  const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+  const send = (data: object, from = origin) => act(async () => window.dispatchEvent(new MessageEvent('message', {
+    origin: from, source: frame.contentWindow, data,
+  })));
+  const navigation = { type: 'cuberoot:mobile:navigation', surface: 'account', href: frame.src };
+  await send({ ...navigation, depth: 1 });
+  const backMessage = { type: 'cuberoot:desktop:tools-input', command: 'back' };
+  const back = () => input === 'menu' ? act(async () => command('back'))
+    : input === 'iframe mouse' ? send(backMessage)
+      : act(async () => window.dispatchEvent(new MouseEvent('mouseup', { button: 3 })));
+  await back();
+  expect(post).toHaveBeenCalledWith({ type: 'cuberoot:mobile:back', surface: 'account' }, origin);
+  await send({ ...navigation, depth: 0 });
+  await send(backMessage, 'https://example.com');
+  expect(activeFrame()).toBe(frame);
+  await act(async () => command('refresh'));
+  expect(post).toHaveBeenCalledWith({ type: 'cuberoot:desktop:reload-tool' }, origin);
+  await back();
+  expect(activeFrame()).toBeNull();
+});
+
+it.each([false, true])('keeps desktop assistant refresh in the active document and respects restrictions (%s)', async restricted => {
+  let command!: Parameters<NonNullable<InstalledAppHost['listenDesktopNavigation']>>[1];
+  await act(async () => root.render(<App host={{ ...host,
+    getNetworkStatus: async () => true, deferToolsUntilOpened: true, generativeAiDisabled: restricted,
+    listenDesktopNavigation: async (_, cb) => {
+      command = cb;
+      return { remove: async () => undefined };
+    },
+  }} />));
+  await act(async () => command('chat'));
+  const activeFrame = () => container.querySelector<HTMLIFrameElement>('.web-surface:not([hidden]) iframe');
+  if (restricted) {
+    expect(activeFrame()).toBeNull();
+    expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Timer');
+    return;
+  }
+  const frame = activeFrame()!;
+  expect(new URL(frame.src).pathname).toBe('/en/chat');
+  await act(async () => window.dispatchEvent(new MessageEvent('message', {
+    origin: 'https://cuberoot.me', source: frame.contentWindow,
+    data: { type: 'cuberoot:mobile:navigation', surface: 'tools', href: frame.src, depth: 0 },
+  })));
+  const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+  await act(async () => command('refresh'));
+  expect(post).toHaveBeenCalledWith({ type: 'cuberoot:desktop:refresh-chat' }, 'https://cuberoot.me');
+  expect(activeFrame()).toBe(frame);
+});
+
+it('pauses timer inputs for desktop search and refuses search during an attempt', async () => {
+  let command!: Parameters<NonNullable<InstalledAppHost['listenDesktopNavigation']>>[1];
+  await act(async () => root.render(<App host={{ ...host, listenDesktopNavigation: async (_, cb) => {
+    command = cb;
+    return { remove: async () => undefined };
+  } }} />));
+  const overlay = () => document.querySelector('.navigation-search-overlay:not([hidden])');
+  await act(async () => command('search'));
+  expect(overlay()).not.toBeNull();
+  await expectExternalStartBlocked();
+  await act(async () => move('R', 1100));
+  await act(async () => move('U', 1200));
+  expect(phase).toBe('idle');
+  await act(async () => move("U'", 1250));
+  await act(async () => move("R'", 1270));
+  await act(async () => backListener?.());
+  expect(overlay()).toBeNull();
+  await act(async () => move('R', 1300));
+  await act(async () => move('U', 1400));
+  expect(phase).toBe('running');
+  await act(async () => command('search'));
+  expect(overlay()).toBeNull();
+  expect(phase).toBe('running');
+});
+
 it('records one exact Stackmat reading with its starting scramble and keeps the panel reset-free', async () => {
   await act(async () => setRadio({...radio, phase: 'idle', deviceName: ''}));
   await act(async () => container.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!.click());
@@ -1627,7 +2103,12 @@ it('records one exact Stackmat reading with its starting scramble and keeps the 
   expect(dialog).not.toBeNull();
   expect(dialog.textContent).not.toContain('Reset cube');
   expect(dialog.textContent).toContain('Stop listening');
+  await expectExternalStartBlocked();
+  await act(async () => backListener?.());
+  expect(document.querySelector('.stackmat-modal')).toBeNull();
   await act(async () => { for(const listener of stackmatListeners) listener({state:'RUNNING'}); });
+  expect(phase).toBe('running');
+  await pressKey('Escape');
   expect(phase).toBe('running');
   await act(async () => { for(const listener of stackmatListeners) listener({state:'STOPPED',solveTime:12345}); });
   await settle();
@@ -1648,6 +2129,7 @@ it('lets Stackmat stop a solve while the connected cube supplies the replay', as
   expect(disconnect).not.toHaveBeenCalled();
   expect(phase).toBe('idle');
 
+  await act(async () => backListener?.());
   const emit = async (event: ExternalTimerEvent) => act(async () => {
     for (const listener of stackmatListeners) listener(event);
   });
@@ -1695,6 +2177,7 @@ it('blocks cube starts in full statistics and Back closes the dialog before hist
 it('opens a tool from the gear, blocks cube starts, and routes Back through its nested picker', async () => {
   expect(container.querySelector('.more-menu-btn')).toBeNull();
   await act(async () => container.querySelector<HTMLButtonElement>('.timer-solo-topbar .settings-popover-trigger')!.click());
+  await expectExternalStartBlocked();
   const scrambleBtn = document.querySelector<HTMLButtonElement>('.settings-category-button[data-category="scramble"]')!;
   await act(async () => scrambleBtn.click());
   await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.timer-settings-action')].find(button => button.textContent === 'Bulk scrambles')!.click());
@@ -1712,4 +2195,54 @@ it('opens a tool from the gear, blocks cube starts, and routes Back through its 
   await act(async () => backListener?.());
   expect(document.querySelector('.bulk-scramble-modal')).toBeNull();
   expect(container.querySelector('.timer-solo-main')).not.toBeNull();
+});
+
+it.each(['.pp-trigger', '.timer-scramble-source-trigger', '.shell-device-center-trigger', '.shell-players-select .compact-select-trigger'])(
+  'blocks smart cube and external starts while the iOS menu is open on %s', async selector => {
+    let dismiss!: () => void;
+    const menu = vi.fn(() => new Promise<undefined>(resolve => { dismiss = () => resolve(undefined); }));
+    await act(async () => root.render(<App host={{ ...host, nativeTimerEventMenu: menu }} />));
+    const inSettings = selector.startsWith('.shell-players-select');
+    if (inSettings) await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
+    const button = document.querySelector<HTMLButtonElement>(selector + '.timer-native-menu-trigger')!;
+    await act(async () => { button.click(); button.click(); });
+    expect(menu).toHaveBeenCalledTimes(1);
+    for (const type of ['keydown', 'keyup']) {
+      const shortcut = new KeyboardEvent(type, { code: 'KeyF', key: 'f', cancelable: true, bubbles: true });
+      expect(button.dispatchEvent(shortcut)).toBe(false);
+    }
+    await act(async () => move('R', 1100));
+    await act(async () => move('U', 1200));
+    expect(phase).toBe('idle');
+    expect(stackmatListeners.size).toBeGreaterThan(0);
+    await act(async () => { for (const listener of stackmatListeners) listener({ state: 'RUNNING' }); });
+    expect(phase).toBe('idle');
+    await act(async () => move("U'", 1250));
+    await act(async () => move("R'", 1270));
+    await act(async () => dismiss());
+    if (inSettings) await act(async () => document.querySelector<HTMLButtonElement>('.settings-modal-close')!.click());
+    await act(async () => move('R', 1300));
+    expect(phase).toBe('ready');
+    await act(async () => move('U', 1400));
+    expect(phase).toBe('running');
+  },
+);
+
+it('pauses automatic starts while the shared device menu is open and resumes on dismissal', async () => {
+  const scramble = await displayedScramble();
+  const trigger = container.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!;
+  await act(async () => trigger.click());
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  await act(async () => move(scramble, 1100));
+  await act(async () => move('U', 1200));
+  expect(phase).toBe('idle');
+  await expectExternalStartBlocked();
+  await act(async () => move("U'", 1250));
+  await act(async () => move(scramble + "'", 1270));
+  await act(async () => trigger.click());
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => move(scramble, 1300));
+  expect(phase).toBe('ready');
+  await act(async () => move('U', 1400));
+  expect(phase).toBe('running');
 });

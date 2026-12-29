@@ -563,6 +563,16 @@ html:root .landing-page.landing-page--navigation {
 :root[data-embedded-bottom-nav] :is(.deskpet-detail-column, .deskpet-sidebar-backdrop) {
   bottom: var(--embedded-nav-clearance);
 }
+/* The desktop chat sidebar is fixed to the viewport. Reserve the inset only
+   when its resized edge reaches the centered 540px labeled capsule (app.css). */
+@media (min-width: 768px) and (pointer: fine) {
+  @supports (bottom: calc(1px * sign(1px))) {
+    :root[data-installed-chat-tab][data-embedded-bottom-nav] .deskpet-search-workspace:not([role="dialog"]) .deskpet-detail-column {
+      --nav-overlap: calc(var(--af-nav-panel-width) + 270px - 50vw);
+      bottom: calc(var(--embedded-nav-clearance) * max(0, sign(var(--nav-overlap))));
+    }
+  }
+}
 :root[data-embedded-bottom-nav] .site-assistant-embedded .site-assistant-compose {
   padding-bottom: 8px;
 }

@@ -1,3 +1,4 @@
+import { TimerPracticeControl } from '@cuberoot/timer-ui/TimerSoloPage';
 import { TIMER_SCRAMBLE_SOURCE_COPY } from '@cuberoot/shared/timer/wca-source-config';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { algCaseHref } from '@cuberoot/shared/recon/alg-case-link';
@@ -29,6 +30,7 @@ import LsllSelection from '@cuberoot/timer-ui/practice/LsllSelection';
 import { assetUrl, bindPractice, installPracticeLoader } from './practice-data';
 import { mobileApiUrl } from './data/api-url';
 import { solveMobileSmartCubeFixup } from './smart-cube/fixup';
+import { exportPracticeSheet } from './practice-sheet';
 import './installed-practice.css';
 
 const brandMark = new URL('../../../assets/brand/CubeRoot-mark.svg', import.meta.url).href;
@@ -42,7 +44,10 @@ export type PracticeExternalInputHandlers = {
 type Props = {
   destination: PracticeDestination; language: 'zh' | 'en'; active: boolean; settings: TimerStoreSettings;
   owner: string; token?: string; facelets?: string | null; orientation: string;
-  project: React.ReactNode; device: React.ReactNode; blocked: boolean;
+  project(control: { open: boolean; onOpenChange(open: boolean): void }): React.ReactNode;
+  device: React.ReactNode; blocked: boolean;
+  sheetPage: string;
+  exportBlob?: import('./platform').InstalledAppHost['exportBlob'];
   externalTimer?: {
     bluetooth: boolean;
     stackmat: boolean;
@@ -54,6 +59,7 @@ type Props = {
   entries: readonly TimerPracticeContent[]; entry?: TimerPracticeContent;
   nativeMenu?: React.ComponentProps<typeof TimerPracticeContentPicker>['nativeMenu'];
   back: MutableRefObject<(() => void) | null>; running: MutableRefObject<boolean>;
+  startTimer(timer: NonNullable<TimerPracticeContent['timer']>, source: 'random' | 'manual'): void;
   exit(): void; tools(path: string): void; choose(entry: TimerPracticeContent, method: 'train' | 'memo' | 'recognize'): void;
 };
 type Screen = Props & {
@@ -261,7 +267,7 @@ function CubePreview({ state, idle, trainingMask }: { state: InstalledCube; idle
       ? <FaceletsCube fd={liveCubeFacelets(state.position, state.orientation, trainingMask).toLowerCase()}
           deviceColors={!!trainingMask} size={140} view={view} />
       : <div className="timer-live-cube"><LiveCubeState {...gyro} useGyro={settings.gyroEnabled}
-          mode={!state.armed ? '2d' : view === 'timer' ? settings.liveCubeView : '3d'} finish={settings.liveCubeFinish}
+          mode={!state.armed ? '2d' : view === 'timer' ? settings.liveCubeView : '3d'} finish={settings.liveCubeFinish} turnSound={settings.liveCubeTurnSound}
           trainingMask={trainingMask} displayOrientation={state.orientation} facelets={state.position} moves={state.moves} algAnchored={state.armed} /></div>}
   </div>;
 }
@@ -289,9 +295,68 @@ export default function InstalledPractice(props: Props) {
   return ready ? <ScreenContent {...props} /> : null;
 }
 
+function PracticePdf({ options, title }: React.ComponentProps<NonNullable<React.ComponentProps<typeof StandardTrainer>['PdfButton']>>) {
+  const { sheetPage, exportBlob, destination, query } = useScreen();
+  const [progress, setProgress] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  const job = useRef<AbortController | null>(null);
+  useEffect(() => () => job.current?.abort(), []);
+  const run = async (theme: 'light' | 'dark') => {
+    if (job.current) return;
+    const controller = job.current = new AbortController();
+    setProgress(0);
+    setFailed(false);
+    try {
+      const params = new URLSearchParams({ training: destination.target!.path });
+      for (const [key, value] of query) params.set('train.' + key, value);
+      const page = new URL(sheetPage);
+      const url = page.origin + (page.pathname === '/zh' ? '/zh' : '') + '/timer?' + encodeTimerPracticeSearch(params);
+      await exportPracticeSheet(sheetPage, options, theme, url, exportBlob, controller.signal, setProgress);
+    } catch (error) {
+      if (!controller.signal.aborted && !(error instanceof DOMException && error.name === 'AbortError')) setFailed(true);
+    } finally {
+      setProgress(null);
+      job.current = null;
+    }
+  };
+  return <>
+    {progress === null ? <CompactSelect<'light' | 'dark'> label="PDF" ariaLabel={title} title={title}
+      items={[{ value: 'light', label: tr({ zh: '浅色纸', en: 'Light' }) },
+        { value: 'dark', label: tr({ zh: '深色纸', en: 'Dark' }) }]} onChange={run} />
+      : <button type="button" className="trainer-opts-btn is-ghost" onClick={() => job.current?.abort()}>
+        {progress}% {tr({ zh: '取消', en: 'Cancel' })}
+      </button>}
+    {failed && <span role="alert">{tr({ zh: '无法生成 PDF，请联网后重试', en: 'Could not export PDF. Check your connection and try again.' })}</span>}
+  </>;
+}
+
 function ScreenContent(props: Props) {
   const section = useRef<HTMLElement>(null);
-  const { language, destination, entry, nativeMenu, active, blocked, back, running, tools } = props;
+  const { language, destination, entry, nativeMenu, active, back, running, tools } = props;
+  // Solo overlays are retired when practice replaces the solo view. Own the
+  // toolbar here so a late close from one picker cannot unlock a second one.
+  type Menu = 'project' | 'content' | 'method' | 'source';
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const menuProps = (id: Menu) => ({
+    open: menu === id,
+    onOpenChange: (open: boolean) => setMenu(current => open ? id : current === id ? null : current),
+  });
+  const blocked = props.blocked || menu !== null;
+  useLayoutEffect(() => {
+    if (!menu) return;
+    // Dismiss before document capture closes the picker and lets the same
+    // pointerdown reach the trainer's document-level press handler.
+    const dismiss = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !section.current?.contains(event.target)
+        || event.target.closest('.timer-training-workspace__toolbar')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setMenu(null);
+    };
+    window.addEventListener('pointerdown', dismiss, true);
+    return () => window.removeEventListener('pointerdown', dismiss, true);
+  }, [menu]);
+  useEffect(() => { if (!active) setMenu(null); }, [active]);
   useLayoutEffect(() => {
     // A Tools button retaining keyboard focus would consume Space as another tab switch.
     if (active && !blocked) section.current?.focus({ preventScroll: true });
@@ -310,7 +375,7 @@ function ScreenContent(props: Props) {
   const [settingsPortal, settings] = useState<HTMLDivElement | null>(null);
   const [contextPortal, context] = useState<HTMLDivElement | null>(null);
   const [solutionPortal, setSolutionPortal] = useState<HTMLSpanElement | null>(null);
-  const portals = useMemo(() => ({ settingsPortal, contextPortal, solutionPortal }), [settingsPortal, contextPortal, solutionPortal]);
+  const portals = useMemo(() => ({ settingsPortal, contextPortal, solutionPortal, inputBlocked: blocked }), [settingsPortal, contextPortal, solutionPortal, blocked]);
   const locked = useTrainerStore(s => s.timerState === TimerState.RUNNING);
   const count = useTrainerStore(s => s.randomPairKeys?.length ?? trainerPool(s.selected, s.scope).length);
   const route = (path: string, method: string) => {
@@ -347,22 +412,23 @@ function ScreenContent(props: Props) {
   });
   const invite = new URLSearchParams({ training: target.path });
   for (const [k, v] of query) invite.set('train.' + k, v);
-  return <Context.Provider value={{ ...props, query, portals, params: { lang: language, ...target.params, ...(lsll ? { puzzle: '3x3', set: 'lsll' } : {}) } }}>
+  return <Context.Provider value={{ ...props, blocked, query, portals, params: { lang: language, ...target.params, ...(lsll ? { puzzle: '3x3', set: 'lsll' } : {}) } }}>
     <LocalPracticeQuery searchParams={query} updateUrl={next => setQuery(new URLSearchParams(next))}>
       <section ref={section} tabIndex={-1} className="installed-practice timer-training-workspace" hidden={!active} data-timer-training>
         <TrainerToolbar home={<button className="shell-topbar-home" aria-label={tr({ zh: '返回', en: 'Back' })} disabled={locked} onClick={goBack}>
           <img src={brandMark} alt="" width={32} height={19} /></button>}
-          solutionRef={mode === 'train' && !picking ? setSolutionPortal : undefined}
-          device={mode === 'train' && !picking && <div className="timer-training-workspace__settings" inert={locked}>{props.device}</div>}
-          context={<div className="timer-training-workspace__context" ref={context} />}
-          settings={<div className="timer-training-workspace__settings" ref={settings} />}>
-          <div inert={locked}>{props.project}</div>
-          <TimerPracticeContentPicker entries={props.entries} selectedId={entry?.id} label={(entry?.title ?? target.title)[language]}
+          run={target.kind === 'alg-run' ? {
+            solutionRef: mode === 'train' ? setSolutionPortal : undefined,
+            device: mode === 'train' && props.device, deviceLocked: locked,
+            contextRef: context, settingsRef: settings,
+          } : undefined}>
+          <TimerPracticeControl inert={locked}>{props.project(menuProps('project'))}</TimerPracticeControl>
+          <TimerPracticeContentPicker {...menuProps('content')} entries={props.entries} selectedId={entry?.id} label={(entry?.title ?? target.title)[language]}
             language={language} nativeMenu={nativeMenu} disabled={locked} onSelect={id => {
               const next = props.entries.find(e => e.id === id);
               if (next && next !== entry) props.choose(next, mode);
             }} />
-          {entry?.runPath && <TimerPracticeMethodPicker language={language} nativeMenu={nativeMenu} disabled={locked}
+          {entry?.runPath && <TimerPracticeMethodPicker {...menuProps('method')} language={language} nativeMenu={nativeMenu} disabled={locked}
             value={mode} recall recognize={!!entry.recognizePath} onChange={next => {
               if (next === mode) return;
               if (randomLsll && next === 'memo') return tools('/timer?content=lsll&source=cases&view=select&method=recall');
@@ -374,32 +440,39 @@ function ScreenContent(props: Props) {
               } else if (next === 'recognize' && entry.recognizePath) tools(entry.recognizePath);
               else if (entry.runPath) route(picking && select ? select : entry.runPath, next);
             }} />}
-          {entry?.set === 'lsll' ? <CompactSelect align="center" variant="plain" dataNoTimer disabled={locked}
-            ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)} label={randomLsll ? tr({zh:'随机',en:'Random'}) : rounds ? tr({zh:'分轮',en:'Rounds'}) : tr({zh:'选定',en:'Selected'})}
-            value={randomLsll ? 'random' : rounds ? 'rounds' : 'cases'}
-            items={[{value:'random',label:tr({zh:'随机训练',en:'Random practice'})},
-              {value:'cases',label:tr({zh:'选定情况',en:'Selected cases'})},{value:'rounds',label:tr({zh:'分轮训练',en:'Rounds'})}]}
-            onChange={source => {
-              if (source === 'random') return tools('/timer?content=lsll&source=random');
-              const q = new URLSearchParams({training:'/alg/lsll', 'train.mode':mode === 'memo' ? 'memo' : 'recap'});
-              if (source === 'rounds') q.set('train.scope',rounds && query.get('scope') || 'zbls');
-              else if (!rounds && !randomLsll && query.has('scope')) q.set('train.scope',query.get('scope')!);
-              tools('/timer?' + encodeTimerPracticeSearch(q));
-            }} /> : mode === 'train' && randomPath && select ? <CompactSelect
-            align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked}
-            ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)}
-            label={randomPair ? tr({ zh: '随机', en: 'Random' }) : tr({ zh: '选定', en: 'Selected' })}
-            value={randomPair ? 'random' : 'cases'}
-            items={[{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) },
-              { value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) }]}
-            onChange={source => tools(source === 'random' ? randomPath : select)} />
-          : !recognize && !picking && select && <button className="practice-select" disabled={locked} onClick={() => route(select, mode)}
-            aria-label={tr({ zh: '选定情况', en: 'Selected cases' }) + ' (' + count + ')'}>{tr({ zh: '选定', en: 'Cases' })}</button>}
+          <TimerPracticeControl>
+            {entry?.set === 'lsll' ? <CompactSelect {...menuProps('source')} align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked}
+              ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)} label={randomLsll ? tr({zh:'随机',en:'Random'}) : rounds ? tr({zh:'分轮',en:'Rounds'}) : tr({zh:'选定',en:'Selected'})}
+              value={randomLsll ? 'random' : rounds ? 'rounds' : 'cases'}
+              items={[{value:'random',label:tr({zh:'随机训练',en:'Random practice'})},
+                {value:'cases',label:tr({zh:'选定情况',en:'Selected cases'})},{value:'rounds',label:tr({zh:'分轮训练',en:'Rounds'})}]}
+              onChange={source => {
+                if (source === 'random') return tools('/timer?content=lsll&source=random');
+                const q = new URLSearchParams({training:'/alg/lsll', 'train.mode':mode === 'memo' ? 'memo' : 'recap'});
+                if (source === 'rounds') q.set('train.scope',rounds && query.get('scope') || 'zbls');
+                else if (!rounds && !randomLsll && query.has('scope')) q.set('train.scope',query.get('scope')!);
+                tools('/timer?' + encodeTimerPracticeSearch(q));
+              }} /> : mode === 'train' && (entry?.timer || randomPath) && select ? <CompactSelect {...menuProps('source')}
+              align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked}
+              ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)}
+              label={randomPair ? tr({ zh: '随机', en: 'Random' }) : tr({ zh: '选定', en: 'Selected' })}
+              value={randomPair ? 'random' : 'cases'}
+              items={[{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) },
+                { value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) },
+                ...(entry?.timer ? [{ value: 'manual', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.manualOption) }] : [])]}
+              onChange={source => {
+                if (source === 'cases') return tools(select);
+                if (entry?.timer) return props.startTimer(entry.timer, source === 'manual' ? 'manual' : 'random');
+                if (randomPath) tools(randomPath);
+              }} />
+            : !recognize && !picking && select && <button className="practice-select timer-practice-settings__action" disabled={locked} onClick={() => route(select, mode)}
+              aria-label={tr({ zh: '选定情况', en: 'Selected cases' }) + ' (' + count + ')'}>{tr({ zh: '选定', en: 'Cases' })}</button>}
+          </TimerPracticeControl>
         </TrainerToolbar>
-        <div className="timer-training-workspace__content">
+        <div className="timer-training-workspace__content" inert={menu !== null}>
           {recognize ? <RecognizeTrainer algSetId={target.params.algSetId} />
             : lsll ? <LsllSelection installed group={target.params.group} /> : picking ? <TrainerSetClient />
-            : <StandardTrainer active={active && !blocked} getSettings={() => props.settings} updateSettings={props.updateSettings}
+            : <StandardTrainer active={active} PdfButton={PracticePdf} getSettings={() => props.settings} updateSettings={props.updateSettings}
               inviteHref={'https://cuberoot.me/timer?' + encodeTimerPracticeSearch(invite)}
               useTrainerCube={useInstalledCube} useTimerDeviceInput={useInstalledTimerDeviceInput}
               SmartCubeRow={CubeSettings} TrainerLiveCube={CubePreview} AlgCaseMetaModal={CaseDetails} />}

@@ -94,7 +94,10 @@ describe('Mobile shared keyboard integration', () => {
     expect(app).toContain('const attemptCanStart = timerCanStartAttempt({');
     expect(app).toContain('canStart: training ? Boolean(training.activeId) : attemptCanStart');
     expect(controller).toContain('timerCanHandleAttemptPress(machineRef.current.phase, canStartRef.current, smartCubeActiveRef.current?.())');
-    expect(app).toContain('smartCubeActive: () => Boolean(connectedSmartCubeRef.current || smartCubeAttemptDeviceRef.current)');
+    expect(app).toContain('timerKeyDownDecision({\n        event: activeEventRef.current,');
+    expect(app).toContain('timerKeyUpDecision({\n        event: activeEventRef.current,');
+    expect(app).toContain('smartCubeActive: () => Boolean(smartCubeAttemptDeviceRef.current');
+    expect(app).toContain('connectedSmartCubeRef.current && timerSmartCubeStartsAttemptOnTurn(activeEventRef.current)');
     for (const id of [
       'delete-last',
       'toggle-plus2',

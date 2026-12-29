@@ -37,6 +37,18 @@ describe('shared timer export formats', () => {
     expect(exportSpeedstacks([])).toBe('');
   });
 
+  it('leaves unknown splits blank and preserves multi-blind counts even on a DNF', () => {
+    const solve = { ...solves[0], comment: '' };
+    const { csv } = exportTimerSolvesCsv({
+      '333': [{ ...solve, stages: { f2l: 8000, oll: 9500, pll: 12345 } }],
+      '333mbld': [{ ...solve, event: '333mbld', penalty: 'DNF', mbld: { solved: 0, attempted: 3 } }],
+    });
+    const [header, ordinary, multi] = csv.trim().split('\n').map(row => row.split(','));
+    expect(ordinary.slice(header.indexOf('cross_ms'), header.indexOf('pll_ms') + 1)).toEqual(['', '', '1500', '2845']);
+    expect(header.slice(-2)).toEqual(['mbld_solved', 'mbld_attempted']);
+    expect(multi.slice(-2)).toEqual(['0', '3']);
+  });
+
   it('routes all four shared export buttons to their actual format', async () => {
     const container = document.createElement('div'); const root = createRoot(container);
     const onExport = vi.fn();

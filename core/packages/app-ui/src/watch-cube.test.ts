@@ -269,7 +269,10 @@ it('publishes scramble steps for Watch coloring and clears them on disconnect', 
 });
 
 const trainings = ['cross', 'oll', 'coll', 'cmll', 'll', 'pll', 'zbll'] as const;
-it.each(trainings.flatMap(event => ['first-turn', 'scrambled', 'manual'].map(mode => ({ event, mode }))))(
+it.each([
+  ...trainings.flatMap(event => ['first-turn', 'scrambled', 'manual'].map(mode => ({ event, mode }))),
+  ...['333bld', '333ni'].map(event => ({ event, mode: 'memorization' })),
+])(
   'guides and times Watch $event in $mode mode', async ({ event, mode }) => {
     const bridge = createWatchCubeBridge();
     const events: Record<string, any>[] = [];
@@ -288,7 +291,7 @@ it.each(trainings.flatMap(event => ['first-turn', 'scrambled', 'manual'].map(mod
       kind: 'notification', bytes: [...cipher.encrypt(bytes)], now,
     });
     await feed({ kind: 'context', id: event, event, scramble: 'U R', enabled: true,
-      inspectionSec: 15, trainingStartMode: mode });
+      inspectionSec: mode === 'memorization' ? 0 : 15, trainingStartMode: mode === 'memorization' ? 'first-turn' : mode });
     await feed({ kind: 'connect', device: { id: 'AB:CD:EF:01:23:45', name: 'GAN16ui' } });
     await notify(Uint8Array.from(GAN_V4_FIXTURE.seed), 100000);
     let counter = 0;
@@ -303,6 +306,17 @@ it.each(trainings.flatMap(event => ['first-turn', 'scrambled', 'manual'].map(mod
     await turn(32); // R
     expect(events.some(e => e.kind === 'guidance' && e.matched)).toBe(true);
     const timers = () => events.filter(e => e.kind === 'timer');
+    if (mode === 'memorization') {
+      expect(timers()).toHaveLength(0);
+      await feed({ kind: 'press-down', now: 100260, holdMs: 100 });
+      await feed({ kind: 'press-up', now: 100360 });
+      expect(timers().at(-1)?.phase).toBe('running');
+      await turn(96);
+      await turn(66);
+      expect(timers().at(-1)?.solve).toMatchObject({ timeMs: 390 });
+      expect(timers().at(-1)?.recording.moves).toEqual([{ m: "R'", ts: 140 }, { m: "U'", ts: 390 }]);
+      return;
+    }
     if (mode === 'manual') {
       expect(timers().some(e => e.phase === 'ready' || e.phase === 'inspecting')).toBe(false);
       await feed({ kind: 'cube-tap', now: 100350 });

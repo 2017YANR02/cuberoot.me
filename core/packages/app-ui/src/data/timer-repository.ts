@@ -18,6 +18,7 @@ import {
   decodeTimerStoreUpdate,
   decodeTimerSolve,
   deleteTimerSession,
+  deleteTimerSessionSolves,
   moveTimerSolveToSession,
   parseTimerStoreJson,
   renameTimerSession,
@@ -262,16 +263,18 @@ export class TimerRepository {
     });
   }
 
-  addSolve(
-    input: Omit<Solve, 'id' | 'ts'>,
-    targetSessionId?: string,
-  ): Promise<TimerStoreData> {
+  // Assign the ID at stop time so a pending write, live share, retry and
+  // persisted history all refer to the same attempt, even for identical times.
+  prepareSolve(input: Omit<Solve, 'id' | 'ts'>): Solve {
+    return { ...input, id: this.environment.createId(), ts: this.environment.now() };
+  }
+
+  addSolve(input: Omit<Solve, 'id' | 'ts'>, targetSessionId?: string): Promise<TimerStoreData> {
+    return this.savePreparedSolve(this.prepareSolve(input), targetSessionId);
+  }
+
+  savePreparedSolve(solve: Solve, targetSessionId?: string): Promise<TimerStoreData> {
     return this.run(async () => {
-      const solve: Solve = {
-        ...input,
-        id: this.environment.createId(),
-        ts: this.environment.now(),
-      };
       let sessionId = targetSessionId;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const data = await this.currentSnapshot();
@@ -279,13 +282,13 @@ export class TimerRepository {
         sessionId ??= data.database.activeSessionId;
         const byEvent = data.database.dataBySession[sessionId];
         if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
-        const solves = byEvent[input.event] ?? [];
+        const solves = byEvent[solve.event] ?? [];
         if (solves.some((entry) => entry.id === solve.id)) return data;
-        const validated = decodeTimerSolve(solve, input.event);
+        const validated = decodeTimerSolve(solve, solve.event);
         if (!validated) throw new CorruptTimerStoreError();
         const list = [...solves, validated];
         if (solves.length && solves[solves.length - 1].ts > validated.ts) list.sort((a,b) => a.ts - b.ts);
-        const decoded = replaceEventSolves(data, sessionId, input.event, list);
+        const decoded = replaceEventSolves(data, sessionId, solve.event, list);
         try {
           await this.driver.write(decoded);
           return decoded;
@@ -293,7 +296,7 @@ export class TimerRepository {
           if (attempt === 1) {
             const confirmed = await this.loadUnlocked().catch(() => null);
             const confirmedSolves = confirmed?.database
-              .dataBySession[sessionId]?.[input.event] ?? [];
+              .dataBySession[sessionId]?.[solve.event] ?? [];
             if (confirmed && confirmedSolves.some((entry) => entry.id === solve.id)) {
               return confirmed;
             }
@@ -343,13 +346,10 @@ export class TimerRepository {
   deleteSolves(sessionId: string, event: EventId, ids: readonly string[]): Promise<TimerStoreData> {
     return this.run(async () => {
       const data = await this.currentSnapshot();
-      const byEvent = data.database.dataBySession[sessionId];
-      if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
-      const selected = new Set(ids);
-      const solves = byEvent[event] ?? [];
-      const kept = solves.filter(solve => !selected.has(solve.id));
-      if (kept.length === solves.length) return data;
-      return this.writeSessionData(replaceEventSolves(data, sessionId, event, kept), { previous: data });
+      const mutation = deleteTimerSessionSolves(data.database, sessionId, event, new Set(ids));
+      if (mutation.failure) throw new TimerSessionRepositoryError(mutation.failure);
+      if (!mutation.changed) return data;
+      return this.writeSessionData({ ...data, database: mutation.database }, { previous: data });
     });
   }
 
@@ -364,19 +364,29 @@ export class TimerRepository {
     });
   }
 
+  // Older recordings were keyed by the timed solve, not by clip ID. Remember
+  // the match for subsequent edits after the first write fills videoNotation.
+  private linkedVideo?: { clip: string; id: string };
+
   saveVideoSolve(sessionId: string, solve: Solve): Promise<TimerStoreData> {
     return this.run(async () => {
       const data = await this.currentSnapshot();
-      const byEvent = data.database.dataBySession[sessionId];
+      const linked = this.linkedVideo?.clip === solve.id ? this.linkedVideo.id : solve.id;
+      const match = locateSolve(data, linked);
+      const target = match?.sessionId ?? sessionId;
+      const byEvent = data.database.dataBySession[target];
       if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
-      const solves = byEvent[solve.event] ?? [];
-      const previous = solves.find(item => item.id === solve.id) ?? solves.find(item =>
+      const event = match?.solve.event ?? solve.event;
+      const solves = byEvent[event] ?? [];
+      const previous = match?.solve ?? solves.find(item =>
         item.videoReconstruction === 'solved' && !item.videoNotation && item.timeMs === solve.timeMs
         && item.scramble === solve.scramble && JSON.stringify(item.moves) === JSON.stringify(solve.moves));
+      if (previous && previous.videoReconstruction !== 'solved') return data;
+      if (previous && previous.id !== solve.id) this.linkedVideo = { clip: solve.id, id: previous.id };
       const updated = previous
         ? solves.map(item => item === previous ? { ...item, videoNotation: solve.videoNotation, gyro: solve.gyro } : item)
         : [...restoreTimerHistorySolve(solves, solve).solves];
-      return this.writeSessionData(replaceEventSolves(data, sessionId, solve.event, updated), { previous: data });
+      return this.writeSessionData(replaceEventSolves(data, target, event, updated), { previous: data });
     });
   }
 

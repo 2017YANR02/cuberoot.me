@@ -14,6 +14,18 @@ const cases = ['2 Adj / 0', '2 Adj / 2', '2 Opp / 0'].map((subgroup, i) => ({
 })) as AlgCase[];
 
 describe('Installed practice navigation', () => {
+  it('routes only complete net battle invitations, including codes starting with zero', () => {
+    for (const prefix of ['', '/zh', '/en']) {
+      const invite = route(prefix + '/timer?players=net&room=0123');
+      expect(invite?.mode).toBe('net');
+      expect(invite?.params.get('room')).toBe('0123');
+    }
+    expect(route('/timer?embed=1&players=net&room=0123&lang=zh')?.mode).toBe('net');
+    for (const query of ['players=net&room=0001&room=0002', 'room=1234', 'players=net&room=123', 'players=net&room=abc1', 'players=net&room=12345']) {
+      expect(route('/timer?' + query)).toBeNull();
+    }
+  });
+
   it('keeps every formula, combination and recognition route in the installed timer', () => {
     for (const group of TRAINING_DIRECTORY) for (const item of group.items) {
       const target = resolveTrainingTarget(item.path)!;

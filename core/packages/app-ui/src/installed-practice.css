@@ -3,35 +3,23 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  --trainer-bottom-inset: max(var(--app-nav-clearance, 0px), var(--sab, 0px));
   min-height: 0;
   color: var(--foreground);
 }
 /* Only the installed host owns the floating navigation inset and menu triggers. */
 .installed-practice .timer-training-workspace__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-evenly;
-  box-sizing: border-box;
   flex: none;
   z-index: 2;
-  font-size: clamp(14px, 3.8vw, 18px);
 }
-.installed-practice .timer-training-workspace__navigation { display: contents; }
-.installed-practice .timer-training-workspace__toolbar :is(.pp-trigger,.compact-select-trigger,
-  .shell-topbar-home,.practice-select,.trainer-progress-link,button[aria-expanded],.trainer-layout-toggle) {
+.installed-practice .timer-training-workspace__toolbar :is(.shell-topbar-home, .practice-select) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 2px;
+  padding: 0;
   background: none;
-  border: 0;
-  color: inherit;
-  min-height: 36px;
-  font: inherit;
-  white-space: nowrap;
+  min-height: 32px;
 }
-.installed-practice .practice-progress { display: inline-flex; align-items: center; gap: 3px; }
-.installed-practice .timer-training-workspace__settings { display: inline-flex; gap: 4px; align-items: center; }
 .installed-practice .shell-topbar-home img { display: block; }
 html[data-theme=dark] .installed-practice .shell-topbar-home img { filter: brightness(2); }
 @media (prefers-color-scheme: dark) {
@@ -39,10 +27,11 @@ html[data-theme=dark] .installed-practice .shell-topbar-home img { filter: brigh
 }
 
 .installed-practice .timer-training-workspace__content {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding-bottom: calc(8px + var(--app-nav-clearance, 0px));
+  padding-bottom: var(--trainer-bottom-inset);
 }
 .installed-practice .timer-training-workspace__content:has(.trainer-root--fixed) {
   overflow: hidden;
@@ -53,7 +42,6 @@ html[data-theme=dark] .installed-practice .shell-topbar-home img { filter: brigh
 .installed-practice .practice-scope { display: flex; justify-content: center; gap: 12px; padding: 12px; }
 .installed-practice .practice-scope select { max-width: 48%; }
 .installed-practice .timer-training-workspace__content:has(.practice-loading) {
-  position: relative;
   padding-block: 0;
 }
 .installed-practice .practice-loading {

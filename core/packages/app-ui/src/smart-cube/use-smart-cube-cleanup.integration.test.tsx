@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createGanV4Cipher } from '@cuberoot/shared/smart-cube/gan-v4';
+import { createGanV4Cipher, GAN_V4_SERVICE_UUID } from '@cuberoot/shared/smart-cube/gan-v4';
 import { MOYU32_SERVICE_UUID, MOYU32_NOTIFY_CHARACTERISTIC_UUID, MOYU32_WRITE_CHARACTERISTIC_UUID } from '@cuberoot/shared/smart-cube/moyu32';
 import { GAN_V4_FIXTURE } from './gan-v4.fixture';
 import { act } from 'react';
@@ -9,7 +9,7 @@ import type { InstalledAppSmartCube } from '../platform';
 import type { BleTransport } from './transport';
 import { useInstalledSmartCube } from './use-smart-cube';
 
-it.each(['handshake failure', 'manual disconnect', 'pending subscription'] as const)(
+it.each(['handshake failure', 'manual disconnect', 'unnamed device', 'pending subscription'] as const)(
   'waits for real GAN notification and GATT cleanup before retrying after %s', async (scenario) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   let cube!: InstalledAppSmartCube;
@@ -26,7 +26,8 @@ it.each(['handshake failure', 'manual disconnect', 'pending subscription'] as co
   let disconnected: () => void = () => undefined;
   const transport: BleTransport = {
     initialize: async () => undefined,
-    requestDevice: async () => ({ id: 'AB:CD:EF:01:23:45', name: 'GAN16ui' }),
+    requestDevice: vi.fn(async () => ({ id: 'AB:CD:EF:01:23:45', name: scenario === 'unnamed device' ? 'AB:CD:EF:01:23:45' : 'GAN16ui' })),
+    getServices: scenario === 'unnamed device' ? async () => [{ uuid: GAN_V4_SERVICE_UUID, characteristics: [] }] : undefined,
     connect: async (_id, onDisconnect) => {
       order.push(`connect:${++attempt}`);
       disconnected = onDisconnect;
@@ -75,6 +76,9 @@ it.each(['handshake failure', 'manual disconnect', 'pending subscription'] as co
     } else {
       await act(async () => { await cube.connect(); });
       await act(async () => { await expect(otherCube.connect()).rejects.toThrow('Smart cube already in use'); });
+      expect(transport.requestDevice).toHaveBeenLastCalledWith(expect.objectContaining({
+        excludedDeviceIds: ['ab:cd:ef:01:23:45'],
+      }));
       expect(cube.phase).toBe('connected');
       expect(order).toEqual(['connect:1']);
       await act(async () => { failed = cube.disconnect(); });
@@ -93,7 +97,8 @@ it.each(['handshake failure', 'manual disconnect', 'pending subscription'] as co
     await act(async () => { releaseStop(); await Promise.all([failed, retry, closing]); });
     expect(order).toEqual(['connect:1', 'stop:1', 'disconnect', 'connect:2']);
     expect(cube.phase).toBe('connected');
-    expect(cube.deviceName).toBe('GAN16ui');
+    expect(transport.requestDevice).toHaveBeenLastCalledWith(expect.objectContaining({ excludedDeviceIds: [] }));
+    expect(cube.deviceName).toBe(scenario === 'unnamed device' ? 'AB:CD:EF:01:23:45' : 'GAN16ui');
   } finally {
     await act(async () => { releaseSubscribe(); releaseStop(); await Promise.all([failed, retry, closing]); root.unmount(); });
     container.remove();

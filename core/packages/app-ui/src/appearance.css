@@ -5,6 +5,14 @@
 @import "./appearance-accent.css";
 @import "./appearance-background.css";
 
+:root {
+  --page-heading-font-size: 24px;
+  --page-toolbar-gap: clamp(4px, calc(5vw - 12px), 24px);
+}
+@media (max-width: 600px) {
+  :root { --page-heading-font-size: 22px; }
+}
+
 /* Canonical theme tokens shared by Web and installed clients. */
 :root,
 .native-appearance-scope {

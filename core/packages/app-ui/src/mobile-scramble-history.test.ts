@@ -373,7 +373,7 @@ describe('mobile displayed-scramble history', () => {
     expect(app).toContain('historyContextKey={historyContext}');
     expect(app).toContain('onRowClick={solve => openHistorySolveDetail(solve)}');
     expect(app).toContain('onQuickComment={solve => openHistorySolveDetail(solve, true)}');
-    expect(app).toContain('message: copy.deletedSolve');
+    expect(app).toContain('message: lastOnly ? copy.deletedLastSolve : copy.deletedSolve');
     expect(app).toContain('repository.restoreSolve(sessionId, solve)');
     expect(app).not.toContain('function HistoryRow(');
     expect(app).not.toContain('timerHistoryQuickActionStates({');

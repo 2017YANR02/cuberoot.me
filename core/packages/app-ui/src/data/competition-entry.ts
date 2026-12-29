@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { parseActivityCode, type ScheduleActivity } from '@cuberoot/shared/comp-schedule';
 import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { compDayBoundary, compLocalDate, isValidIsoDate } from '@cuberoot/shared/iso-date';
-import { loadPersonRegistrations, WCA_ID_REGEX } from '@cuberoot/shared/wca-person';
+import { fetchUserUpcoming, loadIndexedPersonRegistrations, WCA_ID_REGEX } from '@cuberoot/shared/wca-person';
 import { mobileApiUrl, mobileStaticUrl } from './wca-source-adapter';
 
 interface Competition {
@@ -156,22 +156,52 @@ async function rows(url: string, signal: AbortSignal): Promise<Competition[]> {
   return list.filter(c => c && typeof c.id === 'string');
 }
 
+// Neither official endpoint is required if our data already identifies the active event.
+// Otherwise give both requests one short, shared budget and retain partial responses.
+async function officialFallback(id: string, signal: AbortSignal) {
+  const request = new AbortController();
+  const abort = () => request.abort();
+  const deadline = window.setTimeout(abort, 750);
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    const stopped = new Promise<null>(resolve => {
+      request.signal.addEventListener('abort', () => resolve(null), { once: true });
+    });
+    const history = rows('https://www.worldcubeassociation.org/api/v0/persons/' + id + '/competitions', request.signal);
+    const upcoming = fetchUserUpcoming(id, { strict: true, signal: request.signal });
+    return await Promise.all([
+      Promise.race([history.catch(() => null), stopped]),
+      Promise.race([upcoming.catch(() => null), stopped]),
+    ]);
+  } finally {
+    window.clearTimeout(deadline);
+    signal.removeEventListener('abort', abort);
+  }
+}
+
 async function resolveEntry(id: string, signal: AbortSignal) {
-  const [history, official, live, registered, catalog] = await Promise.allSettled([
+  const [history, live, registered, catalog] = await Promise.allSettled([
     rows(mobileApiUrl('/v1/wca/person-page?wcaId=' + id + '&v=2'), signal),
-    rows('https://www.worldcubeassociation.org/api/v0/persons/' + id + '/competitions', signal),
     rows(mobileApiUrl('/v1/wca/person-live-results?wcaId=' + id + '&v=2'), signal),
-    loadPersonRegistrations(id, mobileStaticUrl, signal),
+    loadIndexedPersonRegistrations(id, mobileStaticUrl, signal),
     rows(mobileStaticUrl('/stats/all_upcoming_comps.json'), signal),
   ]);
-  const attended = [live, history, official].flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  const attended = [live, history].flatMap(result => result.status === 'fulfilled' ? result.value : []);
   const ids = registered.status === 'fulfilled' ? registered.value.ids : [];
+  const calendar = catalog.status === 'fulfilled' ? catalog.value : [];
+  let now = Date.now();
+  let entry = competitionEntry(now, attended, ids, calendar);
+  if (!entry.currentId) {
+    const [official, upcoming] = signal.aborted ? [null, null] : await officialFallback(id, signal);
+    if (official) attended.push(...official);
+    if (upcoming) ids.push(...upcoming);
+    now = Date.now();
+    entry = competitionEntry(now, attended, ids, calendar);
+    if (entry.path === COMPETITION_CENTER && history.status === 'rejected' && !official
+      && live.status === 'rejected') return null;
+  }
   const relevant = new Set([...ids, ...attended.map(c => c.id)]);
-  const events = catalog.status === 'fulfilled' ? catalog.value.filter(c => relevant.has(c.id)) : [];
-  const now = Date.now();
-  const entry = competitionEntry(now, attended, ids, events);
-  if (entry.path === COMPETITION_CENTER && history.status === 'rejected' && official.status === 'rejected'
-    && live.status === 'rejected') return null;
+  const events = calendar.filter(c => relevant.has(c.id));
   // Re-evaluate the actual event dates when the tab stays open across midnight.
   // No periodic requests for accounts with no upcoming competition.
   let changeAt = Infinity;

@@ -206,6 +206,14 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     if (player.current) player.current.currentTime = next;
     setPosition(next);
   }
+  async function saveReview(review: ReviewResult) {
+    if (!clip || !onSave) return;
+    try {
+      await onSave(review, `video-${clip.id}-${Math.round(range.start * 1000)}-${Math.round(range.end * 1000)}`, range.start);
+    } catch {
+      if (alive.current) setError(t('复盘已完成，成绩保存失败。', 'Reconstruction complete. Could not save the solve.'));
+    }
+  }
   async function reconstruct() {
     if (!clip || pending.current) return;
     pending.current = true;
@@ -241,11 +249,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
       if (alive.current) {
         setResult(review);
         setPhase('result');
-        try {
-          await onSave?.(review, `video-${clip.id}-${Math.round(range.start * 1000)}-${Math.round(range.end * 1000)}`, range.start);
-        } catch {
-          if (alive.current) setError(t('复盘已完成，成绩保存失败。', 'Reconstruction complete. Could not save the solve.'));
-        }
+        await saveReview(review);
       }
     } catch (cause) {
       if (alive.current) {
@@ -336,7 +340,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
               {viewer === null && <button type="button" className="btn-secondary" onClick={loadViewer}>
                 {t('重新加载复盘工具', 'Reload review tools')}
               </button>}
-            </section> : result && viewer ? <viewer.ReviewResultView copyText={shareTransport?.copy} shareAction={shareTransport && processing.uploadMovie && ((snapshot, identity) => <VideoShareButton
+            </section> : result && viewer ? <viewer.ReviewResultView onEdited={saveReview} copyText={shareTransport?.copy} shareAction={shareTransport && processing.uploadMovie && ((snapshot, identity) => <VideoShareButton
               key={JSON.stringify([clip.id, range.start, range.end, identity])} language={language} transport={shareTransport}
               snapshot={() => ({ ...snapshot(), ...range, wireframes: result.width && result.height
                 ? result.wireframes?.map(row => {

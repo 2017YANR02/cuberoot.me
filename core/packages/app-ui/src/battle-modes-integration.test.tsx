@@ -6,7 +6,7 @@ import type {
   NetRoomState,
   Solve,
 } from '@cuberoot/shared/timer';
-import { DEFAULT_TIMER_TIMING_SETTINGS, generateTimerScramble, indexNetRecordedReplays, NET_RECENT_ROOMS_KEY, netAttemptSolveId, NetRecordingOutbox, type NetOutboxUploader } from '@cuberoot/shared/timer';
+import { NET_BATTLE_LIVE_PROTOCOL_VERSION, DEFAULT_TIMER_TIMING_SETTINGS, generateTimerScramble, indexNetRecordedReplays, NET_RECENT_ROOMS_KEY, netAttemptSolveId, NetRecordingOutbox, type NetOutboxUploader } from '@cuberoot/shared/timer';
 import { TwistyPlayer } from 'cubing/twisty';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import { SOLVED_3X3 } from '@cuberoot/puzzle-solvers/timer-333-cube';
@@ -21,6 +21,7 @@ import {
   type BattleSmartCubeHandlers,
 } from './BattleModes';
 import { COPY } from './copy';
+import * as fixup from './smart-cube/fixup';
 import type { InstalledAppNetBattle } from './platform';
 
 vi.mock('@cuberoot/shared/timer', async (importOriginal) => {
@@ -101,24 +102,24 @@ describe('installed app multiplayer modes', () => {
       close() { this.readyState = 3; }
     });
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    const captures = new WeakMap<HTMLElement, Set<number>>();
-    Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', {
+    const captures = new WeakMap<Element, Set<number>>();
+    Object.defineProperty(Element.prototype, 'setPointerCapture', {
       configurable: true,
-      value: vi.fn(function setPointerCapture(this: HTMLElement, pointerId: number) {
+      value: vi.fn(function setPointerCapture(this: Element, pointerId: number) {
         const ids = captures.get(this) ?? new Set<number>();
         ids.add(pointerId);
         captures.set(this, ids);
       }),
     });
-    Object.defineProperty(HTMLElement.prototype, 'hasPointerCapture', {
+    Object.defineProperty(Element.prototype, 'hasPointerCapture', {
       configurable: true,
-      value: vi.fn(function hasPointerCapture(this: HTMLElement, pointerId: number) {
+      value: vi.fn(function hasPointerCapture(this: Element, pointerId: number) {
         return captures.get(this)?.has(pointerId) ?? false;
       }),
     });
-    Object.defineProperty(HTMLElement.prototype, 'releasePointerCapture', {
+    Object.defineProperty(Element.prototype, 'releasePointerCapture', {
       configurable: true,
-      value: vi.fn(function releasePointerCapture(this: HTMLElement, pointerId: number) {
+      value: vi.fn(function releasePointerCapture(this: Element, pointerId: number) {
         captures.get(this)?.delete(pointerId);
       }),
     });
@@ -260,8 +261,8 @@ describe('installed app multiplayer modes', () => {
     const media = Object.assign(new EventTarget(), { matches: false });
     vi.stubGlobal('matchMedia', vi.fn(() => media));
     if (!captureSupported) {
-      Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: undefined });
-      Object.defineProperty(HTMLElement.prototype, 'hasPointerCapture', { configurable: true, value: undefined });
+      Object.defineProperty(Element.prototype, 'setPointerCapture', { configurable: true, value: undefined });
+      Object.defineProperty(Element.prototype, 'hasPointerCapture', { configurable: true, value: undefined });
     }
     await act(async () => root.render(<LocalBattleMode {...baseProps} playerCount={2} />));
     vi.useFakeTimers();
@@ -377,6 +378,35 @@ describe('installed app multiplayer modes', () => {
     await act(async () => remove.click()); await act(async () => remove.click());
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual([]);
     expect(host.querySelectorAll('.timer-battle-player-actions button')).toHaveLength(0);
+  });
+
+  it('opens the invitation card instead of restoring another room and offers training on both screens', async () => {
+    const state = roomState();
+    const credentials = { playerId: 'abcdef', playerToken: 'x'.repeat(48) };
+    const joinNetRoom = vi.fn<NetBattleClient['joinNetRoom']>()
+      .mockRejectedValueOnce(new Error('room not found'))
+      .mockResolvedValue({ state, credentials });
+    const leaveNetRoom = vi.fn(async () => undefined);
+    const capability: InstalledAppNetBattle = {
+      client: { joinNetRoom, leaveNetRoom, getNetRoom: async () => state } as unknown as NetBattleClient,
+      sessions: { load: async () => ({ code: '5678', name: 'Other', ...credentials }), save: async () => {}, clear: async () => {} },
+    };
+    const onPracticeSelect = vi.fn();
+    await act(async () => root.render(<NetBattleMode {...baseProps} capability={capability}
+      initialInviteCode="1234" onPracticeSelect={onPracticeSelect} />));
+    const picker = () => host.querySelector<HTMLButtonElement>('.timer-practice-control--content button');
+    expect(picker()).toBeTruthy();
+    expect(host.querySelector('.timer-room-lobby h2')?.textContent).toContain('1234');
+    expect(joinNetRoom).toHaveBeenCalledExactlyOnceWith('1234', { name: 'Cuber' });
+    await act(async () => host.querySelector<HTMLButtonElement>('.timer-room-lobby-actions button')!.click());
+    expect(host.querySelector('.timer-room-toolbar')).toBeTruthy();
+    await act(async () => picker()!.click());
+    for (const label of ['CFOP', 'PLL']) {
+      const option = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.trim() === label);
+      await act(async () => option!.click());
+    }
+    expect(onPracticeSelect).toHaveBeenCalledWith(expect.objectContaining({ set: 'pll' }), '333');
+    expect(leaveNetRoom).toHaveBeenCalledWith('1234', credentials);
   });
 
   it.each(['create', 'join'])('uses the shared lobby to %s a room and preserves its protected session', async (entry) => {
@@ -556,6 +586,33 @@ describe('installed app multiplayer modes', () => {
     expect(upload.mock.calls[1][0].solve.timeMs).toBe(1000);
   });
 
+  it.each(['keyboard', 'touch'])('starts and stops online Stackmat pads by %s', async input => {
+    vi.useFakeTimers();
+    const state = roomState();
+    const postNetResult = vi.fn(async () => state);
+    const capability: InstalledAppNetBattle = {
+      client: { getNetRoom: async () => state, ensureNetScramble: async () => state,
+        postNetStatus: async () => state, postNetResult } as unknown as NetBattleClient,
+      sessions: { clear: async () => {}, load: async () => ({
+        code: state.code, name: 'Cuber', playerId: 'abcdef', playerToken: 'x'.repeat(48),
+      }), save: async () => {} },
+    };
+    await act(async () => root.render(<NetBattleMode {...baseProps} capability={capability}
+      displaySettings={{ timerDisplayMode: 'stackmat-g5', stackmatSkin: 'classic', stackmatInputMode: '2-pad' }} />));
+    const pads = host.querySelectorAll('[data-pad]');
+    expect(pads).toHaveLength(2);
+    const press = (direction: 'down' | 'up') => pads.forEach((pad, i) => {
+      if (input === 'touch') dispatchPointer(pad, 'pointer' + direction, i + 1);
+      else window.dispatchEvent(new KeyboardEvent('key' + direction, { code: i ? 'KeyF' : 'KeyA' }));
+    });
+    await act(async () => { press('down'); await vi.advanceTimersByTimeAsync(550); });
+    expect(host.querySelector('.timer-display.ready')).not.toBeNull();
+    await act(async () => { press('up'); });
+    expect(host.querySelector('.timer-display.running')).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); press('down'); press('up'); });
+    expect(postNetResult).toHaveBeenCalledOnce();
+  });
+
   it('allows manual timing on unsupported events while a previous cube disconnect is pending', async () => {
     const state = roomState();
     state.event = '222'; state.players.abcdef.event = '222'; state.scrambles = { '222': 'R U' };
@@ -577,6 +634,116 @@ describe('installed app multiplayer modes', () => {
     await act(async () => dispatchPointer(surface, 'pointerdown', 1));
     expect(surface.querySelector('.timer-display')?.classList).toContain('holding');
     await act(async () => dispatchPointer(surface, 'pointercancel', 1));
+  });
+
+  function connectedRoom(state = roomState()) {
+    const nextNetRound = vi.fn(async () => state);
+    const capability: InstalledAppNetBattle = {
+      client: { getNetRoom: async () => state, postNetStatus: async () => state, nextNetRound } as unknown as NetBattleClient,
+      sessions: { clear: async () => {}, load: async () => ({
+        code: state.code, name: 'Cuber', playerId: 'abcdef', playerToken: 'x'.repeat(48),
+      }), save: async () => {} },
+    };
+    const smartCube = { phase: 'connected' as const, deviceName: 'GAN16ui', facelets: SOLVED_3X3, lastMove: '',
+      connect: async () => '', disconnect: async () => {} };
+    const current: { handlers?: BattleSmartCubeHandlers | null } = {};
+    const props = { ...baseProps, smartCube, capability,
+      onSmartCubeHandlersChange: (value: BattleSmartCubeHandlers | null) => { current.handlers = value; } };
+    return { props, current, nextNetRound };
+  }
+
+  it.each(['local', 'net'])('ignores recovered scramble completion while idle in %s battles', async variant => {
+    const { props, current } = connectedRoom();
+    await act(async () => root.render(variant === 'net'
+      ? <NetBattleMode {...props} />
+      : <LocalBattleMode {...props} playerCount={2} />));
+    const target = smartCubeTargetFacelets("R U R'")!;
+    await act(async () => current.handlers!.onMove("R'", 10, target, undefined, true));
+    expect(host.querySelector('.timer-display.ready')).toBeNull();
+    await act(async () => current.handlers!.onMove("R'", 20, target));
+    expect(host.querySelector('.timer-display.ready')).not.toBeNull();
+  });
+
+  it.each(['local', 'net'])('uses the preferred gesture and disarms on disconnect in %s battles', async variant => {
+    const { props, current } = connectedRoom();
+    await act(async () => root.render(variant === 'net'
+      ? <NetBattleMode {...props} smartCubeSettings={{ liveCubeView: 'net', liveCubeFinish: 'original',
+        gyroEnabled: true, bluetoothAutoReady: 'double-flick' }} />
+      : <LocalBattleMode {...props} playerCount={2} autoReady="double-flick" />));
+    await act(async () => current.handlers!.onMove("R'", 10, smartCubeTargetFacelets("R U R'")!));
+    expect(host.querySelector('.timer-display.ready')).toBeNull();
+    await act(async () => current.handlers!.onMove('R', 20, smartCubeTargetFacelets("R U")!));
+    expect(host.querySelector('.timer-display.ready')).not.toBeNull();
+    await act(async () => current.handlers!.onConnectionLost?.());
+    expect(host.querySelector('.timer-display.ready')).toBeNull();
+  });
+
+  it('replans the online scramble from the actual cube after a wrong turn', async () => {
+    const { props, current } = connectedRoom();
+    const solve = vi.spyOn(fixup, 'solveMobileSmartCubeFixup').mockResolvedValue("F' R U R'");
+    await act(async () => root.render(<NetBattleMode {...props}
+      smartCubeSettings={{ liveCubeView: 'net', liveCubeFinish: 'original', gyroEnabled: true, smartCubeCorrectionLimit: 0 }} />));
+    const wrong = smartCubeTargetFacelets('F')!;
+    await act(async () => current.handlers!.onMove('F', 5, wrong));
+    expect(solve).toHaveBeenCalledWith(wrong, smartCubeTargetFacelets("R U R'"));
+    expect(host.querySelector('.scramble-moves')?.textContent).toContain("F'");
+  });
+
+  it('does not arm after disconnecting during the stillness wait', async () => {
+    vi.useFakeTimers();
+    const { props, current } = connectedRoom();
+    await act(async () => root.render(<NetBattleMode {...props}
+      smartCubeSettings={{ liveCubeView: 'net', liveCubeFinish: 'original', gyroEnabled: true, bluetoothAutoReady: 'still' }} />));
+    await act(async () => {
+      current.handlers!.onMove("R'", 10, smartCubeTargetFacelets("R U R'")!);
+      current.handlers!.onConnectionLost?.();
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    expect(host.querySelector('.timer-display.ready')).toBeNull();
+  });
+
+  it.each(['tap', 'turn', 'waiting', 'recovered'])('advances a settled online round only after everyone finishes (%s)', async action => {
+    const state = roomState();
+    state.results['1'].abcdef = { t: 999, p: 'ok' };
+    if (action === 'waiting') state.players.ghijkl = { ...state.players.abcdef, name: 'Other' };
+    const { props, current, nextNetRound } = connectedRoom(state);
+    await act(async () => root.render(<NetBattleMode {...props} />));
+    await act(async () => {
+      if (action === 'tap') dispatchPointer(host.querySelector('.timer-room-stage .timing-surface')!, 'pointerdown', 1);
+      else current.handlers!.onMove('R', 1, SOLVED_3X3, undefined, action === 'recovered');
+    });
+    expect(nextNetRound).toHaveBeenCalledTimes(action === 'waiting' || action === 'recovered' ? 0 : 1);
+  });
+
+  it('publishes calibrated live orientation independently of recording, and clears it on disconnect', async () => {
+    vi.useFakeTimers();
+    let socket!: EventTarget;
+    const sent: { type: string; quaternion: unknown }[] = [];
+    vi.stubGlobal('WebSocket', class extends EventTarget {
+      static OPEN = 1;
+      readyState = 1;
+      bufferedAmount = 0;
+      constructor() { super(); socket = this; }
+      send(payload: string) { sent.push(JSON.parse(payload)); }
+      close() { this.readyState = 3; }
+    });
+    const { props, current } = connectedRoom();
+    await act(async () => root.render(<NetBattleMode {...props} />));
+    const q = { w: 0, x: 0, y: 1, z: 0 };
+    await act(async () => {
+      socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({
+        type: 'ready', version: NET_BATTLE_LIVE_PROTOCOL_VERSION, gyro: true,
+      }) }));
+      current.handlers!.onGyro?.(q, 10);
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    const last = () => sent.filter(message => message.type === 'gyro').at(-1)?.quaternion;
+    expect(last()).toMatchObject({ w: 0 });
+    await act(async () => root.render(<NetBattleMode {...props} calibrationToken={1} calibrationReference={q} />));
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    expect(last()).toEqual({ w: 1, x: 0, y: 0, z: 0 });
+    await act(async () => { current.handlers!.onConnectionLost?.(); await vi.advanceTimersByTimeAsync(100); });
+    expect(last()).toBeNull();
   });
 
   it('routes a batched smart-cube scramble completion and first solve move through the online timer', async () => {
@@ -657,7 +824,7 @@ describe('installed app multiplayer modes', () => {
     await act(async () => {
       clock = startedAt + 510;
       handlers!.onGyro?.({ w: 1, x: 0, y: 0, z: 0 }, clock);
-      handlers!.onMove("U'", clock, 'U'.repeat(54));
+      handlers!.onMove("U'", clock, 'U'.repeat(54), undefined, true);
       clock = startedAt + 1010;
       handlers!.onMove("R'", clock, SOLVED_3X3);
       handlers!.onSolved(clock);
@@ -758,6 +925,102 @@ describe('installed app multiplayer modes', () => {
     expect(edited.ts).toBe(first.ts);
   });
 
+  it.each([
+    '.pp-trigger', '.shell-players-select button', '[aria-label="Scramble source"]',
+    '.timer-practice-control--content button', '.shell-device-center-trigger',
+  ])('blocks both the cube and opposing touch surface under the local menu %s', async selector => {
+    let handlers: BattleSmartCubeHandlers | null = null;
+    const target = smartCubeTargetFacelets("R U R'")!;
+    const cube = { connect: async () => 'GAN16ui', disconnect: async () => {}, deviceName: 'GAN16ui',
+      facelets: target, lastMove: '', phase: 'connected' as const };
+    await act(async () => root.render(<LocalBattleMode {...baseProps} playerCount={2}
+      onSourceChange={vi.fn()} onPracticeSelect={vi.fn()} smartCube={cube}
+      extraSmartCubes={[{ cube: { ...cube, phase: 'idle' }, renderLiveCube: () => null }]}
+      onSmartCubeHandlersChange={value => { handlers = value; }} />));
+    const trigger = host.querySelector<HTMLButtonElement>(selector)!;
+    const surface = host.querySelector<HTMLElement>('[data-player-id="1"] .timing-surface')!;
+    await act(async () => trigger.click());
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => {
+      handlers!.onMove('R', performance.now(), target);
+      handlers!.onMove('U', performance.now(), SOLVED_3X3);
+      dispatchPointer(surface, 'pointerdown', 1);
+    });
+    expect(host.querySelector('.timer-display.holding, .timer-display.ready, .timer-display.running')).toBeNull();
+    await act(async () => dispatchPointer(surface, 'pointerup', 1));
+    if (trigger.getAttribute('aria-expanded') === 'true') await act(async () => trigger.click());
+    await act(async () => dispatchPointer(surface, 'pointerdown', 2));
+    expect(host.querySelector('.timer-display.holding')).not.toBeNull();
+  });
+
+  it('restores touch input after closing the online players menu', async () => {
+    const state = roomState();
+    const credentials = { playerId: 'abcdef', playerToken: 'x'.repeat(48) };
+    const capability: InstalledAppNetBattle = {
+      client: { getNetRoom: async () => state } as unknown as NetBattleClient,
+      sessions: { load: async () => ({ code: state.code, name: 'Cuber', ...credentials }), save: async () => {}, clear: async () => {} },
+    };
+    await act(async () => root.render(<NetBattleMode {...baseProps} capability={capability} />));
+    const trigger = host.querySelector<HTMLButtonElement>('.shell-players-select button')!;
+    const surface = host.querySelector<HTMLElement>('.timer-room-stage .timing-surface')!;
+    await act(async () => trigger.click());
+    await act(async () => dispatchPointer(surface, 'pointerdown', 1));
+    expect(surface.querySelector('.timer-display.holding')).toBeNull();
+    if (trigger.getAttribute('aria-expanded') === 'true') await act(async () => trigger.click());
+    await act(async () => dispatchPointer(surface, 'pointerdown', 2));
+    expect(surface.querySelector('.timer-display.holding')).not.toBeNull();
+  });
+
+  it.each(['.pp-trigger', '.shell-players-select button'])('guards online cube input and touch under %s', async selector => {
+    const state = roomState();
+    const credentials = { playerId: 'abcdef', playerToken: 'x'.repeat(48) };
+    const capability: InstalledAppNetBattle = {
+      client: { getNetRoom: async () => state, postNetStatus: async () => state } as unknown as NetBattleClient,
+      sessions: { load: async () => ({ code: state.code, name: 'Cuber', ...credentials }), save: async () => {}, clear: async () => {} },
+    };
+    let handlers: BattleSmartCubeHandlers | null = null;
+    const target = smartCubeTargetFacelets("R U R'")!;
+    await act(async () => root.render(<NetBattleMode {...baseProps} capability={capability}
+      smartCube={{ connect: async () => 'GAN16ui', disconnect: async () => {}, deviceName: 'GAN16ui',
+        facelets: target, lastMove: '', phase: 'connected' }}
+      onSmartCubeHandlersChange={value => { handlers = value; }} />));
+    const trigger = host.querySelector<HTMLButtonElement>(selector)!;
+    await act(async () => trigger.click());
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const surface = host.querySelector<HTMLElement>('.timer-room-stage .timing-surface')!;
+    expect(surface.getAttribute('role')).toBeNull();
+    const turn = () => {
+      handlers!.onMove('R', performance.now(), target);
+      handlers!.onMove('U', performance.now(), SOLVED_3X3);
+    };
+    await act(async () => { turn(); dispatchPointer(surface, 'pointerdown', 1); });
+    expect(host.querySelector('.timer-display.ready, .timer-display.running')).toBeNull();
+    if (trigger.getAttribute('aria-expanded') === 'true') await act(async () => trigger.click());
+    await act(async () => turn());
+    expect(host.querySelector('.timer-display.running')).not.toBeNull();
+  });
+
+  it('starts an inspecting smart cube together with a touch player on a synchronized release', async () => {
+    vi.useFakeTimers();
+    localStorage.setItem('battle_syncStart', 'true');
+    localStorage.setItem('battle_inspectionTime', '15');
+    let cube: BattleSmartCubeHandlers | null = null;
+    const target = smartCubeTargetFacelets("R U R'")!;
+    await act(async () => root.render(<LocalBattleMode {...baseProps} playerCount={2}
+      smartCube={{ connect: async () => 'GAN16ui', disconnect: async () => {}, deviceName: 'GAN16ui',
+        facelets: target, lastMove: '', phase: 'connected' }}
+      onSmartCubeHandlersChange={value => { cube = value; }} />));
+    const surface = host.querySelector<HTMLElement>('[data-player-id="1"] .timing-surface')!;
+    await act(async () => cube!.onMove('R', performance.now(), target));
+    await act(async () => { dispatchPointer(surface, 'pointerdown', 2); dispatchPointer(surface, 'pointerup', 2); });
+    expect(host.querySelectorAll('.timer-display.inspecting')).toHaveLength(2);
+    await act(async () => dispatchPointer(surface, 'pointerdown', 3));
+    await act(async () => vi.advanceTimersByTimeAsync(301));
+    expect(host.querySelectorAll('.timer-display.ready')).toHaveLength(2);
+    await act(async () => dispatchPointer(surface, 'pointerup', 3));
+    expect(host.querySelectorAll('.timer-display.running')).toHaveLength(2);
+  });
+
   it('keeps local multiplayer smart-cube timers and recordings scoped to their players', async () => {
     let primary: BattleSmartCubeHandlers | null = null;
     let others: readonly BattleSmartCubeHandlers[] = [];
@@ -798,6 +1061,8 @@ describe('installed app multiplayer modes', () => {
       await act(async () => others[0].onMove('R', now, target));
       now = start + 300;
       await act(async () => others[0].onMove('L', now, 'L'.repeat(54)));
+      now = start + 500;
+      await act(async () => others[0].onMove('B', now, SOLVED_3X3, undefined, true));
       now = start + 1_000;
       await act(async () => others[0].onSolved(now));
       expect(host.querySelector('[data-player-id="0"] .timer-penalty-actions')).toBeNull();
@@ -807,11 +1072,42 @@ describe('installed app multiplayer modes', () => {
       const [round] = JSON.parse(localStorage.getItem('cuberoot_local_battle_rounds_v1')!);
       expect(round.attempts).toMatchObject([
         { playerId: 0, solve: { timeMs: expect.closeTo(1100), device: { name: 'GAN16ui-A' }, moves: [{ m: 'U' }] } },
-        { playerId: 1, solve: { timeMs: expect.closeTo(700), device: { name: 'GAN16ui-B' }, moves: [{ m: 'L' }] } },
+        { playerId: 1, solve: { timeMs: expect.closeTo(700), device: { name: 'GAN16ui-B' }, moves: [{ m: 'L' }, { m: 'B' }] } },
       ]);
     } finally {
       time.mockRestore();
     }
+  });
+
+  it.each(['history', 'admin', 'rename', 'qr', 'device'] as const)('starts through the %s overlay at the server deadline', async overlay => {
+    vi.useFakeTimers();
+    let state = { ...roomState(), syncStart: true, now: Date.now(), roundRoster: ['abcdef'] };
+    const credentials = { playerId: 'abcdef', playerToken: 'x'.repeat(48) };
+    const postNetStatus = vi.fn(async () => ({ ...state, now: Date.now() }));
+    const capability: InstalledAppNetBattle = {
+      client: { getNetRoom: async () => ({ ...state, now: Date.now() }), postNetStatus } as unknown as NetBattleClient,
+      sessions: { load: async () => ({ code: state.code, name: 'Cuber', ...credentials }), save: async () => {}, clear: async () => {} },
+    };
+    const closeDevice = vi.fn();
+    function Fixture() {
+      const [deviceOpen, setDeviceOpen] = useState(overlay === 'device');
+      return <NetBattleMode {...baseProps} capability={capability} inputBlocked={deviceOpen}
+        onSynchronizedStart={() => { closeDevice(); setDeviceOpen(false); }} />;
+    }
+    await act(async () => root.render(<Fixture />));
+    const selector = { history: '[aria-label="Scramble history and results"]', admin: '[aria-label="Room settings"]',
+      rename: '.timer-room-player-name', qr: '[aria-label="Room QR code"]', device: '' }[overlay];
+    if (selector) {
+      await act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
+      expect(document.querySelector('[aria-modal="true"]')).not.toBeNull();
+    }
+    state = { ...state, revision: 2, startAt: Date.now() + 500 };
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    await act(async () => vi.advanceTimersByTimeAsync(501));
+    expect(closeDevice).toHaveBeenCalledOnce();
+    expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+    expect(host.querySelector('.timer-room-stage .timer-display.running')).not.toBeNull();
+    expect(postNetStatus).toHaveBeenCalledWith(state.code, credentials, 'solving');
   });
 
   it('keeps manual input disabled while the server owns a synchronized countdown', async () => {

@@ -430,44 +430,6 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   transform: rotate(90deg);
 }
 
-.timer-toolbar-control {
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  gap: 3px;
-  padding: 0 5px;
-  border-radius: 8px;
-  color: var(--foreground);
-  font-size: 0.84rem;
-  white-space: nowrap;
-  transition: background-color 110ms ease, opacity 110ms ease, transform 110ms ease;
-}
-
-.timer-toolbar-control:active:not(:disabled) {
-  background: var(--shell-hover);
-  transform: scale(0.96);
-}
-
-.timer-toolbar-event > .cubing-icon {
-  color: var(--accent);
-  font-size: 1.05rem;
-}
-
-.timer-toolbar-icon {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted-foreground);
-}
-
-.timer-toolbar-icon:active {
-  background: var(--shell-hover);
-  color: var(--foreground);
-}
-
 .mobile-solution-hints {
   display: flex;
   width: 100%;
@@ -570,31 +532,6 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   overflow: auto;
 }
 
-.mobile-cube-preview {
-  display: inline-flex;
-  width: 152px;
-  height: 114px;
-}
-
-.mobile-cube-preview svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* The same live renderer as Web, inside the existing host-sized preview slot. */
-.mobile-live-cube {
-  --cube-h: 114px;
-  position: relative;
-  justify-content: center;
-}
-
-.mobile-live-cube .live-cube-calibrate {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-}
-
 /* Keep device popovers above the timing area even when the toolbar stays in the grid. */
 .app-shell .shell-topbar.timer-solo-topbar:not([data-use-top-bar]) {
   position: relative;
@@ -653,19 +590,6 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   color: var(--muted-foreground);
 }
 
-.mobile-session-switcher {
-  margin-top: 18px;
-}
-
-.mobile-stats-panel {
-  margin-top: 12px;
-}
-
-.mobile-history-filters {
-  min-width: 0;
-  margin-top: 16px;
-}
-
 .history-view > .timer-history-compare-status {
   margin-top: 10px;
   border: 1px solid var(--border-default);
@@ -678,122 +602,6 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   border-radius: 8px;
 }
 
-.mobile-history-search-row {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
-.mobile-history-search {
-  position: relative;
-  min-width: 0;
-  flex: 1 1 13rem;
-}
-
-.mobile-history-search input {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 36px 0 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 10px;
-  outline: 0;
-  background: transparent;
-}
-
-.mobile-history-search input:focus {
-  border-color: var(--accent);
-}
-
-.mobile-history-match-count {
-  flex: 0 0 auto;
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
-}
-
-.mobile-history-filter-actions {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-  margin-top: 4px;
-}
-
-.mobile-history-filter-panel {
-  display: grid;
-  min-width: 0;
-  gap: 14px;
-  padding: 12px 0 16px;
-  border-bottom: 1px solid var(--border-default);
-}
-
-.mobile-history-date-range {
-  width: 100%;
-  min-width: 0;
-}
-
-.mobile-history-filter-grid {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.mobile-history-filter-grid label {
-  display: grid;
-  min-width: 0;
-  gap: 6px;
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
-}
-
-.mobile-history-filter-grid input {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 10px;
-  border: 1px solid var(--border-default);
-  border-radius: 9px;
-  outline: 0;
-  background: transparent;
-}
-
-.mobile-history-filter-grid input:focus {
-  border-color: var(--accent);
-}
-
-.mobile-history-penalties {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.mobile-history-penalties legend {
-  width: 100%;
-  margin-bottom: 2px;
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
-}
-
-.empty-state {
-  max-width: 28rem;
-  margin-top: 40px;
-  color: var(--muted-foreground);
-  line-height: 1.6;
-}
-
-.history-list {
-  margin-top: 22px;
-}
-
-.penalty-actions,
 .action-row {
   display: flex;
   flex-wrap: wrap;
@@ -1099,20 +907,6 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   border: 0;
 }
 
-@media (orientation: landscape) and (max-height: 560px) {
-  .mobile-cube-preview {
-    display: none;
-  }
-}
-
-/* Compact the preview when the IME reduces the visible viewport. The stage
-   keeps scrolling within the remaining space above navigation. */
-.app-shell--compact-viewport .mobile-cube-preview {
-  width: 120px;
-  height: 90px;
-  --cube-h: 90px;
-}
-
 .battle-mode {
   display: flex;
   width: min(100%, 1000px);
@@ -1172,12 +966,10 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
   .surface-chrome,
   .toast,
   .primary-nav button,
-  .timer-toolbar-control,
   .tools-search-toggle {
     transition: none;
   }
   .primary-nav button:active:not(:disabled),
-  .timer-toolbar-control:active:not(:disabled),
   .tools-search-toggle:active:not(:disabled),
   .choice-button:active:not(:disabled),
   .text-action:active:not(:disabled),
@@ -1213,9 +1005,9 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
 /* Native geometry already excludes the system regions. */
 :root[data-host-viewport] .mobile-timer-stage { min-height: 0; overflow: auto; }
 :root[data-host-viewport] .app-titlebar { padding-inline: 18px; }
-:root[data-host-viewport] .shell-topbar.timer-solo-topbar { padding-inline: 4px; }
-/* Keep the shared evenly spaced row. A fold pane needs phone-sized touch
-   targets even when the full viewport matches the desktop breakpoint. */
+:root[data-host-viewport] .shell-topbar.timer-solo-topbar,
+:root[data-host-viewport] .timer-training-workspace__toolbar[data-has-settings] { padding-inline: 4px; }
+/* A single pane may be phone-sized even when the full window is wide. */
 .timer-workspace[data-fold-axis="vertical"] .timer-solo-topbar .shell-topbar-left {
   --timer-topbar-control-size: 44px;
 
@@ -1230,8 +1022,7 @@ body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface ifram
 }
 /* Reserve the actual label width at large system font scales. Let whole
    controls wrap when even the compact row would overlap. */
-.timer-workspace[data-fold-axis] .timer-solo-topbar .shell-topbar-left,
-.app-shell .timer-solo-topbar:not([data-use-top-bar]) .shell-topbar-left:not([data-practice-toolbar]) {
+.timer-workspace[data-fold-axis] .timer-solo-topbar .shell-topbar-left {
   flex-wrap: wrap;
   row-gap: 0;
 }

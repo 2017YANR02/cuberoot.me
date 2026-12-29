@@ -48,6 +48,7 @@ import { TimerBattleSourceSettings } from '@cuberoot/timer-ui';
 import { indexNetRecordedReplays, NetRecordingOutbox, uploadNetRecordedAttempt } from '@cuberoot/shared/timer';
 import { createNetOutboxStorage, TimerNetOutboxNotice } from '@cuberoot/timer-ui';
 import { BluetoothTimerModal, StackmatModal } from '@cuberoot/timer-ui/external';
+import { installedLivePresentation } from './installed-live-presentation';
 import { useExternalDevices } from './hooks/use-external-devices';
 import { installedContentUnavailable, isInstalledCommunityHref } from '@cuberoot/shared/installed-content';
 import { useInstalledCommunityAvailability } from './hooks/use-installed-community-availability';
@@ -183,6 +184,7 @@ import {
   timerHistoryMoveTargets,
   timerClearCurrentEventConfirmation,
   timerCanStartAttempt,
+  timerEventUsesStopwatch,
   timerCanUseGestureWheel,
   timerCanSwitchScramble,
   timerShouldStopFromExternalPointer,
@@ -219,6 +221,7 @@ import {
   timerSupportsRealWcaScrambles,
   timerSupportsStageSplits,
   timerSupportsSmartCubeAutoTiming,
+  timerSmartCubeStartsAttemptOnTurn,
   TimerAttemptSplitRecorder,
   timerTracksTrainerCase,
   type EventId,
@@ -386,6 +389,7 @@ import {
   mobileApiUrl,
 } from './data/wca-source-adapter';
 import { useTimerController } from './hooks/use-timer-controller';
+import { useGuardedTimerMenu } from './hooks/use-guarded-timer-menu';
 import { LiveTimerDigits, LiveTimerTargetTime } from './TimerLiveReadout';
 import type { BattleSmartCubeHandlers } from './BattleModes';
 import type { PracticeExternalInputHandlers } from './InstalledPractice';
@@ -395,7 +399,7 @@ import {
   visibleViewportHeight,
 } from './mobile-viewport';
 import type { InstalledAppHost } from './platform';
-import { receivePdfExport } from './file-export';
+import { receiveEmbeddedExport } from './file-export';
 import { NavigationSearchOverlay } from './NavigationSearchOverlay';
 import { COMPETITION_CENTER, competitionEntryId, resolveCompetitionEntryPath, useCompetitionEntry } from './data/competition-entry';
 import { createWebSessionGuard, scheduleWebPreload, startWebSurfaceHandshake } from './web-surface-handshake';
@@ -593,8 +597,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       timerSound.dispose();
     };
   }, [timerSound, metronome]);
-  const [lastResult, setLastResult] = useState<SolveResult | null>(null);
-  const [lastPenalty, setLastPenalty] = useState<Penalty | null>(null);
+  const [readout, setReadout] = useState<(TimerLiveCompletion & { pending?: boolean }) | null>(null);
   const [recapSolveId, setRecapSolveId] = useState<string | null>(null);
   const recapAttemptRevisionRef = useRef(0);
   const storeLoaded = store !== null;
@@ -651,6 +654,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const activePrimaryTab: PrimaryView = selectedView === 'tools' || selectedView === 'chat' || selectedView === 'account' || selectedView === 'competition' ? selectedView : 'timer';
   const [settingsCategory, setSettingsCategory] = useState<TimerSettingCategoryId>('timer');
   const [timerMode, setTimerMode] = useState<TimerPlayersValue>(1);
+  const [netInvite, setNetInvite] = useState<{ code: string; revision: number } | null>(null);
+  useEffect(() => {
+    if (view !== 'timer' || timerMode !== 'net') setNetInvite(null);
+  }, [view, timerMode]);
   useEffect(() => {
     if (communityAvailability === false && timerMode === 'net') {
       setTimerMode(1);
@@ -789,7 +796,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [pendingSolves, setPendingSolves] = useState<Array<{
     ownerAtSaveStart: string;
     sessionId: string;
-    solve: Omit<Solve, 'id' | 'ts'>;
+    solve: Solve;
   }>>([]);
   const retryingPendingSolveRef = useRef(false);
   const [retryingPendingSolve, setRetryingPendingSolve] = useState(false);
@@ -896,7 +903,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const finishLayoutEditing = useCallback(() => { layoutEditingRef.current = false; setLayoutEditing(false); }, []);
   useEffect(() => { if (view !== 'timer' || timerMode !== 1) finishLayoutEditing(); }, [view, timerMode, finishLayoutEditing]);
   const timerPanelBlocking = layoutEditing || solverBlocking || statsOpen || historyModalOpen || replayBlocking;
-  const timerOverlayBlocking = timerPanelBlocking || openOverlay !== null;
+  const { menu: timerMenu, open: nativeMenuOpen, pending: nativeMenuPending } = useGuardedTimerMenu(
+    host.nativeTimerEventMenu,
+    () => timerPhaseRef.current === 'running' || practiceRunning.current || battleModeActiveRef.current,
+  );
+  const [difficultyOpen, setDifficultyOpen] = useState(false);
   const topbarPickerOpen = openOverlay === TIMER_OVERLAY_IDS.practiceContent
     || openOverlay === TIMER_OVERLAY_IDS.practiceMethod
     || openOverlay === TIMER_OVERLAY_IDS.puzzlePicker
@@ -1051,6 +1062,18 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const bldMemoActive = (store?.settings.bldMemo ?? true) && isBldEvent(activeEvent);
   const timingEnabled = store?.settings.timingEnabled ?? true;
   timingEnabledRef.current = timingEnabled;
+  const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
+  const timerDialogOpen = deviceMenuOpen || confirmController.open || difficultyOpen || searchOverlayOpen || trainerSubsetOpen !== null;
+  const timerOverlayBlocking = timerPanelBlocking || openOverlay !== null || nativeMenuOpen || timerDialogOpen;
+  const timerDialogRef = useRef(timerDialogOpen);
+  timerDialogRef.current = timerDialogOpen;
+  // BLE listeners outlive the render that registered them. Read the current
+  // blockers, including the interval before UIKit presents or React re-renders.
+  const hardwareBlocked = useCallback(() => nativeMenuPending.current || timerDialogRef.current
+    || searchOverlayOpenRef.current || manualEntryOpenRef.current || openOverlayRef.current !== null
+    || statsOpenRef.current || historyModalOpenRef.current || replayBlockingRef.current
+    || solverBlockingRef.current || layoutEditingRef.current || timerContextMutationBusyRef.current
+    || viewRef.current === 'settings' || !timingEnabledRef.current || !!storeRef.current?.settings.manualInput || !timerEventUsesStopwatch(storeRef.current?.settings.event), []);
   const hideRunningTime = store?.settings.hideTime ?? false;
   const displaySettings = useMemo(() => normalizeStackmatDisplaySettings(store?.settings), [store?.settings]);
   const padMode = usesStackmatPads(displaySettings);
@@ -1237,6 +1260,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const historyDetailSolve = historyDetail?.context === historyContext
     ? solves.find((solve) => solve.id === historyDetail.solveId) ?? null
     : null;
+  // Imported PLL chains record moves without a single scramble or a CFOP solve.
+  const showDetailPreview = historyDetailSolve?.event !== 'pll-chain';
+  const showDetailReport = showDetailPreview && Boolean(historyDetailSolve?.moves?.length);
   const historyDetailIndex = historyDetailSolve
     ? solves.findIndex((solve) => solve.id === historyDetailSolve.id)
     : -1;
@@ -2248,6 +2274,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         // Older websites use this flag to hide the Account Settings tab.
         shellNavigation: surface !== 'account',
         practiceNavigation: surface === 'tools',
+        competitionNavigation: surface !== 'competition',
         inlineAccountSettings: surface === 'account' ? true : undefined,
         accountDetailNavigation: surface === 'account' ? true : undefined,
         appearance: surface !== 'account' || host.accountPreviewOrigin || accountInlineSettingsRef.current
@@ -2341,6 +2368,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       currentSession: () => authSessionRef.current,
       openExternal: href => host.openExternal(href),
       language: accountEntryLocale, nativeAuth: host.nativeAuth, signal: controller.signal, appScheme: auth.appScheme,
+      listenForLinkReturn: auth.listenForLinkReturn,
       waiting: () => setLinkWaiting(true),
       confirm: label => {
         const source = label ? name + ' (' + label + ')' : name;
@@ -2369,7 +2397,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         setLinkWaiting(false);
       }
     });
-  }, [accountEntryLocale, announce, auth.appScheme, auth.refreshAccountSession, host, loadAccountDetails]);
+  }, [accountEntryLocale, announce, auth.appScheme, auth.listenForLinkReturn, auth.refreshAccountSession, host, loadAccountDetails]);
 
   const navigateAccount = useCallback((page: AccountPage, notificationRoute?: string) => {
     const previousPage = accountPageRef.current;
@@ -2471,6 +2499,18 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   useEffect(() => {
     if (accountDetails && !auth.loading && !auth.session) navigateAccount('home');
   }, [accountDetails, auth.loading, auth.session, navigateAccount]);
+
+  const backFromAccount = useCallback(() => {
+    const page = accountPageRef.current;
+    if (page === 'home') return;
+    if (isAccountDetailsPage(page) && webDepthRef.current.account > 0) {
+      webFrameRefs.current.account?.contentWindow?.postMessage(mobileEmbedBackMessage('account'), accountWebOrigin);
+    } else if (page === 'sign-in' && accountChoiceBackRef.current) {
+      accountChoiceBackRef.current();
+    } else {
+      navigateAccount(page === 'recover-password' ? 'sign-in' : 'home');
+    }
+  }, [accountWebOrigin, navigateAccount]);
 
   const retryWebSurface = useCallback((surface: WebSurface, automaticAccountRetry = false) => {
     clearWebSurfaceHandshake(surface);
@@ -2820,10 +2860,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setCompetitionEntryRoute(null);
   }, [competitionOwner]);
 
+  const navigationBlocked = useCallback(() => practiceRunning.current || timingRunningRef.current
+    || timerPhaseRef.current === 'running' || battleModeActiveRef.current || timerContextMutationBusyRef.current, []);
   const selectPrimaryView = useCallback((next: PrimaryView) => {
-    if (practiceRunning.current || timingRunningRef.current
-      || battleModeActiveRef.current
-      || timerContextMutationBusyRef.current) {
+    if (navigationBlocked()) {
       announce(copy.finishAttemptFirst);
       return false;
     }
@@ -2917,7 +2957,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     triggerHaptic('selection');
     setView(next);
     return true;
-  }, [announce, clearWebSurfaceHandshake, connection, copy.finishAttemptFirst, navigateAccount, retryWebSurface, returnCompetitionToHome, triggerHaptic,
+  }, [announce, clearWebSurfaceHandshake, connection, copy.finishAttemptFirst, navigationBlocked, navigateAccount, retryWebSurface, returnCompetitionToHome, triggerHaptic,
     webSurfaceStatus.tools, webSurfaceStatus.chat, webSurfaceStatus.competition]);
 
   const openAppAppearance = useCallback(() => {
@@ -2961,6 +3001,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       selectPrimaryView('timer');
       return;
     }
+    if (normalizedPath === COMPETITION_CENTER && !destination.search && !destination.hash) {
+      selectPrimaryView('competition');
+      return;
+    }
     if (normalizedPath === '/chat' && !destination.search && !destination.hash) {
       selectPrimaryView('chat');
       return;
@@ -3000,17 +3044,36 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       openWebsiteRoute(next.route, true);
       return;
     }
+    if (next.mode === 'net' && !communityAvailableRef.current) {
+      announce(copy.actionFailed);
+      return;
+    }
     if (!selectPrimaryView('timer')) return;
     setOnlineExercise(false);
     if (!storeRef.current) return;
     cancelTimerArmRef.current();
     setOpenOverlay(null);
+    if (next.mode === 'net') {
+      setPractice(null);
+      setNetInvite(previous => ({ code: next.params.get('room')!, revision: (previous?.revision ?? 0) + 1 }));
+      setTimerMode('net');
+      return;
+    }
     setTimerMode(1);
     if (next.mode === 'solo') {
       setPractice(null);
       openSoloPractice.current(next.params);
     } else setPractice(next);
-  }, [selectPrimaryView, openWebsiteRoute, announce, copy.finishAttemptFirst]);
+  }, [selectPrimaryView, openWebsiteRoute, announce, copy.finishAttemptFirst, copy.actionFailed]);
+
+  // Hosts may also provide the room parameters on the local shell URL at launch.
+  const openingSearch = useRef(window.location.search);
+  useEffect(() => {
+    if (!store || communityAvailability === null || !openingSearch.current) return;
+    const url = new URL('/timer' + openingSearch.current, SITE_ORIGIN);
+    openingSearch.current = '';
+    if (practiceDestination(url)?.mode === 'net') openToolsRoute(url.href);
+  }, [store, communityAvailability, openToolsRoute]);
 
   const remoteReturnRef = useRef(0);
   useEffect(() => {
@@ -3092,7 +3155,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return;
       }
       if ((toolsSource && viewRef.current === publicTab) || (accountSource && viewRef.current === 'account')) {
-        if (receivePdfExport(event, host.exportPdf)) return;
+        if (receiveEmbeddedExport(event, host.exportBlob, () => announce(copy.actionFailed))) return;
       }
       if (event.data?.type === 'cuberoot:mobile:request-init') {
         if (toolsSource && event.data.surface === 'tools') postWebSurfaceInit(publicTab);
@@ -3392,7 +3455,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         if (next && next.mode !== 'online' && viewRef.current === 'tools'
           && (next.mode !== 'reference' || next.route !== currentRoute)) {
           openToolsRoute(destination.href);
-          if (next.mode === 'local' || next.mode === 'solo') {
+          if (next.mode === 'local' || next.mode === 'solo' || next.mode === 'net') {
             if (navigation.depth > 0) frame.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
             else returnToolsToHomeRef.current();
           }
@@ -3535,12 +3598,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     : { page: `account/${accountPage}`, parent: accountPage === 'home' ? null
       : accountPage === 'recover-password' ? 'account/sign-in' : 'account/home' };
   const toolsPreview = webPreview.tools ?? { page: 'tools/home', parent: null };
-  const timerPage = practice ? 'timer/practice' : timerMode === 1 ? 'timer' : `timer/${timerMode}`;
+  const fullscreenSolo = fullscreen && !practice && timerMode === 1;
+  const timerPage = practice ? 'timer/practice' : fullscreenSolo ? 'timer/fullscreen' : timerMode === 1 ? 'timer' : `timer/${timerMode}`;
   const baseView = view === 'appearance' ? appearanceReturnRef.current : view;
   const basePreview = baseView === 'account' ? accountPreview : baseView === 'tools' ? toolsPreview
     : baseView === 'chat' ? webPreview.chat ?? { page: 'chat', parent: null }
     : baseView === 'competition' ? webPreview.competition ?? { page: 'competition', parent: null }
-    : baseView === 'timer' ? { page: timerPage, parent: practice ? 'timer' : timerMode === 1 || battleModeActive ? null : 'timer' }
+    : baseView === 'timer' ? { page: timerPage, parent: practice || fullscreenSolo ? 'timer' : timerMode === 1 || battleModeActive ? null : 'timer' }
     : { page: baseView, parent: timerPage };
   const modal = openOverlay ?? (trainerSubsetOpen || (statsOpen && 'stats') || (replayBlocking && 'replay')
     || (manualEntryOpen && 'manual') || (historyModalOpen && 'history-dialog') || (layoutEditing && 'layout')
@@ -3563,6 +3627,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     void host.addBackButtonListener((source) => {
       if (!active) return;
       if (confirmControllerRef.current.dismiss()) return;
+      if (bluetoothButtonRef.current?.getAttribute('aria-expanded') === 'true') {
+        bluetoothButtonRef.current.click();
+        return;
+      }
       if (toolsBlePickerRef.current) { toolsBlePickerRef.current.cancel(); return; }
       // Back closes search first; never leave to Timer or exit the app from it.
       if (searchOverlayOpenRef.current || toolsSearchOpenRef.current) {
@@ -3572,11 +3640,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
       const current = viewRef.current;
       if (current === 'account' && accountPageRef.current !== 'home' && webDepthRef.current.account === 0) {
-        if (accountPageRef.current === 'sign-in' && accountChoiceBackRef.current) {
-          accountChoiceBackRef.current();
-          return;
-        }
-        navigateAccount(accountPageRef.current === 'recover-password' ? 'sign-in' : 'home');
+        backFromAccount();
         return;
       }
       if (current === 'appearance') { setView(appearanceReturnRef.current); return; }
@@ -3716,7 +3780,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (current === 'appearance') return shell.querySelector('.app-appearance-settings');
       if (current === 'history') return shell.querySelector('.history-view');
       if (current === 'timer' && practiceActive.current) return shell.querySelector('.installed-practice');
-      if (current === 'timer' && timerModeRef.current !== 1 && !battleModeActiveRef.current) {
+      if (current === 'timer' && (fullscreenRef.current || timerModeRef.current !== 1) && !battleModeActiveRef.current) {
         return shell.querySelector('.view-container');
       }
       return null;
@@ -3731,7 +3795,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       active = false;
       void removeListener?.();
     };
-  }, [announce, closeHistorySolveDetail, copy.finishAttemptFirst, host, navigateAccount, returnToolsToHome, webSurfaceOrigin]);
+  }, [announce, closeHistorySolveDetail, copy.finishAttemptFirst, host, backFromAccount, returnToolsToHome, webSurfaceOrigin]);
 
   useEffect(() => {
     const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -3849,6 +3913,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     activeEvent,
     scrambleSource,
   );
+  const manualEntryEnabled = !timerEventUsesStopwatch(activeEvent) || !!store?.settings.manualInput;
   const attemptCanStart = timerCanStartAttempt({
     availability: scrambleAvailability === 'ready'
       ? 'ready'
@@ -3914,7 +3979,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [attemptSplitState, setAttemptSplitState] = useState<TimerAttemptSplitState>({ stages: {} });
   const [attemptSplitRecorder] = useState(() => new TimerAttemptSplitRecorder(setAttemptSplitState));
   const attemptStartedAtRef = useRef(0);
-  const liveCompletionRef = useRef<TimerLiveCompletion | null>(null);
   const { solve: liveSolve, publish: publishLiveSolve, clear: clearLiveSolve } = useLiveSmartCubeAttempt(
     smartCubeAttemptProducerRef.current, () => timerPhaseRef.current === 'running' && attemptRef.current
       ? { startedAt: attemptStartedAtRef.current, event: attemptRef.current.event, scramble: attemptRef.current.scramble }
@@ -3923,8 +3987,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const externalOperationRef = useRef(0);
   const [externalConnectAttempt, setExternalConnectAttempt] = useState<{kind: 'smart-timer' | 'stackmat'; promise: Promise<void>} | null>(null);
   const completeSolve = useCallback((result: SolveResult) => {
-    setLastResult(result);
-    setLastPenalty(result.autoPenalty);
+    clearLiveSolve();
     const splitResult = attemptSplitRecorder.finish(result.timeMs);
     const displayedEntry = currentScrambleEntry;
     const attempt = attemptRef.current
@@ -3940,7 +4003,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const multiAttempt = Boolean(trainingRef.current);
     if (!multiAttempt) advanceDisplayedScramble();
     const revision = storeSnapshotGateRef.current.beginMutation();
-    const solve: Omit<Solve, 'id' | 'ts'> = {
+    const solve = repository.prepareSolve({
       ...(attempt.caseId ? { caseId: attempt.caseId } : {}),
       event: attempt.event,
       inspectionMs: result.inspectionMs || undefined,
@@ -3951,13 +4014,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       scramble: attempt.scramble,
       scrambleSource: attempt.scrambleSource,
       timeMs: result.timeMs,
-    };
+    });
     Object.assign(solve, smartCubeAttemptProducerRef.current.finishSolveFields(solve));
-    liveCompletionRef.current = { context: sessionId, solve: { ...solve, id: crypto.randomUUID(), ts: Date.now() } };
+    setReadout({ context: sessionId, solve, pending: true });
     const ownerAtSaveStart = wcaAutoMarkOwnerKey(authSessionRef.current);
     const recapRevision = recapAttemptRevisionRef.current;
-    const priorSolveIds = new Set((storeRef.current?.database.dataBySession[sessionId]?.[solve.event] ?? []).map((item) => item.id));
-    void repository.addSolve(solve, sessionId).then((data) => {
+    void repository.savePreparedSolve(solve, sessionId).then((data) => {
       storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
       markSavedWcaSolve(solve, ownerAtSaveStart);
       if (!multiAttempt && recapRevision === recapAttemptRevisionRef.current
@@ -3970,8 +4032,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         && storeRef.current?.database.activeSessionId === sessionId
         && activeEventRef.current === solve.event && viewRef.current === 'timer'
         && shouldAutoRecap(solve, storeRef.current?.settings ?? {})) {
-        const saved = [...(data.database.dataBySession[sessionId]?.[solve.event] ?? [])].reverse().find((item) => !priorSolveIds.has(item.id)
-          && item.timeMs === solve.timeMs && item.scramble === solve.scramble);
+        const saved = data.database.dataBySession[sessionId]?.[solve.event]?.find(item => item.id === solve.id);
         if (saved) {
           // Match Web: narrow screens open full detail over the timer; wide
           // screens keep the completed reconstruction in the workspace rail.
@@ -3991,6 +4052,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     applyStoreSnapshot,
     attemptSplitRecorder,
     currentScrambleEntry,
+    clearLiveSolve,
     markSavedWcaSolve,
     openHistorySolveDetail,
     recoverLatestStoreSnapshot,
@@ -4002,7 +4064,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     retryingPendingSolveRef.current = true;
     setRetryingPendingSolve(true);
     const revision = storeSnapshotGateRef.current.beginMutation();
-    void repository.addSolve(pending.solve, pending.sessionId).then((data) => {
+    void repository.savePreparedSolve(pending.solve, pending.sessionId).then((data) => {
       setPendingSolves((current) => current.filter((candidate) => candidate !== pending));
       storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
       markSavedWcaSolve(pending.solve, pending.ownerAtSaveStart);
@@ -4018,15 +4080,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [announce, applyStoreSnapshot, copy.saveRetryFailed, copy.saveSessionMissing, markSavedWcaSolve, pendingSolves, recoverLatestStoreSnapshot]);
 
   const timer = useTimerController({
-    inputBlocked: () => externalActiveRef.current,
-    smartCubeActive: () => Boolean(connectedSmartCubeRef.current || smartCubeAttemptDeviceRef.current),
+    inputBlocked: () => externalActiveRef.current || nativeMenuPending.current,
+    smartCubeActive: () => Boolean(smartCubeAttemptDeviceRef.current
+      || (connectedSmartCubeRef.current && timerSmartCubeStartsAttemptOnTurn(activeEventRef.current))),
     trainingStartMode: trainingTimingMode,
     canManualArmTraining: () => smartCubeGuidance.match === true,
     onTransition: transition => {
       timerPhaseRef.current = transition.state.phase;
+      if (transition.effects.includes('reset')) setReadout(null);
       onTimerSoundTransition(transition);
     },
-    canStart: training ? Boolean(training.activeId) : attemptCanStart,
+    canStart: training ? Boolean(training.activeId) : attemptCanStart && timerEventUsesStopwatch(activeEvent),
     enabled: view !== 'settings' && timerVisible
       && timerMode === 1
       && timingEnabled
@@ -4038,6 +4102,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     onComplete: completeSolve,
     onStart: (startedAtMs, cubeStart) => {
       recapAttemptRevisionRef.current++;
+      setReadout(null);
       setRecapSolveId(null);
       const entry = trainingRef.current ? trainingRef.current.active()?.context?.entry
         : scrambleHistoryRef.current.list[scrambleHistoryRef.current.idx];
@@ -4054,7 +4119,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         };
       }
       attemptStartedAtRef.current = startedAtMs;
-      liveCompletionRef.current = null;
       clearLiveSolve();
       smartCubeAttemptDeviceRef.current = connectedSmartCubeRef.current;
       attemptSplitRecorder.begin({
@@ -4153,6 +4217,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const timerRef = useRef(timer);
   timerRef.current = timer;
   const external = useExternalDevices(host, language, (kind, event) => {
+    // Choosing manual scrambles focuses the inline queue automatically. It can
+    // coexist with cube-guided training, but cannot start an external timer.
+    if (event.state === 'RUNNING' && (hardwareBlocked()
+      || (manualScrambleInput.current !== null && document.activeElement === manualScrambleInput.current))) return;
     if (practiceActive.current) {
       const targetKind = kind === 'smart-timer' ? 'bluetooth' : 'stackmat';
       const handlers = practiceExternalInputRef.current;
@@ -4184,7 +4252,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
     if (event.state === 'RUNNING') {
       if (attempt || timerPhaseRef.current === 'running' || timerMode !== 1 || !timerVisible || view === 'settings'
-        || timerContextMutationBusy || statsOpen || historyModalOpen || replayBlocking || !attemptCanStartRef.current) return;
+        || !attemptCanStartRef.current) return;
       const sessionId = storeRef.current?.database.activeSessionId;
       const entry = scrambleHistoryRef.current.list[scrambleHistoryRef.current.idx];
       if (!sessionId || !entry) return;
@@ -4268,7 +4336,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     },
     autoReadyOnScramble: () => trainingRef.current ? true : trainingTimingMode() ? trainingTimingMode() !== 'manual'
       : storeRef.current?.settings.bluetoothAutoReady === 'scrambled',
-    canStartAttempt: () => trainingRef.current ? Boolean(trainingRef.current.active()?.context) && !layoutEditingRef.current : attemptCanStartRef.current,
+    isInputBlocked: hardwareBlocked,
+    canStartAttempt: () => !hardwareBlocked() && (trainingRef.current ? Boolean(trainingRef.current.active()?.context) && !layoutEditingRef.current : attemptCanStartRef.current),
     isExternalTimerActive: () => externalActiveRef.current || externalAttemptRef.current !== null,
     getPhase: () => timerPhaseRef.current,
     correctionLimit: () => storeRef.current?.settings.smartCubeCorrectionLimit,
@@ -4379,7 +4448,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (id !== owner.current) return;
       smartCubeAnchorController.move(move, timestamp);
       if (timerModeRef.current !== 1) {
-        if (!futureHistory) battleSmartCubeHandlersRef.current?.onMove(move, timestamp, facelets, clock);
+        battleSmartCubeHandlersRef.current?.onMove(move, timestamp, facelets, clock, futureHistory || !!metadata?.delayed);
         return;
       }
       if (reviewCube) { reviewCube.move(move, timestamp, facelets, clock); return; }
@@ -4481,14 +4550,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   useAutoReady({
     enabled: !training && view !== 'settings' && timerVisible && timerMode === 1 && smartCube.phase === 'connected' && timingEnabled
       && !externalActive
-      && !trainingTimingMode()
+      && timerSmartCubeStartsAttemptOnTurn(activeEvent) && !trainingTimingMode()
       && attemptCanStart
       && !manualEntryOpen && !timerOverlayBlocking
       && (timer.machine.phase === 'idle' || timer.machine.phase === 'inspecting' || timer.machine.phase === 'stopped')
       && !timerContextMutationBusy
       && (store?.settings.bluetoothAutoReady === 'still' || store?.settings.bluetoothAutoReady === 'double-flick'),
     mode: store?.settings.bluetoothAutoReady === 'double-flick' ? 'double-flick' : 'still',
-    onReady: () => { if (!externalActiveRef.current) timer.armFromCube(); },
+    onReady: () => { if (!externalActiveRef.current && !hardwareBlocked()) timer.armFromCube(); },
     onMoveSubscriber: (callback) => {
       smartCubeMoveSubscribersRef.current.add(callback);
       return () => { smartCubeMoveSubscribersRef.current.delete(callback); };
@@ -4631,6 +4700,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (pool.adding && panelCube.phase !== 'connected') pool.remove(pool.adding);
   };
 
+  const dismissSynchronizedDevice = useCallback(() => {
+    const trigger = bluetoothButtonRef.current;
+    if (trigger?.getAttribute('aria-expanded') === 'true') trigger.click();
+    if (openOverlayRef.current !== TIMER_OVERLAY_IDS.smartCubeDevice) return;
+    closeDeviceOverlayRef.current();
+    openOverlayRef.current = null;
+    setOpenOverlay(current => current === TIMER_OVERLAY_IDS.smartCubeDevice ? null : current);
+  }, []);
   const scanSmartCubes = useCallback(async () => {
     const token = ++externalOperationRef.current;
     try {
@@ -4698,6 +4775,25 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const handle = window.setTimeout(() => setTargetOvershot(true), Math.ceil(remaining) + 1);
     return () => window.clearTimeout(handle);
   }, [timer.machine.phase, timer.machine.startedAtMs, targetMs]);
+  // Manual entries may follow a timed solve, even with exactly the same time.
+  // Keep the pending stop visible until its first committed snapshot arrives.
+  const readoutSession = store?.database.activeSessionId;
+  const completion = useMemo(() => {
+    if (!readout || readout.context !== readoutSession || readout.solve.event !== activeEvent) return null;
+    const newest = solves.at(-1);
+    const current = newest?.id === readout.solve.id ? newest : solves.find(item => item.id === readout.solve.id);
+    if (current) return { context: readout.context, solve: current };
+    return readout.pending ? readout : null;
+  }, [activeEvent, readout, readoutSession, solves]);
+  const lastPenalty = completion?.solve.penalty ?? null;
+  useLayoutEffect(() => {
+    if (!readout) return;
+    if (completion) {
+      if (readout.pending && completion !== readout) setReadout(completion);
+    } else if (timer.machine.phase === 'stopped') {
+      timer.reset();
+    }
+  }, [completion, readout, timer.machine.phase, timer.reset]);
   const feedbackDisplayMs = timer.machine.phase === 'running'
     ? (targetOvershot && targetMs !== null ? targetMs + 1 : 0)
     : timer.machine.lastMs ?? 0;
@@ -4720,12 +4816,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     });
   };
   let timerInstruction: string = timingEnabled ? copy.holdToArm : copy.nextScramble;
+  const liveContentId = useMemo(() => menuEvent === activeEvent ? practiceContent?.id
+    : selectedTimerPracticeContent(timerPracticeContents(activeEvent), activeEvent, scramble222Type, null)?.id,
+  [menuEvent, activeEvent, practiceContent?.id, scramble222Type]);
   const liveShareApiUrl = mobileApiUrl;
   const liveShare = useTimerLiveShare({ apiUrl: liveShareApiUrl, websocketUrl: liveShareApiUrl('/v1/timer/live-shares/socket').replace(/^http/, 'ws') }, {
     snapshot: () => {
       const machine = timer.machine, now = performance.now();
       return {
         state: { context: store?.database.activeSessionId ?? '', sessionName: activePrintSessionName ?? '', event: activeEvent, scramble,
+          ...installedLivePresentation(liveContentId, scrambleSource, store?.settings,
+            smartCube.phase === 'connected' ? smartCubeGuidance : null, smartCubeScrambleMatch),
           phase: machine.phase, elapsedMs: machine.phase === 'running' ? Math.max(0, now - (machine.startedAtMs ?? now)) : machine.lastMs ?? 0,
           inspectionMs: machine.inspectionStartedAtMs === null ? 0 : Math.max(0, now - machine.inspectionStartedAtMs),
           inspectionSec: machine.inspectionSec ?? store?.settings.inspectionSec ?? 0, sampledAt: Date.now(), lastPenalty,
@@ -4734,7 +4835,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           quaternion: smartCube.phase === 'connected' && store?.settings.gyroEnabled && smartCubeQuatRef.current
             ? applyOrientation(smartCubeQuatRef.current, calibrationReferenceRef.current,
               { basis: sensorBasisForBrand(smartCube.model), mirror: mirrorForBrand(smartCube.model) }) : null },
-        attempt: machine.phase === 'stopped' ? timerLiveCompletedAttempt(liveCompletionRef.current, store?.database.activeSessionId ?? '', activeEvent) : captureTimerLiveAttempt(smartCubeAttemptProducerRef.current, machine.phase === 'running' && attemptRef.current ? {
+        attempt: machine.phase === 'stopped' ? timerLiveCompletedAttempt(completion, store?.database.activeSessionId ?? '', activeEvent) : captureTimerLiveAttempt(smartCubeAttemptProducerRef.current, machine.phase === 'running' && attemptRef.current ? {
           startedAt: attemptStartedAtRef.current, event: attemptRef.current.event, scramble: attemptRef.current.scramble,
           trainingStartMode: machine.trainingStartMode } : null), history: sessionHistory.live(),
       };
@@ -4839,6 +4940,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       : descriptor.retryable;
     return { ...descriptor, retryable };
   })();
+  const scrambleClipboard = !layoutEditing && timerCanSwitchScramble(timer.machine.phase)
+    ? { localize: (text: { en: string; zh: string }) => text[language], writeText: host.writeClipboardText } : undefined;
   const scrambleText = scrambleSource === 'manual' && scramble.length === 0
     ? ''
     : activeEvent === 'custom' && scramble.length === 0
@@ -5091,8 +5194,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const committed = storeSnapshotGateRef.current.commitIfLatest(revision, data, (latest) => {
         invalidateCurrentScramble();
         timer.reset();
-        setLastResult(null);
-        setLastPenalty(null);
         applyStoreSnapshot(latest);
       });
       if (committed && !timerSupportsSmartCubeAutoTiming(nextEvent) && smartCube.phase === 'connected') {
@@ -5120,6 +5221,19 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     else if (source === 'wca' || source === 'real') setScrambleSource('wca');
     else if (source === 'random' || (entry && entry.id !== 'solve')) setScrambleSource('random');
     selectTimerEvent(entry?.timer?.event ?? event);
+  };
+
+  const openBattlePractice = (entry: TimerPracticeContent, event: EventId) => {
+    if (!entry.timer) {
+      const params = timerBattleTrainingQuery(entry, event);
+      if (params) openToolsRoute(`/timer?${params}`);
+      return;
+    }
+    setScrambleSource('random');
+    if (entry.timer.type222) updateScramble222Type(entry.timer.type222);
+    selectTimerEvent(entry.timer.event);
+    timerModeRef.current = 1;
+    setTimerMode(1);
   };
 
   const openPractice = (entry: TimerPracticeContent, method: 'train' | 'memo' | 'recognize', select = false) => {
@@ -5161,11 +5275,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   };
 
   const updateSolve = useCallback((solve: Solve, changes: Partial<Pick<Solve, 'penalty' | 'comment' | 'bld' | 'reconOk'>>) => {
-    const last = solvesRef.current[solvesRef.current.length - 1];
+    if (changes.penalty === '+2' && !timerEventUsesStopwatch(solve.event)) return;
     if (changes.penalty && changes.penalty !== solve.penalty) {
       triggerHaptic(changes.penalty === 'DNF' || changes.penalty === 'DNS' ? 'warning' : 'selection');
     }
-    if (last?.id === solve.id && changes.penalty) setLastPenalty(changes.penalty);
     const revision = storeSnapshotGateRef.current.beginMutation();
     void repository.updateSolve(solve.event, solve.id, changes)
       .then((data) => {
@@ -5342,7 +5455,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const addManualSolve = useCallback(async (value: TimerManualEntryValue) => {
     const revision = storeSnapshotGateRef.current.beginMutation();
     try {
-      const inline = storeRef.current?.settings.manualInput && value.scramble === scramble;
+      const inline = (storeRef.current?.settings.manualInput || !timerEventUsesStopwatch(value.event)) && value.scramble === scramble;
       const data = await repository.addSolve(inline ? {
         ...value,
         scrambleSource: currentScrambleEntry?.sourceSnapshot ?? undefined,
@@ -5350,7 +5463,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       } : value);
       const current = storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
       setManualEntryOpen(false);
-      if (current && data.settings.manualInput && value.scramble === scramble) advanceDisplayedScramble();
+      if (current && inline) advanceDisplayedScramble();
       return true;
     } catch {
       void recoverLatestStoreSnapshot(revision).catch(() => undefined);
@@ -5371,18 +5484,24 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
   }, [announce, applyStoreSnapshot, copy.actionFailed, recoverLatestStoreSnapshot]);
 
-  const quickDeleteSolve = useCallback((solve: Solve) => {
+  const quickDeleteSolve = useCallback((solve: Solve, lastOnly = false) => {
     const sessionId = store?.database.activeSessionId;
     if (!sessionId) return;
+    const wasDisplayed = timerPhaseRef.current === 'stopped' && completion?.solve.id === solve.id;
+    const attempt = recapAttemptRevisionRef.current;
     void deleteSolveNow(solve).then((committed) => {
       if (!committed) return;
       setUndoToast({
-        message: copy.deletedSolve,
+        message: lastOnly ? copy.deletedLastSolve : copy.deletedSolve,
         undo: () => {
           setUndoToast(null);
           const revision = storeSnapshotGateRef.current.beginMutation();
           void repository.restoreSolve(sessionId, solve).then((data) => {
-            storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
+            if (!storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot)) return;
+            const restored = activeTimerSolves(data, solve.event).find(item => item.id === solve.id);
+            if (wasDisplayed && restored && attempt === recapAttemptRevisionRef.current
+              && data.database.activeSessionId === sessionId && data.settings.event === solve.event
+              && timer.restoreLastTime(restored.timeMs)) setReadout({ context: sessionId, solve: restored });
           }).catch(() => {
             void recoverLatestStoreSnapshot(revision).catch(() => undefined);
             announce(copy.actionFailed);
@@ -5390,7 +5509,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         },
       });
     });
-  }, [announce, applyStoreSnapshot, copy.actionFailed, copy.deletedSolve, deleteSolveNow, recoverLatestStoreSnapshot, store?.database.activeSessionId]);
+  }, [announce, applyStoreSnapshot, copy.actionFailed, copy.deletedLastSolve, copy.deletedSolve, deleteSolveNow, recoverLatestStoreSnapshot,
+    completion, store?.database.activeSessionId, timer.restoreLastTime]);
 
   const changeLastPenalty = useCallback((penalty: Penalty) => {
     const last = solvesRef.current[solvesRef.current.length - 1];
@@ -5407,34 +5527,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [openHistorySolveDetail]);
 
   const deleteLastSolve = useCallback(() => {
-    const last = solvesRef.current[solvesRef.current.length - 1];
-    const sessionId = store?.database.activeSessionId;
-    if (!last || !sessionId) return;
-    void deleteSolveNow(last).then((committed) => {
-      if (!committed) return;
-      setLastResult(null);
-      setLastPenalty(null);
-      setUndoToast({
-        message: copy.deletedLastSolve,
-        undo: () => {
-          setUndoToast(null);
-          const revision = storeSnapshotGateRef.current.beginMutation();
-          void repository.restoreSolve(sessionId, last).then((data) => {
-            if (!storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot)) return;
-            setLastResult({
-              autoPenalty: last.penalty === 'DNS' ? 'ok' : last.penalty,
-              inspectionMs: last.inspectionMs ?? 0,
-              timeMs: last.timeMs,
-            });
-            setLastPenalty(last.penalty);
-          }).catch(() => {
-            void recoverLatestStoreSnapshot(revision).catch(() => undefined);
-            announce(copy.actionFailed);
-          });
-        },
-      });
-    });
-  }, [announce, applyStoreSnapshot, copy.actionFailed, copy.deletedLastSolve, deleteSolveNow, recoverLatestStoreSnapshot, store?.database.activeSessionId]);
+    const last = solvesRef.current.at(-1);
+    if (last) quickDeleteSolve(last, true);
+  }, [quickDeleteSolve]);
 
   const exportData = useCallback(() => {
     void repository.exportJson()
@@ -5592,26 +5687,22 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [language, updateAppAppearance]);
 
   const toggleTimerFullscreen = useCallback(() => {
-    void (async () => {
-      try {
-        if (fullscreenRef.current) {
-          if (document.fullscreenElement) await document.exitFullscreen();
-          setFullscreen(false);
-          return;
-        }
-        if (typeof document.documentElement.requestFullscreen === 'function') {
-          await document.documentElement.requestFullscreen();
-          setFullscreen(true);
-          return;
-        }
-        // Older Android WebViews still get the identical distraction-free App
-        // layout even when the platform Fullscreen API is unavailable.
-        setFullscreen(true);
-      } catch {
-        announce(copy.actionFailed);
-      }
-    })();
-  }, [announce, copy.actionFailed]);
+    if (fullscreenRef.current) {
+      setFullscreen(false);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    // The layout works independently of operating-system fullscreen permission.
+    setFullscreen(true);
+    try {
+      void document.documentElement.requestFullscreen?.().catch(() => undefined);
+    } catch { /* Older WebViews may reject the call synchronously. */ }
+  }, []);
+
+  const abortCubeAttempt = useCallback(() => {
+    if (externalAttemptRef.current || externalActiveRef.current) return;
+    if (timer.abortRun()) smartCubeSoloController.setRunning(false);
+  }, [smartCubeSoloController, timer.abortRun]);
 
   const openManualEntry = useCallback(() => {
     timer.cancelArm();
@@ -5633,8 +5724,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const sessionId = store.database.activeSessionId;
       try {
         await commitSessionMutation(() => repository.clearSessionEvent(sessionId, activeEvent));
-        setLastResult(null);
-        setLastPenalty(null);
       } catch {
         announce(copy.actionFailed);
       } finally {
@@ -5664,6 +5753,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     'more.marks': () => openToolsRoute('/timer/marks'),
     'more.stats-mobile': () => { setView('history'); setHistoryTab('stats'); },
     'more.language-mobile': toggleMoreLanguage,
+    'more.resources': () => openToolsRoute('/timer?training=home'),
     'more.drill': () => {
       openOverlayRef.current = TIMER_OVERLAY_IDS.drillPicker;
       setOpenOverlay(TIMER_OVERLAY_IDS.drillPicker);
@@ -5696,7 +5786,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       || !timerVisibleRef.current
       || (openOverlayRef.current !== null && openOverlayRef.current !== TIMER_OVERLAY_IDS.stageSolver)
       || solverBlockingRef.current || statsOpenRef.current || historyModalOpenRef.current || replayBlockingRef.current
-      || manualEntryOpenRef.current,
+      || manualEntryOpenRef.current || timerDialogRef.current || nativeMenuPending.current || searchOverlayOpenRef.current,
       openOverlayRef.current === TIMER_OVERLAY_IDS.stageSolver
     );
     const execute = (
@@ -5728,6 +5818,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           timer.pressUp();
           return;
         case 'reset':
+          if (externalAttemptRef.current || externalActiveRef.current) return;
+          if (timerPhaseRef.current === 'running' && smartCubeAttemptDeviceRef.current) {
+            abortCubeAttempt();
+            return;
+          }
+          attemptRef.current = null;
+          smartCubeAttemptProducerRef.current.reset();
+          recapAttemptRevisionRef.current++;
+          clearLiveSolve();
           timer.reset();
           return;
         case 'mark-stage':
@@ -5770,6 +5869,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const onKeyDown = (event: KeyboardEvent) => {
       if (padMode && event.code !== 'Escape') return;
       execute(timerKeyDownDecision({
+        event: activeEventRef.current,
         bldMemoActive,
         input: event,
         keymap: keymapRef.current,
@@ -5783,6 +5883,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     };
     const onKeyUp = (event: KeyboardEvent) => {
       execute(timerKeyUpDecision({
+        event: activeEventRef.current,
         input: event,
         modalOpen: modalState() !== 'none',
         target: timerKeyboardTargetContext(event.target),
@@ -5796,6 +5897,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       window.removeEventListener('keyup', onKeyUp);
     };
   }, [
+    abortCubeAttempt,
+    clearLiveSolve,
     attemptSplitRecorder,
     bldMemoActive,
     changeLastPenalty,
@@ -5828,7 +5931,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   };
 
   const { wheelRef: gestureWheelRef } = useGestureWheel({
-    manualInput: store?.settings.manualInput,
+    manualInput: manualEntryEnabled,
     active: storeLoaded
       && view !== 'settings'
       && timerVisible
@@ -5837,6 +5940,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     surfaceRef,
     canGesture: () => !padMode && timerCanUseGestureWheel(timerPhaseRef.current),
     enabledFor: () => timerGestureActionStates({
+      event: activeEvent,
       hasLastSolve: solvesRef.current.length > 0,
       hasPreviousScramble: scrambleHistoryRef.current.idx > 0,
     }).map((action) => action.enabled && action.id !== 'copy-scramble'),
@@ -5883,6 +5987,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const inlineSearchExpanded = hasInlineToolsSearch && toolsSearchOpen;
   const toolsSearchExpanded = inlineSearchExpanded || (searchOverlayOpen && canShowNavigation);
   const activateSiteSearch = (toggle: boolean) => {
+    if (navigationBlocked()) {
+      announce(copy.finishAttemptFirst);
+      return;
+    }
     if (!canShowNavigation || videoReviewOpen) return;
     if (toolsSearchExpanded && toggle) {
       setToolsSearchOpen(false);
@@ -5891,6 +5999,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setToolsSearchOpen(true);
       if (inlineSearchExpanded) webFrameRefs.current.tools?.contentWindow?.postMessage({ type: 'cuberoot:desktop:focus-search' }, SITE_ORIGIN);
     } else {
+      searchOverlayOpenRef.current = true;
       setSearchOverlayOpen(true);
     }
   };
@@ -6017,6 +6126,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const desktopCommand = useRef<(command: string) => void>(() => {});
   useLayoutEffect(() => {
     desktopCommand.current = command => {
+      if (command === 'chat' && host.generativeAiDisabled) return;
       if (command === 'timer' || command === 'tools' || command === 'chat' || command === 'account' || command === 'competition') {
         if (navigationInteractive) selectPrimaryView(command);
         return;
@@ -6031,8 +6141,21 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         toolsSearchRef.current?.focus();
         return;
       }
+      if (view === 'account') {
+        if (command === 'back') backFromAccount();
+        if (command === 'refresh' && accountDetails) {
+          if (webSurfaceStatus.account === 'ready' && accountWebOrigin === SITE_ORIGIN) {
+            webFrameRefs.current.account?.contentWindow?.postMessage({ type: 'cuberoot:desktop:reload-tool' }, accountWebOrigin);
+          } else retryWebSurface('account');
+        }
+        return;
+      }
       if (view === 'chat') {
-        if (command === 'refresh') retryWebSurface(view);
+        if (command === 'refresh') {
+          if (webSurfaceStatus.chat === 'ready') {
+            webFrameRefs.current.chat?.contentWindow?.postMessage({ type: 'cuberoot:desktop:refresh-chat' }, SITE_ORIGIN);
+          } else if (webSurfaceStatus.chat === 'error') retryWebSurface(view);
+        }
         if (command === 'back' && webDepthRef.current[view] > 0) {
           webFrameRefs.current[view]?.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
         }
@@ -6071,8 +6194,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (active) desktopCommand.current(command);
     }).catch(() => undefined);
     const onMessage = (event: MessageEvent) => {
-      const tab = viewRef.current;
-      if ((tab !== 'tools' && tab !== 'chat' && tab !== 'competition') || event.origin !== SITE_ORIGIN
+      const tab = MOBILE_EMBED_SURFACES.find(surface => surface === viewRef.current);
+      if (!tab || (tab === 'account' && !isAccountDetailsPage(accountPageRef.current))
+        || event.origin !== webSurfaceOrigin(tab)
         || event.source !== webFrameRefs.current[tab]?.contentWindow) return;
       if (event.data?.type === 'cuberoot:desktop:tools-input' && ['back', 'escape'].includes(event.data.command)) {
         desktopCommand.current(event.data.command);
@@ -6082,7 +6206,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (event.key === 'Escape' && !event.defaultPrevented) desktopCommand.current('escape');
     };
     const onMouse = (event: MouseEvent) => {
-      if (event.button === 3 && (viewRef.current === 'tools' || viewRef.current === 'chat' || viewRef.current === 'competition')) {
+      if (event.button === 3 && MOBILE_EMBED_SURFACES.some(surface => surface === viewRef.current)) {
         event.preventDefault();
         desktopCommand.current('back');
       }
@@ -6097,7 +6221,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('mouseup', onMouse);
     };
-  }, [host, language]);
+  }, [host, language, webSurfaceOrigin]);
 
   const embeddedBottom = navigationInLayout && !sideNavigation
     ? Math.max(0, primaryNavBottomInset - (hostViewport
@@ -6136,7 +6260,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     scramble.length > 0,
     scrambleReady,
     scrambleStatus?.retryable === true && currentScrambleEntry !== undefined,
-    store?.settings.manualInput,
+    manualEntryEnabled,
   );
   const connectExternalTimer = async () => {
     const token = ++externalOperationRef.current;
@@ -6223,7 +6347,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     />
   );
   const smartCubeDeviceCenter = (
-    <TimerDeviceCenter nativeMenu={host.nativeTimerEventMenu}
+    <TimerDeviceCenter onMenuOpenChange={setDeviceMenuOpen} nativeMenu={timerMenu}
       triggerRef={bluetoothButtonRef}
       ariaLabel={TIMER_DEVICE_CENTER_LABELS.title[language]}
       items={timerDeviceRegistry.list()
@@ -6281,7 +6405,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     ? <TimerTrainingSolution key={JSON.stringify([activeEvent, scramble, store?.settings.cnMode])}
         event={activeEvent} scramble={scramble} mode={store?.settings.cnMode ?? 'none'} language={language}
         onBlockingChange={setSolverBlocking} onDismissChange={registerSolverDismiss} />
-    : hasStageSolver ? <Suspense fallback={loading}>
+    : hasStageSolver ? <Suspense fallback={null}>
     <StageSolverDialog renderLink={(path, label, content) => renderToolsLink(path, content, { 'aria-label': label })}
       official={scrambleSource === 'wca' ? currentReal : null} suppressRail={timer.machine.phase === 'running' && !idleSolverWide.current && !foldPaneVisible} dockSelection={foldPaneVisible ? {
         open: foldSolverOpen,
@@ -6299,7 +6423,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   </Suspense> : null;
 
   return (
-    <NativeTimerMenuContext.Provider value={host.nativeTimerEventMenu}>
+    <NativeTimerMenuContext.Provider value={timerMenu}>
     <TimerHapticContext.Provider value={triggerHaptic}>
     <TimerConfirmContext.Provider value={confirmController.confirm}>
     {pool.links}
@@ -6348,9 +6472,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       <SiteCorners exclude=".maplibregl-map, [data-floating-navigation] > .primary-nav, .tools-search-toggle" containers=".cg-card, .rc-card, .recon-card, .sortable-card, .timer-workspace-panel" />
       {view === 'timer' && timerMode === 1 && timer.machine.phase === 'running' && !externalActive && smartCubeAttemptDeviceRef.current && (
         <button type="button" className="smart-cube-abort" data-no-timer aria-label={copy.stopSmartCube}
-          onClick={() => {
-            if (timer.abortRun()) smartCubeSoloController.setRunning(false);
-          }}>
+          onClick={abortCubeAttempt}>
           <X size={24} aria-hidden="true" />
         </button>
       )}
@@ -6476,7 +6598,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
             owner={String(auth.session?.user.uid ?? 'guest')} token={auth.session?.token}
             facelets={smartCube.phase === 'connected' ? smartCube.facelets : null} orientation={store!.settings.preScrT}
             entries={practiceEntries} entry={selectedTimerPracticeContent(practiceEntries, practiceEvent, null, practice.target, practice.params.get('train.sets'))}
-            nativeMenu={host.nativeTimerEventMenu} back={practiceBack} running={practiceRunning}
+            nativeMenu={timerMenu} back={practiceBack} running={practiceRunning}
             device={smartCubeDeviceCenter}
             externalTimer={{
               bluetooth: external.timer.status.connected,
@@ -6484,7 +6606,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
               handlersRef: practiceExternalInputRef,
             }}
             updateSettings={updateSettings} blocked={timerOverlayBlocking}
-            project={<TimerPuzzlePicker nativeEventMenu={host.nativeTimerEventMenu} showArrow={false}
+            exportBlob={host.exportBlob} sheetPage={siteUrl(language)}
+            project={control => <TimerPuzzlePicker {...control} nativeEventMenu={timerMenu} showArrow={false}
               combineScrambleTypes dataNoTimer customOrderLanguage={language} groups={eventPickerGroups}
               puzzleLabel={copy.puzzle} scrambleTypeLabel={copy.scrambleType} selectedEvent={practiceEvent}
               onSelect={id => {
@@ -6493,11 +6616,25 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                 if (id === '222') updateScramble222Type('full');
                 selectTimerEvent(id);
               }} />}
+            startTimer={(target, source) => {
+              if (!sourceControlsEnabled || practiceRunning.current) return;
+              const start = () => {
+                invalidateCurrentScramble();
+                setPractice(null);
+                setScrambleSource(source);
+                if (target.type222) updateScramble222Type(target.type222);
+                selectTimerEvent(target.event);
+              };
+              if (source === 'manual') focusManualScrambleEditor(manualScrambleInput, start, host.focusManualScrambleInput);
+              else start();
+            }}
             exit={() => setPractice(null)} tools={openToolsRoute}
             choose={(entry, method) => choosePracticeContent(entry.id, method)} />
         </Suspense>}
         {timerVisible && timerMode === 1 && (
-          <TimerSoloPage keepPreviewInline={!!training} tools={{
+          <TimerSoloPage keepPreviewInline={!!training}
+            fullscreenExit={{ label: { zh: '退出全屏', en: 'Exit fullscreen' }[language], onExit: toggleTimerFullscreen }}
+            tools={{
           tool: openOverlay === TIMER_OVERLAY_IDS.bulkTool ? 'bulk' : openOverlay === TIMER_OVERLAY_IDS.bldTool ? 'bld-helper' : openOverlay === TIMER_OVERLAY_IDS.solverTool ? 'solver' : null,
           event: activeEvent,
           scramble: scramble,
@@ -6512,7 +6649,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           controls: (
                 <>
                   {communityAvailable && <TimerLiveShareStatus controller={liveShare} language={language} />}
-                  <button type="button" className="timer-solo-control" data-no-timer aria-haspopup="dialog"
+                  {!training && <button type="button" className="timer-solo-control" data-no-timer aria-haspopup="dialog"
                     aria-label={{ zh: '视频复盘', en: 'Video review' }[language]}
                     disabled={!sourceControlsEnabled}
                     onClick={() => {
@@ -6520,11 +6657,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                       setOpenOverlay(TIMER_OVERLAY_IDS.videoReview);
                     }}>
                     <Video size={18} aria-hidden="true" />
-                  </button>
+                  </button>}
                   {smartCubeDeviceCenter}
                   <TimerSoloControls
                     project={<TimerPuzzlePicker
-                        nativeEventMenu={host.nativeTimerEventMenu}
+                        nativeEventMenu={timerMenu}
                         showArrow={false}
                         combineScrambleTypes
                         dataNoTimer
@@ -6541,17 +6678,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         scrambleTypeLabel={copy.scrambleType}
                         selectedEvent={menuEvent}
                       />}
-                    content={<TimerPracticeContentPicker nativeMenu={host.nativeTimerEventMenu} entries={practiceContents} selectedId={practiceContent?.id}
+                    content={<TimerPracticeContentPicker nativeMenu={timerMenu} entries={practiceContents} selectedId={practiceContent?.id}
                         label={practiceContent?.title[language] ?? (language === 'zh' ? '请选择' : 'Choose content')}
                         disabled={!sourceControlsEnabled} language={language} onSelect={choosePracticeContent}
                         open={openOverlay === TIMER_OVERLAY_IDS.practiceContent} onOpenChange={handleTimerOverlayOpenChange} />}
-                    method={practiceContent && (practiceContent.runPath || practiceContent.recognizePath) && <TimerPracticeMethodPicker nativeMenu={host.nativeTimerEventMenu}
+                    method={practiceContent && (practiceContent.runPath || practiceContent.recognizePath) && <TimerPracticeMethodPicker nativeMenu={timerMenu}
                         value="train" recall={!!practiceContent.runPath} recognize={!!practiceContent.recognizePath}
                         disabled={!sourceControlsEnabled} language={language}
                         open={openOverlay === TIMER_OVERLAY_IDS.practiceMethod}
                         onOpenChange={open => handleTimerOverlayOpenChange(open, { id: TIMER_OVERLAY_IDS.practiceMethod, reason: 'trigger' })}
                         onChange={method => { if (method !== 'train') openPractice(practiceContent, method); }} />}
-                    source={<TimerScrambleSourceSelect nativeMenu={host.nativeTimerEventMenu}
+                    source={<TimerScrambleSourceSelect nativeMenu={timerMenu}
                         showArrow={false}
                         language={language}
                         trainingItems={practiceContent?.selectPath ? [{ value: 'cases', label: language === 'zh' ? '选定情况' : 'Selected cases' },
@@ -6598,7 +6735,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         value={scrambleSource}
                       />}
                     afterSource={<span
-                        className="mobile-wca-shared-controls"
+                        className="shell-topbar-diff"
                         data-no-timer
                         ref={setWcaDifficultyToggleSlot}
                       />}
@@ -6657,6 +6794,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                       wcaEventId={timerWcaScrambleEventId(activeEvent)}
                     />, wcaSourceSlot)}
                     <TimerWcaDifficultyConfig nativeDifficulty={host.nativeDifficulty}
+                      onOpenChange={setDifficultyOpen}
                       adapter={mobileTimerWcaDifficultyAdapter}
                       disabled={!sourceControlsEnabled}
                       language={language}
@@ -6677,6 +6815,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                     disabled={!sourceControlsEnabled}
                   >
                     <TimerRandomDifficultyConfig nativeDifficulty={host.nativeDifficulty}
+                      onOpenChange={setDifficultyOpen}
                       disabled={!sourceControlsEnabled}
                       language={language}
                       onChange={updateRandomDifficultySettings}
@@ -6795,7 +6934,7 @@ cornerSlot: training && pool.connected.length > 0 ? (
                       <div className="timer-live-cube">
                         <TrainingPreview id={id} anchors={anchors.current} deviceName={cube.deviceName}
                           facelets={cube.facelets} language={language} displayOrientation={trainingOrientation} trainingMask={trainingMask}
-                          mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish}
+                          mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish} turnSound={store!.settings.liveCubeTurnSound}
                           useGyro={store!.settings.gyroEnabled} quatRef={poseFor(id)}
                           calibrateToken={calibrations[id] ?? 0}
                           sensorBasis={sensorBasisForBrand(cube.model)} mirror={mirrorForBrand(cube.model)} />
@@ -6817,7 +6956,7 @@ cornerSlot: training && pool.connected.length > 0 ? (
                       calibrationReference={calibrationReferenceRef.current}
                       facelets={smartCube.facelets || (smartCubeAttemptDeviceRef.current ? smartCubeLastFaceletsRef.current : null)}
                       language={language}
-                      mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish}
+                      mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish} turnSound={store!.settings.liveCubeTurnSound}
                       moves={[...smartCubeAnchor.moves]}
                       liveSource={smartCubeAnchorController}
                       onViewChange={setSmartCubeRenderedView}
@@ -6836,7 +6975,7 @@ cornerSlot: training && pool.connected.length > 0 ? (
                     visualization={store!.settings.prefer3D ? '3D' : '2D'}
                   />
                 ) : undefined,
-digits: store!.settings.manualInput ? <TimerManualInput
+digits: manualEntryEnabled ? <TimerManualInput
                   key={JSON.stringify([store!.database.activeSessionId, activeEvent])}
                   entryId={currentScrambleEntry?.id}
                   active={timerVisible && view !== 'settings' && !timerOverlayBlocking && !manualEntryOpen && !layoutEditing}
@@ -6864,11 +7003,11 @@ digits: store!.settings.manualInput ? <TimerManualInput
                     enabled: view !== 'settings' && timerVisible && timerMode === 1 && timingEnabled && attemptCanStart
                       && !manualEntryOpen && !timerOverlayBlocking && !timerContextMutationBusy && !layoutEditing
                       && !externalActive && !training
-                      && (smartCube.phase !== 'connected' || trainingTimingMode() === 'manual')
+                      && (smartCube.phase !== 'connected' || !timerSmartCubeStartsAttemptOnTurn(activeEvent) || trainingTimingMode() === 'manual')
                       && !smartCubeAttemptDeviceRef.current,
                   }}
                 />,
-                interactive: !padMode && scrambleReady && !store!.settings.manualInput,
+                interactive: !padMode && scrambleReady && !manualEntryEnabled,
 onContextMenu: (event) => event.preventDefault(),
 phase: timer.machine.phase,
 // The manual editor shows the queue, while the strip carries live cube guidance.
@@ -6897,7 +7036,7 @@ scrambleSlot: (training || scrambleSource !== 'manual' || fullscreen || smartCub
                             {(position === 0 ? { zh: '下一颗', en: 'Up next' } : { zh: '已就绪', en: 'Ready' })[language]}
                           </strong>}
                         </div>
-                        <TimerScrambleStrip compact={store!.settings.compactScramble} font={store!.settings.scrambleFont}
+                        <TimerScrambleStrip clipboard={scrambleClipboard} compact={store!.settings.compactScramble} font={store!.settings.scrambleFont}
                           fontScale={store!.settings.scrambleFontScale} copiedLabel={copy.copied}
                           correctionActive={slot.guidance.correctionActive} hint={slot.guidance.hint} match={slot.guidance.match}
                           scramble={slot.context?.scramble ?? ''} fallback={trainingCubeStatusLabel('idle')[language]} fallbackKind="empty"
@@ -6905,7 +7044,7 @@ scrambleSlot: (training || scrambleSource !== 'manual' || fullscreen || smartCub
                             correctionTitle: copy.scrambleCorrectionTitle, mismatch: copy.scrambleMismatch, ready: copy.scrambleReady }} />
                       </section>;
                     })}
-                  </div> : (!training || training.scrambleId) && <TimerScrambleStrip compact={store!.settings.compactScramble}
+                  </div> : (!training || training.scrambleId) && <TimerScrambleStrip clipboard={scrambleClipboard} compact={store!.settings.compactScramble}
                     font={store!.settings.scrambleFont}
                     fontScale={store!.settings.scrambleFontScale}
                     copiedLabel={copy.copied}
@@ -7082,6 +7221,8 @@ children: <>
         <Suspense fallback={loading}>
         {store && view === 'timer' && typeof timerMode === 'number' && timerMode >= 2 && (
           <LocalBattleMode
+            autoReady={store!.settings.bluetoothAutoReady}
+            correctionLimit={store!.settings.smartCubeCorrectionLimit}
             createExtraCubeTransport={host.multipleSmartCubes ? host.createBleTransport : undefined}
             liveCubeSettings={store!.settings}
             onOpenPrimaryCube={anchor => {
@@ -7099,18 +7240,7 @@ children: <>
             onSourceChange={setScrambleSource}
             displaySettings={store!.settings}
             recordGyro={store!.settings.recordGyro}
-            onPracticeSelect={(entry, event) => {
-              if (!entry.timer) {
-                const params = timerBattleTrainingQuery(entry, event);
-                if (params) openToolsRoute(`/timer?${params}`);
-                return;
-              }
-              setScrambleSource('random');
-              if (entry.timer.type222) updateScramble222Type(entry.timer.type222);
-              selectTimerEvent(entry.timer.event);
-              timerModeRef.current = 1;
-              setTimerMode(1);
-            }}
+            onPracticeSelect={openBattlePractice}
             roundDetails={(round, rounds) => <TimerBattleRoundReplays round={round} rounds={rounds}
               language={language} host={reconstructionHost} onReplayCloseChange={onBattleReplayCloseChange} />}
             onExportRounds={rounds => shareOrDownloadBackup(host, buildLocalBattleCsv(rounds, [], timerMode as number), {
@@ -7148,14 +7278,14 @@ children: <>
               <LiveCubeState deviceName={smartCube.deviceName} facelets={facelets} algAnchored={smartCubeAnchor.algAnchored} moves={smartCubeAnchor.moves}
                 liveSource={smartCubeAnchorController} calibrateToken={smartCubeCalibration}
                 calibrationReference={calibrationReferenceRef.current} language={language}
-                mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish} useGyro={store!.settings.gyroEnabled}
+                mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish} turnSound={store!.settings.liveCubeTurnSound} useGyro={store!.settings.gyroEnabled}
                 quatRef={smartCubeQuatRef} sensorBasis={sensorBasisForBrand(smartCube.model)}
                 mirror={mirrorForBrand(smartCube.model)} />
             </div>}
             onSettingsChange={updateSettings}
             onOverlayCloseChange={onBattleOverlayCloseChange}
             copy={copy}
-            nativeEventMenu={host.nativeTimerEventMenu}
+            nativeEventMenu={timerMenu}
             eventGroups={eventPickerGroups}
             hideTime={hideRunningTime}
             holdMs={store!.settings.holdMs}
@@ -7181,7 +7311,11 @@ children: <>
         )}
 
         {store && view === 'timer' && timerMode === 'net' && communityAvailable && (
-          <NetBattleMode
+          <NetBattleMode key={netInvite?.revision ?? 0}
+            initialInviteCode={netInvite?.code} onPracticeSelect={openBattlePractice}
+            onSynchronizedStart={dismissSynchronizedDevice}
+            calibrationToken={smartCubeCalibration}
+            calibrationReference={calibrationReferenceRef.current}
             displaySettings={displaySettings}
             sound={timerSound}
             timingSettings={{
@@ -7216,7 +7350,7 @@ children: <>
             } : undefined}
             capability={host.netBattle}
             copy={copy}
-            nativeEventMenu={host.nativeTimerEventMenu}
+            nativeEventMenu={timerMenu}
             eventGroups={eventPickerGroups}
             hideTime={hideRunningTime}
             holdMs={store!.settings.holdMs}
@@ -7424,8 +7558,11 @@ children: <>
             <TimerResultsBody value={historyTab === 'history' ? 'times' : 'stats'} context={historyContext}
               query={historyQuery} toolbar={(
                 <TimerResultsSessionBar
+                  onSelectSolves={solves.length ? () => historyWorkspaceRef.current?.selectSolves() : undefined}
                   language={language} query={historyQuery} onQueryChange={setHistoryQuery}
                   activeSessionId={store!.database.activeSessionId}
+                  sessionData={store!.database.dataBySession}
+                  precision={store!.settings.precision}
                   event={activeEvent}
                   host={sessionHost}
                   labels={sessionLabels}
@@ -7471,13 +7608,14 @@ children: <>
                 autoFocusComment={historyDetail?.autoFocusComment}
                 closeRequested={historyDetail?.closeRequested}
                 onEntered={historyDetail?.autoRecap ? () => autoRecapDismissGestureRef.current.markDisplayed() : undefined}
-                fullHeaderActions={historyDetailSolve.moves?.length ? (
+                fullHeaderActions={showDetailReport ? (
                   <Suspense fallback={null}>
                     <ReconstructActions host={reconstructionHost} solve={historyDetailSolve}
                       snapshot={detailReview?.id === historyDetailSolve.id ? detailReview.snapshot : null}
                       placement="detail" onUseScramble={useReconstructionScramble} />
                   </Suspense>
                 ) : undefined}
+                writeClipboardText={host.writeClipboardText}
                 index={historyDetailIndex}
                 key={historyDetailSolve.id}
                 localize={(text) => text[language]}
@@ -7496,15 +7634,15 @@ children: <>
                   });
                 }}
                 onUseScramble={useReconstructionScramble}
-                preview={(
+                preview={showDetailPreview ? (
                   <TimerCubePreview
                     ariaLabel={copy.cubeState}
                     event={historyDetailSolve.event}
                     scramble={historyDetailSolve.scramble}
                   />
-                )}
+                ) : undefined}
                 solve={historyDetailSolve}
-                report={historyDetailSolve.moves?.length ? (
+                report={showDetailReport ? (
                   <Suspense fallback={loading}>
                     <ReconstructReport
                       hideDate
@@ -7695,8 +7833,8 @@ children: <>
             {trainerSubsetOpen && <TimerTrainerSubsetModal kind={trainerSubsetOpen} language={language} value={store!.settings[trainerSubsetOpen === 'oll' ? 'ollSubset' : 'pllSubset']} onClose={() => setTrainerSubsetOpen(null)} onSave={value => updateSettings(trainerSubsetOpen === 'oll' ? { ollSubset: value } : { pllSubset: value })} />}
             {settingsCategory === 'advanced' && <TimerSyncSeedSettings value={store!.settings} language={language} disabled={!sourceControlsEnabled} onReset={seed => updateSettings(current => resetTimerSyncSeed(current, seed))} />}
             {settingsCategory === 'advanced' && <TimerKeymapSettings value={store!.settings.keymap} onChange={update => updateSettings(current => ({ keymap: update(current.keymap) }))} localize={value => value[language]} />}
-            {settingsCategory === 'data' && <>
-            <div className="settings-section">
+            <div className="settings-section" hidden={settingsCategory !== 'data'}>
+              {settingsCategory === 'data' && <>
               <TimerImportSettings language={language} database={store!.database} incoming={incomingFile}
                 onIncomingRead={() => setIncomingFile(undefined)} disabled={!sourceControlsEnabled} importSessions={async (sessions, canCommit) => {
                 const saved = repository.importSessions(sessions, () => canCommit() && canCommitSettingsData());
@@ -7743,16 +7881,16 @@ children: <>
                   await restoreDatabaseBackup(() => repository.importJson(data.blob, () => canCommit() && canCommitSettingsData() && token === backupTokenRef.current));
                   return true;
                 } }} />
-              <TimerReanalyzeSettings language={language} disabled={!sourceControlsEnabled} run={async () => {
+              </>}
+              {/* Keep the pending write and its result across category changes. */}
+              <TimerReanalyzeSettings active={settingsCategory === 'data'} language={language} disabled={!sourceControlsEnabled} run={async () => {
                 const revision = storeSnapshotGateRef.current.beginMutation();
                 const result = await repository.reanalyze(store!.database.activeSessionId);
                 storeSnapshotGateRef.current.commitIfLatest(revision, result.data, applyStoreSnapshot);
                 return result;
               }} />
-              <TimerExportSettings onExport={exportFormat} localize={value => value[language]} />
+              {settingsCategory === 'data' && <TimerExportSettings onExport={exportFormat} localize={value => value[language]} />}
             </div>
-
-            </>}
           </TimerSettingsPanel>
           </Suspense>
         )}
@@ -7874,7 +8012,7 @@ children: <>
 
       {(searchOverlayMounted || searchOverlayOpen) && <NavigationSearchOverlay
         open={searchOverlayOpen && canShowNavigation}
-        exportPdf={host.exportPdf}
+        exportBlob={host.exportBlob} onExportError={() => announce(copy.actionFailed)}
         url={installedWebEntryUrl(siteUrl(language), language)} restricted={Boolean(host.generativeAiDisabled)} communityRestricted={communityRestricted}
         appearance={appearance ?? undefined} label={copy.siteSearch} loading={copy.checking}
         error={connection === 'offline' ? copy.offline : copy.actionFailed} retry={copy.retry}

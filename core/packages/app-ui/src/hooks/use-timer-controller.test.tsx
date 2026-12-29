@@ -89,6 +89,17 @@ describe('mobile timer controller source invalidation', () => {
     });
   };
 
+  it('rejects fresh external starts while disabled but lets an active timer finish', async () => {
+    await render(false, 0);
+    await act(async () => { expect(controller.startExternal(0)).toBe(false); });
+    expect(controller.machine.phase).toBe('idle');
+    await render(true, 0);
+    await act(async () => { expect(controller.startExternal(0)).toBe(true); });
+    await render(false, 0);
+    await act(async () => { controller.stopExternal(1); });
+    expect(controller.machine.phase).toBe('stopped');
+  });
+
   it('blocks manual presses without blocking the smart-cube attempt', async () => {
     await act(async () => root.render(<Probe canStart enabled inspectionSec={0}
       smartCubeActive={() => true} onController={value => { controller = value; }} />));
@@ -236,6 +247,18 @@ describe('mobile timer controller source invalidation', () => {
     expect(controller.machine.phase).toBe('inspecting');
     expect(controller.machine.inspectionStartedAtMs).toBe(inspectionStartedAtMs);
     expect(controller.machine.lastMs).toBeNull();
+  });
+
+  it('restores the stopped readout only while idle and never supersedes a later run', async () => {
+    await render(true, 0);
+    await act(async () => { expect(controller.restoreLastTime(2345)).toBe(true); });
+    expect(controller.machine).toMatchObject({ phase: 'stopped', lastMs: 2345 });
+    expect(controller.getElapsedMs()).toBe(2345);
+    await act(async () => { controller.reset(); });
+    expect(controller.getElapsedMs()).toBe(0);
+    await act(async () => { controller.startNow(); });
+    expect(controller.restoreLastTime(2345)).toBe(false);
+    expect(controller.machine.phase).toBe('running');
   });
 
   it('starts a synchronized room attempt with server-countdown lateness preserved', async () => {

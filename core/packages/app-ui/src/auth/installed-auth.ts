@@ -112,8 +112,14 @@ export class InstalledAuthClient {
   // Android may deliver the same intent through appUrlOpen and getLaunchUrl.
   // Remember only a successfully consumed callback, never a session to replay.
   private completedCallback: string | null = null;
+  private linkListener?: (receipt: string) => void;
 
   constructor(private readonly runtime: MobileAuthRuntime) {}
+
+  listenForLinkReturn(listener: (receipt: string) => void) {
+    this.linkListener = listener;
+    return () => { if (this.linkListener === listener) this.linkListener = undefined; };
+  }
 
   // Network and native-storage calls can finish after logout or a newer login.
   // Serialize writes so an already-running native write also precedes logout.
@@ -320,10 +326,16 @@ export class InstalledAuthClient {
   }
 
   finish(callbackUrl: string): Promise<WebSession | null> {
-    if (callbackUrl.endsWith('://auth/callback?app_link=return')) {
-      // Closing the system browser cannot sign in or confirm a pending link.
+    if (callbackUrl.includes('://auth/callback?app_link=return')) {
+      // Only a live request can receive a receipt. It still needs the originating
+      // session, private claim and explicit confirmation to bind an identity.
+      const listener = this.linkListener;
+      const receipt = callbackUrl.split('#receipt=')[1];
       return this.runtime.getAppId().then(async id => {
-        if (appLinkReturnHref(id) === callbackUrl) await this.runtime.closeBrowser();
+        if (appLinkReturnHref(id, receipt) !== callbackUrl) return null;
+        if (receipt && (!listener || listener !== this.linkListener)) return null;
+        if (receipt) listener?.(receipt);
+        await this.runtime.closeBrowser();
         return null;
       }).catch(() => null);
     }
