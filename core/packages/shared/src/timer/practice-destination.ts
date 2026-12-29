@@ -7,7 +7,7 @@ export interface PracticeDestination {
   target: TrainingTarget | null;
   params: URLSearchParams;
   route: string;
-  mode: 'local' | 'online' | 'reference' | 'solo' | 'net';
+  mode: 'local' | 'online' | 'reference' | 'solo' | 'net' | 'battle' | 'solver';
 }
 
 /** Accept canonical timer URLs and direct links from the library. Never infer training from an /alg prefix. */
@@ -18,11 +18,24 @@ export function practiceDestination(url: URL): PracticeDestination | null {
   const target = resolveTrainingTarget(hosted ? params.get('training') ?? '' : path);
   const route = path + url.search + url.hash;
   if (!target) {
-    // Keep embedded links routable without interpreting trainer room IDs as battle invites.
-    if (hosted && url.searchParams.get('players') === 'net' && isNetBattleRoomCode(url.searchParams.get('room'))
-      && url.searchParams.getAll('players').length === 1 && url.searchParams.getAll('room').length === 1
-      && [...url.searchParams.keys()].every(k => ['players', 'room', 'lang', 'embed'].includes(k) || k.startsWith('utm_'))) {
-      return { target, params, route, mode: 'net' };
+    const only = (...fields: string[]) => [...url.searchParams.keys()].every(k =>
+      ['lang', 'embed'].includes(k) || k.startsWith('utm_') || (fields.includes(k) && url.searchParams.getAll(k).length === 1));
+    if (hosted && only('players', 'room')) {
+      const players = params.get('players');
+      if (players === 'net' && (!params.has('room') || isNetBattleRoomCode(params.get('room')))) {
+        return { target, params, route, mode: 'net' };
+      }
+      if (!params.has('room') && (players === '2' || players === '3' || players === '4')) {
+        return { target, params, route, mode: 'battle' };
+      }
+    }
+    if (hosted && params.get('hints') === 'true' && params.get('scramble')?.trim()
+      && only('hints', 'scramble', 'stage', 'subset', 'bottom', 'optimal', 'compId', 'statisticsScramble')) {
+      return { target, params, route, mode: 'solver' };
+    }
+    // The assistant stores a one-use, user-bound intent in the embedded site origin.
+    if (hosted && params.get('coachSession') && only('coachSession', 'event', 'source')) {
+      return { target, params, route, mode: 'online' };
     }
     if (hosted && (['stage', 'practice'].includes(params.get('assess') ?? '') || params.has('lessonTask')
       || params.has('smartCubeTask') || params.get('training') === 'home')) return { target, params, route, mode: 'online' };

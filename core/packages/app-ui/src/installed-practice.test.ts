@@ -14,7 +14,7 @@ const cases = ['2 Adj / 0', '2 Adj / 2', '2 Opp / 0'].map((subgroup, i) => ({
 })) as AlgCase[];
 
 describe('Installed practice navigation', () => {
-  it('routes only complete net battle invitations, including codes starting with zero', () => {
+  it('routes the lobby and only complete net battle invitations, including codes starting with zero', () => {
     for (const prefix of ['', '/zh', '/en']) {
       const invite = route(prefix + '/timer?players=net&room=0123');
       expect(invite?.mode).toBe('net');
@@ -22,6 +22,26 @@ describe('Installed practice navigation', () => {
     }
     expect(route('/timer?embed=1&players=net&room=0123&lang=zh')?.mode).toBe('net');
     for (const query of ['players=net&room=0001&room=0002', 'room=1234', 'players=net&room=123', 'players=net&room=abc1', 'players=net&room=12345']) {
+      expect(route('/timer?' + query)).toBeNull();
+    }
+  });
+
+  it('keeps assistant battle links and statistics in Timer, and coach intents on the embedded origin', () => {
+    for (const prefix of ['', '/zh', '/en']) {
+      for (const count of [2, 3, 4]) {
+        const local = route(prefix + '/timer?players=' + count);
+        expect(local?.mode).toBe('battle');
+        expect(local?.params.get('players')).toBe(String(count));
+      }
+      expect(route(prefix + '/timer?players=net')?.mode).toBe('net');
+      const solver = route(prefix + '/timer?hints=true&scramble=R+U&stage=333&optimal=U%27+R%27&statisticsScramble=R&compId=Test');
+      expect(solver?.mode).toBe('solver');
+      expect(solver?.params.get('optimal')).toBe("U' R'");
+      const coach = '/timer?event=333&coachSession=example&source=random';
+      expect(route(prefix + coach)).toMatchObject({ mode: 'online', route: coach });
+    }
+    for (const query of ['players=5', 'players=net&room=', 'players=2&room=1234', 'players=3&players=2',
+      'hints=true&scramble=+', 'hints=true&scramble=R&players=net', 'coachSession=a&room=1234']) {
       expect(route('/timer?' + query)).toBeNull();
     }
   });
