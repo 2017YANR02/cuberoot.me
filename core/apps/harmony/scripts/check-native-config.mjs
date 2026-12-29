@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 
 const app = JSON.parse(readFileSync(new URL('../AppScope/app.json5', import.meta.url), 'utf8')).app;
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -20,6 +21,27 @@ if (app.versionName !== pkg.version || app.versionCode !== major * 1_000_000 + m
   throw new Error('Harmony native version must match package.json');
 }
 if (app.vendor !== 'CubeRoot') throw new Error('Harmony vendor must be CubeRoot');
+// Check the strings actually referenced by the permission prompts, in both locales.
+const manifest = ts.parseConfigFileTextToJson('module.json5', readFileSync(
+  new URL('../entry/src/main/module.json5', import.meta.url), 'utf8',
+));
+if (manifest.error) throw new Error(ts.flattenDiagnosticMessageText(manifest.error.messageText, '\n'));
+const { requestPermissions } = manifest.config.module;
+for (const [locale, uses] of Object.entries({
+  base: { ACCESS_BLUETOOTH: [/smart cube/i, /timer/i], CAMERA: [/review/i, /match|battle/i] },
+  zh_CN: { ACCESS_BLUETOOTH: [/智能魔方/, /计时器/], CAMERA: [/复盘/, /对战/] },
+})) {
+  const strings = JSON.parse(readFileSync(
+    new URL(`../entry/src/main/resources/${locale}/element/string.json`, import.meta.url), 'utf8',
+  )).string;
+  for (const [permission, patterns] of Object.entries(uses)) {
+    const reason = requestPermissions.find(entry => entry.name === `ohos.permission.${permission}`)?.reason;
+    const text = strings.find(entry => `$string:${entry.name}` === reason)?.value;
+    if (!text || !patterns.every(pattern => pattern.test(text))) {
+      throw new Error(`${locale} ${permission} prompt is missing a usage scenario`);
+    }
+  }
+}
 if (backup.allowToBackupRestore !== false) throw new Error('Harmony app backup must remain disabled');
 if (!secureStore.includes('asset.Accessibility.DEVICE_UNLOCKED')
   || secureStore.includes('asset.Accessibility.DEVICE_FIRST_UNLOCKED')) {

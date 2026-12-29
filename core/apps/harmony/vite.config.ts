@@ -7,7 +7,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 const resolve = createRequire(import.meta.url).resolve;
-const pdfDownloads = readFileSync(new URL('./src/pdf-downloads.js', import.meta.url), 'utf8');
+const fileDownloads = readFileSync(resolve('@cuberoot/app-ui/embedded-downloads.js'), 'utf8');
 const brandPath = fileURLToPath(new URL('../../assets/brand/CubeRoot-mark.svg', import.meta.url));
 const startupMark = () => readFileSync(brandPath, 'utf8')
   .replace('<g>', '<style>@media (prefers-color-scheme: dark) { path { fill: #fff; } }</style><g>');
@@ -54,7 +54,7 @@ export default defineConfig(({ command, isPreview }) => {
         this.emitFile({
           type: 'asset',
           fileName: 'embedded-layout.js',
-          source: `(() => { const parentOrigins = ${JSON.stringify(parentOrigins)}; const styles = ${JSON.stringify(embeddedStyles)};\n${embeddedTopRow}\n${embeddedSearchOverlay}\n${embeddedPagePreview}\n${embeddedLayoutScript}\n${pdfDownloads}\n})();`,
+          source: `(() => { const parentOrigins = ${JSON.stringify(parentOrigins)}; const styles = ${JSON.stringify(embeddedStyles)};\n${embeddedTopRow}\n${embeddedSearchOverlay}\n${embeddedPagePreview}\n${embeddedLayoutScript}\n${fileDownloads}\n})();`,
         });
       },
     }],

@@ -20,7 +20,7 @@ import {
   addNetworkEventListener,
 } from './harmony-events';
 import { HarmonyBleTransport } from './harmony-ble-transport';
-import { bridgeCall, harmonySecureStorage, nativeBridge } from './harmony-native';
+import { bridgeCall, exportHarmonyBlob, harmonySecureStorage, nativeBridge } from './harmony-native';
 import {
   harmonyNetBattleClient,
   harmonyNetBattleSessionStore,
@@ -179,31 +179,17 @@ export const harmonyHost: InstalledAppHost = {
     if (!bridge?.printDocument) return browserPrintTransport(title);
     await bridgeCall<void>(bridge.printDocument(title));
   },
-  async exportPdf(pdf, filename) {
-    if (pdfExportActive) throw new Error('PDF export in progress');
-    pdfExportActive = true;
-    try {
-      const bridge = nativeBridge();
-      // Keep each encoded argument below ArkWeb's IPC limit.
-      const step = 48 * 1024;
-      for (let offset = 0; offset < pdf.size; offset += step) {
-        const bytes = new Uint8Array(await pdf.slice(offset, offset + step).arrayBuffer());
-        const encoded = btoa(String.fromCharCode(...bytes));
-        const saved = await bridgeCall<boolean>(bridge.exportPdfChunk(encoded, offset, pdf.size, filename));
-        if (!saved) throw new DOMException('Export cancelled', 'AbortError');
-      }
-    } finally {
-      pdfExportActive = false;
-    }
-  },
+  exportBlob: exportHarmonyBlob,
   async exportFile(text, filename) {
     if (!await bridgeCall<boolean>(nativeBridge().exportFile(text, filename))) throw new DOMException('Export cancelled', 'AbortError');
   },
-  writeClipboardText: browserClipboardTransport,
+  async writeClipboardText(text) {
+    const bridge = window.cubeRootHarmony;
+    if (!bridge?.writeClipboardText) return browserClipboardTransport(text);
+    await bridgeCall<void>(bridge.writeClipboardText(text));
+  },
   useAuth: (language) => useInboxPushAuth(useInstalledAuth(language, harmonyAuthPort), inboxPush),
   useSmartCube: (options) => useInstalledSmartCube(() => new HarmonyBleTransport(), options),
   useTimerEffects: useHarmonyTimerEffects,
   version: packageInfo.version,
 };
-
-let pdfExportActive = false;

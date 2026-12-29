@@ -51,3 +51,27 @@ export const harmonySecureStorage = {
   removeItem: (key: string): Promise<void> =>
     bridgeCall<void>(nativeBridge().secureRemove(key)),
 };
+
+let blobExportActive = false;
+
+export async function exportHarmonyBlob(blob: Blob, filename: string): Promise<void> {
+  if (blobExportActive) throw new Error('File export in progress');
+  blobExportActive = true;
+  try {
+    const bridge = nativeBridge();
+    // 48 KiB maps to one 64 KiB base64 IPC argument. Even an empty file
+    // needs one trip through the native save picker to confirm its outcome.
+    const step = 48 * 1024;
+    let offset = 0;
+    do {
+      const bytes = new Uint8Array(await blob.slice(offset, offset + step).arrayBuffer());
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      const saved = await bridgeCall<boolean>(bridge.exportPdfChunk(btoa(binary), offset, blob.size, filename));
+      if (!saved) throw new DOMException('Export cancelled', 'AbortError');
+      offset += step;
+    } while (offset < blob.size);
+  } finally {
+    blobExportActive = false;
+  }
+}

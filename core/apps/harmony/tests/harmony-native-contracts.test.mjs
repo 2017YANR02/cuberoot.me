@@ -1,3 +1,4 @@
+import { stripTypeScriptTypes } from 'node:module';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -10,6 +11,23 @@ const bridgeSource = read('../entry/src/main/ets/bridge/HarmonyBridge.ets');
 const indexSource = read('../entry/src/main/ets/pages/Index.ets');
 const viteConfig = read('../vite.config.ts');
 const syncAssets = read('../scripts/sync-web-assets.mjs');
+
+test('page readiness wakes the notification inbox after an early tap', () => {
+  const onPageEnd = indexSource.match(/\.onPageEnd\(\(\) => \{([\s\S]*?)\}\)/)?.[1];
+  assert.ok(onPageEnd);
+  const events = [];
+  const page = {
+    webReady: false,
+    refreshGeometry() {},
+    updateFold() {},
+    emitNetwork() {},
+    dispatch(name) { if (this.webReady) events.push(name); },
+  };
+  runInNewContext(onPageEnd, page);
+  assert.deepEqual(events, ['cuberoot:launch-url', 'cuberoot:notification-open', 'cuberoot:timer-file']);
+  assert.match(bridgeSource, /DeepLinkInbox\.shared\(\)\.takeNotification\(\)/);
+  assert.match(read('../src/harmony-host.ts'), /window\.addEventListener\('cuberoot:notification-open', receive\);\s*receive\(\)/);
+});
 
 test('HarmonyBle supports GAN Gen1 Device Information service 0000180a', () => {
   const servicesLine = bleSource.match(/const SUPPORTED_SERVICES:[\s\S]*?;/)?.[0] ?? '';
@@ -97,4 +115,86 @@ test('ArkWeb restores each canvas viewport before color clears without resetting
     [0x4100, cube.rect], [0x4000, inset.rect], [0x4000, cube.rect],
     [0x0100, cube.rect], [0x4000, cube.rect],
   ]);
+});
+
+test('WeChat returns allow 1200 ms for a callback and cancel only the matching login', () => {
+  const login = read('../entry/src/main/ets/bridge/WechatLogin.ets');
+  const ability = read('../entry/src/main/ets/entryability/EntryAbility.ets');
+  assert.match(ability, /onBackground\(\)[^{]*\{(?:[^\n]*\n    )*WechatLogin\.noteBackground\(\)/);
+  assert.match(ability, /onForeground\(\)[^{]*\{(?:[^\n]*\n    )*WechatLogin\.noteForeground\(\)/);
+  assert.match(login, /login\.wentToWechat = true;[\s\S]*clearTimeout\(login\.grace\)/);
+  assert.match(login, /!login\.wentToWechat[\s\S]*login\.grace = setTimeout\(\(\) => login\.finish\(\{ cancelled: true \}\), 1200\)/);
+  assert.match(login, /if \(WechatLogin\.current !== this\) return;/);
+});
+
+test('clipboard writes use the text-only native pasteboard and expose no clipboard reader', () => {
+  assert.match(indexSource, /'writeClipboardText'/);
+  assert.match(bridgeSource, /pasteboard\.createData\(pasteboard\.MIMETYPE_TEXT_PLAIN, text\)/);
+  assert.match(bridgeSource, /await pasteboard\.getSystemPasteboard\(\)\.setData\(data\)/);
+  assert.doesNotMatch(bridgeSource, /pasteboard\.getSystemPasteboard\(\)\.getData/);
+  assert.match(read('../src/harmony-host.ts'), /await bridgeCall<void>\(bridge\.writeClipboardText\(text\)\)/);
+});
+
+test('Harmony opens only an external backup, consumes it once and ignores late shares', async () => {
+  const source = read('../entry/src/main/ets/bridge/DeepLinkInbox.ets').replace(/^import .*$/gm, '').replace(/export /g, '');
+  const systemShare = { getSharedData: async want => ({ getRecords: () => want.records }) };
+  const inbox = runInNewContext(stripTypeScriptTypes(source) + '\nDeepLinkInbox.shared()', { systemShare });
+  const open = uri => inbox.acceptWant({ action: 'ohos.want.action.viewData', uri });
+  const share = records => inbox.acceptWant({ action: 'ohos.want.action.sendData', records });
+  const json = 'file://docs/storage/Users/currentUser/Download/backup.json';
+  open(json);
+  assert.equal(inbox.takeTimerUri(), json);
+  assert.equal(inbox.takeTimerUri(), undefined);
+  for (const bad of ['file:///data/storage/private.db', 'file://me.cuberoot.app/private.txt',
+    'file://docs/foo/%2e%2e/backup.db', 'file://docs/photo.png']) {
+    open(bad);
+    assert.equal(inbox.takeTimerUri(), '');
+  }
+  const uri = 'file://other.app/exports/timer.sqlite3';
+  share([{ uri }]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(inbox.takeTimerUri(), uri);
+  share([{ uri }]);
+  open(json);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(inbox.takeTimerUri(), json);
+  assert.equal(inbox.takeAll().length, 0);
+  const module = read('../entry/src/main/module.json5');
+  for (const utd of ['general.json', 'general.plain-text', 'org.sqlite.database']) {
+    assert.ok(module.includes('"' + utd + '", "linkFeature": "FileOpen"'));
+    assert.ok(module.includes('"' + utd + '", "maxFileSupported": 1'));
+  }
+  assert.match(indexSource, /'readTimerFileChunk'/);
+});
+
+test('Harmony routes railway and map searches to verified apps, preserving browser fallback', async () => {
+  const helpers = bridgeSource.slice(bridgeSource.indexOf('const APP_GALLERY_DETAIL'), bridgeSource.indexOf('const PRINT_WAIT_MS'));
+  const external = bridgeSource.slice(bridgeSource.indexOf('  async openExternal('), bridgeSource.indexOf('  async printDocument('));
+  const open = runInNewContext(stripTypeScriptTypes(`${helpers}
+    const success = () => true, failure = () => false;
+    (class Bridge { ${external} }).prototype.openExternal`));
+  const calls = [];
+  const context = { async openLink(url, { appLinkingOnly }) {
+    calls.push([url, appLinkingOnly]);
+    if (appLinkingOnly && !installed) throw new Error('no verified app');
+  } };
+  let installed = false;
+  const railway = 'https://kyfw.12306.cn/otn/leftTicket/init?fs=Shanghai&date=2026-12-31';
+  const fragment = '#open-railway-app';
+  for (const url of [railway, 'https://uri.amap.com/search?keyword=station', 'https://api.map.baidu.com/geocoder?address=station',
+    'https://www.google.com/maps/search/?query=station']) {
+    const input = url === railway ? url + fragment : url;
+    installed = false;
+    assert.equal(await open.call({ context }, input), true);
+    assert.deepEqual(calls.splice(0), [[url, true], [url, false]]);
+    installed = true;
+    assert.equal(await open.call({ context }, input), true);
+    assert.deepEqual(calls.splice(0), [[url, true]]);
+  }
+  for (const ordinary of [railway, railway + '#details', railway.replace('kyfw.12306.cn', 'example.org') + fragment]) {
+    assert.equal(await open.call({ context }, ordinary), true);
+    assert.deepEqual(calls.splice(0), [[ordinary, false]]);
+  }
+  assert.equal(await open.call({ context }, 'file:///private'), false);
+  assert.deepEqual(calls, []);
 });

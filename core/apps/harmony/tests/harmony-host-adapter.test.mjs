@@ -200,3 +200,56 @@ test('harmony-events delivers back and network events and stops after removal', 
   }));
   assert.deepEqual(observedFoldFrames, [{ width: 800, height: 600, expanded: true }]);
 });
+
+test('binary export saves empty files, respects cancellation and limits IPC without spreading large chunks', async () => {
+  const { exportHarmonyBlob } = await import('../src/harmony-native.ts');
+  const parts = [];
+  let allow = false;
+  fakeWindow.cubeRootHarmony = {
+    async exportPdfChunk(data, offset, size, filename) {
+      assert.ok(data.length <= 65536);
+      parts.push([data, offset, size, filename]);
+      return ok(allow);
+    },
+  };
+  await assert.rejects(exportHarmonyBlob(new Blob(), 'empty.csv'), { name: 'AbortError' });
+  allow = true;
+  await exportHarmonyBlob(new Blob(), 'empty.csv');
+  assert.deepEqual(parts.splice(0), [['', 0, 0, 'empty.csv'], ['', 0, 0, 'empty.csv']]);
+  const bytes = Uint8Array.from({length: 1024 * 1024 + 1}, (_, i) => i % 256);
+  const saved = exportHarmonyBlob(new Blob([bytes]), 'a.zip');
+  await assert.rejects(exportHarmonyBlob(new Blob(), 'b.zip'), /in progress/);
+  await saved;
+  const chunks = parts.map(([data, offset, size, filename], i) => {
+    assert.deepEqual([offset, size, filename], [i * 49152, bytes.length, 'a.zip']);
+    return Buffer.from(data, 'base64');
+  });
+  assert.deepEqual(Buffer.concat(chunks), Buffer.from(bytes));
+});
+
+test('timer import drains one file at a time across startup, page readiness, shares and interrupted reads', async () => {
+  const { listenForTimerFiles } = await import('../src/timer-files.ts');
+  const input = [ok({ data: 'AAE=', size: 4 }), ok({ data: '/v8=', size: 4 }), ok(null), fail(),
+    ok({ data: 'AQ==', size: 128 * 1024 * 1024 + 1 }), ok({ data: 'YQ==', size: 1 })];
+  const calls = [];
+  const files = [];
+  const signal = () => fakeWindow.dispatchEvent(new Event('cuberoot:timer-file'));
+  const stop = listenForTimerFiles({
+    async readTimerFileChunk(offset) {
+      calls.push(offset);
+      if (calls.length === 1) signal();
+      return input.shift();
+    },
+  }, 128 * 1024 * 1024, file => files.push(file));
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await settle();
+  assert.deepEqual(calls, [0, 2, 0]);
+  assert.equal(files.length, 1);
+  assert.deepEqual(new Uint8Array(await files[0].arrayBuffer()), new Uint8Array([0, 1, 254, 255]));
+  for (let i = 0; i < 3; i++) { signal(); await settle(); }
+  assert.deepEqual(files.slice(1, 3), [null, null]);
+  assert.equal(await files[3].text(), 'a');
+  stop();
+  signal();
+  assert.equal(calls.length, 6);
+});

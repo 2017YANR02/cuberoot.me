@@ -9,13 +9,14 @@ import { pushService } from '@kit.PushKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import { window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
-import { print } from '@kit.BasicServicesKit';
+import { pasteboard, print } from '@kit.BasicServicesKit';
 
 import { WechatLogin } from './WechatLogin';
 import { DeepLinkInbox } from './DeepLinkInbox';
 import { HarmonyBle, type BleEventSink, type SelectedBleDevice } from './HarmonyBle';
 import { SecureAuthStore } from './SecureAuthStore';
 
+interface TimerFileChunk { data: string; size: number; }
 interface TimerPatch { expected: string; revision: string; put: string[][]; remove: string[]; }
 interface SystemAppearance { dark?: boolean; background?: string; }
 
@@ -86,6 +87,27 @@ function failure(): string {
 }
 
 const APP_GALLERY_DETAIL = 'store://appgallery.huawei.com/app/detail?id=me.cuberoot.app';
+const RAILWAY_SEARCH_URL = 'https://kyfw.12306.cn/otn/leftTicket/init';
+const RAILWAY_APP_FRAGMENT = '#open-railway-app';
+
+async function openWebLink(context: common.UIAbilityContext, url: string): Promise<void> {
+  const hash = url.indexOf('#');
+  const base = hash < 0 ? url : url.slice(0, hash);
+  const endpoint = base.split('?')[0];
+  const railway = endpoint === RAILWAY_SEARCH_URL && hash >= 0 && url.slice(hash) === RAILWAY_APP_FRAGMENT;
+  const target = railway ? base : url;
+  if (railway || endpoint === 'https://uri.amap.com/search' || endpoint === 'https://api.map.baidu.com/geocoder'
+    || endpoint === 'https://www.google.com/maps/search/') {
+    // Let the system verify the installed app. Never launch a scheme supplied by a page.
+    try {
+      await context.openLink(target, { appLinkingOnly: true });
+      return;
+    } catch (_) {
+      // No verified handler. Keep the original search parameters for the browser.
+    }
+  }
+  await context.openLink(target, { appLinkingOnly: false });
+}
 
 interface HarmonyStoreUpdate {
   versionName: string;
@@ -146,6 +168,7 @@ export class HarmonyBridge {
     this.eventSink = undefined;
     this.appearanceSink = undefined;
     this.controller = undefined;
+    await this.closeIncoming();
     await this.bluetooth.release();
     await this.setKeepScreenOn('false');
   }
@@ -286,27 +309,90 @@ export class HarmonyBridge {
     } catch (_) { return failure(); }
   }
 
-  private pdfBuffer?: Uint8Array;
-  private pdfOffset: number = 0;
+  private incoming: fileIo.File | undefined = undefined;
+  private incomingSize: number = 0;
+  private incomingOffset: number = 0;
 
+  private async closeIncoming(): Promise<void> {
+    const file = this.incoming;
+    this.incoming = undefined;
+    if (file) {
+      try { await fileIo.close(file); } catch (_) {}
+    }
+  }
+
+  // Only consume the single OS-supplied file. The page cannot choose a URI.
+  async readTimerFileChunk(offset: number): Promise<string> {
+    try {
+      if (offset === 0) {
+        await this.closeIncoming();
+        const uri = DeepLinkInbox.shared().takeTimerUri();
+        if (uri === undefined) return successValue(null);
+        if (!uri || !this.context) return failure();
+        this.incoming = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+        const stat = await fileIo.stat(this.incoming.fd);
+        if (!stat.isFile() || stat.size <= 0 || stat.size > 128 * 1024 * 1024) {
+          throw new Error('Invalid backup file');
+        }
+        this.incomingSize = stat.size;
+        this.incomingOffset = 0;
+      }
+      const file = this.incoming;
+      if (!file || offset !== this.incomingOffset) throw new Error('Invalid backup offset');
+      const buffer = new ArrayBuffer(Math.min(48 * 1024, this.incomingSize - offset));
+      const count = await fileIo.read(file.fd, buffer);
+      if (count <= 0) throw new Error('Truncated backup');
+      const chunk: TimerFileChunk = {
+        data: new util.Base64Helper().encodeToStringSync(new Uint8Array(buffer, 0, count)),
+        size: this.incomingSize
+      };
+      this.incomingOffset += count;
+      if (this.incomingOffset === this.incomingSize) await this.closeIncoming();
+      return successValue(chunk);
+    } catch (_) {
+      await this.closeIncoming();
+      return failure();
+    }
+  }
+
+  private fileBuffer?: Uint8Array;
+  private fileOffset: number = 0;
+
+  // Preserve the installed IPC name while sharing the binary transport.
   async exportPdfChunk(data: string, offset: number, size: number, filename: string): Promise<string> {
-    const previous = this.pdfBuffer;
-    this.pdfBuffer = undefined;
-    if (!Number.isInteger(size) || size < 5 || size > 32 * 1024 * 1024 ||
-      !filename.toLowerCase().endsWith('.pdf') || !data || data.length > 65536) return failure();
+    const previous = this.fileBuffer;
+    this.fileBuffer = undefined;
+    if (!Number.isInteger(size) || size < 0 || size > 32 * 1024 * 1024 ||
+      !/\.(pdf|txt|csv|json|ics|zip|gz|png|jpg|jpeg|webp|gif|doc|xls|ppt|docx|xlsx|pptx)$/i.test(filename) || typeof data !== 'string' || data.length > 65536 ||
+      !Number.isInteger(offset) || offset < 0) return failure();
+    if (size === 0) {
+      if (offset !== 0 || data !== '' || filename.toLowerCase().endsWith('.pdf')) return failure();
+      return this.saveBytes(new Uint8Array(0), filename);
+    }
+    if (!data) return failure();
     try {
       const chunk = new util.Base64Helper().decodeSync(data);
       const bytes = offset === 0 ? new Uint8Array(size) : previous;
-      if (!bytes || bytes.length !== size || (offset !== 0 && offset !== this.pdfOffset) ||
+      if (!bytes || bytes.length !== size || (offset !== 0 && offset !== this.fileOffset) ||
         !chunk.length || offset + chunk.length > size) return failure();
       bytes.set(chunk, offset);
-      this.pdfOffset = offset + chunk.length;
-      if (this.pdfOffset < size) {
-        this.pdfBuffer = bytes;
+      this.fileOffset = offset + chunk.length;
+      if (this.fileOffset < size) {
+        this.fileBuffer = bytes;
         return successValue(true);
       }
-      if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]) !== '%PDF-') return failure();
+      if (filename.toLowerCase().endsWith('.pdf') &&
+        String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]) !== '%PDF-') return failure();
       return this.saveBytes(bytes, filename);
+    } catch (_) { return failure(); }
+  }
+
+  async writeClipboardText(text: string): Promise<string> {
+    if (typeof text !== 'string') return failure();
+    try {
+      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+      await pasteboard.getSystemPasteboard().setData(data);
+      return success();
     } catch (_) { return failure(); }
   }
 
@@ -364,7 +450,7 @@ export class HarmonyBridge {
           }
         } else {
           if (!isExternalUrl(url)) return failure();
-          await this.context.openLink(url, { appLinkingOnly: false });
+          await openWebLink(this.context, url);
         }
       }
       return success();

@@ -82,10 +82,6 @@ struct Index {
   private rawfiles: RawfileResponder | undefined = undefined;
   private webReady: boolean = false;
   private renderExits: number[] = [];
-  @State insetTop: number = 0;
-  @State insetBottom: number = 0;
-  @State insetLeft: number = 0;
-  @State insetRight: number = 0;
   @State shellColor: ResourceColor = $r('app.color.start_window_background');
   @State documentStartScripts: Array<ScriptItem> = [];
   @State scriptsReady: boolean = false;
@@ -168,34 +164,6 @@ struct Index {
   };
 
   private mainWindow: appWindow.Window | undefined = undefined;
-  // The native frame excludes the system bars, so the shared fold math and CSS see only usable pixels.
-  private readonly updateSafeArea = (): void => {
-    const main = this.mainWindow;
-    if (!main) return;
-    try {
-      const system = main.getWindowAvoidArea(appWindow.AvoidAreaType.TYPE_SYSTEM);
-      const cutout = main.getWindowAvoidArea(appWindow.AvoidAreaType.TYPE_CUTOUT);
-      const nav = main.getWindowAvoidArea(appWindow.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-      const keyboard = main.getWindowAvoidArea(appWindow.AvoidAreaType.TYPE_KEYBOARD);
-      const ui = this.getUIContext();
-      const top = Math.max(system.topRect.height, cutout.topRect.height, nav.topRect.height);
-      // The keyboard covers the indicator. Web content resizes for it instead.
-      const bottom = keyboard.bottomRect.height > 0 ? 0
-        : Math.max(system.bottomRect.height, cutout.bottomRect.height, nav.bottomRect.height);
-      const left = Math.max(system.leftRect.width, cutout.leftRect.width, nav.leftRect.width);
-      const right = Math.max(system.rightRect.width, cutout.rightRect.width, nav.rightRect.width);
-      this.insetTop = Math.round(ui.px2vp(top));
-      this.insetBottom = Math.round(ui.px2vp(bottom));
-      this.insetLeft = Math.round(ui.px2vp(left));
-      this.insetRight = Math.round(ui.px2vp(right));
-    } catch (_) {}
-  };
-  // Rotation, folding and split-screen change both the insets and the crease position.
-  private readonly refreshGeometry = (): void => {
-    this.updateSafeArea();
-    this.updateFold();
-  };
-
   private async loadDocumentStartScripts(context: common.UIAbilityContext): Promise<void> {
     const scripts: Array<ScriptItem> = [];
     try {
@@ -233,32 +201,32 @@ struct Index {
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    // Enable edge-to-edge immersion and feed exact system avoid areas into CSS.
+    // Keep Web inside ArkUI's safe area on the first frame and throughout fold transitions.
+    // A delayed avoidAreaChange can otherwise put fixed web controls under system icons.
     try {
       const main = context.windowStage.getMainWindowSync();
       this.mainWindow = main;
-      main.setWindowLayoutFullScreen(true).catch(() => undefined);
+      main.setWindowLayoutFullScreen(false).catch(() => undefined);
       main.setWindowSystemBarProperties({
         statusBarColor: '#00000000',
         navigationBarColor: '#00000000',
       }).catch(() => undefined);
-      main.on('avoidAreaChange', this.updateSafeArea);
-      main.on('windowSizeChange', this.refreshGeometry);
+      main.on('windowSizeChange', this.updateFold);
       if (display.isFoldable()) {
         main.setPreferredOrientation(appWindow.Orientation.AUTO_ROTATION_RESTRICTED).catch(() => undefined);
       }
     } catch (_) {}
     // Some clamshell devices report isFoldable() as false even with an inner crease.
-    try { display.on('change', this.refreshGeometry); } catch (_) {}
+    try { display.on('change', this.updateFold); } catch (_) {}
     try { display.on('foldStatusChange', this.updateFold); } catch (_) {}
     try { display.on('foldDisplayModeChange', this.updateFold); } catch (_) {}
     this.rawfiles = new RawfileResponder(context);
     this.bridge.bind(context, () => this.hasInternet(), (name: string, detail: Object) => this.dispatch(name, detail),
       this.controller, (background: string) => { this.shellColor = background; });
     void this.loadDocumentStartScripts(context);
-    this.updateSafeArea();
     DeepLinkInbox.shared().setListener((url: string) => {
       if (url.startsWith('me.cuberoot.app://notification/')) this.dispatch('cuberoot:notification-open', true);
+      else if (url === 'timer-file') this.dispatch('cuberoot:timer-file', true);
       else this.dispatch('cuberoot:launch-url', true);
     });
     this.startNetworkListener();
@@ -266,10 +234,9 @@ struct Index {
 
   aboutToDisappear(): void {
     this.webReady = false;
-    try { this.mainWindow?.off('avoidAreaChange', this.updateSafeArea); } catch (_) {}
-    try { this.mainWindow?.off('windowSizeChange', this.refreshGeometry); } catch (_) {}
+    try { this.mainWindow?.off('windowSizeChange', this.updateFold); } catch (_) {}
     this.mainWindow = undefined;
-    try { display.off('change', this.refreshGeometry); } catch (_) {}
+    try { display.off('change', this.updateFold); } catch (_) {}
     try { display.off('foldStatusChange', this.updateFold); } catch (_) {}
     try { display.off('foldDisplayModeChange', this.updateFold); } catch (_) {}
     this.mediaEpoch++;
@@ -400,12 +367,14 @@ struct Index {
               'secureRemove',
               'takeLaunchUrls',
               'takeNotificationOpen',
+              'readTimerFileChunk',
               'pushStart',
               'pushStatus',
               'pushStop',
               'wechatLogin',
               'openExternal',
               'checkStoreUpdate',
+              'writeClipboardText',
               'exportFile',
               'exitApp',
               'printDocument',
@@ -444,8 +413,11 @@ struct Index {
           })
           .onPageEnd(() => {
             this.webReady = true;
-            this.refreshGeometry();
+            this.updateFold();
             this.dispatch('cuberoot:launch-url', true);
+            // A tap can arrive after the host's initial inbox read but before webReady.
+            this.dispatch('cuberoot:notification-open', true);
+            this.dispatch('cuberoot:timer-file', true);
             this.emitNetwork();
           })
       }
@@ -453,6 +425,7 @@ struct Index {
     .width('100%')
     .height('100%')
     .backgroundColor(this.shellColor)
-    .padding({ top: this.insetTop, bottom: this.insetBottom, left: this.insetLeft, right: this.insetRight })
+    // Leave a small gap above scrolling images and fixed toolbars.
+    .padding({ top: 6 })
   }
 }

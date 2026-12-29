@@ -31,6 +31,22 @@
             ]
           },
           {
+            "actions": ["ohos.want.action.viewData"],
+            "uris": [
+              { "scheme": "file", "utd": "general.json", "linkFeature": "FileOpen" },
+              { "scheme": "file", "utd": "general.plain-text", "linkFeature": "FileOpen" },
+              { "scheme": "file", "utd": "org.sqlite.database", "linkFeature": "FileOpen" }
+            ]
+          },
+          {
+            "actions": ["ohos.want.action.sendData"],
+            "uris": [
+              { "scheme": "file", "utd": "general.json", "maxFileSupported": 1 },
+              { "scheme": "file", "utd": "general.plain-text", "maxFileSupported": 1 },
+              { "scheme": "file", "utd": "org.sqlite.database", "maxFileSupported": 1 }
+            ]
+          },
+          {
             "actions": [""],
             "uris": [{ "scheme": "me.cuberoot.app", "host": "notification", "path": "open" }]
           },
