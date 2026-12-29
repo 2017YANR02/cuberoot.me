@@ -7,8 +7,9 @@
  *
  * 与 WCA 显示约定一致;persons 表 + comp 表共用. attempts 数组按比赛实际顺序传入.
  */
-export function isAo5Bracketed(attempts: number[], idx: number): boolean {
-  if (attempts.length !== 5) return false;
+export function isAo5Bracketed(attempts: readonly number[], idx: number, format?: string): boolean {
+  if (format && format !== 'a' && format !== '5') return false;
+  if (attempts.length !== 5 || attempts.includes(0)) return false;
   const valid = attempts.map((v, i) => ({ v, i })).filter(({ v }) => v > 0);
   if (valid.length === 0) return false;
   const fail = attempts.findIndex((v) => v === -1 || v === -2);
@@ -16,7 +17,8 @@ export function isAo5Bracketed(attempts: number[], idx: number): boolean {
     ? fail
     : attempts.indexOf(Math.max(...valid.map((x) => x.v)));
   const bestIdx = attempts.indexOf(Math.min(...valid.map((x) => x.v)));
-  return idx === worstIdx || idx === bestIdx;
+  // If all five attempts tie, trim the first and last, not the same attempt twice.
+  return idx === bestIdx || idx === (worstIdx === bestIdx ? attempts.length - 1 : worstIdx);
 }
 
 /**

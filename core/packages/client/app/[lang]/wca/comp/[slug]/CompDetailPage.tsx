@@ -2596,6 +2596,7 @@ function ResultsTable({ results, search = '', users, round, isZh, pbMap, advance
         isOdd={idx % 2 === 1}
         showAvg={showAvg}
         singleFirst={singleFirst}
+        roundFormat={round.f}
         attemptCount={attemptCount}
         isZh={isZh}
         compIso2={compIso2}
@@ -2722,12 +2723,13 @@ type ResultsTableRowProps = Pick<ResultsTableProps,
   isOdd: boolean;
   showAvg: boolean;
   singleFirst: boolean;
+  roundFormat: string;
   attemptCount: number;
   rowIndex: number;
 };
 
 const ResultsTableRow = memo(function ResultsTableRow({
-  r, u, pb, changes, place, advanced, isOdd, showAvg, singleFirst, attemptCount, rowIndex,
+  r, u, pb, changes, place, advanced, isOdd, showAvg, singleFirst, roundFormat, attemptCount, rowIndex,
   isZh, compIso2, compId, compName, admin, loggedIn, meWcaId, reconMap, onEdit, onRefresh, onClickCuber,
 }: ResultsTableRowProps) {
   if (!u) return null;
@@ -2834,7 +2836,7 @@ const ResultsTableRow = memo(function ResultsTableRow({
             });
         const isOwner = !!meWcaId && meWcaId === wcaid;
         return (
-        <td key={i} className={`td-attempt ${isAo5Bracketed(effAttempts, i) ? 'td-attempt-trimmed' : ''} ${reconId ? 'td-attempt-has-recon' : ''}`}>
+        <td key={i} className={`td-attempt ${isAo5Bracketed(effAttempts, i, roundFormat) ? 'td-attempt-trimmed' : ''} ${reconId ? 'td-attempt-has-recon' : ''}`}>
           {hasSlot && (
             // 选手页同款统一弹窗:复盘 / 判罚原因 / 编辑提议 / 管理员变更记录(全站一致)。
             <AttemptPopover
@@ -3015,6 +3017,7 @@ function CompRecordsView({ groups, users, isZh, onClickCuber }: CompRecordsViewP
                     if (!u) return null;
                     const iso2 = regionToIso2(u.region);
                     const atts = trimEmptyAttempts(row.res.v);
+                    const format = g.ev.rs.find(rd => rd.i === row.roundId)?.f;
                     return (
                       // allow-static-onclick: 数据表整行点击(<tr> 不能是 <button>),与本页其它成绩表同款,点开成绩详情
                       <tr
@@ -3046,7 +3049,7 @@ function CompRecordsView({ groups, users, isZh, onClickCuber }: CompRecordsViewP
                           )}
                         </td>
                         {Array.from({ length: attemptCount }).map((_, i) => (
-                          <td key={i} className={`td-attempt ${isAo5Bracketed(atts, i) ? 'td-attempt-trimmed' : ''}`}>
+                          <td key={i} className={`td-attempt ${isAo5Bracketed(atts, i, format) ? 'td-attempt-trimmed' : ''}`}>
                             {formatLive(atts[i] ?? 0, g.ev.i, false)}
                           </td>
                         ))}
@@ -3201,7 +3204,7 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, search = '', isZh, pbMap, c
                   <td className="td-dual-round">{roundLabel(sr.rd.i)}</td>
                   {singleFirst ? [bestCell, avgCell] : [avgCell, bestCell]}
                   {Array.from({ length: attemptCount }).map((_, i) => (
-                    <td key={i} className={`td-attempt ${isAo5Bracketed(atts, i) ? 'td-attempt-trimmed' : ''}`}>
+                    <td key={i} className={`td-attempt ${isAo5Bracketed(atts, i, sr.rd.f) ? 'td-attempt-trimmed' : ''}`}>
                       {formatLive(atts[i] ?? 0, ev.i, false)}
                     </td>
                   ))}
@@ -3842,7 +3845,7 @@ export function CuberModal({ number, data, isZh, pbMap, changeMap, personal = fa
                             {showAvg && <ResultRecordBadge tag={String(result.ar || '')} keatoned={result.ak} iso2={regionToIso2(u?.region ?? '')} fallback={averageBadge} eventId={result.e} isAvg />}
                           </td>
                           {Array.from({ length: attemptCount }).map((_, i) => (
-                            <td key={i} className={`td-attempt ${isAo5Bracketed(atts, i) ? 'td-attempt-trimmed' : ''}`}>
+                            <td key={i} className={`td-attempt ${isAo5Bracketed(atts, i, en.rd.f) ? 'td-attempt-trimmed' : ''}`}>
                               {highlight(formatLive(atts[i] ?? 0, result.e, false))}
                             </td>
                           ))}
@@ -4178,7 +4181,7 @@ function RoundResultModal({ number, eventId, roundId, data, newsComp, compStartD
               {attempts.length === 0
                 ? '—'
                 : attempts.map((value, i) => {
-                    const bracketed = (rd.f === 'a' || rd.f === '5') && isAo5Bracketed(attempts, i);
+                    const bracketed = isAo5Bracketed(attempts, i, rd.f);
                     return (
                       <span key={i}>
                         {i > 0 && ', '}
