@@ -1,3 +1,4 @@
+import { isRecoveredMove } from './smart-cube/recovered-move';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LiveSmartCubeAnchor, type LiveSmartCubeAnchorSnapshot } from '@cuberoot/shared/smart-cube/anchor';
 import { mirrorForBrand, sensorBasisForBrand, type Quat } from '@cuberoot/shared/smart-cube/orientation';
@@ -41,7 +42,7 @@ function useLocalBattleCubeSlot(index: number, createTransport: () => BleTranspo
     language,
     onMove(move, at, facelets, metadata, clock) {
       anchor.move(move, at);
-      handlers.current[index]?.onMove(move, at, facelets, clock, !!(metadata?.futureHistory || metadata?.delayed));
+      handlers.current[index]?.onMove(move, at, facelets, clock, isRecoveredMove(metadata));
     },
     onSolved: (at, clock) => handlers.current[index]?.onSolved(at, clock),
     onGyro(q, at) {

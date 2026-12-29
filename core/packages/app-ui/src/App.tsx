@@ -1,3 +1,4 @@
+import { isRecoveredMove } from './smart-cube/recovered-move';
 import MoreToggle from '@cuberoot/timer-ui/MoreToggle';
 import { StartupUpdateNotice } from './StartupUpdateNotice';
 import { BrowserBleBridgeSettings } from './BrowserBleBridgeSettings';
@@ -4449,7 +4450,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (id !== owner.current) return;
       smartCubeAnchorController.move(move, timestamp);
       if (timerModeRef.current !== 1) {
-        battleSmartCubeHandlersRef.current?.onMove(move, timestamp, facelets, clock, futureHistory || !!metadata?.delayed);
+        battleSmartCubeHandlersRef.current?.onMove(move, timestamp, facelets, clock, isRecoveredMove(metadata));
         return;
       }
       if (reviewCube) { reviewCube.move(move, timestamp, facelets, clock); return; }

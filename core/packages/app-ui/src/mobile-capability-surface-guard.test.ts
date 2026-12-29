@@ -1,3 +1,4 @@
+import { isRecoveredMove } from './smart-cube/recovered-move';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -65,6 +66,16 @@ describe('Mobile capability surface guard', () => {
     expect(`${app}\n${battleModes}`).not.toContain('navigator.clipboard');
   });
 
+  it('classifies estimated timestamps as recovered turns on every battle seat', () => {
+    const extraSeats = readFileSync(new URL('./InstalledLocalBattleMode.tsx', import.meta.url), 'utf8');
+    expect(extraSeats).toContain('onMove(move, at, facelets, clock, isRecoveredMove(metadata))');
+    for (const metadata of [{ estimatedTime: true }, { delayed: true }, { futureHistory: true }]) {
+      expect(isRecoveredMove(metadata)).toBe(true);
+    }
+    expect(isRecoveredMove({ estimatedTime: false })).toBe(false);
+    expect(isRecoveredMove()).toBe(false);
+  });
+
   it('routes Solo smart-cube timing through the shared controller', () => {
     const onMove = app.match(/onMove: \(move, timestamp, facelets, metadata, clock\) => \{[\s\S]*?(?=\n    onSolved:)/)?.[0];
     const controller = app.match(/const cubeTimerOptions = useMemo<SmartCubeSoloTimerControllerOptions[\s\S]*?\n  \}\), \[attemptSplitRecorder\]\)/)?.[0];
@@ -74,7 +85,7 @@ describe('Mobile capability surface guard', () => {
     expect(onMove).toContain('if (timerModeRef.current !== 1)');
     expect(onMove).toContain('const futureHistory = metadata?.futureHistory === true');
     // Battle hosts need recovered turns for active solves. Mark them so only live input can start one.
-    expect(onMove).toMatch(/if \(timerModeRef\.current !== 1\) \{\s*battleSmartCubeHandlersRef\.current\?\.onMove\(move, timestamp, facelets, clock, futureHistory \|\| !!metadata\?\.delayed\);\s*return;/);
+    expect(onMove).toMatch(/if \(timerModeRef\.current !== 1\) \{\s*battleSmartCubeHandlersRef\.current\?\.onMove\(move, timestamp, facelets, clock, isRecoveredMove\(metadata\)\);\s*return;/);
     expect(onMove).toContain('smartCubeSoloController.move({ facelets, metadata, move, timestamp, clock })');
     expect(onMove).toContain('smartCubeAnchorController.move(move, timestamp)');
     expect(onMove!.indexOf('smartCubeAnchorController.move(move, timestamp)'))
