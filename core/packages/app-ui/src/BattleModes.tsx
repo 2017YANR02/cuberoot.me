@@ -16,6 +16,7 @@ import { STACKMAT_PAD_HOLD_MS, normalizeStackmatDisplaySettings, usesStackmatPad
 import { TimerDisplayModeSetting, TimerReadout } from '@cuberoot/timer-ui/timer-readout';
 import {
   BATTLE_EVENT_IDS,
+  inspectionPenalty,
   DEFAULT_TIMER_TYPOGRAPHY,
   LOCAL_BATTLE_DEFAULT_PLAYER_KEYS,
   LOCAL_BATTLE_INSPECTIONS,
@@ -249,6 +250,7 @@ function nextLocalBattleRoundId(): string {
 }
 
 export interface LocalBattleModeProps extends BattleModeBaseProps {
+  sound?: TimerSoundOutput;
   autoReady?: TimerSmartCubeSettings['bluetoothAutoReady'];
   correctionLimit?: number;
   scrambleProvider?(event: EventId, signal: AbortSignal): Promise<LocalBattleScramble>;
@@ -308,6 +310,7 @@ export function LocalBattleMode({
   onOverlayCloseChange,
   onSmartCubeHandlersChange,
   playerCount,
+  sound = SILENT_BATTLE_SOUND,
   typographySettings = DEFAULT_TIMER_TYPOGRAPHY,
   smartCube,
 }: LocalBattleModeProps) {
@@ -412,7 +415,10 @@ export function LocalBattleMode({
 
   const processEffectsRef = useRef<(effects: readonly LocalBattleEffect[]) => void>(() => undefined);
   const dispatch = useCallback((action: LocalBattleAction): boolean => {
-    const transition = transitionLocalBattle(stateRef.current, action, { inspectionSec, syncStart });
+    // A timed-out player cannot hold again until the next round.
+    const finished = stateRef.current.players.slice(0, stateRef.current.playerCount).filter(player => player.result).length;
+    const pendingSync = syncStart && (finished === 0 || finished === stateRef.current.playerCount);
+    const transition = transitionLocalBattle(stateRef.current, action, { inspectionSec, syncStart: pendingSync });
     if (!transition.accepted) return false;
     if (action.type === 'set-player-event' || action.type === 'set-player-count' || action.type === 'next-round' || action.type === 'request-next-scramble' && !action.preserveResults) {
       roundIdRef.current = nextLocalBattleRoundId(); recordingsRef.current.clear(); setWinners([]);
@@ -500,7 +506,7 @@ export function LocalBattleMode({
         if (holdMs === 0) ready();
         else holdTimersRef.current.set(effect.playerId, window.setTimeout(ready, holdMs));
       }
-      if (effect.effect === 'hold-cancelled' || effect.effect === 'run-started') {
+      if (effect.effect === 'hold-cancelled' || effect.effect === 'run-started' || effect.effect === 'run-stopped') {
         const existing = holdTimersRef.current.get(effect.playerId);
         if (existing !== undefined) window.clearTimeout(existing);
         holdTimersRef.current.delete(effect.playerId);
@@ -683,6 +689,52 @@ export function LocalBattleMode({
       window.removeEventListener('lostpointercapture', onLostCapture, true);
     };
   }, [cancelPointerPresses, dispatch]);
+
+  // Inspection survives a second press. Use the captured deadline rather than
+  // the render clock so a held key cannot postpone a DNF.
+  const warned = useRef(new Map<number, number>());
+  useEffect(() => {
+    const jobs: number[] = [];
+    const starts = new Set<number>();
+    for (const { id, timer } of state.players.slice(0, state.playerCount)) {
+      const start = timer.inspectionStartedAtMs;
+      if (start === null || timer.phase === 'running') continue;
+      const limit = timer.inspectionSec ?? inspectionSec;
+      if (limit <= 0 || limit >= 9999) continue;
+      const deadline = (limit + 2) * 1000;
+      if (!starts.has(start)) {
+        starts.add(start);
+        for (const seconds of [8, 12] as const) {
+          if (seconds * 1000 >= deadline || seconds <= (warned.current.get(start) ?? 0)) continue;
+          jobs.push(window.setTimeout(() => {
+            if (performance.now() - start >= deadline) return;
+            warned.current.set(start, seconds);
+            sound.play(seconds === 8 ? 'warn-8' : 'warn-12');
+          }, start + seconds * 1000 - performance.now()));
+        }
+      }
+      const expire = () => {
+        const current = stateRef.current.players[id]?.timer;
+        if (current?.inspectionStartedAtMs !== start || current.phase === 'running') return;
+        const inspectionMs = performance.now() - start;
+        if (inspectionPenalty(inspectionMs, limit) !== 'DNF') {
+          jobs.push(window.setTimeout(expire, Math.ceil(deadline - inspectionMs)));
+          return;
+        }
+        if (dispatch({ type: 'player-timer', playerId: id, action: { type: 'stop-external', timeMs: 0, inspectionMs } })
+          && cubeModeRef.current === 'shared' && cubeHolderRef.current === id) {
+          const next = nextLocalBattleCubeHolder(stateRef.current, id);
+          if (next !== null) {
+            cubeHolderRef.current = next;
+            setCubeHolder(next);
+          }
+        }
+      };
+      jobs.push(window.setTimeout(expire, Math.ceil(start + deadline - performance.now())));
+    }
+    for (const start of warned.current.keys()) if (!starts.has(start)) warned.current.delete(start);
+    return () => { for (const job of jobs) window.clearTimeout(job); };
+  }, [state.players, state.playerCount, inspectionSec, dispatch, sound]);
 
   useEffect(() => {
     if (!visiblePlayers.some((player) => (

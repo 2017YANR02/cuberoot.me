@@ -221,6 +221,33 @@ describe('installed app multiplayer modes', () => {
     expect(host.querySelector('[data-player-id="1"] .timer-display.idle')).not.toBeNull();
   });
 
+  it.each([2, 3, 4] as const)('settles an expired inspection for all %i players and releases the toolbar', async count => {
+    vi.useFakeTimers();
+    localStorage.setItem('battle_inspectionTime', '15');
+    const sound = { play: vi.fn(), cancelVoice: vi.fn() };
+    const activity = vi.fn();
+    await act(async () => root.render(<LocalBattleMode {...baseProps} playerCount={count} sound={sound} onActivityChange={activity} />));
+    const keys = [' ', 'Enter', 'q', 'p'].slice(0, count);
+    await act(async () => {
+      for (const key of keys) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { key }));
+      }
+    });
+    expect(activity).toHaveBeenLastCalledWith(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
+    expect(sound.play.mock.calls).toEqual([['warn-8']]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    expect(sound.play.mock.calls).toEqual([['warn-8'], ['warn-12']]);
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(4999); });
+    expect(activity).toHaveBeenLastCalledWith(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(activity).toHaveBeenLastCalledWith(false);
+    expect([...host.querySelectorAll('.timer-display')].map(node => node.textContent)).toEqual(keys.map(() => 'DNF'));
+    expect(sound.play).toHaveBeenCalledTimes(2);
+  });
+
   it('cancels a held local key when the device dialog opens and blocks new presses', async () => {
     const render = (inputBlocked: boolean) => root.render(
       <LocalBattleMode {...baseProps} inputBlocked={inputBlocked} playerCount={2} />,

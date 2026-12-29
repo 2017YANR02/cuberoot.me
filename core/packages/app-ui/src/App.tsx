@@ -7352,6 +7352,7 @@ children: <>
         <Suspense fallback={loading}>
         {store && view === 'timer' && typeof timerMode === 'number' && timerMode >= 2 && (
           <LocalBattleMode
+            sound={timerSound}
             autoReady={store!.settings.bluetoothAutoReady}
             correctionLimit={store!.settings.smartCubeCorrectionLimit}
             createExtraCubeTransport={host.multipleSmartCubes ? host.createBleTransport : undefined}
