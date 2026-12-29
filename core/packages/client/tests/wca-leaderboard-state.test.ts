@@ -24,7 +24,7 @@ vi.mock('@/components/PageHeading', () => ({ default: () => null }));
 vi.mock('@/components/WcaPersonPicker', () => ({ WcaPersonPicker: ({ value }: { value: { name: string } | null }) => value?.name }));
 vi.mock('@/components/WcaSelfLookupButton', () => ({ default: () => null }));
 vi.mock('@/components/WcaPersonIdentity', () => ({ WcaPersonIdentity: () => null }));
-vi.mock('@/components/PersonLink', () => ({ default: ({ name }: { name: string }) => name }));
+vi.mock('@/components/PersonLink', () => ({ default: ({ wcaId, name }: { wcaId: string; name?: string }) => createElement('a', { 'data-person': wcaId }, name ?? wcaId) }));
 vi.mock('@/components/Flag', () => ({ Flag: () => null }));
 vi.mock('@/components/ContentSkeleton', () => ({ ContentSkeleton: () => null }));
 vi.mock('@/components/CompCell/CompCell', () => ({ CompCell: () => null }));
@@ -89,4 +89,22 @@ it('retries a failed ranking request with the same filters without reloading the
   expect(request.mock.calls[1][0]).toEqual(request.mock.calls[0][0]);
   expect(host.querySelector('[role="alert"]')).toBeNull();
   expect(host.querySelector('tbody')).not.toBeNull();
+});
+
+it('retries the same Kinch region and keeps the profile reachable from both views', async () => {
+  const wcaId = '2017TEST01';
+  const person = { wcaId, name: 'Example', iso2: 'JP', rank: 1, score: 88 };
+  query.current = { country: 'JP' };
+  const request = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ total: 1, rows: [person] }))
+    .mockResolvedValueOnce(Response.json({ person, score: 88, rank: 1, events: [] }));
+  vi.stubGlobal('fetch', request);
+  await act(async () => root.render(createElement(Kinch)));
+  await act(async () => host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+  expect(request.mock.calls[1][0]).toEqual(request.mock.calls[0][0]);
+  expect(host.querySelector('tbody [data-person]')?.textContent).toBe(wcaId);
+  query.current = { country: 'JP', wcaId };
+  await act(async () => root.render(createElement(Kinch)));
+  expect(host.querySelector('.kinch-summary [data-person]')?.getAttribute('data-person')).toBe(wcaId);
 });

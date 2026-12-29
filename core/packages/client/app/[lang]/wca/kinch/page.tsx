@@ -1,5 +1,7 @@
 'use client';
 
+import PersonLink from '@/components/PersonLink';
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import PageHeading from '@/components/PageHeading';
 import { WcaPersonIdentity } from '@/components/WcaPersonIdentity';
 import { Suspense, useEffect, useMemo, useState } from 'react';
@@ -83,6 +85,7 @@ function KinchPageInner() {
   if (country) params.set('country', country);
   if (wcaId) params.set('wcaId', wcaId);
   const request = params.toString();
+  const [retryRevision, retry] = useWcaRetry();
   const [result, setResult] = useState<{ request: string; data?: LeaderboardData | PersonData; error?: string } | null>(null);
   const current = result?.request === request ? result : null;
   const loading = current === null;
@@ -102,11 +105,11 @@ function KinchPageInner() {
         if (controller.signal.aborted) return;
         const error = reason instanceof Error && reason.message === 'not-found'
           ? tr({ zh: '这位选手还没有可计算的 WCA 成绩', en: 'This person has no WCA results to score yet' })
-          : tr({ zh: '加载失败,请稍后重试', en: 'Failed to load. Please try again.' });
+          : tr({ zh: '加载失败，请稍后重试。', en: 'Failed to load. Please try again.' });
         setResult({ request, error });
       });
     return () => controller.abort();
-  }, [request]);
+  }, [request, retryRevision]);
 
   const personData = wcaId && data && 'person' in data ? data : null;
   const leaderboard = !wcaId && data && 'rows' in data ? data : null;
@@ -166,11 +169,12 @@ function KinchPageInner() {
       </div>
 
       {loading && <ContentSkeleton variant="table" />}
-      {error && <div className="wse-state wse-state-error">{error}</div>}
+      {error && <WcaLoadError message={error} onRetry={retry} />}
 
       {personData && !loading && (
         <>
           <div className="kinch-summary">
+            <PersonLink wcaId={wcaId} name={personData.person.name} isZh={isZh} />
             <div>
               <span className="kinch-summary-label">{tr({ zh: '综合分', en: 'Overall' })}</span>
               <strong>{personData.score.toFixed(2)}</strong>
@@ -242,7 +246,7 @@ function KinchPageInner() {
                     >
                       {displayCuberName(row.name, isZh)}
                     </AppLink></WcaPersonIdentity>
-                    <span className="kinch-person-id">{row.wcaId}</span>
+                    <PersonLink wcaId={row.wcaId} className="kinch-person-id" showTeam={false} />
                   </td>
                   <td>
                     {row.iso2 && <Flag iso2={row.iso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}{' '}
