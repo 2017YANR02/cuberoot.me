@@ -57,7 +57,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
   capture.move("F'", 1500, SOLVED_SMART_CUBE_FACELETS);
   const observed = vi.spyOn(capture, 'read');
   const solveOpening = vi.fn(async () => 'F U');
-  const reserve = vi.fn(async () => new Response(JSON.stringify({ id: 'v_123456789abc' }), { status: 201 }));
+  const reserve = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ id: 'v_123456789abc' }), { status: 201 }));
   const copyLink = vi.fn(async () => {});
   const upload = vi.fn(async () => 204);
   const poster = source === 'Record' ? 'data:image/jpeg;base64,Zmlyc3Q=' : undefined;
@@ -148,6 +148,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     expect(document.querySelector('.review-result-running')).toBeNull();
     expect(upload).not.toHaveBeenCalled();
     await act(async () => button('Share review and original video').click());
+    expect(JSON.parse(String(reserve.mock.calls[0][1]?.body))).not.toHaveProperty('transform');
     expect(upload).toHaveBeenCalledWith(session, 'clip', 'https://api.cuberoot.me/v1/timer/video-shares/v_123456789abc/movie', 'test-token');
     expect(copyLink).toHaveBeenCalledWith('https://cuberoot.me/timer?video=v_123456789abc');
     await act(async () => button('Share link copied').click());
@@ -488,12 +489,14 @@ it('shows importing feedback, forwards transform to reconstruct & player, and su
     openingMs: 0,
   }));
   const copy = vi.fn(async () => {});
+  const reserve = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ id: 'v_123456789abc' }), { status: 201 }));
   const processing: NativeReviewProcessing = {
     pick: vi.fn<NativeReviewProcessing['pick']>((_session, _source, _formats, _labels, selection) => {
       notifyImporting = selection?.onImporting;
       return new Promise(resolve => { resolvePick = resolve; });
     }),
     thumbnails: vi.fn(async () => []),
+    uploadMovie: vi.fn(async () => 204),
     reconstruct,
     release: vi.fn(async () => {}),
   };
@@ -504,7 +507,7 @@ it('shows importing feedback, forwards transform to reconstruct & player, and su
       scramble: '',
       appearance: null,
       processing,
-      shareTransport: { origin: 'https://cuberoot.me', apiUrl: p => p, fetcher: fetch, token: () => 'tok', copy },
+      shareTransport: { origin: 'https://cuberoot.me', apiUrl: p => p, fetcher: reserve, token: () => 'tok', copy },
       onClose() {},
       onDismissChange() {},
     })));
@@ -549,6 +552,10 @@ it('shows importing feedback, forwards transform to reconstruct & player, and su
     // TimerMoviePlayer applies the transform in result view
     const transformedPlayer = document.querySelector<HTMLElement>('.timer-movie-transformed');
     expect(transformedPlayer?.dataset.transform).toBe('rotate(90deg) scaleX(-1)');
+
+    const share = document.querySelector<HTMLButtonElement>('button[aria-label="Share review and original video"]')!;
+    await act(async () => share.click());
+    expect(JSON.parse(String(reserve.mock.calls[0][1]?.body)).transform).toEqual({ rotation: 90, flipH: true, flipV: false });
 
     // Scramble copy routes through shareTransport.copy
     const scrambleBtn = document.querySelector<HTMLButtonElement>('.recon-scramble-copy')!;

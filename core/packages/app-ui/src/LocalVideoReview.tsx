@@ -357,8 +357,8 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
                 {t('重新加载复盘工具', 'Reload review tools')}
               </button>}
             </section> : result && viewer ? <viewer.ReviewResultView onEdited={saveReview} copyText={shareTransport?.copy} shareAction={shareTransport && processing.uploadMovie && ((snapshot, identity) => <VideoShareButton
-              key={JSON.stringify([clip.id, range.start, range.end, identity])} language={language} transport={shareTransport}
-              snapshot={() => ({ ...snapshot(), ...range, wireframes: result.width && result.height
+              key={JSON.stringify([clip.id, range.start, range.end, identity, transform])} language={language} transport={shareTransport}
+              snapshot={() => ({ ...snapshot(), ...range, ...(isIdentityVideoTransform(transform) ? {} : { transform }), wireframes: result.width && result.height
                 ? result.wireframes?.map(row => {
                     const mapped = untransformWireframePolygons(row.polygons, result.width!, result.height!, transform);
                     return packWireframe({ timestamp: row.timestamp, polygons: mapped.polygons }, mapped.width, mapped.height, crop);
