@@ -15,8 +15,8 @@ export function hasSystemModifier(event: KeyboardEvent): boolean {
 }
 
 export interface SpaceHoldTimerOptions {
-  /** External stores can advance before a rapid keyup gets the next render. */
-  state: number | (() => number);
+  /** Read synchronously after each transition, even before the next render. */
+  state: () => number;
   delayMs: number;
   enabled?: boolean;
   getTimerReady: (delayMs: number) => void;
@@ -34,12 +34,10 @@ export interface SpaceHoldTimerHandlers {
 
 export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHandlers {
   const {
-    state: source, delayMs, enabled = true,
+    state: readState, delayMs, enabled = true,
     getTimerReady, startTimer, stopTimer, setNotRunning,
     onOtherKeyDown,
   } = opts;
-
-  const readState = useCallback(() => typeof source === 'function' ? source() : source, [source]);
 
   // Only cancel presses owned by this hook. A connected device or the stage
   // gesture wheel may drive the same timer state independently.

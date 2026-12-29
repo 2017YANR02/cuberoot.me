@@ -56,8 +56,14 @@ export default function BldTimerPage(): JSX.Element {
   const [idx, setIdx] = useState(0);
   const [solves, setSolves] = useState<Solve[]>([]);
 
-  const [timerState, setTimerState] = useState(NOT_RUNNING);
-  const [startedAt, setStartedAt] = useState(0);
+  // A quick press and release can both fire before React renders the new phase.
+  const phase = useRef(NOT_RUNNING);
+  const [timerState, renderPhase] = useState(NOT_RUNNING);
+  const setTimerState = useCallback((next: number) => {
+    phase.current = next;
+    renderPhase(next);
+  }, []);
+  const startedAt = useRef(0);
   const [lastMs, setLastMs] = useState(0);
 
   const holdTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -89,17 +95,16 @@ export default function BldTimerPage(): JSX.Element {
     setTimerState(AWAITING_READY);
     clearHold();
     holdTimeout.current = setTimeout(() => {
-      setTimerState((s) => (s === AWAITING_READY ? READY : s));
+      if (phase.current === AWAITING_READY) setTimerState(READY);
     }, delayMs);
-  }, [clearHold]);
+  }, [clearHold, setTimerState]);
 
   const startTimer = useCallback(() => {
     clearHold();
-    const t = Date.now();
     recorded.current = false;
-    setStartedAt(t);
+    startedAt.current = Date.now();
     setTimerState(RUNNING);
-  }, [clearHold]);
+  }, [clearHold, setTimerState]);
 
   const advance = useCallback(() => {
     setIdx((i) => (scrambles.length > 0 ? (i + 1) % scrambles.length : 0));
@@ -108,7 +113,7 @@ export default function BldTimerPage(): JSX.Element {
   const stopTimer = useCallback(() => {
     if (recorded.current) return;
     recorded.current = true;
-    const elapsed = Date.now() - startedAt;
+    const elapsed = Date.now() - startedAt.current;
     record(null, elapsed);
     setLastMs(elapsed);
     setSolves((prev) => [
@@ -117,12 +122,12 @@ export default function BldTimerPage(): JSX.Element {
     ]);
     setTimerState(STOPPING);
     advance();
-  }, [startedAt, scrambles, idx, advance, record]);
+  }, [setTimerState, scrambles, idx, advance, record]);
 
   const setNotRunning = useCallback(() => {
     clearHold();
     setTimerState(NOT_RUNNING);
-  }, [clearHold]);
+  }, [clearHold, setTimerState]);
 
   const inputBlocked = useTrainingHost()?.inputBlocked || confirmation.open;
   useEffect(() => {
@@ -131,7 +136,7 @@ export default function BldTimerPage(): JSX.Element {
   }, [inputBlocked, timerState, setNotRunning]);
 
   const { onTouchStart, onTouchEnd, onTouchCancel } = useSpaceHoldTimer({
-    state: timerState,
+    state: () => phase.current,
     delayMs: HOLD_MS,
     enabled: scrambles.length > 0 && !inputBlocked,
     getTimerReady,
@@ -233,7 +238,7 @@ export default function BldTimerPage(): JSX.Element {
 
             <div className={`bld-timer-display ${stateCls}`}>
               {timerState === RUNNING
-                ? <RunningPracticeTime read={() => formatMs(Math.max(0, Date.now() - startedAt))} />
+                ? <RunningPracticeTime read={() => formatMs(Math.max(0, Date.now() - startedAt.current))} />
                 : formatMs(displayMs)}
             </div>
 
