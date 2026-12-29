@@ -101,12 +101,14 @@ export class TauriBleTransport implements BleTransport {
   ): Promise<() => Promise<void>> {
     const scanId = crypto.randomUUID();
     const prefixes = namePrefixes(options);
+    const excluded = new Set(options.excludedDeviceIds?.map(id => id.toLowerCase()));
     const seen = new Map<string, BleDevice>();
     const onDevicesChannel = new Channel<BleDevice[]>();
     let active = true;
     onDevicesChannel.onmessage = (devices) => {
       if (!active) return;
       for (const device of devices) {
+        if (excluded.has(device.address.toLowerCase())) continue;
         const previous = seen.get(device.address);
         seen.set(device.address, {
           ...device,

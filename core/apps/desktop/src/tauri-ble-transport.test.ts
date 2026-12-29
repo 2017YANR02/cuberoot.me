@@ -141,6 +141,18 @@ it('keeps interactive discovery alive until the picker closes and ignores late c
   }
 });
 
+it('excludes occupied Apple UUIDs and Windows addresses before ranking nearby devices', async () => {
+  vi.useFakeTimers();
+  const transport = new TauriBleTransport();
+  const occupied = ['CF:30:16:00:A1:B2', '93F18F53-A6E8-4A6A-91B4-836AB85BC247'];
+  const pending = transport.requestDevice({ ...options, excludedDeviceIds: occupied });
+  const scan = command('ble_start_scan');
+  scan.onDevices.onmessage(occupied.map(id => ad(id.toLowerCase(), 'GAN16ui', -10)));
+  scan.onDevices.onmessage([ad('available', 'GAN16ui', -75)]);
+  await vi.advanceTimersByTimeAsync(8_000);
+  await expect(pending).resolves.toMatchObject({ id: 'available' });
+});
+
 it('collects delayed scan updates and closes only the scan it opened', async () => {
   vi.useFakeTimers();
   invoke.mockImplementation(async (method, args) => {
