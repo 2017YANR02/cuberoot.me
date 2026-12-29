@@ -209,6 +209,9 @@ export class NativeTimer {
       }) : null;
   }
   // A connected device can stay paired while another puzzle is being timed.
+  get liveMoveMetrics() {
+    return this.state.phase === 'running' && this.cubeActive ? this.recording.getLiveMetrics() : null;
+  }
   get cubeActive() { return this.cubeConnected && timerSupportsSmartCubeAutoTiming(this.event); }
   get canPress() {
     // Blind events need the memorization clock before the first turn. Once

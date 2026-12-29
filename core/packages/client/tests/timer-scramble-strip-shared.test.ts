@@ -222,23 +222,31 @@ describe('shared TimerScrambleStrip', () => {
     expect(strip.querySelector('.scramble-moves > .scramble-copied-tail')).toBeNull();
   });
 
-  it.each([false, true])('keeps the pressed text and its gutter when hiding copy (interactive: %s)', interactive => {
+  it.each([false, true])('keeps copy with the scramble throughout an attempt (interactive: %s)', interactive => {
     const onActivate = interactive ? vi.fn() : undefined;
     const clipboard = { localize: ({ en }: { en: string }) => en, writeText: vi.fn() };
     const strip = render({ clipboard, onActivate });
     const wrapper = strip.querySelector('.scramble-text')!;
     const moves = strip.querySelector('.scramble-moves');
     const last = strip.querySelector('.scramble-copied-tail');
-    expect(strip.querySelector('.timer-scramble-copy')).not.toBeNull();
-    render({ clipboard: undefined, onActivate });
-    expect(strip.querySelector('.scramble-text')).toBe(wrapper);
-    expect(strip.querySelector('.scramble-moves')).toBe(moves);
-    expect(strip.querySelector('.scramble-copied-tail')).toBe(last);
-    expect(wrapper.classList.contains('has-copy')).toBe(true);
+    const button = strip.querySelector<HTMLButtonElement>('.timer-scramble-copy')!;
+    expect(button.disabled).toBe(false);
+    for (const phase of ['inspecting', 'holding', 'ready', 'running'] as const) {
+      render({ clipboard: { ...clipboard, phase }, onActivate });
+      expect(strip.querySelector('.timer-scramble-copy')).toBe(button);
+      expect(strip.querySelector('.scramble-text')).toBe(wrapper);
+      expect(strip.querySelector('.scramble-moves')).toBe(moves);
+      expect(strip.querySelector('.scramble-copied-tail')).toBe(last);
+      expect(wrapper.classList.contains('has-copy')).toBe(true);
+      expect(button.disabled).toBe(true);
+      button.click();
+      expect(clipboard.writeText).not.toHaveBeenCalled();
+    }
+    render({ clipboard: { ...clipboard, phase: 'stopped' }, onActivate });
+    expect(strip.querySelector('.timer-scramble-copy')).toBe(button);
+    expect(button.disabled).toBe(false);
+    render({ clipboard, onActivate, scramble: '' });
     expect(strip.querySelector('.timer-scramble-copy')).toBeNull();
-    render({ clipboard, onActivate });
-    expect(strip.querySelector('.scramble-moves')).toBe(moves);
-    expect(strip.querySelector('.timer-scramble-copy')).not.toBeNull();
   });
 
   it('keeps compact SQ1 text wrappable and separate from its copy shortcut', async () => {

@@ -525,8 +525,8 @@ export function TimerSessionSwitcher({
                   {stats && <div className="tsession-metrics">
                     <span><small>{columns.attempts[language]}</small><span>{stats.solved}/{stats.count}</span></span>
                     <span><small>{columns.mean[language]}</small><span>{stats.mean}</span></span>
-                    <span><small>{columns.total[language]}</small><span>{stats.total}</span></span>
-                    <span><small>{columns.latest[language]}</small><span>{stats.date}</span></span>
+                    <span className="tsession-activity"><small>{columns.total[language]}</small><span>{stats.total}</span></span>
+                    <span className="tsession-activity"><small>{columns.latest[language]}</small><span>{stats.date}</span></span>
                   </div>}
                   {(!inlineActions || managing) && <div className="tsession-actions">
                     <button
@@ -680,6 +680,25 @@ export function TimerResultsSessionBar({ language, query, onQueryChange, ...prop
 }) {
   const [searchOpen, setSearchOpen] = useState(Boolean(query));
   const searchInput = useRef<HTMLInputElement>(null);
+  const closeSearch = useCallback(() => {
+    searchInput.current?.blur();
+    setSearchOpen(false);
+    onQueryChange('');
+  }, [onQueryChange]);
+  useEffect(() => {
+    if (!searchOpen) return;
+    const panel = searchInput.current?.closest<HTMLElement>('.timer-workspace-panel');
+    if (!panel) return;
+    // A completed tap on empty space dismisses search. Keep the filter while
+    // scrolling, swiping a row, opening a solve or switching to statistics.
+    const onBlankClick = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)
+        || event.target.closest('button, input, select, textarea, a, label, [role="button"], [contenteditable]')) return;
+      closeSearch();
+    };
+    panel.addEventListener('click', onBlankClick);
+    return () => panel.removeEventListener('click', onBlankClick);
+  }, [searchOpen, closeSearch]);
   // Show a retained filter after returning from statistics without summoning
   // the keyboard. Only opening the empty search field needs autofocus.
   useEffect(() => { if (searchOpen && !query) searchInput.current?.focus(); }, [searchOpen, query]);
@@ -693,7 +712,7 @@ export function TimerResultsSessionBar({ language, query, onQueryChange, ...prop
           placeholder={{ en: 'Time, scramble, comment', zh: '时间、打乱、注释' }[language]} aria-label={label} />
       </div>
       <button type="button" className="tsession-icon-btn" aria-expanded={searchOpen} aria-label={label}
-        onClick={() => { setSearchOpen(!searchOpen); if (searchOpen) onQueryChange(''); }}>
+        onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)}>
         <Search size={16} aria-hidden="true" />
       </button>
     </div>} />;

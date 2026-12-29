@@ -69,7 +69,7 @@ export type { TimingSurfaceProps } from './TimingSurface';
 export { TimerStageLayout } from './TimerStageLayout';
 export type { TimerStageLayoutProps } from './TimerStageLayout';
 export { SegmentTime } from './SegmentTime';
-export { TimerLiveMoveMetrics } from './TimerLiveMoveMetrics';
+export { TimerAttemptMoveMetrics, TimerLiveMoveMetrics } from './TimerLiveMoveMetrics';
 export { ClearButton } from './ClearButton';
 export type { ClearButtonProps } from './ClearButton';
 export { DateInput } from './DateInput';

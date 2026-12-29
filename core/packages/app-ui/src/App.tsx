@@ -81,7 +81,7 @@ import {
   TIMER_DEVICE_REGISTRATIONS,
 } from '@cuberoot/shared/timer/device-contract';
 import { SmartCubeAttemptProducer } from '@cuberoot/shared/timer/smart-cube-attempt';
-import { useLiveSmartCubeAttempt, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
+import { useLiveSmartCubeAttempt, TimerAttemptMoveMetrics, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
 import { sensorBasisForBrand, mirrorForBrand, type Quat } from '@cuberoot/shared/smart-cube/orientation';
 import LiveCubeState, { trainingCubeMask } from '@cuberoot/timer-ui/LiveCubeState';
 import { encodeReplayUrl } from '@cuberoot/shared/timer/replay-encode';
@@ -5015,8 +5015,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       : descriptor.retryable;
     return { ...descriptor, retryable };
   })();
-  const scrambleClipboard = !layoutEditing && timerCanSwitchScramble(timer.machine.phase)
-    ? { localize: (text: { en: string; zh: string }) => text[language], writeText: host.writeClipboardText } : undefined;
+  const scrambleClipboard = layoutEditing ? undefined : {
+    phase: timer.machine.phase,
+    localize: (text: { en: string; zh: string }) => text[language], writeText: host.writeClipboardText,
+  };
   const scrambleText = scrambleSource === 'manual' && scramble.length === 0
     ? ''
     : activeEvent === 'custom' && scramble.length === 0
@@ -7294,10 +7296,13 @@ scrambleSlot: (training || scrambleSource !== 'manual' || fullscreen || smartCub
 surfaceRef: surfaceRef,
 cubeFooter: timer.machine.phase === 'running' && liveSolve && <div ref={setLiveStageTarget} className="timer-live-stage" data-no-timer />,
 children: <>
-                <TimerTrainingTimingStatus event={activeEvent} mode={trainingTimingMode()} phase={timer.machine.phase}
+                <TimerTrainingTimingStatus mode={trainingTimingMode()} phase={timer.machine.phase}
                   matched={smartCubeGuidance.match === true} language={language} />
                 <span aria-live="polite" className="sr-only">{timerInstruction}</span>
                 {timer.machine.phase === 'running' && <LiveTimerTargetTime machine={timer.machine} targetMs={targetMs} localize={value => value[language]} />}
+                {timer.machine.phase === 'running' && (
+                  <TimerAttemptMoveMetrics producer={smartCubeAttemptProducerRef.current} localize={value => value[language]} />
+                )}
                 {timer.machine.phase === 'running' && (multiStageActive || bldMemoActive) && (
                   <TimerAttemptSplitStatus
                     bldMemoActive={bldMemoActive}

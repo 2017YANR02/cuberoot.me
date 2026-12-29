@@ -15,7 +15,7 @@ type ScrambleSource = ScrambleClipboard & { text: string };
 /** A report can also be rendered outside solve details, with its own line actions. */
 export const DetailScrambleSource = createContext<ScrambleSource | null>(null);
 
-export function ScrambleCopyButton({ text, localize, writeText, displayText }: ScrambleSource & { displayText?: string }) {
+export function ScrambleCopyButton({ text, localize, writeText, displayText, disabled }: ScrambleSource & { displayText?: string; disabled?: boolean }) {
   const { copy, feedback } = useClipboardFeedback(text, writeText, { successDurationMs: 1500 });
   const label = localize(TIMER_HISTORY_QUICK_ACTION_COPY['history.quick.copy-scramble']);
   const message = feedback && localize(feedback.copied
@@ -25,7 +25,7 @@ export function ScrambleCopyButton({ text, localize, writeText, displayText }: S
   // Keep the icon with the last move even on a wrapped or multi-line scramble.
   const notation = displayText?.trimEnd();
   const last = notation?.search(/\S+$/) ?? -1;
-  return <button type="button" className={displayText ? 'timer-scramble-copy timer-scramble-copy--line' : 'timer-scramble-copy touch-target'} data-no-timer
+  return <button type="button" disabled={disabled} className={displayText ? 'timer-scramble-copy timer-scramble-copy--line' : 'timer-scramble-copy touch-target'} data-no-timer
     aria-label={label} aria-description={notation} title={message ?? label} data-feedback={feedback ? String(feedback.copied) : undefined}
     onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') event.stopPropagation(); }}
     onKeyUp={event => { if (event.key === ' ' || event.key === 'Enter') event.stopPropagation(); }}

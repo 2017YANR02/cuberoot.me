@@ -175,7 +175,7 @@ describe('Web solo attempt recording lifecycle', () => {
       attemptSplitRecorder: { begin: vi.fn(), observeMoves: vi.fn(), finish: () => ({}) },
       makeSolve: (fields: object) => ({ id: 'external-solve', ...fields }),
       stopCameraCapture: vi.fn(), reconstructionAnalyzer: { handoff: vi.fn() }, getActiveSessionId: () => 'session',
-      byEventRef: ref(byEvent), bestSingle: () => null, bestAverageOfN: () => null,
+      byEventRef: ref(byEvent), bestSingle: () => null, bestAverageOfN: () => null, markOnCommit: vi.fn(),
       setByEvent: (update: (previous: typeof byEvent) => typeof byEvent) => { byEvent = update(byEvent); },
       trackFeatureUse: vi.fn(), submitTimerTrainingEvidence: vi.fn(), trainingDestinationRef: ref(null),
       abortingSmartCubeRef: ref(false), shouldAutoRecap, autoRecapDismissGestureRef: ref({ reset: vi.fn() }),
@@ -183,10 +183,12 @@ describe('Web solo attempt recording lifecycle', () => {
     };
     const onStart = callback(node => ts.isCallExpression(node) && node.expression.getText(source) === 'useTimer'
       ? node.arguments[1] : undefined, context);
-    const recordSolve = callback(node => {
-      const initializer = declaration('recordSolve')(node);
+    const solveHandler = (name: string) => callback(node => {
+      const initializer = declaration(name)(node);
       return initializer && ts.isCallExpression(initializer) ? initializer.arguments[0] : undefined;
     }, context);
+    context.appendPracticeSolve = solveHandler('appendPracticeSolve');
+    const recordSolve = solveHandler('recordSolve');
     const options = callback(node => {
       const initializer = declaration('smartCubeTimerOptions')(node);
       return initializer && ts.isCallExpression(initializer) ? initializer.arguments[0] : undefined;
@@ -199,7 +201,7 @@ describe('Web solo attempt recording lifecycle', () => {
     for (const name of ['claimExternalAttempt', 'setExternalCubeRunning', 'cancelExternalAttempt', 'stopExternalAttempt']) {
       context[name] = callback(declaration(name), context);
     }
-    return { context, dispatch, cube, timer, anyModalOpenRef, prefs, options, scrambleAtStartRef,
+    return { context, dispatch, cube, timer, producer, anyModalOpenRef, prefs, options, scrambleAtStartRef,
       get machine() { return machine; }, get byEvent() { return byEvent; } };
   }
 
@@ -220,8 +222,11 @@ describe('Web solo attempt recording lifecycle', () => {
     expect(up()).toBe(true);
     expect(host.machine.phase).toBe('running');
     expect(down()).toBe(false);
+    expect(host.producer.getLiveMetrics()).toBeNull();
     expect(cube.move({ move: "R'", timestamp: 1_750, facelets: smartCubeTargetFacelets('') }).recorded).toBe(true);
+    expect(host.producer.getLiveMetrics()).toEqual({ count: 1, tps: 0 });
     expect(cube.solved(1_750)).toBe(true);
+    expect(host.producer.getLiveMetrics()).toBeNull();
     expect(host.byEvent[event]).toMatchObject([{ timeMs: 750, moves: [{ m: "R'", ts: 750 }] }]);
   });
 

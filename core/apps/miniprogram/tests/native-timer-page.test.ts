@@ -1052,7 +1052,9 @@ describe('native timer source sheet lifecycle', () => {
   });
 
   it('keeps smart-cube running moves on the lightweight cube-state fast path without recomputing summary', () => {
-    const { page, timer } = fixture();
+    let now = 1_000;
+    const { page, timer } = fixture(false, () => now);
+    timer.settings.liveSolutionAnalysis = false;
     timer.setManualScrambles('F R U');
     page.onShow();
     try {
@@ -1060,12 +1062,20 @@ describe('native timer source sheet lifecycle', () => {
       timer.receiveCube({ type: 'state', facelets: smartCubeTargetFacelets(timer.scramble + " R'")! });
       timer.receiveCube({ type: 'move', move: 'R', deviceTs: 1000 });
       expect(timer.state.phase).toBe('ready');
+      expect(page.data.liveMoves).toBeNull();
+      now = 2_000;
       timer.receiveCube({ type: 'move', move: "U'", deviceTs: 2000 });
       expect(timer.state.phase).toBe('running');
 
+      expect(page.data.liveMoves).toMatchObject({ count: 1, tps: '0.00' });
+      now += 100;
       const summarySpy = vi.spyOn(timer, 'summary');
       timer.receiveCube({ type: 'move', move: "R'", deviceTs: 2100 });
       expect(summarySpy).not.toHaveBeenCalled();
+      expect(page.data.liveMoves).toMatchObject({ count: 2, tps: '10.00' });
+      now += 100;
+      timer.receiveCube({ type: 'move', move: "F'", deviceTs: 2200 });
+      expect(page.data.liveMoves).toBeNull();
     } finally {
       (page as unknown as { onHide(): void }).onHide();
     }

@@ -3,6 +3,23 @@ import { decodeGyroTrack } from '@cuberoot/shared/smart-cube/gyro-track';
 import { describe, expect, it } from 'vitest';
 
 describe('SmartCubeAttemptProducer', () => {
+  it('keeps the full move count but measures only the latest twelve turns, clearing between attempts', () => {
+    const producer = new SmartCubeAttemptProducer();
+    producer.begin(1_000);
+    producer.recordMove('R', 1_000);
+    producer.recordMove('U', 1_000);
+    expect(producer.getLiveMetrics()).toEqual({ count: 2, tps: 0 });
+    for (let i = 0; i < 12; i++) producer.recordMove('F', 3_000 + i * 100);
+    expect(producer.getLiveMetrics()).toEqual({ count: 14, tps: 10 });
+    expect(producer.finish().moves).toHaveLength(14);
+    expect(producer.getLiveMetrics()).toBeNull();
+    producer.begin(6_000);
+    producer.recordMove('R', 6_000);
+    expect(producer.getLiveMetrics()).toEqual({ count: 1, tps: 0 });
+    producer.reset();
+    expect(producer.getLiveMetrics()).toBeNull();
+  });
+
   it('reads live moves, device and gyro without draining or mutating the final recording', () => {
     const producer = new SmartCubeAttemptProducer();
     producer.begin(1_000, { model: 'gan-v4', name: 'GAN16ui' });

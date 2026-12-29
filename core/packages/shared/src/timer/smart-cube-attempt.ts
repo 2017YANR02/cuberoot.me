@@ -45,10 +45,27 @@ export class SmartCubeAttemptProducer {
   private grip: SmartCubeStartingGrip | undefined;
   private liveGyro: readonly GyroSample[] = [];
 
+  private readonly metricListeners = new Set<() => void>();
+  private metrics: ReturnType<TimerSmartCubeMoveRecorder['liveMetrics']> = null;
+
+  readonly getLiveMetrics = () => this.metrics;
+  readonly subscribeLiveMetrics = (listener: () => void) => {
+    this.metricListeners.add(listener);
+    return () => { this.metricListeners.delete(listener); };
+  };
+
+  private refreshLiveMetrics() {
+    const next = this.moves.liveMetrics();
+    if (next === this.metrics) return;
+    this.metrics = next;
+    for (const notify of this.metricListeners) notify();
+  }
+
   constructor(private readonly encodeGyro: typeof encodeGyroTrack = encodeGyroTrack) {}
 
   begin(startedAtMs: number, device?: SmartCubeAttemptDevice, grip?: SmartCubeStartingGrip, cubeStart?: CubeTimerStart): void {
     this.moves.begin(startedAtMs, cubeStart);
+    this.refreshLiveMetrics();
     this.gyro.reset();
     this.liveGyro = [];
     this.device = device ? { model: device.model, name: device.name } : undefined;
@@ -58,7 +75,9 @@ export class SmartCubeAttemptProducer {
   }
 
   recordMove(move: string, timestamp: number, clock?: MoveClockSample): boolean {
-    return this.moves.record(move, timestamp, clock);
+    if (!this.moves.record(move, timestamp, clock)) return false;
+    this.refreshLiveMetrics();
+    return true;
   }
 
   /** Gyro time is relative to the host's start clock, not the device move clock. */
@@ -101,6 +120,7 @@ export class SmartCubeAttemptProducer {
   finish(): SmartCubeAttemptResult {
     const samples = this.alignGyro(this.gyro.take());
     const moves = this.moves.take();
+    this.refreshLiveMetrics();
     const gyro = moves.length > 0 ? this.encodeGyro(samples, this.grip ? 'scramble' : undefined) : null;
     const device = moves.length > 0 ? this.device : undefined;
     this.device = undefined;
@@ -135,6 +155,7 @@ export class SmartCubeAttemptProducer {
     this.liveGyro = [];
     this.grip = undefined;
     this.moves.reset();
+    this.refreshLiveMetrics();
     this.gyro.reset();
     this.device = undefined;
     this.active = false;

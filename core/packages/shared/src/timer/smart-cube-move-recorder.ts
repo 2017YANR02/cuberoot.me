@@ -2,6 +2,12 @@ import type { SolveMove } from './stage-segments';
 import { moveClockElapsed, type MoveClockSample } from '../smart_cube/move_clock';
 import { cubeTimerElapsed, type CubeTimerStart } from './machine';
 
+const TPS_WINDOW_MOVES = 12;
+
+export function timerLiveMoveText(count: number, tps: number) {
+  return { count, unit: { zh: '步', en: count === 1 ? 'move' : 'moves' }, tps: tps.toFixed(2) };
+}
+
 /** One move clock/buffer shared by every timer surface that records BLE solves. */
 export class TimerSmartCubeMoveRecorder {
   private moves: SolveMove[] = [];
@@ -30,6 +36,15 @@ export class TimerSmartCubeMoveRecorder {
     this.startedAtMs = null;
     this.cubeStart = undefined;
     this.samples = [];
+  }
+
+  /** Use the last 12 accepted turns directly, without copying the whole solve. */
+  liveMetrics() {
+    const count = this.moves.length;
+    if (!count) return null;
+    const first = Math.max(0, count - TPS_WINDOW_MOVES);
+    const span = this.moves[count - 1].ts - this.moves[first].ts;
+    return { count, tps: span > 0 ? (count - 1 - first) * 1000 / span : 0 };
   }
 
   snapshot(): SolveMove[] {

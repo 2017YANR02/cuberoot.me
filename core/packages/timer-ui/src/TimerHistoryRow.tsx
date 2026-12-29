@@ -36,7 +36,7 @@ import {
 } from './timer-overlay-control';
 import { usePopoverDismiss } from './usePopoverDismiss';
 
-const DELETE_WIDTH = 76;
+const DELETE_WIDTH = 52;
 const DELETE_ACTION = TIMER_HISTORY_QUICK_ACTION_CONTRACTS.find(action => action.effect === 'delete-solve')!;
 export type TimerHistoryQuickMenuVariant = 'popup' | 'sheet';
 export type TimerHistorySelectionMode = 'none' | 'compare' | 'select';
@@ -618,12 +618,13 @@ export function TimerHistoryRow({
           }}>
             {row}
             {(reveal > 0 || dragging) && <button className="timer-history-swipe-delete" type="button" disabled={!deleteOpen}
+              aria-label={quickMenu.labels.actions[DELETE_ACTION.id]}
               aria-hidden={!deleteOpen} style={{ width: DELETE_WIDTH }}
               onClick={() => {
                 dismissSwipe();
                 quickMenu.onDelete?.(solve);
               }}>
-              {quickMenu.labels.actions[DELETE_ACTION.id]}
+              <Trash2 aria-hidden="true" size={20} />
             </button>}
           </div>
         </div>

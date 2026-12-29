@@ -15,12 +15,14 @@
 .timer-scramble-copy[data-feedback="false"] { color: var(--destructive); }
 .scramble-strip .scramble-text.has-copy {
   position: relative;
-  box-sizing: border-box;
-  padding-inline: 32px;
+}
+/* Reserve space for the copy control only after the final move. */
+.scramble-text.has-copy .scramble-copied-tail {
+  margin-inline-end: 32px;
 }
 .scramble-text .scramble-activate {
   position: absolute;
-  inset: 0 32px;
+  inset: 0;
   z-index: 1;
   padding: 0;
   border: 0;
@@ -35,15 +37,9 @@
   left: calc(100% + 4px);
   transform: translateY(-50%);
 }
-@media (hover: hover) and (pointer: fine) {
-  .scramble-strip:not(:hover):not(:focus-within) .timer-scramble-copy:not([data-feedback]) {
-    opacity: 0;
-    pointer-events: none;
-  }
-}
+.scramble-copied-tail .timer-scramble-copy:disabled { pointer-events: none; }
 @media (pointer: coarse) {
-  .scramble-strip .scramble-text.has-copy { padding-inline: 44px; }
-  .scramble-text .scramble-activate { inset-inline: 44px; }
+  .scramble-text.has-copy .scramble-copied-tail { margin-inline-end: 36px; }
   .scramble-copied-tail .timer-scramble-copy { left: calc(100% + 8px); }
 }
 

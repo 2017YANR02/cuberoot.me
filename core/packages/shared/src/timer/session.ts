@@ -90,7 +90,7 @@ export const TIMER_SESSION_ORDER = [
 export const TIMER_SESSION_COLUMNS = {
   currentEvent: { en: 'Current event', zh: '当前项目' },
   attempts: { en: 'Solved / total', zh: '有效 / 总把数' },
-  mean: { en: 'Mean', zh: '有效平均' },
+  mean: { en: 'Mean', zh: '平均' },
   total: { en: 'All events', zh: '全组把数' },
   latest: { en: 'Last practice', zh: '最近练习' },
   order: { en: 'Sort sessions', zh: '分组排序' },

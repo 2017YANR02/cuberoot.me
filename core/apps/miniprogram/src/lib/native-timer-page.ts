@@ -1,3 +1,4 @@
+import { timerLiveMoveText } from '@cuberoot/shared/timer/smart-cube-move-recorder';
 import { planReplaySeek } from '@cuberoot/shared/timer/sim-log';
 import { exportTimerSolvesCsv } from '@cuberoot/shared/timer/export-csv';
 import { confirmNativeTimerLink, type NativeTimerLink } from './native-timer-link';
@@ -1339,12 +1340,15 @@ function startNetBattle(p: NativePage) {
 }
 
 function soloRealtimeData(t: NativeTimer, localize: (text: BilingualText) => string) {
-  if (t.state.phase !== 'running') return { trainingTarget: null, attemptSplitChips: [] };
+  if (t.state.phase !== 'running') return { trainingTarget: null, attemptSplitChips: [], liveMoves: null };
+  const metrics = t.liveMoveMetrics;
+  const moves = metrics && timerLiveMoveText(metrics.count, metrics.tps);
   const targetMs = t.settings.targetMsByEvent[t.event] ?? null;
   const options = t.attemptSplitOptions;
   const splits = options.multiStage || options.bldMemo
     ? timerAttemptSplitChips(t.attemptSplitState, options, t.settings.precision, localize, true) : null;
   return {
+    liveMoves: moves && { ...moves, unit: localize(moves.unit) },
     trainingTarget: timerTargetIndicator(targetMs, t.displayMilliseconds(), localize),
     attemptSplitChips: splits ? [...splits.stages, ...splits.memo] : [],
   };
@@ -1352,7 +1356,7 @@ function soloRealtimeData(t: NativeTimer, localize: (text: BilingualText) => str
 
 function refreshSoloClock(page: NativePage, t: NativeTimer) {
   const language = page.locale ?? 'zh';
-  const { trainingTarget, attemptSplitChips } = soloRealtimeData(t, text => text[language]);
+  const { trainingTarget, attemptSplitChips, liveMoves } = soloRealtimeData(t, text => text[language]);
   const data = page.data;
   const patch: Record<string, unknown> = {};
   const display = t.display();
@@ -1363,6 +1367,7 @@ function refreshSoloClock(page: NativePage, t: NativeTimer) {
       if (size !== data.soloReadoutTextSize) patch.soloReadoutTextSize = size;
     }
   }
+  if (liveMoves?.count !== data.liveMoves?.count) patch.liveMoves = liveMoves;
   const previousTarget = data.trainingTarget;
   if (trainingTarget?.delta !== previousTarget?.delta || trainingTarget?.label !== previousTarget?.label
     || trainingTarget?.overshot !== previousTarget?.overshot) patch.trainingTarget = trainingTarget;

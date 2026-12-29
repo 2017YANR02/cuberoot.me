@@ -377,6 +377,15 @@ html[data-theme=dark] { --scramble-fg: #fff; }
     padding-inline: 8px;
     overflow-x: clip;
   }
+  /* The solo stage already supplies the screen inset. Keep the full
+     measure for moves and the outer edge of the copy touch target. */
+  .timing-surface--solo .scramble-strip {
+    padding-inline: 0;
+    overflow-x: visible;
+  }
+  .timing-surface--solo .scramble-strip .scramble-text .scramble-moves {
+    word-spacing: .12em;
+  }
   .scramble-marks-list li {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }

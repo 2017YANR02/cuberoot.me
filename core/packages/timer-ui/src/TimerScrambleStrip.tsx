@@ -10,7 +10,8 @@ import {
   type SmartCubeScrambleDisplayMove as HintMove,
   type SmartCubeScrambleDisplayState,
 } from '@cuberoot/shared/smart-cube/scramble-hint';
-import type { TimerScrambleStatusKind } from '@cuberoot/shared/timer';
+import type { TimerPhase, TimerScrambleStatusKind } from '@cuberoot/shared/timer';
+import { timerCanSwitchScramble } from '@cuberoot/shared/timer/input-contract';
 import {
   Fragment,
   useEffect,
@@ -60,7 +61,7 @@ export interface TimerScrambleStripProps {
   editor?: ReactNode;
   className?: string;
   compact?: boolean;
-  clipboard?: ScrambleClipboard;
+  clipboard?: ScrambleClipboard & { phase?: TimerPhase };
   copied?: boolean;
   copiedLabel: string;
   correctionActive?: boolean;
@@ -186,13 +187,11 @@ export function TimerScrambleStrip({
     : null;
   const liveHint = hint && !hint.complete ? hint : completedHint;
   const moves = useHintMoves(liveHint, scramble);
-  const showCopy = clipboard && !editor && !status && Boolean(scramble.trim());
-  // Hosts withdraw the clipboard while holding, ready and running. Keep
-  // its gutter and the pressed text node, including the last move, in place.
-  const [copyLayout, setCopyLayout] = useState(!!clipboard);
-  if (clipboard && !copyLayout) setCopyLayout(true);
-  const tailAction = showCopy
-    ? <ScrambleCopyButton text={scramble} {...clipboard} />
+  // The strip owns visibility. The timer phase only locks interaction.
+  const copyLayout = !!clipboard && !editor && !status && Boolean(scramble.trim());
+  const textClass = copyLayout ? 'scramble-text has-copy' : 'scramble-text';
+  const tailAction = copyLayout
+    ? <ScrambleCopyButton text={scramble} {...clipboard} disabled={!timerCanSwitchScramble(clipboard.phase ?? 'idle')} />
     : copied && !correctionActive
       ? <CopySuccessIcon size={24} className="scramble-copied-check" aria-label={copiedLabel} />
       : null;
@@ -209,8 +208,7 @@ export function TimerScrambleStrip({
 
   const plainContent = scramble || status || typeof fallback === 'string';
   const stripActivate = !plainContent || editor || status?.onRetry || status?.delayedAction ? undefined : onActivate;
-  // Keep activation separate from the copy button even when a press hides it.
-  const activateMoves = copyLayout && scramble && !status ? stripActivate : undefined;
+  const activateMoves = copyLayout ? stripActivate : undefined;
   const stopTimingKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
   };
@@ -240,10 +238,10 @@ export function TimerScrambleStrip({
       title={title}
     >
       {stripActivate && !activateMoves ? (
-        <button type="button" className="scramble-text" aria-label={activationLabel ?? (scramble ? undefined : title)}
+        <button type="button" className={textClass} aria-label={activationLabel ?? (scramble ? undefined : title)}
           onClick={stripActivate} onKeyDown={stopTimingKey} onKeyUp={stopTimingKey}>{scrambleContent}</button>
       ) : (
-        <span className={copyLayout && scramble && !editor && !status ? 'scramble-text has-copy' : 'scramble-text'}>
+        <span className={textClass}>
           {stripActivate && <button type="button" className="scramble-activate"
             aria-label={activationLabel ?? title ?? scramble} onClick={stripActivate}
             onKeyDown={stopTimingKey} onKeyUp={stopTimingKey} />}

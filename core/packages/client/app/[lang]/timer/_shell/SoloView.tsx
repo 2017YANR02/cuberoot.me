@@ -24,7 +24,7 @@ import { usePllChain } from '../_shared/usePllChain';
 import { pllChainBeforeMove, resolvePllChainOrigin } from '@/lib/pll-chain';
 import { trackFeatureUse } from '@/lib/analytics-signal';
 import { TimerManualInput, TimerResultsBody, TimerResultsTabs } from '@cuberoot/timer-ui';
-import { useLiveSmartCubeAttempt, TimerLiveMoveMetrics, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
+import { useLiveSmartCubeAttempt, TimerAttemptMoveMetrics, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
 
 import { TimerTrainingSolution, timerTrainingSummaries, useTimerPracticeChoices } from '@cuberoot/timer-ui';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
@@ -396,10 +396,6 @@ const PllChainOrderDialog = dynamic(() => import('../_components/PllChainOrderDi
 const ReconTestPicker = dynamic(() => import('../_components/ReconTestPicker'), { ssr: false });
 import './shell.css';
 import { tr } from '@/i18n/tr';
-
-/** Rolling window for the live TPS readout, in moves. Short enough to react to
- *  a pause or a lockup, long enough not to swing wildly on a single fast pair. */
-const TPS_WINDOW_MOVES = 12;
 
 interface TimerScrambleHistoryEntry {
   seedRequest?: TimerSeedRequest;
@@ -2569,42 +2565,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // ── Round simulation ────────────────────────────────────────────
   const trainingRound = useTimerRound(solves, settings.round, `${activeSessionId}|${event}`);
 
-  // ── Live move count + TPS ───────────────────────────────────────
-  // Turns per second was previously only available after the fact, in the
-  // reconstruction modal. The move recorder already stamps every turn, so the
-  // same numbers can be shown live. Rolling rather than cumulative: an average
-  // over the whole solve barely moves after a few seconds, which makes it
-  // useless as feedback — a short window actually tracks what the hands do.
-  const [liveTps, setLiveTps] = useState<{ count: number; tps: number } | null>(null);
-  // Own window rather than reading the move recorder: subscriber order in the Set is an
-  // implementation detail, and depending on the recorder having already pushed
-  // this move would be a silent off-by-one if that ever changed.
-  const tpsWindowRef = useRef<number[]>([]);
-  const tpsCountRef = useRef(0);
-  useEffect(() => {
-    const subs = bluetoothSubscribersRef.current;
-    const meter = (_m: string, ts: number) => {
-      if (phaseSnapshotRef.current !== 'running') return;
-      const win = tpsWindowRef.current;
-      win.push(ts);
-      if (win.length > TPS_WINDOW_MOVES) win.shift();
-      tpsCountRef.current += 1;
-      const span = win.length > 1 ? ts - win[0] : 0;
-      setLiveTps({
-        count: tpsCountRef.current,
-        tps: span > 0 ? ((win.length - 1) * 1000) / span : 0,
-      });
-    };
-    subs.add(meter);
-    return () => { subs.delete(meter); };
-  }, []);
-  useEffect(() => {
-    if (timer.phase === 'running') return;
-    tpsWindowRef.current = [];
-    tpsCountRef.current = 0;
-    setLiveTps(null);
-  }, [timer.phase]);
-
   // ── WCA inspection-phase move classification ───────────────────
   const [inspectionIllegalCount, setInspectionIllegalCount] = useState(0);
   const prevPhaseRef = useRef(timer.phase);
@@ -3696,8 +3656,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // Only submitting a lesson attempt advances its assigned scramble.
   const scrambleClickEffect = lesson && requestedScrambleAction === 'next' ? 'none' : requestedScrambleAction;
 
-  const scrambleClipboard = !layoutEditing && timerCanSwitchScramble(timer.phase)
-    ? { localize: tr, writeText: browserTimerToolTransport.copy } : undefined;
+  const scrambleClipboard = layoutEditing ? undefined
+    : { phase: timer.phase, localize: tr, writeText: browserTimerToolTransport.copy };
 
   const panelCube = trainingCubes.handlesRef.current.get(bluetoothPanelCubeId) ?? bluetoothCube;
   const trainingCubeLabel = (id: string | null) => {
@@ -4106,7 +4066,7 @@ children: <>
           {isPllChain && cubeConnected && (timer.phase === 'idle' || timer.phase === 'stopped' || timer.phase === 'ready') && <div className="timer-live-tps">
             {timer.phase === 'ready' ? tr({ zh: '首转开始', en: 'Turn to start' }) : tr({ zh: '按空格或点击计时区准备', en: 'Press Space or tap the timer to get ready' })}
           </div>}
-          <TimerTrainingTimingStatus event={guided ? undefined : event} mode={!isPllChain && trainingTimingActive ? settings.trainingStartMode : undefined}
+          <TimerTrainingTimingStatus mode={!isPllChain && trainingTimingActive ? settings.trainingStartMode : undefined}
             phase={timer.phase} matched={(multiEnabled ? activeTrainingCube?.guidance.match : scrambleGuidance.match) === true} language={isZh ? 'zh' : 'en'} />
           {timer.phase === 'running' && targetMs !== null && <SoloTarget clock={runningClock} targetMs={targetMs} />}
           {!trainingTimingActive && timer.phase === 'inspecting' && inspectionIllegalCount > 0 && (
@@ -4119,8 +4079,8 @@ children: <>
               })}</span>
             </div>
           )}
-          {timer.phase === 'running' && !lessonSensor && liveTps && (
-            <TimerLiveMoveMetrics count={liveTps.count} tps={liveTps.tps} localize={tr} />
+          {timer.phase === 'running' && !lessonSensor && (
+            <TimerAttemptMoveMetrics producer={smartCubeAttemptProducerRef.current} localize={tr} />
           )}
           {timer.phase === 'running' && (multiStageActive || bldMemoActive) && (
             <TimerAttemptSplitStatus

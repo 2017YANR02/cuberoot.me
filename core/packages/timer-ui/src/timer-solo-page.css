@@ -41,17 +41,14 @@
 .solver-trigger-slot { display: inline-flex; align-items: center; }
 .timer-solo-practice-selectors { display: contents; }
 
-.timer-training-goal {
-  margin-block: 10px 14px;
-  padding-inline: 12px;
+.timer-room-dialog.timer-training-solution { width: min(100%, 480px); }
+.timer-training-solution .timer-training-goal {
+  margin-bottom: 16px;
   color: var(--muted-foreground);
   font-size: 13px;
   line-height: 1.5;
-  text-align: center;
-  text-wrap: balance;
+  text-align: start;
 }
-.timer-room-dialog.timer-training-solution { width: min(100%, 480px); }
-.timer-training-solution .timer-training-goal { margin: 0 0 16px; padding: 0; text-align: start; }
 .timer-training-solution-row {
   display: flex;
   align-items: baseline;

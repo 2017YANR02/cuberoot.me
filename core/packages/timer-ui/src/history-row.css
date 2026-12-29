@@ -10,11 +10,12 @@
 .timer-history-swipe-delete {
   position: absolute;
   inset: 0 auto 0 100%;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 0;
   background: color-mix(in srgb, var(--destructive) 16%, transparent);
   color: var(--destructive);
-  font: inherit;
-  font-weight: 600;
   cursor: pointer;
 }
 .timer-history-swipe-delete:focus-visible { color: var(--foreground); }

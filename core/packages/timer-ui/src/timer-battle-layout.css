@@ -175,7 +175,7 @@
 }
 .timer-local-battle-page .timer-battle-layout .timing-surface-core { margin-top: var(--battle-timer-gap, 20px); }
 .timer-battle-layout .scramble-strip { row-gap: 4px; line-height: 1.4; }
-.timer-battle-layout .scramble-strip .scramble-moves { word-spacing: .18em; text-wrap: balance; }
+.timer-battle-layout .scramble-strip .scramble-moves { word-spacing: .18em; }
 .timer-local-battle-page .timer-battle-layout .timing-surface-cube-frame {
     --cube-h: calc(var(--timer-cube-h) * var(--battle-cube-scale, 1));
     margin-top: var(--battle-cube-gap, 8px);

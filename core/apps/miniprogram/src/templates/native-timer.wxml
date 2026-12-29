@@ -256,6 +256,16 @@
         <template is="nt-settings-icon" data="{{icon: 'target'}}" />
         <text>{{trainingTarget.label}}</text><text class="nt-training-delta">{{trainingTarget.delta}}</text>
       </view>
+      <view wx:if="{{liveMoves}}" data-timer-surface="stage" class="nt-live-metrics">
+        <view class="nt-live-metric">
+          <text class="nt-live-number">{{liveMoves.count}}</text>
+          <text class="nt-live-unit {{liveMoves.unit.length > 1 ? 'nt-live-unit-en' : ''}}">{{liveMoves.unit}}</text>
+        </view>
+        <view class="nt-live-metric">
+          <text class="nt-live-number nt-live-tps">{{liveMoves.tps}}</text>
+          <text class="nt-live-unit">TPS</text>
+        </view>
+      </view>
       <view data-timer-surface="stage" wx:if="{{showStageSplits || showMemoSplit}}" class="nt-attempt-splits" aria-hidden="{{!attemptSplitChips.length}}">
         <block wx:for="{{attemptSplitChips}}" wx:key="key">
           <button wx:if="{{item.action}}" class="nt-attempt-split nt-attempt-split-action" catchtap="markAttemptSplit" data-mark="{{item.key}}" aria-label="{{item.label}}" hover-class="press-feedback">{{item.label}}</button>

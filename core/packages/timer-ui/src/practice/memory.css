@@ -156,7 +156,6 @@ a.trainer-strip-num, button.trainer-strip-num { cursor: pointer; }
   margin: 0;
   line-height: 1.35;
   font-size: calc(var(--srs-scramble-size, clamp(21px, 5vw, 32px)) * var(--solo-scramble-scale, 1));
-  text-wrap: balance;
 }
 .srs-card:not(.has-diagram) { --srs-scramble-size: clamp(26px, 6vw, 44px); }
 .srs-card[data-revealed] .trainer-scramble-text { color: var(--muted-foreground); }

@@ -2161,6 +2161,13 @@ export const CATALOG: ComponentEntry[] = [
     en: 'The compact statistics panel shared by the Web, Android, and iOS timers. Current/best rows, the PR slot, rolling columns, expanded statistics, and Sub-X live in one implementation. Algorithms come from @cuberoot/shared/timer; hosts inject solves, translated copy, settings persistence, and their badge. The full StatsModal and five chart types remain separate product surfaces.',
   },
   {
+    name: 'TimerAttemptMoveMetrics',
+    import: "import { TimerAttemptMoveMetrics } from '@cuberoot/timer-ui';",
+    category: 'display',
+    zh: '网页和 App 单人计时共用。订阅本次智能魔方的转动，显示步数和最近 12 步的 TPS。',
+    en: 'Shows the move count and rolling TPS over the last 12 turns of a smart cube solve on the web and in the app.',
+  },
+  {
     name: 'TimerLiveMoveMetrics',
     import: "import { TimerLiveMoveMetrics } from '@cuberoot/timer-ui';",
     category: 'display',

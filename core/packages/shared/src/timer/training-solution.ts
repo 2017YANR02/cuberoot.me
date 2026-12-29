@@ -10,18 +10,10 @@ import { stepSolvedInFrame } from './reconstruct/steps';
 import { timerSmartCubeTrainingComplete, timerSmartCubeTrainingFrames, timerSmartCubeTrainingStep } from './smart-cube-training';
 import { TRAINING_F2L_SLOTS, trainingStickersHome, timerTrainingStartValid } from './training-state-scramble';
 
-export const TRAINING_GOALS = {
-  f2l: { zh: '完成四组 F2L，保留底十字', en: 'Solve all four pairs and keep the cross' },
-  cll: { zh: '复原四个顶角，顶棱不限', en: 'Solve the top corners, leaving edges free' },
-  eocp: { zh: '顶棱定向、顶角归位，角块色向不限', en: 'Orient the edges and permute the corners' },
-  '2gll': { zh: '用 R、U 复原顶层并对齐', en: 'Solve and align the last layer using R and U' },
-  zzll: { zh: '从顶棱定向且对棱配对开始，复原并对齐', en: 'Solve and align the phased last layer' },
-  lse: { zh: '复原最后六棱并对齐', en: 'Solve the last six edges and align the cube' },
-  l10p: { zh: '先做 CMLL，再做 LSE 并对齐', en: 'Finish CMLL, then solve LSE and align' },
-} as const;
-export type TrainingSolutionEvent = keyof typeof TRAINING_GOALS;
+const TRAINING_SOLUTION_EVENTS = ['f2l', 'cll', 'eocp', '2gll', 'zzll', 'lse', 'l10p'] as const;
+export type TrainingSolutionEvent = typeof TRAINING_SOLUTION_EVENTS[number];
 export function hasTrainingSolution(event: string): event is TrainingSolutionEvent {
-  return Object.hasOwn(TRAINING_GOALS, event);
+  return TRAINING_SOLUTION_EVENTS.some(id => id === event);
 }
 
 export interface TrainingSolutionLine { stage: string; moves: string }

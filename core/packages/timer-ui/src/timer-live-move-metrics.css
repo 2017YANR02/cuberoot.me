@@ -1,9 +1,41 @@
 .timer-live-move-metrics {
   display: flex;
+  align-items: baseline;
   justify-content: center;
-  gap: 12px;
-  color: var(--muted-foreground);
-  font-family: var(--font-mono);
-  font-size: 13px;
+  gap: 1.25em;
+  color: var(--foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
   white-space: nowrap;
+}
+
+.timer-live-move-metrics > span {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25em;
+}
+
+/* Anchor the units and decimal point. Extra digits extend to the left. */
+.timer-live-move-metrics b {
+  display: flex;
+  justify-content: flex-end;
+  width: 3ch;
+  font-weight: inherit;
+}
+
+.timer-live-move-metrics > span:last-child b {
+  width: 5ch;
+}
+
+.timer-live-move-metrics small {
+  color: var(--muted-foreground);
+  font-size: 0.75em;
+}
+
+.timer-live-move-metrics > span:first-child small:lang(en) {
+  width: 5ch; /* move / moves */
+  text-align: left;
 }

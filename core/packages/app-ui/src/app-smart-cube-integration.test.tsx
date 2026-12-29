@@ -534,6 +534,19 @@ describe('installed App GAN lifecycle integration', () => {
     expect(snapshot().state.lastPenalty).toBe('+2');
   });
 
+  it('shows live move metrics from the first timed turn until stop', async () => {
+    const readout = () => Array.from(container.querySelectorAll('.timer-live-move-metrics > span'), el => el.textContent);
+    const scramble = await displayedScramble();
+    await act(async () => move(scramble, 1_000));
+    expect(readout()).toEqual([]);
+    await act(async () => move('U', 2_000));
+    expect(readout()).toEqual(['1 move', '0.00 TPS']);
+    await act(async () => move('R', 2_100));
+    expect(readout()).toEqual(['2 moves', '10.00 TPS']);
+    await pressKey('Escape');
+    expect(readout()).toEqual([]);
+  });
+
   it('finishes the smart cube recording exactly once on Escape', async () => {
     const scramble = await displayedScramble();
     await act(async () => move(scramble, 1_000));

@@ -488,6 +488,22 @@
 .nt-solo-stage .nt-clock:not(.nt-manual-entry) { height: var(--nt-solo-readout-size, 48px); }
 .nt-solo-stage .nt-time { letter-spacing: .02em; }
 .nt-solo-below .nt-preview { width: 100%; max-width: 80%; }
+.nt-live-metrics, .nt-live-metric { display: flex; align-items: baseline; }
+.nt-live-metrics {
+  justify-content: center;
+  margin-top: 12px;
+  gap: 1.25em;
+  color: var(--cr-text);
+  font: 500 16px/1.25 'Roboto Mono', ui-monospace, 'LiberationMono', monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.nt-live-metric { gap: .25em; }
+.nt-live-number { display: flex; justify-content: flex-end; width: 3ch; }
+.nt-live-tps { width: 5ch; }
+.nt-live-unit { font-size: .75em; color: var(--cr-muted); }
+.nt-live-unit-en { width: 5ch; text-align: left; }
 
 /* Keep the clock on the stage axis while scramble lines or training details change. */
 .nt-solo-stage--anchored {
@@ -1228,7 +1244,11 @@
   .nt-sheet.nt-sheet--popover, .nt-sheet.nt-sheet--popover.nt-sheet--leaving { animation: none; }
 }
 
-.nt-scramble-line { display: flex; justify-content: center; padding-inline: 44px; }
+.nt-scramble-line { display: flex; justify-content: center; padding-right: 44px; }
+@media (max-width: 540px) {
+  .nt-solo-stage .nt-solo-scramble { padding-inline: 0; }
+  .nt-solo-scramble .nt-scramble-line .nt-scramble { word-spacing: .12em; }
+}
 .nt-scramble-wrap { position: relative; min-width: 0; max-width: 100%; }
 .nt-detail-scramble { width: 100%; min-height: 44px; }
 .nt-detail-scramble .nt-icon { width: 16px; height: 16px; vertical-align: middle; margin-left: 8px; }
