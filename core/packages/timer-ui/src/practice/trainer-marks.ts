@@ -34,8 +34,8 @@ export type CaseMarks = Record<string, CaseMark>;
 
 const marksKey = (p: string, s: string) => `trainer:marks:${p}/${s}`;
 
-/** 一次 PUT 最多带几条(服务端上限 2000,留余量)。 */
-const MAX_ITEMS_PER_PUT = 1000;
+/** 与 /v1/alg/marks 的单次写入上限一致，普通同步和重置共用。 */
+const MAX_ITEMS_PER_PUT = 5000;
 
 const loadLocal = (p: string, s: string): CaseMarks => {
   if (typeof window === 'undefined') return {};
@@ -155,17 +155,23 @@ async function flushPending(): Promise<void> {
     g.items.push(v.item);
     groups.set(gk, g);
   }
-  const work = Promise.all([...groups.values()].map((g) =>
-    putItems(g.p, g.s, g.items, g.session).catch((e) => {
+  const work = Promise.all([...groups.values()].map(async (g) => {
+    for (let i = 0; i < g.items.length; i += MAX_ITEMS_PER_PUT) {
       if (getSessionToken() !== g.session) return;
-      // 失败塞回队列,下一次写操作会连带重试;不覆盖期间产生的更新版本
-      console.warn('[trainer-marks] sync failed, will retry on next change', e);
-      for (const it of g.items) {
-        const key = pendingKey(g.session, g.p, g.s, it.k);
-        if (!pending.has(key)) pending.set(key, { p: g.p, s: g.s, item: it, session: g.session });
+      const items = g.items.slice(i, i + MAX_ITEMS_PER_PUT);
+      try {
+        await putItems(g.p, g.s, items, g.session);
+      } catch (e) {
+        if (getSessionToken() !== g.session) return;
+        // 只重试失败的分批，保留等待请求期间产生的新标记。
+        console.warn('[trainer-marks] sync failed, will retry on next change', e);
+        for (const item of items) {
+          const key = pendingKey(g.session, g.p, g.s, item.k);
+          if (!pending.has(key)) pending.set(key, { p: g.p, s: g.s, item, session: g.session });
+        }
       }
-    }),
-  )).then(() => {}).finally(() => { if (flushing === work) flushing = null; });
+    }
+  })).then(() => {}).finally(() => { if (flushing === work) flushing = null; });
   flushing = work;
   await work;
 }

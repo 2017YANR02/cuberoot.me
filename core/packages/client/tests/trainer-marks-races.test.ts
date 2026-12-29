@@ -34,6 +34,40 @@ describe('trainer mark async ownership', () => {
   });
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
+  it('splits large edits at the 5000-mark limit and retries only failed marks with newer edits intact', async () => {
+    const keys = Array.from({ length: 10001 }, (_, i) => `case-${i}`);
+    const items = () => writes().map(([, init]) =>
+      JSON.parse(init!.body as string).items as { k: string; s: string | null }[]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mocks.request.mockResolvedValueOnce(response({ ok: true })).mockImplementationOnce(async () => {
+      marks.useTrainerMarks.getState().applyMarks([keys[5000]], { s: 'learning' });
+      throw new Error('connection lost');
+    });
+    marks.useTrainerMarks.getState().applyMarks(keys, { s: 'mastered' });
+    await vi.advanceTimersByTimeAsync(800);
+    expect(items().map(batch => batch.length)).toEqual([5000, 5000, 1]);
+    expect(items().flat().map(mark => mark.k)).toEqual(keys);
+
+    await marks.flushMarks();
+    const retries = items().slice(3);
+    expect(retries.map(batch => batch.length)).toEqual([5000]);
+    expect(retries[0].map(mark => mark.k)).toEqual(keys.slice(5000, 10000));
+    expect(retries[0][0].s).toBe('learning');
+    await marks.flushMarks();
+    expect(writes()).toHaveLength(4);
+  });
+
+  it('does not send later batches after the owner changes', async () => {
+    mocks.request.mockImplementationOnce(async () => {
+      mocks.token = 'owner-b';
+      return response({ ok: true });
+    });
+    marks.useTrainerMarks.getState().applyMarks(Array.from({ length: 5001 }, (_, i) => String(i)), { s: 'mastered' });
+    await marks.flushMarks();
+    expect(writes()).toHaveLength(1);
+    expect(JSON.parse(writes()[0][1]!.body as string).items).toHaveLength(5000);
+  });
+
   it('never uploads an old account debounce batch with a new account credential', async () => {
     marks.useTrainerMarks.getState().applyMarks(['T'], { s: 'learning' });
     mocks.token = 'owner-b';
