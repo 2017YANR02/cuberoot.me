@@ -365,3 +365,54 @@ it('retries a failed frame reader on the next step and reuses the successful rea
   }
   expect(close).toHaveBeenCalledOnce();
 });
+
+it('unloads the custom caption font on file change and ignores late imports from the previous video', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(vi.fn().mockReturnValue({ clearRect: vi.fn(), drawImage: vi.fn() }));
+  vi.mocked(paintCaption).mockReturnValue({ x: 240, y: 180, width: 150, height: 30 });
+  const fonts = { load: async () => [], add: vi.fn(), delete: vi.fn() };
+  Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+  vi.stubGlobal('FontFace', class {
+    constructor(readonly family: string) {}
+    async load() { return this; }
+  });
+  const root = createRoot(document.createElement('div'));
+  const overlay = document.createElement('div');
+  document.body.append(overlay);
+  const workspace = { setPreviewFraming: vi.fn() } as unknown as VideoReviewSurface['workspace'];
+  const view = { presentedTimestamp: .5, solveStart: 0, solveEnd: 1, duration: 1, videoSize: { width: 480, height: 640 } } as VideoReviewSurface['view'];
+  const show = (name: string) => act(async () => root.render(createElement(ReconCaptionEditor, {
+    file: new File(['movie'], name), solution: 'R', scramble: '',
+    recognition: { solution: 'R', cues: [{ text: 'R', start: 0, end: 1 }] },
+    review: { view, workspace, overlay, settings: null, playerMenu: null, cubeEngine: 'three', solidFoundation: false, setSolidFoundation: vi.fn() },
+  })));
+  const importFont = (arrayBuffer: () => Promise<ArrayBuffer>) => act(async () => {
+    const picker = overlay.querySelector('input[type="file"]')!;
+    Object.defineProperty(picker, 'files', { configurable: true, value: [{ name: 'Custom.ttf', arrayBuffer }] });
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  try {
+    await show('first.mp4');
+    await importFont(async () => new ArrayBuffer(8));
+    expect(fonts.add).toHaveBeenCalledOnce();
+    expect(vi.mocked(paintCaption).mock.lastCall?.[5].font).toMatch(/^ReconFont/);
+    let resolve!: (data: ArrayBuffer) => void;
+    await importFont(() => new Promise(done => { resolve = done; }));
+    await show('second.mp4');
+    await act(async () => resolve(new ArrayBuffer(8)));
+    expect(fonts.delete).toHaveBeenCalledOnce();
+    expect(fonts.add).toHaveBeenCalledOnce();
+    expect(vi.mocked(paintCaption).mock.lastCall?.[5].font).toBe('CaptionPixter');
+    await act(async () => overlay.querySelector<HTMLButtonElement>('.recon-caption-text-handle')!.click());
+    await act(async () => overlay.querySelector<HTMLButtonElement>('[aria-label="Font"]')!.click());
+    expect(overlay.textContent).toContain('Pixter Granular Bold');
+    expect(overlay.textContent).not.toContain('Custom.ttf');
+  } finally {
+    act(() => root.unmount());
+    overlay.remove();
+    vi.mocked(paintCaption).mockReset();
+    Reflect.deleteProperty(document, 'fonts');
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});

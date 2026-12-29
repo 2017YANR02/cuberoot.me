@@ -42,6 +42,7 @@ const rounded = (n: number) => Math.round(n * 1000) / 1000;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const MIN_CAPTION_SIZE = 8;
 const MAX_CAPTION_SIZE = 240;
+const IMPORTED_FONT_PREFIX = 'ReconFont';
 
 function bindOverlayZoom(handle: HTMLButtonElement | null, resize: (step: number, factor: number) => void) {
   if (!handle) return;
@@ -67,7 +68,8 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const frameReader = useRef<ReturnType<typeof import('@/lib/video-recon/engine/frame-stream').openVideoFile> | undefined>(undefined);
   const [stepping, setStepping] = useState(false);
   const task = useRef<AbortController | null>(null);
-  const customFaces = useRef(new Set<FontFace>());
+  const customFace = useRef<FontFace | undefined>(undefined);
+  const fontRequest = useRef(0);
   const [customFont, setCustomFont] = useState<{ family: string; name: string; installedFamily: string }>();
   const [fontReady, setFontReady] = useState('');
   const [loadingFont, setLoadingFont] = useState(false);
@@ -293,16 +295,25 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const ready = (!movie || !labels.watermark || !!labels.logo) && (!review || !!review.overlay) && framing?.file === file && fontReady === style.font && !loadingFont && (!enableCube || !!cube);
   useEffect(() => {
     const url = workspace ? undefined : URL.createObjectURL(file);
-    const faces = customFaces.current;
     if (video.current && url) video.current.src = url;
     return () => {
       task.current?.abort();
       if (url) URL.revokeObjectURL(url);
       void frameReader.current?.then(reader => reader.close()).catch(() => {});
       frameReader.current = undefined;
-      faces.forEach(face => document.fonts.delete(face));
     };
   }, [file, workspace]);
+  useLayoutEffect(() => {
+    setCustomFont(undefined);
+    setLoadingFont(false);
+    setStyle(previous => previous.font.startsWith(IMPORTED_FONT_PREFIX)
+      ? { ...previous, font: initialCaptionStyle.font } : previous);
+    return () => {
+      fontRequest.current++;
+      if (customFace.current) document.fonts.delete(customFace.current);
+      customFace.current = undefined;
+    };
+  }, [file]);
   useEffect(() => {
     let active = true;
     document.fonts.load('700 64px ' + style.font, 'R U D').then(() => {
@@ -462,16 +473,19 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     } finally { setStepping(false); }
   }
   async function loadFont(picked: File) {
+    const request = ++fontRequest.current;
     setLoadingFont(true);
     try {
-      const family = 'ReconFont' + crypto.randomUUID().replaceAll('-', '');
+      const family = IMPORTED_FONT_PREFIX + crypto.randomUUID().replaceAll('-', '');
       const face = await new FontFace(family, await picked.arrayBuffer(), { weight: '700' }).load();
-      if (!fontInput.current) return;
-      document.fonts.add(face); customFaces.current.add(face);
+      if (request !== fontRequest.current || !fontInput.current) return;
+      document.fonts.add(face);
+      if (customFace.current) document.fonts.delete(customFace.current);
+      customFace.current = face;
       setCustomFont({ family, name: picked.name, installedFamily: picked.name.replace(/\.[^.]+$/, '') });
       setStyle(s => ({ ...s, font: family })); setError('');
-    } catch { setError(t('无法读取字体，请选择 TTF、OTF 或 WOFF 字体。', 'Choose a valid TTF, OTF or WOFF font.')); }
-    finally { setLoadingFont(false); }
+    } catch { if (request === fontRequest.current) setError(t('无法读取字体，请选择 TTF、OTF 或 WOFF 字体。', 'Choose a valid TTF, OTF or WOFF font.')); }
+    finally { if (request === fontRequest.current) setLoadingFont(false); }
   }
   function moveCaption(x: number, y: number) {
     setCaptionMoved(true);
