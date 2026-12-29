@@ -4,7 +4,8 @@
 // 由调用方决定外层包裹.自带「加载更多组合」懒分页状态(player-combos 端点,offset=16).
 
 import MoreToggle from '@/components/MoreToggle';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { WcaLoadError } from './WcaLoadError';
 import AppLink from '@/components/AppLink';
 import { EventIcon } from '@/components/EventIcon';
 import { ALL_EVENT_IDS, CANCELLED_EVENT_IDS } from '@/lib/event-constants';
@@ -20,15 +21,14 @@ export interface ComboBest {
   listedCount?: number;
 }
 export interface PlayerBest {
+  inclCancelled: boolean;
   wcaId: string; name: string; countryId: string; iso2: string | null;
   best: { single?: ComboBest; average?: ComboBest };
 }
 
 const PB_PAGE = 100;
 
-export function BestComboBody({
-  wcaId, pb, type, includeCancelled, hrefFor, mentionOtherType = true,
-}: {
+interface BestComboProps {
   wcaId: string;
   pb: PlayerBest;
   type: 'single' | 'average';
@@ -37,28 +37,67 @@ export function BestComboBody({
   hrefFor: (events: string[]) => string;
   /** 单 type 视图(排名页):无成绩时提示「另一 type 有组合,切换查看」;两 type 同时展示(选手页)时关掉 */
   mentionOtherType?: boolean;
-}) {
+}
+
+export function BestComboBody(props: BestComboProps) {
+  const { wcaId, type, includeCancelled } = props;
+  return <ComboResults key={`${wcaId}:${type}:${includeCancelled}`} {...props} />;
+}
+
+function ComboResults({
+  wcaId, pb, type, includeCancelled, hrefFor, mentionOtherType = true,
+}: BestComboProps) {
   const [more, setMore] = useState<string[][]>([]);
   const [expanded, setExpanded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  useEffect(() => { setMore([]); setExpanded(false); }, [wcaId, type, includeCancelled]);
+  const [failed, setFailed] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  const b = pb.best[type];
+  const combos = b?.combos ?? (b?.events ? [b.events] : []);
+
+  function collapse() {
+    pending.current?.abort();
+    pending.current = null;
+    setLoadingMore(false);
+    setFailed(false);
+    setExpanded(false);
+    setMore([]);
+  }
 
   const loadMore = async () => {
-    if (loadingMore) return;
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
     setLoadingMore(true);
-    const offset = 16 + more.length;
+    setFailed(false);
+    const offset = combos.length + more.length;
     const qs = new URLSearchParams({
       wcaId, isAvg: type === 'average' ? '1' : '0',
       offset: String(offset), limit: String(PB_PAGE),
     });
     if (includeCancelled) qs.set('cancelled', '1');
     try {
-      const r = await fetch(apiUrl(`/v1/wca/sum-of-ranks/player-combos?${qs.toString()}`), { cache: 'no-store' }).then(res => res.ok ? res.json() : null);
-      if (r?.combos?.length) setMore(prev => [...prev, ...r.combos]);
-    } catch { /* 静默 */ } finally { setLoadingMore(false); }
+      const response = await fetch(apiUrl(`/v1/wca/sum-of-ranks/player-combos?${qs.toString()}`), {
+        cache: 'no-store', signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const page = await response.json();
+      if (!Array.isArray(page?.combos) || !page.combos.length || !page.combos.every(Array.isArray)) {
+        throw new Error('Missing combinations');
+      }
+      if (!controller.signal.aborted) setMore(prev => [...prev, ...page.combos]);
+    } catch {
+      if (!controller.signal.aborted) setFailed(true);
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setLoadingMore(false);
+      }
+    }
   };
 
-  const b = pb.best[type];
   if (!b) {
     const other = type === 'average' ? 'single' : 'average';
     const hasOther = mentionOtherType && !!pb.best[other];
@@ -75,7 +114,6 @@ export function BestComboBody({
   }
 
   const typeLabel = type === 'single' ? tr({ zh: '单次', en: 'Single' }) : tr({ zh: '平均', en: 'Average' });
-  const combos = b.combos ?? (b.events ? [b.events] : []);
   const comboCount = b.comboCount ?? combos.length;
 
   return (
@@ -162,14 +200,16 @@ export function BestComboBody({
         }
         return (
           <div className="sor-pb-expand-row">
-            {loaded < comboCount ? (
+            {failed ? (
+              <WcaLoadError message={tr({ zh: '组合加载失败，请重试。', en: 'Could not load combinations.' })} onRetry={loadMore} />
+            ) : loaded < comboCount ? (
               <button type="button" className="sor-pb-expand" disabled={loadingMore} onClick={loadMore}>
                 {loadingMore ? <LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator> : tr({ zh: `加载更多 (${loaded.toLocaleString()}/${comboCount.toLocaleString()})`, en: `Load more (${loaded.toLocaleString()}/${comboCount.toLocaleString()})` })}
               </button>
             ) : (
               <span className="sor-pb-note">{tr({ zh: '已全部展开', en: 'All shown' })}</span>
             )}
-            <MoreToggle expanded={true} type="button" className="sor-pb-collapse" onClick={() => { setExpanded(false); setMore([]); }}>{tr({ zh: '收起', en: 'Collapse' })}</MoreToggle>
+            <MoreToggle expanded={true} type="button" className="sor-pb-collapse" onClick={collapse}>{tr({ zh: '收起', en: 'Collapse' })}</MoreToggle>
           </div>
         );
       })()}

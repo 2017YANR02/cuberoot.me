@@ -22,12 +22,12 @@ export default function PersonBestCombos({ wcaId, inclCancelled }: {
     let done = false;
     // 与 PR 表(同 URL,预选最优组合行)合流,只发一个请求
     fetchPlayerBest<PlayerBest>(wcaId, includeCancelled)
-      .then(d => { if (!done && d) setPb(d); });      // 失败 / 无数据:保留旧值(切废止项时不闪),首加载无数据则整块不渲染
+      .then(d => { if (!done) setPb(d); });
     return () => { done = true; };
   }, [wcaId, includeCancelled]);
 
   // 该选手不在 sor_player_best(极新选手 / 无有效成绩):整块隐藏,不破坏页面
-  if (!pb) return null;
+  if (!pb || pb.wcaId !== wcaId.toUpperCase() || pb.inclCancelled !== includeCancelled) return null;
 
   // 免 lang 前缀(AppLink 自动补);返回真 href → 中键/Ctrl 原生新标签页
   const hrefFor = (events: string[], type: 'single' | 'average') =>
