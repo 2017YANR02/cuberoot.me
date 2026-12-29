@@ -1,0 +1,171 @@
+.floor-input {
+  position: relative;
+  flex: none;
+  min-width: 0;
+  margin: 6px var(--inset) 10px;
+  container-type: inline-size;
+}
+.floor-compose,
+.floor-context,
+.floor-context button,
+.floor-note,
+.floor-picker button {
+  display: flex;
+  align-items: center;
+}
+.floor-compose {
+  padding: 4px 5px;
+  gap: 4px;
+  background: var(--soft);
+  border-radius: 19px;
+}
+.floor-compose:focus-within {
+  background: color-mix(in srgb, var(--mint) 65%, var(--soft));
+}
+.floor-compose .round {
+  color: var(--accent);
+}
+.floor-compose .round:is(:focus-visible, [aria-expanded='true']) {
+  color: var(--focus);
+}
+.floor-compose textarea,
+.floor-compose textarea:focus {
+  field-sizing: content;
+  resize: none;
+  flex: 1;
+  min-height: 36px;
+  max-height: min(100px, 16dvh);
+  padding: 8px 0;
+  line-height: 20px;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  color: var(--ink);
+  scrollbar-width: thin;
+}
+.floor-compose textarea::placeholder {
+  color: var(--muted);
+}
+.floor-compose .action {
+  gap: 4px;
+  height: 34px;
+  padding-inline: 12px;
+  font-size: 13px;
+}
+.floor-note {
+  margin-top: 5px;
+  gap: 1px 12px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+.floor-note code {
+  margin-left: auto;
+}
+.floor-context {
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.floor-context button {
+  min-height: 28px;
+  gap: 6px;
+}
+.floor-recipient {
+  background: var(--mint);
+  color: var(--accent-deep);
+  font-weight: 600;
+  border-radius: var(--radius);
+  padding-inline: 9px;
+  max-width: 100%;
+}
+.floor-recipient:not(:only-child) {
+  max-width: 50%;
+  flex: none;
+}
+.floor-input .floor-recipient .portrait {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  margin-left: -5px;
+}
+.floor-quote {
+  color: var(--secondary);
+}
+.floor-context button:is(:hover, :focus-visible) {
+  color: var(--focus);
+}
+.floor-picker button span,
+.floor-context button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Open over the transcript, above the composer, inside the dialog. */
+.floor-picker {
+  position: absolute;
+  z-index: 4;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: min(100%, 320px);
+  max-height: min(256px, 38dvh, var(--floor-space, 100dvh));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: var(--surface);
+  padding: 5px;
+  border-radius: 16px;
+  box-shadow: 0 5px 24px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.floor-picker p {
+  padding: 9px 10px;
+  color: var(--secondary);
+}
+.floor-picker button {
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 10px;
+  text-align: left;
+  border-radius: 12px;
+}
+.floor-picker button:is(:hover, :focus-visible, [aria-selected='true']) {
+  color: var(--accent-deep);
+  background: var(--mint);
+}
+.floor-picker button span {
+  flex: 1;
+}
+.floor-input .floor-picker button .portrait,
+.floor-picker button > svg:first-child {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+.floor-picker button > svg:first-child {
+  padding: 5px;
+  color: var(--secondary);
+}
+@container (max-width: 380px) {
+  .floor-compose .action {
+    padding-inline: 10px;
+  }
+  .floor-compose .action svg {
+    display: none;
+  }
+  .floor-note {
+    gap: 1px 7px;
+  }
+}
+@media (pointer: coarse) {
+  .floor-context button,
+  .floor-compose .round,
+  .floor-compose .action,
+  .floor-picker button {
+    min-height: 44px;
+  }
+  .floor-compose .round {
+    width: 44px;
+  }
+}

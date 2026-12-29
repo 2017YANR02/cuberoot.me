@@ -1,0 +1,78 @@
+.radio-files {
+  margin-top: 14px;
+  color: var(--secondary);
+  font-size: 13px;
+  min-width: 0;
+}
+.radio-files[data-over='true'] {
+  background: var(--mint);
+  border-radius: 12px;
+}
+.radio-file-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  padding-block: 4px;
+}
+.radio-file-row .radio-action,
+.radio-file-row select {
+  height: 32px;
+  border-radius: var(--radius);
+  background: var(--soft);
+  color: var(--accent-deep);
+  padding: 0 11px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.radio-file-row select {
+  max-width: 48%;
+  border: 0;
+}
+.radio-file-row :is(select, button):is(:hover, :focus-visible) {
+  color: var(--focus);
+}
+.radio-file-row code {
+  min-width: 50px;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.radio-paste {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+.radio-paste .action {
+  justify-self: start;
+}
+.radio-paste input,
+.radio-paste textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--soft);
+  border: 0;
+  border-radius: 10px;
+  font: 13px/1.5 var(--mono);
+}
+.radio-paste textarea {
+  height: 105px;
+  resize: vertical;
+}
+.radio-files p {
+  line-height: 1.6;
+  margin: 6px 0;
+}
+.radio-file-row button.plain {
+  color: var(--accent);
+  font-size: 13px;
+}
+.radio-file-row button.plain:has(svg) {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 30px;
+}

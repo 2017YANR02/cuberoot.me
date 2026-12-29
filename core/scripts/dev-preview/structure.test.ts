@@ -5,7 +5,7 @@ import { resolve, join } from 'node:path';
 import { watchStructure } from '../next-dev.mts';
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-test('new files, nested directories, deletes and exports restart; edits and generated output do not', async () => {
+test('stylesheet paths and exports restart; JS/TS modules, edits and generated output do not', async () => {
   const scratch = resolve(import.meta.dirname, '../../../.tmp/scratch');
   mkdirSync(scratch, { recursive: true });
   const root = mkdtempSync(join(scratch, 'structure-'));
@@ -24,6 +24,13 @@ test('new files, nested directories, deletes and exports restart; edits and gene
     writeFileSync(join(root, 'src/.save'), '.atomic {}');
     renameSync(join(root, 'src/.save'), join(root, 'src/existing.css'));
     writeFileSync(join(root, 'dist/generated.js'), 'generated');
+    await pause(180); assert.equal(changes, 0);
+    mkdirSync(join(root, 'src/features'));
+    writeFileSync(join(root, 'src/features/replay.tsx'), 'export default 1');
+    await pause(180); assert.equal(changes, 0);
+    renameSync(join(root, 'src/features/replay.tsx'), join(root, 'src/features/player.js'));
+    await pause(180); assert.equal(changes, 0);
+    rmSync(join(root, 'src/features'), { recursive: true });
     await pause(180); assert.equal(changes, 0);
     // A burst becomes one restart, including a previously missing directory.
     mkdirSync(join(root, 'src/new'));

@@ -8,7 +8,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 async function fetchArtifact(url) {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await fetch(url, { signal: AbortSignal.timeout(120_000), cache: 'no-store', redirect: 'error' });
+      return await fetch(url, {
+        // Match ops/ci/probe-https.sh. The static host rejects Node's default user agent.
+        headers: { 'User-Agent': 'CubeRoot/1.0' },
+        signal: AbortSignal.timeout(120_000), cache: 'no-store', redirect: 'error',
+      });
     } catch (error) {
       const code = error.cause?.code ?? error.code;
       if (attempt >= 3 || !['EAI_AGAIN', 'ENOTFOUND'].includes(code)) throw error;

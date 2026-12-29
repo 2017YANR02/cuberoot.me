@@ -860,7 +860,7 @@ partial class Cross : Form {
     DateTime lastCapture;
     void CaptureRegion(){
         var now=DateTime.UtcNow;
-        if(quitting||shown||projecting||pressed!=0||(now-lastCapture).TotalMilliseconds<400)return;
+        if(quitting||(shown&&!localPointer)||projecting||pressed!=0||(now-lastCapture).TotalMilliseconds<400)return;
         lastCapture=now;
         try{
             string tool=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"ShareX","ShareX.exe");
@@ -1015,14 +1015,36 @@ partial class Cross : Form {
     Point lastShared;
     volatile bool driving;
     readonly object pointerLock=new object();
+    readonly RemoteInput studioKeys;
+    bool studioClicked;
+    void ReleaseStudioKeys(){
+        studioClicked=false;
+        studioKeys.Reset();
+    }
+    // Called on the UI thread, ordered after the click on the same pipe.
+    void StudioKey(int key,int down,uint? copyTo=null,byte[] paste=null,uint expected=0){
+        lock(pointerLock){
+            if(key==0||!studioClicked||state!=10||!driving||!localPointer||!LocalSurface()){
+                ReleaseStudioKeys();return;
+            }
+            if((copyTo.HasValue||paste!=null)&&!studioKeys.ControlOnly)return;
+            if(copyTo.HasValue)WatchStudioCopy(copyTo.Value);
+            if(paste!=null&&!InstallStudioText(paste,expected))return;
+            if(key>0&&key<255&&(down==0||down==1))
+                studioKeys.Deliver("k "+key+" "+down);
+        }
+    }
     volatile bool pointerEnabled;
     // The video can stay connected on another desktop. Only the visible
-    // surface owns the mouse. Never enable independent drag/clipboard here.
+    // surface owns the mouse. Independent file drag stays off here.
     volatile bool localPointer;
     readonly System.Windows.Forms.Timer surfaceTimer=new System.Windows.Forms.Timer();
     int lastSurface;
+    // The direct Mini stream (10) shares this pipe. The standby Mini (12)
+    // has a separate channel and must never receive the primary pointer.
+    bool PointerSurface {get{return ViewerVisible&&input&&(state==1||state==2||state==10);}}
     bool LocalSurface(){
-        if(!ViewerVisible||!input||(state!=1&&state!=2)||changingDesk||Foreground||
+        if(!PointerSurface||changingDesk||Foreground||
            controls||projecting||!DesktopAvailable())return false;
         int cloak;
         return WindowState==FormWindowState.Minimized||
@@ -1030,6 +1052,8 @@ partial class Cross : Form {
     }
     void CheckSurface(){
         bool local=LocalSurface();
+        if(local&&state==10)PollStudioClipboard(!localPointer);
+        else copyTarget=IntPtr.Zero;
         if(local!=localPointer){
             if(!local)EndPointer();
             else localPointer=true;
@@ -1038,7 +1062,7 @@ partial class Cross : Form {
         Send(local?"local-pointer":"viewer");
     }
     bool AcceptPointer {get{return connected&&!projecting&&
-        ((state==3&&pointerEnabled)||(localPointer&&input&&ViewerVisible&&(state==1||state==2)));}}
+        ((state==3&&pointerEnabled)||(localPointer&&PointerSurface));}}
     volatile int pressed;
     static void MouseFlag(uint flags,int data=0){mouse_event(flags,0,0,data,UIntPtr.Zero);}
     void Buttons(int next){
@@ -1049,7 +1073,7 @@ partial class Cross : Form {
         pressed=next;
     }
     void EndPointer(){
-        lock(pointerLock){localPointer=pointerEnabled=false;driving=false;Buttons(0);}
+        lock(pointerLock){localPointer=pointerEnabled=false;driving=false;Buttons(0);ReleaseStudioKeys();}
         if(InvokeRequired){
             if(!quitting)BeginInvoke((Action)(()=>{spot.Restore();CancelDrag();}));
         }else {spot.Restore();CancelDrag();}
@@ -1060,6 +1084,7 @@ partial class Cross : Form {
         lock(pointerLock){
             if(!AcceptPointer)return;
             if(Number(packet,0)==-1){
+                ReleaseStudioKeys();
                 Buttons(0);
                 // On reconnect there is no last shared position. Park only if
                 // Windows is still at the sampled pixel when the UI catches up.
@@ -1092,6 +1117,7 @@ partial class Cross : Form {
                     mouse_event(0x8001,(uint)(((long)(lastShared.X-r.Left)*65536+32768)/r.Width),
                         (uint)(((long)(lastShared.Y-r.Top)*65536+32768)/r.Height),0,UIntPtr.Zero);
             }
+            if(state==10&&localPointer&&(b&~pressed&3)!=0)studioClicked=true;
             driving=true;Buttons(b);
             if(v!=0)MouseFlag(0x800,v);
             if(h!=0)MouseFlag(0x1000,h);
@@ -1215,11 +1241,12 @@ partial class Cross : Form {
                     Send("hello");
                     while(!quitting){
                         Read(pipe,h,4);int n=Number(h,0);
-                        if(n==2 && state==0)Send("mini-input");
+                        if(n==2 && state==0){Send("mini-input");Send("mini-keys");Send("mini-clipboard");}
                         // 10/11 identify a Mini with a composited cursor and
                         // distinguish view-only from a live input grant.
                         if(n==10||n==11){
                             lastBeat=Environment.TickCount;
+                            if(n==10&&localPointer)EndPointer();
                             ChangeSource(10,n==11);continue;
                         }
                         if((n==5||n==13) && state==0){
@@ -1227,6 +1254,24 @@ partial class Cross : Form {
                             break;
                         }
                         if(n==6){Read(pipe,buffer,20);PointerPacket(buffer);continue;}
+                        if(n==14){
+                            Read(pipe,buffer,8);
+                            int key=Number(buffer,0),down=Number(buffer,4);
+                            Invoke((Action)(()=>StudioKey(key,down)));
+                            continue;
+                        }
+                        if(n==15){
+                            // Only an explicit C/X/V chord carries clipboard metadata.
+                            Read(pipe,buffer,16);
+                            int key=Number(buffer,0),len=Number(buffer,12);
+                            uint source=(uint)Number(buffer,4),expected=(uint)Number(buffer,8);
+                            if(state!=10||len<0||len>MaxStudioText||
+                               !(key==86?len>0:((key==67||key==88)&&len==0)))throw new InvalidDataException();
+                            byte[] paste=len==0?null:new byte[len];
+                            if(paste!=null)Read(pipe,paste,len);
+                            Invoke((Action)(()=>StudioKey(key,1,len==0?(uint?)source:null,paste,expected)));
+                            continue;
+                        }
                         if(n==8){
                             Read(pipe,h,4);int len=Number(h,0);
                             if(len<1||len>16000||!pointerEnabled||state!=3)throw new InvalidDataException();
@@ -1709,6 +1754,7 @@ partial class Cross : Form {
     }
     void Toggle(){SelectMode(shown?"off":"on");}
     Cross(){
+        studioKeys=new RemoteInput(true,false,CaptureRegion);
         FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
         AutoScaleMode=AutoScaleMode.None;BackColor=Color.Black;DoubleBuffered=true;ResizeRedraw=true;
         Text=DisplayName;ShowInTaskbar=true;KeyPreview=true;

@@ -52,7 +52,7 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 function requireValue(condition: unknown, code = 'codex_protocol'): asserts condition {
   if (!condition) throw new Error(code);
 }
-function input(text: string, clientId: string) {
+export function input(text: string, clientId: string) {
   requireValue(uuid.test(clientId) && typeof text === 'string' && text.trim());
   return { clientUserMessageId: clientId, input: [{ type: 'text', text, text_elements: [] }] };
 }

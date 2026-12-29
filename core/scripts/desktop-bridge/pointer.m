@@ -9,6 +9,7 @@
 #include <poll.h>
 #include <pthread/qos.h>
 #include <dlfcn.h>
+#include "extension-pointer.h"
 
 static CFMachPortRef tap, remoteKeys;
 static int buttons;
@@ -170,9 +171,9 @@ static bool hideForEntry(void){
     if(++token<2)token=2;
     if(!cursorLease(token))return false;
     struct pollfd reply={.fd=hideReply.fileHandleForReading.fileDescriptor,.events=POLLIN};
-    double deadline=now()+.006;
+    double started=now();
     for(;;){
-        int remaining=(int)ceil((deadline-now())*1000);
+        int remaining=6-(int)floor((now()-started)*1000);
         if(remaining<=0||poll(&reply,1,remaining)<=0)break;
         uint8_t response;
         if(read(reply.fd,&response,1)!=1)break;
@@ -229,11 +230,6 @@ static void leave(void){
     cancelOutbound();
     if(!remote)return;
     releasePointer();sendLine("release\n");state();
-}
-// The workspace HID tap may consume Ctrl+Esc before this session tap.
-static bool returnChord(void){
-    return (CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState)&kCGEventFlagMaskControl)
-        && CGEventSourceKeyState(kCGEventSourceStateHIDSystemState,53);
 }
 // Enabled only while the pointer is remote. The workspace keyboard route
 // consumes its own events upstream, so a chord has exactly one recipient.
@@ -313,30 +309,9 @@ static bool enter(CGPoint p,int dx,int dy){
 #include "drag.h"
 static bool buttonOrWheel(CGEventType t,CGEventRef e){
     int v=0,h=0;
-    switch(t){
-    case kCGEventLeftMouseDown:buttons|=1;break;
-    case kCGEventLeftMouseUp:buttons&=~1;break;
-    case kCGEventRightMouseDown:buttons|=2;break;
-    case kCGEventRightMouseUp:buttons&=~2;break;
-    case kCGEventOtherMouseDown:case kCGEventOtherMouseUp:
-        if(CGEventGetIntegerValueField(e,kCGMouseEventButtonNumber)==2){
-            if(t==kCGEventOtherMouseDown)buttons|=4;else buttons&=~4;
-        }
-        break;
-    case kCGEventScrollWheel:{
-        bool smooth=CGEventGetIntegerValueField(e,kCGScrollWheelEventIsContinuous);
-        if(mini){
-            v=(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis1:kCGScrollWheelEventDeltaAxis1)*(smooth?1:12);
-            h=(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis2:kCGScrollWheelEventDeltaAxis2)*(smooth?1:12);
-            break;
-        }
-        v=(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis1:kCGScrollWheelEventDeltaAxis1)*(smooth?4:120);
-        h=-(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis2:kCGScrollWheelEventDeltaAxis2)*(smooth?4:120);
-        break;
-    }
-    default:return false;
-    }
-    move(MAX(-1200,MIN(1200,v)),MAX(-1200,MIN(1200,h)));return true;
+    if(!CRButtonOrWheel(t,e,mini,&buttons,&v,&h))return false;
+    move(v,h);
+    return true;
 }
 static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *ctx){
     if(t==kCGEventTapDisabledByTimeout||t==kCGEventTapDisabledByUserInput){
@@ -569,24 +544,15 @@ static void endLocalPointer(void){
     remote=false;buttons=0;
 }
 static CGEventRef localPointerEvent(CGEventType type,CGEventRef e){
-    CGPoint p=CGEventGetLocation(e);
-    int64_t scope=CGEventGetIntegerValueField(e,kCGEventSourceUserData);
-    bool excluded=(scope&~3LL)==0x4352505400LL && !(scope&1);
-    if(!extensionID||now()>=localUntil||returnChord()||
-       (!buttons&&(excluded||!CGRectContainsPoint(extensionBounds,p)))){
+    CRWindowsMouse mouse={.buttons=buttons};
+    if(!extensionID||now()>=localUntil||!CRExtensionEvent(type,e,extensionBounds,&mouse)){
         endLocalPointer();
         return e;
     }
-    // A gesture begun in a Mac window must also finish there.
-    if(!buttons&&(type==kCGEventLeftMouseDragged||type==kCGEventRightMouseDragged||
-       type==kCGEventOtherMouseDragged||type==kCGEventLeftMouseUp||
-       type==kCGEventRightMouseUp||type==kCGEventOtherMouseUp))return e;
     remote=true;
-    pos=CGPointMake(clamp(p.x-extensionBounds.origin.x,1919),clamp(p.y-extensionBounds.origin.y,1079));
-    if(!buttonOrWheel(type,e)){
-        CGWarpMouseCursorPosition(CGPointMake(extensionBounds.origin.x+pos.x,extensionBounds.origin.y+pos.y));
-        move(0,0);
-    }
+    buttons=mouse.buttons;
+    pos=mouse.position;
+    move(mouse.vertical,mouse.horizontal);
     return NULL;
 }
 static CGEventRef crossExtension(CGEventTapProxy proxy,CGEventType type,CGEventRef e,void *ctx){
@@ -640,10 +606,7 @@ static void updateExtension(void){
         return;
     }
     if(!needed||!AXIsProcessTrusted())return;
-    CGEventMask moves=CGEventMaskBit(kCGEventScrollWheel)|CGEventMaskBit(kCGEventOtherMouseDown)|
-                      CGEventMaskBit(kCGEventOtherMouseUp)|CGEventMaskBit(kCGEventOtherMouseDragged);
-    for(int i=kCGEventLeftMouseDown;i<=kCGEventRightMouseDragged;i++)moves|=CGEventMaskBit(i);
-    tap=CGEventTapCreate(kCGSessionEventTap,kCGTailAppendEventTap,kCGEventTapOptionDefault,moves,crossExtension,NULL);
+    tap=CGEventTapCreate(kCGSessionEventTap,kCGTailAppendEventTap,kCGEventTapOptionDefault,CRExtensionMask(),crossExtension,NULL);
     if(!tap)return;
     CFRunLoopSourceRef source=CFMachPortCreateRunLoopSource(NULL,tap,0);
     CFRunLoopAddSource(CFRunLoopGetMain(),source,kCFRunLoopCommonModes);

@@ -608,7 +608,9 @@ for (const provider of ['wca','apple','wechat','douyin','alipay','google','qq'] 
     const a = await s.create('email'), b = await s.create('phone');
     await s.marker(a);
     const expectedUid = a.user.uid;
-    const { browser, claim } = await s.request('app-link/start', { provider, expectedUid, returnScheme: 'me.cuberoot.app.huawei' }, a);
+    const { browser, claim } = await s.request('app-link/start', {
+      provider, expectedUid, returnScheme: 'me.cuberoot.app.huawei', language: 'zh', autoReturn: true,
+    }, a);
     const codeVerifier = pin();
     const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
     const { state, url } = await s.request('app-link/open', { browser, codeChallenge });
@@ -618,6 +620,8 @@ for (const provider of ['wca','apple','wechat','douyin','alipay','google','qq'] 
     assert.equal(target.uid, expectedUid);
     assert.equal(target.provider, provider);
     assert.equal(target.returnScheme, 'me.cuberoot.app.huawei');
+    assert.equal(target.autoReturn, true);
+    assert.equal(target.language, 'zh');
     const body = provider === 'wca' ? { accessToken: s.provider.code('wca', '2020TEST01') }
       : provider === 'apple' ? { code: s.provider.apple('apple-1', state.split('.')[0], false).code, codeVerifier }
       : provider === 'google' ? { assertion: s.provider.google('google-1', address) }
@@ -625,20 +629,30 @@ for (const provider of ['wca','apple','wechat','douyin','alipay','google','qq'] 
     const proof = { state, ...body, browser: ['wca','google','apple'].includes(provider) ? browser : undefined };
     s.step('浏览器只提交授权，拒绝替换目标和重复使用，原账号暂不写入');
     if (proof.browser) await s.request('app-link/verify', { ...proof, browser: pin() }, undefined, 400);
-    const receipt = await s.request('app-link/verify', proof, b);
-    assert.deepEqual(receipt, { ok: true });
+    const { receipt } = await s.request('app-link/verify', proof, b);
+    assert.match(receipt, /^[\w-]{43}$/);
     await s.request('app-link/verify', proof, undefined, 400);
     assert.deepEqual(await s.owners(expectedUid), ['email']);
     assert.deepEqual(await s.owners(b.user.uid), ['phone']);
     await s.request('app-link/confirm', { claim, expectedUid }, b, 409);
     await s.request('app-link/confirm', { claim, expectedUid: b.user.uid }, b, 401);
     await s.request('app-link/confirm', { claim: browser, expectedUid }, a, 401);
-    const ready = await s.request('app-link/status', { claim, expectedUid }, a);
+    s.step('浏览器授权不能单独完成绑定，必须由原账号带回本次回执');
+    for (const invalid of [undefined, pin(), browser]) {
+      const attempt = { claim, expectedUid, receipt: invalid };
+      const pending = await s.request('app-link/status', attempt, a);
+      assert.equal(pending.ready, false);
+      assert.equal(pending.label, '');
+      await s.request('app-link/confirm', attempt, a, 401);
+    }
+    const confirmation = { claim, expectedUid, receipt };
+    await s.request('app-link/confirm', { ...confirmation, expectedUid: b.user.uid }, b, 401);
+    const ready = await s.request('app-link/status', confirmation, a);
     assert.equal(ready.ready, true);
     if (provider === 'wca') assert.equal(ready.label, '2020TEST01');
     await s.request('app-link/confirm', { claim, expectedUid }, undefined, 401);
-    assert.deepEqual(await s.request('app-link/confirm', { claim, expectedUid }, a), { ok: true });
-    await s.request('app-link/confirm', { claim, expectedUid }, a, 401);
+    assert.deepEqual(await s.request('app-link/confirm', confirmation, a), { ok: true });
+    await s.request('app-link/confirm', confirmation, a, 401);
     const refreshed = await s.request('me', undefined, a);
     await s.verifyMarker({ ...a, user: refreshed.user });
     assert.deepEqual(await s.owners(expectedUid), ['email', provider].sort());

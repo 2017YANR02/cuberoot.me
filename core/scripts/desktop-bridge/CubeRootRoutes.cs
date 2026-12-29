@@ -514,8 +514,34 @@ partial class Cross {
     }
     sealed class RemoteInput {
         [DllImport("user32.dll")]static extern void keybd_event(byte vk,byte scan,uint flags,UIntPtr extra);
+        [DllImport("user32.dll")]static extern uint MapVirtualKey(uint code,uint kind);
+        [StructLayout(LayoutKind.Sequential)]
+        struct GuiThread {
+            public int size,flags;
+            public IntPtr active,focus,capture,menu,move,caret;
+            public Rectangle caretRect;
+        }
+        [DllImport("user32.dll")]static extern bool GetGUIThreadInfo(uint thread,ref GuiThread info);
+        [DllImport("user32.dll")]static extern bool PostMessage(IntPtr window,uint msg,IntPtr key,IntPtr data);
+        // A global Ctrl+Z registration can steal Undo. Keep that system binding
+        // intact and address the focused control while Ctrl is still held.
+        static bool FocusedUndo(){
+            if(RegisterHotKey(IntPtr.Zero,0x4352,2,(uint)Keys.Z)){
+                UnregisterHotKey(IntPtr.Zero,0x4352);
+                return false;
+            }
+            var gui=new GuiThread{size=Marshal.SizeOf(typeof(GuiThread))};
+            if(!GetGUIThreadInfo(0,ref gui)||gui.focus==IntPtr.Zero||gui.active!=GetForegroundWindow()||
+               GetAncestor(gui.focus,2)!=gui.active||!DesktopAvailable())return true;
+            IntPtr z=new IntPtr((int)Keys.Z);
+            int data=1|((int)MapVirtualKey((uint)Keys.Z,0)<<16);
+            if(PostMessage(gui.focus,0x100,z,new IntPtr(data)))
+                PostMessage(gui.focus,0x101,z,new IntPtr(data|unchecked((int)0xc0000000)));
+            return true;
+        }
         readonly bool keyboard;
         public bool Keyboard {get{return keyboard;}}
+        public bool ControlOnly {get{return held.Contains((byte)Keys.ControlKey)&&!held.Contains((byte)Keys.ShiftKey)&&!held.Contains((byte)Keys.Menu)&&!held.Contains((byte)Keys.LWin);}}
         readonly HashSet<byte> held=new HashSet<byte>();
         int buttons;
         public readonly bool Phone;
@@ -540,12 +566,13 @@ partial class Cross {
                 pendingWin=captured=false;
                 Key((byte)Keys.LWin,true);
             }
+            if(code==(byte)Keys.Z&&down&&ControlOnly&&FocusedUndo())return;
             Key(code,down);
         }
         void Key(byte code,bool down){
             if(down)held.Add(code);else if(!held.Remove(code))return;
             uint extra=(code>=33&&code<=46)||code==91?1u:0u;
-            keybd_event(code,0,extra|(down?0u:2u),UIntPtr.Zero);
+            keybd_event(code,(byte)MapVirtualKey(code,0),extra|(down?0u:2u),UIntPtr.Zero);
         }
         public void Reset(){
             pendingWin=capturing=captured=false;

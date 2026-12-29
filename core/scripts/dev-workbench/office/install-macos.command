@@ -14,6 +14,10 @@ cd "$core"
 library=vendor/app-foundation/dev-app-0.1.1.zsh
 (cd "${library:h}" && grep -F "  ${library:t}" SHA256SUMS | /usr/bin/shasum -a 256 -c - >/dev/null)
 source "$library"
+# Build the standalone window from the same pinned panel as CubeRoot Dev.
+panel=$(sed -n 's|^workspace_panel=core/||p' "scripts/安装 CubeRoot Dev.command")
+[[ "$panel" == vendor/app-foundation/desktop-workspace-<->.<->.<->.tar.gz ]] || exit 1
+(cd "${panel:h}" && grep -F "  ${panel:t}" SHA256SUMS | /usr/bin/shasum -a 256 -c - >/dev/null)
 mkdir -p "$tmp/cache" "$tmp/scratch" "${app:h}"
 zmodload zsh/system
 lock="$tmp/cache/office-mac.install.lock"
@@ -63,8 +67,9 @@ for (const base of [16, 32, 128, 256, 512]) {
 NODE
 /usr/bin/plutil -convert xml1 "$contents/Info.plist"
 /usr/bin/iconutil -c icns "$stage/Office.iconset" -o "$contents/Resources/Office.icns"
-/usr/bin/xcrun swiftc -parse-as-library -O -module-cache-path "$tmp/cache/ai-office-swift" \
-  "$here/OfficeApp.swift" -o "$contents/MacOS/AIOffice"
+tar -xzf "$panel" -C "$stage" WorkspaceOffice.swift
+/usr/bin/xcrun swiftc -parse-as-library -O -module-cache-path "$stage/SwiftModules" \
+  "$stage/WorkspaceOffice.swift" "$here/OfficeApp.swift" -o "$contents/MacOS/AIOffice"
 /usr/bin/codesign --force --timestamp=none --sign - "$next"
 check_target
 dev_app_swap "$next" "$app"

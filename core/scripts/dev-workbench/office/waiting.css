@@ -1,0 +1,226 @@
+/* Occupy a normal flex row so the map, seat groups and controls keep their own space. */
+.waiting-strip {
+  --wait-target: 30px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 4px var(--pad);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 94%, var(--bell));
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.waiting-strip button,
+.waiting-copy,
+.waiting-name,
+.waiting-person,
+.waiting-pages {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.waiting-strip button {
+  min-height: var(--wait-target);
+  justify-content: center;
+  gap: 5px;
+  color: var(--accent);
+}
+.waiting-strip button:is(:hover, :focus-visible) {
+  color: var(--focus);
+}
+.waiting-strip .waiting-toggle {
+  color: var(--ochre);
+  font-weight: 550;
+  white-space: nowrap;
+  flex: none;
+}
+.waiting-toggle b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.waiting-toggle[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.waiting-list {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  column-gap: 8px;
+  row-gap: 3px;
+}
+.waiting-person {
+  border-radius: 10px;
+  padding-left: 9px;
+}
+.waiting-person:is(:hover, :focus-within) {
+  background: var(--surface);
+}
+.waiting-strip .waiting-message {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 7px;
+  text-align: left;
+}
+.waiting-copy {
+  flex: 1;
+  gap: 8px;
+}
+.waiting-name {
+  gap: 7px;
+  flex: none;
+  max-width: 100%;
+}
+.waiting-name:has(+ .waiting-note) {
+  max-width: 48%;
+}
+.waiting-name b,
+.waiting-note {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.waiting-name b {
+  font-weight: 580;
+}
+.waiting-note {
+  color: var(--secondary);
+  font-size: 12px;
+}
+.waiting-strip .waiting-visit,
+.waiting-pages button {
+  width: var(--wait-target);
+  flex: none;
+}
+.waiting-strip .waiting-visit {
+  color: var(--secondary);
+}
+.waiting-pages {
+  flex: none;
+  color: var(--secondary);
+  font: 11px/1 var(--mono);
+}
+.waiting-more {
+  flex: none;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.waiting-more span:nth-child(2) {
+  display: none;
+}
+.waiting-strip.is-open {
+  padding-block: 6px;
+}
+.waiting-strip.is-open .waiting-message {
+  min-height: 44px;
+}
+.waiting-strip.is-open .waiting-copy {
+  display: grid;
+  gap: 1px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.waiting-strip.is-open .waiting-name {
+  max-width: 100%;
+}
+.waiting-name code {
+  color: var(--muted);
+  font-size: 10px;
+}
+.waiting-message .portrait {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+.waiting-action {
+  display: none;
+}
+@media (min-width: 670px) {
+  .waiting-person:only-child {
+    justify-self: start;
+    gap: 12px;
+    max-width: 100%;
+    padding-right: 8px;
+  }
+  .waiting-person:only-child .waiting-visit {
+    width: auto;
+  }
+  .waiting-person:only-child .waiting-copy {
+    margin-right: 8px;
+  }
+  .waiting-action {
+    display: block;
+    white-space: nowrap;
+    font-weight: 550;
+  }
+}
+@media (max-width: 940px) {
+  .waiting-strip {
+    gap: 6px;
+  }
+  .waiting-list {
+    column-gap: 4px;
+  }
+  .waiting-person {
+    padding-left: 5px;
+  }
+  .waiting-more span:first-child,
+  .waiting-more svg {
+    display: none;
+  }
+  .waiting-more span:nth-child(2) {
+    display: block;
+  }
+  .waiting-strip .waiting-more {
+    min-width: var(--wait-target);
+  }
+}
+@media (max-width: 540px) {
+  .waiting-strip {
+    gap: 3px;
+    font-size: 12px;
+    padding-block: 2px;
+  }
+  .waiting-toggle svg:first-child,
+  .waiting-strip .waiting-previous,
+  .waiting-message .portrait,
+  .waiting-name code {
+    display: none;
+  }
+  .waiting-pages {
+    font-size: 10px;
+  }
+  .waiting-person {
+    padding-left: 3px;
+  }
+  .waiting-strip .waiting-message {
+    gap: 3px;
+  }
+  .waiting-copy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .waiting-note {
+    font-size: 11px;
+  }
+  .waiting-name:has(+ .waiting-note) {
+    max-width: 100%;
+  }
+  .waiting-strip.is-open {
+    padding-block: 3px;
+  }
+}
+@media (pointer: coarse) {
+  .waiting-strip {
+    --wait-target: 44px;
+    padding-block: 0;
+  }
+  .waiting-strip .waiting-message {
+    min-width: 44px;
+  }
+}
+@media (max-width: 360px) {
+  .waiting-pages span {
+    display: none;
+  }
+}

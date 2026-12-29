@@ -10,6 +10,8 @@ import selector from './affected-jobs.cjs';
 let directory: string;
 let beforeLayout: string;
 let beforeTrainer: string;
+let poseFixture: string;
+let geometry: string;
 let original: string;
 let verifiedWeb: string;
 let pageBase: string;
@@ -35,6 +37,12 @@ before(() => {
   directory = mkdtempSync(join(scratch, 'ci-history-'));
   assert.equal(git('init', '-q').status, 0);
   revision(page, 'old page');
+  const golden = 'core/packages/client/lib/video-recon/pose-fitter/tests/fixtures/move-search-golden.json';
+  const poseGeometry = 'core/packages/client/public/vendor/video-recon/pose/geometry.sample.json';
+  poseFixture = revision(golden, '{}');
+  revision(golden, null);
+  geometry = revision(poseGeometry, '{}');
+  revision(poseGeometry, null);
   beforeLayout = revision('README.md', 'fixture');
   revision('core/packages/client/components/alg-formula-row.css', '.row {}');
   // Removing the toolbar fixture isolates its diff from the formula-only diff above.
@@ -186,13 +194,22 @@ test('a failing integration step retries its domain alongside newly affected dom
   const { outputs } = await select('push', [
     { name: 'test', conclusion: 'failure', steps: [
       { name: 'Verify stats-build producer contracts (stats)', conclusion: 'failure' },
+      { name: 'Test pose fitting and move search golden fixtures (video_recon)', conclusion: 'failure' },
       { name: 'Typecheck server (server)', conclusion: 'success' },
     ] },
   ]);
   assert.equal(outputs.stats, true);
+  assert.equal(outputs.video_recon, true);
   assert.equal(outputs.client, true);
   assert.equal(outputs.server, false);
   assert.equal(outputs.solvers, false);
+});
+
+test('pose regression checks include the bundled geometry and golden inputs but skip unrelated edits', async () => {
+  for (const base of [poseFixture, geometry]) {
+    assert.equal((await select('pull_request', [], base)).outputs.video_recon, true);
+  }
+  assert.equal((await select('pull_request', [], beforeLayout)).outputs.video_recon, false);
 });
 
 test('browser geometry runs for formula and trainer styles and skips unrelated page changes', async () => {

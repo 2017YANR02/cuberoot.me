@@ -1,7 +1,7 @@
 const paths = require('./affected-paths.json');
 
 const desktopOS = ['windows-latest', 'macos-15-intel'];
-const coreDomains = ['client', 'workflow_contract', 'server', 'stats', 'solvers', 'scramble_stats', 'miniprogram', 'upstream'];
+const coreDomains = ['client', 'workflow_contract', 'server', 'stats', 'solvers', 'scramble_stats', 'video_recon', 'miniprogram', 'upstream'];
 // Keep the denominator stable on partial retries. Five shards separate the
 // geometry, hook adapter and cross trainer suites in the measured inventory.
 const shards = [1, 2, 3, 4, 5];

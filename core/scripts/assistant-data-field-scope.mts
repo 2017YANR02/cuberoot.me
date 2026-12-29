@@ -2,6 +2,14 @@
 // projection. Do not infer grants from these lists. Only resourceFields is used
 // by the browser. Fields seen at runtime still need an independent data check.
 export const originalPageFields:Readonly<Record<string,string>>={
+  // Keep password capabilities and moderation media (including playback tokens)
+  // confined to their own pages. The local ranking projection does not need rank.
+  '/v1/auth/identities': 'canRemovePassword',
+  '/v1/forum/reports': 'reports[].postNo',
+  '/v1/forum/review': 'items[].videos items[].videos[].durationMs items[].videos[].id items[].videos[].mime items[].videos[].sizeBytes items[].videos[].token',
+  '/v1/wca/all-events-done': 'rows[].rank',
+  '/v1/wca/success-rate': 'rows[].rank',
+  '/v1/wca/sum-of-ranks': 'rows[].rank',
   '/v1/timing-reviews/:person': '[].files[].captureId [].publication [].publication.reporter [].publication.screenshots',
   '/v1/timing-reviews/mine': '[].files[].captureId [].publication [].publication.reporter [].publication.screenshots',
   '/v1/group-awards/competitions/:id': 'rows[].sourceUrl',

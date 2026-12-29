@@ -1,0 +1,46 @@
+/* During a nap replace the real queue with stationery on the tea table.
+   The count remains live, even when it is the first request of the nap. */
+#office:has(.visitor[data-rest='nap']) > .waiting-strip {
+  display: none;
+}
+.plan .tea-mail {
+  --paper-stock: color-mix(in srgb, white 66%, var(--bell));
+  --cover-stock: color-mix(in srgb, white 84%, var(--bell));
+  --seal: color-mix(in srgb, firebrick 82%, var(--bell));
+  position: absolute;
+  z-index: 1;
+  width: 40px;
+  height: 37px;
+}
+.tea-mail svg {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 2px 1.5px color-mix(in srgb, var(--bell-ink) 58%, transparent));
+}
+.tea-mail b {
+  position: absolute;
+  top: -2px;
+  right: -1px;
+  border-radius: var(--radius);
+  min-width: 15px;
+  height: 15px;
+  padding-inline: 3px;
+  background: var(--bell);
+  color: var(--bell-ink);
+  font-size: 10px;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--bell-ink) 45%, transparent);
+}
+.tea-mail:is(:hover, :focus-visible) b {
+  color: var(--surface);
+  background: var(--accent);
+}
+.tea-mail:is(:hover, :focus-visible) svg {
+  transform: translateY(-1.5px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tea-mail svg {
+    transition: transform 0.18s ease;
+  }
+}

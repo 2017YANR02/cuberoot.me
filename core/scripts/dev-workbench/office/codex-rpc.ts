@@ -15,11 +15,21 @@ type Request =
   | 'thread/resume'
   | 'thread/name/set'
   | 'turn/start'
+  | 'turn/steer'
   | 'turn/interrupt'
   | 'thread/queue/add'
   | 'thread/queue/list'
   | 'thread/queue/delete';
 type Reply = (failure?: string, value?: unknown) => void;
+export type ToolCall = {
+  callId: string;
+  threadId: string;
+  turnId: string;
+  namespace: string | null;
+  tool: string;
+  arguments: unknown;
+};
+type ToolHandler = (call: ToolCall) => Promise<string>;
 type Message = {
   id?: number | string;
   method?: string;
@@ -92,6 +102,7 @@ export function openRpc(cwd: string) {
   let sequence = 0;
   let stopping = false;
   let notify: (method: string, params: unknown) => void = () => {};
+  let tool: ToolHandler | undefined;
   const closed = new Promise<void>((resolve) =>
     child.once('close', () => {
       stop();
@@ -135,6 +146,18 @@ export function openRpc(cwd: string) {
     }
     if (!data || typeof data !== 'object') return void stop();
     if (data.method && data.id != null) {
+      // Only isolated meeting connections install a handler. No tool requests
+      // are delegated to the browser or to a pre-existing desktop thread.
+      if (tool && data.method === 'item/tool/call') {
+        const reply = (success: boolean, text: string) => {
+          if (!stopping) write({ id: data.id, result: { success, contentItems: [{ type: 'inputText', text }] } });
+        };
+        void tool(data.params as ToolCall).then(
+          (text) => reply(true, text),
+          () => reply(false, 'Request rejected by this room.')
+        );
+        return;
+      }
       const result = decision(data.method);
       write(
         result ? { id: data.id, result } : { id: data.id, error: { code: -32601, message: 'Unsupported request' } }
@@ -164,7 +187,11 @@ export function openRpc(cwd: string) {
         replies.delete(id);
         clearTimeout(timeout);
         // A lost acknowledgement must never cause automatic resubmission.
-        const needsAck = method === 'turn/start' || method === 'thread/queue/add' || method === 'thread/queue/delete';
+        const needsAck =
+          method === 'turn/start' ||
+          method === 'turn/steer' ||
+          method === 'thread/queue/add' ||
+          method === 'thread/queue/delete';
         if (needsAck && (failure === 'codex_unavailable' || failure === 'codex_timeout')) failure = 'codex_uncertain';
         if (!failure && (!value || typeof value !== 'object'))
           failure = needsAck ? 'codex_uncertain' : 'codex_protocol';
@@ -201,6 +228,9 @@ export function openRpc(cwd: string) {
     initialize,
     stop,
     closed,
+    onToolCall(fn: ToolHandler) {
+      tool = fn;
+    },
     onEvent(fn: typeof notify) {
       notify = fn;
     },

@@ -261,6 +261,8 @@ export function buildPushCheckPlan(
       command: process.execPath, args: ['apps/harmony/scripts/check-native-config.mjs'], cwd: CORE_ROOT });
     if (!options.noTypecheck) tasks.push({ id: 'harmony-typecheck', label: 'HarmonyOS host typecheck',
       command: pnpm, args: ['--filter', '@cuberoot/harmony', 'typecheck'], cwd: CORE_ROOT });
+    tasks.push({ id: 'harmony-tests', label: 'HarmonyOS host tests',
+      command: pnpm, args: ['--filter', '@cuberoot/harmony', 'test'], cwd: CORE_ROOT });
   }
 
   if (!options.noRelated) {

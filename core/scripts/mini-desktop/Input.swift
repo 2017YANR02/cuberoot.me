@@ -1,5 +1,30 @@
 import AppKit
 
+// Keep the same Command ↔ Ctrl convention as the original Windows viewer.
+enum WindowsKey {
+    private static let inverse: [Int:Int] = {
+        var keys = [Int:Int]()
+        for vk in 1...254 {
+            let code = Int(crossMacKeyCode(Int32(vk)))
+            if code >= 0 && keys[code] == nil { keys[code] = vk }
+        }
+        return keys
+    }()
+    static func mapped(_ k: Int, phase: Int, flags: CGEventFlags) -> (code: Int, down: Bool)? {
+        let code: Int, down: Bool
+        switch k {
+        case 55,54: code = 17; down = flags.contains(.maskCommand)
+        case 56,60: code = 16; down = flags.contains(.maskShift)
+        case 58,61: code = 18; down = flags.contains(.maskAlternate)
+        case 59,62: code = 91; down = flags.contains(.maskControl)
+        default:
+            guard let mapped = inverse[k], phase != 2 else { return nil }
+            code = mapped; down = phase == 1
+        }
+        return (code, down)
+    }
+}
+
 // Per-device state so either keyboard can release its keys independently.
 final class MiniInputSink {
     private let source = CGEventSource(stateID: .combinedSessionState)

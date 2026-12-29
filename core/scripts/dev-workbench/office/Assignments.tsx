@@ -41,16 +41,25 @@ function copySteps(flow: SavedWorkflow) {
 function seed(data: Office, draft?: Draft): Assignment {
   const step = fresh(draft?.previous ? [draft.previous.id] : []);
   if (!draft) return step;
+  if (draft.previous?.discussion?.phase === 'summary' && draft.previous.answer) {
+    // The chair's text remains a dependency, never an instruction to execute.
+    step.text = tr({
+      zh: '请根据附带的会议总结，评估建议的下一步。列出可行的具体方案、验收条件和仍需确认的事项。',
+      en: 'Review the next steps in the attached meeting summary. Propose a concrete plan, acceptance criteria and open questions.',
+    });
+  }
   const { member, clone, copy } = draft;
   const worker =
     draft.employee ??
-    data.employees.find((e) => (member ? e.threadId === member.rootId : copy && e.id === copy.employeeId));
+    data.employees.find((e) =>
+      member ? e.id === member.employeeId || e.threadId === member.rootId : copy && e.id === copy.employeeId
+    );
   if (worker) {
     step.target = { kind: 'employee', id: worker.id };
     if (member && !isLead(member))
       step.text = tr({
-        zh: '请将以下工作转交给 ' + display(member) + '（' + member.name + '）。\n',
-        en: 'Please relay this request to ' + display(member) + ' (' + member.name + ').\n',
+        zh: '请将以下工作转交给 ' + (member.nickname || member.name) + '（' + member.name + '）。\n',
+        en: 'Please relay this request to ' + (member.nickname || member.name) + ' (' + member.name + ').\n',
       });
   } else if (clone) {
     step.target = {
@@ -68,13 +77,17 @@ function seed(data: Office, draft?: Draft): Assignment {
   if (copy) step.text = copy.text;
   return step;
 }
+function employeeLabel(e: Employee) {
+  return e.offDuty ? tr({ zh: e.name + '（已下班）', en: e.name + ' (off duty)' }) : e.name;
+}
 export function assignmentTitle(target: Recipient, data: Office, steps: Assignment[]): string {
   if (target.kind === 'new') return target.name.trim() || tr({ zh: '新员工', en: 'New employee' });
   if (target.kind === 'thread')
     return data.members.find((m) => m.id === target.id)?.name || tr({ zh: '会话已离开', en: 'No longer available' });
   const prepared = steps.find((s) => s.id === target.id)?.target;
+  const employee = data.employees.find((e) => e.id === target.id);
   return (
-    (prepared?.kind === 'new' ? prepared.name : data.employees.find((e) => e.id === target.id)?.name) ||
+    (prepared?.kind === 'new' ? prepared.name : employee && employeeLabel(employee)) ||
     tr({ zh: '选择员工', en: 'Select employee' })
   );
 }
@@ -137,6 +150,11 @@ export function Composer({
     ({ target: t }) => t.kind === 'thread' && data.members.some((m) => m.id === t.id && !isLead(m))
   );
   const blockedBy = saving ? (linked >= 0 ? linked : temporary) : -1;
+  const offDutyStep = saving
+    ? -1
+    : steps.findIndex(
+        ({ target: t }) => t.kind === 'employee' && data.employees.some((e) => e.id === t.id && e.offDuty)
+      );
   const focusHistory = useRef<HTMLButtonElement>(null);
   function toggleSaving() {
     if (!saving && linked >= 0) select(linked);
@@ -176,7 +194,7 @@ export function Composer({
     select(Math.max(index - 1, 0));
   };
   async function submit() {
-    if (submitting.current || confirmClose) return;
+    if (submitting.current || confirmClose || offDutyStep >= 0) return;
     if (saving && !flowName.trim()) return setError(tr({ zh: '请为流程命名。', en: 'Give the workflow a name.' }));
     if (blockedBy >= 0) {
       select(blockedBy);
@@ -184,9 +202,7 @@ export function Composer({
       return;
     }
     const prefix =
-      workflow && goal.trim()
-        ? tr({ zh: '本次共同目标', en: 'Goal for this run' }) + '\n' + goal.trim() + '\n\n'
-        : '';
+      workflow && goal.trim() ? tr({ zh: '本次共同目标', en: 'Goal for this run' }) + '\n' + goal.trim() + '\n\n' : '';
     for (const [i, s] of steps.entries()) {
       const { target: t } = s;
       const reject = (reason: string) => {
@@ -343,8 +359,8 @@ export function Composer({
                   {!!data.employees.length && (
                     <optgroup label={tr({ zh: '常驻员工', en: 'Employees' })}>
                       {data.employees.map((e) => (
-                        <option value={'employee-' + e.id} key={e.id}>
-                          {e.name}
+                        <option value={'employee-' + e.id} key={e.id} disabled={!saving && e.offDuty}>
+                          {employeeLabel(e)}
                         </option>
                       ))}
                     </optgroup>
@@ -377,9 +393,7 @@ export function Composer({
                     </option>
                   )}
                   {!thread && target.kind === 'thread' && (
-                    <option value={recipientValue(target)}>
-                      {tr({ zh: '会话已离开', en: 'Thread unavailable' })}
-                    </option>
+                    <option value={recipientValue(target)}>{tr({ zh: '会话已离开', en: 'Thread unavailable' })}</option>
                   )}
                 </select>
               </label>
@@ -466,6 +480,12 @@ export function Composer({
                 })}
               </p>
             )}
+            {draft?.previous?.discussion?.phase === 'summary' && current.after.includes(draft.previous.id) && (
+              <details className="meeting-attachment">
+                <summary>{tr({ zh: '已附主持总结', en: 'Meeting summary attached' })}</summary>
+                <p>{draft.previous.answer?.slice(0, 1800)}</p>
+              </details>
+            )}
             <label className="control task-text">
               <span>{tr({ zh: '这次要做什么', en: 'Assignment' })}</span>
               <textarea
@@ -545,11 +565,7 @@ export function Composer({
               </div>
             )}
             <label className="review-choice">
-              <input
-                type="checkbox"
-                checked={!!current.review}
-                onChange={(e) => patch({ review: e.target.checked })}
-              />
+              <input type="checkbox" checked={!!current.review} onChange={(e) => patch({ review: e.target.checked })} />
               <span>
                 {tr({ zh: '轮到这一步时，等我确认再派发', en: 'Ask me to review this step before dispatch' })}
               </span>
@@ -570,6 +586,21 @@ export function Composer({
             )}
           </fieldset>
         </div>
+        {offDutyStep >= 0 && (
+          <div className="save-warning" role="status">
+            <span>
+              {tr({
+                zh: '步骤 ' + (offDutyStep + 1) + ' 的员工已下班，请换人或让该员工上班。',
+                en: 'The employee for step ' + (offDutyStep + 1) + ' is off duty. Reassign the step or clock them in.',
+              })}
+            </span>
+            {index !== offDutyStep && (
+              <button type="button" className="plain" onClick={() => select(offDutyStep)}>
+                {tr({ zh: '查看步骤 ' + (offDutyStep + 1), en: 'Go to step ' + (offDutyStep + 1) })}
+              </button>
+            )}
+          </div>
+        )}
         {blockedBy >= 0 && (
           <div className="save-warning">
             <span>
@@ -586,8 +617,7 @@ export function Composer({
               ref={focusHistory}
               onClick={() => {
                 if (index !== blockedBy) select(blockedBy);
-                else if (linked >= 0)
-                  patch({ after: current.after.filter((id) => !historical(current).includes(id)) });
+                else if (linked >= 0) patch({ after: current.after.filter((id) => !historical(current).includes(id)) });
                 else if (thread) choose('thread-' + thread.rootId);
               }}
             >
@@ -658,7 +688,7 @@ export function Composer({
               key={saving ? 'save' : 'dispatch'}
               className="action primary"
               type="button"
-              disabled={busy || blockedBy >= 0}
+              disabled={busy || blockedBy >= 0 || offDutyStep >= 0}
               onClick={(e) => {
                 if (e.detail < 2) void submit();
               }}

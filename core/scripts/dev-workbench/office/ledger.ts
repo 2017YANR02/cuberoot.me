@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Employee, Job, Pin, Project, Workflow } from './contract.ts';
+import type { Identity } from './identity.ts';
 
 export interface Workspace extends Project {
   root: string;
@@ -37,17 +38,22 @@ export function workspaces(checkout: string): Workspace[] {
   return offices;
 }
 
-export type Journal = ReturnType<typeof journal>;
-export function journal(directory: string, root: string) {
-  // One database per local office installation. The absolute project identity is
-  // part of every key, so an edited name or changed path cannot retarget old work.
+export function officeDatabase(directory: string, name: 'dispatch' | 'channels') {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   if (realpathSync(directory) !== directory || !lstatSync(directory).isDirectory()) throw Error('invalid_store');
-  const file = join(directory, 'dispatch.sqlite');
+  const file = join(directory, name + '.sqlite');
   const stat = lstatSync(file, { throwIfNoEntry: false });
   if (stat && (!stat.isFile() || stat.nlink !== 1)) throw Error('invalid_store');
   const db = new DatabaseSync(file, { timeout: 1500 });
   if (!stat || (stat.mode & 0o777) !== 0o600) chmodSync(file, 0o600);
+  return db;
+}
+
+export type Journal = ReturnType<typeof journal>;
+export function journal(directory: string, root: string) {
+  // The absolute project identity is part of every key, so an edited name
+  // or changed path cannot retarget old work.
+  const db = officeDatabase(directory, 'dispatch');
   db.exec(`CREATE TABLE IF NOT EXISTS office_records (
     root TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL,
     PRIMARY KEY(root,kind,id)
@@ -56,19 +62,24 @@ export function journal(directory: string, root: string) {
   const put = db.prepare(
     'INSERT INTO office_records(root,kind,id,data) VALUES(?,?,?,?) ON CONFLICT(root,kind,id) DO UPDATE SET data=excluded.data'
   );
-  const remove = db.prepare("DELETE FROM office_records WHERE root=? AND kind='employee' AND id=?");
+  const remove = db.prepare("DELETE FROM office_records WHERE root=? AND kind IN ('employee','badge') AND id=?");
   const list = <T>(kind: string): T[] => read.all(root, kind).map((r) => JSON.parse(String(r.data)) as T);
-  function commit(jobs: Job[], employees: Employee[] = [], workflow?: Workflow) {
+  function transaction(write: () => void) {
     db.exec('BEGIN IMMEDIATE');
     try {
-      for (const e of employees) put.run(root, 'employee', e.id, JSON.stringify(e));
-      if (workflow) put.run(root, 'workflow', workflow.id, JSON.stringify(workflow));
-      for (const j of jobs) put.run(root, 'job', j.id, JSON.stringify(j));
+      write();
       db.exec('COMMIT');
     } catch (error) {
       db.exec('ROLLBACK');
       throw error;
     }
+  }
+  function commit(jobs: Job[], employees: Employee[] = [], workflow?: Workflow) {
+    transaction(() => {
+      for (const e of employees) put.run(root, 'employee', e.id, JSON.stringify(e));
+      if (workflow) put.run(root, 'workflow', workflow.id, JSON.stringify(workflow));
+      for (const j of jobs) put.run(root, 'job', j.id, JSON.stringify(j));
+    });
   }
   return {
     employees: list<Employee>('employee'),
@@ -80,6 +91,15 @@ export function journal(directory: string, root: string) {
     pins: list<Pin[]>('pins')[0] ?? [],
     setPins(value: Pin[]) {
       put.run(root, 'pins', 'pins', JSON.stringify(value));
+    },
+    badges() {
+      return new Map(list<Identity>('badge').map((row) => [row.id, row]));
+    },
+    setBadges(rows: Identity[]) {
+      if (!rows.length) return;
+      transaction(() => {
+        for (const row of rows) put.run(root, 'badge', row.id, JSON.stringify(row));
+      });
     },
     paused: list<boolean>('paused')[0] ?? false,
     pause(value: boolean) {

@@ -179,6 +179,9 @@ private final class VideoReader {
 
 private final class ProjectionWindow: NSWindow {
     var stop: (() -> Void)?
+    var switchMode: (() -> Void)?
+    @objc func toggleMode() { switchMode?() }
+    @objc func disconnect() { stop?() }
     override var canBecomeKey: Bool { true }
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 { stop?() }
@@ -208,7 +211,17 @@ final class WindowsProjection: ObservableObject {
         }
     }
 
-    func start(in directory: URL, mirror: Bool = false) {
+    func startOnMini(mirror: Bool = false) {
+        let resources = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Applications/CubeRoot Mini.app/Contents/Resources")
+        guard FileManager.default.fileExists(atPath: resources.appendingPathComponent("projection.py").path) else {
+            message = localized("请更新 CubeRoot Mini 后再投屏。", "Update CubeRoot Mini to receive Windows video.")
+            return
+        }
+        start(in: resources, mirror: mirror, direct: true)
+    }
+
+    func start(in directory: URL, mirror: Bool = false, direct: Bool = false) {
         guard !active else { return }
         guard let screen = Self.studioDisplay else {
             message = localized("请先连接 Studio Display 并关闭镜像。", "Connect Studio Display and turn off mirroring first.")
@@ -218,7 +231,8 @@ final class WindowsProjection: ObservableObject {
         let pipe = Pipe(), task = Process()
         task.currentDirectoryURL = directory
         task.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        task.arguments = ["-u", directory.appendingPathComponent("agent.py").path, mirror ? "--project" : "--extend"]
+        let script = directory.appendingPathComponent(direct ? "autocast.py" : "agent.py")
+        task.arguments = (direct ? ["-I", "-B"] : []) + ["-u", script.path, mirror ? "--project" : "--extend"]
         task.standardOutput = pipe
         task.standardInput = FileHandle.nullDevice
         do { try task.run() } catch { message = error.localizedDescription; return }
@@ -233,6 +247,18 @@ final class WindowsProjection: ObservableObject {
         panel.level = .statusBar
         panel.backgroundColor = .black
         panel.stop = { [weak self] in self?.stop() }
+        if direct {
+            // On the Mini the projection can cover the only physical screen.
+            panel.switchMode = { [weak self] in
+                self?.stop()
+                self?.startOnMini(mirror: !mirror)
+            }
+            let menu = NSMenu()
+            let mode = mirror ? localized("扩展桌面", "Extend Desktop") : localized("镜像模式", "Mirror")
+            menu.addItem(withTitle: mode, action: #selector(ProjectionWindow.toggleMode), keyEquivalent: "").target = panel
+            menu.addItem(withTitle: localized("停止投屏", "Stop projection"), action: #selector(ProjectionWindow.disconnect), keyEquivalent: "").target = panel
+            panel.contentView?.menu = menu
+        }
         let layer = AVSampleBufferDisplayLayer()
         layer.videoGravity = .resizeAspect
         let size = screen.convertRectToBacking(screen.frame).size
@@ -250,6 +276,12 @@ final class WindowsProjection: ObservableObject {
             var count = 0, previous = 0
             var began = ProcessInfo.processInfo.systemUptime
             let reader = VideoReader { [weak self] sample in
+                if direct && count == 0 && previous == 0 {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.process === task, let panel = self.window, !panel.isVisible else { return }
+                        panel.makeKeyAndOrderFront(nil)
+                    }
+                }
                 if let fx, !fx.stats.0 { fx.decode(sample) }
                 else { renderer.enqueue(sample) }
                 count += 1
@@ -260,13 +292,13 @@ final class WindowsProjection: ObservableObject {
                     let presented = stats?.1 ?? 0
                     let fps = Int((Double(presented - previous) / (now - began)).rounded())
                     previous = presented
-                    let quality = stats?.0 == false ? "MetalFX · \(Int(size.width)) × \(Int(size.height)) · \(fps) fps" : "1080p"
+                    let quality = stats?.0 == false ? "MetalFX \(Int(size.width)) × \(Int(size.height))  \(fps) fps" : "1080p"
                     if stats?.0 == false && fps > 0 { NSLog("CubeRoot projection %@, received %d fps", quality, rate) }
                     count = 0
                     began = now
                     DispatchQueue.main.async { [weak self] in
                         guard let self, self.process === task, self.received > 0 else { return }
-                        self.message = quality + " · " + localized("每秒接收 \(rate) 帧 · 按 Esc 停止并恢复原模式。", "Receiving \(rate) fps · Esc to stop and restore the previous mode.")
+                        self.message = quality + "  " + localized("每秒接收 \(rate) 帧。按 Esc 停止并恢复原模式。", "Receiving \(rate) fps. Press Esc to restore the previous mode.")
                     }
                 }
             }
@@ -282,7 +314,7 @@ final class WindowsProjection: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             guard let self, let panel = self.window else { return }
             guard let target = Self.studioDisplay else { self.stop(); return }
-            if self.scaler != nil && !panel.isVisible && Date().timeIntervalSince(self.last) > 0.6 {
+            if !direct && self.scaler != nil && !panel.isVisible && Date().timeIntervalSince(self.last) > 0.6 {
                 panel.setFrame(target.frame, display: true)
                 panel.makeKeyAndOrderFront(nil)
             }

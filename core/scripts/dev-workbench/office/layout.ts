@@ -19,19 +19,29 @@ export const visit = ({ x, y }: Desk) => ({ x, y: y + 64 });
 export const board = { x: 225, y: 682, w: 290, h: 136 };
 export const boardStand = { x: 225, y: 592 };
 
+// The visible swing, wall opening and navigation clearance share one width.
+const studioDoor = 80;
+const commonDoor = 76;
+export const doors = [
+  ...studios.map((cx) => ({ x: cx - 54, y: 442, length: studioDoor, dx: 1, dy: -1 })),
+  { x: 412, y: 564, length: commonDoor, dx: -1, dy: 1 },
+  { x: 1046, y: 564, length: commonDoor, dx: 1, dy: 1 },
+];
+export type Door = (typeof doors)[number];
+
 // Coordinates below are shared by the drawing, pointer targets and navigation mesh.
 export const partitions: Rect[] = [
   { x: 485, y: 34, w: 12, h: 408 },
   { x: 943, y: 34, w: 12, h: 408 },
   ...studios.flatMap((x) => [
     { x: x - 229, y: 436, w: 175, h: 12 },
-    { x: x + 54, y: 436, w: 175, h: 12 },
+    { x: x - 54 + studioDoor, y: 436, w: 283 - studioDoor, h: 12 },
   ]),
-  { x: 34, y: 558, w: 284, h: 12 },
+  { x: 34, y: 558, w: 378 - commonDoor, h: 12 },
   { x: 412, y: 558, w: 62, h: 12 },
   { x: 462, y: 564, w: 12, h: 238 },
   { x: 966, y: 558, w: 80, h: 12 },
-  { x: 1140, y: 558, w: 266, h: 12 },
+  { x: 1046 + commonDoor, y: 558, w: 360 - commonDoor, h: 12 },
   { x: 966, y: 564, w: 12, h: 238 },
 ];
 
@@ -71,15 +81,31 @@ export const couch = { x: 508, y: 605, w: 164, h: 62 };
 export const tea = { x: 544, y: 700, w: 92, h: 48 };
 export const coffeeBar = { x: 1098, y: 734, w: 268, h: 56 };
 
+export const coffeeStand = { x: coffeeBar.x + 74, y: coffeeBar.y - 27 };
+// Use the same edges for the rendered floor coverings and footfalls.
+export const tileFloor = [975, 567, 423, 226] as const;
+export const runners = studios.map((cx) => [-112, 112].map((offset) => [cx + offset - 81, 94, 162, 299] as const));
+export const rugs = [
+  [72, 587, 305, 187],
+  [502, 592, 178, 170],
+  [673, 744, 94, 46],
+] as const;
+export const circularRug = [859, 687, 94] as const;
+const mats = [...runners.flat(), ...rugs];
+export function surfaceAt({ x, y }: Point) {
+  const on = ([left, top, w, h]: readonly number[]) => x >= left && x <= left + w && y >= top && y <= top + h;
+  if (on(tileFloor)) return 'tile';
+  const [cx, cy, r] = circularRug;
+  return mats.some(on) || Math.hypot(x - cx, y - cy) <= r ? 'rug' : 'wood';
+}
+
 export const obstacles: Rect[] = [
   ...partitions,
   ...desks.flatMap(({ x, y }) => [
     { x: x - 72, y: y - 70, w: 144, h: 60 },
     { x: x - 22, y: y - 12, w: 44, h: 35 },
   ]),
-  ...studios.map((x) => ({ x: x - 56, y: 362, w: 5, h: 80 })),
-  { x: 408, y: 564, w: 6, h: 76 },
-  { x: 1043, y: 564, w: 6, h: 76 },
+  ...doors.map(({ x, y, dy, length }) => ({ x: x - 3, y: dy < 0 ? y - length : y, w: 6, h: length })),
   ...planters,
   ...planted.map(([x, y, r]) => ({ x: x - r * 0.56, y: y - r * 0.56, w: r * 1.12, h: r * 1.12 })),
   { x: board.x - board.w / 2, y: board.y - board.h / 2, w: board.w, h: board.h },
@@ -97,6 +123,8 @@ export function hash(key: string) {
   for (const ch of key) n = (Math.imul(n, 33) ^ ch.charCodeAt(0)) >>> 0;
   return n;
 }
+
+export const lookOf = (m: Member) => m.badge?.look ?? hash(m.employeeId ?? m.id);
 
 export interface OfficeRoom {
   shared?: boolean;

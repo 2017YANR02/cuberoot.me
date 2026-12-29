@@ -1,0 +1,623 @@
+.panel.tactical {
+  --tac-file: color-mix(in srgb, var(--classic-signal-info) 60%, var(--ink));
+  --tac-grid: color-mix(in srgb, var(--accent) 6%, transparent);
+  --tac-ring: color-mix(in srgb, var(--accent) 12%, transparent);
+  --tac-field: color-mix(in srgb, var(--mint) 37%, var(--paper));
+  --tac-gutter: clamp(14px, 1.7vw, 24px);
+  width: min(100%, 1470px);
+  height: min(100%, 892px);
+}
+.tactical .panel-head {
+  padding: 15px var(--tac-gutter) 9px;
+  min-height: 0;
+}
+.tactical .panel-head h2 {
+  white-space: nowrap;
+}
+.tactical .panel-actions {
+  min-width: 0;
+  gap: 19px;
+}
+.tactical .query {
+  width: min(248px, 25vw);
+  height: 34px;
+}
+.tactical .query input[type='search'] {
+  height: 100%;
+  font-size: 13px;
+}
+.tac-sample,
+.tac-tools,
+.tac-filters,
+.tac-filter,
+.tac-paging,
+.tac-legend,
+.tac-legend span,
+.tac-buttons,
+.tac-info h4,
+.tac-person,
+.tac-person span,
+.tac-path,
+.tac-jump,
+.tac-none {
+  display: flex;
+  align-items: center;
+}
+.tac-sample {
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tac-tools {
+  gap: 8px;
+  padding: 0 var(--tac-gutter) 12px;
+  justify-content: space-between;
+}
+.tac-filters {
+  gap: 5px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.tac-filter {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--secondary);
+  white-space: nowrap;
+  gap: 7px;
+  min-width: max-content;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  corner-shape: round;
+}
+.tac-filter b {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.tac-filter.waiting,
+.tac-node.waiting .tac-caption,
+.tac-person.waiting b {
+  color: var(--ochre);
+}
+.tac-filter.failed,
+.tac-node.failed .tac-caption,
+.tac-person.failed b {
+  color: var(--danger);
+}
+.tac-filter.files,
+.tac-info section:has(.tac-file) h4 {
+  color: var(--tac-file);
+}
+.tac-filter:hover,
+.tac-filter:focus-visible {
+  background: var(--soft);
+  color: var(--accent-deep);
+}
+.tac-filter[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--surface);
+}
+.tac-paging {
+  gap: 4px;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.tac-paging .round {
+  width: 30px;
+  height: 30px;
+}
+.tac-path {
+  flex: none;
+  gap: 10px;
+  color: var(--tac-file);
+  margin: 0 var(--tac-gutter) 12px;
+}
+.tac-path select {
+  height: 32px;
+  padding-block: 4px;
+  font-size: 13px;
+}
+.tac-body {
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(275px, 22.5vw, 334px);
+}
+.tac-chart,
+.tac-detail {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tac-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  isolation: isolate;
+  display: flex;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background:
+    linear-gradient(90deg, var(--tac-grid) 1px, transparent 1px) center / 26px 26px,
+    linear-gradient(var(--tac-grid) 1px, transparent 1px) center / 26px 26px,
+    radial-gradient(ellipse, var(--tac-field) 30%, var(--paper));
+}
+.tac-radar {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.tac-radar::before,
+.tac-radar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-radial-gradient(circle, transparent 0 83px, var(--tac-ring) 83px 84px);
+}
+.tac-radar::after {
+  background:
+    linear-gradient(var(--tac-ring) 0 0) center / 100% 1px no-repeat,
+    linear-gradient(var(--tac-ring) 0 0) center / 1px 100% no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tac-radar i {
+    position: absolute;
+    inset: -40%;
+    background: radial-gradient(closest-side, transparent 38%, var(--tac-ring) 96%, transparent 100%);
+    animation: tac-scan 1.45s cubic-bezier(0.18, 0.48, 0.4, 1) both;
+  }
+}
+@keyframes tac-scan {
+  from {
+    opacity: 0;
+    transform: scale(0.06);
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+.tac-map,
+.tac-viewport > p {
+  margin: auto;
+  position: relative;
+  flex: none;
+}
+.tac-wires {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.tac-wires path {
+  stroke: var(--accent);
+  stroke-width: 1.85px;
+  fill: none;
+  stroke-linecap: round;
+}
+.tac-wires .tac-file-line {
+  stroke: var(--tac-file);
+  stroke-dasharray: 4 4;
+  stroke-width: 2px;
+}
+.tac-node {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.2;
+  transition: opacity 0.13s ease;
+}
+.tac-node[data-dim] {
+  opacity: 0.27;
+}
+.tac-node:is(:hover, :focus-visible) {
+  opacity: 1;
+  color: var(--accent-deep);
+}
+.tac-head {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--surface);
+  margin-bottom: 3px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 2px 6px var(--tac-ring);
+}
+.tac-head .portrait {
+  width: 95%;
+  height: 95%;
+  border-radius: 50%;
+  corner-shape: round;
+  background: transparent;
+}
+.tac-node[data-team] .tac-head {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 3px 8px var(--tac-ring);
+}
+.tac-node[data-file] .tac-head {
+  box-shadow:
+    0 0 0 2px var(--tac-file),
+    0 3px 8px var(--tac-ring);
+}
+.tac-node:is(.waiting, .failed) .tac-head {
+  background: color-mix(in srgb, var(--light) 24%, var(--surface));
+  box-shadow:
+    0 0 0 2px var(--light),
+    0 0 16px color-mix(in srgb, var(--light) 37%, transparent);
+}
+.tac-head .status-light,
+.tac-signal {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--light, var(--muted));
+  box-shadow: 0 0 0 2px var(--tac-field);
+}
+.tac-signal {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  bottom: -2px;
+  right: -4px;
+  color: var(--surface);
+  background: var(--danger);
+}
+.tac-signal svg {
+  stroke-width: 2.4;
+}
+.tac-node.waiting .tac-signal {
+  color: var(--bell-ink);
+  background: var(--bell);
+}
+.tac-node b {
+  max-width: 100%;
+  font-size: 14px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.tac-node:is(:hover, :focus-visible) b {
+  color: var(--focus);
+}
+.tac-caption {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--secondary);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.tac-caption code {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.tac-map[data-tight] .tac-caption code {
+  display: none;
+}
+.tac-map[data-tight] .tac-node b {
+  font-size: 13px;
+}
+.tac-map[data-tight] .tac-caption {
+  font-size: 11px;
+}
+.tac-node:is(.failed, .waiting) .tac-caption {
+  font-weight: 650;
+}
+.tac-node:is(:hover, :focus-visible, [aria-pressed='true']) .tac-head {
+  background: var(--mint);
+}
+.tac-node[aria-pressed='true'] b {
+  color: var(--surface);
+  background: var(--accent);
+  border-radius: 5px;
+  padding: 0 6px;
+}
+.tac-node[aria-pressed='true']:focus-visible b {
+  background: var(--focus);
+}
+.tac-node .tac-lock {
+  position: absolute;
+  inset: -7px;
+  color: var(--accent);
+  stroke-width: 1;
+  transform: scale(1.19);
+  pointer-events: none;
+}
+.tac-legend {
+  gap: 18px;
+  flex: none;
+  height: 43px;
+  padding: 0 var(--tac-gutter);
+  color: var(--secondary);
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+}
+.tac-legend span {
+  gap: 6px;
+  white-space: nowrap;
+}
+.tac-legend i {
+  width: 25px;
+  border-top: 2px solid var(--accent);
+}
+.tac-legend span:nth-child(2) i {
+  border-top: 2px dashed var(--tac-file);
+}
+.tac-legend small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.tac-detail {
+  border-left: 1px solid var(--line);
+}
+.tac-contact {
+  padding: 20px var(--tac-gutter) 16px;
+}
+.tac-person {
+  gap: 12px;
+  min-width: 0;
+}
+.tac-person .portrait {
+  width: 52px;
+  height: 52px;
+  background: var(--mint);
+}
+.tac-person > div {
+  min-width: 0;
+}
+.tac-person h3 {
+  font-size: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tac-person span {
+  gap: 8px;
+  flex-wrap: wrap;
+  row-gap: 0;
+  color: var(--secondary);
+  margin-top: 4px;
+}
+.tac-person b,
+.tac-person time,
+.tac-person code {
+  font-size: 12px;
+}
+.tac-buttons {
+  gap: 9px;
+  margin-top: 16px;
+}
+.tac-buttons .action {
+  flex: 1;
+  padding: 0 8px;
+  height: 35px;
+  font-size: 13px;
+}
+.tac-detail .tac-info {
+  padding: 1px var(--tac-gutter) var(--tac-gutter);
+  color: var(--secondary);
+}
+.tac-info p {
+  line-height: 1.65;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  margin-bottom: 10px;
+}
+.tac-info .tac-task {
+  color: var(--ink);
+  font-weight: 600;
+}
+.tac-info h4 {
+  gap: 8px;
+  margin: 17px 0 6px;
+  font-size: 13px;
+  color: var(--accent);
+}
+.tac-info section:first-child h4 {
+  margin-top: 0;
+}
+.tac-jump {
+  width: 100%;
+  gap: 8px;
+  padding-block: 5px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+}
+.tac-jump .portrait {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+.tac-jump span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tac-jump code {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+.tac-file {
+  display: grid;
+  align-items: center;
+  text-align: left;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  width: 100%;
+  gap: 2px 6px;
+  padding: 6px 0;
+  color: var(--tac-file);
+}
+.tac-file:is(:hover, :focus-visible),
+.tac-jump:is(:hover, :focus-visible) {
+  color: var(--focus);
+}
+.tac-file code {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tac-file[aria-pressed='true'] code {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tac-file span,
+.tac-solo {
+  grid-column: 1/-1;
+  color: var(--muted);
+  display: block;
+  font: 11px/1.4 var(--mono);
+  overflow-wrap: anywhere;
+}
+.tac-info small {
+  display: block;
+  margin-top: 7px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.tac-solo {
+  padding-block: 5px;
+}
+.tac-none {
+  margin: auto;
+  flex-direction: column;
+  gap: 8px;
+}
+@media (max-width: 1080px) {
+  .tac-legend small {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  .tac-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .tac-detail {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .tac-contact {
+    padding-block: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .tac-buttons {
+    margin: 0;
+    flex: none;
+  }
+  .tac-buttons .action {
+    padding-inline: 15px;
+  }
+  .tac-detail .tac-info {
+    max-height: min(13dvh, 108px);
+    padding-bottom: 12px;
+  }
+  .tac-info .tac-task {
+    display: none;
+  }
+  .tac-legend {
+    height: 32px;
+  }
+  .tac-none {
+    flex-direction: row;
+    justify-content: center;
+    min-height: 55px;
+  }
+  .tac-filter {
+    padding-inline: 9px;
+    gap: 5px;
+  }
+  .tac-filter b {
+    font-size: 13px;
+  }
+}
+@media (max-width: 720px) {
+  .tac-sample {
+    display: none;
+  }
+  .tactical .query {
+    width: 43vw;
+  }
+  .tac-legend {
+    font-size: 11px;
+    justify-content: center;
+    gap: 12px;
+    padding-inline: 8px;
+  }
+  .tac-legend i {
+    width: 17px;
+  }
+  .tac-filters {
+    gap: 2px;
+  }
+  .tac-paging {
+    gap: 0;
+  }
+  .tac-paging .round {
+    width: 25px;
+  }
+  .tac-paging code {
+    font-size: 10px;
+  }
+  .tac-contact {
+    display: block;
+  }
+  .tac-person .portrait {
+    width: 42px;
+    height: 42px;
+  }
+  .tac-person h3 {
+    font-size: 15px;
+  }
+  .tac-buttons {
+    margin-top: 9px;
+  }
+}
+@media (max-height: 580px) {
+  .tactical .panel-head {
+    padding-block: 7px;
+  }
+  .tac-tools {
+    padding-bottom: 6px;
+  }
+  .tac-legend {
+    display: none;
+  }
+  .tac-contact {
+    display: flex;
+    padding-block: 8px;
+  }
+  .tac-person .portrait {
+    display: none;
+  }
+  .tac-buttons {
+    margin: 0;
+  }
+  .tac-buttons .action {
+    padding-inline: 9px;
+  }
+}

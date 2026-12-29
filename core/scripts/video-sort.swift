@@ -205,12 +205,6 @@ struct VideoSortPanel: View {
                 Text(sort.error).font(.callout).foregroundStyle(.red).textSelection(.enabled)
             }
         }
-        .task {
-            while !Task.isCancelled {
-                sort.refresh()
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-            }
-        }
     }
 
     private func progressView(_ p: VideoSortProgress) -> some View {

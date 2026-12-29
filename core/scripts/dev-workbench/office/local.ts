@@ -1,4 +1,5 @@
 import type { Member, OfficeAction, WorkState, JobState } from './contract.ts';
+import type { RadioAction } from './radio-model.ts';
 import { toLocalIsoDate, toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 
 // This is a standalone Dev surface. Keep translations independent of the Next
@@ -15,7 +16,7 @@ export function toggleLanguage() {
 }
 
 const session = document.querySelector<HTMLMetaElement>('meta[name=office-session]')!.content;
-async function call(project: string, path: string, body?: OfficeAction, signal?: AbortSignal) {
+async function call(project: string, path: string, body?: OfficeAction | RadioAction, signal?: AbortSignal) {
   const result = await fetch('/api/' + project + '/' + path, {
     headers: { 'X-Office-Session': session, 'Content-Type': 'application/json' },
     method: body ? 'POST' : 'GET',
@@ -29,8 +30,13 @@ async function call(project: string, path: string, body?: OfficeAction, signal?:
   if (!result.ok) throw Error((await result.json()).error);
   return result;
 }
-export async function request<T>(project: string, path: string, body?: OfficeAction): Promise<T> {
-  return (await call(project, path, body)).json();
+export async function request<T>(
+  project: string,
+  path: string,
+  body?: OfficeAction | RadioAction,
+  signal?: AbortSignal
+): Promise<T> {
+  return (await call(project, path, body, signal)).json();
 }
 export async function fetchImage(project: string, id: string, ordinal: number, signal: AbortSignal, small = false) {
   const file = await call(project, (small ? 'screen/' : 'image/') + id + '/' + ordinal, undefined, signal);
@@ -93,7 +99,14 @@ export const jobStates: Record<JobState, string> = tr({
 });
 export const issues: Record<string, string> = tr({
   zh: {
-    revision: '流程已在另一个窗口更新，请重新打开。',
+    discussion_empty: '没有可传递的公开发言，后续讨论已暂停。',
+    discussion_relay: '目前无法核验子代理的转达通道，请检查与会名单或选择负责人。',
+    chat_paused: '已暂停派发，请先在任务中恢复。',
+    off_duty: '有员工已下班。请选择其他人，或在「任务」的「常驻员工」中让其上班。',
+    nudge_pending: '这个工位已有一次催促待接收，请先核对投递状态。',
+    chat_unanswered: '主会话已结束本轮，尚未匹配到本人回复。可在主会话核对。',
+    badge_conflict: '该座位已变动或已固定，请重新选择。',
+    revision: '记录已在另一个窗口更新，请重新打开。',
     in_workflow: '这位员工仍在流程中，请先替换流程中的负责人。',
     workflow_name: '已有同名流程。',
     workflow_delegate: '临时子任务无法固定到流程中，请直接选择团队负责人或常驻员工。',
@@ -119,7 +132,14 @@ export const issues: Record<string, string> = tr({
     offline: '本机服务未连接。可在终端运行 ai-office --reuse。',
   },
   en: {
-    revision: 'This workflow was updated elsewhere. Reopen it.',
+    discussion_empty: 'No public response to share. Later rounds are blocked.',
+    discussion_relay: 'The relay to a subagent could not be verified. Check the guest list or invite their lead.',
+    chat_paused: 'Dispatch paused. Resume in Tasks.',
+    off_duty: 'An employee is off duty. Choose someone else or clock them in under Tasks → Employees.',
+    nudge_pending: 'A nudge is already pending at this desk. Check its delivery first.',
+    chat_unanswered: 'The lead finished without a matching reply. Check the lead thread.',
+    badge_conflict: 'This seat has changed or is pinned. Choose another seat.',
+    revision: 'This record has changed. Reopen it.',
     in_workflow: 'Reassign this employee’s workflow steps first.',
     workflow_name: 'This workflow name is taken.',
     workflow_delegate: 'Choose a lead or an employee. Temporary subagents can’t be saved in a workflow.',
@@ -160,7 +180,9 @@ export function age(stamp: number, now: number) {
   return clockTime(stamp);
 }
 
-export const display = (m: Member) => m.nickname || m.name;
+export const display = (m: Member) => m.badge?.alias || m.nickname || m.name;
+export const called = (m: Member) => m.badge?.alias || m.roomName || m.nickname || m.name;
+export { seatCode } from './contract.ts';
 export const isLead = (m: Member) => m.id === m.rootId;
 export function cleanTitle(m: Member) {
   return (

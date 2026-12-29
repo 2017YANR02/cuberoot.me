@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { Portrait, Status } from './Panels.tsx';
-import { age, display, tr } from './local.ts';
+import { age, called, tr } from './local.ts';
 import type { Member } from './contract.ts';
 import type { Floor } from './layout.ts';
 
@@ -55,7 +55,7 @@ export function Briefings({
             <div>
               <div className="briefing-meta">
                 <code>{seat}</code>
-                <b>{m.roomName || display(m)}</b>
+                <b>{called(m)}</b>
                 <Status state={m.state} />
                 <time>{age(m.updatedAt, sampledAt)}</time>
               </div>

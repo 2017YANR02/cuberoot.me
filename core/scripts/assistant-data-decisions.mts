@@ -24,8 +24,6 @@ export const decisions = {
     'login /v1/site-assistant/conversations/:conversation',
     'login /v1/site-assistant/runs/:id',
     'public /v1/platform/competitions/registrations/:id/attempts/:number/telemetry',
-    'public /v1/auth/login',
-    'public /v1/auth/callback',
     'login /v1/auth/face',
     'public /v1/auth/providers',
     'public /v1/auth/apple/authorize',

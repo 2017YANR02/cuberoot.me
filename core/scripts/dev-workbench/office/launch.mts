@@ -3,7 +3,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { lstatSync, mkdirSync, unlinkSync } from 'node:fs';
-import { createServer, request } from 'node:http';
+import { createServer, request, type IncomingMessage } from 'node:http';
 import { createConnection } from 'node:net';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -23,9 +23,10 @@ const entry = encodeURIComponent(import.meta.filename);
 const uid = process.getuid?.();
 const conflict = `Cannot verify the service on port ${port}. No process was stopped.`;
 const lsof = process.platform === 'darwin' ? '/usr/sbin/lsof' : 'lsof';
-// The Mac app owns only the child it starts. Its private pipes never act on a
-// reused listener, and are not inherited as a mode by any Codex subprocess.
-const desktop = process.env.CUBEROOT_OFFICE_PARENT === '1';
+// Native hosts attach over the private socket. Keep their control mode out
+// of any Codex subprocess.
+const embedded = process.env.CUBEROOT_OFFICE_PARENT === 'embedded';
+const desktop = embedded || process.env.CUBEROOT_OFFICE_PARENT === '1';
 delete process.env.CUBEROOT_OFFICE_PARENT;
 
 function previousPid() {
@@ -86,23 +87,40 @@ async function handlePrevious(reuse: boolean) {
   if (!socket || !sameLauncher(pid)) throw Error(conflict);
   // Only the verified listener can stop itself. It checks its own PID, canonical
   // entry point, working directory and busy state immediately before closing.
-  const status = await new Promise<number | undefined>((done, reject) => {
+  const response = await new Promise<IncomingMessage>((done, reject) => {
     const req = request(
       {
         socketPath,
         method: reuse ? 'GET' : 'POST',
         path: '/' + pid,
-        headers: { 'x-office-entry': entry },
-        signal: AbortSignal.timeout(4000),
+        headers: { 'x-office-entry': entry, ...(desktop && { 'x-office-attach': '1' }) },
       },
       (res) => {
-        res.resume();
-        done(res.statusCode);
+        clearTimeout(deadline);
+        done(res);
       }
     );
-    req.on('error', () => reject(Error(conflict)));
+    // Attached Dev windows keep their socket until the host exits. Only the
+    // initial handshake has a timeout.
+    const deadline = setTimeout(() => req.destroy(Error(conflict)), 4000);
+    req.on('error', () => {
+      clearTimeout(deadline);
+      reject(Error(conflict));
+    });
     req.end();
   });
+  const status = response.statusCode;
+  response.resume();
+  if (desktop && status === 200) {
+    // The native host holds stdin open even when another sidebar page is active.
+    // A guest can only release its own connection, never stop another host.
+    process.stdin.once('close', () => response.destroy());
+    process.stdin.once('end', () => response.destroy());
+    process.stdin.on('error', () => response.destroy());
+    response.once('close', () => process.stdin.destroy());
+    process.stdin.resume();
+    return 'attached';
+  }
   if (status === 409) throw Error('Office jobs are active. Use ai-office --reuse to open this session.');
   if (status !== 204) throw Error(conflict);
   if (reuse) return true;
@@ -124,11 +142,19 @@ async function start() {
   const office = await createOfficeServer();
   const { server } = office;
   let closed = false;
+  let ownerGone = false;
+  let guests = 0;
+  function stopWhenIdle() {
+    if (closed || !ownerGone || guests) return;
+    if (office.busy()) setTimeout(stopWhenIdle, 2000).unref();
+    else stop();
+  }
   function stop() {
     if (closed) return;
     closed = true;
     if (desktop) process.stdin.destroy();
     control.close();
+    control.closeAllConnections();
     server.close();
     server.closeAllConnections();
     office.close();
@@ -142,6 +168,14 @@ async function start() {
       closed
     ) {
       res.writeHead(403).end();
+    } else if (req.method === 'GET' && req.headers['x-office-attach'] === '1') {
+      guests++;
+      res.on('close', () => {
+        guests--;
+        stopWhenIdle();
+      });
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.flushHeaders();
     } else if (req.method === 'GET') {
       res.writeHead(204).end();
     } else if (req.method !== 'POST') {
@@ -169,21 +203,22 @@ async function start() {
     let needsConfirmation = false;
     input.on('line', (line) => {
       if (closed) return;
-      if (line === 'quit') {
+      if (line === 'quit' && guests) {
+        // The standalone app can quit without interrupting a Dev panel.
+        process.stdout.end();
+        process.stdin.destroy();
+      } else if (line === 'quit') {
         needsConfirmation = office.busy();
         if (needsConfirmation) console.log('BUSY');
         else stop();
       } else if (line === 'confirm' && needsConfirmation) stop();
     });
-    // If the window process crashes, let accepted work finish before cleanup.
-    function detached() {
-      if (closed) return;
-      if (office.busy()) setTimeout(detached, 2000).unref();
-      else stop();
-    }
     input.on('error', () => input.close());
     process.stdin.once('close', () => input.close());
-    input.once('close', detached);
+    input.once('close', () => {
+      ownerGone = true;
+      stopWhenIdle();
+    });
   }
   return !closed;
 }
@@ -203,9 +238,15 @@ async function main() {
   const lock = new DatabaseSync(join(runtime, `ai-office-${port}.lock`), { timeout: 15000 });
   try {
     lock.exec('BEGIN EXCLUSIVE');
-    if (await handlePrevious(!!values.reuse)) {
-      await ready();
-      console.log(desktop ? 'REUSED' : `Reusing AI Office at ${url}`);
+    const previous = await handlePrevious(!!values.reuse);
+    if (previous) {
+      try {
+        await ready();
+      } catch (error) {
+        if (desktop) process.stdin.destroy();
+        throw error;
+      }
+      console.log(desktop ? (embedded && previous === 'attached' ? 'ATTACHED' : 'REUSED') : `Reusing AI Office at ${url}`);
     } else {
       if (!(await start())) return;
       console.log(desktop ? 'STARTED' : `AI Office at ${url} (PID ${process.pid}). Press Ctrl+C to stop.`);

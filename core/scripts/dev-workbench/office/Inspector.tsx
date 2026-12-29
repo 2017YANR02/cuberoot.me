@@ -8,8 +8,10 @@ import {
   Clock3,
   Copy,
   FilePenLine,
+  Hammer,
   Image as Photo,
   Maximize2,
+  MessageCircle,
   Minimize2,
   Network,
   Plus,
@@ -18,8 +20,21 @@ import {
   UserRoundPlus,
   Wrench,
 } from 'lucide-react';
-import type { Activity, DeskDetail, Member, Office, Preview } from './contract.ts';
-import { age, clockTime, display, explain, fetchImage, isLead, jobStates, request, threadURL, tr } from './local.ts';
+import type { Activity, DeskDetail, Member, Office, OfficeAction, Preview } from './contract.ts';
+import {
+  age,
+  clockTime,
+  called,
+  seatCode,
+  explain,
+  fetchImage,
+  isLead,
+  jobStates,
+  request,
+  threadURL,
+  tr,
+} from './local.ts';
+import { DeskChat, DeskBell } from './DeskChat.tsx';
 import { Modal, Portrait, Status } from './Panels.tsx';
 import type { TeamSeats } from './layout.ts';
 
@@ -231,8 +246,13 @@ function Viewer({
 }
 
 export function Inspector({
+  act,
   data,
   initial,
+  startChat,
+  customize,
+  peers,
+  tap,
   team,
   visit,
   directory,
@@ -241,7 +261,12 @@ export function Inspector({
   clone,
 }: {
   data: Office;
+  act: (command: OfficeAction) => Promise<void>;
   initial: Member;
+  startChat?: boolean;
+  customize: (m: Member) => void;
+  peers: (file: string) => void;
+  tap: () => void;
   team: TeamSeats;
   visit: (m: Member) => void;
   directory: (id: string) => void;
@@ -256,6 +281,7 @@ export function Inspector({
   };
   const [detail, setDetail] = useState<DeskDetail>();
   const [error, showError] = useState('');
+  const [chat, setChat] = useState<'message' | 'nudge' | undefined>(startChat ? 'message' : undefined);
   const [large, setLarge] = useState(false);
   const [copied, setCopied] = useState(false);
   const [selection, select] = useState('');
@@ -299,6 +325,7 @@ export function Inspector({
 
   useEffect(() => {
     const leave = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest('input,textarea,[contenteditable]')) return;
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       if (large && e.code === 'Escape') {
         e.preventDefault();
@@ -317,13 +344,21 @@ export function Inspector({
     window.addEventListener('keydown', leave, true);
     return () => window.removeEventListener('keydown', leave, true);
   }, [close, large, team, visit]);
-  const member = detail?.member ?? initial;
+  const record = data.members.find((m) => m.id === initial.id) ?? initial;
+  const member = { ...(detail?.member ?? record), badge: record.badge, roomName: record.roomName };
   const parent = data.members.find((m) => m.id === member.rootId);
   const managed = data.employees.find((e) => e.threadId === member.rootId);
-  const current = data.jobs.findLast((j) => !j.archived && j.threadId === member.id);
-  const title = display(member);
-  const lastText =
-    detail?.activities.find((t) => t.kind === 'progress' || t.kind === 'answer')?.text ?? member.summary;
+  const offDuty = managed?.offDuty || record.offDuty;
+  const current = data.jobs.findLast((j) => !j.archived && !j.chat && j.threadId === member.id);
+  const canChat = !managed || member.id === member.rootId;
+  const title = called(member);
+  const sharedFiles = (member.recentFiles ?? [])
+    .map((file) => ({
+      file,
+      people: data.members.filter((m) => m.recentFiles?.includes(file)).length,
+    }))
+    .filter((f) => f.people > 1);
+  const lastText = detail?.activities.find((t) => t.kind === 'progress' || t.kind === 'answer')?.text ?? member.summary;
   const child = !isLead(member);
   const activities = detail?.activities ?? [];
   const groups = [
@@ -338,7 +373,11 @@ export function Inspector({
       label: tr({ zh: '文件', en: 'Files' }),
       items: activities.filter((a) => a.files?.length || a.kind === 'image'),
     },
-    { id: 'errors', label: tr({ zh: '出错', en: 'Errors' }), items: activities.filter((a) => a.status === 'error') },
+    {
+      id: 'errors',
+      label: tr({ zh: '出错', en: 'Errors' }),
+      items: activities.filter((a) => a.status === 'error'),
+    },
   ];
   const filtered = groups.find((g) => g.id === mode)!.items;
   const expanded = large && !!detail?.previews.length;
@@ -388,18 +427,16 @@ export function Inspector({
           )}
         </span>
       }
-      kind={'inspector' + (expanded ? ' expanded' : '')}
+      kind={'inspector' + (chat ? ' chatting' : expanded ? ' expanded' : '')}
       close={close}
       action={
         <a className="plain" href={threadURL(member.rootId)}>
-          {child
-            ? tr({ zh: '打开主会话', en: 'Open lead thread' })
-            : tr({ zh: '在 Codex 打开', en: 'Open in Codex' })}
+          {child ? tr({ zh: '打开主会话', en: 'Open lead thread' }) : tr({ zh: '在 Codex 打开', en: 'Open in Codex' })}
           <ArrowUpRight size={16} />
         </a>
       }
     >
-      <div className="panel-scroll inspection" ref={scroll}>
+      <div className={chat ? 'chat-person' : 'panel-scroll inspection'} ref={scroll}>
         {error && (
           <p role="alert" className="error">
             {error}
@@ -408,12 +445,12 @@ export function Inspector({
         <div className="employee-id">
           <Portrait member={member.id === parent?.id ? parent : member} />
           <div>
-            <h3>{(isLead(member) && parent?.roomName) || title}</h3>
+            <h3>{title}</h3>
             <div className="sub">
-              {(child || parent?.roomName) && <code>{member.name}</code>}
+              {(child || parent?.roomName || member.badge?.alias) && <code>{member.name}</code>}
               {child && parent ? (
                 <button type="button" className="plain visit-root" onClick={() => visit(parent)}>
-                  {parent.roomName || parent.name}
+                  {called(parent)}
                   <ArrowRight size={14} />
                 </button>
               ) : (
@@ -421,111 +458,175 @@ export function Inspector({
                   {managed ? tr({ zh: '常驻员工', en: 'Employee' }) : tr({ zh: '主会话', en: 'Lead thread' })}
                 </span>
               )}
+              {!chat && member.badge && (
+                <button type="button" className="plain edit-badge" onClick={() => customize(member)}>
+                  {tr({ zh: '编辑名牌', en: 'Edit badge' })} <code>{seatCode(member.badge.slot)}</code>
+                </button>
+              )}
               {member.model && <span>{member.model}</span>}
+              {!chat && (
+                <button
+                  type="button"
+                  className="plain desk-tap"
+                  onClick={tap}
+                  title={tr({
+                    zh: '用软棒敲桌，只播放动画和音效',
+                    en: 'Tap with a foam bat. Animation and sound only.',
+                  })}
+                >
+                  <Hammer size={15} />
+                  {tr({ zh: '敲桌', en: 'Tap desk' })}
+                </button>
+              )}
             </div>
           </div>
           <div className="last-seen">
-            <Status state={member.state} />
+            {(!offDuty || member.state !== 'idle') && <Status state={member.state} />}
+            {offDuty && <span>{tr({ zh: '已下班，已接任务继续执行', en: 'Off duty. Assigned work continues.' })}</span>}
             <time>{age(member.updatedAt, detail?.sampledAt ?? data.sampledAt)}</time>
           </div>
         </div>
-        {current && (
-          <p className="brief">
-            <b>
-              {tr({ zh: '最近派单', en: 'Last assignment' })} / {jobStates[current.state]}
-            </b>
-            {current.text}
-          </p>
-        )}
-        {lastText && <p className="update">{lastText}</p>}
-        {!!detail?.previews.length && (
-          <Viewer
-            project={project}
-            member={member.id}
-            previews={detail.previews}
-            large={expanded}
-            selection={selection}
-            select={select}
-            toggle={() => setLarge((v) => !v)}
-          />
-        )}
-        <div className="section-title">
-          <h3>{tr({ zh: '本轮活动', en: 'Current turn' })}</h3>
-          <span>
-            {tr({ zh: '开始于 ', en: 'Started ' })}
-            {clockTime(member.startedAt)}
-          </span>
-        </div>
-        {!detail && !error ? (
-          <p className="muted">{tr({ zh: '正在读取工作记录', en: 'Loading activity' })}</p>
-        ) : !detail?.activities.length ? (
-          <p className="muted">{tr({ zh: '本轮还没有可展示的活动。', en: 'No visible activity this turn.' })}</p>
-        ) : (
+        {!chat && (
           <>
-            <div className="activity-filters">
-              {groups.map((g) => (
-                <button
-                  key={g.id}
-                  className="choice"
-                  aria-pressed={mode === g.id}
-                  onClick={() => setMode(g.id)}
-                  disabled={!g.items.length && g.id !== mode}
-                >
-                  {g.label} {g.items.length}
-                </button>
-              ))}
-            </div>
-            <ol className="timeline">
-              {filtered.map((event, i) => {
-                const recipient =
-                  event.kind === 'delegate' &&
-                  people.find((m) => m.id === event.teammateId && m.rootId === member.rootId && m.id !== member.id);
-                return (
-                  <Entry
-                    event={event}
-                    key={event.at + '-' + i}
-                    go={recipient ? () => visit(recipient) : undefined}
-                    view={
-                      event.kind === 'image' && detail.previews.some((p) => p.path === event.text)
-                        ? () => preview(event.text)
-                        : undefined
-                    }
-                  />
-                );
-              })}
-            </ol>
-            {!filtered.length && (
-              <p className="muted">
-                {tr({ zh: '近期活动里没有此类记录。', en: 'No recent events in this category.' })}
+            {current && (
+              <p className="brief">
+                <b>
+                  {tr({ zh: '最近派单', en: 'Last assignment' })} / {jobStates[current.state]}
+                </b>
+                {current.text}
               </p>
             )}
+            {lastText && <p className="update">{lastText}</p>}
+            {!!sharedFiles.length && (
+              <div className="shared-files">
+                <span>{tr({ zh: '近期读写同一文件', en: 'Recent work on the same file' })}</span>
+                {sharedFiles.map(({ file, people }) => (
+                  <button className="plain" key={file} title={file} onClick={() => peers(file)}>
+                    <code>{file.split('/').pop()}</code>
+                    {tr({ zh: people + ' 人', en: people + ' people' })}
+                    <ArrowRight size={13} />
+                  </button>
+                ))}
+              </div>
+            )}
+            {!!detail?.previews.length && (
+              <Viewer
+                project={project}
+                member={member.id}
+                previews={detail.previews}
+                large={expanded}
+                selection={selection}
+                select={select}
+                toggle={() => setLarge((v) => !v)}
+              />
+            )}
+            <div className="section-title">
+              <h3>{tr({ zh: '本轮活动', en: 'Current turn' })}</h3>
+              <span>
+                {tr({ zh: '开始于 ', en: 'Started ' })}
+                {clockTime(member.startedAt)}
+              </span>
+            </div>
+            {!detail && !error ? (
+              <p className="muted">{tr({ zh: '正在读取工作记录', en: 'Loading activity' })}</p>
+            ) : !detail?.activities.length ? (
+              <p className="muted">{tr({ zh: '本轮还没有可展示的活动。', en: 'No visible activity this turn.' })}</p>
+            ) : (
+              <>
+                <div className="activity-filters">
+                  {groups.map((g) => (
+                    <button
+                      key={g.id}
+                      className="choice"
+                      aria-pressed={mode === g.id}
+                      onClick={() => setMode(g.id)}
+                      disabled={!g.items.length && g.id !== mode}
+                    >
+                      {g.label} {g.items.length}
+                    </button>
+                  ))}
+                </div>
+                <ol className="timeline">
+                  {filtered.map((event, i) => {
+                    const recipient =
+                      event.kind === 'delegate' &&
+                      people.find((m) => m.id === event.teammateId && m.rootId === member.rootId && m.id !== member.id);
+                    return (
+                      <Entry
+                        event={event}
+                        key={event.at + '-' + i}
+                        go={recipient ? () => visit(recipient) : undefined}
+                        view={
+                          event.kind === 'image' && detail.previews.some((p) => p.path === event.text)
+                            ? () => preview(event.text)
+                            : undefined
+                        }
+                      />
+                    );
+                  })}
+                </ol>
+                {!filtered.length && (
+                  <p className="muted">
+                    {tr({ zh: '近期活动里没有此类记录。', en: 'No recent events in this category.' })}
+                  </p>
+                )}
+              </>
+            )}
+            <button className="copy-id" onClick={() => void copyId()}>
+              {copied ? <Check size={14} /> : <Copy size={14} />}
+              <code ref={identifier}>{member.id}</code>
+            </button>
           </>
         )}
-        <button className="copy-id" onClick={() => void copyId()}>
-          {copied ? <Check size={14} /> : <Copy size={14} />}
-          <code ref={identifier}>{member.id}</code>
-        </button>
       </div>
-      <div className="panel-bottom">
-        <span className="muted shortcut">
-          {[
-            patrol && !expanded ? tr({ zh: '[ ] 换工位', en: '[ ] desks' }) : '',
-            detail && detail.previews.length > 1 ? tr({ zh: 'A / D 翻图', en: 'A / D images' }) : '',
-          ]
-            .filter(Boolean)
-            .join('　　 ')}
-        </span>
-        {!managed && (
-          <button className="action secondary" onClick={() => clone(member)}>
-            <UserRoundPlus size={16} />
-            {tr({ zh: '新建常驻岗位', en: 'New role' })}
+      {chat ? (
+        <DeskChat
+          data={data}
+          member={member}
+          history={detail?.messages}
+          latest={lastText}
+          startNudge={chat === 'nudge'}
+          back={() => setChat(undefined)}
+          act={act}
+        />
+      ) : (
+        <div className="panel-bottom">
+          <span className="muted shortcut">
+            {[
+              patrol && !expanded ? tr({ zh: '[ ] 换工位', en: '[ ] desks' }) : '',
+              detail && detail.previews.length > 1 ? tr({ zh: 'A / D 翻图', en: 'A / D images' }) : '',
+            ]
+              .filter(Boolean)
+              .join('　　 ')}
+          </span>
+          {!managed && (
+            <button className="action secondary" onClick={() => clone(member)}>
+              <UserRoundPlus size={16} />
+              {tr({ zh: '新建常驻岗位', en: 'New role' })}
+            </button>
+          )}
+          <button
+            className={canChat ? 'action secondary' : 'action primary'}
+            disabled={!!error || offDuty}
+            onClick={() => assign(member)}
+          >
+            <Plus size={17} />
+            {child ? tr({ zh: '请负责人转交', en: 'Ask lead to assign' }) : tr({ zh: '追加任务', en: 'Assign task' })}
           </button>
-        )}
-        <button className="action primary" disabled={!!error} onClick={() => assign(member)}>
-          <Plus size={17} />
-          {child ? tr({ zh: '请负责人转交', en: 'Ask lead to assign' }) : tr({ zh: '追加任务', en: 'Assign task' })}
-        </button>
-      </div>
+          {!child && !offDuty && (
+            <button className="action nudge-open" onClick={() => setChat('nudge')}>
+              <DeskBell />
+              {tr({ zh: '催进度', en: 'Nudge' })}
+            </button>
+          )}
+          {canChat && (
+            <button className="action primary chat-open" onClick={() => setChat('message')}>
+              <MessageCircle size={17} />
+              {tr({ zh: '对话', en: 'Chat' })}
+            </button>
+          )}
+        </div>
+      )}
     </Modal>
   );
 }

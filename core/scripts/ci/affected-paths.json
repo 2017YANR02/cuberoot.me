@@ -6,6 +6,10 @@
     "core/packages/client/vercel.json",
     "core/scripts/vercel-ignore-build.ts"
   ],
+  "video_recon": [
+    "core/packages/client/lib/video-recon/pose-fitter/**",
+    "core/packages/client/public/vendor/video-recon/pose/geometry*.json"
+  ],
   "client": [
     ".githooks/pre-commit",
     ".githooks/post-commit",

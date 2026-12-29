@@ -123,6 +123,7 @@ final class TrackpadChannel {
     }
     private let socket: NWConnection
     private let server: Bool
+    private let nearbyPointer: Bool
     let resuming: Bool
     private var secret: SymmetricKey?
     private(set) var pairingKey: SymmetricKey?
@@ -146,7 +147,8 @@ final class TrackpadChannel {
     var received: ((String) -> Void)?
     var ended: (() -> Void)?
 
-    init(_ socket: NWConnection, secret: SymmetricKey?, server: Bool, resuming: Bool = false) {
+    init(_ socket: NWConnection, secret: SymmetricKey?, server: Bool, resuming: Bool = false, nearbyPointer: Bool = false) {
+        self.nearbyPointer = nearbyPointer
         self.socket = socket
         self.secret = secret
         self.server = server
@@ -223,6 +225,10 @@ final class TrackpadChannel {
                   let exchange = try? ephemeral.sharedSecretFromKeyAgreement(with:remote)
             else { owner.close(); return }
             var salt = owner.server ? nonce + peer : peer + nonce
+            if owner.nearbyPointer {
+                guard mode == 0 else { owner.close(); return }
+                salt += Data("CubeRootPointer1".utf8)
+            }
             if owner.resuming || (owner.server ? mode : nonce[0]) == 1 {
                 guard let secret = owner.secret else { owner.close(); return }
                 salt += secret.withUnsafeBytes { Data($0) }
@@ -263,7 +269,7 @@ final class TrackpadChannel {
     private func receiveFrame() {
         guard !closed else { return }
         read(1) { owner,header in
-            if header.first == 255, owner.server, owner.authenticated {
+            if header.first == 255, owner.server, owner.authenticated, !owner.nearbyPointer {
                 owner.read(2) { peer,count in
                     let size = count.reduce(0) { ($0 << 8) + Int($1) }
                     guard (221...6172).contains(size) else { peer.close(); return }

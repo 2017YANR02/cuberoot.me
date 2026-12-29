@@ -1,0 +1,241 @@
+.radio-table,
+.radio-setup,
+.rr-shell,
+.radio-stage {
+  --radio-a: #5bffdb;
+  --radio-b: #ffc262;
+  --radio-c: #c09cff;
+  --radio-d: #ff79b0;
+  --radio-e: #72ccff;
+  --radio-f: #cafa7d;
+  --radio-host: #fff3cd;
+}
+
+/* The illustrated night scene has its own art palette in both host themes. */
+.radio-stage {
+  --rs-night: #070d24;
+  --rs-ice: #e1ffff;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 3 / 2;
+  container-type: size;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--rs-night);
+  color: var(--rs-ice);
+  user-select: none;
+}
+.radio-stage [data-terminal='a'] {
+  --terminal: var(--radio-a);
+}
+.radio-stage [data-terminal='b'] {
+  --terminal: var(--radio-b);
+}
+.radio-stage [data-terminal='c'] {
+  --terminal: var(--radio-c);
+}
+.radio-stage [data-terminal='d'] {
+  --terminal: var(--radio-d);
+}
+.radio-stage [data-terminal='e'] {
+  --terminal: var(--radio-e);
+}
+.radio-stage [data-terminal='f'] {
+  --terminal: var(--radio-f);
+}
+.radio-stage [data-terminal='host'] {
+  --terminal: var(--radio-host);
+}
+
+.radio-stage .rs-plan {
+  position: relative;
+  width: min(100cqw, 150cqh);
+  aspect-ratio: 3 / 2;
+  container-type: inline-size;
+}
+.radio-stage :is(.rs-campus, .rs-people, .rs-network) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.radio-stage .rs-campus {
+  left: -50%;
+  width: 200%;
+}
+.radio-stage .rs-network > g:not(:last-child) {
+  opacity: 0.44;
+}
+.radio-stage .rs-line {
+  stroke: var(--terminal);
+  stroke-width: 3.5;
+}
+.radio-stage .rs-glow {
+  stroke: var(--terminal);
+  stroke-width: 10;
+  opacity: 0.36;
+  filter: blur(3px);
+}
+.radio-stage .rs-pulse {
+  stroke: var(--rs-ice);
+  stroke-width: 7;
+  filter: drop-shadow(0 0 4px var(--terminal));
+  transition: stroke-dashoffset 80ms linear;
+}
+.radio-stage .rs-origin,
+.radio-stage .rs-arrow {
+  paint-order: stroke;
+  stroke: var(--rs-night);
+  stroke-width: 3;
+  fill: var(--terminal);
+}
+.radio-stage .rs-origin {
+  stroke: var(--terminal);
+  fill: var(--rs-ice);
+}
+.radio-stage .rs-host {
+  position: absolute;
+  top: 58%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: var(--radio-host);
+  background: var(--rs-night);
+  font-size: clamp(10px, 2.2cqw, 14px);
+  line-height: 1.2;
+  font-weight: 650;
+}
+.radio-stage [data-centre='true'] .rs-host {
+  left: 61%;
+  top: 63%;
+}
+.radio-stage .rs-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  justify-items: center;
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 43%;
+}
+.radio-stage .rs-back {
+  top: 0;
+}
+.radio-stage .rs-front {
+  bottom: 0;
+}
+.radio-stage .rs-plan[data-pair='true'] .rs-back {
+  top: 18%;
+  height: 62%;
+  left: -6%;
+  width: 112%;
+}
+.radio-stage .rs-row button {
+  display: flex;
+  width: min(100%, 34cqw);
+  min-width: 0;
+  min-height: 44px;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 1.6cqw 3px;
+  cursor: pointer;
+  outline: none;
+  color: var(--rs-ice);
+}
+.radio-stage .rs-front button,
+.radio-stage [data-pair='true'] .rs-back button {
+  align-items: flex-end;
+}
+.radio-stage [data-pair='true'] .rs-back button {
+  width: 43cqw;
+}
+.radio-stage .rs-tag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(3px, 0.9cqw, 7px);
+  max-width: 100%;
+  border-radius: 7px;
+  padding: 4px 7px 4px 4px;
+  font-weight: 650;
+  font-size: clamp(11px, 2.55cqw, 18px);
+  line-height: 1.2;
+  background: color-mix(in srgb, var(--rs-night) 90%, var(--terminal));
+  box-shadow: 0 2px 7px color-mix(in srgb, var(--rs-night) 70%, transparent);
+}
+.radio-stage .rs-tag > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.radio-stage .rs-tag b {
+  display: grid;
+  place-items: center;
+  width: 1.45em;
+  height: 1.45em;
+  flex: none;
+  border-radius: 4px;
+  color: var(--rs-night);
+  font: 800 0.94em/1 var(--mono);
+  background: var(--terminal);
+}
+.radio-stage .rs-tag small {
+  flex: none;
+  font-size: clamp(10px, 2cqw, 14px);
+  color: var(--terminal);
+  font-weight: 550;
+}
+.radio-stage [data-shift]:not([data-shift='open']) .rs-tag small {
+  color: color-mix(in srgb, var(--rs-ice) 68%, var(--rs-night));
+}
+.radio-stage [data-shift]:not([data-shift='open']) .rs-tag b {
+  background: color-mix(in srgb, var(--terminal) 24%, var(--rs-night));
+  color: var(--terminal);
+}
+.radio-stage [data-sending='true'] .rs-tag {
+  background: var(--terminal);
+  color: var(--rs-night);
+}
+.radio-stage button[data-sending='true'][data-shift] .rs-tag :is(b, small) {
+  background: transparent;
+  color: var(--rs-night);
+}
+.radio-stage [data-to='true'] .rs-tag > span {
+  color: var(--terminal);
+}
+.radio-stage .rs-row button:is(:focus-visible, :hover, [aria-pressed='true']) .rs-tag {
+  background: var(--rs-ice);
+  color: var(--rs-night);
+}
+.radio-stage .rs-row button:is(:focus-visible, :hover, [aria-pressed='true']) .rs-tag > * {
+  color: var(--rs-night);
+}
+.radio-stage .rs-row button[aria-pressed='true']:focus-visible .rs-tag b {
+  color: var(--rs-ice);
+  background: var(--rs-night);
+}
+.radio-stage .rs-row button:is(:focus-visible, :hover, [aria-pressed='true']) .rs-tag b {
+  background: var(--terminal);
+}
+@container (width < 380px) {
+  .radio-stage .rs-tag {
+    padding: 3px 4px 3px 3px;
+  }
+  .radio-stage .rs-row button {
+    padding-block: 1.1cqw;
+  }
+  .radio-stage .rs-tag small {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .radio-stage .rs-pulse {
+    display: none;
+  }
+}

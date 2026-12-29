@@ -12,7 +12,7 @@ import {
   UserRoundPlus,
   Workflow,
 } from 'lucide-react';
-import { doneStates, type JobPage, type Member, type OfficeAction } from './contract.ts';
+import { doneStates, type Job, type JobPage, type Member, type OfficeAction } from './contract.ts';
 import { clockTime, explain, issues, request, threadURL, tr } from './local.ts';
 import { Modal } from './Panels.tsx';
 import { WorkGraph } from './WorkGraph.tsx';
@@ -26,7 +26,9 @@ export function TaskLog({
   assign,
   visit,
   workflows,
+  discussion,
 }: OfficePanelProps & {
+  discussion: (id: string, history: Job[]) => void;
   assign: (draft?: Draft) => void;
   visit: (m: Member) => void;
   workflows?: boolean;
@@ -164,7 +166,10 @@ export function TaskLog({
         <div className="panel-scroll employees">
           <div className="total">
             <span>
-              {tr({ zh: '首次接单时创建独立的 Codex 会话。', en: 'The first task starts a dedicated Codex thread.' })}
+              {tr({
+                zh: '首次接单时创建独立的 Codex 会话。下班后不接新任务，已接任务照常进行。',
+                en: 'The first task starts a dedicated Codex thread. Clocking out only blocks new work.',
+              })}
             </span>
             <button className="plain" onClick={() => edit({ id: crypto.randomUUID(), name: '', brief: '' })}>
               <UserRoundPlus size={15} />
@@ -194,9 +199,7 @@ export function TaskLog({
                 <h3>{data.employees.find((e) => e.id === profile.id)?.name}</h3>
               )}
               <label className="control">
-                <span>
-                  {tr({ zh: '长期职责（对之后分配的任务生效）', en: 'Instructions for future assignments' })}
-                </span>
+                <span>{tr({ zh: '长期职责（对之后分配的任务生效）', en: 'Instructions for future assignments' })}</span>
                 <textarea
                   rows={3}
                   maxLength={1800}
@@ -217,10 +220,14 @@ export function TaskLog({
           {data.employees.map((e) => {
             const work = open.filter((j) => j.employeeId === e.id);
             const m = e.threadId && members.get(e.threadId);
+            const action = e.offDuty ? tr({ zh: '上班', en: 'Clock in' }) : tr({ zh: '下班', en: 'Clock out' });
             return (
               <article key={e.id} className="assignment">
                 <div className="job-head">
                   <h3>{e.name}</h3>
+                  <span role="status">
+                    {e.offDuty ? tr({ zh: '已下班', en: 'Off duty' }) : tr({ zh: '在岗', en: 'On duty' })}
+                  </span>
                   <span className="muted">
                     {work.length
                       ? tr({ zh: work.length + ' 项未结束', en: work.length + ' open' })
@@ -229,7 +236,18 @@ export function TaskLog({
                 </div>
                 {e.brief && <p>{e.brief}</p>}
                 <div className="job-actions">
-                  <button className="plain" onClick={() => assign({ employee: e })} disabled={busy}>
+                  <button
+                    type="button"
+                    className="plain"
+                    aria-label={tr({ zh: '让' + e.name + action, en: action + ' ' + e.name })}
+                    disabled={busy}
+                    onClick={(event) => {
+                      if (event.detail < 2) void run({ action: 'duty', id: e.id, offDuty: !e.offDuty });
+                    }}
+                  >
+                    {action}
+                  </button>
+                  <button className="plain" onClick={() => assign({ employee: e })} disabled={busy || e.offDuty}>
                     <Plus size={15} />
                     {tr({ zh: '追加任务', en: 'Assign' })}
                   </button>
@@ -375,6 +393,12 @@ export function TaskLog({
               incomplete={incomplete}
               busy={busy}
               flat={!!filter || !!normalized}
+              discussion={(id) =>
+                discussion(
+                  id,
+                  [...all.values()].filter((j) => j.runId === id)
+                )
+              }
               reuse={(batch) => assign({ batch })}
             >
               {(j, group) => {
@@ -394,6 +418,26 @@ export function TaskLog({
                         {workLabel(j)}
                       </span>
                       <h3>{j.name}</h3>
+                      {j.discussion && j.runId && (
+                        <button
+                          className="plain"
+                          onClick={() =>
+                            discussion(
+                              j.runId!,
+                              [...all.values()].filter((other) => other.runId === j.runId)
+                            )
+                          }
+                        >
+                          {tr({ zh: '查看讨论', en: 'View discussion' })}
+                        </button>
+                      )}
+                      {j.chat && (
+                        <span className="sub">
+                          {j.chat.kind === 'nudge'
+                            ? tr({ zh: '催进度', en: 'Nudge' })
+                            : tr({ zh: '工位对话', en: 'Desk chat' })}
+                        </span>
+                      )}
                       {!group && j.workflowName && <span className="sub">{j.workflowName}</span>}
                       <span className="permission">
                         {j.access === 'inherit'
@@ -485,7 +529,7 @@ export function TaskLog({
                         })}
                       </p>
                     )}
-                    {j.state === 'completed' && !j.answer && (
+                    {!j.discussion && j.state === 'completed' && !j.answer && (
                       <p className="sub">
                         {tr({
                           zh: '此回合没有可交接的公开回复，后续仅传递任务说明。',
@@ -517,7 +561,7 @@ export function TaskLog({
                           {tr({ zh: '交给下一位', en: 'Hand off' })}
                         </button>
                       )}
-                      {doneStates.has(j.state) && canRepeat && (
+                      {!j.discussion && doneStates.has(j.state) && canRepeat && (
                         <button className="plain" onClick={() => assign({ copy: j })} disabled={busy}>
                           {tr({ zh: '复用任务', en: 'Reuse task' })}
                         </button>

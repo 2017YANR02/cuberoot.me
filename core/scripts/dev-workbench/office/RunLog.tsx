@@ -5,6 +5,12 @@ import { clockTime, jobStates, tr } from './local.ts';
 import { WorkGraph } from './WorkGraph.tsx';
 
 export function workLabel(job: Job) {
+  if (job.chat) {
+    if (job.state === 'completed' && !job.answer) return tr({ zh: '本轮无可见回复', en: 'No visible reply' });
+    if (job.state === 'completed') return tr({ zh: '本人已回复', en: 'Agent replied' });
+    if (job.state === 'received') return tr({ zh: '主会话已收到', en: 'Lead received' });
+    if (job.state === 'queued') return tr({ zh: '主会话排队中', en: 'Queued with lead' });
+  }
   if (job.state === 'completed' && job.employeeId) return tr({ zh: '已完成', en: 'Completed' });
   return jobStates[job.state];
 }
@@ -20,15 +26,32 @@ interface RunProps {
   jobs: Job[];
   children: (job: Job, group: boolean) => ReactNode;
   reuse: (steps: Job[]) => void;
+  discussion: (id: string) => void;
   busy: boolean;
 }
-function Run({ jobs, children, reuse, busy }: RunProps) {
+function Run({ jobs, children, reuse, busy, discussion }: RunProps) {
   const [selected, pick] = useState<string>();
   const [first] = jobs;
   if (jobs.length === 1) return <>{children(first, false)}</>;
   const ready = jobs.filter((j) => j.state === 'approval').length;
   const complete = jobs.filter((j) => j.state === 'completed').length;
   const focus = jobs.find((j) => j.id === selected) ?? jobs.toReversed().sort((a, b) => priority(a) - priority(b))[0];
+  if (first.discussion && first.runId)
+    return (
+      <section className="run">
+        <div className="run-title">
+          <Workflow size={16} />
+          <h3>{tr({ zh: '头脑风暴', en: 'Brainstorm' })}</h3>
+          <span>
+            {tr({ zh: complete + ' / ' + jobs.length + ' 完成', en: complete + ' / ' + jobs.length + ' completed' })}
+          </span>
+          <button className="plain" disabled={busy} onClick={() => discussion(first.runId!)}>
+            {tr({ zh: '讨论记录', en: 'Discussion' })}
+          </button>
+        </div>
+        {children(focus, true)}
+      </section>
+    );
   return (
     <section className="run">
       <div className="run-title">

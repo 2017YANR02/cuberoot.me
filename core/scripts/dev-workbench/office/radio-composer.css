@@ -1,0 +1,260 @@
+.radio-compose {
+  position: relative;
+  flex: none;
+  min-width: 0;
+  container-type: inline-size;
+  padding: 8px 9px 9px;
+  border-radius: 17px;
+  color: var(--ink);
+  background: var(--soft);
+}
+.radio-compose:focus-within {
+  background: color-mix(in srgb, var(--mint) 56%, var(--soft));
+}
+.radio-compose textarea,
+.radio-compose textarea:focus {
+  field-sizing: content;
+  width: 100%;
+  resize: none;
+  min-height: 37px;
+  max-height: clamp(76px, 16dvh, 118px);
+  padding: 4px 5px 9px;
+  line-height: 21px;
+  background: transparent;
+  color: var(--ink);
+  caret-color: var(--accent);
+  outline: 0;
+  box-shadow: none;
+  border-radius: 0;
+  scrollbar-width: thin;
+}
+.radio-compose textarea::placeholder {
+  color: var(--secondary);
+}
+.radio-compose-tools,
+.radio-compose-target,
+.radio-compose-scope,
+.radio-compose-quote,
+.radio-compose-list button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.radio-compose-tools {
+  font-size: 12px;
+  color: var(--secondary);
+}
+.radio-compose-context {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.radio-compose-tools .action {
+  height: 32px;
+  gap: 3px;
+  margin-left: auto;
+  font-size: 13px;
+  padding: 0 12px;
+}
+.radio-compose-target {
+  flex: 0 1 auto;
+  height: 30px;
+  padding: 0 8px 0 10px;
+  border-radius: var(--radius);
+  color: var(--accent-deep);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  gap: 3px;
+}
+.radio-compose-target:is([aria-expanded='true'], :hover, :focus-visible),
+.radio-compose-quote button:is(:hover, :focus-visible),
+.radio-compose-scope:focus-within,
+.radio-compose-scope:hover {
+  color: var(--focus);
+}
+.radio-compose-target span,
+.radio-compose-quote span,
+.radio-compose-quote b,
+.radio-compose-list b,
+.radio-compose-list span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.radio-compose-scope {
+  position: relative;
+  flex: none;
+  gap: 0;
+}
+.radio-compose-scope[data-direct='true']:not(:hover, :focus-within) {
+  color: var(--ochre);
+}
+.radio-compose-scope svg {
+  position: absolute;
+  pointer-events: none;
+}
+.radio-compose-scope svg:first-child {
+  left: 3px;
+}
+.radio-compose-scope svg:last-child {
+  right: 2px;
+}
+.radio-compose-scope select,
+.radio-compose-scope select:focus {
+  field-sizing: content;
+  width: auto;
+  height: 30px;
+  padding: 0 16px 0 21px;
+  font: inherit;
+  font-weight: 550;
+  background: transparent;
+  color: inherit;
+  outline: 0;
+  box-shadow: none;
+}
+.radio-compose-hint {
+  white-space: pre;
+  font-size: 11px;
+  margin-left: auto;
+}
+.radio-compose-count {
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.radio-compose-count[data-over='true'],
+.radio-compose-status [role='alert'] {
+  color: var(--danger);
+}
+.radio-compose-quote {
+  margin: 0 0 3px 5px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.radio-compose-quote b {
+  max-width: 40%;
+  color: var(--accent-deep);
+}
+.radio-compose-quote span {
+  flex: 1;
+}
+.radio-compose-quote button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+}
+.radio-compose-status p {
+  margin: 5px 4px 0;
+  color: var(--ochre);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.radio-compose-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px 12px;
+  padding: 4px 4px 9px;
+  font-size: 13px;
+  color: var(--ochre);
+}
+.radio-compose-confirm p {
+  margin-right: auto;
+  flex: 1 1 190px;
+  overflow-wrap: anywhere;
+}
+.radio-compose-confirm > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.radio-compose-confirm .action {
+  height: 30px;
+  padding-inline: 11px;
+  background: var(--surface);
+}
+.radio-compose-list {
+  position: absolute;
+  z-index: 6;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: min(100%, 344px);
+  padding: 5px;
+  border-radius: 16px;
+  max-height: min(280px, 40dvh, var(--compose-space, 100dvh));
+  background: var(--surface);
+  box-shadow: 0 4px 24px color-mix(in srgb, var(--ink) 17%, transparent);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  font-size: 13px;
+}
+.radio-compose-list button {
+  width: 100%;
+  min-height: 40px;
+  gap: 9px;
+  border-radius: 12px;
+  padding: 4px 10px;
+  text-align: left;
+}
+.radio-compose-list button:is([aria-selected='true'], :hover, :focus-visible) {
+  background: var(--mint);
+  color: var(--accent-deep);
+}
+.radio-compose-list i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 25px;
+  height: 25px;
+  background: var(--soft);
+  border-radius: 9px;
+  color: var(--accent);
+  font: 600 12px var(--mono);
+}
+.radio-compose-list b {
+  max-width: 55%;
+  font-weight: 600;
+}
+.radio-compose-list span {
+  color: var(--secondary);
+  font-size: 12px;
+  flex: 1;
+}
+.radio-compose-list p {
+  padding: 9px 10px;
+  color: var(--secondary);
+}
+@container (max-width: 460px) {
+  .radio-compose-hint {
+    display: none;
+  }
+}
+@container (max-width: 360px) {
+  .radio-compose-tools {
+    gap: 4px;
+  }
+  .radio-compose-tools .action {
+    padding-inline: 10px;
+  }
+  .radio-compose-tools .action svg {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .radio-compose-confirm button,
+  .radio-compose-tools .action,
+  .radio-compose-target,
+  .radio-compose-scope select,
+  .radio-compose-list button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

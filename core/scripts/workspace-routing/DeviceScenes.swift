@@ -157,6 +157,7 @@ struct SceneBar: View {
             .sheet(isPresented:$arranging) {
                 DisplayArrangement(independentWindows:independentWindows, blocked:applying || arrangingBlocked)
             }
+            NearbyPointerButton().disabled(applying)
             if applying {
                 ProgressView().controlSize(.small)
                 Button(action:cancel) { Image(systemName:"xmark.circle.fill") }.buttonStyle(.plain)

@@ -50,6 +50,20 @@ export function gradient(c: Pen, y: number, height: number, ...colors: string[])
   return g;
 }
 
+/** A pool of light in plan units, so its falloff stays aligned with the lamp at any zoom. */
+export function light(c: Pen, x: number, y: number, rx: number, ry: number, color: string) {
+  c.save();
+  c.translate(x, y);
+  c.scale(rx, ry);
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+  g.addColorStop(0, color);
+  g.addColorStop(1, color.slice(0, 7) + '00');
+  c.globalCompositeOperation = 'screen';
+  c.fillStyle = g;
+  c.fillRect(-1, -1, 2, 2);
+  c.restore();
+}
+
 export function place(c: Pen, x: number, y: number, draw: (ctx: Pen) => void, angle = 0) {
   c.save();
   c.translate(x, y);

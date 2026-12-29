@@ -19,14 +19,15 @@ const reviewInputs = [
   mobile + 'scripts/build-review-*', client + 'scripts/build-native-review.mjs',
   client + 'lib/video-recon/pose-fitter', client + 'public/vendor/video-recon/pose/geometry*.json',
 ];
+// These scripts are injected by the native WebView even when the page is served by Vite.
+const embeddedScripts = ['packages/app-ui/src/embedded-*.js'];
 // Vite emits these files into Capacitor's native bundle during cap sync.
 const capacitorAssets = [mobile + 'vite.config.ts', 'scripts/installed-vite.mts', 'assets/brand/CubeRoot-mark.svg',
   client + 'public/assets/home-backgrounds/v1/*.webp',
-  'packages/app-ui/src/embedded-layout.*', 'packages/app-ui/src/embedded-top-row.js',
-  'packages/app-ui/src/embedded-search-overlay.js'];
+  'packages/app-ui/src/embedded-layout.css', ...embeddedScripts];
 const platformInputs = {
   harmony: ['apps/harmony/AppScope', 'apps/harmony/build-profile.json5', 'apps/harmony/hvigor*',
-    'apps/harmony/oh-package*', 'apps/harmony/entry', 'scripts/mobile-harmony-live.mjs'],
+    'apps/harmony/oh-package*', 'apps/harmony/entry', 'scripts/mobile-harmony-live.mjs', ...embeddedScripts],
   watchOS: watchInputs,
   iOS: ['packages/app-ui/apple/*', ...capacitorAssets, ...watchInputs, ...reviewInputs, mobile + 'ios', mobile + 'scripts/build-ios-*',
     'packages/app-ui/src/guest-tour.js', 'packages/app-ui/src/artwork/home-toolbar-icons.json',
