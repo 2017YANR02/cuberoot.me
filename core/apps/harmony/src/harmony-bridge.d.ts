@@ -25,6 +25,7 @@ interface CubeRootHarmonyBridge {
   secureRemove(key: string): Promise<string>;
   secureSet(key: string, value: string): Promise<string>;
   setBackHandlerReady(ready: string): Promise<string>;
+  setMutedPreview(active: string): Promise<string>;
   setKeepScreenOn(enabled: string): Promise<string>;
   syncSystemAppearance(payload: string): Promise<string>;
   triggerHaptic(kind: string): Promise<string>;

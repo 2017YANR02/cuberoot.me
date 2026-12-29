@@ -152,12 +152,15 @@ export class HarmonyBridge {
   private readonly bluetooth: HarmonyBle = new HarmonyBle();
   private readonly storage: SecureAuthStore = new SecureAuthStore();
   private controller: webview.WebviewController | undefined = undefined;
+  private previewSink: ((active: boolean) => void) | undefined = undefined;
   private appearanceSink: ((background: string) => void) | undefined = undefined;
   private timerDb: Promise<relationalStore.RdbStore> | undefined = undefined;
   private timerTail: Promise<void> = Promise.resolve();
 
   bind(context: common.UIAbilityContext, getNetworkStatus: () => boolean, eventSink: BleEventSink,
-    controller?: webview.WebviewController, appearanceSink?: (background: string) => void): void {
+    controller?: webview.WebviewController, appearanceSink?: (background: string) => void,
+    previewSink?: (active: boolean) => void): void {
+    this.previewSink = previewSink;
     this.context = context;
     this.controller = controller;
     this.appearanceSink = appearanceSink;
@@ -169,6 +172,7 @@ export class HarmonyBridge {
 
   async release(): Promise<void> {
     this.eventSink = undefined;
+    this.previewSink = undefined;
     this.appearanceSink = undefined;
     this.controller = undefined;
     await this.closeIncoming();
@@ -531,6 +535,12 @@ export class HarmonyBridge {
   async setBackHandlerReady(ready: string): Promise<string> {
     if (ready !== 'true' && ready !== 'false') return failure();
     this.backHandlerReady = ready === 'true';
+    return success();
+  }
+
+  async setMutedPreview(active: string): Promise<string> {
+    if (!this.previewSink || (active !== 'true' && active !== 'false')) return failure();
+    this.previewSink(active === 'true');
     return success();
   }
 

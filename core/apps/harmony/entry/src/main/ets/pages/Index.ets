@@ -87,6 +87,7 @@ struct Index {
   @State fullscreen: boolean = false;
   private renderExits: number[] = [];
   @State shellColor: ResourceColor = $r('app.color.start_window_background');
+  @State mutedPreview: boolean = false;
   @State documentStartScripts: Array<ScriptItem> = [];
   @State scriptsReady: boolean = false;
   private readonly updateFold = (): void => {
@@ -183,6 +184,13 @@ struct Index {
     } catch (_) {
       // Missing in live builds that load the app from a dev server.
     }
+    try {
+      const preview = context.resourceManager.getRawFileContentSync('preview-audio.js');
+      scripts.push({ script: util.TextDecoder.create('utf-8').decodeToString(preview),
+        scriptRules: ['https://cuberoot.me'] });
+    } catch (_) {
+      // Live builds can omit bundled scripts.
+    }
     this.documentStartScripts = scripts;
     this.scriptsReady = true;
   }
@@ -207,6 +215,7 @@ struct Index {
 
   private restartRenderer(): void {
     this.setFullscreen();
+    this.mutedPreview = false;
     this.downloads?.cancel();
     const now = Date.now();
     this.renderExits = this.renderExits.filter((time: number): boolean => now - time < RENDER_RESTART_WINDOW_MS);
@@ -242,7 +251,8 @@ struct Index {
     });
     this.rawfiles = new RawfileResponder(context);
     this.bridge.bind(context, () => this.hasInternet(), (name: string, detail: Object) => this.dispatch(name, detail),
-      this.controller, (background: string) => { this.shellColor = background; });
+      this.controller, (background: string) => { this.shellColor = background; },
+      (active: boolean) => { this.mutedPreview = active; });
     void this.loadDocumentStartScripts(context);
     DeepLinkInbox.shared().setListener((url: string) => {
       if (url.startsWith('me.cuberoot.app://notification/')) this.dispatch('cuberoot:notification-open', true);
@@ -254,6 +264,7 @@ struct Index {
 
   aboutToDisappear(): void {
     this.setFullscreen();
+    this.mutedPreview = false;
     this.downloads?.cancel();
     this.webReady = false;
     try { this.mainWindow?.off('windowSizeChange', this.updateFold); } catch (_) {}
@@ -357,6 +368,8 @@ struct Index {
           .height('100%')
           .backgroundColor(this.shellColor)
           .darkMode(WebDarkMode.Auto)
+          // ArkWeb applies the session type at playback start. Leave normal audio at system defaults.
+          .mediaOptions(this.mutedPreview ? { audioSessionType: AudioSessionType.AMBIENT } : { audioExclusive: true })
           .javaScriptAccess(true)
           .javaScriptOnDocumentStart(this.documentStartScripts)
           .multiWindowAccess(true)
@@ -413,6 +426,7 @@ struct Index {
               'exportPdfChunk',
               'getNetworkStatus',
               'setBackHandlerReady',
+              'setMutedPreview',
               'setKeepScreenOn',
               'syncSystemAppearance',
               'triggerHaptic',
