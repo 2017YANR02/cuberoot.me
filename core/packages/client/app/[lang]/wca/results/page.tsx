@@ -314,6 +314,7 @@ function AllResultsPageInner() {
   const years = useMemo(() => {
     const ys: number[] = [];
     for (let y = currentYear; y >= 2003; y--) ys.push(y);
+    ys.push(1982); // First world championship, before competitions resumed in 2003.
     return ys;
   }, [currentYear]);
 

@@ -96,4 +96,39 @@ describe.skipIf(!path)('WCA rankings across page boundaries', () => {
     expect(rows.map(r => r.rank)).toEqual([1, 1, 3]);
     if (url.includes('all-results')) expect(rows.map(r => r.resultId)).toEqual(['10', '11', '12']);
   });
+
+  it('keeps the fastest result beyond 1000 matching people or 200 competitions before ranking and paging', async () => {
+    await pg.unsafe('BEGIN');
+    try {
+      await pg.unsafe(`
+        INSERT INTO wca_persons SELECT 'p'||i, 'Name'||i||' Lee' FROM generate_series(1,1001) i;
+        INSERT INTO wca_competitions(id,name) SELECT 'c'||i, 'Common Cup '||i FROM generate_series(1,201) i;
+        INSERT INTO wca_results_flat(id,wca_id,value,comp_id)
+          VALUES (30,'p1',800,'c1'),(31,'p1001',400,'c201');
+      `);
+      for (const filters of ['q=Lee&nameMode=last', 'q=Common%20Cup', 'q=Lee&group=person']) {
+        const res = await wcaStatsExtraRoutes.request('/wca/all-results?size=1&' + filters);
+        expect(await res.json(), filters).toMatchObject({ total: 2, rows: [{ rank: 1, value: 400, wcaId: 'p1001' }] });
+      }
+      const wildcard = await wcaStatsExtraRoutes.request('/wca/all-results?q=%25');
+      expect(await wildcard.json()).toMatchObject({ total: 0, rows: [] });
+    } finally {
+      await pg.unsafe('ROLLBACK');
+    }
+  });
+
+  it('includes 1982 in raw and per-person cumulative results, and rejects earlier years', async () => {
+    await pg.unsafe('BEGIN');
+    try {
+      await pg.unsafe("INSERT INTO wca_results_flat(id,wca_id,value,comp_year,comp_date) VALUES(32,'a',2295,1982,'1982-06-05')");
+      for (const filters of ['basis=period', 'basis=cumulative&group=person']) {
+        const res = await wcaStatsExtraRoutes.request('/wca/all-results?year=1982&' + filters);
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ year: 1982, total: 1, rows: [{ value: 2295 }] });
+      }
+      expect((await wcaStatsExtraRoutes.request('/wca/all-results?year=1981')).status).toBe(400);
+    } finally {
+      await pg.unsafe('ROLLBACK');
+    }
+  });
 });

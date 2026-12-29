@@ -49,16 +49,17 @@ it.each([
 });
 
 it.each([
-  ['persons', 'historical-ranks'],
-  ['results', 'all-results'],
-  ['sor', 'sum-of-ranks'],
-] as const)('passes the shared teacher filter to %s', async (mode, endpoint) => {
+  ['persons', 'historical-ranks', '2003'],
+  ['persons', 'all-results', '1982'],
+  ['results', 'all-results', '1982'],
+  ['sor', 'sum-of-ranks', '2024'],
+] as const)('passes the shared teacher filter to %s via %s in %s', async (mode, endpoint, year) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const fetchPage = vi.fn().mockResolvedValue(Response.json({ event: '333', type: 'single', rows: [], total: 0 }));
   vi.stubGlobal('fetch', fetchPage);
   function Probe() {
     useRankingPage(mode, new URLSearchParams({
-      type: 'single', event: '333', basis: 'cumulative', teacherFilter: '2017YANR02',
+      type: 'single', event: '333', basis: 'cumulative', year, teacherFilter: '2017YANR02',
     }));
     return null;
   }
@@ -67,6 +68,7 @@ it.each([
     await act(async () => root.render(createElement(Probe)));
     const url = new URL(fetchPage.mock.calls[0]![0], 'https://example.org');
     expect(url.pathname).toBe('/v1/wca/' + endpoint);
+    if (mode === 'persons' && year === '1982') expect(url.searchParams.get('group')).toBe('person');
     expect(url.searchParams.get('teacherFilter')).toBe('2017YANR02');
   } finally {
     await act(async () => root.unmount());

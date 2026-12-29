@@ -379,7 +379,7 @@ wcaStatsExtraRoutes.get('/wca/pr-streaks', async (c) => {
 // ── 2. /v1/wca/all-results ──
 // 全量(无 cap):11M 行,WHERE 用 event_id + is_avg + 可选 country / year / month / q,
 // ORDER BY value 走 wrf_main / wrf_country / wrf_wca_id / wrf_comp_id 索引.
-// q 的 person 匹配由 wca_name_filter 统一处理(最多 1000 人)；any 模式另搜比赛名(最多 200 场)。
+// 先匹配全部候选，再按成绩排名和分页。any 模式同时匹配比赛名称。
 wcaStatsExtraRoutes.get('/wca/all-results', async (c) => {
   const event = (c.req.query('event') ?? '333').toLowerCase();
   const type = (c.req.query('type') ?? 'single').toLowerCase();
@@ -403,7 +403,7 @@ wcaStatsExtraRoutes.get('/wca/all-results', async (c) => {
   // 333mbf 平均 = 非官方 Mo3,数据由 wca_results_flat 的 is_avg=true 行提供(builder 现算写入)。
   const cn = await resolveCountry(country);
   if (!cn.ok) return c.json({ error: cn.err }, 400);
-  if (year && (year < 2003 || year > new Date().getUTCFullYear() + 1)) {
+  if (year && (year < 1982 || year > new Date().getUTCFullYear() + 1)) {
     return c.json({ error: 'Invalid year' }, 400);
   }
   if (month && (month < 1 || month > 12)) {
@@ -436,34 +436,14 @@ wcaStatsExtraRoutes.get('/wca/all-results', async (c) => {
 
   if (q) {
     const nameFilter = buildWcaPersonNameFilter(q, nameMode);
-    const [personRows, compRows] = await Promise.all([
-      query<{ wca_id: string }>(
-        `SELECT wca_id FROM wca_persons WHERE ${nameFilter.sql} LIMIT 1000`,
-        nameFilter.params,
-      ),
-      nameMode === 'any'
-        ? query<{ id: string }>(
-            `SELECT id FROM wca_competitions WHERE name ILIKE ? LIMIT 200`,
-            [`%${q}%`],
-          )
-        : Promise.resolve([]),
-    ]);
-    const personIds = personRows.map(r => r.wca_id);
-    const compIds = compRows.map(r => r.id);
-    if (personIds.length === 0 && compIds.length === 0) {
-      c.header('Cache-Control', relation.active ? 'no-store' : CACHE_HEADER);
-      return c.json({ event, type, country: cn.id, year, month, q, nameMode, page, size, total: 0, rows: [] });
+    const matches = [`t.wca_id IN (SELECT wca_id FROM wca_persons WHERE ${nameFilter.sql})`];
+    params.push(...nameFilter.params);
+    if (nameMode === 'any') {
+      // Both dictionaries use the same literal substring filter, including escaped % and _.
+      matches.push(`t.comp_id IN (SELECT id FROM wca_competitions WHERE ${nameFilter.sql})`);
+      params.push(...nameFilter.params);
     }
-    const conds: string[] = [];
-    if (personIds.length > 0) {
-      conds.push(`t.wca_id IN (${personIds.map(() => '?').join(',')})`);
-      params.push(...personIds);
-    }
-    if (compIds.length > 0) {
-      conds.push(`t.comp_id IN (${compIds.map(() => '?').join(',')})`);
-      params.push(...compIds);
-    }
-    where.push(`(${conds.join(' OR ')})`);
+    where.push(`(${matches.join(' OR ')})`);
   }
 
   // 性别过滤:gender 是每人恒定值(wca_persons.gender),JOIN 进来过滤即可,不必灌进 11M 行的 wca_results_flat。

@@ -48,7 +48,9 @@ export function useRankingPage(mode: Ranking['mode'] | null, params: URLSearchPa
   const query = new URLSearchParams(params);
   const event = query.get('event');
   const type = query.get('type');
-  const historical = mode === 'persons' && query.get('basis') === 'cumulative' && !query.has('q');
+  // Year-end snapshots only exist since 2003. Derive earlier standings from the actual attempts.
+  const historical = mode === 'persons' && query.get('basis') === 'cumulative' && !query.has('q')
+    && Number(query.get('year') ?? 2003) >= 2003;
   const endpoint = mode === 'sor' ? 'sum-of-ranks' : historical ? 'historical-ranks' : 'all-results';
   if (historical) query.delete('basis');
   else if (mode === 'persons') query.set('group', 'person');
