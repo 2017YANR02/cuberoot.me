@@ -15,7 +15,7 @@ from pathlib import Path
 
 from archive_match import OTHER, ROUND, SCORE, SKIP, calibrate, complete, likely_player, prepare
 from archive_report import render
-from archive_results import calendar, find_comp, folder, reference_names, results
+from archive_results import reference_names, resolve_comp, results
 from classify import REFERENCES_DIR
 from archive_scan import ROOT, check_memory, memory, scan_files, scan_workers, stamp
 from review import _write, companions, move_video
@@ -360,9 +360,8 @@ def run(args):
     try:
         check(directory, job.blocked)
         job.report("读取比赛和赛程")
-        c = find_comp(directory.name, calendar())
-        if not c or folder(c)[:6] != directory.name[:6]:
-            raise ValueError("比赛名称或日期与公开日历不一致，请核对后再整理。")
+        c = resolve_comp(directory.name)
+        job.notes.append(f"已匹配 {c['id']}，比赛首日 {c['start_date']}。")
         index = results(c)
         if not index:
             raise ValueError("尚无可核对的比赛成绩")

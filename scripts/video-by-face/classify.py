@@ -419,11 +419,9 @@ def competitionPhotos(directory, refDir):
     event = next((p for p in (directory, *directory.parents) if re.fullmatch(r"\d{6} .+", p.name)), None)
     if event is None:
         return None
-    from archive_results import calendar, find_comp, reference_names, results
+    from archive_results import reference_names, resolve_comp, results
 
-    comp = find_comp(event.name, calendar())
-    if not comp:
-        raise ValueError("无法确认比赛，请核对目录的比赛全名后再分类")
+    comp = resolve_comp(event.name)
     names = reference_names(refDir, {r["player"] for r in results(comp)})
     if not names:
         raise ValueError("没有可核对的本场选手照片，原片保持不动")

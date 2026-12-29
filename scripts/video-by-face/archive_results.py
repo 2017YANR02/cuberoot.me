@@ -5,6 +5,7 @@ import re
 import subprocess
 import time
 import unicodedata
+import urllib.parse
 import urllib.request
 from collections import defaultdict
 from datetime import datetime
@@ -17,13 +18,15 @@ from review import _write, displayName
 
 EVENTS = {**EVENT_NAME, "333oh": "OH", "333bf": "3BLD", "444bf": "4BLD", "555bf": "5BLD"}
 ZONE = ZoneInfo("Asia/Shanghai")
+ORIGINS = ("http://localhost:3000", "https://cuberoot.me")
+WCA = "https://www.worldcubeassociation.org/api/v0/competitions"
 
 
-def read(url):
+def read(url, timeout=20):
     req = urllib.request.Request(
         url, headers={"User-Agent": "CubeRoot-competition-video/1.0 (+https://cuberoot.me)"}
     )
-    with urllib.request.urlopen(req, timeout=20) as stream:
+    with urllib.request.urlopen(req, timeout=timeout) as stream:
         return json.load(stream)
 
 
@@ -45,7 +48,7 @@ def cached(name, fetch, age=None):
 
 def calendar():
     def get():
-        for origin in ["http://localhost:3000", "https://cuberoot.me"]:
+        for origin in ORIGINS:
             try:
                 data = read(origin + "/stats/all_past_comps.json")
                 if isinstance(data, list) and data:
@@ -65,10 +68,63 @@ def folder(c):
     return c["start_date"].replace("-", "")[2:] + " " + safe_name(c["name"])
 
 
-def find_comp(name, comps):
+def find_comp(name, comps, *, strict=False):
     target = key(re.sub(r"^\d{6}\s+", "", name))
     found = [c for c in comps.values() if target in (key(c["name"]), key(c["id"]))]
+    if strict and len(found) > 1:
+        raise ValueError("同名比赛不止一场，请用六位日期和 WCA 比赛 ID 命名目录。")
     return found[0] if len(found) == 1 else None
+
+
+def _index(rows):
+    if not isinstance(rows, list) or not all(
+        isinstance(c, dict) and all(isinstance(c.get(k), str) for k in ("id", "name", "start_date"))
+        for c in rows
+    ):
+        raise ValueError("比赛日历格式无效")
+    return {c["id"]: c for c in rows}
+
+
+def resolve_comp(name):
+    """按目录名查单场比赛。刚结束的比赛可能仍在网站月历的 upcoming 中。"""
+    try:
+        month = datetime.strptime("20" + name[:6], "%Y%m%d").strftime("%Y-%m")
+    except ValueError:
+        raise ValueError("目录开头的六位日期无效，请使用比赛首日。") from None
+    title = name[6:].strip()
+    if not key(title):
+        raise ValueError("请在六位日期后填写比赛全名或 WCA 比赛 ID。")
+
+    # 单场只读当月，不能因本地有数据就认定它已包含本场。
+    for origin in ORIGINS:
+        url = f"{origin}/stats/comp_calendar/{month}.json"
+        source = urllib.parse.urlsplit(origin).hostname
+        try:
+            data = cached(f"calendar-{source}-{month}", lambda: read(url, timeout=5), 3600)
+            comps = _index(data["past"] + data["upcoming"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        match = find_comp(name, comps, strict=True)
+        if match and folder(match)[:6] == name[:6]:
+            return match
+
+    # 仅发送比赛名。搜索允许模糊命中，归档必须精确核对名称或 ID 和首日。
+    try:
+        comps = _index(read(WCA + "?" + urllib.parse.urlencode({"q": title})))
+    except (OSError, ValueError):
+        # 离线时仍能使用旧版保存的历史索引。
+        history = DATA / "all_past_comps.json"
+        if history.is_file():
+            match = find_comp(name, _index(json.loads(history.read_bytes())), strict=True)
+            if match and folder(match)[:6] == name[:6]:
+                return match
+        raise ValueError("CubeRoot 未匹配到比赛，WCA 查询失败，请稍后重试。") from None
+    match = find_comp(name, comps, strict=True)
+    if not match:
+        raise ValueError(f"未找到「{title}」，请核对比赛全名或 WCA 比赛 ID。")
+    if folder(match)[:6] != name[:6]:
+        raise ValueError(f"目录日期与比赛首日不符，请使用「{folder(match)}」。")
+    return match
 
 
 def live(c):
@@ -130,7 +186,7 @@ def results(c):
     cid = c["id"]
     if not re.fullmatch("[A-Za-z0-9]+", cid):
         raise ValueError("无效比赛 ID")
-    url = "https://www.worldcubeassociation.org/api/v0/competitions/" + cid
+    url = WCA + "/" + cid
     try:
         rows = cached(cid + ".results", lambda: read(url + "/results"))
     except OSError:
