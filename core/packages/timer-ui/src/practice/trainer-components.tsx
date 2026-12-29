@@ -474,7 +474,7 @@ export function HistoryList({
  *  摆出来等于要用户手点一遍默认值。键盘 2 仍然在,当作把「不熟」直接提成「已掌握」的快捷键。
  *  只出图标、跟卡片标题挤同一行:卡片本体是图 + 打乱,标记是顺手一点的事,不该占两行文字。
  *  文字进 title / aria-label,不靠视觉也读得到。 */
-export function CaseMarkBar({ k, onlyActive = false }: { k: string; onlyActive?: boolean }) {
+export function CaseMarkBar({ k, onlyActive = false, shortcut = true }: { k: string; onlyActive?: boolean; shortcut?: boolean }) {
   const marks = useTrainerMarks(s => s.marks);
   const applyMarks = useTrainerMarks(s => s.applyMarks);
   const st = markStatus(marks, k);
@@ -488,7 +488,7 @@ export function CaseMarkBar({ k, onlyActive = false }: { k: string; onlyActive?:
         className={`trainer-mark-btn is-learning${active ? ' is-active' : ''}`}
         aria-pressed={active}
         aria-label={label}
-        title={`${label} (1)`}
+        title={shortcut ? `${label} (1)` : label}
         onClick={() => applyMarks([k], { s: active ? null : 'learning' })}
       >
         <Star size={22} fill="currentColor" aria-hidden />

@@ -1,6 +1,7 @@
 import {SITE_READER_HEADERS} from '@/lib/api-base';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {NextRequest} from 'next/server';
+import {SQ1_CS_VERSION} from '@cuberoot/shared/alg';
 import {devPublicAlg,publicTrainingSet} from '@/lib/dev-public-alg';
 import {proxy} from '../proxy';
 
@@ -15,6 +16,26 @@ beforeEach(()=>{
   vi.stubGlobal('fetch',network);
 });
 afterEach(()=>{vi.resetAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs();});
+
+it('reads the 1LLL and versioned SQ1 recognition files, including the solved shape', async () => {
+  const solved = { id: 2, name: 'Square / Square', subgroup: 'Solved', setup: '', algs: [[{ alg: '' }]] };
+  const cs = { puzzle: 'sq1', set: 'cs', cases: [solved] };
+  const paths = ['/v1/alg/sets/3x3/1lll', `/v1/alg/sets/sq1/cs?v=${SQ1_CS_VERSION}`];
+  network.mockResolvedValueOnce(Response.json({ ...file, set: '1lll' })).mockResolvedValueOnce(Response.json(cs));
+  for (const path of paths) {
+    const result = await proxy(new NextRequest('http://localhost:3000' + path));
+    expect(result.headers.get('x-cuberoot-alg-source')).toBe('live');
+  }
+  expect(network.mock.calls.map(([url]) => new URL(url).pathname + new URL(url).search)).toEqual(paths);
+  expect(publicTrainingSet({ ...cs, cases: [{ ...solved, name: 'Kite / Square' }] }, 'cs', 'sq1')).toBe(false);
+});
+
+it('keeps unrelated puzzle and query combinations on normal routing', async () => {
+  for (const route of ['3x3/cs', 'sq1/1lll', 'sq1/cs?v=other', `sq1/cs?v=${SQ1_CS_VERSION}&_=1`]) {
+    await proxy(new NextRequest('http://localhost:3000/v1/alg/sets/' + route));
+  }
+  expect(network).not.toHaveBeenCalled();
+});
 
 it('keeps the live library authoritative and merges overlapping public reads',async()=>{
   const current={...file,cases:[{...file.cases[0],id:76}]};

@@ -19,10 +19,28 @@ interface OnScreenKeyboardProps {
   /** 返回判定结果,用来给按钮闪一下绿/红;返回 null 表示这次点击没被受理。 */
   onAnswer: (value: string) => 'correct' | 'wrong' | null;
   className?: string;
+  correction?: string;
 }
 
-export default function OnScreenKeyboard({ buttons, onAnswer, className }: OnScreenKeyboardProps) {
+export default function OnScreenKeyboard({ buttons, onAnswer, className, correction }: OnScreenKeyboardProps) {
   const [feedback, setFeedback] = useState<ButtonFeedback>({ key: null, type: null });
+  const keyboardRef = useRef<HTMLDivElement>(null);
+  // Scroll only the keys, including when the device rotates during correction.
+  useEffect(() => {
+    const keyboard = keyboardRef.current;
+    if (!correction || !keyboard || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (keyboard.scrollHeight <= keyboard.clientHeight) return;
+      const key = keyboard.querySelector('[data-correction]')?.getBoundingClientRect();
+      if (!key) return;
+      const box = keyboard.getBoundingClientRect();
+      if (key.top < box.top) keyboard.scrollTop += Math.floor(key.top - box.top);
+      else if (key.bottom > box.bottom) keyboard.scrollTop += Math.ceil(key.bottom - box.bottom);
+    });
+    observer.observe(keyboard);
+    return () => observer.disconnect();
+  }, [correction]);
+
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -46,7 +64,7 @@ export default function OnScreenKeyboard({ buttons, onAnswer, className }: OnScr
   );
 
   return (
-    <div className={`on-screen-keyboard${className ? ` ${className}` : ''}`}>
+    <div ref={keyboardRef} className={`on-screen-keyboard${className ? ` ${className}` : ''}`}>
       {buttons.map(({ value, label, sub }) => {
         const feedbackClass = feedback.key === value && feedback.type
           ? ` kbd-btn--${feedback.type}`
@@ -54,6 +72,7 @@ export default function OnScreenKeyboard({ buttons, onAnswer, className }: OnScr
         return (
           <button
             key={value}
+            data-correction={correction === value || undefined}
             type="button"
             className={`kbd-btn${feedbackClass}`}
             onClick={() => handleClick(value)}

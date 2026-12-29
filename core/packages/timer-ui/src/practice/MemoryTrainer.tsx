@@ -1,6 +1,5 @@
 'use client';
 import { displayCaseAlg } from './alg_display';
-import { usePracticeActive } from './PracticeHost';
 
 import { shouldIgnoreTimerTarget } from '@cuberoot/timer-ui';
 
@@ -15,14 +14,15 @@ import { shouldIgnoreTimerTarget } from '@cuberoot/timer-ui';
  * 都用完了还可以按「最弱」加练。评「忘了」的卡当场塞回队列尾部附近 —— 一场之内
  * 至少再见一次,这是短期记忆能不能转成长期记忆的关键一步。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from './PracticeHost';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import Link, { CaseThumb, usePracticeActive } from './PracticeHost';
 import {
   Eye, Undo2, RotateCcw,
 } from 'lucide-react';
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
-import { CaseThumb } from './PracticeHost';
-import { CaseMarkBar, CaseThumbAction } from './trainer-components';
+import { PracticeProgress } from './PracticeProgress';
+import { ScrambleHeader } from './TrainerStage';
+import { CaseMarkBar } from './trainer-components';
 import { caseKey, findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
 import { generateScramble, purifyScramble, type ScrambleKind } from './trainer-scramble';
 import { validateStoredAlgCase } from './alg_validation';
@@ -43,7 +43,7 @@ import {
   usePreferredAlgs,
 } from './alg-preferred-algs';
 
-/** 四档自评。颜色沿用全站状态色:忘了=危险、犹豫=警告、记得=成功、秒答=品牌强调。 */
+/** 四档自评。颜色沿用全站状态色:忘了=危险、犹豫=警告、记得=成功、秒答=信息。 */
 const GRADES: Array<{ g: SrsGrade; cls: string; zh: string; en: string; hint: { zh: string; en: string } }> = [
   { g: 0, cls: 'again', zh: '忘了', en: 'Forgot', hint: { zh: '完全想不起来', en: 'No idea' } },
   { g: 1, cls: 'hard', zh: '犹豫', en: 'Hard', hint: { zh: '想了半天才出来', en: 'Recalled slowly' } },
@@ -53,7 +53,7 @@ const GRADES: Array<{ g: SrsGrade; cls: string; zh: string; en: string; hint: { 
 
 /** 间隔天数 → 人话。0 = 本场稍后再来。 */
 function ivLabel(days: number): string {
-  if (days <= 0) return tr({ zh: '本场重来', en: 'again now' });
+  if (days <= 0) return tr({ zh: '本场重来', en: 'This round' });
   if (days === 1) return tr({ zh: '1 天', en: '1d' });
   if (days < 30) return tr({ zh: `${days} 天`, en: `${days}d` });
   const mo = Math.round(days / 30);
@@ -81,7 +81,7 @@ interface UndoFrame {
 }
 
 export default function MemoryTrainer({
-  puzzle, set, cases, pool, scrambleKind, onExit, onShowCase, paused, reviewSingleCase,
+  puzzle, set, cases, pool, scrambleKind, scrambleFont, onExit, onShowCase, paused, reviewSingleCase,
 }: {
   puzzle: AlgPuzzle;
   set: string;
@@ -89,6 +89,7 @@ export default function MemoryTrainer({
   /** 训练池(已选 ∩ scope)。 */
   pool: string[];
   scrambleKind: ScrambleKind;
+  scrambleFont?: string;
   /** 「本场结束」面板里的「回训练模式」。 */
   onExit: () => void;
   /** 点大图弹该 case 的详情弹窗(与训练 / 复习卡片同一个入口)。 */
@@ -117,8 +118,6 @@ export default function MemoryTrainer({
   const [tally, setTally] = useState<SessionTally>(emptyTally);
   const [restoredPrompt, setRestoredPrompt] = useState(false);
   const [undo, setUndo] = useState<UndoFrame | null>(null);
-  /** 本场卡片总数的初始值(队列会因重学而变长,进度分母固定用它更稳)。 */
-  const [plannedTotal, setPlannedTotal] = useState(0);
 
   // 组队列。只在池 / 额度变化时重组 —— 评分会改 recs,但**不能**据此重排当前这场
   //(刷到一半整队洗牌,人就找不着北了)。所以 recs 读一次快照,不进依赖。
@@ -130,7 +129,6 @@ export default function MemoryTrainer({
       newLimit, sessionLimit, fillExtra, reviewSingleCase,
     });
     setQueue(q);
-    setPlannedTotal(q.length);
     setPos(0);
     setRevealed(false);
     setTally(emptyTally());
@@ -199,7 +197,6 @@ export default function MemoryTrainer({
       remainingTotal -= 1;
     }
     setQueue([...prefix, ...requeued, ...hydratedTail]);
-    setPlannedTotal(usedTotal + hydratedTail.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudRev, rebuild, poolSig, newLimit, sessionLimit, fillExtra, reviewSingleCase]);
 
@@ -261,11 +258,9 @@ export default function MemoryTrainer({
 
   // 剩余各类计数(队列里当前位置之后的)
   const remain = useMemo(() => {
-    const r = { due: 0, fresh: 0, extra: 0 };
+    const r = { due: 0, new: 0, extra: 0 };
     for (let i = pos; i < queue.length; i++) {
-      if (queue[i].kind === 'new') r.fresh++;
-      else if (queue[i].kind === 'extra') r.extra++;
-      else r.due++;
+      r[queue[i].kind]++;
     }
     return r;
   }, [queue, pos]);
@@ -273,6 +268,22 @@ export default function MemoryTrainer({
   const [chain, setChain] = useState<Chain | null>(null);
   const [firstGrade, setFirstGrade] = useState<SrsGrade | null>(null);
   const [chainFailed, setChainFailed] = useState(false);
+  const sessionRef = useRef<HTMLDivElement>(null);
+  const responseRef = useRef<HTMLDivElement>(null);
+  // 极短窗口只滚动本场内容。新题从打乱开始，揭示后优先保留完整公式。
+  useLayoutEffect(() => {
+    const session = sessionRef.current;
+    const response = responseRef.current;
+    if (!session) return;
+    if (!revealed) {
+      session.scrollTop = 0;
+    } else if (response && session.scrollHeight > session.clientHeight) {
+      const box = session.getBoundingClientRect();
+      const answer = response.getBoundingClientRect();
+      session.scrollTop += Math.min(answer.top - box.top, Math.max(0, answer.bottom - box.bottom));
+    }
+  }, [pos, revealed, firstGrade]);
+
   const undoSteps = useRef<Array<() => void>>([]);
   useEffect(() => {
     if (set !== 'lsll' || restoredPrompt) return;
@@ -386,11 +397,14 @@ export default function MemoryTrainer({
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (pausedRef.current) return;   // 详情弹窗盖着:Esc 归弹窗,别在背后揭示/记账
-      if (shouldIgnoreTimerTarget(e.target)) return;
+      // 图、星标和撤销点击后仍持有焦点。只让这些按钮接收原生激活键，保留评分与撤销。
+      const onCardButton = e.target instanceof Element && e.target.closest('.srs-root button');
+      if (shouldIgnoreTimerTarget(e.target) && !onCardButton) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code === 'KeyU' && !e.repeat) { e.preventDefault(); doUndo(); return; }
       if (!readyRef.current) return;
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
+        if (onCardButton) return;
         e.preventDefault();
         if (!e.repeat && !revealedRef.current) setRevealed(true);
         return;
@@ -406,8 +420,15 @@ export default function MemoryTrainer({
     return () => window.removeEventListener('keydown', onKey);
   }, [active, answer, doUndo]);
 
+  const undoButton = (
+    <button type="button" className="srs-link-btn" onClick={doUndo} disabled={!undo}
+      aria-keyshortcuts="U" aria-label={tr({ zh: '撤销上一次评分', en: 'Undo last grade' })}>
+      <Undo2 size={16} aria-hidden /> {tr({ zh: '撤销', en: 'Undo' })} <kbd className="trainer-keyboard-hint">U</kbd>
+    </button>
+  );
+
   if (pool.length === 0) {
-    return <div className="srs-empty">{tr({ zh: '尚未选 case', en: 'No cases selected' })}</div>;
+    return <div className="srs-empty">{tr({ zh: '尚未选择情况', en: 'No cases selected' })}</div>;
   }
 
   if (queue.length === 0) {
@@ -417,15 +438,15 @@ export default function MemoryTrainer({
         <h2>{tr({ zh: '今天没有到期的卡片', en: 'Nothing due today' })}</h2>
         <p className="srs-done-sub">
           {tr({
-            zh: '选中的公式都还在记忆里。想提前练可以在设置里打开「加练」,或者调高新卡额度学新的。',
-            en: 'Everything you picked is still fresh. Turn on “extra drilling” in settings to practise ahead, or raise the new-card limit to learn more.',
+            zh: '想提前复习，可以在设置里打开「加练」。想学新公式，可以调高「每场新卡」。',
+            en: 'Turn on “Extra drill” in settings to review early, or raise the new card limit to learn more.',
           })}
         </p>
         <div className="srs-done-actions">
-          <button type="button" className="srs-btn is-primary" onClick={rebuild}>
-            {tr({ zh: '重新组队列', en: 'Rebuild queue' })}
+          <button type="button" className="btn-primary" onClick={rebuild}>
+            {tr({ zh: '刷新', en: 'Refresh' })}
           </button>
-          <button type="button" className="srs-btn" onClick={onExit}>
+          <button type="button" className="btn-secondary" onClick={onExit}>
             {tr({ zh: '回训练模式', en: 'Back to training' })}
           </button>
         </div>
@@ -455,20 +476,21 @@ export default function MemoryTrainer({
             zh: '两步都评分时，按较低的评分安排下次复习。',
             en: 'When you rate both steps, the lower rating determines when to review the pair.',
           }) : tr({
-            zh: '到期的卡片已经按新间隔排好,明天再来接着刷。',
-            en: 'Everything is rescheduled — come back tomorrow and keep the streak.',
+            zh: '已根据本场评分安排下次复习。',
+            en: 'Your ratings determine when each card comes up again.',
           })}
         </p>
         <div className="srs-done-actions">
-          <button type="button" className="srs-btn is-primary" onClick={rebuild}>
+          <button type="button" className="btn-primary" onClick={rebuild}>
             {tr({ zh: '再来一场', en: 'Another session' })}
           </button>
-          <Link href="/alg/progress" className="srs-btn" prefetch={false}>
+          <Link href="/alg/progress" className="btn-secondary" prefetch={false}>
             {tr({ zh: '看学习进度', en: 'View progress' })}
           </Link>
-          <button type="button" className="srs-btn" onClick={onExit}>
+          <button type="button" className="btn-secondary" onClick={onExit}>
             {tr({ zh: '回训练模式', en: 'Back to training' })}
           </button>
+          {undoButton}
         </div>
       </div>
     );
@@ -479,7 +501,7 @@ export default function MemoryTrainer({
     return (
       <div className="srs-empty">
         {tr({ zh: '这张卡片已不在本公式集里', en: 'This card is no longer in the set' })}
-        <button type="button" className="srs-btn" onClick={skip} style={{ marginLeft: 12 }}>
+        <button type="button" className="btn-secondary" onClick={skip}>
           {tr({ zh: '跳过', en: 'Skip' })}
         </button>
       </div>
@@ -488,144 +510,100 @@ export default function MemoryTrainer({
 
   const k = caseKey(c);
   const phase = srsPhase(rec);
-  const pct = plannedTotal > 0 ? Math.min(100, (pos / Math.max(plannedTotal, queue.length)) * 100) : 0;
-  /**
-   * 三类卡片的名字。到期那类叫「到期」不叫「复习」—— 顶上那个模式 tab 已经占了「复习」
-   * 这个词(指 recap:选中的 case 各出一遍,与记忆排期毫无关系),两处同名只会让人以为
-   * 是同一件事。
-   */
-  const KIND_LABEL: Record<SrsQueueItem['kind'], string> = {
-    due: tr({ zh: '到期', en: 'Due' }),
-    new: tr({ zh: '新学', en: 'New' }),
-    extra: tr({ zh: '加练', en: 'Extra' }),
-  };
-  /**
-   * 点这张图能不能顶替「显示公式」:图得在(「打乱图」可以关掉)、且可以查看详情。
-   * 不成立时那颗按钮得留着,否则手机上(没有空格键)就没有揭示答案的入口了。
-   */
-  const thumbReveals = showThumb && !!onShowCase;
+  const isChain = set === 'lsll';
+  const step = firstGrade === null ? chain?.first : chain?.last;
+  const revealLabel = tr({ zh: '显示公式', en: 'Show algorithm' });
+  const detailsLabel = tr({ zh: '公式详情', en: 'Algorithm details' });
+  const kinds = [
+    { kind: 'due', label: tr({ zh: '到期', en: 'Due' }) },
+    { kind: 'new', label: tr({ zh: '新学', en: 'New' }) },
+    { kind: 'extra', label: tr({ zh: '加练', en: 'Extra' }) },
+  ] as const;
 
   return (
-    <div className="srs-root">
-      {/* 本场进度:一条细条 + 右侧「还剩什么」。不加外框,与全站留白风格一致。 */}
-      <div className="srs-session-head">
-        <div className="srs-session-bar" role="img"
-          aria-label={tr({ zh: `本场进度 ${pos}/${queue.length}`, en: `Session ${pos}/${queue.length}` })}>
-          <span style={{ width: `${pct}%` }} />
-        </div>
+    <div className="srs-root" ref={sessionRef}>
+      <PracticeProgress completed={pos} total={queue.length}>
         <div className="srs-session-meta">
-          <span className="srs-session-count">{pos}<i>/</i>{queue.length}</span>
-          {/* 「还剩什么」用与卡片徽章同一套名字(KIND_LABEL),不另起一套叫法 */}
-          {remain.due > 0 && <span className="srs-chip is-due">{KIND_LABEL.due} {remain.due}</span>}
-          {remain.fresh > 0 && <span className="srs-chip is-new">{KIND_LABEL.new} {remain.fresh}</span>}
-          {remain.extra > 0 && <span className="srs-chip is-extra">{KIND_LABEL.extra} {remain.extra}</span>}
+          {kinds.map(({ kind, label }) => remain[kind] > 0 && (
+            <span key={kind} aria-current={card.kind === kind ? 'true' : undefined}>
+              {label} {remain[kind]}
+            </span>
+          ))}
         </div>
-      </div>
+      </PracticeProgress>
 
-      <div className="srs-card">
-        {set === 'lsll' ? !chain ? (
-          chainFailed || failedSetup ? <button onClick={() => setReload(n => n+1)}>{tr({zh:'重新加载',en:'Retry'})}</button> :
-          <span>{tr({zh:'正在准备打乱',en:'Preparing scramble'})}</span>
-        ) : <>
-          <strong>{firstGrade === null ? '1  ZBLS' : '2  ZBLL'}</strong>
-          <FaceletsCube fd={firstGrade === null ? chain.start : chain.middle}
-            view={firstGrade === null ? 'iso' : 'plan'} size={168} alt={firstGrade === null ? 'ZBLS' : 'ZBLL'} />
-          {firstGrade === null && <div className="srs-scramble">{shownScramble}</div>}
-          {!revealed ? <button className="srs-reveal-btn" onClick={() => setRevealed(true)}>
-            {tr({zh:'显示公式', en:'Reveal algorithm'})}</button> :
-            <div className="srs-answer">
-              <strong>{firstGrade === null ? chain.first.name : chain.last?.name}</strong>
-              <code className="srs-answer-alg">{firstGrade === null ? chain.first.alg : chain.last?.alg}</code>
-              {!chain.last && <span>ZBLL Skip {chain.auf}</span>}
-              <div className="srs-grades">
-                {GRADES.map(({g, cls, zh, en, hint}) => <button key={g} className={`srs-grade is-${cls}`}
-                  title={tr(hint)} onClick={() => answer(g)}>{tr({zh,en})}</button>)}
+      {isChain && !chain ? (
+        <div className="srs-empty" role="status">
+          {chainFailed || failedSetup
+            ? <button type="button" className="btn-primary" onClick={() => setReload(n => n + 1)}>{tr({ zh: '重新加载', en: 'Retry' })}</button>
+            : tr({ zh: '正在准备打乱', en: 'Preparing scramble' })}
+        </div>
+      ) : (
+        <div className={`srs-card${isChain || showThumb ? ' has-diagram' : ''}`} data-revealed={revealed || undefined}>
+          <div className="srs-question">
+            {isChain && <strong>{firstGrade === null ? '1  ZBLS' : '2  ZBLL'}</strong>}
+            {shownScramble && (!isChain || firstGrade === null) && (
+              <div className="srs-scramble">
+                <ScrambleHeader scramble={shownScramble} font={scrambleFont} />
               </div>
-            </div>}
-        </> : <>
-        {/* case 名不出:这里的题面就是「看图回忆公式」,名字本身已经是半个答案。 */}
-        <div className="srs-card-top">
-          <span className={`srs-kind is-${card.kind}`}>{KIND_LABEL[card.kind]}</span>
-        </div>
-
-        {/* 图 + 一左一右夹着它的标记条:与训练 / 复习模式同一个 CaseMarkBar、同一套
-            .trainer-figure 网格,不另写一份标记按钮。 */}
-        <div className="trainer-figure">
-          <CaseMarkBar k={k} />
-          {showThumb && (
-            <CaseThumbAction
-              className="srs-thumb"
-              name={c.name}
-              onOpen={thumbReveals ? () => revealed ? onShowCase!(c) : setRevealed(true) : undefined}
-            >
-              <CaseThumb
-                puzzle={puzzle}
-                set={preferenceSet}
-                sticker={c.sticker}
-                alg={primary?.alg ?? c.standard ?? ''}
-                setup={scramble || c.setup}
-                size={210}
-                local
-              />
-            </CaseThumbAction>
-          )}
-        </div>
-
-        {/* 打乱只读不复制:要复制的人点图开详情弹窗,那里每条公式 / 打乱都自带复制按钮。 */}
-        {shownScramble && (
-          <div className="srs-scramble">
-            <code>{shownScramble}</code>
-          </div>
-        )}
-
-        {!revealed ? (
-          <div className="srs-reveal-zone">
-            <button type="button" className="srs-reveal-btn" onClick={() => setRevealed(true)}>
-              <Eye size={16} /> {tr({ zh: '显示公式', en: 'Show algorithm' })}
-              <kbd>{tr({ zh: '空格', en: 'Space' })}</kbd>
-            </button>
-            <p className="srs-reveal-hint">
-              {card.kind === 'new'
-                ? tr({ zh: '先看公式，练习后再评分。', en: 'Reveal the algorithm and try it before grading.' })
-                : tr({ zh: '先自己回忆一遍，再看公式。', en: 'Try to recall the algorithm before revealing it.' })}
-            </p>
-          </div>
-        ) : (
-          <div className="srs-answer">
-            <code className="srs-answer-alg">{displayCaseAlg(puzzle, preferenceSet, primary?.alg ?? c.standard ?? '')}</code>
-            <div className="srs-answer-tools">
-              {onShowCase && (
-                <button type="button" className="srs-link-btn" onClick={() => onShowCase(c)}>
-                  <Eye size={13} /> {tr({ zh: '公式详情', en: 'Algorithm details' })}
-                </button>
-              )}
-              <button type="button" className="srs-link-btn" onClick={() => resetCase(k)}
-                title={tr({ zh: '把这张卡当没学过重新开始', en: 'Treat this card as brand new' })}>
-                <RotateCcw size={13} /> {tr({ zh: '重置记忆', en: 'Reset card' })}
+            )}
+            {isChain && chain ? (
+              <FaceletsCube fd={firstGrade === null ? chain.start : chain.middle}
+                view={firstGrade === null ? 'iso' : 'plan'} size={210} alt={firstGrade === null ? 'ZBLS' : 'ZBLL'} />
+            ) : showThumb && (
+              <button type="button" className="srs-thumb" disabled={revealed && !onShowCase}
+                aria-label={revealed ? detailsLabel : revealLabel}
+                onClick={() => revealed ? onShowCase?.(c) : setRevealed(true)}>
+                <CaseThumb puzzle={puzzle} set={preferenceSet} sticker={c.sticker}
+                  alg={primary?.alg ?? c.standard ?? ''} setup={scramble || c.setup} size={210} local />
               </button>
-            </div>
-
-            <div className="srs-grades">
-              {GRADES.map(({ g, cls, zh, en, hint }) => (
-                <button
-                  key={g}
-                  type="button"
-                  className={`srs-grade is-${cls}`}
-                  onClick={() => answer(g)}
-                  title={tr(hint)}
-                >
-                  <span className="srs-grade-label">{tr({ zh, en })}</span>
-                  <span className="srs-grade-iv">{ivLabel(previews[g])}</span>
-                  <kbd>{g + 1}</kbd>
-                </button>
-              ))}
-            </div>
+            )}
           </div>
-        )}
 
-        </>}
-        {/* 这张卡的记忆档案:让人看得见「为什么现在轮到它」 */}
-        <div className="srs-card-foot">
+          <div className="srs-response" ref={responseRef}>
+            {!revealed ? (
+              <button type="button" className="btn-primary srs-reveal-btn" onClick={() => setRevealed(true)}
+                aria-keyshortcuts="Space Enter">
+                <Eye size={19} aria-hidden /> {revealLabel}
+                <kbd>{tr({ zh: '空格', en: 'Space' })}</kbd>
+              </button>
+            ) : (
+              <div className="srs-answer">
+                {isChain && <strong>{step?.name}</strong>}
+                <code className="srs-answer-alg" aria-live="polite">
+                  {isChain ? step?.alg : displayCaseAlg(puzzle, preferenceSet, primary?.alg ?? c.standard ?? '')}
+                </code>
+                {isChain && !chain?.last && <span>ZBLL Skip {chain?.auf}</span>}
+                <div className="srs-grades">
+                  {GRADES.map(({ g, cls, zh, en, hint }) => (
+                    <button key={g} type="button" className={`srs-grade is-${cls}`}
+                      onClick={() => answer(g)} aria-keyshortcuts={String(g + 1)} aria-description={tr(hint)}>
+                      <span className="srs-grade-label">{tr({ zh, en })} <kbd>{g + 1}</kbd></span>
+                      {!isChain && <span className="srs-grade-iv">{ivLabel(previews[g])}</span>}
+                    </button>
+                  ))}
+                </div>
+                {!isChain && (
+                  <div className="srs-answer-tools">
+                    {onShowCase && (
+                      <button type="button" className="srs-link-btn" onClick={() => onShowCase(c)}>
+                        <Eye size={16} aria-hidden /> {detailsLabel}
+                      </button>
+                    )}
+                    <button type="button" className="srs-link-btn srs-reset" onClick={() => resetCase(k)}>
+                      <RotateCcw size={15} aria-hidden /> {tr({ zh: '重置记忆', en: 'Reset card' })}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="srs-card-foot">
+        {!isChain && <CaseMarkBar k={k} shortcut={false} />}
+        <div className="srs-record">
           <span className={`srs-phase is-${phase}`}>
             {phase === 'new' ? tr({ zh: '没练过', en: 'Never studied' })
               : phase === 'relearn' ? tr({ zh: '重学中', en: 'Relearning' })
@@ -639,12 +617,8 @@ export default function MemoryTrainer({
               {rec.l > 0 && <span className="srs-foot-lapse">{tr({ zh: `忘过 ${rec.l} 次`, en: `${rec.l} lapses` })}</span>}
             </>
           )}
-          <span className="srs-foot-sp" />
-          <button type="button" className="srs-link-btn" onClick={doUndo} disabled={!undo}
-            title={tr({ zh: '撤销上一次评分(U)', en: 'Undo last grade (U)' })}>
-            <Undo2 size={13} /> {tr({ zh: '撤销', en: 'Undo' })}
-          </button>
         </div>
+        {undoButton}
       </div>
     </div>
   );

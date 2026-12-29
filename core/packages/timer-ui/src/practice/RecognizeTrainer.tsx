@@ -20,7 +20,9 @@ import { VisualCube } from './PracticeHost';
 import { CaseThumb } from './PracticeHost';
 import { tr } from './messages';
 import styles from './RecognizeTrainer.module.css';
-import { Check } from 'lucide-react';
+import { ArrowLeft, Check, Pause, Play } from 'lucide-react';
+import { RECOGNITION_TRAINING_SETS } from '@cuberoot/shared/timer/training-set-metadata';
+import { PracticeProgress } from './PracticeProgress';
 
 type BilingualText = { zh: string; en: string };
 
@@ -64,6 +66,8 @@ function TrainerShell({
   backHref: string;
   children: ReactNode;
 }) {
+  const host = useTrainingHost();
+  if (host) return <div className={`trainer-root trainer-root--fixed ${styles.host}`}>{children}</div>;
   if (!title) return <>{children}</>;
   return (
     <main className={styles.page}>
@@ -150,13 +154,10 @@ export default function RecognizeTrainer({
     pendingRef.current = v;
     setPendingKeyState(v);
   }, []);
-  const [shakeHint, setShakeHint] = useState(false);
-  const prevMistakeRef = useRef(mistake);
 
   const currentCase = currentCaseFn();
   const totalCases = queue.length + results.length - (mistake === '' ? 0 : 1);
   const completed = results.length;
-  const progressPercent = totalCases > 0 ? (completed / totalCases) * 100 : 0;
   const image = currentCase ? recog.image(currentCase, mistake !== '') : null;
   const imageAlt = currentCase && mistake
     ? recog.label(currentCase.name)
@@ -171,15 +172,6 @@ export default function RecognizeTrainer({
     if (!hydrated || !dataReady) return;
     setInitial();
   }, [setInitial, hydrated, dataReady]);
-
-  useEffect(() => {
-    if (prevMistakeRef.current === '' && mistake !== '') {
-      setShakeHint(true);
-      const t = setTimeout(() => setShakeHint(false), 2000);
-      return () => clearTimeout(t);
-    }
-    prevMistakeRef.current = mistake;
-  }, [mistake]);
 
   // 换题、或换集合(换 store)时,半截的前缀不能跟着走过去。
   useEffect(() => {
@@ -259,15 +251,15 @@ export default function RecognizeTrainer({
     return () => document.removeEventListener('keydown', handleKeyPress);
   }, [active, handleKeyPress]);
 
+  const answerLabel = currentCase && mistake ? (recog.answerLabel ?? recog.label)(currentCase.name) : '';
   const getHint = (): string => {
     if (gameState === 'playing' && pendingKey) {
       return `${pendingKey}_ ...`;
     }
     if (gameState === 'playing' && mistake && currentCase) {
-      const label = (recog.answerLabel ?? recog.label)(currentCase.name);
       return tr({
-        zh: `选 ${label} 继续`,
-        en: `Select ${label} to continue`,
+        zh: `选 ${answerLabel} 继续`,
+        en: `Select ${answerLabel} to continue`,
       });
     }
     if (gameState === 'playing' && !mistake) {
@@ -312,7 +304,7 @@ export default function RecognizeTrainer({
             <button type="button" className="btn-secondary" onClick={() => setScopeDraft(allKeys)}>
               {tr({ zh: '全选', en: 'Select all' })}
             </button>
-            <button type="button" className="btn-secondary" onClick={() => setScopeDraft([])}>
+            <button type="button" className={styles.clear} onClick={() => setScopeDraft([])}>
               {tr({ zh: '清空', en: 'Clear' })}
             </button>
             <span role="status">{tr({
@@ -373,7 +365,7 @@ export default function RecognizeTrainer({
     return (
       <TrainerShell backHref={backHref} title={pageTitle} intro={pageIntro} showSq1Tools={showSq1Tools}>
       <div className={`${styles.done} training-page`}>
-        <h2>{tr({ zh: '🎉 训练完成！', en: '🎉 Training Complete!' })}</h2>
+        <h2>{tr({ zh: '训练完成', en: 'Training complete' })}</h2>
         <p className={styles.score}>
           {tr({ zh: '正确', en: 'Correct' })}{' '}
           <strong className={styles.correct}>{correctCount}</strong> /{' '}
@@ -397,8 +389,8 @@ export default function RecognizeTrainer({
           <button className="btn-secondary" type="button" onClick={restartEvaluation}>
             {tr({ zh: '重新评估', en: 'Restart evaluation' })}
           </button>
-          <Link className={`btn-secondary ${styles.textLinkButton}`} href={completionHref}>
-            <span aria-hidden="true">←</span> <span className="sr-only">{host ? tr({ zh: '返回计时器', en: 'Back to timer' }) : tr({ zh: '返回首页', en: 'Home' })}</span>
+          <Link className="btn-secondary" href={completionHref}>
+            <ArrowLeft size={18} aria-hidden /> <span className="sr-only">{host ? tr({ zh: '返回计时器', en: 'Back to timer' }) : tr({ zh: '返回首页', en: 'Home' })}</span>
           </Link>
         </div>
       </div>
@@ -406,129 +398,108 @@ export default function RecognizeTrainer({
     );
   }
 
+  const playing = gameState === 'playing';
+  const caseName = currentCase && mistake ? recog.label(currentCase.name) : '';
+  const solution = currentCase && mistake ? recog.solution(currentCase.name, currentCase) : '';
+  const buttons = currentCase ? recog.buttons(currentCase) : [];
+  const correction = currentCase && mistake ? (recog.answerFor?.(currentCase.name) ?? currentCase.name) : undefined;
+
   return (
     <TrainerShell backHref={backHref} title={pageTitle} intro={pageIntro} showSq1Tools={showSq1Tools}>
-    <div className={`${styles.trainer}${recog.id === 'pll' ? ` ${styles.pllTrainer}` : ''} training-page`}>
-      {recognitionGuideHref && (
-        <div className={styles.guideRow}>
-          {recog.id === 'pll' && <button className="btn-secondary" type="button" onClick={openScope}>
-            {tr({ zh: '训练范围', en: 'Training scope' })}
-          </button>}
-          <Link
-            className="btn-secondary"
-            href={recognitionGuideHref}
-            prefetch={false}
-          >
-            {tr({ zh: '识别指南', en: 'Recognition guide' })}
-          </Link>
-        </div>
-      )}
-      <div className={styles.progressWrap}>
-        <div
-          className={styles.progress}
-          role="progressbar"
-          aria-label={tr({ zh: '训练进度', en: 'Training progress' })}
-          aria-valuemin={0}
-          aria-valuemax={totalCases}
-          aria-valuenow={completed}
-          aria-valuetext={tr({ zh: `已完成 ${completed}，共 ${totalCases}`, en: `${completed} of ${totalCases} complete` })}
-        >
-          <div
-            className={styles.progressFill}
-            style={{ width: `${progressPercent}%` }}
-          />
-          <span className={styles.progressText}>{completed}/{totalCases}</span>
-        </div>
-      </div>
+      <div className={`${styles.trainer} training-page`} data-set={recog.id}>
+        <PracticeProgress completed={completed} total={totalCases}>
+          {recognitionGuideHref && (
+            <div className={styles.guideRow}>
+              {recog.id === 'pll' && <button type="button" onClick={openScope}>
+                {tr({ zh: '训练范围', en: 'Training scope' })}
+              </button>}
+              <Link href={recognitionGuideHref} prefetch={false}>
+                {tr({ zh: '识别指南', en: 'Recognition guide' })}
+              </Link>
+            </div>
+          )}
+        </PracticeProgress>
 
-      <div className={styles.image}>
-        {image && (
-          <div className={gameState === 'paused' ? styles.imagePaused : undefined}>
-            {image.renderer === 'sq1-top-layer' && image.sticker ? (
-              <CaseThumb
-                puzzle="sq1"
-                set="cs"
-                sticker={image.sticker}
-                alg={image.alg ?? ''}
-                setup={image.setup}
-                size={image.size}
-                local
-                sq1Layer="top"
-                alt={imageAlt}
-              />
-            ) : (
-              <VisualCube
-                setup={image.setup}
-                view={image.view}
-                mask={image.mask}
-                size={image.size}
-                hideGreySides={image.hideGreySides}
-                alt={imageAlt}
-                local
-              />
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className={styles.response}>
-        <div
-          className={`${styles.hint}${shakeHint ? ` ${styles.shake}` : ''}`}
-          ref={hint} tabIndex={-1}
-          role="status"
-          aria-live="polite"
-        >
-          {getHint()}
-        </div>
-
-        {gameState === 'paused' && (
-          <button className={`btn-primary ${styles.primaryAction}`} type="button" onClick={resumePlay}>
-            {results.length === 0
-              ? tr({ zh: '▶ 开始', en: '▶ Start' })
-              : tr({ zh: '▶ 继续', en: '▶ Resume' })}
-            <span className={styles.shortcut}> ({tr({ zh: '空格', en: 'Space' })})</span>
-          </button>
-        )}
-
-        {trainMode === 'recognition' && gameState === 'playing' && (
-          <OnScreenKeyboard
-            buttons={recog.buttons(currentCase ?? undefined)}
-            onAnswer={value => {
-              setPendingKey(null);
-              return submitAnswer(value);
-            }}
-            className={recog.id === 'sq1-shape' ? 'on-screen-keyboard--wide-labels' : undefined}
-          />
-        )}
-
-        {gameState === 'playing' && (
-          <div className={styles.actions}>
-            <button className="btn-secondary" type="button" onClick={pausePlay}>
-              {tr({ zh: '暂停', en: 'Pause' })}<span className={styles.shortcut}> (Esc)</span>
+        {!playing ? (
+          <div className={styles.start}>
+            {!pageTitle && <h2>{tr(RECOGNITION_TRAINING_SETS[recog.id])}</h2>}
+            <button className={`btn-primary ${styles.primaryAction}`} type="button" onClick={resumePlay}
+              aria-keyshortcuts="Space">
+              <Play size={17} fill="currentColor" aria-hidden />
+              {results.length === 0 ? tr({ zh: '开始', en: 'Start' }) : tr({ zh: '继续', en: 'Resume' })}
+              <kbd className={styles.shortcut}>{tr({ zh: '空格', en: 'Space' })}</kbd>
             </button>
-            {!mistake ? (
-              <button className="btn-secondary" type="button" onClick={() => { setPendingKey(null); giveUpOnCase(); }}>
-                {tr({ zh: '放弃', en: 'Give up' })}<span className={styles.shortcut}> (S/?)</span>
-              </button>
-            ) : currentCase && (
-              <FollowUpPractice set={recog.id} instance={currentCase} guess={mistake}
-                returnFocus={() => hint.current?.focus({ preventScroll: true })} />
-            )}
           </div>
-        )}
-
-        {gameState === 'playing' && mistake && currentCase && (
-          <div className={styles.answer}>
-            <div className={styles.answerName}>
-              {recog.label(currentCase.name)}
+        ) : (
+          <div className={styles.play} data-many={buttons.length > 28 || undefined}>
+            <div className={styles.question} data-correction={!!mistake || undefined}>
+              <div className={styles.image}>
+                {image && (
+                  image.renderer === 'sq1-top-layer' && image.sticker ? (
+                    <CaseThumb
+                      puzzle="sq1"
+                      set="cs"
+                      sticker={image.sticker}
+                      alg={image.alg ?? ''}
+                      setup={image.setup}
+                      size={image.size}
+                      local
+                      sq1Layer="top"
+                      alt={imageAlt}
+                    />
+                  ) : (
+                    <VisualCube
+                      setup={image.setup}
+                      view={image.view}
+                      mask={image.mask}
+                      size={image.size}
+                      hideGreySides={image.hideGreySides}
+                      alt={imageAlt}
+                      local
+                    />
+                  )
+                )}
+              </div>
+              <div className={styles.hint} ref={hint} tabIndex={-1} role="status" aria-live="polite">
+                {getHint()}
+              </div>
+              {mistake && currentCase && (
+                <div className={styles.answer}>
+                  {caseName !== answerLabel && <strong>{caseName}</strong>}
+                  {solution && <code>{solution}</code>}
+                </div>
+              )}
             </div>
-            <div className={styles.answerSolution}>
-              {recog.solution(currentCase.name, currentCase)}
+            <div className={styles.response}>
+              {trainMode === 'recognition' && (
+                <OnScreenKeyboard
+                  buttons={buttons}
+                  correction={correction}
+                  onAnswer={value => {
+                    setPendingKey(null);
+                    return submitAnswer(value);
+                  }}
+                  className={recog.id === 'sq1-shape' ? 'on-screen-keyboard--wide-labels' : undefined}
+                />
+              )}
+              <div className={styles.actions}>
+                <button className="btn-secondary" type="button" onClick={pausePlay} aria-keyshortcuts="Escape">
+                  <Pause size={15} aria-hidden /> {tr({ zh: '暂停', en: 'Pause' })}<kbd className={styles.shortcut}>Esc</kbd>
+                </button>
+                {!mistake ? (
+                  <button className="btn-secondary" type="button"
+                    onClick={() => { setPendingKey(null); giveUpOnCase(); }} aria-keyshortcuts="S ?">
+                    {tr({ zh: '放弃', en: 'Give up' })}<kbd className={styles.shortcut}>S / ?</kbd>
+                  </button>
+                ) : currentCase && (
+                  <FollowUpPractice set={recog.id} instance={currentCase} guess={mistake}
+                    returnFocus={() => hint.current?.focus({ preventScroll: true })} />
+                )}
+              </div>
             </div>
           </div>
         )}
       </div>
-    </div>
     </TrainerShell>
   );
 }

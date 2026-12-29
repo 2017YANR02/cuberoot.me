@@ -168,6 +168,9 @@ export type AlgFileLoader = (puzzle: AlgPuzzle, set: string, opts?: AlgLoadOptio
 let algFileLoader: AlgFileLoader | null = null;
 export function configureAlgFileLoader(loader: AlgFileLoader | null): void { algFileLoader = loader; }
 
+// The development reader accepts the same public version as the training client.
+export const SQ1_CS_VERSION = '2026-08-15-squanmate';
+
 async function fetchAlgFile(puzzle: AlgPuzzle, set: string, opts?: AlgLoadOptions): Promise<AlgFile> {
   // NOTE: 用 build-time NODE_ENV 而不是 hostname 检查 — 走 LAN IP / 隧道域名(dev.cuberoot.me)
   // 等其它 dev host 时,hostname 检查会错判成 prod 直接打 api.cuberoot.me 跨域,
@@ -188,7 +191,7 @@ async function fetchAlgFile(puzzle: AlgPuzzle, set: string, opts?: AlgLoadOption
   // The SQ1 CS data was realigned to Squanmate's canonical 170-case table.
   // Keep this versioned query until every pre-migration one-hour cache has expired,
   // otherwise a new client can briefly pair migrated user keys with stale case data.
-  if (puzzle === 'sq1' && set === 'cs') query.set('v', '2026-08-15-squanmate');
+  if (puzzle === 'sq1' && set === 'cs') query.set('v', SQ1_CS_VERSION);
   // Five EP source formulas omitted their final U/D alignment. Bust the public
   // cache so their corrected setups and thumbnails replace the malformed state immediately.
   if (puzzle === 'sq1' && set === 'ep') query.set('v', '2026-08-31-ep-auf');

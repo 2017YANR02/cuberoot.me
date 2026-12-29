@@ -4,14 +4,19 @@
 .trainer-opts-num { display: inline-flex; align-items: center; gap: 6px; }
 .trainer-opts-num-input {
   width: 4.5em;
-  padding: 3px 6px;
+  min-height: 36px;
+  padding: 6px 8px;
   border-radius: 6px;
   border: 1px solid var(--input);
   background: var(--background);
   color: var(--foreground);
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .trainer-opts-num-input { min-height: 44px; }
 }
 
 /* ── 顶部进度条(SetProgressStrip)────────────────────────────── */
@@ -95,288 +100,224 @@ a.trainer-strip-num, button.trainer-strip-num { cursor: pointer; }
 
 /* ── 记忆模式主体 ─────────────────────────────────────────────── */
 
-.srs-root {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 4px 20px 40px;
-  width: 100%;
-}
-
-.srs-empty,
-.srs-done {
-  max-width: 560px;
-  margin: 48px auto;
-  padding: 0 20px;
+/* 顶栏控件已挂到计时器。留给整场内容一个滚动区，长打乱和长公式自然换行。 */
+.trainer-root--fixed[data-memory] > .trainer-topbar:empty { display: none; }
+.srs-root, .srs-empty, .srs-done {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 60rem);
+  margin-inline: auto;
   text-align: center;
-  color: var(--muted-foreground);
-}
-.srs-done h2 {
-  margin: 0 0 14px;
-  font-size: 1.35rem;
-  font-weight: 620;
-  color: var(--foreground);
-}
-.srs-done-sub { font-size: 0.86rem; line-height: 1.6; margin: 14px 0 0; }
-.srs-done-stats {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 12px 32px;
-}
-.srs-done-stat { display: flex; flex-direction: column; line-height: 1.15; }
-.srs-done-stat b {
-  font-size: 1.7rem;
-  font-weight: 650;
   color: var(--foreground);
   font-variant-numeric: tabular-nums;
 }
-.srs-done-stat span { font-size: 0.76rem; color: var(--muted-foreground); }
-.srs-done-stat.is-again b { color: var(--destructive); }
-.srs-done-stat.is-easy b { color: var(--signal-success); }
-.srs-done-actions {
+.trainer-root--fixed > :is(.srs-root, .srs-empty, .srs-done) {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.srs-root {
+  gap: clamp(8px, 2vh, 24px);
+}
+.srs-root > * { flex-shrink: 0; }
+.srs-root > .srs-empty { margin-block: auto; }
+.srs-session-meta, .srs-record {
   display: flex;
-  justify-content: center;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 22px;
+  gap: 2px clamp(8px, 2vw, 16px);
 }
-.srs-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border-radius: 8px;
-  border: 1px solid var(--border-default);
-  background: transparent;
-  color: var(--foreground);
-  font-size: 0.87rem;
-  font-family: inherit;
-  cursor: pointer;
-  text-decoration: none;
-}
-.srs-btn.is-primary {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border-color: transparent;
-}
-@media (hover: hover) {
-  .srs-btn:hover { border-color: var(--border-strong); }
-  .srs-btn.is-primary:hover { background: color-mix(in srgb, var(--primary) 88%, black); }
-}
+.srs-session-meta span, .srs-record span { white-space: nowrap; }
+.srs-session-meta [aria-current] { color: var(--foreground); font-weight: 600; }
+.srs-record { flex: 1; }
+.srs-card-foot .trainer-mark-btn { width: 44px; height: 44px; }
+.srs-card-foot .trainer-mark-btn:not(.is-active) svg { fill: none; }
+.srs-phase { color: var(--foreground); }
+.srs-phase.is-relearn { color: var(--destructive); }
+.srs-phase.is-mature { color: var(--signal-success); }
 
-/* 本场进度 */
-.srs-session-head { margin: 2px 0 20px; }
-.srs-session-bar {
+/* 题目、揭示、评分共用中轴。给一行公式和评分留位，切换时不移动题图。 */
+.srs-card, .srs-question, .srs-response, .srs-answer {
   display: flex;
-  height: 4px;
-  border-radius: 2px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--foreground) 9%, transparent);
-}
-.srs-session-bar span {
-  background: var(--accent);
-  transition: width 0.22s ease;
-}
-.srs-session-meta {
-  display: flex;
+  flex-direction: column;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  margin-top: 7px;
-  font-size: 0.75rem;
-  color: var(--muted-foreground);
-}
-.srs-session-count {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  color: var(--foreground);
-}
-.srs-session-count i { font-style: normal; color: var(--faint-foreground); margin: 0 1px; }
-.srs-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.72rem;
-  font-variant-numeric: tabular-nums;
-}
-.srs-chip.is-due { color: var(--signal-info); }
-.srs-chip.is-new { color: var(--accent); }
-.srs-chip.is-extra { color: var(--muted-foreground); }
-
-/* 卡片本体 —— 不画外框,靠留白与层级分区 */
-.srs-card { display: flex; flex-direction: column; align-items: center; }
-
-.srs-card-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.srs-kind {
-  font-size: 0.68rem;
-  letter-spacing: 0.04em;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
-  color: var(--muted-foreground);
-}
-.srs-kind.is-new { background: var(--accent-soft); color: var(--accent); }
-.srs-kind.is-due { background: color-mix(in srgb, var(--signal-info) 15%, transparent); color: var(--signal-info); }
-
-.srs-thumb { line-height: 0; }
-.srs-thumb :is(img, svg) { max-width: 100%; height: auto; }
-
-.srs-scramble {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  max-width: 100%;
-}
-.srs-scramble code {
-  font-family: var(--font-mono), monospace;
-  font-size: 0.88rem;
-  color: var(--muted-foreground);
+  width: 100%;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-
-/* 揭示前 */
-.srs-reveal-zone {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin: 24px 0 8px;
+.srs-card {
+  margin-block: auto;
+  gap: clamp(12px, 3vh, 32px);
+  --srs-cube: min(210px, 26vh, 64vw);
 }
-.srs-reveal-btn {
-  display: inline-flex;
+.srs-question { gap: clamp(6px, 1.5vh, 16px); }
+.srs-question > * { max-width: 100%; }
+.srs-scramble .trainer-scramble-text {
+  margin: 0;
+  line-height: 1.35;
+  font-size: calc(var(--srs-scramble-size, clamp(21px, 5vw, 32px)) * var(--solo-scramble-scale, 1));
+  text-wrap: balance;
+}
+.srs-card:not(.has-diagram) { --srs-scramble-size: clamp(26px, 6vw, 44px); }
+.srs-card[data-revealed] .trainer-scramble-text { color: var(--muted-foreground); }
+.srs-thumb {
+  width: var(--srs-cube);
+  aspect-ratio: 1;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 11px 26px;
-  border-radius: 10px;
-  border: 1px solid var(--border-strong);
-  background: var(--card);
-  color: var(--foreground);
-  font-size: 0.95rem;
-  font-family: inherit;
+  justify-content: center;
+  background: none;
+  border: 0;
+  padding: 0;
   cursor: pointer;
 }
-@media (hover: hover) {
-  .srs-reveal-btn:hover { border-color: var(--accent); color: var(--accent); }
+.srs-question :is(.puzzle-art, img, svg) {
+  max-width: var(--srs-cube);
+  max-height: var(--srs-cube);
+  object-fit: contain;
 }
-.srs-reveal-btn kbd {
-  font-family: var(--font-mono), monospace;
-  font-size: 0.7rem;
-  padding: 1px 6px;
-  border-radius: 4px;
-  border: 1px solid var(--border-default);
-  color: var(--faint-foreground);
-}
-.srs-reveal-hint { margin: 0; font-size: 0.78rem; color: var(--faint-foreground); text-align: center; }
-
-/* 揭示后 */
-.srs-answer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-  margin-top: 18px;
-}
-.srs-answer-alg { max-width: 100%; text-align: center; overflow-wrap: anywhere; font-size: 1.1em; }
-.srs-answer-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 10px;
-}
-.srs-link-btn {
+.srs-response { min-height: 10.5rem; justify-content: center; }
+.srs-reveal-btn.btn-primary {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 0;
-  border: none;
-  background: none;
+  gap: 9px;
+  min-height: 48px;
+  padding: 12px 26px;
+  font-size: 1.0625rem;
+}
+.srs-root kbd, .srs-done kbd {
   font-family: inherit;
-  font-size: 0.76rem;
+  font-size: .75rem;
+  font-weight: 500;
+  opacity: .72;
+}
+.srs-answer-alg {
+  max-width: 100%;
+  font: 550 clamp(20px, 4.4vw, 30px)/1.35 var(--font-mono, monospace);
+  text-wrap: balance;
+}
+.srs-answer-tools, .srs-link-btn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 24px;
+}
+.srs-link-btn {
+  min-height: 44px;
+  background: none;
+  border: 0;
+  padding: 0;
+  gap: 5px;
+  font: inherit;
+  font-size: .875rem;
   color: var(--muted-foreground);
   cursor: pointer;
 }
-.srs-link-btn:disabled { color: var(--faint-foreground); cursor: default; }
-@media (hover: hover) {
-  .srs-link-btn:not(:disabled):hover { color: var(--accent); }
-}
-
-/* 四档评分 */
+.srs-link-btn.srs-reset { color: var(--destructive); }
+.srs-link-btn:disabled { opacity: .45; cursor: default; }
 .srs-grades {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  width: 100%;
-  max-width: 520px;
-  margin-top: 22px;
+  gap: clamp(6px, 1.5vw, 12px);
+  width: min(100%, 36rem);
+  margin-top: clamp(10px, 2vh, 20px);
 }
 .srs-grade {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 9px 2px;
   gap: 2px;
-  padding: 10px 4px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--border-default);
-  background: transparent;
-  font-family: inherit;
-  cursor: pointer;
-  color: var(--foreground);
-}
-.srs-grade-label { font-size: 0.9rem; font-weight: 560; }
-.srs-grade-iv {
-  font-size: 0.7rem;
-  color: var(--muted-foreground);
+  font: inherit;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
+  background: color-mix(in srgb, var(--grade-color) 14%, var(--background));
+  color: var(--foreground);
+  cursor: pointer;
 }
-.srs-grade kbd {
-  font-family: var(--font-mono), monospace;
-  font-size: 0.64rem;
-  color: var(--faint-foreground);
+.srs-grade.is-again { --grade-color: var(--destructive); }
+.srs-grade.is-hard { --grade-color: var(--signal-warning); }
+.srs-grade.is-good { --grade-color: var(--signal-success); }
+.srs-grade.is-easy { --grade-color: var(--signal-info); }
+.srs-grade-label {
+  color: var(--grade-color);
+  color: color-mix(in srgb, var(--grade-color) 52%, var(--foreground));
+  font-weight: 600;
+  font-size: clamp(14px, 3.6vw, 16px);
 }
-.srs-grade.is-again { border-color: color-mix(in srgb, var(--destructive) 45%, transparent); }
-.srs-grade.is-hard { border-color: color-mix(in srgb, var(--signal-warning) 45%, transparent); }
-.srs-grade.is-good { border-color: color-mix(in srgb, var(--signal-success) 45%, transparent); }
-.srs-grade.is-easy { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-.srs-grade.is-again .srs-grade-label { color: var(--destructive); }
-.srs-grade.is-hard .srs-grade-label { color: var(--signal-warning); }
-.srs-grade.is-good .srs-grade-label { color: var(--signal-success); }
-.srs-grade.is-easy .srs-grade-label { color: var(--accent); }
+.srs-grade-iv { font-size: .75rem; }
 @media (hover: hover) {
-  .srs-grade.is-again:hover { background: color-mix(in srgb, var(--destructive) 12%, transparent); }
-  .srs-grade.is-hard:hover { background: color-mix(in srgb, var(--signal-warning) 12%, transparent); }
-  .srs-grade.is-good:hover { background: color-mix(in srgb, var(--signal-success) 12%, transparent); }
-  .srs-grade.is-easy:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .srs-grade:hover { background: color-mix(in srgb, var(--grade-color) 24%, var(--background)); }
+  .srs-link-btn:enabled:hover, .srs-thumb:enabled:hover { opacity: .76; }
 }
+:is(.srs-root, .srs-done, .srs-empty) :is(button, a):active:not(:disabled) { opacity: .65; }
+:is(.srs-root, .srs-done, .srs-empty) :is(button, a):focus-visible {
+  outline: none;
+  color: var(--accent);
+}
+.srs-grade:focus-visible .srs-grade-label { color: inherit; }
+:is(.srs-root, .srs-done, .srs-empty) .btn-primary:focus-visible {
+  background: var(--foreground);
+  color: var(--background);
+}
+.srs-thumb:focus-visible { opacity: .7; }
 
-/* 卡片记忆档案 */
-.srs-card-foot {
-  display: flex;
+.srs-empty, .srs-done {
+  max-width: 38rem;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  width: 100%;
-  max-width: 520px;
-  margin-top: 20px;
-  padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
-  font-size: 0.73rem;
-  color: var(--faint-foreground);
+  justify-content: center;
+  justify-content: safe center;
+  gap: 18px;
+  padding-block: 20px;
+  color: var(--muted-foreground);
 }
-.srs-phase.is-new { color: var(--accent); }
-.srs-phase.is-relearn { color: var(--destructive); }
-.srs-phase.is-young { color: var(--signal-warning); }
-.srs-phase.is-mature { color: var(--signal-success); }
-.srs-foot-lapse { color: var(--destructive); }
-.srs-foot-sp { flex: 1 1 auto; min-width: 0; }
+.srs-done h2 { margin: 0; font-size: 1.5rem; font-weight: 600; color: var(--foreground); }
+.srs-done-sub { margin: 0; line-height: 1.55; text-wrap: balance; }
+.srs-done-stats, .srs-done-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.srs-done-stat { display: grid; min-width: 4rem; font-size: .875rem; }
+.srs-done-stat b { font-size: 1.75rem; color: var(--foreground); }
+.srs-done-stat.is-again b { color: var(--destructive); }
+.srs-done-stat.is-easy b { color: var(--signal-success); }
+:is(.srs-done, .srs-empty) :is(.btn-primary, .btn-secondary) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+}
 
-@media (max-width: 520px) {
-  .srs-root { padding-left: 14px; padding-right: 14px; }
+@media (max-width: 464px) {
+  .srs-session-meta { justify-content: flex-end; }
+  .srs-card-foot { justify-content: center; }
+  .srs-record { flex: 0 1 auto; justify-content: center; }
+  .srs-grade { padding-inline: 1px; }
+  .srs-grade-iv { font-size: .6875rem; }
+}
+@media (max-width: 335px) {
   .srs-grades { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .trainer-strip { padding-left: 14px; padding-right: 14px; }
+}
+@media (max-height: 700px) {
+  .trainer-root[data-lsll="memory"] .srs-response { min-height: 9rem; }
+}
+@media (max-height: 540px) and (min-width: 672px) {
+  .srs-card.has-diagram {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --srs-cube: min(42vh, 180px);
+    --srs-scramble-size: 1.35rem;
+  }
+  .srs-card.has-diagram .srs-answer-alg { font-size: 1.35rem; }
+}
+@media (max-width: 520px) {
+  .trainer-strip { padding-inline: 14px; }
 }

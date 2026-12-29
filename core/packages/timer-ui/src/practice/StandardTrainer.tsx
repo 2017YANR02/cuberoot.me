@@ -1681,7 +1681,7 @@ export function StandardTrainer<C extends PracticeCube>({
 
   return (
     <div data-lsll={virtual ? (isMemo ? 'memory' : 'practice') : undefined} data-timer-hide-ui={timerHidesRunningUi(timerState === TimerState.RUNNING ? 'running' : 'idle', settings) ? '' : undefined}
-      data-layout-editing={layoutEditing ? '' : undefined} style={trainerLayoutStyle(settings)} className={`trainer-root trainer-root--adjustable${trainingHost && !isMemo && !splitActive && !emptySelection ? ' trainer-root--fixed' : ''}${multi ? ' trainer-root--multi' : ''}`}>
+      data-memory={isMemo ? '' : undefined} data-layout-editing={layoutEditing ? '' : undefined} style={trainerLayoutStyle(settings)} className={`trainer-root trainer-root--adjustable${trainingHost && !splitActive && !emptySelection ? ' trainer-root--fixed' : ''}${multi ? ' trainer-root--multi' : ''}`}>
       {devices.dialogs}
       {confirmingClear && <TimerConfirmDialog
         language={language}
@@ -1921,8 +1921,8 @@ export function StandardTrainer<C extends PracticeCube>({
               {isMemo && (
                 <div className="trainer-opts-hint">
                   {tr({
-                      zh: '看图回忆公式后自评,系统按 SM-2 间隔重复排期:记得越牢下次间隔越长,忘了当场重来。每天只出到期的那些',
-                      en: 'Recall the alg from the picture, then grade yourself. An SM-2 spaced-repetition schedule stretches the interval as memory holds and repeats it immediately when it breaks — only due cards come up each day',
+                      zh: '回忆公式后给自己评分。记得越牢，复习间隔越长。忘了的公式会在本场再出现。',
+                      en: 'Rate how well you recalled the algorithm. Better recall means a longer review interval. Forgotten cards return this session.',
                     })}
                 </div>
               )}
@@ -2122,7 +2122,7 @@ export function StandardTrainer<C extends PracticeCube>({
               )}
               {/* 极简:侧栏两块各自可隐藏(issue #30)。统计=成绩用时列表,不计时根本
                   没有用时可统计 —— 不计时时连开关一起隐掉,而不是留一个永远关着的死开关。 */}
-              <div className="trainer-opts-row trainer-opts-toggles">
+              {!(isMemo && virtual) && <div className="trainer-opts-row trainer-opts-toggles">
                 {!isMemo && <BoolToggle value={timing} onChange={value => {
                   setManualTiming(value);
                   practiceStorage.setItem('trainer:manual-timing', value ? 'on' : 'off');
@@ -2157,7 +2157,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   />
                 )}
                 {/* 计时 = 成绩统计;不计时 = 打乱历史(查看以前的打乱)。同一开关,标签随模式变。 */}
-                {!splitActive && (!trainingHost || !timing) && (
+                {!isMemo && !splitActive && (!trainingHost || !timing) && (
                   <BoolToggle
                     value={showStats}
                     onChange={setShowStats}
@@ -2165,7 +2165,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   />
                 )}
                 {/* 计时练的这几把也算复习。 */}
-                {timing && canGradeSolves && (
+                {!isMemo && timing && canGradeSolves && (
                   <div className="trainer-draw-control">
                     <BoolToggle
                       value={srsFromSolves}
@@ -2182,7 +2182,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   </div>
                 )}
                 {/* 三条一屏时「上一个」整屏回看,改叫「上三个」。 */}
-                {!virtual && !splitActive && (!trainingHost || !timing) && (
+                {!virtual && !isMemo && !splitActive && (!trainingHost || !timing) && (
                   <BoolToggle
                     value={showPrevCard}
                     onChange={setShowPrevCard}
@@ -2208,7 +2208,7 @@ export function StandardTrainer<C extends PracticeCube>({
                     label={tr({ zh: '分屏', en: 'Split view' })}
                   />
                 )}
-              </div>
+              </div>}
               {!virtual && splitScreenAvailable && !isMemo && (pool.length < (doubleZbll ? 4 : 2) || room) && (
                 <div className="trainer-opts-hint trainer-split-setting">
                   {pool.length < (doubleZbll ? 4 : 2)
@@ -2226,14 +2226,14 @@ export function StandardTrainer<C extends PracticeCube>({
                 </div>
               )}
               {/* 不计时那句「单击 / 空格 / → 切下一个」不出:那是点哪都能试出来的事。 */}
-              {!virtual && timing && !devices.active && (
+              {!virtual && !isMemo && timing && !devices.active && (
                 <div className="trainer-opts-help">
                   {cubeConnected
                     ? tr({ zh: '转动开始，完成自动停表；做错可点「放弃并下一题」或按 Esc', en: 'Turn to start; completion stops the clock. Tap Skip or press Esc if you miss' })
                     : tr({ zh: '按住计时区，松开开始，点按停止', en: 'Hold the timer, release to start, then tap to stop' })}
                 </div>
               )}
-              {!virtual && <div className="trainer-opts-help trainer-keyboard-hint">
+              {!virtual && !isMemo && <div className="trainer-opts-help trainer-keyboard-hint">
                 {multi
                   ? tr({
                       zh: '1 不熟，2 掌握（上一组末题）',
@@ -2272,6 +2272,7 @@ export function StandardTrainer<C extends PracticeCube>({
           set={setSlug}
           cases={cases}
           pool={memoPool}
+          scrambleFont={scrambleFont}
           reviewSingleCase={linkedCaseKeys?.length === 1}
           scrambleKind={scrambleKind}
           onExit={() => {

@@ -68,10 +68,9 @@ export function CaseThumb({
   const cropTopLayer = plan.renderer === 'inline-svg'
     && plan.layout === 'stacked-layers'
     && sq1Layer === 'top';
-  const renderSize = cropTopLayer ? size * 2 : size;
   const renderHeight = plan.renderer === 'inline-svg' && plan.layout === 'side-by-side-layers'
-    ? renderSize / 2
-    : renderSize;
+    ? size / 2
+    : size;
   const accessibleAlt = alt ?? ('alt' in plan ? plan.alt : `${puzzle} case`);
   let art: ReactNode;
   if (plan.renderer === 'inline-svg') {
@@ -80,7 +79,9 @@ export function CaseThumb({
         className="puzzle-art"
         role="img"
         aria-label={accessibleAlt}
-        style={{ width: renderSize, height: renderHeight, display: 'inline-block', lineHeight: 0 }}
+        style={{ display: 'inline-block', lineHeight: 0, ...(cropTopLayer
+          ? { width: '200%', height: '200%', transform: 'translateX(-25%)' }
+          : { width: size, height: renderHeight }) }}
         dangerouslySetInnerHTML={{ __html: plan.svg }}
       />
     );
@@ -93,13 +94,13 @@ export function CaseThumb({
         width={plan.width}
         height={plan.height}
         loading={loading}
-        style={{ width: renderSize, height: renderSize, display: 'inline-block', objectFit: 'contain' }}
+        style={{ width: size, height: size, display: 'inline-block', objectFit: 'contain' }}
       />
     );
   } else if (plan.renderer === 'engine') {
-    art = <EnginePuzzleSVG kind={plan.puzzle} {...plan.driver} size={renderSize} />;
+    art = <EnginePuzzleSVG kind={plan.puzzle} {...plan.driver} size={size} />;
   } else if (plan.renderer === 'sr') {
-    art = <PuzzleSVG kind={plan.kind} {...plan.driver} size={renderSize} />;
+    art = <PuzzleSVG kind={plan.kind} {...plan.driver} size={size} />;
   } else {
     const p = plan.params;
     art = (
@@ -113,7 +114,7 @@ export function CaseThumb({
         scheme={p.scheme}
         hideGreySides={p.hideGreySides}
         planSimplify={p.planSimplify}
-        size={renderSize}
+        size={size}
         puzzleSize={p.puzzleSize}
         local={local || p.renderLocally}
         loading={loading}
@@ -140,10 +141,8 @@ export function CaseThumb({
     >{art}</button>
   ) : art;
   return (
-    <div style={{ width: size, height: size, overflow: 'hidden', lineHeight: 0 }}>
-      <div style={{ width: renderSize, height: renderSize, transform: `translateX(-${size / 2}px)` }}>
-        {art}
-      </div>
+    <div style={{ width: size, maxWidth: '100%', aspectRatio: '1', overflow: 'hidden', lineHeight: 0 }}>
+      {art}
     </div>
   );
 }
