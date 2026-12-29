@@ -489,37 +489,55 @@ function Ao5Settlement({ competition, registration, attempts, resultRevision, re
 }
 
 type Ao5Submission = { key: string; result: CompetitionSelfResult; abandoned?: false }
-  | { key: string; result: CompetitionAttemptResult; abandoned: true };
+  | { key: string; result: CompetitionAttemptResult; abandoned: true; startKey: string };
 
-function OrdinaryAo5Attempt({ id, number, project, preview, supervised, refresh }: {
+export function OrdinaryAo5Attempt({ id, number, project, preview, supervised, refresh }: {
   id: string; number: number; project: string; preview: ReactNode; supervised: boolean; refresh(): void;
 }) {
   const t = useT();
   const [pending, setPending] = useState<Ao5Submission | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
   const [external, setExternal] = useState(false);
   const [seconds, setSeconds] = useState('');
   const [penalty, setPenalty] = useState<'none' | '+2' | 'DNF'>('none');
   const saving = useRef(false);
   const storageKey = `competition-arena-time:${id}:${number}`;
-  const phaseWrite = useRef(Promise.resolve<unknown>(null));
+  const startKey = useRef('');
+  const phaseWrite = useRef<Promise<boolean> | null>(null);
+  function reportStart(key: string) {
+    phaseWrite.current = setCompetitionArenaPhase(id, number, 'solving', key).then(() => true, () => false);
+    return phaseWrite.current;
+  }
   useEffect(() => {
     try {
       const value = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
-      if (value?.key && value?.result) setPending(value);
+      if (value?.key && value?.result) {
+        if (value.abandoned && !value.startKey) value.startKey = crypto.randomUUID();
+        setPending(value);
+        setError(t('上次提交未确认，请重试。', 'The previous submission was not confirmed. Retry to check it.'));
+      }
     } catch { /* The tab can still time a new attempt. */ }
-  }, [storageKey]);
+  }, [storageKey, t]);
   async function save(submission: NonNullable<typeof pending>) {
     if (saving.current) return;
     saving.current = true;
     try {
-      await phaseWrite.current.catch(() => {});
-      if (submission.abandoned) await setCompetitionArenaPhase(id, number, 'abandoned', submission.key);
-      else await completeCompetitionSelfAttempt(id, number, submission.result, submission.key);
+      const started = await phaseWrite.current;
+      if (submission.abandoned) {
+        // The server only accepts an abandonment after it has recorded the start.
+        // Reuse the original request key when an acknowledgement was lost.
+        if (!started && !await reportStart(submission.startKey)) {
+          setError(t('起表状态未同步，请重试。', 'Timer start could not be synced. Please retry.'));
+          return;
+        }
+        await setCompetitionArenaPhase(id, number, 'abandoned', submission.key);
+      } else await completeCompetitionSelfAttempt(id, number, submission.result, submission.key);
       try { localStorage.removeItem(storageKey); } catch { /* Already recorded. */ }
-      setError(false);
+      setError('');
       refresh();
-    } catch { setError(true); }
+    } catch (reason) {
+      setError(competitionErrorMessage(reason, t('成绩未提交，请重试。', 'Result not submitted. Please retry.')));
+    }
     finally { saving.current = false; }
   }
   function record(result: CompetitionAttemptResult) {
@@ -538,10 +556,11 @@ function OrdinaryAo5Attempt({ id, number, project, preview, supervised, refresh 
     </select>;
   if (!external && !pending) return <CompetitionSelfTimer project={project} disabled={false}
     arena={{ preview, controls: timingMode, stoppedHint: supervised ? t('等待监督员确认成绩', 'Waiting for the supervisor to confirm the result') : undefined }}
-    onPhase={phase => {
-      phaseWrite.current = phaseWrite.current.catch(() => {}).then(() => setCompetitionArenaPhase(id, number, phase, crypto.randomUUID()));
-      void phaseWrite.current.catch(() => setError(true));
-    }} onResult={record} onAbandon={result => submit({ key: crypto.randomUUID(), result, abandoned: true })} />;
+    allowPreStartDnf={!supervised}
+    onPhase={() => {
+      startKey.current = crypto.randomUUID();
+      void reportStart(startKey.current);
+    }} onResult={record} onAbandon={result => submit({ key: crypto.randomUUID(), result, abandoned: true, startKey: startKey.current })} />;
 
   return <>
     <div className="competition-stage-center" data-timer data-hide-scramble={!!pending || undefined}>
@@ -561,6 +580,7 @@ function OrdinaryAo5Attempt({ id, number, project, preview, supervised, refresh 
       </button>
       {invalid && <span role="status" className="competition-error">{t('请输入 0.01 至 86400 秒，最多两位小数。', 'Enter 0.01 to 86400 seconds with up to two decimal places.')}</span>}
     </div>}
+    {error && pending && <p role="alert" className="competition-error">{error}</p>}
     {error && pending && <button className="competition-secondary" type="button" onClick={() => void save(pending)}>{t('重试提交', 'Retry submission')}</button>}
       {timingMode}
     </div>

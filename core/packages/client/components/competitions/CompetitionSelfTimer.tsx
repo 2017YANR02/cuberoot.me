@@ -10,10 +10,11 @@ import { useCompetitionTimerControls } from './useCompetitionTimerControls';
 
 const DNF = { centiseconds: null, penalty: 'DNF' } as const;
 
-export function CompetitionSelfTimer({ disabled, onResult, onAbandon = onResult, onPhase, project = '333', arena }: {
+export function CompetitionSelfTimer({ disabled, onResult, onAbandon = onResult, onPhase, allowPreStartDnf = true, project = '333', arena }: {
   disabled: boolean; project?: string; onResult: (result: CompetitionAttemptResult) => void;
   onAbandon?: (result: CompetitionAttemptResult) => void;
   onPhase?: (phase: 'solving') => void;
+  allowPreStartDnf?: boolean;
   arena?: { preview: ReactNode; controls: ReactNode; stoppedHint?: string };
 }) {
   const t = useT();
@@ -66,7 +67,7 @@ export function CompetitionSelfTimer({ disabled, onResult, onAbandon = onResult,
       : t('打乱后长按空格或计时区，松开起表。', 'After scrambling, hold Space or the timer, then release to start.')}</p>;
   const clock = <CompetitionTimerFace display={display} mode={result ? 'finished' : phase} disabled={locked}
     controls={controls} onStart={start} onStop={stop} />;
-  const abandon = !result && <CompetitionDnfButton disabled={locked} onConfirm={() => finish(DNF, solving ? onAbandon : onResult)} />;
+  const abandon = !result && <CompetitionDnfButton disabled={locked || (!solving && !allowPreStartDnf)} onConfirm={() => finish(DNF, solving ? onAbandon : onResult)} />;
   return <div className="competition-duel-timer competition-self-timer" data-arena={arena ? true : undefined} data-hide-scramble={solving || !!result || undefined}>
     <div className={arena ? 'competition-stage-center competition-timing-face' : 'competition-timing-face'} data-timer>
       <div className="competition-duel-clock">{clock}</div>
