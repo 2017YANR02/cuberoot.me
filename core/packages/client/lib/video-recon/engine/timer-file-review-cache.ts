@@ -1,4 +1,5 @@
 import type { MoveSearchResult } from './move-search-types';
+import type { FrameIssue, reviewProfile } from './review-diagnostic';
 import type { MeasuredCubeFrame } from './projected-cube';
 
 export interface ReviewWireframe {
@@ -11,6 +12,8 @@ export interface TimerFileReview {
   result: MoveSearchResult;
   measured: MeasuredCubeFrame[];
   wireframes: ReviewWireframe[];
+  frameIssues: FrameIssue[];
+  analysisProfile: ReturnType<typeof reviewProfile>;
 }
 
 // The installed timer replaces its review iframe on close. Keep only the last
@@ -37,7 +40,8 @@ export function readTimerFileReview(key: string): TimerFileReview | undefined {
     const prefix = key + '\n';
     if (!stored?.startsWith(prefix)) return;
     const review: TimerFileReview = JSON.parse(stored.slice(prefix.length));
-    if (review.result?.status === 'solved' && review.measured?.length && review.wireframes?.length) return review;
+    if (review.result?.status === 'solved' && review.measured?.length && review.wireframes?.length &&
+      Array.isArray(review.frameIssues) && review.analysisProfile) return review;
   } catch { /* Damaged or inaccessible storage is a cache miss. */ }
 }
 

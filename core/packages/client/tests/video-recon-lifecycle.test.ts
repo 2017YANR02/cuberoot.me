@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { openVideoFile, type VideoFileSource } from '@/lib/video-recon/engine/frame-stream';
 import { VideoResultCache } from '@/lib/video-recon/engine/video-result-cache';
 import { DetectionRecording } from '@/lib/video-recon/engine/detection-recording';
+import * as reviewCache from '@/lib/video-recon/engine/timer-file-review-cache';
 import type { MoveSearchResult } from '@/lib/video-recon/engine/move-search-types';
 import { createVideoWorkspace } from '@/lib/video-recon/workspace';
 
@@ -31,11 +32,12 @@ vi.mock('@/lib/video-recon/engine/pose-fitter', () => ({
 }));
 const searchConfig = vi.fn(), disposeSearch = vi.fn();
 let finishSearch: (result: MoveSearchResult) => void;
-function finishReview() {
+function finishReview(withGap = false) {
   finishSearch({
     status: 'solved', frames_received: 3, frames_prepared: 3, frames_searchable: 3, blocked: 0, pending: 0,
     inferred_scramble: 'R', stats: { evaluated_states: 1, furthest_frames: 3, branch_stage: 0 },
-    steps: [{ frame_index: 67, geometry_option_index: 0, state_moves: ["R'"] }],
+    flagged_frames: withGap ? [{ frame: 33, reason: 'uncertain' }] : [],
+    steps: [{ frame_index: withGap ? 33 : 67, pose_flagged: withGap, geometry_option_index: 0, state_moves: ["R'"] }],
     solved_frame_index: 67, ended: true,
   });
 }
@@ -193,7 +195,7 @@ function stubDetector() {
   vi.stubGlobal('Worker', class {
     onmessage?: (event: { data: object }) => void;
     postMessage({type}: {type: string}) {
-      const data = type === 'init' ? { type: 'ready' } : { type: 'result', result: { transform: { sourceWidth: 1280, sourceHeight: 720 } } };
+      const data = type === 'init' ? { type: 'ready', models: ['detector'] } : { type: 'result', result: { transform: { sourceWidth: 1280, sourceHeight: 720 } } };
       queueMicrotask(() => this.onmessage?.({ data }));
     }
     terminate() {}
@@ -254,4 +256,47 @@ it.each(['decoding', 'searching'])('cancels a hidden detector while %s without l
       fileReviewId: undefined, searchError: '', result: undefined,
     }));
   } finally { workspace.cleanup(); }
+});
+
+it('reopens a timer file with smooth commit gaps and diagnostics, and reruns when recovery changes', async () => {
+  stubDetector();
+  vi.spyOn(reviewCache, 'reviewFileDigest').mockResolvedValue('same-movie');
+  const file = new File(['x'], 'review.mp4', { type: 'video/mp4' });
+  const analyze = async (skip: boolean) => {
+    const source = movie();
+    for (const timestamp of [0, .033, .067])
+      source.next.mockResolvedValueOnce({ bitmap: { width: 1280, height: 720, close() {} }, timestamp });
+    vi.mocked(openVideoFile).mockResolvedValueOnce(source);
+    const workspace = createVideoWorkspace(document.createElement('canvas'), 'detector', vi.fn());
+    try {
+      await workspace.loadModel();
+      await workspace.openFile(file);
+      // The digest and worker fingerprint resolve independently of decoding.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      workspace.setSkipFailedSpans(skip);
+      await workspace.beginReconstruction();
+      await vi.waitFor(() => expect(workspace.getSnapshot().videoInputComplete).toBe(true));
+      if (source.next.mock.calls.length) finishReview(true);
+      await vi.waitFor(() => expect(workspace.getSnapshot().reconstructionComplete).toBe(true));
+      return { view: workspace.getSnapshot(), decoded: !!source.next.mock.calls.length };
+    } finally {
+      workspace.cleanup();
+    }
+  };
+  try {
+    const initial = await analyze(true);
+    expect(initial.decoded).toBe(true);
+    expect(initial.view.measuredCubeTimeline?.map(row => row.frame)).toEqual([0, 67]);
+    expect(initial.view.projectedTimeline.map(row => row.frame)).toEqual([0, 33, 67]);
+    expect(initial.view.frameIssues).toEqual([{ index: 1, timestamp: .033, reason: 'uncertain' }]);
+    expect(initial.view.analysisProfile?.frames).toBe(3);
+    const cached = await analyze(true);
+    expect(cached.decoded).toBe(false);
+    expect(cached.view.projectedTimeline).toEqual(initial.view.projectedTimeline);
+    expect(cached.view.frameIssues).toEqual(initial.view.frameIssues);
+    expect(cached.view.analysisProfile).toEqual(initial.view.analysisProfile);
+    expect((await analyze(false)).decoded).toBe(true);
+  } finally {
+    sessionStorage.clear();
+  }
 });

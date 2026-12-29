@@ -89,7 +89,15 @@ export function buildCubeReplayTimelines(rows:readonly {timestamp:number;result:
   if (cube) measured.push(cube);
  }
  measured.sort((a,b)=>a.frame-b.frame);
- if(!measured.length)return {measured,projected:[]};
+ return {measured,projected:projectMeasuredFrames(measured,colors,options,steps)};
+}
+
+/** A cached solve already has accepted poses, but gaps still need the same
+ * commit targets and display-only corrections as a freshly fitted solve. */
+export function projectMeasuredFrames(measured: readonly MeasuredCubeFrame[], colors: ColorTimeline,
+ options: {fps:number;solved:boolean;steps:readonly MoveStep[]},
+ steps = new Map(options.steps.map(step=>[step.frame_index,step]))): ProjectedCubeFrame[] {
+ if(!measured.length)return [];
  const timeline=new Map<number,ProjectedCubeFrame>(measured.map(row=>[row.frame,row]));
  for(const [index,state] of colors.frames.entries()){
   // A commit with no accepted geometry still gets an aligned target at its
@@ -99,8 +107,7 @@ export function buildCubeReplayTimelines(rows:readonly {timestamp:number;result:
   timeline.set(state.frame,{frame:state.frame,pose:{...nearest,angles:[0,0,0],state}});
  }
  const result=[...timeline.values()].sort((a,b)=>a.frame-b.frame);
- const projected=options.solved?hideUncommittedMisalignments(result,options.steps,options.fps):result;
- return {measured,projected};
+ return options.solved?hideUncommittedMisalignments(result,options.steps,options.fps):result;
 }
 
 export function buildProjectedCubeTimeline(...args:Parameters<typeof buildCubeReplayTimelines>):ProjectedCubeFrame[] {

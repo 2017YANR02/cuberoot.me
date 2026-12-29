@@ -44,7 +44,7 @@ import { alignKnownOpening } from './engine/known-opening';
 import { AUTO_RECON_MAX_SECONDS, trimRange } from "./engine/solve-range";
 import { projectedWireframe, poseIsFlagged } from "./engine/reconstruction-view";
 import { buildColorTimeline } from "./engine/cube-colors";
-import { buildCubeReplayTimelines, measuredCubeFrame, projectedCubeAtFrame } from "./engine/projected-cube";
+import { buildCubeReplayTimelines, projectMeasuredFrames, measuredCubeFrame, projectedCubeAtFrame } from "./engine/projected-cube";
 import { reviewIndex, steppedTimestamp, frameArrow } from "./engine/frame-review";
 import { PLAYBACK_SPEEDS, ReviewPlaybackClock } from "./engine/playback-timing";
 import type { PlaybackSpeed } from "./engine/playback-timing";
@@ -1169,7 +1169,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       if (onReviewFile && state.searchEnabled && detectorIdentity && state.solveEnd - state.solveStart <= AUTO_RECON_MAX_SECONDS) {
         pendingReviewSettings = JSON.stringify([poseManifest, detectorIdentity, detectorPreprocessing, poseExecutionProvider, size, backend, settings(),
           state.solveStart, state.solveEnd, state.sourceCrop, state.sourceTransform, state.initialScramble.trim(), state.openingHoldSeconds,
-          state.searchBidirectional, state.searchCleanup, state.searchCleanupTolerance]);
+          state.searchBidirectional, state.searchCleanup, state.searchCleanupTolerance, state.skipFailedSpans, state.videoEvent]);
         cachedReview = fileIdentity ? readTimerFileReview(fileIdentity + pendingReviewSettings) : undefined;
         if (cachedReview) {
           pendingReviewSettings = undefined;
@@ -2566,6 +2566,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   ) => colors ? buildCubeReplayTimelines(rows, colors, {
     fps, solved, steps: search?.steps ?? [], turningStartFrame,
   }) : undefined);
+  const cachedProjection = memoizeLast((review: TimerFileReview, scramble: string, fps: number) => {
+    const { colors } = searchMetadata(review.result, scramble);
+    return colors ? projectMeasuredFrames(review.measured, colors, { fps, solved: true, steps: review.result.steps }) : [];
+  });
   const moveSteps = memoizeLast((search: MoveSearchResult | undefined) => (search?.steps ?? []).filter(step => step.state_moves.length > 0));
   const previewMetadata = memoizeLast((search: MoveSearchResult | undefined, scramble: string) => {
     const steps = moveSteps(search);
@@ -2582,7 +2586,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     decodedRange = undefined;
     state.result = undefined;
     // The memoized arguments also own the frame rows and projected geometry.
-    for (const read of [readReview, projection, readIssues, readProfile, searchMetadata, moveSteps, previewMetadata, previewFrame]) read.clear();
+    for (const read of [readReview, projection, cachedProjection, readIssues, readProfile, searchMetadata, moveSteps, previewMetadata, previewFrame]) read.clear();
   }
   const reconstructedScramble = () => state.searchResult?.inferred_scramble ??
     (state.searchResult?.opening_resample || cachedReview ? state.initialScramble.trim() : moveSearch?.config.scramble ?? '');
@@ -2633,7 +2637,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       return projection(derived.reviewRows, searchMetadata(state.searchResult, reconstructedScramble()).colors,
         clockFps(), derived.cubeSolved, state.searchResult, moveSearch?.config.turning_start_frame);
     },
-    get projectedTimeline() { return derived.cubeReplayTimelines?.projected ?? []; },
+    get projectedTimeline() {
+      return cachedReview ? cachedProjection(cachedReview, reconstructedScramble(), clockFps()) : derived.cubeReplayTimelines?.projected ?? [];
+    },
     get coloredProjection() {
       return projectedCubeAtFrame(derived.projectedTimeline, Math.round(state.presentedTimestamp * clockFps()));
     },
@@ -2720,8 +2726,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       fileReviewId: state.fileReviewId,
       fileSelectedAt: state.fileSelectedAt,
       reviewStartedAt: state.reviewStartedAt,
-      analysisProfile: reviewing && !cachedReview && !state.multiResult ? readProfile(derived.reviewRows, state.reviewStartedAt) : undefined,
-      frameIssues: reviewing && !cachedReview && !state.multiResult ? readIssues(derived.reviewRows, state.searchResult, clockFps()) : undefined,
+      analysisProfile: reviewing && !state.multiResult ? cachedReview?.analysisProfile ?? readProfile(derived.reviewRows, state.reviewStartedAt) : undefined,
+      frameIssues: reviewing && !state.multiResult ? cachedReview?.frameIssues ?? readIssues(derived.reviewRows, state.searchResult, clockFps()) : undefined,
       videoInputComplete: state.videoInputComplete,
       liveReconstruction: liveReconstruction(),
       cubeSolved: derived.cubeSolved,
@@ -2766,7 +2772,11 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       const rows = derived.reviewRows;
       if (rows.length && rows.length <= 900) {
         const wireframes = reviewWireframes();
-        saveTimerFileReview(key, { result: view.searchResult, measured: view.measuredCubeTimeline, wireframes });
+        saveTimerFileReview(key, {
+          result: view.searchResult, measured: view.measuredCubeTimeline, wireframes,
+          frameIssues: readIssues(rows, view.searchResult, clockFps()),
+          analysisProfile: readProfile(rows, state.reviewStartedAt),
+        });
       }
     }
     listeners.forEach(listener => listener());
