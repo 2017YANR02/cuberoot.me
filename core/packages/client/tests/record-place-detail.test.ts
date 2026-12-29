@@ -18,7 +18,11 @@ it('shows one date, uses the athlete country for CR and collapses expanded rows 
     e: '333', t: 's', v: 1234, l: 'CR', p: '1982TEST01', pn: 'Example', pc: 'CN',
     c: 'WorldChampionship1982', cn: 'World Championship 1982', d: '1982-06-05', a: null,
   };
-  const teacherDirectory = { teachers: new Map(), ready: true } as WcaTeacherDirectory;
+  const teacherDirectory: WcaTeacherDirectory = {
+    teachers: new Map(), ready: true, loading: false, loadFailed: false, userWcaId: '', isAdmin: false,
+    canSelfAssign: false, save: vi.fn(), remove: vi.fn(),
+    institutions: { institutions: [], assignments: [], ready: true, failed: false, get: vi.fn(), retry: vi.fn(), save: vi.fn() },
+  };
   const render = async (rows: WcaRecordRowsTableRow[]) => act(async () => {
     root.render(createElement(WcaRecordRowsTable, { rows, isZh: false, showEvent: false, initialLimit: 1, teacherDirectory }));
   });
