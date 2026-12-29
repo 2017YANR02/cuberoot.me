@@ -87,3 +87,37 @@ it.each(['history', 'mixed'])('keeps the original serial per event and metric fo
     vi.unstubAllGlobals();
   }
 });
+
+it.each(['history', 'mixed'])('loads teachers and institutions for the first 100 visible rows in %s, then expands on demand', async show => {
+  state.query = { show, region: 'world', metric: 'both', team: '' };
+  const rows = Array.from({ length: 402 }, (_, i) => ({
+    ...record, e: i % 2 ? '333' : '222', p: `${2000 + Math.floor(i / 90)}TEST${String(i % 90 + 1).padStart(2, '0')}`,
+  }));
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ rows, countries: [] }) }));
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const visible = () => host.querySelectorAll('tbody tr').length;
+  const requested = (calls: unknown[][]) => new Set(calls.flatMap(([batch]) => batch as string[]));
+  try {
+    await act(async () => root.render(createElement(RecordsView)));
+    expect(visible()).toBe(100);
+    for (const request of [state.teachers, state.institutions]) {
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(requested(request.mock.calls)).toEqual(new Set(rows.slice(0, 100).map(row => row.p)));
+    }
+    await act(async () => host.querySelector<HTMLButtonElement>('.cs-record-detail-more')!.click());
+    expect(visible()).toBe(200);
+    for (const request of [state.teachers, state.institutions]) {
+      expect(requested(request.mock.calls).size).toBe(200);
+    }
+    await act(async () => host.querySelector<HTMLButtonElement>('.wca-relation-filter button')!.click());
+    const count = show === 'mixed' ? 402 : 251; // All rows of the first group plus the visible 50 from the other group.
+    for (const request of [state.teachers, state.institutions]) {
+      expect(requested(request.mock.calls).size).toBe(count);
+    }
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

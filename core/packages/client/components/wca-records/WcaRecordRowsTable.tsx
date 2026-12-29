@@ -30,6 +30,7 @@ interface WcaRecordRowsTableProps {
   showEvent: boolean;
   compactDate?: boolean;
   initialLimit?: number;
+  batchSize?: number;
   onLookupLimitChange?: (count: number) => void;
   teacherDirectory: WcaTeacherDirectory;
 }
@@ -40,6 +41,7 @@ export function WcaRecordRowsTable({
   showEvent,
   compactDate = false,
   initialLimit,
+  batchSize,
   onLookupLimitChange,
   teacherDirectory,
 }: WcaRecordRowsTableProps) {
@@ -122,7 +124,7 @@ export function WcaRecordRowsTable({
       </tbody>
     </ResultsTable>
     {limit < filteredRows.length && <button type="button" className="cs-record-detail-more" onClick={() => {
-      const step = initialLimit ?? 100;
+      const step = batchSize ?? initialLimit ?? 100;
       setExpanded({ rows, extra: extra + step });
       onLookupLimitChange?.(limit + step);
     }}>{tr({ zh: '显示更多', en: 'Show more' })}</button>}

@@ -58,6 +58,21 @@ function regionUrl(region: string, gender: 'all' | 'm' | 'f'): string {
   return `/stats/records/history/country/${region.toUpperCase()}.json`;
 }
 
+const HISTORY_BATCH = 100;
+
+// Share the first batch across event tables. Smaller groups give their unused slots
+// to larger ones, while each event remains visible with its own expansion control.
+function historyLimits(tables: Row[][]) {
+  const limits = new Map<Row[], number>();
+  let remaining = HISTORY_BATCH;
+  [...tables].sort((a, b) => a.length - b.length).forEach((rows, index) => {
+    const count = Math.min(rows.length, Math.ceil(remaining / (tables.length - index)));
+    limits.set(rows, count);
+    remaining -= count;
+  });
+  return limits;
+}
+
 type Show = 'current' | 'history' | 'mixed';
 
 /** Both routes use the same records, tables and filters throughout migration. */
@@ -230,15 +245,30 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
       });
   }, [filteredRows, show]);
 
-  const teacherStudentIds = useMemo(
-    () => derived ? [] : filteredRows.map(row => row.p),
-    [derived, filteredRows],
+  const initialLimits = useMemo(
+    () => historyLimits(grouped ? grouped.map(group => group.rows) : [filteredRows]),
+    [filteredRows, grouped],
   );
-  const teacherEventIds = useMemo(
-    () => derived ? [] : filteredRows.map(row => row.e),
-    [derived, filteredRows],
-  );
-  const teacherDirectory = useWcaTeachers(teacherStudentIds, teacherEventIds);
+  const [expanded, setExpanded] = useState<{ source: typeof initialLimits; limits: typeof initialLimits } | null>(null);
+  if (expanded && expanded.source !== initialLimits) setExpanded(null);
+  const limits = expanded?.source === initialLimits ? expanded.limits : initialLimits;
+  const lookupProps = (rows: Row[]) => ({
+    initialLimit: initialLimits.get(rows),
+    batchSize: HISTORY_BATCH,
+    onLookupLimitChange: (count: number) => setExpanded(previous => {
+      const current = previous?.source === initialLimits ? previous.limits : initialLimits;
+      if ((current.get(rows) ?? 0) >= count) return previous;
+      return { source: initialLimits, limits: new Map(current).set(rows, count) };
+    }),
+  });
+  const lookup = useMemo(() => {
+    if (!source) return { students: [], events: [] };
+    const rows = show === 'current' ? filteredRows
+      : [...limits].flatMap(([group, count]) => group.slice(0, count));
+    return { students: rows.map(row => row.p), events: rows.map(row => row.e) };
+  }, [source, filteredRows, limits, show]);
+  const teacherDirectory = useWcaTeachers(lookup.students, lookup.events);
+  const filterKey = JSON.stringify([show, source, event, metric, teamFilter]);
 
   return (
     <div data-full-columns={fullColumns || undefined} className={embedded ? "records-page" : "wse-page records-page"}>
@@ -347,12 +377,12 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
                     <span>{eventDisplayName(g.event, isZh)}</span>
                   </h2>
                 )}
-                <WcaRecordRowsTable compactDate rows={g.rows} initialLimit={100} isZh={isZh} showEvent={false} teacherDirectory={teacherDirectory} />
+                <WcaRecordRowsTable compactDate key={filterKey} rows={g.rows} {...lookupProps(g.rows)} isZh={isZh} showEvent={false} teacherDirectory={teacherDirectory} />
               </section>
             ))}
 
             {show === 'mixed' && filteredRows.length > 0 && (
-              <WcaRecordRowsTable compactDate rows={filteredRows} initialLimit={100} isZh={isZh} showEvent={!event} teacherDirectory={teacherDirectory} />
+              <WcaRecordRowsTable compactDate key={filterKey} rows={filteredRows} {...lookupProps(filteredRows)} isZh={isZh} showEvent={!event} teacherDirectory={teacherDirectory} />
             )}
           </>
         )}
