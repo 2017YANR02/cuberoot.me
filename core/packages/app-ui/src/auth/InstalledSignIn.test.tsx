@@ -270,6 +270,12 @@ describe('bundled Account sign-in', () => {
     expect(tile).not.toBeNull();
   });
 
+  it.each(['windows', 'harmony'] as const)('keeps Apple available without featuring it on %s', async nativePlatform => {
+    await render(() => Response.json({ ok: true }), { nativePlatform });
+    expect(container.querySelector('.installed-account-social > .auth-sso')).toBeNull();
+    expect(container.querySelector('.installed-account-social-row [data-mobile-auth-provider="apple"]')).not.toBeNull();
+  });
+
   it.each([
     ['wechat','ios'], ['wechat','android'], ['wechat','huawei'], ['wechat','harmony'],
     ['douyin','ios'], ['douyin','android'], ['douyin','huawei'],

@@ -239,8 +239,9 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
     ?? (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent) ? 'android'
       : typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Macintosh|Mac OS X/i.test(navigator.userAgent) ? 'ios'
         : null);
-  const preferredFeatured: MobileAuthProvider = resolvedPlatform === 'android' ? 'google' : 'apple';
-  const featuredProvider: MobileAuthProvider | null = providers.social.includes(preferredFeatured)
+  const preferredFeatured = resolvedPlatform === 'android' ? 'google'
+    : resolvedPlatform === 'ios' || resolvedPlatform === 'macos' ? 'apple' : null;
+  const featuredProvider: MobileAuthProvider | null = preferredFeatured && providers.social.includes(preferredFeatured)
     ? preferredFeatured
     : null;
   const otherSocialProviders = providers.social.filter((provider) => provider !== featuredProvider);
