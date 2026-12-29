@@ -6,6 +6,8 @@
    Glisse 自带原生输入的透明命中区域，不能叠加全站轨道与滑块。
    双把手用 components/RangeSlider;播放进度用 components/PlaybackScrubber。 */
 :where(:not(.lg-slider)) > input[type='range'] {
+  --timer-range-track: var(--border-default);
+  --timer-range-shadow: var(--faint-foreground);
   -webkit-appearance: none;
   appearance: none;
   height: 16px;
@@ -13,20 +15,24 @@
   background: transparent;
   cursor: pointer;
 }
+@supports (color: color-mix(in srgb, black 50%, white)) {
+  :where(:not(.lg-slider)) > input[type='range'] {
+    --timer-range-track: color-mix(in srgb, var(--foreground) 15%, transparent);
+    --timer-range-shadow: color-mix(in srgb, var(--foreground) 30%, transparent);
+  }
+}
 :where(:not(.lg-slider)) > input[type='range']:focus-visible {
   outline: none;
 }
 :where(:not(.lg-slider)) > input[type='range']::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 999px;
-  background: var(--border-default);
-  background: color-mix(in srgb, var(--foreground) 15%, transparent);
+  background: var(--timer-range-track);
 }
 :where(:not(.lg-slider)) > input[type='range']::-moz-range-track {
   height: 6px;
   border-radius: 999px;
-  background: var(--border-default);
-  background: color-mix(in srgb, var(--foreground) 15%, transparent);
+  background: var(--timer-range-track);
 }
 :where(:not(.lg-slider)) > input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -37,7 +43,7 @@
   border-radius: 50%;
   background: var(--accent);
   border: 2px solid var(--card);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--foreground) 30%, transparent);
+  box-shadow: 0 1px 3px var(--timer-range-shadow);
   cursor: pointer;
 }
 :where(:not(.lg-slider)) > input[type='range']::-moz-range-thumb {
@@ -46,7 +52,7 @@
   border-radius: 50%;
   background: var(--accent);
   border: 2px solid var(--card);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--foreground) 30%, transparent);
+  box-shadow: 0 1px 3px var(--timer-range-shadow);
   cursor: pointer;
 }
 :where(:not(.lg-slider)) > input[type='range']:disabled {
@@ -85,8 +91,8 @@ input[type='range'].reconstruct-playback-slider::-webkit-slider-runnable-track {
     to right,
     var(--accent) 0%,
     var(--accent) var(--pct, 0%),
-    color-mix(in srgb, var(--foreground) 15%, transparent) var(--pct, 0%),
-    color-mix(in srgb, var(--foreground) 15%, transparent) 100%
+    var(--timer-range-track) var(--pct, 0%),
+    var(--timer-range-track) 100%
   );
 }
 input[type='range'].playback-scrubber::-moz-range-track,
@@ -96,7 +102,7 @@ input[type='range'].reconstruct-playback-slider::-moz-range-track {
     to right,
     var(--accent) 0%,
     var(--accent) var(--pct, 0%),
-    color-mix(in srgb, var(--foreground) 15%, transparent) var(--pct, 0%),
-    color-mix(in srgb, var(--foreground) 15%, transparent) 100%
+    var(--timer-range-track) var(--pct, 0%),
+    var(--timer-range-track) 100%
   );
 }

@@ -214,6 +214,7 @@ describe('installed mobile WebView build targets', () => {
     const strictTimerFiles = new Set([
       'scramble-hint.css',
       'range-slider.css',
+      'range-input.css',
       'practice/RecognizeTrainer.module.css',
       'video/video-call.css',
     ]);

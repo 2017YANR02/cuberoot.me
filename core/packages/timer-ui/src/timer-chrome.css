@@ -1,3 +1,5 @@
+@import './range-input.css';
+
 /* Difficulty is portalled into the row. An empty slot must not consume a gap. */
 .shell-topbar-diff { display: contents; }
 .shell-topbar-diff .settings-row-tight-group { font-size: 13px; }
@@ -44,8 +46,6 @@
 .shell-topbar-left .pp-trigger-label {
   line-height: 20px;
 }
-
-@import './range-input.css';
 
 .shell-topbar {
   --af-glass-content: none;
