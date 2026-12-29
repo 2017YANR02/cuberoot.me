@@ -6,6 +6,7 @@
 // (Box/Grid/Paper/Typography/Button/Divider/IconButton/Tooltip/makeStyles/
 // useTheme/useMediaQuery) is replaced by plain HTML + site-token CSS.
 
+import { useTrainingHost } from '@/lib/training-host';
 import React, { Fragment } from 'react';
 import { AlertCircle, Heart } from '@app-foundation/icons/lucide';
 
@@ -137,13 +138,15 @@ function BlockTrainerView(props: { state: AppState; dispatch: React.Dispatch<Act
     item.mode === favorite.mode && item.setup === setup && arrayEqual(item.solver, favorite.solver)
   );
 
+  const inputBlocked = useTrainingHost()?.inputBlocked;
   React.useEffect(() => {
+    if (inputBlocked) return;
     function downHandler(event: KeyboardEvent) {
       state.keyMapping.handle(event, dispatch);
     }
     window.addEventListener('keydown', downHandler);
     return () => window.removeEventListener('keydown', downHandler);
-  }, [state.keyMapping, dispatch]);
+  }, [state.keyMapping, dispatch, inputBlocked]);
 
   const handleFav = () => {
     if (!state.case.desc.length) return;

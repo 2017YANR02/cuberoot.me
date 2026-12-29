@@ -10,6 +10,7 @@
 // bright/dark theme toggle was dropped repo-wide → CubeSim theme comes from the
 // site theme via useEffectiveTheme() ('dark' → 'dark', else 'bright').
 
+import { useTrainingHost } from '@/lib/training-host';
 import React from 'react';
 
 import { allowsTrainingShortcut } from '@/lib/training-shortcut';
@@ -92,7 +93,9 @@ function useCaseControls(state: AppState, dispatch: React.Dispatch<Action>) {
   // Moves retain the case object. A new case or redo must hide its answer before paint.
   const [shown, setShown] = React.useState<AppState['case'] | null>(null);
   if (shown && shown !== current) setShown(null);
+  const inputBlocked = useTrainingHost()?.inputBlocked;
   React.useEffect(() => {
+    if (inputBlocked) return;
     function downHandler(event: KeyboardEvent) {
       if (event.key === '/') {
         if (!allowsTrainingShortcut(event)) return;
@@ -104,7 +107,7 @@ function useCaseControls(state: AppState, dispatch: React.Dispatch<Action>) {
     }
     window.addEventListener('keydown', downHandler);
     return () => window.removeEventListener('keydown', downHandler);
-  }, [current, dispatch, keyMapping]);
+  }, [current, dispatch, keyMapping, inputBlocked]);
   return {
     reveal: shown === current,
     handleClick: () => setShown(current),

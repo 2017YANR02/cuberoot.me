@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TrainingHostProvider } from '@/lib/training-host';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -22,11 +23,20 @@ it('reveals without a slash move, keeps the answer through turns and never paint
   const state = getInitialState('cmll');
   const desc = (alg: string) => ['', '', alg, 'R2'].map(s => createAlg(s, s, 'cmll'));
   state.case.desc = desc("R U R'");
-  const render = () => act(() => root.render(createElement(CmllTrainerView, { state: { ...state }, dispatch })));
+  const render = (inputBlocked = false) => act(() => root.render(createElement(TrainingHostProvider, {
+    value: { path: '/alg/roux', params: {}, mapHref: href => href, inputBlocked },
+    children: createElement(CmllTrainerView, { state: { ...state }, dispatch }),
+  })));
   const press = (key: string) => act(() => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
   });
   try {
+    render(true);
+    for (const key of [' ', 'Enter', '/', 'i', 'R']) {
+      act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true })); });
+    }
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(host.querySelector('.roux-cmll-casevis')).toBeNull();
     render();
     press('/');
     expect(dispatch).not.toHaveBeenCalled();

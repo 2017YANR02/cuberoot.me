@@ -10,6 +10,7 @@
 //     useMediaQuery; touch-action:none keeps page scroll working off-canvas).
 //  5) chroma-js hint-color mix -> inline lrgb mix (no new dep, matches chroma's
 //     default 'lrgb' mode).
+import { useTrainingHost } from '@/lib/training-host';
 import React, { useEffect } from 'react'
 
 import { FaceletCubeT, Face } from '@/lib/roux/Defs';
@@ -397,6 +398,17 @@ function CubeSim(props: Config) {
         const instance = createPainter()
         painter.current = instance
         mount.current!.appendChild(instance.canvas)
+        return () => {
+            instance.canvas.remove()
+            instance.cleanup()
+            painter.current = null
+        };
+    }, []);
+
+    const inputBlocked = useTrainingHost()?.inputBlocked;
+    useEffect(() => {
+        if (!painter.current || inputBlocked) return;
+        const { setCamera } = painter.current;
         const views = new Map([
             ['1', CameraState.PEEK_DFL], ['2', CameraState.PEEK_DFR],
             ['3', CameraState.PEEK_UFL], ['9', CameraState.PEEK_UBL], ['0', CameraState.PEEK_UBR],
@@ -406,12 +418,12 @@ function CubeSim(props: Config) {
             const view = views.get(event.key);
             if (view === undefined || event.repeat || !allowsTrainingShortcut(event)) return;
             held = event.code || event.key;
-            instance.setCamera(view);
+            setCamera(view);
         }
         function resetCamera() {
             if (held === undefined) return;
             held = undefined;
-            instance.setCamera(CameraState.HOME);
+            setCamera(CameraState.HOME);
         }
         function upHandler(event: KeyboardEvent) {
             if (held === (event.code || event.key)) resetCamera();
@@ -423,11 +435,9 @@ function CubeSim(props: Config) {
             window.removeEventListener('keydown', downHandler);
             window.removeEventListener('keyup', upHandler);
             window.removeEventListener('blur', resetCamera);
-            instance.canvas.remove()
-            instance.cleanup()
-            painter.current = null
+            if (painter.current) resetCamera();
         };
-    }, []);
+    }, [inputBlocked]);
 
     useEffect(() => {
         painter.current?.update(props)

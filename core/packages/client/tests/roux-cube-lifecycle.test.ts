@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TrainingHostProvider } from '@/lib/training-host';
 import React, { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -157,13 +158,19 @@ it('removes both keyboard listeners when returning from Roux to another trainer'
 });
 
 it('only switches camera for a deliberate digit press outside controls', () => {
-  act(() => root!.render(view()));
+  const renderHost = (inputBlocked: boolean) => act(() => root!.render(React.createElement(TrainingHostProvider, {
+    value: { path: '/alg/roux', params: {}, mapHref: href => href, inputBlocked },
+    children: view(),
+  })));
+  renderHost(true);
   const field = document.createElement('input');
   host.appendChild(field);
   field.focus();
   const press = (target: Element, key: string, init: KeyboardEventInit = {}, type = 'keydown') => {
     act(() => { target.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, ...init })); });
   };
+  press(host, '2');
+  renderHost(false);
   press(field, '2');
   field.blur();
   press(host, '2', { ctrlKey: true });

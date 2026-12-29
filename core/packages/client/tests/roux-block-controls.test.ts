@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TrainingHostProvider } from '@/lib/training-host';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -20,9 +21,20 @@ it('offers custom scrambles and toggles the current favorite at 390px', () => {
   const dispatch = vi.fn();
   const state = getInitialState('fbdr');
   state.case.desc = [createAlg('fbdr', "R U' R'", 'fbdr', "R U R'")];
-  const render = () => act(() => root.render(createElement(BlockTrainerView, { state: { ...state }, dispatch })));
+  const render = (inputBlocked = false) => act(() => root.render(createElement(TrainingHostProvider, {
+    value: { path: '/alg/roux', params: {}, mapHref: href => href, inputBlocked },
+    children: createElement(BlockTrainerView, { state: { ...state }, dispatch }),
+  })));
   try {
+    render(true);
+    for (const key of [' ', 'Enter', '/', 'i', 'R']) {
+      act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true })); });
+    }
+    expect(dispatch).not.toHaveBeenCalled();
     render();
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'i' })); });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'key', content: 'R' });
+    dispatch.mockClear();
     const favorite = host.querySelector<HTMLButtonElement>('button[name=fav]')!;
     act(() => favorite.click());
     const item = { mode: state.mode, solver: ['fbdr'], setup: "R U R'" };
