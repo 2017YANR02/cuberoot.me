@@ -46,7 +46,7 @@
     --cl-event-cols: repeat(var(--cl-event-count), var(--cl-ev-w));
     --cl-comp-w: 2.8rem;  /* 整场单列（实际人数 / 上限 / 满员率）；选「不显示」时收为 0 */
     --cl-reg-w: 8rem;     /* 报名列（最近的将来节点：日期 时刻 + 开放/截止/退赛/重开/修改截止；按最长 4 字标签留宽） */
-    --cl-cols: var(--cl-reg-w) 7.2rem 1.4rem var(--cl-name-width, 18rem) var(--cl-country-col) var(--cl-city-col) 1.6rem var(--cl-comp-w) var(--cl-event-cols);
+    --cl-cols: var(--cl-reg-w) max(7.2rem, var(--cl-date-width, 0px)) 1.4rem var(--cl-name-width, 18rem) var(--cl-country-col) var(--cl-city-col) 1.6rem var(--cl-comp-w) var(--cl-event-cols);
     --cl-min-width: 86rem;
 }
 /* 宽值 metric（限时 / 及格线 / 晋级）：事件列加宽到能塞下 "10:00" / "≤6:00"，整体网格更宽，横向滚动 */
@@ -57,7 +57,7 @@
 /* 双列整场列：经纬度（纬度 + 经度）/ 人数和上限（人数 + 上限）——整场列拆成两列，比单计数列宽 */
 .competition-list-layout[data-comp-2col] {
     --cl-comp-w: 3.8rem;
-    --cl-cols: var(--cl-reg-w) 7.2rem 1.4rem var(--cl-name-width, 18rem) var(--cl-country-col) var(--cl-city-col) 1.6rem var(--cl-comp-w) var(--cl-comp-w) var(--cl-event-cols);
+    --cl-cols: var(--cl-reg-w) max(7.2rem, var(--cl-date-width, 0px)) 1.4rem var(--cl-name-width, 18rem) var(--cl-country-col) var(--cl-city-col) 1.6rem var(--cl-comp-w) var(--cl-comp-w) var(--cl-event-cols);
 }
 /* 人数 / 上限是 2-4 位计数,不需要经纬度那么宽,收窄让两列贴近 */
 .competition-list-layout[data-comp-peoplelimit] { --cl-comp-w: 2.4rem; }
@@ -163,10 +163,7 @@
 .competition-list-layout .comp-list-date {
     color: var(--muted-foreground);
     font-size: var(--competition-type-secondary);
-}
-/* 跨年比赛日期: 两半各自 nowrap, 用 block 强制 ~ 后换行 */
-.competition-list-layout .cl-date-half {
-    display: block;
+    width: max-content;
     white-space: nowrap;
 }
 /* 国家名列：比赛名右侧、城市左侧的国家文字，弱色、过长截断。 */
@@ -322,13 +319,13 @@
         --cl-ev-w: 1.1rem;
         --cl-comp-w: 2.4rem;
         --cl-reg-w: 8rem;
-        --cl-cols: var(--cl-reg-w) 5.5rem 1.2rem var(--cl-name-width, 14rem) var(--cl-country-col) var(--cl-city-col) 1.4rem var(--cl-comp-w) var(--cl-event-cols);
+        --cl-cols: var(--cl-reg-w) max(5.5rem, var(--cl-date-width, 0px)) 1.2rem var(--cl-name-width, 14rem) var(--cl-country-col) var(--cl-city-col) 1.4rem var(--cl-comp-w) var(--cl-event-cols);
         --cl-min-width: 68rem;
     }
     .competition-list-layout[data-wide-metric] { --cl-ev-w: 2.7rem; --cl-min-width: 102rem; }
     .competition-list-layout[data-comp-2col] {
         --cl-comp-w: 3.4rem;
-        --cl-cols: var(--cl-reg-w) 5.5rem 1.2rem var(--cl-name-width, 14rem) var(--cl-country-col) var(--cl-city-col) 1.4rem var(--cl-comp-w) var(--cl-comp-w) var(--cl-event-cols);
+        --cl-cols: var(--cl-reg-w) max(5.5rem, var(--cl-date-width, 0px)) 1.2rem var(--cl-name-width, 14rem) var(--cl-country-col) var(--cl-city-col) 1.4rem var(--cl-comp-w) var(--cl-comp-w) var(--cl-event-cols);
     }
     .competition-list-layout[data-comp-peoplelimit] { --cl-comp-w: 2.3rem; }
     .competition-list-layout .event-chips-grid { padding: 4px 8px; gap: 4px; }

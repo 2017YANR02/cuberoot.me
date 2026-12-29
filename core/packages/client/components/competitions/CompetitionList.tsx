@@ -704,6 +704,9 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
         const leading = name.getBoundingClientRect().left - cell.getBoundingClientRect().left;
         nameWidth = Math.max(nameWidth, leading + name.scrollWidth);
       }
+      const dates = el.querySelectorAll<HTMLElement>('.comp-list-date');
+      const dateWidth = Math.max(0, ...Array.from(dates, date => date.scrollWidth));
+      el.style.setProperty('--cl-date-width', `${dateWidth + 1}px`);
       el.style.setProperty('--cl-name-width', `clamp(var(--cl-name-min, 10rem), ${Math.ceil(nameWidth) + 1}px, 34rem)`);
       el.style.setProperty('--cl-city-width', `${cityPx}px`);
       el.style.setProperty('--cl-country-width', `${countryPx}px`);
@@ -761,6 +764,7 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
 
   // 卸载时清理 — 切回日历模式不留 stale 列宽变量
   useEffect(() => () => {
+    pageRef.current?.style.removeProperty('--cl-date-width');
     pageRef.current?.style.removeProperty('--cl-name-width');
     pageRef.current?.style.removeProperty('--cl-city-width');
     pageRef.current?.style.removeProperty('--cl-country-width');
@@ -784,7 +788,6 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
           const endDate = c.end_date || c.start_date;
           const dateRange = formatDateRangeIso(c.start_date, endDate);
           const dateStr = hideDateYear ? dateRange.replace(/\b\d{4}-/g, '') : dateRange;
-          const crossYear = c.start_date.slice(0, 4) !== endDate.slice(0, 4);
           // 左边就是日期列(带年,跨年时两半都写全)—— 名字里的年号是重复信息,剥掉。
           const displayName = localizeName(c, isZh, c.start_date);
           const displayCity = hideCity ? null : displayCityOf(c, isZh);
@@ -830,14 +833,7 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
                   </span>
                 );
               })()}
-              <span className="comp-list-date mono">
-                {crossYear && !hideDateYear ? (
-                  <>
-                    <span className="cl-date-half">{c.start_date}~</span>
-                    <span className="cl-date-half">{endDate}</span>
-                  </>
-                ) : dateStr}
-              </span>
+              <span className="comp-list-date mono">{dateStr}</span>
               {followMarkBeforeFlag ? (followMark ?? <span aria-hidden="true" />) : flag}
               <span className="comp-list-name-cell">
                 {followMarkBeforeFlag ? flag : followMark}
