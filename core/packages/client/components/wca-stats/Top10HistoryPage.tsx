@@ -5,6 +5,7 @@
 // 当前仅作 wr_metric ranking 面板的嵌入(embedded)使用。
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { userErrorMessage } from '@/lib/user-error';
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import Link from '@/components/AppLink';
@@ -50,15 +51,14 @@ interface Top10Index {
   persons: Record<string, PersonInfo>;
   comps: Record<string, CompInfo>;
 }
-// 「按人」指标(single/average/bao5...)与「按成绩」流(single_r/average_r);故 string key
-type EventData = Record<string, PbEvent[]>;
-// 「按国家」文件:streams + 自包含 persons/comps 字典(全局 index 不再汇各国引用)
-interface CountryFileData {
+// 国家文件与全球文件使用相同的成绩流，另含本国选手和比赛字典。
+interface HistoryFile {
   persons?: Record<string, PersonInfo>;
   comps?: Record<string, CompInfo>;
   [stream: string]: PbEvent[] | Record<string, PersonInfo> | Record<string, CompInfo> | undefined;
 }
 
+const EMPTY_EVENTS: PbEvent[] = [];
 const FALLBACK_START = '2003-08-22';
 const SPEEDS = [5, 30, 100, 365] as const;
 const DEFAULT_SPEED = 30;
@@ -138,19 +138,20 @@ export default function Top10HistoryPage({
   const isZh = i18n.language.startsWith('zh');
 
   const [index, setIndex] = useState<Top10Index | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ path: string; message: string } | null>(null);
+  const [revision, retry] = useWcaRetry();
   const [selectedEvent, setEventId] = useState('333');
   const eventId = controlledEventId || selectedEvent;
-  const [eventDataCache] = useState<Map<string, EventData>>(() => new Map());
-  // 「按国家」数据缓存:`${eventId}:${iso2}` -> CountryFileData(懒加载 country/{event}/{ISO2}.json)
-  const [countryDataCache] = useState<Map<string, CountryFileData>>(() => new Map());
-  const [, setCacheTick] = useState(0); // 触发缓存写入后的 rerender
-  const [eventLoading, setEventLoading] = useState<boolean>(false);
-  const [countryLoading, setCountryLoading] = useState<boolean>(false);
+  const [cache, setCache] = useState(() => new Map<string, HistoryFile>());
+  const path = !index ? '/stats/top10_history.json'
+    : !index.events.includes(eventId) ? ''
+    : country ? `/stats/top10_history/country/${eventId}/${country.toUpperCase()}.json`
+    : `/stats/top10_history/${eventId}.json`;
+  const file = cache.get(path);
+  const error = failure?.path === path ? failure.message : null;
   const [selectedMetric, setMetric] = useState<Metric>('single');
   const metric = controlledMetric ?? selectedMetric;
-  const [dateMs, setDateMs] = useState<number>(isoToMs(FALLBACK_START));
-  const [playing, setPlaying] = useState<boolean>(false);
+  const [{ dateMs, playing }, setPlayback] = useState({ dateMs: isoToMs(FALLBACK_START), playing: false });
   const [speed, setSpeed] = useState<number>(DEFAULT_SPEED);
   const [playMode, setPlayMode] = useState<'time' | 'pb'>('time');
   useFlagData('competitions');
@@ -168,52 +169,32 @@ export default function Top10HistoryPage({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // 加载主索引
+  // 一次只读当前视图需要的文件。切换到缓存命中项时也会取消上一个请求。
   useEffect(() => {
-    fetch(statsUrl('/stats/top10_history.json'))
-      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
-      .then((j: Top10Index) => setIndex(j))
-      .catch(e => setError(userErrorMessage(e, { zh: '历史排名加载失败，请重试。', en: 'Could not load historical rankings.' })));
-  }, []);
-
-  // 切换 event 时:lazy fetch
-  useEffect(() => {
-    if (!index?.events.includes(eventId)) return;
-    if (eventDataCache.has(eventId)) return;
-    setEventLoading(true);
-    fetch(statsUrl(`/stats/top10_history/${eventId}.json`))
-      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
-      .then((d: EventData) => {
-        eventDataCache.set(eventId, d);
-        setEventLoading(false);
-        setCacheTick(t => t + 1);
-      })
-      .catch(e => {
-        setEventLoading(false);
-        console.error('top10_history event fetch failed:', e);
+    if (!path || file) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setFailure(null);
+    async function load() {
+      const response = await fetch(statsUrl(path), { signal });
+      if (signal.aborted) return;
+      if (index && response.status === 404) {
+        setCache(prev => new Map(prev).set(path, {}));
+        return;
+      }
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (signal.aborted) return;
+      if (index) setCache(prev => new Map(prev).set(path, data));
+      else setIndex(data);
+    }
+    load().catch(e => {
+      if (!signal.aborted) setFailure({
+        path, message: userErrorMessage(e, { zh: '历史排名加载失败，请重试。', en: 'Could not load historical rankings.' }),
       });
-  }, [eventId, index, eventDataCache]);
-
-  // 选了国家时:lazy fetch country/{event}/{ISO2}.json(单国家小文件,缓存后切回即时)
-  useEffect(() => {
-    if (!index?.events.includes(eventId) || !country) return;
-    const ckey = `${eventId}:${country}`;
-    if (countryDataCache.has(ckey)) return;
-    setCountryLoading(true);
-    fetch(statsUrl(`/stats/top10_history/country/${eventId}/${country.toUpperCase()}.json`))
-      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
-      .then((d: CountryFileData) => {
-        countryDataCache.set(ckey, d);
-        setCountryLoading(false);
-        setCacheTick(t => t + 1);
-      })
-      .catch(() => {
-        // 该国无数据文件(404 等)→ 存空,前端显示「数据不足」,不再重试
-        countryDataCache.set(ckey, {});
-        setCountryLoading(false);
-        setCacheTick(t => t + 1);
-      });
-  }, [eventId, country, index, countryDataCache]);
+    });
+    return () => controller.abort();
+  }, [path, index, file, revision]);
 
   // metric 是否可用(MBLD 只 single);成绩模式看 average_r 是否存在
   const eventInfo = index?.eventInfo[eventId];
@@ -227,12 +208,10 @@ export default function Top10HistoryPage({
   // 成绩模式读 `${metric}_r` 流(不按人去重);选手模式读 `${metric}`
   const dataKey = mode === 'results' ? `${metric}_r` : metric;
   // 选了国家 → country/{event}/{ISO2}.json(自包含 streams + persons + comps);否则全球 per-event 流 + index 字典
-  const countryFile = country ? countryDataCache.get(`${eventId}:${country}`) : undefined;
-  const events: PbEvent[] = country
-    ? ((countryFile?.[dataKey] as PbEvent[] | undefined) ?? [])
-    : (eventDataCache.get(eventId)?.[dataKey] ?? []);
-  const activePersons: Record<string, PersonInfo> = country ? (countryFile?.persons ?? {}) : (index?.persons ?? {});
-  const activeComps: Record<string, CompInfo> = country ? (countryFile?.comps ?? {}) : (index?.comps ?? {});
+  const stream = file?.[dataKey];
+  const events = Array.isArray(stream) ? stream : EMPTY_EVENTS;
+  const activePersons = (country ? file : index)?.persons ?? {};
+  const activeComps = (country ? file : index)?.comps ?? {};
 
   const endMs = useMemo(() => {
     if (events.length === 0) return isoToMs(FALLBACK_START) + DAY_MS;
@@ -246,18 +225,9 @@ export default function Top10HistoryPage({
     [events],
   );
 
-  const prevEventMetricRef = useRef('');
   useEffect(() => {
-    if (events.length === 0) return;
-    const key = `${eventId}:${metric}:${mode}:${country}`;
-    if (key !== prevEventMetricRef.current) {
-      prevEventMetricRef.current = key;
-      setDateMs(endMs);
-      setPlaying(false);
-    } else {
-      setDateMs(prev => Math.max(startMs, Math.min(endMs, prev)));
-    }
-  }, [startMs, endMs, eventId, metric, mode, country, events.length]);
+    setPlayback({ dateMs: endMs, playing: false });
+  }, [endMs, events, eventId, metric, mode, country]);
 
   // NOTE: PB 模式专用 — 只保留"top-10 顺序变化"的日期
   //   纯个人成绩提升(同人同名次)/ 不进 top-10 的 PB 都跳过
@@ -295,78 +265,47 @@ export default function Top10HistoryPage({
     return [...datesSet].sort();
   }, [events, mode]);
 
-  const playingRef = useRef(playing);
-  const speedRef = useRef(speed);
-  const endMsRef = useRef(endMs);
-  const eventsRef = useRef(events);
-  const playModeRef = useRef(playMode);
-  const rankChangeDatesRef = useRef(rankChangeDates);
-  const pbFracRef = useRef(0);
-  playingRef.current = playing;
-  speedRef.current = speed;
-  endMsRef.current = endMs;
-  eventsRef.current = events;
-  playModeRef.current = playMode;
-  rankChangeDatesRef.current = rankChangeDates;
-
   useEffect(() => {
+    if (!playing || rankChangeDates.length === 0) return;
     let raf = 0;
-    // NOTE: 用 -1 哨兵跳过首帧推进 — 避免 effect mount 到第一次 rAF 之间被
-    //   页面初始化堵住的几十/几百 ms 直接吃掉好几天(30 d/s × 100ms ≈ 3 天)。
-    //   后续帧 dt 也做上限,防 tab 切到后台再回来时一次性蹦走一大段。
+    let fraction = 0;
     let lastT = -1;
     const tick = (t: number) => {
-      if (lastT < 0) {
-        lastT = t;
-        raf = requestAnimationFrame(tick);
-        return;
-      }
-      const dt = Math.min((t - lastT) / 1000, 0.1);
+      // 首帧只校时，切后台再返回也不追赶整段时间。
+      const dt = lastT < 0 ? 0 : Math.min((t - lastT) / 1000, 0.1);
       lastT = t;
-      if (playingRef.current) {
-        if (playModeRef.current === 'time') {
-          pbFracRef.current = 0;
-          setDateMs(prev => {
-            const next = prev + speedRef.current * DAY_MS * dt;
-            if (next >= endMsRef.current) {
-              playingRef.current = false;
-              setPlaying(false);
-              return endMsRef.current;
+      if (playMode === 'time') {
+        setPlayback(prev => {
+          if (!prev.playing) return prev;
+          const next = Math.min(endMs, prev.dateMs + speed * DAY_MS * dt);
+          return { dateMs: next, playing: next < endMs };
+        });
+      } else {
+        fraction += speed * dt;
+        const steps = Math.floor(fraction);
+        fraction -= steps;
+        if (steps > 0) {
+          setPlayback(prev => {
+            if (!prev.playing) return prev;
+            const prevIso = msToIso(prev.dateMs);
+            // 二分找到下一次排名变化；同日多条成绩只前进一步。
+            let lo = 0, hi = rankChangeDates.length;
+            while (lo < hi) {
+              const mid = (lo + hi) >>> 1;
+              if (rankChangeDates[mid] <= prevIso) lo = mid + 1;
+              else hi = mid;
             }
-            return next;
+            const last = rankChangeDates.length - 1;
+            const target = Math.min(last, lo + steps - 1);
+            return { dateMs: isoToMs(rankChangeDates[target]), playing: target < last };
           });
-        } else {
-          // NOTE: PB 模式 — 每秒推进 speed 个"有 PB 发生的日期"
-          //   (replay 按日期聚合,跳过空日;同日多 PB 算一步,视觉上才有变化)
-          pbFracRef.current += speedRef.current * dt;
-          if (pbFracRef.current >= 1) {
-            const steps = Math.floor(pbFracRef.current);
-            pbFracRef.current -= steps;
-            const uds = rankChangeDatesRef.current;
-            if (uds.length === 0) return;
-            setDateMs(prev => {
-              const prevIso = msToIso(prev);
-              // 二分:找最后一个 <= prevIso 的索引
-              let lo = 0, hi = uds.length - 1, curIdx = -1;
-              while (lo <= hi) {
-                const mid = (lo + hi) >>> 1;
-                if (uds[mid] <= prevIso) { curIdx = mid; lo = mid + 1; } else { hi = mid - 1; }
-              }
-              const targetIdx = Math.min(uds.length - 1, Math.max(0, curIdx) + steps);
-              if (targetIdx >= uds.length - 1) {
-                playingRef.current = false;
-                setPlaying(false);
-              }
-              return isoToMs(uds[targetIdx]);
-            });
-          }
         }
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [playing, playMode, speed, rankChangeDates, endMs]);
 
   const dateIso = msToIso(Math.floor(dateMs));
 
@@ -420,19 +359,22 @@ export default function Top10HistoryPage({
   });
 
   const handleScrub = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    setDateMs(Number(e.target.value));
+    const dateMs = Number(e.target.value);
+    setPlayback(prev => ({ ...prev, dateMs }));
   }, []);
 
   const togglePlay = useCallback(() => {
-    setPlaying(p => {
-      if (!p && Math.floor(dateMs) >= endMs - 1) setDateMs(startMs);
-      return !p;
-    });
-  }, [dateMs, endMs, startMs]);
+    if (!rankChangeDates.length) return;
+    const finish = playMode === 'time' ? endMs : isoToMs(rankChangeDates[rankChangeDates.length - 1]);
+    setPlayback(prev => ({
+      playing: !prev.playing,
+      dateMs: !prev.playing && prev.dateMs >= finish ? startMs : prev.dateMs,
+    }));
+  }, [playMode, rankChangeDates, endMs, startMs]);
 
   const handleExport = useCallback(async () => {
     if (exporting || events.length === 0 || !index) return;
-    setPlaying(false);
+    setPlayback(prev => ({ ...prev, playing: false }));
     setExporting(true);
     exportAbortRef.current = { aborted: false };
     setExportProg({
@@ -478,8 +420,7 @@ export default function Top10HistoryPage({
   );
 
   if (error) {
-    return <div className="t10h-status">{tr({ zh: '加载失败', en: 'Failed to load'
-    })}: {error}</div>;
+    return <WcaLoadError className="t10h-status" message={error} onRetry={retry} />;
   }
   if (!index) {
     return <ClientLoadStatus />;
@@ -557,7 +498,7 @@ export default function Top10HistoryPage({
               <Flag iso2={top1Person.iso2} className="t10h-holder-flag" />
             )}
             <div className="t10h-holder-text">
-              <div className="t10h-holder-name">{top1Name || ((eventLoading || countryLoading) ? <LoadingIndicator /> : '')}</div>
+              <div className="t10h-holder-name">{top1Name || (!file ? <LoadingIndicator /> : '')}</div>
               <div className="t10h-holder-sub">
                 {top1Person && tr({ zh: `保持 ${top1DurationDays} 天`, en: `Held for ${top1DurationDays} days` })}
               </div>
@@ -612,7 +553,7 @@ export default function Top10HistoryPage({
           hideAxisLabels={axis.hideAxis}
           rowH={rowH}
           showN={SHOW_N}
-          emptyText={country && !countryLoading ? tr({ zh: '该国暂无足够数据', en: 'Not enough data for this country' }) : undefined}
+          emptyText={country && file ? tr({ zh: '该国暂无足够数据', en: 'Not enough data for this country' }) : undefined}
         />
       </div>
 
@@ -620,6 +561,7 @@ export default function Top10HistoryPage({
         <button
           type="button"
           className="t10h-play"
+          disabled={!events.length}
           onClick={togglePlay}
           aria-label={playing ? tr({ zh: '暂停', en: 'Pause'
                   }) : tr({ zh: '播放', en: 'Play' })}

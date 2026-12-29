@@ -107,3 +107,88 @@ it('preserves ties and never relabels singles after a controlled switch', async 
   await render('333fm', 'single');
   expect(host.querySelector('output')).toBeNull();
 });
+
+const renderHistory = (eventId: string, country?: string) =>
+  act(async () => root.render(createElement(History, {
+    controlledEventId: eventId, controlledCountry: country,
+  })));
+
+function stubHistoryFiles(load: (url: string, signal: AbortSignal) => Promise<Response>) {
+  const files = vi.fn(load);
+  vi.stubGlobal('fetch', (url: string, { signal }: RequestInit) =>
+    url.endsWith('/top10_history.json')
+      ? Promise.resolve(Response.json({ events: ['333', '222'], eventInfo: {}, persons, comps: {} }))
+      : files(url, signal!));
+  return files;
+}
+
+it('requests frames only while playing and restarts PB playback after switching through an empty event', async () => {
+  stubHistoryFiles(async url => Response.json({ single: url.endsWith('333.json') ? events : [] }));
+  const queue = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  vi.stubGlobal('requestAnimationFrame', vi.fn((fn: FrameRequestCallback) => {
+    queue.set(++id, fn);
+    return id;
+  }));
+  vi.stubGlobal('cancelAnimationFrame', (key: number) => queue.delete(key));
+  const play = () => host.querySelector<HTMLButtonElement>('.t10h-play')!;
+  await renderHistory('333');
+  await act(async () => host.querySelector<HTMLButtonElement>('.t10h-speed-btn:last-child')!.click());
+  expect(requestAnimationFrame).not.toHaveBeenCalled();
+  await act(async () => play().click());
+  expect(queue.size).toBe(1);
+  await renderHistory('222');
+  await act(async () => play().click());
+  expect(queue.size).toBe(0);
+  expect(play().disabled).toBe(true);
+
+  await renderHistory('333');
+  await act(async () => play().click());
+  expect(host.querySelector('.t10h-holder-name')?.textContent).toBe('Alice');
+  for (let t = 0; t <= 1100 && queue.size; t += 100) {
+    const [key, fn] = [...queue][0];
+    queue.delete(key);
+    await act(async () => fn(t));
+  }
+  expect(host.querySelector('.t10h-holder-name')?.textContent).toBe('Bob');
+  expect(queue.size).toBe(0);
+  await act(async () => play().click());
+  expect(host.querySelector('.t10h-holder-name')?.textContent).toBe('Alice');
+  await act(async () => play().click());
+  expect(queue.size).toBe(0);
+});
+
+it('cancels event and country requests, ignoring late responses even if the transport does not abort', async () => {
+  let resolve!: (response: Response) => void;
+  const slow = new Promise<Response>(res => { resolve = res; });
+  const files = stubHistoryFiles(async url => url.endsWith('222.json')
+    ? Response.json({ single: events }) : slow);
+  await renderHistory('333');
+  await renderHistory('222', 'CN');
+  expect(files.mock.calls[0][1].aborted).toBe(true);
+  await renderHistory('222');
+  expect(files.mock.calls[1][1].aborted).toBe(true);
+  await act(async () => resolve(new Response(null, { status: 404 })));
+  expect(host.querySelector('.t10h-holder-name')?.textContent).toBe('Bob');
+  await renderHistory('333');
+  expect(files).toHaveBeenCalledTimes(4);
+});
+
+it('caches a missing country only on 404 and allows retrying transient failures', async () => {
+  const files = stubHistoryFiles(async url => url.endsWith('CN.json')
+    ? new Response(null, { status: 404 })
+    : Response.json({ single: events, persons }));
+  files.mockRejectedValueOnce(new TypeError('offline'))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await renderHistory('333', 'US');
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  await renderHistory('333', 'CN');
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  await renderHistory('333', 'US');
+  expect(host.querySelector('.t10h-holder-name')?.textContent).toBe('Bob');
+  await renderHistory('333', 'CN');
+  expect(host.querySelector('.t10h-play:disabled')).not.toBeNull();
+  expect(files).toHaveBeenCalledTimes(4);
+});
