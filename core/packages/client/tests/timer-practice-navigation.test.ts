@@ -11,10 +11,31 @@ import {
   TRAINING_DIRECTORY, resolveTrainingTarget, trainingEventForTarget,
 } from '@/lib/timer-training-catalog';
 import {
-  timerPracticeContents, selectedTimerPracticeContent,
+  battlePracticeHref, timerPracticeContents, selectedTimerPracticeContent,
 } from '@/lib/timer-practice-navigation';
+import { allowsRandomPracticePool, decodeTimerPracticeSearch } from '@/lib/timer-practice-url';
+import { timerTrainingExitHref } from '@/lib/timer-training-location';
 
 describe('timer practice content navigation', () => {
+  it('enters solo timer, formula and dedicated practice from battles without retaining room or player state', () => {
+    const entries = timerPracticeContents('333');
+    for (const entry of entries.slice(1)) {
+      const href = battlePracticeHref('/zh/timer', entry, '333');
+      expect(href, entry.id).toBeTruthy();
+      const url = new URL(href!, 'https://example.test');
+      const state = decodeTimerPracticeSearch(url.searchParams);
+      expect(url.pathname).toBe('/zh/timer');
+      expect(allowsRandomPracticePool(state), entry.id).toBe(true);
+      expect(timerTrainingExitHref(url.pathname, url.searchParams)).not.toMatch(/[?&](?:room|players)=/);
+    }
+    expect(battlePracticeHref('/en/timer', entries.find(item => item.timer?.event === 'cross')!, '333'))
+      .toBe('/en/timer?content=cross&source=random');
+    const pair = entries.find(item => item.set === 'f2l')!;
+    const pairUrl = new URL(battlePracticeHref('/zh/timer', pair, '333')!, 'https://example.test');
+    expect(pairUrl.searchParams.has('training')).toBe(false);
+    expect(decodeTimerPracticeSearch(pairUrl.searchParams).get('train.randomPair')).toBe('1');
+  });
+
   it('only offers the general solver on full solves and Cross among the 3x3 training events', () => {
     for (const { event } of TIMER_333_SCRAMBLE_TYPES) {
       expect(timerSupportsStageSolver(event), event).toBe(event === '333' || event === 'cross');

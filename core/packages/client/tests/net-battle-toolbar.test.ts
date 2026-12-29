@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
+import { battlePracticeHref } from '@/lib/timer-practice-navigation';
+import type { TimerPracticeContent, EventId } from '@cuberoot/shared/timer';
 import { TimerPlayersSelect } from '@cuberoot/timer-ui';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { act, createElement } from 'react';
@@ -26,6 +28,7 @@ const state = {
   scrambles: { '333': "R U R' U'" }, results: {}, history: [], scores: {}, syncStart: false, startAt: null,
 };
 const publish = vi.fn();
+const selectPractice = vi.fn((entry: TimerPracticeContent, event: EventId) => battlePracticeHref('/zh/timer', entry, event));
 let device: NonNullable<Parameters<typeof useBluetoothCube>[0]>;
 const useRoomTimer = vi.fn((..._args: Parameters<typeof import('@/app/[lang]/timer/_shared/useTimer').useTimer>) => timer);
 vi.mock('@/app/[lang]/timer/_shared/useTimer', () => ({ useTimer: useRoomTimer }));
@@ -57,6 +60,7 @@ async function withRoom(check: (host: HTMLElement, surface: HTMLElement) => void
     await act(async () => root.render(createElement(NuqsTestingAdapter, {
       searchParams: '?players=net&room=0427',
       children: createElement(NetBattleView, {
+        onPracticeSelect: selectPractice,
         playersControl: menu => createElement(TimerPlayersSelect, {
           ...menu, ariaLabel: 'Players', value: 'net', playerLabel: String, onlineLabel: 'Online',
         }),
@@ -72,13 +76,26 @@ async function withRoom(check: (host: HTMLElement, surface: HTMLElement) => void
   }
 }
 
+it('opens a solo random practice pool from a room without copying its invitation', async () => {
+  await withRoom(async host => {
+    const choose = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('.pp-item')].find(item => item.textContent === name)!;
+    await act(async () => host.querySelector<HTMLButtonElement>('.timer-practice-control--content button')!.click());
+    await act(async () => choose('CFOP').click());
+    await act(async () => choose('OLL').click());
+    expect(selectPractice).toHaveReturnedWith('/zh/timer?content=oll&source=random');
+  });
+});
+
 it('suspends online keyboard, pointer and cube starts until the active picker closes', async () => {
   await withRoom(async (host, surface) => {
     const press = () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' }));
     const move = () => device.onMove?.('U', 1000, smartCubeTargetFacelets('R U')!);
     const tap = () => surface.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
     const triggers = host.querySelectorAll<HTMLButtonElement>('button.pp-trigger, button.compact-select-trigger');
-    expect(triggers).toHaveLength(4);
+    // The room supplies the scramble. Its content picker may open a solo
+    // drill, but must never expose the Solo timer's scramble source.
+    expect(host.querySelector('.timer-practice-control--content')).toBeTruthy();
+    expect(triggers).toHaveLength(3);
     for (const trigger of triggers) {
       await act(async () => trigger.click());
       expect(trigger.getAttribute('aria-expanded')).toBe('true');

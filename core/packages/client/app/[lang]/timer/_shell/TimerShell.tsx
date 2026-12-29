@@ -1,5 +1,6 @@
 'use client';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { installedCommunityDisabled, isInstalledCommunityHref, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { douyinContentAvailable } from '@cuberoot/shared/douyin-content';
@@ -35,7 +36,8 @@ import SoloView, { preloadTimerDataTools } from './SoloView';
 import { WebTimerDevices } from '../_shared/WebTimerDevices';
 import TimerSolverPanel, { SolverTargetContext } from '@cuberoot/timer-ui/TimerSolverPanel';
 import { renderStudyLink } from '../_components/SolverHintPanel';
-import { timerBattleTrainingQuery, type EventId, type TimerPracticeContent } from '@cuberoot/shared/timer';
+import type { EventId, TimerPracticeContent } from '@cuberoot/shared/timer';
+import { battlePracticeHref } from '@/lib/timer-practice-navigation';
 import { updateSettings } from '../_lib/settings';
 import { set222Type } from '@/lib/scramble-222-mode';
 import { tr } from '@/i18n/tr';
@@ -160,19 +162,13 @@ export default function TimerShell() {
     />
   );
   const selectBattlePractice = (content: TimerPracticeContent, event: EventId) => {
-    const params = content.timer ? new URLSearchParams({ event: content.timer.event, source: 'random' })
-      : timerBattleTrainingQuery(content, event);
-    if (!params || !pathname) return;
+    const href = pathname && battlePracticeHref(pathname, content, event);
+    if (!href) return;
     if (content.timer) {
       updateSettings({ scrambleSource: 'random' });
-      if (content.timer.type222) {
-        set222Type(content.timer.type222);
-        params.set('scramble222', content.timer.type222);
-      }
-    } else {
-      params.set('players', String(playerCount));
+      if (content.timer.type222) set222Type(content.timer.type222);
     }
-    router.push(`${pathname}?${params}`, { scroll: false });
+    router.push(href, { scroll: false });
   };
   const presenceSnapshot = useTimerPresence(presenceReport, canViewPresence);
   const presenceControl = canViewPresence
@@ -231,6 +227,7 @@ export default function TimerShell() {
         playersControl={playersControl}
         presenceControl={presenceControl}
         onPresenceChange={setPresenceReport}
+        onPracticeSelect={selectBattlePractice}
         onExitNet={() => { void setRoomParam(null); void setPlayersParam(1); }}
       /></TimerConfirmProvider>
     );

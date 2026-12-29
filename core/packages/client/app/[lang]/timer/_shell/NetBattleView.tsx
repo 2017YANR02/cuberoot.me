@@ -79,6 +79,7 @@ import {
   timerCubePreviewAspect,
   TimerDeviceCenter,
   TimerPuzzlePicker,
+  TimerPracticeContentPicker,
   TimerRoomIdentity,
   timerRoomPlayerName,
 } from '@cuberoot/timer-ui';
@@ -145,7 +146,7 @@ import {
 } from '@/lib/battle-room-logic';
 
 // BluetoothModal 与打乱条(.scramble-strip / .timer-modal*)的样式都在 timer.css。
-import TimerTrainingMenu from './TimerTrainingMenu';
+import { timerPracticeContents, type TimerPracticeContent } from '@/lib/timer-practice-navigation';
 import '../timer.css';
 import './net.css';
 import './shell.css';
@@ -210,13 +211,14 @@ const NET_SELECTOR_EVENTS = NET_EVENTS.map(netEventToSelectorId);
 interface NetBattleViewProps {
   /** 人数下拉(TimerShell 构建),注入到顶栏 */
   playersControl?: BattlePlayersControl;
+  onPracticeSelect: (entry: TimerPracticeContent, event: EventId) => void;
   presenceControl?: ReactNode;
   onPresenceChange?: (report: TimerPresenceReport) => void;
   /** 彻底退出联机模式(清 room + 人数回单人)。 */
   onExitNet?: () => void;
 }
 
-export default function NetBattleView({ playersControl, presenceControl, onPresenceChange, onExitNet }: NetBattleViewProps) {
+export default function NetBattleView({ playersControl, onPracticeSelect, presenceControl, onPresenceChange, onExitNet }: NetBattleViewProps) {
   useDocumentTitle('联机对战', 'Online Battle');
   const language = useLang();
   const isZh = language === 'zh';
@@ -1183,6 +1185,10 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       iconClass: item.iconClass, textLabel: item.textLabel,
     })),
   }));
+  const practiceEvent = room ? myEvent : lobbyEvent;
+  const entries = useMemo(() => timerPracticeContents(practiceEvent), [practiceEvent]);
+  const full = entries[0];
+  const practiceDisabled = busy || (timer.phase !== 'idle' && timer.phase !== 'stopped');
   const topbar = {
     brand: <PageBackLink fallback="/" className="tb-btn shell-topbar-home" data-no-timer />,
     controls: <>
@@ -1195,7 +1201,12 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
         onSelect: changeEvent
       }} locked={eventLocked} />}
       {playersControl?.(toolbar.menu('players'))}
-      <TimerTrainingMenu onOpenChange={toolbar.onTrainingChange} currentEvent={netEventToSelectorId(room ? myEvent : lobbyEvent)} />
+      {full && <TimerPracticeContentPicker {...toolbar.menu('content')}
+        language={language} entries={entries} selectedId={full.id} label={full.title[language]}
+        disabled={practiceDisabled} onSelect={id => {
+          const entry = entries.find(item => item.id === id);
+          if (!practiceDisabled && entry && entry !== full) onPracticeSelect(entry, practiceEvent);
+        }} />}
     </>,
     actions: presenceControl
   };

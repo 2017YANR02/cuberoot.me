@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import type { TimerOverlayOpenChangeDetails } from '@cuberoot/timer-ui';
 
 type Menu = { open: boolean; onOpenChange(open: boolean): void };
 export type BattlePlayersControl = (control: Menu) => ReactNode;
@@ -14,12 +13,8 @@ export function useBattleToolbar(eventLocked = false) {
   useEffect(() => {
     if (eventLocked) change('event', false);
   }, [eventLocked, change]);
-  const onTrainingChange = useCallback((open: boolean, { id }: TimerOverlayOpenChangeDetails) => {
-    change(id, open);
-  }, [change]);
   return {
     active,
-    onTrainingChange,
     menu: (id: 'players' | 'content' | 'source' | 'event'): Menu => ({
       open: active === id,
       onOpenChange: open => change(id, open),
