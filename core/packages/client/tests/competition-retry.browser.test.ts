@@ -57,6 +57,9 @@ it.runIf(preview)('retries archived brackets, static weekly standings and the se
       })).toBe(true);
       await goto('/paid');
       await retry('#competition-bracket', 'brackets');
+      await page.locator('.competition-public-finished-information > summary').click();
+      await page.locator('.competition-public-projects').waitFor();
+      expect(await page.locator('.competition-public-projects').innerText()).toContain(lang === 'zh' ? '+¥12' : '+CN¥12');
       await page.locator('#competition-bracket .competition-muted').first().waitFor();
       await goto('/weekly?week=2026-W51');
       await retry('.weekly-arena .competition-arena-loading', 'meta');

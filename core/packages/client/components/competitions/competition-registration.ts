@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
+import { competitionFeeText } from '@/lib/competition-fees';
 import { competitionDateTime } from '@/lib/competition-date';
 import { COMPETITION_PAID_BRACKET_LEAD_MS, COMPETITION_REFUND_TEMPLATES, COMPETITION_RESERVATION_MS, competitionProjectSupported } from '@cuberoot/shared/timer';
 import type { CompetitionDevice, CompetitionMode, CompetitionProject, OnlineCompetitionSummary, CompetitionRegistration, CompetitionSession, OnlineCompetition } from '@/lib/online-competition-api';
@@ -30,8 +31,8 @@ export function competitionEquipmentText(mode: CompetitionMode, device: Competit
   ].filter(Boolean).join(' ');
 }
 
-export const competitionMoney = (minor: number, currency = 'CNY') =>
-  new Intl.NumberFormat('zh-CN', { style: 'currency', currency }).format(minor / 100);
+export const competitionMoney = (t: Translate, minor: number, currency = 'CNY') =>
+  competitionFeeText(t, minor, currency, 'statement');
 
 export function isCompetitionPaymentPending(status: string) {
   return status === 'reserved' || status === 'pending_payment';
@@ -104,8 +105,8 @@ export function competitionRelativeTime(value: string, now: number, t: (zh: stri
   return t(`约 ${upcoming} 分钟后`, `In about ${upcoming} min`);
 }
 
-export function competitionPriceWithCurrency(minor: number, currency: string) {
-  return `${competitionMoney(minor, currency)} ${currency}`;
+export function competitionPriceWithCurrency(t: Translate, minor: number, currency: string) {
+  return `${competitionMoney(t, minor, currency)} ${currency}`;
 }
 
 type RefundRule = Pick<OnlineCompetition, 'startsAt' | 'refundTemplate'>;

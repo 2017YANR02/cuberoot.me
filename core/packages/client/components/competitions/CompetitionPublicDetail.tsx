@@ -94,7 +94,7 @@ export function CompetitionPublicDetail({
     </span>
   </div>;
   const base = competition.baseFeeMinor ?? 0;
-  const baseLabel = base > 0 ? competitionFeeText(base) : t('免基础费', 'No base fee');
+  const baseLabel = base > 0 ? competitionFeeText(t, base) : t('免基础费', 'No base fee');
   const details = <div className="competition-public-overview">
     {!registration && competition.projects.length > 0 && <section aria-labelledby="competition-public-projects">
       <h2 id="competition-public-projects">{t('项目与费用', 'Events and fees')}</h2>
@@ -106,7 +106,7 @@ export function CompetitionPublicDetail({
       </div>
       <ul className="competition-public-projects">
         {competition.projects.map(project => {
-          const amount = project.amountMinor > 0 ? '+' + competitionFeeText(project.amountMinor, project.currency)
+          const amount = project.amountMinor > 0 ? '+' + competitionFeeText(t, project.amountMinor, project.currency)
             : base ? t('不加收', 'Included') : t('免费', 'Free');
           return <li key={project.id}>
             <div><strong><EventIcon event={project.project} aria-hidden />{eventDisplayName(project.project, lang === 'zh')}</strong>

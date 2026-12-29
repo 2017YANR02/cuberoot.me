@@ -121,8 +121,8 @@ function OrderItems({ items, status, learner }: { items: unknown[]; status?: str
             <div key={string(item.id) ?? String(index)}>
               {eventLabel ?? <strong>{platformDisplayText(label)}</strong>}
               {division && typeof division.projectFeeMinor === 'number' && <span>
-                {Number(division.baseFeeMinor) > 0 && <>{t('基础报名费', 'Base fee')} {competitionFeeText(Number(division.baseFeeMinor))} + </>}
-                {t('分项费', 'Event fee')} {competitionFeeText(division.projectFeeMinor)}
+                {Number(division.baseFeeMinor) > 0 && <>{t('基础报名费', 'Base fee')} {competitionFeeText(t, Number(division.baseFeeMinor))} + </>}
+                {t('分项费', 'Event fee')} {competitionFeeText(t, division.projectFeeMinor)}
               </span>}
               {competitionId ? item.registrationStatus === 'cancelled' && <span>{t('该组已取消。', 'This entry was cancelled.')}</span>
                 : <span>{item.fulfillmentType === 'shipment'

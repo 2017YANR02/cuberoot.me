@@ -59,7 +59,7 @@ export function CompetitionEntryPass({
   const currentStep = entry.resultRecordedAt || entry.status === 'attended' ? 3 : entry.checkedInAt ? 2 : 1;
   const orderHref = entry.orderId ? `/platform/orders/${encodeURIComponent(entry.orderId)}` : undefined;
   const paidEntry = confirmed && (entry.orderTotalMinor ?? entry.chargedBaseFeeMinor ?? 0) > 0;
-  const amount = project && competitionPriceWithCurrency(entry.orderTotalMinor ?? project.amountMinor, project.currency);
+  const amount = project && competitionPriceWithCurrency(t, entry.orderTotalMinor ?? project.amountMinor, project.currency);
   async function copyOrder() {
     const copied = await copyClipboardText(entry.orderId);
     clearTimeout(copyTimer.current);

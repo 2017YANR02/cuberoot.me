@@ -5,8 +5,14 @@ export function competitionFees(baseFeeMinor: number, projects: readonly { amoun
   return { baseFeeMinor: base, projectFeeMinor, totalAmountMinor: base + projectFeeMinor };
 }
 
-export function competitionFeeText(minor: number, currency = 'CNY') {
-  return new Intl.NumberFormat('zh-CN', {
-    style: 'currency', currency, minimumFractionDigits: minor % 100 === 0 ? 0 : 2, maximumFractionDigits: 2,
+export function competitionFeeText(
+  t: (zh: string, en: string) => string,
+  minor: number,
+  currency = 'CNY',
+  display: 'compact' | 'statement' = 'compact',
+) {
+  return new Intl.NumberFormat(t('zh-CN', 'en'), {
+    style: 'currency', currency,
+    ...(display === 'compact' && { minimumFractionDigits: minor % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 }),
   }).format(minor / 100);
 }

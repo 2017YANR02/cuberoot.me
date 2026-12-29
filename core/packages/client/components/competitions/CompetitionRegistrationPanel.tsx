@@ -336,7 +336,7 @@ export function CompetitionRegistrationPanel({
   const busyLabel = paidOrder ? t('正在创建订单…', 'Creating order…') : t('正在报名…', 'Registering…');
   const name = (item: CompetitionProject) => eventDisplayName(item.project, lang === 'zh');
   const projectPrice = (item: CompetitionProject) => item.amountMinor > 0
-    ? '+' + competitionFeeText(item.amountMinor, item.currency)
+    ? '+' + competitionFeeText(t, item.amountMinor, item.currency)
     : base > 0 ? t('不加收', 'Included') : t('免费', 'Free');
   return <section className="competition-registration-panel" aria-labelledby={registrationTitleId}>
     <h2 id={registrationTitleId} className="sr-only">
@@ -359,7 +359,7 @@ export function CompetitionRegistrationPanel({
         <div className="competition-event-heading">
           <h3 className="competition-public-form-label" id={projectTitleId}>{t('参赛项目', 'Events')}
             <small>{t(`已选 ${selected.length} 项`, `${selected.length} selected`)}
-              {!!selected.length && <span className="competition-mobile-total">&ensp;{paidOrder ? competitionFeeText(fees.totalAmountMinor, currency) : t('免费', 'Free')}</span>}
+              {!!selected.length && <span className="competition-mobile-total">&ensp;{paidOrder ? competitionFeeText(t, fees.totalAmountMinor, currency) : t('免费', 'Free')}</span>}
             </small></h3>
           {reviewing && <button type="button" className="competition-public-quiet" disabled={busy} onClick={() => changeStep(false)}>
             {t('返回修改', 'Edit selection')}
@@ -441,19 +441,19 @@ export function CompetitionRegistrationPanel({
       <h3>{addingEvents ? t('增报其他项目', 'Add events') : t('报名明细', 'Registration summary')}</h3>
       <dl className="competition-fee-lines">
         <div><dt>{t('基础报名费', 'Base registration fee')}</dt>
-          <dd>{basePaid && base > 0 ? t('已缴纳', 'Already paid') : competitionFeeText(base, currency)}</dd></div>
+          <dd>{basePaid && base > 0 ? t('已缴纳', 'Already paid') : competitionFeeText(t, base, currency)}</dd></div>
         {selected.map(item => <div key={item.id}>
           <dt>{name(item)}&ensp;{competitionDeviceName(item.device, t)}</dt><dd>{projectPrice(item)}</dd>
         </div>)}
       </dl>
       {!selected.length && Number.isFinite(startingFee) && <p className="competition-muted">
         {t('选择一个或多个项目查看总额。', 'Select one or more events to see your total.')}
-        {startingFee > 0 && t(`${competitionFeeText(startingFee, currency)} 起`, `From ${competitionFeeText(startingFee, currency)}`)}
+        {startingFee > 0 && t(`${competitionFeeText(t, startingFee, currency)} 起`, `From ${competitionFeeText(t, startingFee, currency)}`)}
       </p>}
       <div className="competition-registration-total" aria-live="polite" aria-atomic="true">
         <span>{t('本次应付', 'Total due')}</span>
         <strong className="competition-public-amount">{!selected.length ? '—' : paidOrder
-          ? competitionFeeText(fees.totalAmountMinor, currency) : t('免费', 'Free')}</strong>
+          ? competitionFeeText(t, fees.totalAmountMinor, currency) : t('免费', 'Free')}</strong>
       </div>
       {base > 0 && <p className="competition-muted">{basePaid ? t('增报只收分项费。', 'Only additional event fees apply.')
         : t('每人每场只收一次基础报名费。', 'The base fee applies once per competitor.')}</p>}

@@ -29,7 +29,7 @@ import { CompetitionDeadline, CompetitionMatchChange, CompetitionNotice } from '
 import { CompetitionEntryPass } from './CompetitionEntryPass';
 import { CompetitionPublicDetail } from './CompetitionPublicDetail';
 import { CompetitionRegistrationFacts, CompetitionRegistrationPanel, CompetitionRulesContent, type CompetitionOrderReceipt } from './CompetitionRegistrationPanel';
-import { competitionProjectBookable, competitionMoney as money, competitionReservationDeadline, competitionReservationExpired, focusCompetitionElement, isCompetitionPaymentPending, useCompetitionCountdown } from './competition-registration';
+import { competitionProjectBookable, competitionMoney, competitionReservationDeadline, competitionReservationExpired, focusCompetitionElement, isCompetitionPaymentPending, useCompetitionCountdown } from './competition-registration';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
 import { COMPETITION_PAID_BRACKET_LEAD_MS, COMPETITION_CHECK_IN_LEAD_MS } from '@cuberoot/shared/timer';
@@ -338,7 +338,7 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds,
     const lowest = priced.reduce<CompetitionProject | undefined>((best, project) =>
       !best || project.amountMinor < best.amountMinor ? project : best, undefined);
     const firstEntry = lowest ? (item.baseFeeMinor ?? 0) + lowest.amountMinor : 0;
-    const amount = lowest && competitionFeeText(firstEntry, lowest.currency);
+    const amount = lowest && competitionFeeText(t, firstEntry, lowest.currency);
     const price = lowest && (firstEntry === 0 ? (priced.some(project => project.amountMinor > 0)
       ? t('含免费项目', 'Free options') : t('免费', 'Free'))
       : priced.length > 1 && priced.some(project => project.amountMinor > 0) ? t(`${amount} 起`, `From ${amount}`) : amount);
@@ -1872,6 +1872,7 @@ export function CompetitionManagement({ competition, registrations, bracket, rev
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState('');
   const [providerReference, setProviderReference] = useState('');
+  const money = (minor: number, currency?: string) => competitionMoney(t, minor, currency);
   const [transferredAt, setTransferredAt] = useState('');
   const transferMs = competitionDateMs(transferredAt);
   const [transferConfirmed, setTransferConfirmed] = useState(false);

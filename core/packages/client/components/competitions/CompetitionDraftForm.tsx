@@ -84,7 +84,7 @@ export function CompetitionFeePreview({ baseFeeMinor, projects, interactive = fa
   const prices = selected.flatMap(row => row.amountMinor === null ? [] : [{ amountMinor: row.amountMinor }]);
   const total = baseFeeMinor !== null && prices.length === selected.length && selected.length > 0
     ? competitionFees(baseFeeMinor, prices).totalAmountMinor : null;
-  const display = (amount: number | null) => amount === null ? '—' : competitionFeeText(amount);
+  const display = (amount: number | null) => amount === null ? '—' : competitionFeeText(t, amount);
   return <section className="competition-fee-preview">
     <h3>{interactive ? t('报名费试算', 'Fee calculator') : t('报名费明细', 'Registration fees')}</h3>
     <div className="competition-fee-line">
