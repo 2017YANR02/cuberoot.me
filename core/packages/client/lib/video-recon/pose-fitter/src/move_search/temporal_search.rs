@@ -330,11 +330,29 @@ fn shared_gap(result: &Value) -> Option<(u64, u64)> {
         return None;
     }
     let rows = result["opening_diagnostic"]["rejections"].as_array()?;
-    let first = rows.first()?;
-    let start = first["from_ms"].as_u64()?;
-    let end = first["at_ms"].as_u64()?;
-    rows.iter().all(|row| row["reason"] == "support_gap"
-        && row["from_ms"] == start && row["at_ms"] == end).then_some((start, end))
+    // A branch can miss one more boundary frame than its neighbours. Keep
+    // the longest common interior of a strict majority, counting unrelated
+    // failures against that majority. Both endpoints must be real samples.
+    let quorum = rows.len() / 2 + 1;
+    let mut gaps: Vec<_> = rows.iter().filter(|row| row["reason"] == "support_gap")
+        .filter_map(|row| Some((row["from_ms"].as_u64()?, row["at_ms"].as_u64()?)))
+        .filter(|(start, end)| start < end)
+        .collect();
+    gaps.sort_unstable();
+    let mut ends = std::collections::BinaryHeap::new();
+    let mut best = None;
+    for (start, end) in gaps {
+        // Of all gaps starting by this time, keep the quorum latest ends.
+        ends.push(std::cmp::Reverse(end));
+        if ends.len() > quorum { ends.pop(); }
+        if ends.len() == quorum {
+            let end = ends.peek()?.0;
+            if end > start && best.is_none_or(|(a, b)| end - start > b - a) {
+                best = Some((start, end));
+            }
+        }
+    }
+    best
 }
 
 // A wrong turn on the reverse path corrupts earlier states. Find the
@@ -432,14 +450,30 @@ mod tests {
         };
         let mut mixed = failure(100, 700);
         mixed["opening_diagnostic"]["rejections"][1]["at_ms"] = 730.into();
-        assert!(!search.try_skip_gap(&mixed));
-        assert!(search.try_skip_gap(&failure(100, 700)));
+        assert!(search.try_skip_gap(&mixed));
+        assert_eq!(search.replay, vec![0, 3, 4, 5, 6, 7]);
         assert!(search.try_skip_gap(&failure(630, 1240)));
         assert_eq!(search.replay, vec![0, 3, 4, 7]);
         let trial = search.gap_trial.unwrap();
         assert_eq!(trial.times, vec![100, 600, 630, 1130]);
         assert_eq!(trial.spans[1], json!({"from_ms":730,"at_ms":1340,"count":2}));
         assert_eq!(search.frames[7].timestamp_ms, Some(1340));
+    }
+
+    #[test]
+    fn only_a_strict_majority_can_authorize_an_overlapping_gap() {
+        let gap = |a, b| json!({"reason":"support_gap","from_ms":a,"at_ms":b});
+        let other = json!({"reason":"opening_support","at_ms":900});
+        let choose = |rows: Vec<Value>| shared_gap(&json!({
+            "status":"exhausted","inference_failure":"no_supported_opening",
+            "opening_diagnostic":{"rejections":rows}
+        }));
+        assert_eq!(choose(vec![gap(120, 750), other.clone(), gap(90, 700)]), Some((120, 700)));
+        assert_eq!(choose(vec![gap(900, 1500), gap(120, 750), gap(90, 700)]), Some((120, 700)));
+        assert_eq!(choose(vec![gap(120, 750), other]), None);
+        assert_eq!(choose(vec![gap(90, 700), gap(700, 1300)]), None);
+        assert_eq!(choose(vec![gap(90, 700), gap(730, 1400)]), None);
+        assert_eq!(choose(vec![]), None);
     }
 
     #[test]
