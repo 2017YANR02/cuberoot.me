@@ -7,17 +7,34 @@ import { getBiliCover, getDouyinCover } from '@/lib/recon-api';
 export type CoverKind = 'yt' | 'bili' | 'douyin';
 export interface CoverRef { kind: CoverKind; id: string }
 
+// 分享口令可以带标题、短链和尾随口令。仅把可供封面代理识别的链接作为缓存键。
+function douyinVideoUrl(text: string): string | null {
+  if (!/douyin\.com/i.test(text)) return null;
+  for (const [raw] of text.matchAll(/https?:\/\/[^\s<>"'，。！？；、【】（）「」]+/gi)) {
+    try {
+      const url = new URL(raw.replace(/[.,;!?)\]]+$/, ''));
+      if (url.username || url.password || url.port || !/(^|\.)(ies)?douyin\.com$/.test(url.hostname)) continue;
+      url.hash = '';
+      if ((url.hostname === 'v.douyin.com' && /^\/[\w-]+\/?$/.test(url.pathname))
+        || /\/(?:video|note|share\/slides)\/\d{6,}/.test(url.pathname)
+        || /[?&](?:item_ids|aweme_id|modal_id|vid)=\d{6,}/.test(url.search)) return url.href;
+    } catch { /* 忽略口令中的破损链接，继续查找。 */ }
+  }
+  return null;
+}
+
 /** 单条 URL → 封面引用(yt 直链 id / bili BV / douyin 原 URL);无法取封面 → null。 */
 export function videoCoverInfo(url: string): CoverRef | null {
   const u = url.trim();
   if (!u) return null;
+  const douyin = douyinVideoUrl(u);
+  if (douyin) return { kind: 'douyin', id: douyin };
   if (/youtu\.?be/i.test(u)) {
     const m = u.match(/(?:v=|youtu\.be\/|\/(?:embed|shorts|live|v)\/)([A-Za-z0-9_-]{6,})/);
     if (m) return { kind: 'yt', id: m[1] };
   }
   const bv = u.match(/(BV[A-Za-z0-9]+)/);
   if (bv) return { kind: 'bili', id: bv[1] };
-  if (/douyin\.com/i.test(u)) return { kind: 'douyin', id: u };
   return null;
 }
 
@@ -104,12 +121,15 @@ export function loadVideoTitle(url: string): Promise<string | null> {
 }
 
 const douyinCoverCache = new Map<string, Promise<string | null>>();
-export function loadDouyinCover(url: string): Promise<string | null> {
+export function loadDouyinCover(text: string): Promise<string | null> {
+  const url = douyinVideoUrl(text);
+  if (!url) return Promise.resolve(null);
   let p = douyinCoverCache.get(url);
   if (!p) {
-    p = getDouyinCover(url).then((r) => r.pic || null).catch(() => null).then(pic => {
-      if (!pic) douyinCoverCache.delete(url);
-      return pic;
+    p = getDouyinCover(url).then((r) => r.pic || null).catch(error => {
+      // 代理已判定无效的短链不随列表滚动重试，网络故障则允许下次恢复。
+      if (error?.status !== 400) douyinCoverCache.delete(url);
+      return null;
     });
     douyinCoverCache.set(url, p);
   }
