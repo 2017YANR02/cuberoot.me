@@ -33,7 +33,7 @@ import { timerHidesRunningUi } from '@cuberoot/shared/timer';
 import { useSettings } from './PracticeHost';
 import { practiceOwner, practiceStorage } from './services';
 import { useTrainerSplitScreen } from './useTrainerSplitScreen';
-import { useSpaceHoldTimer } from './useSpaceHoldTimer';
+import { hasSystemModifier, useSpaceHoldTimer } from './useSpaceHoldTimer';
 import { GestureWheel, useGestureWheel } from '@cuberoot/timer-ui';
 import { useCopy } from './useCopy';
 import { shouldIgnoreTimerTarget } from '@cuberoot/timer-ui';
@@ -901,7 +901,7 @@ export function StandardTrainer<C extends PracticeCube>({
   // ←/→ 打乱历史(同 /timer);不计时模式下空格也直接切下一个打乱。
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!sessionReadyRef.current) return;
+      if (!sessionReadyRef.current || hasSystemModifier(e)) return;
       if (isMemoRef.current) return;   // 记忆模式的键盘在 MemoryTrainer 里
       if (splitActiveRef.current) return; // 分屏两边各用自己的「完成」按钮,全局快捷键不抢题
       if (overlayOpenRef.current) return;   // 弹窗盖着,空格/方向键别在背后翻题(Esc 归弹窗)

@@ -10,6 +10,10 @@ const READY = 2;
 const RUNNING = 3;
 const STOPPING = 4;
 
+export function hasSystemModifier(event: KeyboardEvent): boolean {
+  return event.ctrlKey || event.metaKey || event.altKey;
+}
+
 export interface SpaceHoldTimerOptions {
   /** External stores can advance before a rapid keyup gets the next render. */
   state: number | (() => number);
@@ -52,7 +56,7 @@ export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHa
   }, [enabled, cancel]);
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (!enabled || shouldIgnoreTimerTarget(e.target)) return;
+    if (!enabled || hasSystemModifier(e) || shouldIgnoreTimerTarget(e.target)) return;
     if (e.code === 'Space') {
       e.preventDefault();
       if (e.repeat) return;
@@ -79,9 +83,11 @@ export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHa
 
   const handleKeyUp = useCallback((e: KeyboardEvent) => {
     if (e.code !== 'Space' || pressed.current !== 'keyboard') return;
+    // Space may have been held before the user pressed a modifier.
+    if (hasSystemModifier(e)) return cancel();
     e.preventDefault();
     release(e.target);
-  }, [release]);
+  }, [cancel, release]);
 
   useEffect(() => {
     window.addEventListener('blur', cancel);

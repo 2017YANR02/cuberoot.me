@@ -91,6 +91,7 @@ import { getSettings, updateSettings } from '@/app/[lang]/timer/_lib/settings';
 import { TrainingHostProvider } from '@/lib/training-host';
 import { trainingQueryKey } from '@/lib/timer-training-location';
 import { TimerState, useTrainerStore } from '@/lib/trainer-store';
+import { useTrainerMarks } from '@/lib/trainer-marks';
 import { caseKey } from '@/lib/trainer-case-key';
 import * as roomApi from '@cuberoot/timer-ui/practice/trainer-room-api';
 import type { AlgCase } from '@cuberoot/shared/alg';
@@ -369,6 +370,43 @@ it('updates only the live digits across animation frames and cancels the clock a
   expect(cubeEnabled).not.toHaveBeenCalled();
   await act(async () => useTrainerStore.getState().setTimerState(TimerState.NOT_RUNNING));
   expect(callbacks.size).toBe(0);
+});
+
+it('leaves browser shortcuts alone during practice, holds and timing', async () => {
+  const original = getSettings().holdMs;
+  const key = (code: string, modifier = '', type = 'keydown') => {
+    const event = new KeyboardEvent(type, { code, cancelable: true, [modifier]: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(!modifier);
+  };
+  const state = () => useTrainerStore.getState().timerState;
+  try {
+    updateSettings({ holdMs: 0 });
+    await renderTrainer(true);
+    const marks = useTrainerMarks.getState().marks;
+    const hist = useTrainerStore.getState().hist;
+    for (const modifier of ['ctrlKey', 'metaKey', 'altKey']) {
+      await act(async () => {
+        for (const code of ['Digit1', 'Digit2', 'ArrowLeft', 'ArrowRight', 'Space']) key(code, modifier);
+        key('Space', modifier, 'keyup');
+      });
+      expect(state()).toBe(TimerState.NOT_RUNNING);
+      expect(useTrainerMarks.getState().marks).toBe(marks);
+      expect(useTrainerStore.getState().hist).toBe(hist);
+    }
+    await act(async () => { key('Space'); key('Space', 'metaKey', 'keyup'); });
+    expect(state()).toBe(TimerState.NOT_RUNNING);
+    const tap = (modifier = '') => act(async () => { key('Space', modifier); key('Space', modifier, 'keyup'); });
+    await tap();
+    for (const modifier of ['ctrlKey', 'metaKey', 'altKey']) {
+      await tap(modifier);
+      expect(state()).toBe(TimerState.RUNNING);
+    }
+    await tap();
+    expect(state()).toBe(TimerState.NOT_RUNNING);
+  } finally {
+    updateSettings({ holdMs: original });
+  }
 });
 
 it.each([0, 500])('releases a %d ms Space hold when the toolbar takes input', async holdMs => {
