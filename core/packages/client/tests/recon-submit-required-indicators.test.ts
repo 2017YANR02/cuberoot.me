@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReconSubmitForm from '@/app/[lang]/recon/submit/ReconSubmitForm';
 import AltSubmitForm from '@/app/[lang]/recon/[id]/alt/AltSubmitForm';
 import ReconReuseModal from '@/app/[lang]/recon/submit/ReconReuseModal';
-import { addRecon, updateRecon, checkDuplicate, getRecon, listRecons, updateAlternative, addAlternative, listPersonRecons } from '@/lib/recon-api';
+import { uploadReconVideo, addRecon, updateRecon, checkDuplicate, getRecon, listRecons, updateAlternative, addAlternative, listPersonRecons } from '@/lib/recon-api';
 import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
 
 const fixture = vi.hoisted(() => ({
@@ -62,6 +62,11 @@ vi.mock('@/lib/wca-results-api', async original => ({
   fetchMatchingScrambleGroup: vi.fn(async () => null),
   fetchScrambles: vi.fn(async () => null),
   fetchOptimalScrambles: vi.fn(async () => null),
+}));
+vi.mock('@/app/[lang]/recon/submit/SubmitVideoReview', () => ({
+  default: ({ onUse }: { onUse(file: File, draft: { solution: string; inferredScramble: string }): void }) =>
+    createElement('button', { type: 'button', 'data-use-video': true, onClick: () =>
+      onUse(new File(['clip'], 'clip.mp4', { type: 'video/mp4' }), { solution: "R'", inferredScramble: 'R' }) }),
 }));
 vi.mock('@/components/ReconPlayerPane', () => ({ default: () => null }));
 vi.mock('@/components/ReconSolutionField', () => ({
@@ -217,6 +222,34 @@ describe('ReconSubmitForm editing', () => {
       rawTime: null, value: '', average: null, execTime: null, memoTime: null, solveNum: null, dupReason: null, tps: null,
     }));
   });
+});
+
+it('applies the video draft, retries a failed upload and reuses it after a failed save', async () => {
+  const url = 'https://example.com/review.mp4';
+  vi.mocked(uploadReconVideo).mockReset().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ id: 7, url });
+  vi.mocked(addRecon).mockRejectedValueOnce(new Error('retry save'));
+  await render();
+  const input = host.querySelector<HTMLInputElement>('input[type=file][accept*="video"]')!;
+  Object.defineProperty(input, 'files', { value: [new File(['raw'], 'source.mp4', { type: 'video/mp4' })] });
+  await act(async () => {
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await vi.waitFor(() => expect(document.querySelector('[data-use-video]')).not.toBeNull());
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-use-video]')!.click());
+  const submit = () => act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+  expect(host.querySelector<HTMLTextAreaElement>('[data-editor]')?.value).toBe("R'");
+  await submit();
+  expect(host.textContent).toContain('offline');
+  expect(addRecon).not.toHaveBeenCalled();
+  await submit();
+  expect(host.textContent).toContain('retry save');
+  await submit();
+  expect(uploadReconVideo).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(uploadReconVideo).mock.calls.map(([file]) => file.name)).toEqual(['clip.mp4', 'clip.mp4']);
+  expect(addRecon).toHaveBeenCalledTimes(2);
+  for (const [data] of vi.mocked(addRecon).mock.calls) {
+    expect(data).toMatchObject({ scramble: 'R', solution: "R'", videoUrl: url });
+  }
 });
 
 describe('ReconSubmitForm required indicators', () => {
