@@ -466,6 +466,24 @@ describe('installed App GAN lifecycle integration', () => {
     expect(digits()).toMatch(/^0\.0+$/);
   });
 
+  it.each(['metaKey', 'ctrlKey', 'altKey'])('cancels a solo hold if Space is released with %s', async modifier => {
+    await act(async () => setRadio({ ...radio, phase: 'idle', deviceName: '', facelets: '' }));
+    await settle();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await pressKey('Space');
+      await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+      expect(phase).toBe('ready');
+      const release = new KeyboardEvent('keyup', { code: 'Space', [modifier]: true, bubbles: true, cancelable: true });
+      await act(async () => { document.body.dispatchEvent(release); });
+      expect(release.defaultPrevented).toBe(false);
+      expect(phase).toBe('idle');
+      expect(saved()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(['blur', 'hidden'])('releases a solo hold on %s without interrupting a run', async reason => {
     await act(async () => setRadio({ ...radio, phase: 'idle', deviceName: '', facelets: '' }));
     await settle();

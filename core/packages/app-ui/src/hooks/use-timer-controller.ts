@@ -166,9 +166,11 @@ export function useTimerController({
       return canStartRef.current && !!canManualArmTrainingRef.current?.()
         && apply({ type: 'arm-from-cube', nowMs: atMs }).accepted === true;
     }
-    return enabledRef.current
-    && timerCanHandleAttemptPress(machineRef.current.phase, canStartRef.current, smartCubeActiveRef.current?.())
-    && apply({ type: 'press-down', nowMs: atMs }).accepted === true;
+    const before = machineRef.current;
+    if (!timerCanHandleAttemptPress(before.phase, canStartRef.current, smartCubeActiveRef.current?.())) return false;
+    const transition = apply({ type: 'press-down', nowMs: atMs });
+    // Ordinary key presses signal acceptance through a state change, without an explicit flag.
+    return transition.accepted ?? transition.state !== before;
   }, [apply]);
 
   const pressUp = useCallback((atMs = performance.now()): boolean => {

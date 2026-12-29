@@ -5877,10 +5877,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     toggleTimerFullscreen,
   ]);
 
+  const spaceHeld = useRef(false);
   // A lost keyup or pointerup must not leave a background hold armed.
   // cancelPress preserves an inspection in progress and never stops a run.
   useEffect(() => {
-    const cancel = () => { timer.cancelPress(); };
+    const cancel = () => { spaceHeld.current = false; timer.cancelPress(); };
     const hidden = () => { if (document.hidden) cancel(); };
     window.addEventListener('blur', cancel);
     document.addEventListener('visibilitychange', hidden);
@@ -5921,7 +5922,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           return;
         case 'press-down':
           if (padMode) return;
-          timer.pressDown();
+          if (event.code === 'Space') spaceHeld.current = timer.pressDown();
+          else timer.pressDown();
+          return;
+        case 'cancel-press':
+          if (!padMode) timer.cancelPress();
           return;
         case 'press-up':
           if (padMode) return;
@@ -5992,7 +5997,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }), event);
     };
     const onKeyUp = (event: KeyboardEvent) => {
+      const wasHeld = spaceHeld.current;
+      if (event.code === 'Space') spaceHeld.current = false;
       execute(timerKeyUpDecision({
+        spaceHeld: wasHeld,
         event: activeEventRef.current,
         input: event,
         modalOpen: modalState() !== 'none',
