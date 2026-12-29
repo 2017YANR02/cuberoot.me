@@ -1,5 +1,6 @@
 'use client';
 
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { memo, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -46,18 +47,20 @@ export default function ScheduleView({ slug, tz, isZh, compName, view, detailsEx
   // (签到/用餐/颁奖等无项目归属的活动始终保留,不受筛选影响)。
   eventFilter?: ReadonlySet<string>;
 }) {
+  const [revision, retry] = useWcaRetry();
   const cached = useMemo(() => getCachedCompSchedule(slug), [slug]);
   const [result, setResult] = useState<{ slug: string; data: ScheduleData | null | undefined }>();
   const data = cached ?? (result?.slug === slug ? result.data : undefined);
 
   useEffect(() => {
     if (cached) return;
+    setResult(undefined);
     const controller = new AbortController();
     void fetchCompScheduleForView(slug, controller.signal).then(next => {
       if (!controller.signal.aborted) setResult({ slug, data: next });
     });
     return () => controller.abort();
-  }, [slug, cached]);
+  }, [slug, cached, revision]);
 
   const filteredData = useMemo(() => {
     if (!data || !eventFilter || eventFilter.size === 0) return data;
@@ -72,9 +75,8 @@ export default function ScheduleView({ slug, tz, isZh, compName, view, detailsEx
 
   if (data === undefined) {
     if (result?.slug === slug) return (
-      <div className="sched-empty" role="status">
-        {tr({ zh: '加载失败，请稍后重试。', en: 'Could not load data. Please try again later.' })}
-      </div>
+      <WcaLoadError className="sched-empty" onRetry={retry}
+        message={tr({ zh: '日程加载失败，请稍后重试。', en: 'Could not load the schedule. Please try again later.' })} />
     );
     return (
       <ContentSkeleton variant="schedule" />

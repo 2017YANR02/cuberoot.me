@@ -173,7 +173,7 @@ describe('competition schedule preloading', () => {
       await act(async () => root.render(createElement(ScheduleView, {
         slug, tz: 'Asia/Shanghai', isZh: false, compName: slug, view: 'table', detailsExpanded: true,
       })));
-      expect(host.querySelector('.sched-empty[role="status"]')?.textContent).toMatch(/稍后重试|try again later/);
+      expect(host.querySelector('.sched-empty[role="alert"]')?.textContent).toMatch(/稍后重试|try again later/);
       await act(async () => vi.advanceTimersByTimeAsync(119_999));
       await expect(prefetchCompSchedule(slug)).resolves.toBeNull();
       expect(request).toHaveBeenCalledOnce();
@@ -294,6 +294,33 @@ it('clears the previous poster on navigation, retries a failure and uses the com
     expect(host.textContent).toContain('UTC+12');
     expect(host.querySelector<HTMLButtonElement>('.comp-poster-action-btn')?.disabled).toBe(false);
     expect(request.mock.calls[2][0]).toContain('JulyPoster2027');
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it('retries the open schedule in place after a failed request', async () => {
+  const schedule = { venues: [], rounds: {}, activities: [{
+    id: 1, name: 'Lunch', activityCode: 'other-lunch', roomName: 'Recovered Hall',
+    startTime: '2026-12-12T04:00:00Z', endTime: '2026-12-12T05:00:00Z',
+  }] };
+  const request = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 403 }))
+    .mockResolvedValueOnce(Response.json({ schedule }));
+  vi.stubGlobal('fetch', request);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(ScheduleView, {
+      slug: 'RetrySchedule2026', tz: 'Asia/Shanghai', isZh: false, compName: 'Retry',
+      view: 'table', detailsExpanded: true,
+    })));
+    const retry = host.querySelector<HTMLButtonElement>('[role="alert"] button');
+    expect(retry).not.toBeNull();
+    await act(async () => retry!.click());
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('Recovered Hall');
+    expect(request).toHaveBeenCalledTimes(2);
   } finally {
     await act(async () => root.unmount());
   }
