@@ -197,17 +197,23 @@ public class SmartCubePickerPlugin extends Plugin {
             String name = record == null ? null : record.getDeviceName();
             if (name == null || name.trim().isEmpty()) name = device.getName();
             name = name == null ? "" : name.trim();
-            if (!matchesKnownPrefix(name) && !matchesService(record)) return;
-
             String address = device.getAddress();
             if (address == null || address.isEmpty()) return;
             String addressKey = address.toUpperCase(Locale.US);
-            if (excludedDeviceIds.contains(addressKey) || devicesByAddress.containsKey(addressKey)) return;
+            if (excludedDeviceIds.contains(addressKey)) return;
 
-            DeviceCandidate candidate = new DeviceCandidate(address, name);
-            devicesByAddress.put(addressKey, candidate);
-            devices.add(candidate);
-            deviceRows.add(name.isEmpty() ? address : name);
+            DeviceCandidate candidate = devicesByAddress.get(addressKey);
+            if (candidate == null) {
+                if (!matchesKnownPrefix(name) && !matchesService(record)) return;
+                candidate = new DeviceCandidate(address, name, devices.size());
+                devicesByAddress.put(addressKey, candidate);
+                devices.add(candidate);
+                deviceRows.add(candidate.label());
+            } else {
+                // Service and local name may arrive in separate advertisements.
+                if (!candidate.learnName(name)) return;
+                deviceRows.set(candidate.row, candidate.label());
+            }
             if (sheet != null) {
                 sheet.setTitle(availableDevicesLabel, scanning);
                 sheet.setDevices(deviceRows);
@@ -339,13 +345,25 @@ public class SmartCubePickerPlugin extends Plugin {
         super.handleOnDestroy();
     }
 
-    private static final class DeviceCandidate {
+    static final class DeviceCandidate {
         final String address;
-        final String name;
+        final int row;
+        String name;
 
-        DeviceCandidate(String address, String name) {
+        DeviceCandidate(String address, String name, int row) {
             this.address = address;
-            this.name = name;
+            this.row = row;
+            this.name = name.equalsIgnoreCase(address) ? "" : name;
+        }
+
+        String label() {
+            return name.isEmpty() ? address : name;
+        }
+
+        boolean learnName(String advertised) {
+            if (!name.isEmpty() || advertised.isEmpty() || advertised.equalsIgnoreCase(address)) return false;
+            name = advertised;
+            return true;
         }
     }
 }
