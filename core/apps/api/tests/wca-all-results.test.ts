@@ -24,6 +24,8 @@ it.each([
   'grand-slam?event=unknown',
   'success-rate?event=unknown',
   'sum-of-ranks?type=unknown',
+  'sum-of-ranks?type=average&sort=333mbf',
+  'sum-of-ranks?type=average&sort=333mbo&events=333,333mbo',
   'persons-directory?sort=unknown',
 ])('rejects unsupported %s filters before querying', async route => {
   query.mockReset();

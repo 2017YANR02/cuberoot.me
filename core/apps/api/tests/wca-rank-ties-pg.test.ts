@@ -107,6 +107,22 @@ describe.skipIf(!path)('WCA rankings across page boundaries', () => {
     if (url.includes('all-results')) expect(rows.map(r => r.resultId)).toEqual(['10', '11', '12']);
   });
 
+  it('keeps the earliest competition and then the first result id for tied personal bests', async () => {
+    await pg.unsafe('BEGIN');
+    try {
+      await pg.unsafe(`
+        INSERT INTO wca_results_flat(id,wca_id,value,comp_date,comp_id,attempts)
+        VALUES (3,'c',400,'2024-05-15','later','{400,900}'),
+               (5,'c',400,'2024-04-12','first','{400,700}'),
+               (4,'c',400,'2024-04-12','first','{400,800}');
+      `);
+      const response = await wcaStatsExtraRoutes.request('/wca/all-results?event=333&group=person');
+      expect((await response.json()).rows[0]).toMatchObject({ wcaId: 'c', compId: 'first', attempts: [400, 800] });
+    } finally {
+      await pg.unsafe('ROLLBACK');
+    }
+  });
+
   it('keeps the fastest result beyond 1000 matching people or 200 competitions before ranking and paging', async () => {
     await pg.unsafe('BEGIN');
     try {

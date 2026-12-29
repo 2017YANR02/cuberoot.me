@@ -214,8 +214,10 @@ function AllResultsPageInner() {
   const hidePodium = query.hidePodium === '1';
   // 名次和表头排序(服务端分页 → 排序也走服务端;default total / asc)。
   // ssort 除 'total'/'best' 外还接受单个项目 id(RANK_EVENT_SET 白名单)→ 按该项目名次列排.
-  const ssort: string = query.ssort === 'best' ? 'best' : query.ssort && RANK_EVENT_SET.has(query.ssort) ? query.ssort : 'total';
-  const sdir: 'asc' | 'desc' = query.sdir === 'desc' ? 'desc' : 'asc';
+  const unavailableSorSort = (event: string) => type === 'average' && isMbldEvent(event);
+  const resetSorSort = !!query.ssort && unavailableSorSort(query.ssort);
+  const ssort: string = resetSorSort ? 'total' : query.ssort === 'best' ? 'best' : query.ssort && RANK_EVENT_SET.has(query.ssort) ? query.ssort : 'total';
+  const sdir: 'asc' | 'desc' = !resetSorSort && query.sdir === 'desc' ? 'desc' : 'asc';
   const setSorSort = (key: string) => {
     if (ssort !== key) { setQuery({ ssort: key === 'total' ? null : key, sdir: null, page: null }); return; }
     if (key === 'total') { setQuery({ sdir: sdir === 'asc' ? 'desc' : null, page: null }); return; }
@@ -957,7 +959,8 @@ function AllResultsPageInner() {
                       )}
                       {RANK_EVENTS.map(ev => (
                         <th key={ev} className="wse-sor-evcell" style={{ opacity: selectedSet.has(ev) ? 1 : 0.3 }}>
-                          <button type="button" className="wse-th-sort wse-th-sort-ev" onClick={() => setSorSort(ev)}
+                          <button type="button" className="wse-th-sort wse-th-sort-ev" disabled={unavailableSorSort(ev)}
+                            onClick={() => setSorSort(ev)}
                             title={eventDisplayName(ev, isZh)}>
                             <EventIcon event={ev} />
                             <SortArrow active={ssort === ev} dir={sdir} size={10} />

@@ -244,7 +244,8 @@
   text-transform: inherit;
   color: inherit;
 }
-.wse-th-sort:hover { color: var(--foreground); }
+.wse-th-sort:disabled { cursor: default; opacity: 0.55; }
+.wse-th-sort:enabled:hover { color: var(--foreground); }
 .wse-th-sort svg { opacity: 0.8; }
 .wse-table a { color: var(--accent); text-decoration: none; }
 .wse-table a:hover { text-decoration: underline; }

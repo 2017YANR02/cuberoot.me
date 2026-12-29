@@ -475,7 +475,7 @@ wcaStatsExtraRoutes.get('/wca/all-results', async (c) => {
           FROM wca_results_flat t
           ${genderJoin}
           WHERE ${where.join(' AND ')}
-          ORDER BY t.wca_id, t.value ASC
+          ORDER BY t.wca_id, t.value ASC, t.comp_date ASC NULLS LAST, t.id ASC
         ),
         ranked AS (
           SELECT *, RANK() OVER (ORDER BY value ASC) AS rnk FROM bests
@@ -1352,6 +1352,9 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
   const dir = (c.req.query('dir') ?? 'asc').toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 
   if (type !== 'single' && type !== 'average') return c.json({ error: 'Invalid type' }, 400);
+  if (type === 'average' && NO_AVERAGE.has(sortParam)) {
+    return c.json({ error: 'No average rank for this event' }, 400);
+  }
   const cn = await resolveCountry(country);
   if (!cn.ok) return c.json({ error: cn.err }, 400);
 
