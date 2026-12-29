@@ -21,7 +21,6 @@ import { UnofficialMark } from '@/components/UnofficialMark';
 import dynamic from 'next/dynamic';
 import { WcaPersonRelationCells, useWcaTeams } from './_components/WcaTeamCell';
 import { useQueryStates, parseAsString, parseAsStringEnum } from 'nuqs';
-import { useTranslation } from 'react-i18next';
 import { HelpCircle, Search, ChevronDown } from '@app-foundation/icons/lucide';
 import Paginator from '@/components/wca-stats/Paginator';
 import NameStatsView, { type NameStatsData } from '@/components/wca-stats/NameStatsView';
@@ -52,7 +51,7 @@ import { WcaStatView } from '@/components/wca-stats/WcaStatView';
 import { WR_METRICS, RANK_TYPE_IDS, DEFAULT_METRIC_ID } from '@/lib/wr-metrics';
 import '../_wca_stats_extra.css';
 import '@/components/wca-stats/wca-stats-controls.css';
-import { tr } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
 import '@/i18n/i18n-client';
 import {
   WcaTeacherColumnHeader,
@@ -102,8 +101,7 @@ type NameStatsPayload = NameStatsData & { note?: string; noteZh?: string };
 interface DirRow { wcaId: string; name: string; countryId: string; iso2: string | null; former?: string[]; }
 
 function AllResultsPageInner() {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
+  const isZh = useLang() === 'zh';
   const [query, setQuery] = useQueryStates(
     {
       rtype: parseAsString,
@@ -397,7 +395,7 @@ function AllResultsPageInner() {
         if ((j.team ?? '') !== teamFilter) throw new Error('Team filter response mismatch');
         if (!controller.signal.aborted) setDirData({ rows: j.rows, total: j.total });
       })
-      .catch(e => { if (!controller.signal.aborted) { setDirData(null); setDirError(userErrorMessage(e, { zh: '地区列表加载失败，请重试。', en: 'Could not load regions.' })); } })
+      .catch(e => { if (!controller.signal.aborted) { setDirData(null); setDirError(userErrorMessage(e, { zh: '选手名录加载失败，请重试。', en: 'Could not load the competitor directory. Please try again.' })); } })
       .finally(() => { if (!controller.signal.aborted) setDirLoading(false); });
     return () => controller.abort();
   }, [view, mode, psort, pdir, pname, plmin, plmax, country, gender, page, size, teamFilter]);
