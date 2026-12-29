@@ -230,7 +230,31 @@ test('direct lookup uses the same service allowlist and name-independent matchin
   assert.match(bridgeSource, /async bleRequestDevice\(names: string, serviceFilter: string\)[\s\S]*?decodeScanServices\(serviceFilter, prefixes\);\s*return successValue\(await this\.bluetooth\.requestDevice\(prefixes, services\)/);
   assert.match(bleSource, /requestDevice\(prefixes: string\[\], services: string\[\]\)[\s\S]*?this\.startScan\(id, prefixes, services,/);
   assert.match(bleSource, /!SUPPORTED_SERVICES\.includes\(uuid\)/);
-  assert.match(bleSource, /if \(!matchesName && !matchesService\) continue;/);
+  assert.match(bleSource, /if \(!matchesName && !matchesService && !this\.discoveredIds\.has\(result\.deviceId\)\) continue;/);
+});
+
+test('Harmony retains actual names across split advertisements but isolates scans and unapproved IDs', () => {
+  const methods = bleSource.slice(bleSource.indexOf('  private scanCleanup:'), bleSource.indexOf('  requestDevice('));
+  const service = '0000180a-0000-1000-8000-00805f9b34fb';
+  let receive;
+  const ble = {
+    on: (_, callback) => { receive = callback; }, off() {}, startBLEScan() {}, stopBLEScan() {},
+    ScanDuty: {}, MatchMode: {},
+  };
+  const scanner = runInNewContext(stripTypeScriptTypes(`class Scan { ${methods} } new Scan()`),
+    { ble, SUPPORTED_SERVICES: [service] });
+  const seen = [];
+  const collect = devices => seen.push(...devices.map(d => d.name));
+  scanner.startScan('one', ['GAN'], [service], collect);
+  const packet = { deviceId: 'AA:BB', serviceUuids: [service], rssi: -50 };
+  receive([packet, { deviceId: 'other', deviceName: 'headphones' }]);
+  receive([{ deviceId: packet.deviceId, deviceName: 'GAN16ui' }]);
+  receive([packet, { ...packet, deviceName: packet.deviceId }]);
+  assert.deepEqual(seen, ['AA:BB', 'GAN16ui', 'GAN16ui', 'GAN16ui']);
+  scanner.stopScan('one');
+  scanner.startScan('two', ['GAN'], [service], collect);
+  receive([packet]);
+  assert.equal(seen.at(-1), 'AA:BB');
 });
 
 test('ArkWeb fullscreen handles Back before web navigation and restores the normal window on exit', () => {

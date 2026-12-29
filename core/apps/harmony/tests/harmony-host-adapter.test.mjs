@@ -138,6 +138,14 @@ test('HarmonyBleTransport handles scan, negotiated MTU, 32B/48B writes, notifica
   assert.equal(seen.length, 1);
   assert.equal(seen[0][0].name, 'QY-QYSC-S-1234');
   assert.deepEqual(Array.from(seen[0][0].manufacturerData.get(0x0504)), [1, 2, 3]);
+  for (const name of ['', 'AA:BB']) {
+    fakeWindow.dispatchEvent(new CustomEvent('cuberoot:ble-scan', {
+      detail: { id: activeScanId, devices: [{ id: 'AA:BB', name, rssi: -47, manufacturerData: [] }] },
+    }));
+    assert.equal(seen.at(-1)[0].name, 'QY-QYSC-S-1234');
+    assert.equal(seen.at(-1)[0].rssi, -47);
+    assert.deepEqual(Array.from(seen.at(-1)[0].manufacturerData.get(0x0504)), [1, 2, 3]);
+  }
   await stopScan();
 
   let disconnected = false;

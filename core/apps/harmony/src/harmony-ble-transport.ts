@@ -113,7 +113,9 @@ export class HarmonyBleTransport implements BleTransport {
       if (detail?.id !== id) return;
       for (const entry of detail.devices) {
         const device = deviceRef(entry);
-        device.manufacturerData ??= found.get(device.id)?.manufacturerData;
+        const previous = found.get(device.id);
+        if (!device.name?.trim() || device.name === device.id) device.name = previous?.name || device.id;
+        device.manufacturerData ??= previous?.manufacturerData;
         found.set(device.id, device);
       }
       onDevices([...found.values()]);

@@ -122,15 +122,18 @@ export class HarmonyBle {
     }
     const normalizedPrefixes = prefixes.map((prefix: string): string => prefix.toLowerCase());
     this.discoveredIds.clear();
+    const names = new Map<string, string>();
     const onFound = (results: ble.ScanResult[]): void => {
       if (this.scanId !== scanId) return;
       const devices: SelectedBleDevice[] = [];
       for (const result of results) {
-        const name = result.deviceName || '';
+        const advertised = (result.deviceName || '').trim();
+        const name = advertised && advertised !== result.deviceId ? advertised : (names.get(result.deviceId) || '');
         const lowerName = name.toLowerCase();
         const matchesName = normalizedPrefixes.some((prefix: string): boolean => lowerName.startsWith(prefix));
         const matchesService = result.serviceUuids?.some((uuid: string): boolean => normalizedServices.includes(uuid.toLowerCase()));
-        if (!matchesName && !matchesService) continue;
+        if (!matchesName && !matchesService && !this.discoveredIds.has(result.deviceId)) continue;
+        if (name) names.set(result.deviceId, name);
         const manufacturerData: ManufacturerDataEntry[] = [];
         result.manufacturerDataMap?.forEach((value: Uint8Array, companyId: number) => {
           manufacturerData.push({ companyId, value: Array.from(value) });
@@ -169,6 +172,7 @@ export class HarmonyBle {
       this.startScan(id, prefixes, services, (devices: SelectedBleDevice[]): void => {
         for (const device of devices) {
           if (!selected || device.rssi > selected.rssi) selected = device;
+          else if (selected.id === device.id && selected.name === device.id) selected.name = device.name;
         }
       });
       setTimeout(() => {
