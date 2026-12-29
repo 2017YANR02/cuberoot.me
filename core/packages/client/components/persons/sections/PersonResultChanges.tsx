@@ -31,15 +31,17 @@ import { ResultPlacementReason } from '../ResultPlacementReason';
 function PersonResultChanges({ wcaId, isZh, results, comps }: { wcaId: string; isZh: boolean; results: WcaResultRow[] | null; comps: WcaCompetition[] | null }) {
   // Keep translated labels live even when unrelated parent updates are skipped.
   useLang();
-  const [changes, setChanges] = useState<ResultChange[] | null>(null);
+  const [history, setHistory] = useState<{ wcaId: string; rows: ResultChange[] } | null>(null);
+  const changes = history?.wcaId === wcaId ? history.rows : null;
   const compById = useMemo(() => new Map((comps ?? []).map(comp => [comp.id, comp])), [comps]);
 
   useEffect(() => {
+    setHistory(null);
     if (!wcaId) return;
     let done = false;
     const ac = new AbortController();
     fetchResultChanges(wcaId, 100, ac.signal)
-      .then((c) => { if (!done) setChanges(c.filter(isApprovedChange)); })
+      .then((c) => { if (!done) setHistory({ wcaId, rows: c.filter(isApprovedChange) }); })
       .catch(() => { /* 端点未上线 / 无数据:视同无变更,整块隐藏 */ });
     return () => { done = true; ac.abort(); };
   }, [wcaId]);
@@ -74,7 +76,7 @@ function PersonResultChanges({ wcaId, isZh, results, comps }: { wcaId: string; i
       color: seconds === 2 ? 'var(--signal-info)' : seconds === 4 ? 'var(--signal-warning)' : `color-mix(in srgb, var(--accent) ${100 - 180 / seconds}%, var(--signal-info))`,
     })),
     { key: 'dnf', label: 'DNF', count: summary.dnf, color: 'var(--destructive)' },
-    { key: 'cancelled', label: tr({ zh: '未晋级', en: 'Did not advance' }), count: summary.cancelled, color: 'var(--muted-foreground)' },
+    { key: 'cancelled', label: tr({ zh: '成绩已移除', en: 'Result removed' }), count: summary.cancelled, color: 'var(--muted-foreground)' },
   ].filter(row => row.count > 0);
   const total = chartRows.reduce((sum, row) => sum + row.count, 0);
   let cumulative = 0;
@@ -153,6 +155,7 @@ interface DisplayField extends ResultChangeField {
   key: string;
   label: string;
   penalty?: number;
+  record?: string | null;
 }
 interface VisibleChange { change: ResultChange; fields: DisplayField[] }
 
@@ -160,11 +163,18 @@ interface VisibleChange { change: ResultChange; fields: DisplayField[] }
 function displayFields(c: ResultChange, currentAttempts?: number[]): DisplayField[] {
   // A removed round needs one summary, not a cancellation for every attempt.
   if (c.changeType === 'removed') {
-    const average = c.before?.a;
-    return [{
-      key: 'result', field: average ? 'average' : 'result',
-      label: average ? tr({ zh: '平均', en: 'Average' }) : tr({ zh: '成绩', en: 'Result' }),
-      old: average || null, new: null,
+    const { a, b, ra, rs } = c.before ?? {};
+    const summary: DisplayField[] = [];
+    if (a) summary.push({
+      key: 'average', field: 'average', label: tr({ zh: '平均', en: 'Average' }),
+      old: a, new: null, record: ra,
+    });
+    if (b && (!a || (a < 0 && b > 0) || rs)) summary.push({
+      key: 'best', field: 'best', label: tr({ zh: '单次成绩', en: 'Single result' }),
+      old: b, new: null, record: rs,
+    });
+    return summary.length ? summary : [{
+      key: 'result', field: 'result', label: tr({ zh: '成绩', en: 'Result' }), old: null, new: null,
     }];
   }
   const fields: DisplayField[] = [];
@@ -254,19 +264,27 @@ function ChangeRow({ c, fields, isZh }: { c: ResultChange; fields: DisplayField[
         <EventIcon event={eventId} className="wp-rc-evt" />
         <span className="sr-only">{eventDisplayName(eventId, isZh)}</span>
         {round && <span className="wp-rc-round">{round}</span>}
-        {average && <ChangePair label={average.label} field={average.field}
-          oldValue={average.old} newValue={average.new} eventId={eventId} iso2={c.personIso2} removed={removed} recordChange={averageRecord} placeChange={place} />}
+        {removed && <div className="wp-rc-vals">
+          {fields.map(f => <span key={f.key} className="wp-rc-comparison">
+            <span className="wp-rc-flabel">{f.label}</span>
+            <span className="wp-rc-old"><ChangeValue field={f.field} value={f.old} eventId={eventId} /></span>
+            {f.record && <RecordBadge record={f.record} iso2={c.personIso2} />}
+          </span>)}
+          <span className="wp-rc-new">{tr({ zh: '成绩已移除', en: 'Result removed' })}</span>
+        </div>}
+        {!removed && average && <ChangePair label={average.label} field={average.field}
+          oldValue={average.old} newValue={average.new} eventId={eventId} iso2={c.personIso2} recordChange={averageRecord} placeChange={place} />}
         {place && !average && <ChangePair label={place.label} field={place.field}
-          oldValue={place.old} newValue={place.new} eventId={eventId} iso2={c.personIso2} removed={removed} />}
+          oldValue={place.old} newValue={place.new} eventId={eventId} iso2={c.personIso2} />}
         {c.source === 'manual' && (
           <span className="wp-rc-source">{tr({ zh: '手动', en: 'manual' })}</span>
         )}
       </div>
-      {[false, true].map(attempts => {
+      {!removed && [false, true].map(attempts => {
         const rowFields = fields.filter(f => f !== average && f !== place && !(average && f === averageRecord) && f.key.startsWith('attempt') === attempts);
         return rowFields.length > 0 && <div key={String(attempts)} className="wp-rc-vals">
           {rowFields.map(f => <ChangePair key={f.key} label={f.label} field={f.field}
-            oldValue={f.old} newValue={f.new} eventId={eventId} iso2={c.personIso2} removed={removed} penalty={f.penalty} />)}
+            oldValue={f.old} newValue={f.new} eventId={eventId} iso2={c.personIso2} penalty={f.penalty} />)}
         </div>;
       })}
       {c.note && <span className="wp-rc-note">{c.note}</span>}
@@ -287,13 +305,13 @@ function ChangePlace({ value }: { value: unknown }) {
   return <span className="wp-rc-place" aria-label={tr({ zh: `第 ${place} 名`, en: `Place ${place}` })}>{place}</span>;
 }
 
-function ChangePair({ label, field, oldValue, newValue, eventId, iso2, removed, penalty, recordChange, placeChange }: {
-  label: string; field: string; oldValue: unknown; newValue: unknown; eventId: string; iso2?: string | null; removed: boolean;
+function ChangePair({ label, field, oldValue, newValue, eventId, iso2, penalty, recordChange, placeChange }: {
+  label: string; field: string; oldValue: unknown; newValue: unknown; eventId: string; iso2?: string | null;
   penalty?: number;
   recordChange?: DisplayField;
   placeChange?: DisplayField;
 }) {
-  if (!removed && field === 'best' && newValue === -1 && typeof oldValue === 'number' && oldValue > 0) return <div className="wp-rc-pair">
+  if (field === 'best' && newValue === -1 && typeof oldValue === 'number' && oldValue > 0) return <div className="wp-rc-pair">
     <span className="wp-rc-flabel">{label}</span>
     <span className="wp-rc-new">DNF({formatChangeFieldValue('best', oldValue, eventId)})</span>
   </div>;
@@ -314,9 +332,7 @@ function ChangePair({ label, field, oldValue, newValue, eventId, iso2, removed, 
       <span className="wp-rc-arrow" aria-hidden="true">→</span>
       <span className="wp-rc-new">
         {placeChange && <ChangePlace value={placeChange.new} />}
-        {removed && !recordRemoved
-        ? tr({ zh: '未晋级', en: 'Did not advance' })
-        : <ChangeValue field={field} value={recordRemoved ? oldValue : newValue} eventId={eventId} iso2={iso2} cancelled={recordRemoved} />}
+        <ChangeValue field={field} value={recordRemoved ? oldValue : newValue} eventId={eventId} iso2={iso2} cancelled={recordRemoved} />
         {recordChange && <ChangeValue field={recordChange.field} value={recordChange.new || recordChange.old} eventId={eventId} iso2={iso2} cancelled={!recordChange.new} />}
       </span>
     </div>
