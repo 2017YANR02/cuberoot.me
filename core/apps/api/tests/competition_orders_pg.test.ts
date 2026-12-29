@@ -1099,16 +1099,18 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
 
   it.each([
     { label: 'best-single', results: [[1200, 1500], [1400, 1000]], expectSlot: 'b' },
+    // A wins game 1 in 9 + 2 = 11 seconds. B's 10 seconds in game 2 beats the adjusted best.
+    { label: 'penalized-best', results: [[900, 1500], [1400, 1000]], expectSlot: 'b', firstPlusTwo: true },
     { label: 'original-seed', results: [[1200, 1500], [1400, 1200]], expectSlot: 'a' },
     { label: 'no-valid-times', results: [[null, null]], expectSlot: null },
     { label: 'sole-checked-in-entrant', results: [[null, null]], expectSlot: 'a', absent: 'b' },
-  ])('resolves a tied bracket at event close by $label', async ({ label, results, expectSlot, absent }) => {
+  ])('resolves a tied bracket at event close by $label', async ({ label, results, expectSlot, absent, firstPlusTwo }) => {
     const { eventId, path, post, read } = await createBracket('cutoff-' + label, [2, 3]);
     const match = (await read()).matches.find((row: { status: string }) => row.status === 'ready');
     for (const [index, [a, b]] of results.entries()) {
       await db.unsafe(`INSERT INTO platform_competition_match_games(match_id,game_number,result_a,result_b,winner_registration_id,resolved_at)
         VALUES($1,$2,$3::jsonb,$4::jsonb,$5::uuid,NOW())`, [match.id, index + 1,
-        { centiseconds: a, penalty: a === null ? 'DNF' : 'none' }, { centiseconds: b, penalty: b === null ? 'DNF' : 'none' },
+        { centiseconds: a, penalty: a === null ? 'DNF' : firstPlusTwo && index === 0 ? '+2' : 'none' }, { centiseconds: b, penalty: b === null ? 'DNF' : 'none' },
         a === null || b === null ? null : a < b ? match.playerA : match.playerB]);
     }
     if (absent === 'b') await db.unsafe('UPDATE platform_event_registrations SET checked_in_at=NULL WHERE id=$1', [match.playerB]);
