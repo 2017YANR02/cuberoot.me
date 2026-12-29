@@ -45,10 +45,9 @@ function solveOuterLayers(
   if (!range) return lastLayer();
   const { first, stats } = range;
   const reducedSteps = support.steps.slice(first);
-  // Blind mode can use the full sticker readout to choose a physical layer
-  // width. Known mode keeps the supplied setup untouched so its grip check
-  // remains an independent contract.
-  const steps = !text && Number(puzzle.id[0]) > 3
+  // Resolve physical layers from the images alone, even on a clipped tail
+  // with a supplied scramble. Only the later full-state check uses that setup.
+  const steps = Number(puzzle.id[0]) > 3
     ? disambiguateGridAliases(puzzle, rows, reducedSteps).steps
     : reducedSteps;
   const moves = steps.map(({ token, from, to }) => ({

@@ -1,0 +1,20 @@
+[
+  {
+    "order": 4, "size": 224, "seed": 7376, "perTurn": 5,
+    "scramble": "R' U' F' R U' Rw'",
+    "observed": "Rw U R' F U R",
+    "initialGrip": "x", "expected": "Lw U R' F U R"
+  },
+  {
+    "order": 5, "size": 224, "seed": 7376, "perTurn": 5,
+    "scramble": "R' U' F' U R' Uw'",
+    "observed": "Uw R U' F U R",
+    "initialGrip": "", "expected": "Uw R U' F U R"
+  },
+  {
+    "order": 6, "size": 224, "seed": 7376, "perTurn": 5,
+    "scramble": "R' U' F' U R' Uw'",
+    "observed": "Uw R U' F U R",
+    "initialGrip": "", "expected": "Uw R U' F U R"
+  }
+]
