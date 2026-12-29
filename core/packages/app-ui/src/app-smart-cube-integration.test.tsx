@@ -466,6 +466,42 @@ describe('installed App GAN lifecycle integration', () => {
     expect(digits()).toMatch(/^0\.0+$/);
   });
 
+  it.each(['blur', 'hidden'])('releases a solo hold on %s without interrupting a run', async reason => {
+    await act(async () => setRadio({ ...radio, phase: 'idle', deviceName: '', facelets: '' }));
+    await settle();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const loseFocus = () => act(async () => {
+      if (reason === 'blur') window.dispatchEvent(new Event('blur'));
+      else {
+        hidden.mockReturnValue(true);
+        document.dispatchEvent(new Event('visibilitychange'));
+        hidden.mockReturnValue(false);
+      }
+    });
+    const release = () => act(async () => { document.body.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true })); });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      for (const delay of [0, 650]) {
+        await pressKey('Space');
+        await act(async () => { await vi.advanceTimersByTimeAsync(delay); });
+        expect(phase).toBe(delay ? 'ready' : 'holding');
+        await loseFocus();
+        await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+        await release();
+        expect(phase).toBe('idle');
+      }
+      await pressKey('Space');
+      await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+      await release();
+      await loseFocus();
+      expect(phase).toBe('running');
+      expect(saved()).toHaveLength(0);
+    } finally {
+      hidden.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('resets a keyboard-only run on Escape without creating a solve', async () => {
     await act(async () => setRadio({ ...radio, phase: 'idle', deviceName: '', facelets: '' }));
     await settle();

@@ -5860,6 +5860,19 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     toggleTimerFullscreen,
   ]);
 
+  // A lost keyup or pointerup must not leave a background hold armed.
+  // cancelPress preserves an inspection in progress and never stops a run.
+  useEffect(() => {
+    const cancel = () => { timer.cancelPress(); };
+    const hidden = () => { if (document.hidden) cancel(); };
+    window.addEventListener('blur', cancel);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('blur', cancel);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [timer.cancelPress]);
+
   useEffect(() => {
     const modalState = () => timerSoloModalState(
       layoutEditingRef.current || viewRef.current === 'settings'
