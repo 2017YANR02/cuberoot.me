@@ -9,7 +9,9 @@ import { useIsAdmin } from '@/lib/auth-store';
 import { DateInput } from '@/components/DateInput';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { computeWcaBestAverage, canRecompute } from '@/lib/wca-compute';
-import { tr } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
+import { roundTypeName } from '@/lib/comp-schedule';
+import { eventDisplayName } from '@/lib/wca-events';
 import {
   createResultChange,
   updateResultChange,
@@ -163,12 +165,16 @@ function fieldLabel(field: string): string {
     case 'regional_average_record': return tr({ zh: '平均纪录', en: 'Avg rec.' });
     case 'pos': return tr({ zh: '名次', en: 'Place' });
     case 'attempts': return tr({ zh: '各次', en: 'Attempts' });
+    case 'attempt_penalties': return tr({ zh: '尝试罚时', en: 'Attempt penalties' });
+    case 'attempt_videos': return tr({ zh: '尝试视频', en: 'Attempt videos' });
     default: return field;
   }
 }
 
 export function ResultChangeEditor({ target, existingChanges, onClose, onSaved }: Props) {
   const admin = useIsAdmin();
+  const isZh = useLang() === 'zh';
+  const round = roundTypeName(target.roundTypeId, isZh);
   const [editingId, setEditingId] = useState<number | null>(null); // null = 新增表单关闭/打开靠 showForm
   const [showForm, setShowForm] = useState(existingChanges.length === 0);
   const [form, setForm] = useState<FormState>(() => emptyForm(target));
@@ -228,10 +234,10 @@ export function ResultChangeEditor({ target, existingChanges, onClose, onSaved }
       <div className="wp-rce-modal" data-af-glass-optics="frosted" onClick={stop} role="dialog" aria-modal="true">
         <div className="wp-rce-head">
           <div className="wp-rce-title">{tr({ zh: '编辑成绩变更', en: 'Edit result changes' })}</div>
-          <button className="wp-rce-x" onClick={onClose} aria-label="close">×</button>
+          <button className="wp-rce-x" onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>×</button>
         </div>
         <div className="wp-rce-sub">
-          {[target.personName, target.compName, target.eventId, target.roundTypeId].filter(Boolean).join(' ')}
+          {[target.personName, target.compName, eventDisplayName(target.eventId, isZh), round !== target.roundTypeId && round].filter(Boolean).join(' ')}
         </div>
 
         {chain.length > 0 && (

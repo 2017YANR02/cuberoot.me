@@ -18,11 +18,12 @@ import { EventIcon } from '@/components/EventIcon';
 import { RecordBadge } from '@/components/RecordBadge';
 import { useFlagData } from '@/hooks/useFlagData';
 import { displayCuberName } from '@/lib/cuber-name-display';
+import { roundTypeName } from '@/lib/comp-schedule';
 import { eventDisplayName } from '@/lib/wca-events';
 import { useT } from '@/hooks/useT';
 import { useIsAdmin } from '@/lib/auth-store';
 import {
-  fetchResultWatchStatus, fetchResultChanges, fetchPendingChanges, canonicalRound, formatChangeFieldValue,
+  fetchResultWatchStatus, fetchResultChanges, fetchPendingChanges, formatChangeFieldValue,
   approveResultChange, rejectResultChange,
   type ResultWatchStatus, type ResultChange,
 } from '@/lib/result-watch-api';
@@ -191,7 +192,7 @@ export default function ResultWatchClient() {
         </div>
       )}
 
-      {status && !status.enabled && (changes?.length ?? 0) === 0 && (
+      {!pendingOnly && status && !status.enabled && (changes?.length ?? 0) === 0 && (
         <div className="rw-note">
           <ShieldAlert size={15} strokeWidth={1.75} />
           {t('监控当前未启用，暂不会产生新记录。', 'Monitoring is currently off; no new changes will be recorded.')}
@@ -203,11 +204,12 @@ export default function ResultWatchClient() {
       {visibleChanges !== null && visibleChanges.length === 0 && !changesFailed && !statusFailed && (
         <div className="rw-empty">
           <BellRing size={26} strokeWidth={1.25} />
-          <p className="rw-empty-title">{t('暂无成绩变更', 'No result changes yet')}</p>
-          <p className="rw-empty-sub">
-            {watchedCount > 0 && <><strong>{watchedCount}</strong> </>}
-            {t('位选手的历史成绩，一切正常。', 'cubers\' result history watched — all clear.')}
+          <p className="rw-empty-title">
+            {pendingOnly
+              ? t('暂无待审核的提议', 'No proposals awaiting review')
+              : t('暂无成绩变更', 'No result changes yet')}
           </p>
+          {wcaId && <p className="rw-empty-sub">{t('仅显示所选选手的记录。', 'Showing only the selected cuber.')}</p>}
         </div>
       )}
 
@@ -245,13 +247,7 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
   };
   const removed = c.changeType === 'removed';
   const eventId = c.eventId || '333';
-  const rl = canonicalRound(c.roundTypeId);
-  const roundText =
-    rl === 'f' ? t('决赛', 'Final')
-      : rl === '1' ? t('一轮', 'Round 1')
-        : rl === '2' ? t('二轮', 'Round 2')
-          : rl === '3' ? t('三轮', 'Round 3')
-            : (c.roundTypeId || '');
+  const roundText = c.roundTypeId && roundTypeName(c.roundTypeId, isZh);
 
   const personName = displayCuberName(c.personName ?? c.wcaId, isZh);
 
@@ -282,7 +278,7 @@ function ChangeCard({ change: c, isZh, t, admin, onModerated }: {
           <EventIcon event={eventId} className="rw-evt-icon" />
           <span className="rw-ctx-event">{eventDisplayName(eventId, isZh)}</span>
         </span>
-        {roundText && <span className="rw-ctx-round">{roundText}</span>}
+        {roundText && roundText !== c.roundTypeId && <span className="rw-ctx-round">{roundText}</span>}
         {c.competitionId && (
           <Link prefetch={false} href={`/wca/comp/${c.competitionId}`} className="rw-comp-link">
             <CompCell
