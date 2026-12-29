@@ -427,7 +427,7 @@ body[data-site-scenery] .competition-lobby .my-competition-feature {
 .competition-lobby .competition-lobby-empty p { margin: 0; }
 
 .competition-lobby .competition-catalog .competition-list-row[data-public] {
-  grid-template-columns: 102px minmax(0, 1fr) 99px minmax(74px, auto) 91px;
+  grid-template-columns: minmax(102px, max-content) minmax(0, 1fr) 99px minmax(74px, auto) 91px;
   align-items: center;
   gap: 10px;
   min-height: 67px;
@@ -443,7 +443,7 @@ body[data-site-scenery] .competition-lobby .my-competition-feature {
 }
 .competition-lobby .competition-list-row .competition-list-calendar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  white-space: nowrap;
   gap: 1px;
   color: var(--muted-foreground);
   font-size: var(--competition-type-label);
@@ -491,7 +491,7 @@ body:has(.competition-lobby) :is(.clawd-deskpet, .deskpet-compact) { display: no
   .competition-lobby-lead { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
   .competition-lobby .my-competition-feature { padding: 16px; }
   .competition-lobby .competition-catalog .competition-list-row[data-public] {
-    grid-template-columns: 89px minmax(0, 1fr) 79px minmax(60px, auto) 77px;
+    grid-template-columns: minmax(89px, max-content) minmax(0, 1fr) 79px minmax(60px, auto) 77px;
     gap: 5px;
   }
 }
@@ -516,7 +516,7 @@ body:has(.competition-lobby) :is(.clawd-deskpet, .deskpet-compact) { display: no
   .competition-lobby .my-competition-feature-clock strong { font-size: 1.5rem; }
   .competition-lobby .my-competition-feature-clock time span { grid-column: 1 / -1; margin: 0; }
   .competition-lobby .competition-catalog .competition-list-row[data-public] {
-    grid-template-columns: 84px minmax(0, 1fr) minmax(0, auto);
+    grid-template-columns: minmax(84px, max-content) minmax(0, 1fr) minmax(0, auto);
     gap: 2px 8px;
   }
   .competition-lobby .competition-list-row[data-public] .competition-list-calendar { grid-row: span 2; }
@@ -531,7 +531,7 @@ body:has(.competition-lobby) :is(.clawd-deskpet, .deskpet-compact) { display: no
   .competition-lobby .my-competition-feature .my-competition-meta { font-size: .75rem; }
   .competition-lobby .my-competition-feature-side .competition-primary { padding-inline: 10px; }
   .competition-lobby .competition-catalog .competition-list-row[data-public] {
-    grid-template-columns: 71px minmax(0, 1fr) minmax(0, auto);
+    grid-template-columns: minmax(71px, max-content) minmax(0, 1fr) minmax(0, auto);
     gap: 2px 5px;
   }
   .competition-lobby .competition-list-row[data-public] .competition-list-calendar { font-size: .6875rem; }
