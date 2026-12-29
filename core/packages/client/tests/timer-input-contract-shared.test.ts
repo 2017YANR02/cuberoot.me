@@ -324,6 +324,25 @@ describe('keyup, phase, and external pointer policy', () => {
     }
   });
 
+  it.each([{ metaKey: true }, { ctrlKey: true }, { altKey: true }])(
+    'leaves modified Space down and up to the OS: %j', modifiers => {
+      const input = key('Space', modifiers);
+      const pass = { command: { id: 'none' }, preventDefault: false, blurActiveElement: false };
+      for (const phase of ['idle', 'inspecting', 'running'] as const) {
+        expect(down(input, { phase })).toEqual(pass);
+      }
+      expect(down(input, { timingEnabled: false })).toEqual(pass);
+      expect(shared.timerKeyUpDecision({
+        input, event: '333', target: PLAIN_TARGET, modalOpen: false, timingEnabled: true,
+      })).toEqual(pass);
+      expect(down(key('KeyC', modifiers), { phase: 'running' })).toEqual(pass);
+    });
+
+  it('keeps Alt+Enter for memo despite the running stop guard', () => {
+    expect(down(key('Enter', { altKey: true }), { phase: 'running', bldMemoActive: true })
+      .command).toEqual({ id: 'mark-bld-memo' });
+  });
+
   it('owns only an eligible Space release', () => {
     const base = {
       input: key('Space'),

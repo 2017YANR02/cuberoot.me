@@ -311,7 +311,7 @@ export function timerKeyDownDecision(context: TimerKeyDownContext): TimerKeyboar
   // Focus left on a switch/button must not give Space back to the browser.
   // Text entry and modal guards above still own their keyboard interaction.
   if (input.code === 'Space') {
-    if (!timerEventUsesStopwatch(context.event)) return decision();
+    if (!timerEventUsesStopwatch(context.event) || !bindingForEvent(input)) return decision();
     if (input.repeat) return decision({ id: 'none' }, true);
     if (!context.timingEnabled) {
       return decision({ id: 'next-scramble' }, true, true);
@@ -355,7 +355,7 @@ export function timerKeyDownDecision(context: TimerKeyDownContext): TimerKeyboar
   if (phase === 'running') {
     // Browser copy shortcuts (including the modifier keydown itself) must not
     // become a stop command when selected live text leaves focus on the body.
-    if (input.ctrlKey || input.metaKey) return decision();
+    if (!bindingForEvent(input)) return decision();
     return decision({ id: 'press-down', warmupSound: false }, true);
   }
   if (phase === 'holding' || phase === 'ready' || phase === 'inspecting') {
@@ -388,7 +388,8 @@ export function timerKeyUpDecision(context: TimerKeyUpContext): TimerKeyboardDec
   if (context.modalOpen || context.target.textEntry) {
     return decision();
   }
-  if (!timerEventUsesStopwatch(context.event) || context.input.code !== 'Space') return decision();
+  if (!timerEventUsesStopwatch(context.event) || context.input.code !== 'Space'
+    || !bindingForEvent(context.input)) return decision();
   if (!context.timingEnabled) return decision({ id: 'none' }, true);
   return decision({ id: 'press-up' }, true);
 }
