@@ -19,7 +19,7 @@ describe('NetBattleView input guards', () => {
 
     expect(isNetBattleIgnoredRunningKey({ key: ' ', metaKey: false, ctrlKey: false, altKey: false })).toBe(false);
     expect(isNetBattleIgnoredRunningKey({ key: 'a', metaKey: false, ctrlKey: false, altKey: false })).toBe(false);
-    expect(isNetBattleIgnoredRunningKey({ key: 'Escape', metaKey: false, ctrlKey: false, altKey: false })).toBe(false);
+    expect(isNetBattleIgnoredRunningKey({ key: 'Escape', metaKey: false, ctrlKey: false, altKey: false })).toBe(true);
   });
 
   it('blocks manual pressDown during synchronized 3-2-1 countdown (startAt !== null)', () => {

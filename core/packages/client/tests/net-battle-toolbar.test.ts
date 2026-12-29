@@ -9,6 +9,10 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import type { useBluetoothCube } from '@/app/[lang]/timer/_lib/bluetooth';
 
+vi.mock('@cuberoot/timer-ui', async original => ({
+  ...await original<typeof import('@cuberoot/timer-ui')>(),
+  TimerCubePreview: () => null,
+}));
 vi.mock('@/components/HomeLink', () => ({ default: () => null }));
 vi.mock('@/app/[lang]/timer/_battle/VideoStrip', () => ({ useVideoRoom: () => ({ enabled: false }) }));
 vi.mock('next/navigation', async importOriginal => ({
@@ -29,8 +33,10 @@ const state = {
 };
 const publish = vi.fn();
 const selectPractice = vi.fn((entry: TimerPracticeContent, event: EventId) => battlePracticeHref('/zh/timer', entry, event));
+let connected = true;
 let device: NonNullable<Parameters<typeof useBluetoothCube>[0]>;
-const useRoomTimer = vi.fn((..._args: Parameters<typeof import('@/app/[lang]/timer/_shared/useTimer').useTimer>) => timer);
+type RoomTimerHook = typeof import('@/app/[lang]/timer/_shared/useTimer').useTimer;
+const useRoomTimer = vi.fn((..._args: Parameters<RoomTimerHook>): typeof timer | ReturnType<RoomTimerHook> => timer);
 vi.mock('@/app/[lang]/timer/_shared/useTimer', () => ({ useTimer: useRoomTimer }));
 vi.mock('@/app/[lang]/timer/_lib/net-battle-live', () => ({
   useNetBattleLiveCube: () => ({ players: {}, ready: true, publishGyro: publish, publishMove: publish }),
@@ -38,7 +44,7 @@ vi.mock('@/app/[lang]/timer/_lib/net-battle-live', () => ({
 vi.mock('@/app/[lang]/timer/_lib/bluetooth', () => ({
   useBluetoothCube: (opts: typeof device) => {
     device = opts;
-    return { facelets: smartCubeTargetFacelets('R'), status: { connected: true, brand: 'gan-v4', deviceName: 'GAN' } };
+    return { facelets: smartCubeTargetFacelets('R'), status: { connected, brand: 'gan-v4', deviceName: 'GAN' } };
   },
 }));
 vi.mock('@/app/[lang]/timer/_components/LiveCubeState', () => ({ default: () => null }));
@@ -142,8 +148,67 @@ it('releases only the captured pointer outside the surface and cancels lost hold
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
     window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
     expect(timer.onPressUp).toHaveBeenCalledTimes(2);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', ctrlKey: true }));
+    expect(timer.cancelPress).toHaveBeenCalledTimes(5);
+    expect(timer.onPressUp).toHaveBeenCalledTimes(2);
   });
 });
+
+it.each([
+  ['inspecting', false], ['holding', false], ['ready', false], ['running', false], ['running', true],
+] as const)(
+  'cancels %s on Escape, never publishing a valid partial solve (cube connected: %s)', async (phase, smart) => {
+    const { useTimer } = await vi.importActual<typeof import('@/app/[lang]/timer/_shared/useTimer')>('@/app/[lang]/timer/_shared/useTimer');
+    const { netRecordingOutbox } = await import('@/app/[lang]/timer/_lib/storage/db');
+    const upload = vi.spyOn(netRecordingOutbox, 'enqueue').mockResolvedValue(undefined);
+    connected = smart;
+    let clock!: ReturnType<RoomTimerHook>;
+    const key = (type: string, code: string) => window.dispatchEvent(new KeyboardEvent(type, {
+      code, key: code === 'Space' ? ' ' : code, cancelable: true,
+    }));
+    useRoomTimer.mockImplementation((onSolve, onStart, _, sound, tick) => {
+      clock = useTimer(onSolve, onStart, () => ({
+        inspectionSec: phase === 'inspecting' ? 15 : 0,
+        holdMs: phase === 'holding' ? 5000 : 0,
+      }), sound, tick);
+      return clock;
+    });
+    try {
+      await withRoom(async (_, surface) => {
+        act(() => { key('keydown', 'Space'); });
+        if (phase === 'running' || phase === 'inspecting') act(() => { key('keyup', 'Space'); });
+        expect(clock.phase).toBe(phase);
+        if (smart) {
+          act(() => {
+            key('keydown', 'KeyA');
+            surface.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 5 }));
+            window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 5 }));
+          });
+          expect(clock.phase).toBe('running');
+          expect(upload).not.toHaveBeenCalled();
+        }
+        await act(async () => { key('keydown', 'Escape'); });
+        expect(clock.phase).toBe(phase === 'running' ? 'stopped' : 'idle');
+        act(() => { key('keyup', 'Space'); });
+        if (phase === 'running') {
+          expect(clock.phase).toBe('stopped');
+          expect(upload).toHaveBeenCalledOnce();
+          expect(upload).toHaveBeenCalledWith(expect.objectContaining({
+            solve: expect.objectContaining({ penalty: 'DNF' }),
+          }), true);
+        } else {
+          expect(clock.phase).toBe('idle');
+          expect(upload).not.toHaveBeenCalled();
+        }
+      });
+    } finally {
+      connected = true;
+      useRoomTimer.mockReset();
+      upload.mockRestore();
+    }
+  },
+);
 
 it('updates the running digits without rendering the online room again', async () => {
   timer.phase = 'running';

@@ -168,7 +168,7 @@ const baseName = (n: string) => n.replace(DEDUP_SUFFIX_RE, '');
 export function isNetBattleIgnoredRunningKey(
   e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>,
 ): boolean {
-  return e.metaKey || e.ctrlKey || e.altKey
+  return e.metaKey || e.ctrlKey || e.altKey || e.key === 'Escape'
     || e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta';
 }
 
@@ -179,8 +179,9 @@ export function resolveNetBattlePressDownAction(opts: {
   roundSettled: boolean;
   startAt: number | null;
   gated: boolean;
+  cubeConnected?: boolean;
 }): 'stop' | 'advance' | 'toggle-ready' | 'start-or-arm' | 'ignore' {
-  if (opts.phase === 'running') return 'stop';
+  if (opts.phase === 'running') return opts.cubeConnected ? 'ignore' : 'stop';
   if (!opts.canSolve) return opts.hasMyResult && opts.roundSettled ? 'advance' : 'ignore';
   if (opts.startAt !== null) return 'ignore';
   if (opts.gated) return 'toggle-ready';
@@ -1011,12 +1012,13 @@ export default function NetBattleView({ playersControl, onPracticeSelect, presen
       roundSettled,
       startAt: startAtRef.current,
       gated: gateRef.current,
+      cubeConnected,
     });
     if (action === 'stop' || action === 'start-or-arm') { timer.onPressDown(); return; }
     if (action === 'advance') { advance(false); return; }
     if (action === 'toggle-ready') { toggleReady(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [advance, myResult, roundSettled, toggleReady]);
+  }, [advance, cubeConnected, myResult, roundSettled, toggleReady]);
   const pressDownRef = useRef(pressDown); pressDownRef.current = pressDown;
   const pressUpRef = useRef(timer.onPressUp); pressUpRef.current = timer.onPressUp;
   const pressCancelRef = useRef(timer.cancelPress); pressCancelRef.current = timer.cancelPress;
@@ -1025,8 +1027,10 @@ export default function NetBattleView({ playersControl, onPracticeSelect, presen
   const inRoom = !!room;
   // PK 模式切换会重新挂载计时区，需要在新节点上重新绑定。
   const pkStage = Boolean(activePkLock);
+  const { snapshot, abortRun, cancelArm } = timer;
+  const padInput = usesStackmatPads(settings);
   useEffect(() => {
-    if (!inRoom || overlayOpen || usesStackmatPads(settings)) return;
+    if (!inRoom || overlayOpen) return;
     const el = surfaceRef.current;
     if (!el) return;
     let held: number | 'Space' | null = null;
@@ -1042,7 +1046,7 @@ export default function NetBattleView({ playersControl, onPracticeSelect, presen
     };
     const hidden = () => { if (document.hidden) cancelPress(); };
     const down = (e: PointerEvent) => {
-      if (held !== null || e.button !== 0 || e.defaultPrevented || overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
+      if (padInput || held !== null || e.button !== 0 || e.defaultPrevented || overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
       e.preventDefault();
       held = e.pointerId;
       // 不支持捕获或指针已离开文档时，仍由窗口接收松手或失焦事件。
@@ -1059,7 +1063,24 @@ export default function NetBattleView({ playersControl, onPracticeSelect, presen
       if (held === e.pointerId) cancelPress();
     };
     const kd = (e: KeyboardEvent) => {
-      if (held !== null || e.repeat || e.defaultPrevented || overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
+      if (e.repeat || e.defaultPrevented || overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
+      // Escape owns the entire attempt, including an unreleased pointer or Space.
+      // Keep it available in pad mode without installing another pad controller.
+      if (e.code === 'Escape' || e.key === 'Escape') {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const phase = snapshot().phase;
+        if (phase === 'idle' || phase === 'stopped') return;
+        e.preventDefault();
+        release();
+        if (phase === 'running') {
+          if (abortRun()) phaseRef.current = 'stopped';
+        } else {
+          cancelArm();
+          phaseRef.current = snapshot().phase;
+        }
+        return;
+      }
+      if (padInput || held !== null) return;
       if (phaseRef.current === 'running') {
         if (isNetBattleIgnoredRunningKey(e)) return;
         e.preventDefault();
@@ -1074,7 +1095,7 @@ export default function NetBattleView({ playersControl, onPracticeSelect, presen
     };
     const ku = (e: KeyboardEvent) => {
       if (held !== 'Space' || e.code !== 'Space') return;
-      if (overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return cancelPress();
+      if (e.metaKey || e.ctrlKey || e.altKey || overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return cancelPress();
       e.preventDefault();
       release();
       pressUpRef.current();
@@ -1098,7 +1119,7 @@ export default function NetBattleView({ playersControl, onPracticeSelect, presen
       window.removeEventListener('blur', cancelPress);
       document.removeEventListener('visibilitychange', hidden);
     };
-  }, [inRoom, overlayOpen, pkStage, settings.timerDisplayMode, settings.stackmatInputMode]);
+  }, [inRoom, overlayOpen, pkStage, padInput, snapshot, abortRun, cancelArm]);
 
   // ── 罚时调整(交卷后可改,改 = 重交同一时间新罚时)──────────────
   const adjustPenalty = useCallback((p: NetPenalty) => {
