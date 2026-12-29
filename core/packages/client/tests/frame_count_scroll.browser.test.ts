@@ -29,3 +29,44 @@ it.runIf(url && clip)('scrolls to the bottom of both stacked editing panels', as
     await browser.close();
   }
 }, 45_000);
+
+it.runIf(url && clip)('ends forward and reverse holds when focus is lost without keyup', async () => {
+  const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome' });
+  try {
+    const page = await browser.newPage();
+    await page.goto(url!);
+    await page.locator('.fc-file-input').first().setInputFiles(clip!);
+    const video = page.locator('video').first();
+    await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2);
+    const paused = () => video.evaluate(node => (node as HTMLVideoElement).paused);
+    await expect.poll(paused).toBe(true);
+
+    // Playwright repeats a key if it is already down. Blur must release it
+    // without waiting for the operating system to send the corresponding keyup.
+    await page.keyboard.down('d');
+    await page.keyboard.down('d');
+    await expect.poll(paused).toBe(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect.poll(paused).toBe(true);
+    await page.keyboard.press('Space');
+    await expect.poll(paused).toBe(false);
+    await page.keyboard.press('k');
+    await expect.poll(paused).toBe(true);
+    await page.keyboard.up('d');
+
+    await page.keyboard.down('a');
+    await page.keyboard.down('a');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Reflect.deleteProperty(document, 'hidden');
+    });
+    await page.keyboard.press('k');
+    await expect.poll(paused).toBe(false);
+    await page.keyboard.up('a');
+    await page.keyboard.press('Space');
+    await expect.poll(paused).toBe(true);
+  } finally {
+    await browser.close();
+  }
+}, 45_000);
