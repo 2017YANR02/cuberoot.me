@@ -1,7 +1,7 @@
 import { rigidOrientations } from './cube-geometry';
 import { readEven } from './even-tracker';
 import { applyTurn, playTurns, type PuzzleGeometry } from './geometry';
-import { archiveGrid } from './grid-film';
+import { createGridHistory } from './grid-film';
 import { gridFrame, locateGrid, type GridFrame } from './grid-observation';
 import { outerActionsFor } from './grid-readout';
 import { createGridOpening } from './grid-open-stream';
@@ -19,7 +19,7 @@ type Progress = (fraction: number) => void;
 function solveOuterLayers(
   frames: GridFrame[], puzzle: PuzzleGeometry, text: string,
   clipped: boolean, progress: Progress,
-  history: GridFrame[] = [], prefix?: MultiResult,
+  history: GridFrame[], total: number, prefix?: MultiResult,
 ): MultiResult | undefined {
   const begin = performance.now();
   const film = history.concat(frames);
@@ -87,7 +87,10 @@ function solveOuterLayers(
     frames: frames.length, coverage: stats.coverage, elapsedMs: performance.now() - begin, diagnostics,
   };
   if (location && segment) {
-    const result = rewindGrid(film, location, rows, base, puzzle, text, prefix, false,
+    // If the archive rolled over, indices no longer cover the opening.
+    // Keep a verified suffix without claiming it starts at frame zero.
+    const missingStart = film.length !== total;
+    const result = rewindGrid(film, location, rows, base, puzzle, text, missingStart ? undefined : prefix, missingStart,
       f => progress(portion + (1 - portion) * f));
     if (result && (!result.segment || result.moves.length > base.moves.length)) return result;
   }
@@ -95,41 +98,33 @@ function solveOuterLayers(
 }
 
 const SAMPLE_BYTES = 48 * 1024 * 1024;
-const HISTORY_BYTES = 64 * 1024 * 1024;
+const REWIND_SECONDS = 60;
 const TAIL = 4.2;
 
 /** Preserve the small far-side stickers. The front and end searches
- * each hold only a bounded window. On shorter films keep compressed
- * colour evidence between them for an independent full-state pass. */
+ * each hold only a bounded window. Retain compressed colour evidence
+ * for the last minute, subject to the archive byte limit. */
 export function createGridTracker(puzzle: PuzzleGeometry, event: VideoEvent, duration: number, setup = '') {
   const order = Number(puzzle.id[0]);
   const short = duration <= 10;
   const count = Math.ceil((short ? duration : TAIL) * 30) + 3;
   const edge = Math.min(384, Math.floor(Math.sqrt(SAMPLE_BYTES / (2 * count))));
   const frames: GridFrame[] = [];
-  const history: GridFrame[] = [];
+  const archive = createGridHistory();
   const opening = !short && setup ? createGridOpening(puzzle, setup, 300) : undefined;
-  let rewind = !short && duration <= (order === 4 ? 55 : order === 5 ? 45 : 30);
-  let historyBytes = 0;
+
   let origin: number | undefined, truncated = false, bytes = 0, total = 0;
   function add(frame: PixelFrame) {
     total++;
     origin ??= frame.time;
     const early = !short && frame.time - origin < duration - TAIL - .002;
     if (early) truncated = true;
+    const rewind = frame.time - origin >= duration - REWIND_SECONDS;
     if (early && !opening?.active && !rewind) return;
     const sample = gridFrame(frame, edge, undefined, order);
     if (opening?.active) opening.add(sample);
     if (early) {
-      if (rewind) {
-        const archived = archiveGrid(sample);
-        historyBytes += archived.bytes;
-        if (historyBytes <= HISTORY_BYTES) history.push(archived.stored);
-        else {
-          history.length = 0;
-          rewind = false;
-        }
-      }
+      if (rewind) archive.add(sample);
       return;
     }
     bytes += sample.ink.byteLength + sample.light.byteLength;
@@ -138,10 +133,11 @@ export function createGridTracker(puzzle: PuzzleGeometry, event: VideoEvent, dur
       const first = frames.shift()!;
       bytes -= first.ink.byteLength + first.light.byteLength;
       truncated = true;
-      history.length = 0;
+      archive.add(first);
     }
   }
   function finish(text: string, progress: Progress) {
+    const history = archive.drain();
     try {
       const head = opening?.active ? .15 : 0;
       const start = opening?.finish(f => progress(f * head));
@@ -149,7 +145,7 @@ export function createGridTracker(puzzle: PuzzleGeometry, event: VideoEvent, dur
       const report = (f: number) => progress(head + f * (1 - head));
       const end = frames.length >= 10
         ? readEven(frames, puzzle, text, f => report(f * parity), truncated)
-          ?? solveOuterLayers(frames, puzzle, text, truncated, f => report(parity + (1 - parity) * f), history, start)
+          ?? solveOuterLayers(frames, puzzle, text, truncated, f => report(parity + (1 - parity) * f), history, total, start)
         : undefined;
       if (end && !end.segment) return { ...end, event };
       // The verified entry states belong to different instants. Keep each

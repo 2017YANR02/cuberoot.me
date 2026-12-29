@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { camera } from '@/lib/video-recon/multi/camera-fit';
 import { cubeGeometry, rigidOrientations } from '@/lib/video-recon/multi/cube-geometry';
 import { applyTurn, playTurns } from '@/lib/video-recon/multi/geometry';
-import { archiveGrid } from '@/lib/video-recon/multi/grid-film';
+import { archiveGrid, createGridHistory } from '@/lib/video-recon/multi/grid-film';
 import { reorientTurns } from '@/lib/video-recon/multi/grid-grip';
 import { joinGrid } from '@/lib/video-recon/multi/grid-join';
 import { outerActionsFor } from '@/lib/video-recon/multi/grid-readout';
@@ -67,6 +67,16 @@ it('retains the exact sticker confidence through long runs and high-entropy colo
       expect(bytes).toBeLessThanOrEqual(ink.length);
     }
   }
+});
+
+it('rolls a full rewind archive forward without losing the newest consecutive samples', () => {
+  const history = createGridHistory(16);
+  const samples = [0, 1, 2, 3].map(i => frame(70 + i / 30, Uint8Array.from({ length: 8 }, (_, j) => i + j)));
+  for (const sample of samples) history.add(sample);
+  const tail = history.drain();
+  expect(tail.map(f => f.time)).toEqual(samples.slice(-2).map(f => f.time));
+  expect(tail.map(f => f.ink)).toEqual(samples.slice(-2).map(f => f.ink));
+  expect(history.drain()).toEqual([]);
 });
 
 it('keeps a real undo with a visible intermediate view even during one very fast motion', () => {

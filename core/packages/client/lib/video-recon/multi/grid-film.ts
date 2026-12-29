@@ -52,3 +52,24 @@ export function archiveGrid(frame: GridFrame) {
   };
   return { stored, bytes: data.byteLength };
 }
+
+/** Retain a contiguous suffix. Never bridge a dropped frame or throw away
+ * the entire history just because its oldest frame no longer fits. */
+export function createGridHistory(limit = 64 * 1024 * 1024) {
+  const entries: ReturnType<typeof archiveGrid>[] = [];
+  let bytes = 0;
+  return {
+    add(frame: GridFrame) {
+      const entry = archiveGrid(frame);
+      entries.push(entry);
+      bytes += entry.bytes;
+      while (bytes > limit) bytes -= entries.shift()!.bytes;
+    },
+    drain() {
+      const frames = entries.map(entry => entry.stored);
+      entries.length = 0;
+      bytes = 0;
+      return frames;
+    },
+  };
+}
