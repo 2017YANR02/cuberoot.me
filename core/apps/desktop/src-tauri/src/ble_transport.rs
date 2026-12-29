@@ -30,7 +30,6 @@ use uuid::Uuid;
 use crate::ble_notifications::forwarder;
 
 const GATT_TIMEOUT: Duration = Duration::from_secs(12);
-const SCAN_TIMEOUT: Duration = Duration::from_secs(8);
 
 type NotifyKey = (Uuid, Uuid);
 type NotificationHandler = Box<dyn Fn(Vec<u8>) + Send + Sync>;
@@ -184,10 +183,9 @@ pub async fn ble_start_scan(
                 }
             }
         };
-        if matches!(
-            select(stopped, Box::pin(timeout(SCAN_TIMEOUT, scanning))).await,
-            Either::Left(_)
-        ) {
+        // Interactive pickers own their deadlines. A replaced or closed scan
+        // drops its sender; a closed event stream or IPC channel stops the radio.
+        if matches!(select(stopped, Box::pin(scanning)).await, Either::Left(_)) {
             return;
         }
         let _ = ble_stop_scan(scan_id).await;

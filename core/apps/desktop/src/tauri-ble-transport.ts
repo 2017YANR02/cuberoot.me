@@ -19,7 +19,7 @@ interface BleService {
   characteristics: { uuid: string; properties: number }[];
 }
 
-const SCAN_TIMEOUT_MS = 8_000;
+const NEAREST_DEVICE_WINDOW_MS = 8_000;
 const CHAR_READ = 0x02;
 const CHAR_WRITE_WITHOUT_RESPONSE = 0x04;
 const CHAR_WRITE = 0x08;
@@ -117,12 +117,16 @@ export class TauriBleTransport implements BleTransport {
       }
       onDevices(namedDevices([...seen.values()], prefixes).map(toDeviceRef));
     };
-    await invoke('ble_start_scan', { scanId, prefixes, services: options.services ?? [], onDevices: onDevicesChannel });
-    return async () => {
+    const stop = async () => {
       if (!active) return;
       active = false;
+      globalThis.removeEventListener?.('pagehide', onPageHide);
       await invoke('ble_stop_scan', { scanId });
     };
+    const onPageHide = () => { void stop().catch(() => undefined); };
+    await invoke('ble_start_scan', { scanId, prefixes, services: options.services ?? [], onDevices: onDevicesChannel });
+    globalThis.addEventListener?.('pagehide', onPageHide);
+    return stop;
   }
 
   async requestDevice(options: BleRequestOptions): Promise<BleDeviceRef> {
@@ -134,7 +138,7 @@ export class TauriBleTransport implements BleTransport {
       selected = next;
     });
     try {
-      await new Promise<void>((resolve) => globalThis.setTimeout(resolve, SCAN_TIMEOUT_MS));
+      await new Promise<void>((resolve) => globalThis.setTimeout(resolve, NEAREST_DEVICE_WINDOW_MS));
     } finally {
       await stop().catch(() => undefined);
     }

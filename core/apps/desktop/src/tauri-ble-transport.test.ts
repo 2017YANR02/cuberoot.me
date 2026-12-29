@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -112,6 +113,32 @@ it('filters multiple brands, deduplicates addresses, and sorts by signal', () =>
   expect(nearestNamedDevice(devices, 'GAN')?.address).toBe('gan');
   expect(namedDevices(devices, ['GAN', 'WCU_MY3', 'XMD-TornadoV4-i']).map(device => device.address))
     .toEqual(['moyu', 'qiyi', 'gan']);
+});
+
+it('keeps interactive discovery alive until the picker closes and ignores late callbacks', async () => {
+  const native = readFileSync(new URL('../src-tauri/src/ble_transport.rs', import.meta.url), 'utf8');
+  expect(native).toMatch(/select\(stopped, Box::pin\(scanning\)\)/);
+  vi.useFakeTimers();
+  const page = new EventTarget();
+  vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
+  vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page));
+  try {
+    const results = vi.fn();
+    const stop = await new TauriBleTransport().scanDevices(options, results);
+    const scan = command('ble_start_scan');
+    await vi.advanceTimersByTimeAsync(54_000);
+    expect(command('ble_stop_scan')).toBeUndefined();
+    scan.onDevices.onmessage([ad('cube', 'GAN16ui', -30)]);
+    expect(results).toHaveBeenCalledWith([expect.objectContaining({ id: 'cube' })]);
+    page.dispatchEvent(new Event('pagehide'));
+    expect(command('ble_stop_scan')).toEqual({ scanId: scan.scanId });
+    scan.onDevices.onmessage([ad('late', 'GAN16ui', -35)]);
+    await stop();
+    expect(results).toHaveBeenCalledTimes(1);
+    expect(command('ble_stop_scan', 1)).toBeUndefined();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it('collects delayed scan updates and closes only the scan it opened', async () => {
