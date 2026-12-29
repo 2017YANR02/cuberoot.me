@@ -9,6 +9,7 @@ import type { InstalledAppHost } from './platform';
 
 interface Props {
   open?: boolean;
+  retryInitialLoad?: boolean;
   onExportError?(): void;
   exportBlob?: InstalledAppHost['exportBlob'];
   url: string;
@@ -38,6 +39,14 @@ export function NavigationSearchOverlay(props: Props) {
   const [hydrated, setHydrated] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const retried = useRef(false);
+  const fail = () => {
+    if (props.retryInitialLoad && open && !retried.current && !hydrated) {
+      retried.current = true;
+      setStatus('loading');
+      setAttempt(n => n + 1);
+    } else setStatus('error');
+  };
   const needsResetRef = useRef(false);
   const latest = useRef(props);
   const origin = new URL(props.url).origin;
@@ -45,6 +54,7 @@ export function NavigationSearchOverlay(props: Props) {
   useEffect(() => {
     const sig = `${props.url}|${props.restricted}|${Boolean(props.communityRestricted)}`;
     if (prevUrlRef.current === sig) return;
+    retried.current = false;
     prevUrlRef.current = sig;
     setHydrated(false);
     setStatus('loading');
@@ -60,7 +70,7 @@ export function NavigationSearchOverlay(props: Props) {
   useEffect(() => {
     // A closed overlay must not spin the 12s handshake and reload loop.
     if (!open || status === 'error' || (status === 'ready' && hydrated)) return;
-    return startWebSurfaceHandshake(postInit, 400, 30, () => setStatus('error'));
+    return startWebSurfaceHandshake(postInit, 400, props.retryInitialLoad ? 75 : 30, fail);
   }, [attempt, origin, status, hydrated, open]);
   useEffect(() => {
     if (status === 'ready') postInit();
@@ -82,12 +92,15 @@ export function NavigationSearchOverlay(props: Props) {
     }
   }, [open]);
   useEffect(() => {
-    if (!open && status === 'error') {
+    if (!open) retried.current = false;
+    if (!open && status === 'error' && props.retryInitialLoad) {
+      needsResetRef.current = true;
+    } else if (!open && status === 'error') {
       setHydrated(false);
       setStatus('loading');
       setAttempt(n => n + 1);
     }
-  }, [open, status]);
+  }, [open, status, props.retryInitialLoad]);
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== origin) return;
@@ -134,6 +147,7 @@ export function NavigationSearchOverlay(props: Props) {
     }}>
       {open && status !== 'ready' && (props.nativeQuery === null || pageQuery) && <div className="navigation-search-status" role="status">
         {status === 'loading' ? props.loading : <>{props.error} <button type="button" onClick={() => {
+          retried.current = false;
           setHydrated(false);
           setStatus('loading');
           setAttempt(n => n + 1);
@@ -143,7 +157,7 @@ export function NavigationSearchOverlay(props: Props) {
         name={(props.restricted ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : props.communityRestricted ? MOBILE_EMBED_APPLE_STORE_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES).tools}
         allow="clipboard-write; microphone; focus-without-user-activation https://cuberoot.me"
         data-ready={open && status === 'ready' && (props.nativeQuery === null || Boolean(pageQuery) && hydrated) || undefined} onLoad={postInit}
-        onError={() => setStatus('error')} />
+        onError={fail} />
     </div>
     {open && pageQuery && props.onFindOnPage && <button type="button" className="navigation-page-find"
       onClick={() => { void props.onFindOnPage?.(pageQuery).catch(props.onFindError); }}>

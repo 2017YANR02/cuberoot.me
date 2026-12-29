@@ -267,12 +267,22 @@ button {
 
 /* ArkWeb resets a frame's scroll when its parent has display:none. Keep a
  * visited document sized but invisible, inert and outside the active layout.
- * Speculative loads still use the native hidden behaviour. */
+ */
 .web-surface[data-visited][hidden] {
   display: block;
   position: absolute;
   inset: 0;
   visibility: hidden;
+  pointer-events: none;
+}
+
+/* WebView2 defers font requests under display:none and visibility:hidden.
+ * Give each inert page a real viewport until its first activation. */
+.web-surface[data-warm-page][hidden] {
+  display: block;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
   pointer-events: none;
 }
 
@@ -377,6 +387,8 @@ button {
 .web-surface.web-surface--account iframe { flex: 1; min-height: 0; }
 .web-surface iframe[aria-hidden="true"] { visibility: hidden; }
 .web-surface iframe[aria-hidden="true"] { opacity: 0; transition: none; }
+/* Let WebView2 paint while the bridge starts, including during a visible retry. */
+.web-surface iframe[data-warming][aria-hidden="true"] { visibility: visible; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .web-surface iframe { transition: none; }
 }

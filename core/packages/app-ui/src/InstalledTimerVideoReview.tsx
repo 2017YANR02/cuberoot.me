@@ -10,6 +10,7 @@ import { browserClipboardTransport } from '@cuberoot/timer-ui/clipboard-feedback
 import { ReviewCubeResult, type RecordingWindow, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
 
 type ReviewProps = {
+  retryInitialLoad?: boolean;
   shareTransport?: import('@cuberoot/timer-ui/video/share').VideoShareTransport;
   cubeComparison?: ReviewCubeComparison;
   language: 'en' | 'zh'; origin: string; scramble: string; appearance: AppearancePreferences | null; onClose(): void;
@@ -76,7 +77,7 @@ export function InstalledTimerVideoReview({processing, ...props}: ReviewProps & 
   if (processing) return <LocalVideoReview {...props} onSave={onSave} processing={processing} />;
   return <EmbeddedReview {...props} onSave={onSave} />;
 }
-function EmbeddedReview({cubeComparison, language, origin, scramble, appearance, shareTransport, onSave, onClose, onDismissChange, onDialogVisibilityChange}: ReviewProps) {
+function EmbeddedReview({retryInitialLoad, cubeComparison, language, origin, scramble, appearance, shareTransport, onSave, onClose, onDismissChange, onDialogVisibilityChange}: ReviewProps) {
   useLayoutEffect(() => {
     onDialogVisibilityChange?.(true);
     return () => onDialogVisibilityChange?.(false);
@@ -99,6 +100,14 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
   const shareTransportRef = useRef(shareTransport);
   shareTransportRef.current = shareTransport;
   const [attempt, setAttempt] = useState(0);
+  const retried = useRef(false);
+  const ready = useRef(false);
+  const fail = useCallback(() => {
+    if (retryInitialLoad && !ready.current && !busy.current && !retried.current) {
+      retried.current = true;
+      setAttempt(value => value + 1);
+    } else setStatus('failed');
+  }, [retryInitialLoad]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [captureWindow, setCaptureWindow] = useState<RecordingWindow>();
   const [height, setHeight] = useState(96);
@@ -135,7 +144,7 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
   }, [dismiss, onDismissChange]);
   useEffect(() => {
     let active = true;
-    const timeout = window.setTimeout(() => setStatus('failed'), 30000);
+    const timeout = window.setTimeout(fail, 30000);
     const iframe = frame.current;
     const dialog = iframe?.parentElement;
     const overlay = dialog?.parentElement;
@@ -264,6 +273,7 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
       if (data.type !== 'cuberoot:video-review:ready' || typeof data.busy !== 'boolean') return;
       sendViewport();
       window.clearTimeout(timeout);
+      ready.current = true;
       busy.current = data.busy;
       setStatus('ready');
     };
@@ -281,17 +291,20 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
       window.removeEventListener('resize', sendViewport);
       window.visualViewport?.removeEventListener('resize', sendViewport);
     };
-  }, [attempt, expectedOrigin]);
+  }, [attempt, expectedOrigin, fail]);
+  // WebView2 may suspend the website's render callbacks under visibility:hidden.
+  const warming = retryInitialLoad && status === 'loading';
   return <TimerRoomDialog overlayClassName={workspaceOpen && !viewfinder ? 'review-workspace-overlay' : undefined} glassOptics="frosted" hideHeader={viewfinder && formatOpen} title={title} language={language} className={`installed-video-review timer-video-glass af-glass-surface${workspaceOpen ? ' is-workspace' : ''}${viewfinder ? ' is-viewfinder' : ''}`} canClose={canClose} onClose={onClose}>
     {status === 'loading' && <p role="status">{{ zh: '正在加载视频复盘…', en: 'Loading video review…' }[language]}</p>}
     {status === 'failed' && <div role="status">
       <p>{{ zh: '视频复盘加载失败，请检查网络连接。', en: 'Could not load video review. Check your connection.' }[language]}</p>
-      <button type="button" onClick={() => { setStatus('loading'); setAttempt(value => value + 1); }}>
+      <button type="button" onClick={() => { retried.current = ready.current = false; setStatus('loading'); setAttempt(value => value + 1); }}>
         {{ zh: '重试', en: 'Retry' }[language]}
       </button>
     </div>}
-    <iframe name="cuberoot-timer-video-review" ref={frame} key={attempt} src={src} title={title} style={{ height, visibility: status === 'ready' ? 'visible' : 'hidden' }} allow="camera; fullscreen; clipboard-write"
-      onError={() => { setCaptureWindow(undefined); setStatus('failed'); }} />
+    <iframe name="cuberoot-timer-video-review" ref={frame} key={attempt} src={src} title={title} inert={warming} aria-hidden={warming}
+      style={{ height, visibility: status === 'ready' || warming ? 'visible' : 'hidden', opacity: warming ? 0 : undefined }} allow="camera; fullscreen; clipboard-write"
+      onError={() => { setCaptureWindow(undefined); fail(); }} />
     {cubeComparison && captureWindow && <ReviewCubeResult comparison={cubeComparison} {...captureWindow} scramble={scramble}
       t={(zh, en) => ({ zh, en })[language]} />}
   </TimerRoomDialog>;

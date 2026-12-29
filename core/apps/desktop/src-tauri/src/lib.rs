@@ -24,6 +24,8 @@ mod primary_navigation;
 mod apple_membership;
 mod window_appearance;
 mod window_state;
+#[cfg(windows)]
+mod windows_fonts;
 
 const SERVICE: &str = if cfg!(all(target_os = "macos", feature = "apple-iap-sandbox")) {
     "me.cuberoot.app.sandbox"
@@ -163,6 +165,10 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             file_import::open_argument(_app.handle(), std::env::args_os().nth(1));
             browser_ble_bridge::start();
+            #[cfg(windows)]
+            if let Some(window) = _app.get_webview_window("main") {
+                windows_fonts::install(&window, _app.asset_resolver());
+            }
             #[cfg(all(target_os = "macos", not(feature = "mac-app-store")))]
             unsafe { cuberoot_trackpad_action(0) }
             #[cfg(target_os = "macos")]

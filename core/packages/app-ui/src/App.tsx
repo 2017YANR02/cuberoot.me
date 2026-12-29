@@ -445,9 +445,11 @@ function installedBackgroundAsset(name: string): string {
 }
 
 const InstalledPractice = lazy(() => import('./InstalledPractice'));
-const InstalledTimerVideoReview = lazy(() => import('./InstalledTimerVideoReview').then(m => ({ default: m.InstalledTimerVideoReview })));
+const loadInstalledTimerVideoReview = () => import('./InstalledTimerVideoReview').then(m => ({ default: m.InstalledTimerVideoReview }));
+const InstalledTimerVideoReview = lazy(loadInstalledTimerVideoReview);
 const AppAppearanceSettings = lazy(() => import('./AppAppearanceSettings').then(m => ({ default: m.AppAppearanceSettings })));
-const AccountHome = lazy(() => import('./auth/AccountHome').then(m => ({ default: m.AccountHome })));
+const loadAccountHome = () => import('./auth/AccountHome').then(m => ({ default: m.AccountHome }));
+const AccountHome = lazy(loadAccountHome);
 const TimerHistoryWorkspace = lazy(() => import('@cuberoot/timer-ui/history-workspace').then(m => ({ default: m.TimerHistoryWorkspace })));
 const TimerStatisticsWorkspace = lazy(() => import('@cuberoot/timer-ui/statistics-workspace').then(m => ({ default: m.TimerStatisticsWorkspace })));
 const TimerStatsModal = lazy(() => import('@cuberoot/timer-ui/workspace').then(m => ({ default: m.TimerStatsModal })));
@@ -854,6 +856,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     chat: SITE_ORIGIN,
     competition: '',
   });
+  const windowsWebView = host.nativePlatform === 'windows';
+  const retriedEntries = useRef(new Set<WebSurface>());
   const webHandshakeRetryRef = useRef<Record<WebSurface, (() => void) | null>>({
     account: null,
     tools: null,
@@ -1037,7 +1041,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     : null;
   const resolvedCompetitionPath = competitionEntryRoute || resolveCompetitionEntryPath({
     currentPath: anchoredCompetitionPath,
-    nextPath: competitionEntry,
+    nextPath: windowsWebView && competitionEntry === null ? COMPETITION_CENTER : competitionEntry,
     visited: openedWebViews.competition === 'visited',
     active: view === 'competition',
   });
@@ -2381,6 +2385,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const finishWebSurfaceHandshake = useCallback((surface: WebSurface) => {
     clearWebSurfaceHandshake(surface);
+    retriedEntries.current.delete(surface);
     webBridgeReadyRef.current[surface] = true;
     if (appearanceRef.current && (surface !== 'account' || accountInlineSettingsRef.current)) webFrameRefs.current[surface]?.contentWindow?.postMessage(
       mobileEmbedAppearanceMessage(bridgeSurface(surface), appearanceRef.current), webSurfaceOrigin(surface),
@@ -2406,6 +2411,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const loadAccountDetails = useCallback((page: AccountDetailPage) => {
     accountSyncedTokenRef.current = null;
     accountHandoffRetriedRef.current = false;
+    retriedEntries.current.delete('account');
     setAccountFramePage(page);
     webBridgeReadyRef.current.account = false;
     webSurfaceLoadedRef.current.account = false;
@@ -2575,12 +2581,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
   }, [accountWebOrigin, navigateAccount]);
 
-  const retryWebSurface = useCallback((surface: WebSurface, automaticAccountRetry = false) => {
+  const retryWebSurface = useCallback((surface: WebSurface, automatic = false) => {
+    if (!automatic) retriedEntries.current.delete(surface);
     clearWebSurfaceHandshake(surface);
     webBridgeReadyRef.current[surface] = false;
     webSurfaceLoadedRef.current[surface] = false;
     if (surface === 'account') {
-      accountHandoffRetriedRef.current = automaticAccountRetry;
+      accountHandoffRetriedRef.current = automatic;
       clearAccountSyncTimeout();
       accountSyncInFlightRef.current = null;
       accountSyncedTokenRef.current = null;
@@ -2608,21 +2615,32 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     return true;
   }, [retryWebSurface, toolsWebUrl]);
 
+  // Only replace an unconfirmed entry. Never replay an in-page action or an account handoff.
+  const retryInitialEntry = useCallback((surface: WebSurface) => {
+    if (!windowsWebView) return surface === 'tools' && recoverToolsHome();
+    if (retriedEntries.current.has(surface) || webSurfaceLoadedRef.current[surface]
+      || webBridgeReadyRef.current[surface] || (surface === 'account' && accountHandoffRetriedRef.current)) return false;
+    retriedEntries.current.add(surface);
+    retryWebSurface(surface, true);
+    return true;
+  }, [windowsWebView, recoverToolsHome, retryWebSurface]);
+
   const beginWebSurfaceHandshake = useCallback((surface: WebSurface, entryLoaded = false) => {
     clearWebSurfaceHandshake(surface);
     if (connection !== 'online') return;
     webHandshakeRetryRef.current[surface] = startWebSurfaceHandshake(
       () => postWebSurfaceInit(surface),
       MOBILE_EMBED_INIT_RETRY_MS,
-      MOBILE_EMBED_INIT_RETRIES,
+      windowsWebView ? 30_000 / MOBILE_EMBED_INIT_RETRY_MS : MOBILE_EMBED_INIT_RETRIES,
       () => {
         if (webBridgeReadyRef.current[surface] || webSurfaceLoadedRef.current[surface]
           || (surface === 'account' && !isAccountDetailsPage(accountPageRef.current))) return;
-        if (surface === 'tools' && recoverToolsHome()) return;
+        if (retryInitialEntry(surface)) return;
         setWebSurfaceStatus((current) => current[surface] === 'loading'
           ? { ...current, [surface]: 'error' } : current);
       },
-      entryLoaded && surface !== 'account' ? {
+      // A separate policy request can time out during WebView2 cold start even when the page succeeds.
+      !windowsWebView && entryLoaded && surface !== 'account' ? {
         origin: SITE_ORIGIN,
         onUnavailable: () => {
           if (webBridgeReadyRef.current[surface]) return;
@@ -2633,7 +2651,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         },
       } : undefined,
     );
-  }, [clearWebSurfaceHandshake, connection, postWebSurfaceInit, recoverToolsHome]);
+  }, [clearWebSurfaceHandshake, connection, postWebSurfaceInit, retryInitialEntry, windowsWebView]);
 
   const recoverAccountHandoff = useCallback(() => {
     if (accountHandoffRetriedRef.current || !authSessionRef.current) return false;
@@ -2644,7 +2662,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   // Give the local timer the first paint, then stage tools before competitions.
   const preloadAllowed = !host.deferToolsUntilOpened && storeLoaded && connection === 'online'
     && !openedWebViews.preloadSuspended;
-  const preloadWebSurface = useCallback((surface: 'tools' | 'competition', delay: number) => (
+  const preloadWebSurface = useCallback((surface: PublicWebSurface, delay: number) => (
     scheduleWebPreload(delay,
       () => timerPhaseRef.current === 'idle' || timerPhaseRef.current === 'stopped',
       () => setOpenedWebViews(current => current[surface] || current.preloadSuspended
@@ -2654,6 +2672,22 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   useEffect(() => {
     if (preloadAllowed && !openedWebViews.tools) return preloadWebSurface('tools', host.toolsPreloadDelayMs ?? 0);
   }, [preloadAllowed, openedWebViews.tools, host.toolsPreloadDelayMs, preloadWebSurface]);
+  useEffect(() => {
+    if (!windowsWebView || !preloadAllowed || auth.loading || host.generativeAiDisabled
+      || !openedWebViews.tools || openedWebViews.chat) return;
+    return preloadWebSurface('chat', 650);
+  }, [windowsWebView, preloadAllowed, auth.loading, host.generativeAiDisabled, openedWebViews.tools,
+    openedWebViews.chat, preloadWebSurface]);
+  useEffect(() => {
+    if (!windowsWebView || !preloadAllowed) return;
+    // Warm bundled code without opening private pages or starting a camera.
+    return scheduleWebPreload(2100,
+      () => timerPhaseRef.current === 'idle' || timerPhaseRef.current === 'stopped',
+      () => {
+        setSearchOverlayMounted(true);
+        void Promise.allSettled([loadAccountHome(), loadInstalledTimerVideoReview()]);
+      });
+  }, [windowsWebView, preloadAllowed]);
   useEffect(() => {
     if (!preloadAllowed || auth.loading || !openedWebViews.tools || openedWebViews.competition) return;
     const base = host.toolsPreloadDelayMs || 650;
@@ -2672,6 +2706,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       } else if (connection !== 'online') {
         clearWebSurfaceHandshake(surface);
         webBridgeReadyRef.current[surface] = false;
+        retriedEntries.current.delete(surface);
         if (surface === 'account') {
           clearAccountSyncTimeout();
           accountSyncInFlightRef.current = null;
@@ -2700,6 +2735,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     webSurfaceStatus.chat,
     webSurfaceStatus.competition,
     webSurfaceRevision.competition,
+    resolvedCompetitionPath,
+    auth.loading,
   ]);
 
   useEffect(() => {
@@ -2736,6 +2773,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   useLayoutEffect(() => {
     clearWebSurfaceHandshake('competition');
+    retriedEntries.current.delete('competition');
     webLastHrefRef.current.competition = '';
     webDepthRef.current.competition = 0;
     desktopPublicHistory.current.competition = [];
@@ -2767,6 +2805,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     toolsEntryAdoptRef.current = null;
     toolsAdoptedSrcRef.current = null;
     clearWebSurfaceHandshake('tools');
+    retriedEntries.current.delete('tools');
     toolsHomeRetryUsed.current = false;
     webLastHrefRef.current.tools = toolsWebUrl;
     desktopPublicHistory.current.tools = [];
@@ -2782,6 +2821,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   useLayoutEffect(() => {
     clearWebSurfaceHandshake('chat');
+    retriedEntries.current.delete('chat');
     webLastHrefRef.current.chat = chatWebUrl;
     webDepthRef.current.chat = 0;
     webBridgeReadyRef.current.chat = false;
@@ -6672,7 +6712,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
 
 
-      {videoReviewOpen && <Suspense fallback={null}><InstalledTimerVideoReview shareTransport={communityAvailable ? { token: () => activeAuthSession?.token,
+      {videoReviewOpen && <Suspense fallback={null}><InstalledTimerVideoReview retryInitialLoad={windowsWebView} shareTransport={communityAvailable ? { token: () => activeAuthSession?.token,
         apiUrl: mobileApiUrl, fetcher: fetch, copy: text => host.writeClipboardText(text), origin: SITE_ORIGIN } : undefined} onDialogVisibilityChange={setLocalReviewDialogVisible}
         cubeComparison={reviewCube && { capture: reviewCube, solveOpening: solveMobileSmartCubeAnchor, render: solve =>
           <Suspense fallback={null}><ReconstructReport key={solve.id} solve={solve} isZh={language === 'zh'} host={reconstructionHost} hideDate hideActions /></Suspense> }}
@@ -7605,6 +7645,7 @@ children: <>
               className={`web-surface${surface === 'account' ? ' web-surface--account' : ''}`}
               hidden={inactive}
               inert={inactive}
+              data-warm-page={windowsWebView && openedWebViews[surface] === 'preloaded' ? '' : undefined}
               data-visited={openedWebViews[surface] === 'visited' ? '' : undefined}
               key={surface}
             >
@@ -7669,8 +7710,9 @@ children: <>
                   ? `clipboard-write; fullscreen; camera; microphone${host.listenDesktopNavigation ? '; focus-without-user-activation https://cuberoot.me' : ''}`
                   : 'clipboard-write; fullscreen'}
                 aria-hidden={parked || showState}
+                data-warming={windowsWebView && !parked && showState && loading ? '' : undefined}
                 hidden={parked}
-                inert={parked || (showState && (surface === 'account' || !!toolsAuthStatus || communityRestricted))}
+                inert={parked || (showState && (windowsWebView || surface === 'account' || !!toolsAuthStatus || communityRestricted))}
                 key={key}
                 name={frameNames[bridgeSurface(surface)]}
                 onLoad={() => {
@@ -7715,14 +7757,18 @@ children: <>
                   } else {
                     markWebSurfaceLoaded(surface);
                   }
-                  beginWebSurfaceHandshake(surface, initialEntry);
+                  if (windowsWebView && initialEntry && webHandshakeRetryRef.current[surface]) {
+                    postWebSurfaceInit(surface);
+                  } else {
+                    beginWebSurfaceHandshake(surface, initialEntry);
+                  }
                 }}
                 onError={() => {
                   if (parked || connection !== 'online') return;
                   clearWebSurfaceHandshake(surface);
+                  if (retryInitialEntry(surface)) return;
                   webBridgeReadyRef.current[surface] = false;
                   webSurfaceLoadedRef.current[surface] = false;
-                  if (surface === 'tools' && recoverToolsHome()) return;
                   setWebSurfaceStatus((current) => ({ ...current, [surface]: 'error' }));
                 }}
                 ref={(frame) => {
@@ -8215,7 +8261,7 @@ children: <>
         </button>
       </nav>
 
-      {(searchOverlayMounted || searchOverlayOpen) && <NavigationSearchOverlay
+      {(searchOverlayMounted || searchOverlayOpen) && <NavigationSearchOverlay retryInitialLoad={windowsWebView}
         open={searchOverlayOpen && canShowNavigation}
         exportBlob={host.exportBlob} onExportError={() => announce(copy.actionFailed)}
         url={installedWebEntryUrl(siteUrl(language), language)} restricted={Boolean(host.generativeAiDisabled)} communityRestricted={communityRestricted}

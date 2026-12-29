@@ -180,6 +180,31 @@ describe('installed app native feel polish', () => {
     expect(compFrame?.closest<HTMLElement>('.web-surface')?.hidden).toBe(true);
   });
 
+  it('keeps slow Windows entries alive and retries each failed preload only once', async () => {
+    vi.useFakeTimers();
+    await act(async () => root.render(
+      <App host={createHost({ nativePlatform: 'windows', getNetworkStatus: async () => true, toolsPreloadDelayMs: 20 })} />,
+    ));
+    const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    await tick(50);
+    await tick(2000);
+    const frames = () => Array.from(container.querySelectorAll<HTMLIFrameElement>('.web-surface[data-warm-page][hidden] iframe'));
+    const initial = frames();
+    expect(initial).toHaveLength(3);
+    await act(async () => container.querySelector<HTMLButtonElement>('.chat-navigation-icon')!.closest('button')!.click());
+    await act(async () => { initial.forEach(frame => frame.dispatchEvent(new Event('load'))); });
+    await tick(24000);
+    expect(initial.every(frame => frame.isConnected)).toBe(true);
+    expect(container.querySelector('.web-surface [role=alert]')).toBeNull();
+    await tick(6100);
+    expect(initial.every(frame => !frame.isConnected)).toBe(true);
+    const retried = Array.from(container.querySelectorAll('.web-surface iframe'));
+    expect(retried).toHaveLength(3);
+    await tick(31000);
+    expect(retried.every(frame => frame.isConnected)).toBe(true);
+    expect(container.querySelector('.web-surface:not([hidden]) [role=alert]')).toBeTruthy();
+  });
+
   it('keeps both tools and competition deferred on privacy-gated hosts', async () => {
     await act(async () => root.render(
       <App host={createHost({ getNetworkStatus: async () => true, deferToolsUntilOpened: true, toolsPreloadDelayMs: 60 })} />,
