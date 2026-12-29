@@ -27,6 +27,7 @@ export type SmartCubeDriverKind = 'gan-v4' | 'gocube' | 'giiker' | 'moyu' | 'moy
 export type SmartCubeSessionPhase =
   | 'idle'
   | 'scanning'
+  | 'choosing'
   | 'connecting'
   | 'connected'
   | 'disconnected'
@@ -431,6 +432,7 @@ export class SmartCubeSession {
     if (this.pendingConnection === cancellation) this.pendingConnection = null;
     if (generation !== this.connectionGeneration) return;
     updateDiscoveredDevices(found);
+    if (generation === this.connectionGeneration) this.setSnapshot({ phase: 'choosing' });
   }
 
   async connectDevice(deviceId: string): Promise<void> {

@@ -29,6 +29,8 @@ function createSmartCubeCopy() { return {
   failed: tr({ en: 'Connection failed. Try again.', zh: '连接失败，请重试' }),
   latestMove: tr({ en: 'Latest move', zh: '最近动作' }),
   preparing: tr({ en: 'Preparing connection…', zh: '正在准备连接…' }),
+  scanEnded: tr({ en: 'Scan finished', zh: '扫描已结束' }),
+  rescan: tr({ en: 'Scan again', zh: '重新扫描' }),
   retry: tr({ en: 'Try again', zh: '重试' }),
   returnToTimer: tr({ en: 'Return to timer', zh: '返回计时器' }),
   searching: tr({ en: 'Searching for nearby Bluetooth devices…', zh: '正在搜索附近蓝牙设备…' }),
@@ -84,7 +86,8 @@ async function startConnection(page: SmartCubePageInstance): Promise<void> {
   try {
     const session = getSmartCubeSession();
     const previous = session.pairingGeneration;
-    const start = page.nativeTimer ? undefined : session.start(page.token ?? '');
+    // Reuse the live relay after a scan; its handshake token is single-use.
+    const start = page.nativeTimer || page.latestPhase === 'choosing' ? undefined : session.start(page.token ?? '');
     const generation = session.pairingGeneration;
     // Only a valid new relay has claimed the session before its handshake resolves.
     if (generation !== previous) page.pairingGeneration = generation;
@@ -220,6 +223,7 @@ Page<SmartCubePageData, WechatMiniprogram.Page.CustomOption>({
 
   retryConnection() {
     const page = this as unknown as SmartCubePageInstance;
+    if (page.latestPhase === 'scanning' || page.latestPhase === 'connecting') return;
     // The local receiver survives a failed scan; only the WebView relay needs
     // to return to its timer to establish a new transport after an error.
     if (!getSmartCubeSession().relayOpen || (!page.nativeTimer && page.latestPhase === 'error')) {

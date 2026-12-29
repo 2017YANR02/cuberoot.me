@@ -539,9 +539,11 @@ describe('SmartCubeSession', () => {
     await session.scan();
 
     expect(driverMocks.discoverSmartCubeDriver).toHaveBeenCalledOnce();
-    expect(snapshots.at(-1)).toEqual({ phase: 'scanning', devices: ['gan-1', 'cube-1'] });
+    expect(snapshots.at(-1)).toEqual({ phase: 'choosing', devices: ['gan-1', 'cube-1'] });
     expect(driverMocks.connectGoCube).not.toHaveBeenCalled();
     expect(driverMocks.connectGanV4).not.toHaveBeenCalled();
+    await session.scan();
+    expect(driverMocks.discoverSmartCubeDriver).toHaveBeenCalledTimes(2);
   });
 
   it.each([

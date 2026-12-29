@@ -7,12 +7,13 @@
   <view class="connection-status">
     <text wx:if="{{phase === 'idle'}}" class="connection-value">{{copy.preparing}}</text>
     <text wx:elif="{{phase === 'scanning'}}" class="connection-value">{{copy.searching}}</text>
+    <text wx:elif="{{phase === 'choosing'}}" class="connection-value">{{copy.scanEnded}}</text>
     <text wx:elif="{{phase === 'connecting'}}" class="connection-value">{{copy.connecting}} {{deviceName || copy.smartCube}}…</text>
     <text wx:elif="{{phase === 'connected'}}" class="connection-value connection-value--ready">{{copy.connected}} {{deviceName}}</text>
     <text wx:elif="{{phase === 'disconnected'}}" class="connection-value">{{deviceName || copy.disconnected}}</text>
     <text wx:else class="connection-value connection-value--error">{{error || copy.failed}}</text>
     <text wx:if="{{phase === 'scanning'}}" class="connection-note">{{copy.wakeCube}}</text>
-    <view wx:if="{{phase === 'scanning' && devices.length > 0}}" class="device-picker">
+    <view wx:if="{{(phase === 'scanning' || phase === 'choosing') && devices.length > 0}}" class="device-picker">
       <text class="section-title">{{copy.chooseDevice}}</text>
       <button
         wx:for="{{devices}}"
@@ -36,7 +37,10 @@
     </view>
   </view>
 
-  <view wx:if="{{phase === 'error' || phase === 'disconnected'}}" class="retry-action">
+  <view wx:if="{{phase === 'choosing'}}" class="retry-action">
+    <button class="primary-button" hover-class="press-feedback" bindtap="retryConnection">{{copy.rescan}}</button>
+  </view>
+  <view wx:elif="{{phase === 'error' || phase === 'disconnected'}}" class="retry-action">
     <button class="primary-button" hover-class="press-feedback" bindtap="retryConnection">{{copy.retry}}</button>
   </view>
 

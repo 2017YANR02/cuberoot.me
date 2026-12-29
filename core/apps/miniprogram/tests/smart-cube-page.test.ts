@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-type SnapshotPhase = 'idle' | 'scanning' | 'connecting' | 'connected' | 'error';
+type SnapshotPhase = 'idle' | 'scanning' | 'choosing' | 'connecting' | 'connected' | 'error';
 
 interface Snapshot {
   phase: SnapshotPhase;
@@ -249,6 +249,18 @@ describe('native smart-cube page', () => {
     await vi.waitFor(() => expect(scan).toHaveBeenCalledOnce());
 
     expect(navigateBack).not.toHaveBeenCalled();
+  });
+
+  it('allows rescanning a finished nonempty list without consuming another relay token', async () => {
+    const scan = vi.fn(async () => {});
+    const { emit, page, session } = await loadPage(vi.fn(), idleSnapshot, scan);
+    page.onLoad({ token: 'relay-token' });
+    await vi.waitFor(() => expect(scan).toHaveBeenCalledOnce());
+    emit({ ...idleSnapshot, phase: 'choosing', devices: [{ deviceId: 'old' }] });
+    expect(page.data).toMatchObject({ phase: 'choosing', busy: false, devices: [{ deviceId: 'old' }] });
+    page.retryConnection();
+    await vi.waitFor(() => expect(scan).toHaveBeenCalledTimes(2));
+    expect(session.start).toHaveBeenCalledOnce();
   });
 
   it('connects the device selected from the scan result', async () => {
