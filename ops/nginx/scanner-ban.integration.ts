@@ -90,6 +90,8 @@ http {
     }
     location = /wca/comp/unverified { add_header X-CubeRoot-Verification-Required 1 always; return 307 /competition-verify; }
     location = /v1/comp/test { return 403; }
+    location = /v1/alg/sets/3x3/catalog { return 304; }
+    location = /v1/alg/sets/3x3/unavailable { return 503; }
     location / { content_by_lua_block { ngx.say("mock application") } }
   }
 }
@@ -427,6 +429,44 @@ try {
     const at = origin(sparse + 14400 + 100 * i);
     await expectStatus('/v1/competition-info/Browse' + i, ip, 200, api, at);
     await expectStatus('/v1/competition-info/Second' + i, ip, 200, api, at);
+  }
+  // A regular reader can arrive at their first competition during an unrelated
+  // walk. Replay the spacing of the Zhengzhou visit across content types.
+  const mac = desktop.replace('Windows NT 10.0; Win64; x64', 'Macintosh; Intel Mac OS X 10_15_7').replace('158', '159');
+  const arrivalAt = 2_160_000 + 1500;
+  const reader = '192.0.2.155';
+  const companion = '192.0.3.155';
+  const page = '/v1/competition-info/ZhengzhouOpen2026';
+  const controls = [
+    ['10.158.1.1', 360, 288, 'zbls', 200, mac], // repeated polling
+    ['10.159.1.1', 360, 359, 'catalog', 304, mac], // simultaneous loads
+    ['10.160.1.1', 360, 288, 'unavailable', 503, mac],
+    ['10.161.1.1', 750, 670, 'catalog', 304, mac], // expired
+    ['10.162.1.1', 360, 288, 'catalog', 304, mac.replace('159', '158')], // shared IP, different browser
+  ] as const;
+  for (const [ip, first, second, name, status, agent] of [
+    [reader, 360, 288, 'catalog', 304, mac],
+    [companion, 360, 288, 'catalog', 304, mac],
+    ...controls,
+  ] as const) {
+    await expectStatus('/v1/alg/sets/3x3/zbls', ip, 200, api, origin(arrivalAt - first, agent));
+    await expectStatus('/v1/alg/sets/3x3/' + name, ip, status, api, origin(arrivalAt - second, agent));
+  }
+  for (let i = 0; i < 7; i++) {
+    await expectStatus('/v1/competition-info/Other' + i, '10.' + (150 + i) + '.1.1', 200, api,
+      origin(arrivalAt - (7 - i) * 150, mac));
+  }
+  await expectStatus(page, reader, 200, api, origin(arrivalAt, mac));
+  await expectStatus('/v1/cubing-live/ZhengzhouOpen2026?v=5', reader, 200, api, origin(arrivalAt + 1, mac));
+  await expectStatus('/v1/wca/comp/ZhengzhouOpen2026/schedule', reader, 200, api, origin(arrivalAt + 2, mac));
+  await expectStatus(walk, '192.0.2.10', 204, api, {
+    'X-CubeRoot-Comp-Service': 'test-only', 'X-Test-Second': String(arrivalAt + 3),
+    'X-CubeRoot-Walk-Sample': 'Macintosh|159|' + companion + '|comp:anotheropen',
+  });
+  // Unrelated readers, other browser versions on shared Wi-Fi, single-record
+  // polling, parallel loads, failed reads and expired evidence stay in scope.
+  for (const [i, ip] of ['10.157.1.1', ...controls.map(([ip]) => ip)].entries()) {
+    await expectStatus('/v1/competition-info/Other' + (7 + i), ip, 429, api, origin(arrivalAt + 4 + i, mac));
   }
   const traffic = readFileSync(join(dir, 'traffic.log'), 'utf8');
   assert.match(traffic, / 403 .*SERankingBacklinksBot.* cn_exempt=1 crawl=bulk$/m);
