@@ -40,6 +40,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   const playback = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   const loadVideo = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   const root = createRoot(document.createElement('div'));
   const save = vi.fn(async () => {});
@@ -54,6 +55,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
   const capture = new ReviewCubeCapture({ model: 'gan', name: 'Test cube' }, '333');
   capture.move("U'", 500, smartCubeTargetFacelets('F')!);
   capture.move("F'", 1500, SOLVED_SMART_CUBE_FACELETS);
+  const observed = vi.spyOn(capture, 'read');
   const solveOpening = vi.fn(async () => 'F U');
   const reserve = vi.fn(async () => new Response(JSON.stringify({ id: 'v_123456789abc' }), { status: 201 }));
   const copyLink = vi.fn(async () => {});
@@ -123,7 +125,9 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     expect(percent()).toBe(90);
     // The simulated clock advances analysis but does not settle the viewer import.
     await act(async () => { await vi.dynamicImportSettled(); });
-    await act(async () => finish(solvedReview()));
+    const review = solvedReview();
+    review.notation!.inferred = source === 'Record';
+    await act(async () => finish(review));
     expect(document.querySelector('.video-recon-result-notation pre')?.textContent).toContain('R U');
     expect(save).toHaveBeenCalledOnce();
     if (source === 'Record') {
@@ -177,11 +181,21 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
       }) }),
     }) }), 'video-clip-33-4700', 1 / 30);
     expect(document.querySelector('iframe')).toBeNull();
+    if (source === 'Record') {
+      expect(observed.mock.lastCall?.[3]).toBe(review.scramble);
+      await act(async () => button('Retry').click());
+      expect(document.querySelector('.video-recon-result-notation')).toBeNull();
+      vi.mocked(processing.pick).mockRejectedValueOnce(new Error('no file'));
+      await act(async () => button('Replace').click());
+      expect(document.querySelector('[role=alert]')?.textContent).toContain('Could not open');
+      expect(observed.mock.lastCall?.[3]).toBeUndefined();
+    }
   } finally {
     vi.doUnmock('@cuberoot/timer-ui/video/result');
     localStorage.removeItem('timer.videoReview.useCurrentScramble');
     await act(async () => root.unmount());
     playback.mockRestore();
+    pause.mockRestore();
     loadVideo.mockRestore();
     context.mockRestore();
     vi.useRealTimers();
@@ -504,9 +518,16 @@ it('shows importing feedback, forwards transform to reconstruct & player, and su
 
     // Import completes -> trim view opens
     await act(async () => {
-      resolvePick({ source: 'library', id: 'clip-rot', url: 'capacitor://localhost/rot.mp4', duration: 3, fps: 30, width: 1280, height: 720 });
+      resolvePick({ source: 'library', id: 'clip-rot', url: 'capacitor://localhost/rot.mp4', duration: 3, fps: Number.NaN, width: 1280, height: 720 });
     });
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+
+    // The picker returned no usable frame rate. Both stepping directions must still work.
+    const step = (name: string) => act(async () => document.querySelector<HTMLButtonElement>(`button[aria-label="${name} frame"]`)!.click());
+    await step('Next');
+    expect(document.querySelector('video')?.currentTime).toBeCloseTo(1 / 30, 6);
+    await step('Previous');
+    expect(document.querySelector('video')?.currentTime).toBe(0);
 
     // Rotate 90 degrees and flip horizontally before reconstructing
     const rotateBtn = document.querySelector<HTMLButtonElement>('button[aria-label^="Rotate 90"]')!;

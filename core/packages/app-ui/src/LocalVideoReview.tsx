@@ -143,6 +143,11 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     return () => onDismissChange(null);
   }, [onClose, canClose, onDismissChange]);
 
+  function clearResult() {
+    setResult(undefined);
+    setCompact(undefined);
+  }
+
   function clearFailure() {
     setError('');
     setFailure(undefined);
@@ -168,14 +173,15 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
       if (!movie) { if (!selected.current && source === 'camera') onClose(); return; }
       const previous = selected.current;
       selected.current = movie.id;
-      setClip({ ...movie, source: movie.source ?? source });
+      const fps = Number.isFinite(movie.fps) && movie.fps > 0 ? movie.fps : 30;
+      setClip({ ...movie, fps, source: movie.source ?? source });
       setImages([]);
       setCrop(undefined);
       setCropping(false);
       setTransform(INITIAL_VIDEO_TRANSFORM);
       setSelectedScramble(scramble.trim());
       setUseSelectedScramble(movie.useScramble ?? enabled);
-      setResult(undefined);
+      clearResult();
       setRange({ start: 0, end: movie.duration });
       setPosition(0);
       setPhase('trim');
@@ -220,7 +226,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     setConfirmExit(false);
     frameFraction.current = 0;
     clearFailure();
-    setResult(undefined);
+    clearResult();
     previewRows.current = [];
     liveCube.current = measuredCubeSampler(useSelectedScramble ? selectedScramble : '');
     setCubeView(identity);
@@ -348,7 +354,12 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
                     return packWireframe({ timestamp: row.timestamp, polygons: mapped.polygons }, mapped.width, mapped.height, crop);
                   }) : undefined })} upload={(url, token) => processing.uploadMovie!(session, clip.id, url, token)} />)}
               inferredScramble={inferredScramble} actions={<>{replaceVideo}
-              <button type="button" className="btn-secondary timer-video-source-action" onClick={() => { setPhase('trim'); seek(range.start); }}>
+              <button type="button" className="btn-secondary timer-video-source-action" onClick={() => {
+                clearResult();
+                clearFailure();
+                setPhase('trim');
+                seek(range.start);
+              }}>
                 <RotateCcw size={18} aria-hidden /><span>{t('重试', 'Retry')}</span>
               </button>
               {result.diagnostic && processing.exportDiagnostic && <ReviewDiagnosticExport report={result.diagnostic} t={t} onExport={processing.exportDiagnostic} onReplay={exportReplay} />}
