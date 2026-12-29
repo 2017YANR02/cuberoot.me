@@ -36,8 +36,10 @@ export default function SkewbTrainerPage() {
   const trainerRef = useRef(t);
   trainerRef.current = t;
 
+  const inputBlocked = host?.inputBlocked;
   // Mode-aware global keyboard shortcuts. Ignore repeats, modifier chords, and interactive controls.
   useEffect(() => {
+    if (inputBlocked) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || !allowsTrainingShortcut(e)) return;
       if (e.key === 'Enter') {
@@ -53,7 +55,7 @@ export default function SkewbTrainerPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [inputBlocked]);
 
   const modes: { key: SkewbMode; en: string; zh: string; icon: React.ReactNode
  }[] = [

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TrainingHostProvider } from '@/lib/training-host';
 
 import React, { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -86,9 +87,8 @@ describe('Specialized trainer bug fixes (SQ1, Skewb, Roux)', () => {
     await act(async () => { await i18n.changeLanguage('en'); });
   });
 
-  it('useSkewbTrainer clears prior interval in startTimer when double-triggered in the same render tick', async () => {
+  it('useSkewbTrainer keeps the first start time when triggered twice before the next render', async () => {
     vi.useFakeTimers();
-    const clearSpy = vi.spyOn(globalThis, 'clearInterval');
     let api!: ReturnType<typeof useSkewbTrainer>;
     function Harness() {
       api = useSkewbTrainer();
@@ -96,14 +96,43 @@ describe('Specialized trainer bug fixes (SQ1, Skewb, Roux)', () => {
     }
     await act(async () => root.render(createElement(Harness)));
 
-    // Calling toggleTimer twice before React re-renders invokes startTimer() twice.
-    // The second call must clear the first interval so intervals never stack.
-    await act(async () => {
+    act(() => {
       api.toggleTimer();
+      vi.advanceTimersByTime(30);
       api.toggleTimer();
     });
-    expect(clearSpy).toHaveBeenCalledTimes(1);
-    await act(async () => { api.resetTimer(); });
+    expect(api.timerState).toBe('running');
+    expect(api.readTime()).toBe('0:00.03');
+    act(() => { vi.advanceTimersByTime(170); });
+    expect(api.readTime()).toBe('0:00.20');
+    act(() => api.toggleTimer());
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(api.timerState).toBe('idle');
+    expect(api.readTime()).toBe('0:00.20');
+  });
+
+  it('leaves space, generate and reset to the host menu and resumes when closed', () => {
+    vi.useFakeTimers();
+    const render = (inputBlocked: boolean) => act(() => root.render(createElement(TrainingHostProvider, {
+      value: { path: '/alg/skewb-trainer', params: {}, mapHref: href => href, inputBlocked },
+      children: createElement(SkewbTrainerPage),
+    })));
+    const key = (key: string) => {
+      const event = new KeyboardEvent('keydown', { key, cancelable: true });
+      act(() => { window.dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    render(true);
+    for (const k of [' ', 'Enter', 'r', 'R']) expect(key(k)).toBe(false);
+    expect(host.querySelector('.sk-timer.is-stopped')).toBeTruthy();
+    render(false);
+    expect(key(' ')).toBe(true);
+    render(true);
+    for (const k of [' ', 'Enter', 'R']) expect(key(k)).toBe(false);
+    expect(host.querySelector('.sk-timer.is-running')).toBeTruthy();
+    render(false);
+    expect(key(' ')).toBe(true);
+    expect(host.querySelector('.sk-timer.is-stopped')).toBeTruthy();
   });
 
   it('SkewbTrainerPage ignores repeat, modifier chords, interactive controls, and does not rebind keydown across timer ticks', async () => {
@@ -122,8 +151,7 @@ describe('Specialized trainer bug fixes (SQ1, Skewb, Roux)', () => {
     await act(async () => { vi.advanceTimersByTime(120); });
     expect(addSpy.mock.calls.filter(([type]) => String(type) === 'keydown').length).toBe(initialKeydownAdds);
 
-    const timerTextRunning = host.querySelector('.sk-timer-digits, .sk-timer-time')?.textContent ?? host.textContent ?? '';
-    expect(timerTextRunning).not.toBe('0.00');
+    expect(host.querySelector('.sk-timer.is-running')?.textContent).toMatch(/0:00\.1/);
 
     // Held repeat Space and modifier chords (Ctrl+R / Meta+R) must NOT stop or reset the timer.
     await act(async () => {
