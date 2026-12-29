@@ -102,7 +102,7 @@ function useCompetitionListTime(items: OnlineCompetitionSummary[], browsing: boo
       setNow(current);
       let next = Infinity;
       for (const item of items) {
-        if (item.status !== 'published' || item.finishedAt) continue;
+        if (item.status !== 'published' || item.finishedAt || item.finalizedAt) continue;
         const closes = Date.parse(item.registrationClosesAt);
         const opens = Date.parse(item.registrationOpensAt);
         const warning = closes - (browsing ? REGISTRATION_COUNTDOWN_MS : REGISTRATION_WARNING_MS) + 1;
@@ -282,7 +282,7 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds,
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [view, application, user, revision, t]);
-  const watchCompletion = view === 'browse' && items.some(item => item.autoFinish && !item.finishedAt
+  const watchCompletion = view === 'browse' && items.some(item => item.autoFinish && !item.finishedAt && !item.finalizedAt
     && item.status === 'published' && now >= Date.parse(item.startsAt));
   useEffect(() => {
     if (!watchCompletion) return;
@@ -600,7 +600,9 @@ function CompetitionDetail({ id, view }: {
   }, [refresh, refreshBracket]);
 
   useEffect(() => { setCompetition(null); }, [id]);
-  const nextStatusChange = competition ? [
+  const ended = !!competition && (!!competition.finalizedAt || !!competition.finishedAt
+    || competition.status === 'cancelled' || isPastCompetition(publicCompetitionStatus(competition, now)));
+  const nextStatusChange = competition && !ended ? [
     Date.parse(competition.registrationOpensAt),
     Date.parse(competition.registrationClosesAt),
     Date.parse(competition.startsAt) - COMPETITION_PAID_BRACKET_LEAD_MS,
@@ -620,14 +622,19 @@ function CompetitionDetail({ id, view }: {
       Math.min(2_147_483_647, Math.max(0, nextStatusChange - Date.now()) + 20));
     return () => clearTimeout(timer);
   }, [nextStatusChange, clockReady, refresh]);
-  useEffect(() => { setNow(Date.now()); const timer = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(timer); }, []);
+  useEffect(() => {
+    if (ended) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [ended]);
   const watchCompletion = !!competition?.autoFinish && competition.status === 'published' && !competition.finishedAt
     && now >= Date.parse(competition.startsAt);
   useEffect(() => {
-    if (!user && !watchCompletion) return;
+    if (ended || (!user && !watchCompletion)) return;
     const timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15_000);
     return () => clearInterval(timer);
-  }, [refresh, user, watchCompletion]);
+  }, [refresh, user, watchCompletion, ended]);
   useEffect(() => {
     let active = true;
     setLoading(true); setError('');
@@ -642,7 +649,7 @@ function CompetitionDetail({ id, view }: {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, user, revision, t, view]);
-  const liveRosterId = view !== 'entry' && competition && (competition.format === 'advancement' || competition.supervisorPool) && competition.status === 'published' && user
+  const liveRosterId = !ended && view !== 'entry' && competition && (competition.format === 'advancement' || competition.supervisorPool) && competition.status === 'published' && user
     ? competition.id : null;
   useEffect(() => {
     if (!liveRosterId) return;
@@ -1186,7 +1193,7 @@ function CompetitionOrganizerEditor({ mode }: { mode: 'create' | 'apply' | 'revi
       <h2>{t('主办资格', 'Organizer access')}</h2>
       {access && !approvedCount && <p className="competition-muted">
         {access.applications.some(item => item.status === 'pending')
-          ? t('审核结果会发到站内消息。通过后即可创建比赛。', 'You’ll receive the decision in your inbox. Once approved, you can create a competition.')
+          ? t('审核结果会发到站内消息。通过后即可创建比赛。', 'You will receive the decision in your inbox. Once approved, you can create a competition.')
           : access.applications[0]?.status === 'rejected'
             ? t('可以根据审核意见补充资料并重新提交。', 'Update your details using the review note and resubmit.')
             : t('填写下方主办资料。审核通过后可在这里创建比赛。', 'Fill in the organizer details below. Once approved, you can create competitions here.')}
@@ -1358,7 +1365,7 @@ function OrganizerOnboarding({ organizations, onLoaded, reviewOnly = false, allo
             : item.status === 'approved' ? t('主办资格已通过', 'Organizer approved')
               : t('主办资格申请未通过', 'Organizer application declined')}</p>
           <p className="competition-application-name">{item.name}</p>
-          {item.status === 'pending' && <p className="competition-muted">{t('审核结果会发到站内消息。', 'You’ll receive the decision in your inbox.')}</p>}
+          {item.status === 'pending' && <p className="competition-muted">{t('审核结果会发到站内消息。', 'You will receive the decision in your inbox.')}</p>}
           {item.reviewNote && <dl className="competition-application-note"><dt>{t('审核意见', 'Review note')}</dt><dd>{item.reviewNote}</dd></dl>}
         </div>
         {item.status === 'approved' && <div className="competition-application-actions">
@@ -1525,8 +1532,8 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
     {!completed && supervising && <p className="competition-muted">{registration.pooledSeat
       ? t('确认画面可见双手、魔方和计时器后，再发第一把打乱。', 'Issue the first scramble after checking that the hands, cube and timer are visible.')
       : legacy
-      ? t('请确认选手画面中可以看到双手和器材。', 'Make sure the entrant’s hands and equipment are visible.')
-      : t('请留在房间内监督。选手摄像头就绪后，系统会自动发放打乱。', 'Stay in the video room to supervise. The scramble appears automatically once the entrant’s camera is ready.')}
+      ? t('请确认选手画面中可以看到双手和器材。', 'Make sure both hands and equipment are visible on camera.')
+      : t('请留在房间内监督。选手摄像头就绪后，系统会自动发放打乱。', 'Stay in the video room to supervise. The scramble appears automatically once the entrant camera is ready.')}
     </p>}
     {!completed && registration.sessionKind !== 'offline' && (selfService
       ? ordinarySelf && ownEntry && <CompetitionSelfCamera onCameraState={updateCamera} />
@@ -1858,8 +1865,13 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
   const outstanding = Number(settlement?.outstandingMinor ?? settlement?.organizerAmountMinor ?? 0);
   const recovery = outstanding < 0;
   const [now, setNow] = useState(0);
-  useEffect(() => { setNow(Date.now()); const timer = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(timer); }, []);
   const ended = now >= Date.parse(competition.endsAt);
+  useEffect(() => {
+    if (ended) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [ended]);
   const duel = competition.format === 'advancement';
   const allMatchesDecided = !!bracket?.generated && bracket.matches.every(match => ['completed', 'bye'].includes(match.status));
   const unfinishedCount = duel ? (bracket?.matches.filter(match => !['completed', 'bye'].includes(match.status)).length ?? 0)
