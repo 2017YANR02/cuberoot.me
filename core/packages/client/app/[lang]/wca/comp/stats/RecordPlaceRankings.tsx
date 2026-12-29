@@ -19,6 +19,7 @@ import { SearchInput } from '@/components/SearchInput';
 import { SortArrow } from '@/components/SortArrow';
 import WcaEventMultiSelector from '@/components/WcaEventMultiSelector';
 import { useWcaTeachers } from '@/components/WcaTeacherCell';
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import Paginator from '@/components/wca-stats/Paginator';
 import {
   WcaRecordRowsTable,
@@ -63,6 +64,7 @@ interface RecordDetailModalProps {
 function RecordDetailModal({ iso2, city, metric, eventIds, isZh, placeName, onClose }: RecordDetailModalProps) {
   const [shard, setShard] = useState<Awaited<ReturnType<typeof loadRecordPlaceDetails>> | null>(null);
   const [failed, setFailed] = useState(false);
+  const [retryRevision, retry] = useWcaRetry();
   const titleId = useId();
   const modalRef = useRef<HTMLDivElement | null>(null);
 
@@ -80,7 +82,7 @@ function RecordDetailModal({ iso2, city, metric, eventIds, isZh, placeName, onCl
       if (current) setFailed(true);
     });
     return () => { current = false; };
-  }, [iso2]);
+  }, [iso2, retryRevision]);
 
   useEffect(() => {
     modalRef.current?.querySelector<HTMLButtonElement>('.cs-record-modal-close')?.focus();
@@ -140,7 +142,7 @@ function RecordDetailModal({ iso2, city, metric, eventIds, isZh, placeName, onCl
 
         <div className="cs-record-modal-body">
           {failed ? (
-            <div className="cs-record-detail-state">{tr({ zh: '纪录数据暂不可用。', en: 'Record data are unavailable.' })}</div>
+            <WcaLoadError className="cs-record-detail-state" message={tr({ zh: '纪录数据暂不可用。', en: 'Record data are unavailable.' })} onRetry={retry} />
           ) : !shard ? (
             <ContentSkeleton variant="table" />
           ) : rows.length === 0 ? (
@@ -309,6 +311,7 @@ export function RecordPlaceRankings() {
   const rankingRef = useRef<HTMLDivElement | null>(null);
   const [data, setData] = useState<RecordPlacesData | null>(null);
   const [failed, setFailed] = useState(false);
+  const [retryRevision, retry] = useWcaRetry();
   const [metric, setMetric] = useQueryState(
     'recordBy',
     parseAsStringEnum<RecordMetric>([...RECORD_METRICS]).withDefault('wr').withOptions({ history: 'replace', scroll: false }),
@@ -342,13 +345,14 @@ export function RecordPlaceRankings() {
 
   useEffect(() => {
     let current = true;
+    setFailed(false);
     loadRecordPlaces().then((value) => {
       if (current) setData(value);
     }).catch(() => {
       if (current) setFailed(true);
     });
     return () => { current = false; };
-  }, []);
+  }, [retryRevision]);
 
   const availableEvents = useMemo(() => new Set(data?.events ?? []), [data]);
   const selectedEvents = useMemo(() => {
@@ -446,7 +450,7 @@ export function RecordPlaceRankings() {
       <h2 className="cs-section-title">{tr({ zh: '纪录诞生地', en: 'Record birthplaces' })}</h2>
 
       {failed ? (
-        <div className="cs-empty">{tr({ zh: '纪录统计暂不可用。', en: 'Record statistics are unavailable.' })}</div>
+        <WcaLoadError className="cs-empty" message={tr({ zh: '纪录统计暂不可用。', en: 'Record statistics are unavailable.' })} onRetry={retry} />
       ) : !data ? (
         <ContentSkeleton variant="table" />
       ) : (
