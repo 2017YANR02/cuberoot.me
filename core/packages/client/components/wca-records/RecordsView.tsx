@@ -63,7 +63,7 @@ type Show = 'current' | 'history' | 'mixed';
 /** Both routes use the same records, tables and filters throughout migration. */
 export default function RecordsView({ embedded = false, leadingControls }: { embedded?: boolean; leadingControls?: ReactNode }) {
   const { i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
+  const isZh = i18n.language.startsWith('zh');
   const sorLabel = tr({ zh: '名次和', en: 'Sum of ranks' });
   const [q, setQ] = useQueryStates(
     {

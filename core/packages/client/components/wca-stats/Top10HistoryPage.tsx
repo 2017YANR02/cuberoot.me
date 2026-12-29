@@ -135,7 +135,7 @@ export default function Top10HistoryPage({
   const mode: RaceMode = controlledMode ?? 'persons';
   const country = controlledCountry || '';
   const { i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
+  const isZh = i18n.language.startsWith('zh');
 
   const [index, setIndex] = useState<Top10Index | null>(null);
   const [error, setError] = useState<string | null>(null);

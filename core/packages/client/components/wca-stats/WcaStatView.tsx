@@ -105,7 +105,7 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
   const searchTerm = urlState[k('q')] ?? '';
   const streakRows = data?.sections?.find(section => section.title === (crossCityOnly ? 'Cross-city only' : 'All cities'))?.rows ?? [];
 
-  const isZh = i18n.language === 'zh';
+  const isZh = i18n.language.startsWith('zh');
 
   const [flagVer, setFlagVer] = useState(() => flagDataVersion());
   useEffect(() => {

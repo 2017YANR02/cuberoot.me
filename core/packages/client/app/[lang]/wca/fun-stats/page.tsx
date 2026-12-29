@@ -48,7 +48,7 @@ function defaultRankType(event: string): 'single' | 'average' {
 
 function FunStatsInner() {
   const { i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
+  const isZh = i18n.language.startsWith('zh');
   // 榜单选择(左侧导航)持久化到 ?stat=,沿用原 replace 语义(不堆历史)
   const [statParam, setStatParam] = useQueryState(
     'stat',

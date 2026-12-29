@@ -37,7 +37,7 @@ interface Row {
 
 function SuccessRatePageInner() {
   const { i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
+  const isZh = i18n.language.startsWith('zh');
   const [q, setQ] = useQueryStates(
     {
       event: parseAsString,

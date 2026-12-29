@@ -85,7 +85,7 @@ export default function WcaStatsIndex() {
   const tabsRef = useRef<HTMLDivElement>(null);
   const lockUntil = useRef(0); // 点 chip 后短暂锁定高亮,别被平滑滚动途中的 scroll-spy 改掉
 
-  const isZh = i18n.language === 'zh';
+  const isZh = i18n.language.startsWith('zh');
 
   useEffect(() => {
     const ac = new AbortController();

@@ -146,7 +146,7 @@ export default function WcaAboutClient() {
   const params = useParams();
   const id = Array.isArray(params?.id) ? params.id[0] : (params?.id ?? '');
   const { i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
+  const isZh = i18n.language.startsWith('zh');
 
   const entry = useMemo<AboutEntry | null>(() => {
     if (!id) return null;
