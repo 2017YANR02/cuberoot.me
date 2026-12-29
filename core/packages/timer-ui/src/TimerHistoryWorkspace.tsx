@@ -9,7 +9,7 @@ import { Fragment, useContext, useEffect, useMemo, useRef, useState, useLayoutEf
 import LazyVisible from './recon/LazyVisible';
 import { HistoryPositionContext } from './TimerResultsTabs';
 import { X, CheckSquare, Trash2, MoreVertical } from 'lucide-react';
-import { eventInfo, type Solve, type Penalty } from '@cuberoot/shared/timer';
+import { eventInfo, timerBulkDeleteConfirmation, type Solve, type Penalty } from '@cuberoot/shared/timer';
 import { timerPracticeLabels } from '@cuberoot/shared/timer/practice-stats';
 import {
   TIMER_HISTORY_PENALTIES,
@@ -45,7 +45,7 @@ import { TimerHistoryColumnsHeader, TimerHistoryDayDivider, TimerHistoryRollingC
 import { TimerHistoryRow, type TimerHistoryQuickMenuLabels, type TimerHistoryRowQuickMenu } from './TimerHistoryRow';
 import { TimerHistoryTagBadges, TimerHistoryTagFilter } from './TimerHistoryTags';
 
-export interface TimerHistoryWorkspaceHandle { dismiss(): boolean; clearFilters(): void; }
+export interface TimerHistoryWorkspaceHandle { dismiss(): boolean; clearFilters(): void; selectSolves(): void; }
 export interface TimerHistoryWorkspaceProps {
   onMigrate?(): void;
   /** A host toolbar owns search and settings in the compact results view. */
@@ -399,6 +399,7 @@ export function TimerHistoryWorkspace({
 
   const exitSelectMode = () => {
     setSelectMode(false);
+    setDeleteError(false);
     setBulkSelected(new Set());
   };
 
@@ -455,8 +456,10 @@ export function TimerHistoryWorkspace({
     if (!onBulkDelete) return;
     const ids = Array.from(bulkSelected).filter(id => idToRealIdx.has(id));
     if (ids.length === 0) return;
-    const msg = (tr({zh: `确认删除选中的 ${ids.length} 条成绩？此操作无法撤销。`, en: `Delete ${ids.length} selected solve${ids.length === 1 ? '' : 's'}? This cannot be undone.`}));
+    const context = generation.current;
+    const msg = tr(timerBulkDeleteConfirmation(ids.length));
     if (!await confirmDialog({ message: msg, destructive: true, confirmLabel: tr({ zh: '删除', en: 'Delete' }) })) return;
+    if (generation.current !== context) return;
     const operation = ++generation.current; setDeleting(true); setDeleteError(false);
     try {
       const committed = await onBulkDelete(ids);
@@ -481,6 +484,9 @@ export function TimerHistoryWorkspace({
 
   useImperativeHandle(ref, () => ({
     clearFilters: clearAllFilters,
+    selectSolves() {
+      if (onBulkDelete && !selectMode) toggleSelectMode();
+    },
     dismiss() {
       if (compareOpen) { setCompareOpen(false); return true; }
       if (actionsOpen) { setActionsOpen(false); return true; }
@@ -875,7 +881,18 @@ export function TimerHistoryWorkspace({
       {visibleCompareMode && (
         <TimerHistoryCompareStatus count={visibleSelectedIds.length} labels={compareLabels} />
       )}
-      {selectMode && (
+      {selectMode && minimal && (
+        <div className="timer-history-bulk" data-site-surface="heading">
+          <button type="button" onClick={exitSelectMode} disabled={deleting}>{tr({ zh: '取消', en: 'Cancel' })}</button>
+          <button type="button" onClick={selectAllVisible} disabled={deleting || !matchCount}>
+            {tr({ zh: `全选 (${matchCount})`, en: `Select all (${matchCount})` })}
+          </button>
+          <button type="button" className="timer-history-delete" onClick={handleBulkDelete} disabled={deleting || !bulkSelected.size}>
+            {tr({ zh: `删除 (${bulkSelected.size})`, en: `Delete (${bulkSelected.size})` })}
+          </button>
+        </div>
+      )}
+      {selectMode && !minimal && (
         <div
           data-site-surface="panel"
           style={{
@@ -969,7 +986,7 @@ export function TimerHistoryWorkspace({
             picker={visibleStatColumns.length > 0
               ? minimal ? <div className="rolling-stats-column-pickers rolling-stats-column-pickers--header">{visibleStatColumns.map(key => <span key={key}>{key}</span>)}</div> : <TimerRollingStatsPicker columns={rollingStatColumns} triggerColumns={visibleStatColumns} labels={rollingPickerLabels} onColumnsChange={onRollingColumnsChange} viewportBottomInset={viewportBottomInset} />
               : undefined}
-            resultLabel={panelEvent === '333mbld'
+            resultLabel={panelEvent === '333fm' ? tr({ zh: '步数', en: 'Moves' }) : panelEvent === '333mbld'
               ? tr({ zh: '成绩', en: 'Result' })
               : tr({ zh: '时间', en: 'Time' })}
           />
@@ -1037,7 +1054,7 @@ export function TimerHistoryWorkspace({
           onCompare={openCompareModal}
         />
       )}
-      {selectMode && (
+      {selectMode && !minimal && (
         <div
           style={{
             padding: '8px 14px',

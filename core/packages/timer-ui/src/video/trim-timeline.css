@@ -58,6 +58,29 @@
 }
 .video-timeline-handle-left { border-radius: 6px 0 0 6px; }
 .video-timeline-handle-right { border-radius: 0 6px 6px 0; }
+/* Keep the visible 14px grip aligned to the selected frames. The larger
+   pointer target extends inward so it remains usable at either endpoint. */
+.video-timeline-trimmer > .video-timeline-handle {
+  width: 44px;
+  min-height: 44px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+}
+.video-timeline-trimmer > .video-timeline-handle-left { justify-content: flex-start; }
+.video-timeline-trimmer > .video-timeline-handle-right { justify-content: flex-end; }
+.video-timeline-trimmer > .video-timeline-handle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  background: var(--accent);
+  border-radius: inherit;
+  z-index: -1;
+}
+.video-timeline-trimmer > .video-timeline-handle-left::before { left: 0; }
+.video-timeline-trimmer > .video-timeline-handle-right::before { right: 0; }
 /* Top/bottom border between handles */
 .video-timeline-border {
   position: absolute;
@@ -88,7 +111,7 @@
   position: absolute;
   bottom: calc(100% + 6px);
   left: 50%;
-  transform: translateX(-50%);
+  transform: translateX(var(--time-label-shift, -50%));
   background: var(--popover);
   background: color-mix(in srgb, var(--popover) 92%, transparent);
   color: var(--foreground);

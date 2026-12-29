@@ -1,5 +1,6 @@
 'use client';
 
+import type { EventId } from '@cuberoot/shared/timer';
 import { TIMER_TRAINING_COPY } from '@cuberoot/shared/timer/training-settings';
 import { TIMER_RESULTS_TABS_COPY, toggleTimerResultsPanel } from '@cuberoot/shared/timer/history';
 import { timerSoloStatRailSessionLabel } from '@cuberoot/shared/timer/persistence';
@@ -19,6 +20,8 @@ export interface TimerPlayersSelectProps {
   onlineAvailable?: boolean;
   onlineLabel: string;
   onChange?: (value: TimerPlayersValue) => void;
+  open?: boolean;
+  onOpenChange?(open: boolean): void;
   playerLabel: (count: 1 | 2 | 3 | 4) => string;
   readOnly?: boolean;
   value: TimerPlayersValue;
@@ -31,6 +34,7 @@ export function TimerPlayersSelect({
   onlineAvailable = true,
   onlineLabel,
   onChange,
+  open, onOpenChange,
   playerLabel,
   readOnly = false,
   value,
@@ -62,6 +66,7 @@ export function TimerPlayersSelect({
       items={items}
       label={value === 'net' ? onlineLabel : playerLabel(value)}
       mobileSheet
+      open={open} onOpenChange={onOpenChange}
       onChange={(next) => onChange?.(next)}
       showArrow
       title={ariaLabel}
@@ -124,7 +129,7 @@ export function TimerTopbar({ brand, controls, actions, className, availableTopB
   }, [availableTopBar, brand]);
 
   return (
-    <header ref={headerRef} className={`shell-topbar surface-chrome af-glass-surface${className ? ` ${className}` : ''}`} data-af-glass-role="popover" data-topbar-actions={actions ? 'true' : undefined}>
+    <header ref={headerRef} className={`shell-topbar surface-chrome af-glass-surface${className ? ` ${className}` : ''}`} data-af-glass-role="popover" data-topbar-brand={brand ? '' : undefined} data-topbar-actions={actions ? 'true' : undefined}>
       {brand}
       <div ref={controlsRef} className="shell-topbar-left">{controls}</div>
       <div ref={actionsRef} className="shell-topbar-right">{actions}</div>
@@ -144,6 +149,7 @@ export interface TimerStatRailProps {
   language: 'en' | 'zh';
   sessionName?: string;
   summary: {
+    event?: EventId;
     count: number;
     solved: number;
     mean: string;

@@ -1,5 +1,7 @@
 /* --- StatsModal --- */
 .stats-modal { max-width: 600px; }
+/* Leave 16px inside the dialog for the segmented control shadow. */
+.stats-modal-body > .segment-viewport { max-width: calc(100% - 16px); }
 .stats-modal-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
@@ -84,7 +86,7 @@
   display: flex;
   align-items: center;
 }
-.timer-history-workspace .history-search .timer-history-workspace .history-search-input {
+.timer-history-workspace .history-search .history-search-input {
   flex: 1;
   min-width: 0;
   padding: 6px 26px 6px 10px;
@@ -96,7 +98,7 @@
   font-size: 12px;
   box-sizing: border-box;
 }
-.timer-history-workspace .history-search .timer-history-workspace .history-search-input::placeholder { color: var(--faint-foreground); }
+.timer-history-workspace .history-search .history-search-input::placeholder { color: var(--faint-foreground); }
 .timer-history-workspace .history-search-count {
   flex-shrink: 0;
   font-size: 11px;
@@ -168,7 +170,6 @@
 .stats-modal .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .stats-modal .modal-action-btn { padding: 6px 10px; background: var(--muted); color: var(--foreground); border: 0; border-radius: 999px; cursor: pointer; }
 .stats-modal .modal-action-btn.primary { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
-.stats-modal .stats-tab-bar { position: relative; top: auto; }
 .stats-modal :is(button, select, input) { font-family: inherit; }
 .stats-modal .stats-modal-grid { margin-top: 8px; }
 .stats-modal .stats-range-button {

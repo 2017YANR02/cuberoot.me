@@ -16,13 +16,21 @@
   min-width: 0;
   min-height: 0;
 }
-.timer-workspace:not([data-fold-axis]) > .timer-solo-topbar:not([data-use-top-bar]) {
+.timer-workspace:not([data-fold-axis]) > .timer-solo-topbar:not([data-use-top-bar]),
+.timer-training-workspace > .timer-training-workspace__toolbar {
   box-sizing: border-box;
   width: calc(100% - var(--shell-left-inset, 0px));
   max-width: 960px;
   margin-inline: auto;
 }
 .timer-workspace-main { flex: 1; min-width: 0; min-height: 0; }
+/* Keep the lobby and short landscape rooms reachable below the toolbar. */
+.timer-workspace[data-net-battle] > .timer-workspace-main {
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block-end: max(var(--app-nav-clearance, 0px), var(--embedded-nav-clearance, 0px), var(--sab, 0px));
+}
 .timer-workspace-panel { min-width: 0; min-height: 0; }
 
 .timer-workspace.timer-workspace[data-wide-layout] {

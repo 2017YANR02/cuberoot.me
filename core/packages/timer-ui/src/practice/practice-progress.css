@@ -1,0 +1,34 @@
+.practice-progress, .srs-card-foot {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2vw, 16px);
+  width: min(100%, 40rem);
+  min-height: 44px;
+  margin-inline: auto;
+  font-size: .875rem;
+  color: var(--muted-foreground);
+}
+.srs-session-count { font-size: 1rem; font-weight: 600; color: var(--foreground); }
+.srs-session-count i { font-style: normal; margin-inline: 3px; color: var(--muted-foreground); }
+.practice-progress-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-default);
+}
+.practice-progress-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .practice-progress-bar span { transition: width .2s ease; }
+}
+
+@media (max-width: 464px) {
+  .practice-progress, .srs-card-foot { font-size: .8125rem; }
+}
+@media (max-height: 540px) {
+  .practice-progress { min-height: 28px; }
+}

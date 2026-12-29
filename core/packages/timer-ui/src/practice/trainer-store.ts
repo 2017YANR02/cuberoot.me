@@ -3,6 +3,9 @@
 
 import { practiceStorage } from './services';
 import { create } from 'zustand';
+import { VIRTUAL_ALG_SET_METADATA } from '@cuberoot/shared/timer/training-set-metadata';
+import { gradeFromSolve } from '@cuberoot/shared/practice/alg-srs';
+import { useAlgSrs, autoMarkFromSrs } from './alg-srs-store';
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
 import {
   generateScramble, cstimerStyleScramble, F2L_SLOTS, f2lFinalAdjustmentVariants,
@@ -21,7 +24,7 @@ import {
   normalizeStoredSq1CsKeys,
   normalizeStoredSq1CsName,
 } from './sq1-cs-storage';
-import { histBack, histForward, histPush, type ScrambleHist } from '@cuberoot/shared/timer';
+import { effectiveMs, histBack, histForward, histPush, type ScrambleHist } from '@cuberoot/shared/timer';
 import { caseOrbit } from './alg_probability';
 import { practiceOwner } from './services';
 
@@ -192,8 +195,13 @@ const persist = (p: string, s: string, data: PersistedSession) => {
  * 存在的意义是让 storage key 只有一处 —— 调用方不该知道 `trainer:<puzzle>/<sessionId>` 这个格式。
  */
 export function presetSessionSelection(puzzle: string, sessionId: string, keys: readonly string[]): void {
-  const prev = loadPersisted(puzzle, sessionId);
-  persist(puzzle, sessionId, { ...prev, selected: [...keys] });
+  persistSelection(puzzle, sessionId, keys);
+  useTrainerStore.getState().invalidateDrill(puzzle, sessionId);
+}
+
+function persistSelection(puzzle: string, sessionId: string, keys: readonly string[]) {
+  const { solves } = loadPersisted(puzzle, sessionId);
+  persist(puzzle, sessionId, { solves, selected: [...keys] });
 }
 
 export function readPracticeSolves(set: string): TrainerSolve[] {
@@ -317,8 +325,14 @@ const persistPrefs = (p: TrainerPrefs) => {
   persistItem(PREFS_KEY, JSON.stringify(p));
 };
 
+// Session-only fields stay on their own side when reading or writing global preferences.
+const sessionOverrides = (st: TrainerState, source: TrainerPrefs) => ({
+  ...(st.noAufDefault ? { preAuf: source.preAuf, postAuf: source.postAuf } : {}),
+  ...(st.set === 'lsll:random' ? { mode: source.mode } : {}),
+});
+
 /** 从整个 store state 里只摘偏好字段(直接 stringify 整个 state 会把 cases/solves 一起写进去)。 */
-const prefsOf = (st: TrainerPrefs): TrainerPrefs => ({
+const prefsOf = (st: TrainerState): TrainerPrefs => ({
   preAuf: st.preAuf, postAuf: st.postAuf,
   randomInitialD: st.randomInitialD,
   psf2lExtraScramble: st.psf2lExtraScramble,
@@ -332,6 +346,7 @@ const prefsOf = (st: TrainerPrefs): TrainerPrefs => ({
   srsNewLimit: st.srsNewLimit, srsSessionLimit: st.srsSessionLimit,
   srsFillExtra: st.srsFillExtra, srsAutoMark: st.srsAutoMark,
   srsFromSolves: st.srsFromSolves,
+  ...(st.noAufDefault || st.set === 'lsll:random' ? sessionOverrides(st, loadPrefs()) : {}),
 });
 
 const shuffle = <T,>(arr: T[]): T[] => {
@@ -346,6 +361,7 @@ const shuffle = <T,>(arr: T[]): T[] => {
 interface TrainerState {
   /** Mount one training surface; its cleanup cancels runtime work without saving a solve. */
   resetProfile(): void;
+  invalidateDrill(puzzle: string, sessionId: string): void;
   activateSessionScope: () => () => void;
   /** Consume a completed recap round once, including across surface remounts. */
   claimRecapSweep: () => boolean;
@@ -532,7 +548,7 @@ interface TrainerState {
   setSrsFromSolves: (v: boolean) => void;
 
   /** 下一个打乱:历史中段先前进,到队尾才出新题(train 随机 / recap 逐个)。 */
-  nextScramble: () => void;
+  nextScramble: (count?: 1 | 3) => void;
   /** Reserve a case for another cube without moving the athlete's history cursor. */
   trainingEntry(offset: number): TrainerHistEntry | null;
   /** 协同「本轮结束」弹窗点「继续下一轮」:清标志并真正进下一轮。 */
@@ -576,21 +592,34 @@ interface TrainerState {
   clearSolves: () => void;
 }
 
+/** 历史回看、预抽和轮末共用一份屏幕切片。下一轮预抽不能上屏或被标记。 */
+export function trainerScreenEntries(
+  { hist, peek, peek2 }: Pick<TrainerState, 'hist' | 'peek' | 'peek2'>,
+  count: 1 | 3,
+): TrainerHistEntry[] {
+  if (hist.idx < 0) return [];
+  const entries: TrainerHistEntry[] = [];
+  for (let i = 0; i < count; i++) {
+    const index = hist.idx + i;
+    const entry = index < hist.list.length ? hist.list[index] : index === hist.list.length ? peek : peek2;
+    if (!entry) break;
+    entries.push(entry);
+    if (entry.recap && entry.recap.pos >= entry.recap.total) break;
+  }
+  return entries;
+}
+
 /**
  * 虚拟集的屏上打乱是否全部就绪。普通公式集的 setup 随数据一起到,永远放行;
  * 虚拟集必须等异步 resolver 补完,否则空白题面也会被「下一题」记成已经练过。
  */
 export function trainerScramblesReady(
-  st: Pick<TrainerState, 'caseResolver' | 'currentKey' | 'currentScramble' | 'peek' | 'peek2'>,
+  st: Pick<TrainerState, 'caseResolver' | 'currentKey' | 'currentScramble' | 'hist' | 'peek' | 'peek2'>,
   count: 1 | 3 = 1,
 ): boolean {
   if (!st.caseResolver) return true;
-  const slots = [
-    { key: st.currentKey, scramble: st.currentScramble },
-    st.peek,
-    st.peek2,
-  ].slice(0, count);
-  return slots.every(slot => !slot?.key || !!slot.scramble);
+  if (st.currentKey && !st.currentScramble) return false;
+  return trainerScreenEntries(st, count).every(entry => !!entry.scramble);
 }
 
 /** 实际出题池 = selected ∩ scope(scope 为 null 时不限)。 */
@@ -612,6 +641,29 @@ function doublePllSelection(st: Pick<TrainerState, 'cases' | 'selected' | 'scope
     selected: select(st.selected),
     scope: st.scope === null ? null : select(st.scope),
   };
+}
+
+/** Random draws from virtual sets can create unbounded schedules. */
+export function canGradeTrainerSolve(st: Pick<TrainerState, 'mode' | 'doubleZbll' | 'puzzle' | 'set'>) {
+  if (st.doubleZbll || st.mode === 'memo') return false;
+  const slug = st.set?.split(':', 1)[0];
+  return st.mode === 'recap' || !VIRTUAL_ALG_SET_METADATA.some(v => v.puzzle === st.puzzle && v.slug === slug);
+}
+
+// Grade only the committed attempt. Replacing the history (including switching
+// double ZBLL), editing penalties and changing preferences are never attempts.
+function gradeAttempt(st: TrainerState, solve: TrainerSolve, history: TrainerSolve[]) {
+  if (!st.srsFromSolves || !canGradeTrainerSolve(st) || solve.bottomKey || solve.chain?.missed) return;
+  const srs = useAlgSrs.getState();
+  const sameSet = srs.sets ? mixSessionId(srs.sets) === st.set : srs.set === st.set?.split(':', 1)[0];
+  if (srs.puzzle !== st.puzzle || !sameSet) return;
+  const rec = srs.recs[solve.caseKey];
+  if (rec && rec.n > 0 && rec.d > Date.now()) return;
+  const okMs = history.filter(s => !s.bottomKey && s.penalty === 'ok').map(s => s.ms).sort((a, b) => a - b);
+  const median = okMs.length >= 3 ? okMs[Math.floor(okMs.length / 2)] : null;
+  const grade = gradeFromSolve(solve.ms, solve.penalty, median);
+  const next = srs.grade(solve.caseKey, grade);
+  if (st.srsAutoMark) autoMarkFromSrs(solve.caseKey, next, grade);
 }
 
 export const useTrainerStore = create<TrainerState>((set, get) => {
@@ -1087,16 +1139,18 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
    */
   const screenShowsThree = (st: TrainerState): boolean => st.multiScramble && !st.timing && !st.set?.startsWith('lsll:');
 
-  /**
-   * 屏上最后一条是不是本轮的最后一个 case(= 再点一下就翻进下一轮)。
-   * 三条一屏时屏上摆的是 current + peek + peek2,判据要看 peek2 而不是 current,
-   * 否则「19/21 那一屏其实已经把 20、21 摆出来了」会被误判成还没刷完。
-   */
-  const atRoundTail = (st: TrainerState): boolean => {
-    if (st.mode !== 'recap') return false;
-    const cur = st.hist.idx >= 0 ? st.hist.list[st.hist.idx] : null;
-    const tail = (screenShowsThree(st) ? (st.peek2 ?? st.peek) : null) ?? cur;
-    return !!tail?.recap && tail.recap.pos >= tail.recap.total;
+  // 翻屏之前已判定轮末。中间的逐条推进只更新历史，不再次判断尚未显示的题。
+  const advanceEntries = (steps: number) => {
+    for (let i = 0; i < steps; i++) {
+      const fwd = histForward(get().hist);
+      if (!fwd) {
+        promoteNext();
+        continue;
+      }
+      const cur = fwd.list[fwd.idx];
+      set({ hist: fwd, currentKey: cur.key, currentName: cur.name, currentScramble: cur.scramble, observingPinned: false });
+      afterDraw();
+    }
   };
 
   const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -1468,7 +1522,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       doubleZbll: false,
       doubleZbllIncludePll: false,
       set: sessionId,
-      ...(sessionId === 'lsll:random' ? { mode: 'train' as const } : {}),
+      mode: sessionId === 'lsll:random' ? 'train' : get().set === 'lsll:random' ? prefs.mode : get().mode,
       sets,
       cases,
       scope: null,
@@ -1516,6 +1570,16 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       if (!sessionActive || !get().recapRoundDone || recapSweepClaimed) return false;
       recapSweepClaimed = true;
       return true;
+    },
+    invalidateDrill(puzzle, sessionId) {
+      cursors.delete(puzzle + '/' + sessionId);
+      if (get().puzzle !== puzzle || get().set !== sessionId) return;
+      // Returning to the same set normally skips loadSession. A new drill must
+      // rebuild even the case catalog, since virtual drills only load selected keys.
+      invalidateSessionWork();
+      set({ set: null, cases: [], selected: [], scope: null, randomPairKeys: null,
+        currentKey: null, currentName: null, currentScramble: null, hist: EMPTY_HIST,
+        peek: null, peek2: null, timerState: TimerState.NOT_RUNNING });
     },
     resetProfile() {
       invalidateSessionWork();
@@ -1643,7 +1707,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       if (!puzzle || !setSlug) return;
       if (get().doubleZbll) {
         const pll = new Set(get().cases.filter(isDoubleZbllPllCase).map(caseKey));
-        presetSessionSelection(puzzle, setSlug, keys.filter(key => !pll.has(key)));
+        persistSelection(puzzle, setSlug, keys.filter(key => !pll.has(key)));
       }
       persist(puzzle, get().doubleZbll ? `${setSlug}:double` : setSlug, { selected: keys, solves });
       set({ selected: keys });
@@ -1684,7 +1748,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       }
     },
 
-    hydratePrefs: () => set(loadPrefs()),
+    hydratePrefs: () => set(st => ({ ...loadPrefs(), ...sessionOverrides(st, st) })),
     setPreAuf: (v) => {
       set({ preAuf: v });
       // 默认关的那种集里,开关只作用于本场(见 noAufDefault),不污染全局偏好
@@ -1849,50 +1913,37 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     },
 
     trainingEntry,
-    nextScramble: () => {
+    nextScramble: (count = 1) => {
       if (!sessionActive) return;
       const st = get();
       // 计时进行中 / 蓄力中不换题;STOPPING 放行(stopTimer 收尾就是在这个状态里出下一题)
       if (st.timerState !== TimerState.NOT_RUNNING && st.timerState !== TimerState.STOPPING) return;
       // 虚拟集的打乱异步生成。当前题还是空的就绝不能前进 —— 否则用户点着空白页,
       // 复习游标却一路增长;所有 UI / 键盘 / 智能魔方入口最终都由这里兜底。
-      if (st.currentKey && !trainerScramblesReady(st)) return;
+      if (st.currentKey && !trainerScramblesReady(st, count)) return;
       // 「本轮结束」弹窗开着时拦住一切换题 —— 只有弹窗里的「继续下一轮」能推进(见 continueRecapRound)
       if (st.recapRoundDone) return;
-      const fwd = histForward(st.hist);
-      if (fwd) {
-        // 历史中段(← 回看过)向前翻:current 前进一格,peek 不动(它仍是队尾之后的预览)
-        const cur = fwd.list[fwd.idx];
-        set({ hist: fwd, currentKey: cur.key, currentName: cur.name, currentScramble: cur.scramble, observingPinned: false });
-        afterDraw();
+      if (st.room) { void roomAdvance(count); return; }
+      const screen = trainerScreenEntries(st, count);
+      const tail = screen.at(-1)?.recap;
+      // 回看历史时，已翻过的轮次无需重复确认。
+      if (st.mode === 'recap' && tail && tail.pos >= tail.total
+        && st.hist.idx + screen.length >= st.hist.list.length
+        && !st.recapRoundAcked && (st.showRecapRoundEnd || st.roundEndPromptRequired)) {
+        completeRecapRound();
         return;
       }
-      // 在线房间:队尾向服务器领取下一题(异步,不预抽)
-      if (st.room) { void roomAdvance(1); return; }
-      // 单机整集刷完一轮:默认停下来弹「本轮复习结束」,由用户决定要不要再来一轮。
-      // 用户关掉提示时普通集直接进下一轮；分轮次虚拟集仍必须停下来让用户选择目标轮次。
-      //(「先不了」= acked,停在原地不再弹,再点一下直接进新一轮)。
-      if (!st.recapRoundAcked && atRoundTail(st)) {
-        if (st.showRecapRoundEnd || st.roundEndPromptRequired) {
-          completeRecapRound();
-          return;
-        }
-      }
-      // 已在队尾:把预抽的下一题(peek)扶正为当前题,peek2 递补为新 peek,再预抽新的 peek2。
-      // 这样「先前预抽的下一题」就是「现在要做的这一题」,打乱稳定不重roll(三条一屏切下一屏
-      // 同理,屏上三条各就各位)。
-      promoteNext();
+      advanceEntries(screen.length || 1);
     },
 
     continueRecapRound: () => {
-      if (!sessionActive) return;
-      if (!get().recapRoundDone) return;
-      if (get().room) { void roomContinue(); return; } // 房间:请求开新一轮再领第一题
-      // 单机:预抽的 peek 已经是新一轮的第 1 个(draw 在队列走完时就重洗了),扶正即可。
-      // 三条一屏:屏上那三条都是本轮的,要一次翻过去三条,否则新一屏会带上刚做完的两条。
-      const n = screenShowsThree(get()) ? 3 : 1;
+      const st = get();
+      if (!sessionActive || !st.recapRoundDone) return;
+      if (st.room) { void roomContinue(); return; }
+      // 末屏可能只有一两题，保留下一轮的首题。
+      const screen = trainerScreenEntries(st, screenShowsThree(st) ? 3 : 1);
       set({ recapRoundDone: false });
-      for (let i = 0; i < n; i++) promoteNext();
+      advanceEntries(screen.length || 1);
     },
 
     prevScramble: () => {
@@ -2137,6 +2188,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         timerState: TimerState.STOPPING,
         observingIdx: newSolves.length - 1,
       });
+      gradeAttempt(settings, newSolve, newSolves);
       if (missed) {
         // Re-arm the same scramble with a fresh attempt identity. Never consume a queued target.
         const { idx, list } = settings.hist;
@@ -2144,8 +2196,11 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         return;
       }
       // Celebrate a new fastest single across the session (never on a DNF / abandoned rep).
-      const okSolves = solves.filter(s => s.penalty !== 'DNF');
-      if (penalty === 'ok' && okSolves.length > 0 && ms < Math.min(...okSolves.map(s => s.ms))) petReact('happy');
+      if (penalty === 'ok') {
+        const best = solves.reduce((previous, s) =>
+          Math.min(previous, effectiveMs({ timeMs: s.ms, penalty: s.penalty })), Infinity);
+        if (Number.isFinite(best) && ms < best) petReact('happy');
+      }
       // 停表即自动出下一题(cstimer 式):把预抽的下一题(peek)扶正为 current 再预抽一条。
       // 主屏随之显示「下一个要 solve 的把 + 它的图」,计时数字停留在刚做完这把的成绩 ——
       // 不然连续 solve 时 current/peek 都不动,屏上冻住。

@@ -16,7 +16,7 @@
  *   51+    → darkest
  *
  * Hover features:
- *   - Cell tooltip: "YYYY-MM-DD · N solves · best M.MM"
+ *   - Cell tooltip: date, solve count and event-specific best
  *   - Week label tooltip (row 0, the column header strip): summary of that week
  *   - Month label tooltip: summary of that month
  *   - Inline streak badge in the header (consecutive days ending today)
@@ -26,12 +26,14 @@ import MoreToggle from '../../MoreToggle';
 import { useEffect, useMemo, useState } from 'react';
 import { Flame } from 'lucide-react';
 import type { Solve } from '@cuberoot/shared/timer';
-import { formatMs } from '@cuberoot/shared/timer';
+import { compareMbld, effectiveMs, formatMs } from '@cuberoot/shared/timer';
+import { chartValue, useChartLabel } from './chart-values';
+import { rankedMultiBlindLabel } from '../stats-labels';
 import './practice_heatmap.css';
 import { useWorkspaceText } from '../localization';
 
 interface PracticeHeatmapProps {
-  /** All solves across all events (or already-filtered by event — caller's choice). */
+  /** Current event, including invalid attempts. */
   solves: Solve[];
   isZh: boolean;
   /** Year to show. Default = current year. */
@@ -76,17 +78,25 @@ function bucketColor(count: number): string {
   return 'var(--heatmap-level-4)';
 }
 
-/** Effective time after penalty; null if DNF. */
-function validMs(s: Solve): number | null {
-  if (s.penalty === 'DNF') return null;
-  return s.penalty === '+2' ? s.timeMs + 2000 : s.timeMs;
+function better(a: Solve | null, b: Solve | null): Solve | null {
+  if (!a || !b) return a ?? b;
+  return (a.event === '333mbld' ? compareMbld(a, b) : effectiveMs(a) - effectiveMs(b)) <= 0 ? a : b;
 }
 
 interface DayAgg {
   count: number;
-  best: number | null;       // ms, null if no valid solve
+  best: Solve | null;
   validSum: number;
+  validMs: number;
   validCount: number;
+}
+
+function mergeInto(target: DayAgg, day: DayAgg) {
+  target.count += day.count;
+  target.validSum += day.validSum;
+  target.validMs += day.validMs;
+  target.validCount += day.validCount;
+  target.best = better(target.best, day.best);
 }
 
 interface CellInfo {
@@ -97,7 +107,7 @@ interface CellInfo {
   row: number;
 }
 
-const EMPTY_AGG: DayAgg = { count: 0, best: null, validSum: 0, validCount: 0 };
+const EMPTY_AGG: DayAgg = { count: 0, best: null, validSum: 0, validMs: 0, validCount: 0 };
 
 /** Compute current consecutive-day streak ending today (local tz). */
 function computeStreak(solves: Solve[]): number {
@@ -118,12 +128,16 @@ function computeStreak(solves: Solve[]): number {
 }
 
 export default function PracticeHeatmap({
-  solves,
+  solves: records,
   year,
   cellSize = 11,
   className,
 }: PracticeHeatmapProps) {
- const tr = useWorkspaceText();
+  const tr = useWorkspaceText();
+  const solves = useMemo(() => records.filter(s => s.penalty !== 'DNS'), [records]);
+  const event = solves[0]?.event ?? '333';
+  const labelValue = useChartLabel(event);
+  const labelBest = (s: Solve) => event === '333mbld' ? tr(rankedMultiBlindLabel(s)) : labelValue(chartValue(s));
   const [nowYear, setNowYear] = useState(2000);
   const [targetYear, setTargetYear] = useState<number>(year ?? 2000);
   useEffect(() => { const currentYear = new Date().getFullYear(); setNowYear(currentYear); setTargetYear(year ?? currentYear); }, [year]);
@@ -165,13 +179,14 @@ export default function PracticeHeatmap({
       const key = dayKey(s.ts);
       let agg = byDay.get(key);
       if (!agg) {
-        agg = { count: 0, best: null, validSum: 0, validCount: 0 };
+        agg = { ...EMPTY_AGG };
         byDay.set(key, agg);
       }
       agg.count += 1;
-      const v = validMs(s);
-      if (v !== null) {
-        if (agg.best === null || v < agg.best) agg.best = v;
+      const v = chartValue(s);
+      if (Number.isFinite(v)) {
+        agg.best = better(agg.best, s);
+        agg.validMs += effectiveMs(s);
         agg.validSum += v;
         agg.validCount += 1;
       }
@@ -201,10 +216,7 @@ export default function PracticeHeatmap({
 
     for (let col = 0; col < cols; col++) {
       const wk: DayAgg & { startDate: Date; endDate: Date } = {
-        count: 0,
-        best: null,
-        validSum: 0,
-        validCount: 0,
+        ...EMPTY_AGG,
         startDate: new Date(firstColDate),
         endDate: new Date(firstColDate),
       };
@@ -224,27 +236,16 @@ export default function PracticeHeatmap({
 
       if (inYear && agg.count > 0) {
         // Roll into week aggregate.
-        const wk = weekAggsInner[col];
-        wk.count += agg.count;
-        wk.validSum += agg.validSum;
-        wk.validCount += agg.validCount;
-        if (agg.best !== null && (wk.best === null || agg.best < wk.best)) {
-          wk.best = agg.best;
-        }
+        mergeInto(weekAggsInner[col], agg);
 
         // Roll into month aggregate.
         const m = d.getMonth();
         let mAgg = monthAggsInner.get(m);
         if (!mAgg) {
-          mAgg = { count: 0, best: null, validSum: 0, validCount: 0, firstDate: d, lastDate: d };
+          mAgg = { ...EMPTY_AGG, firstDate: d, lastDate: d };
           monthAggsInner.set(m, mAgg);
         }
-        mAgg.count += agg.count;
-        mAgg.validSum += agg.validSum;
-        mAgg.validCount += agg.validCount;
-        if (agg.best !== null && (mAgg.best === null || agg.best < mAgg.best)) {
-          mAgg.best = agg.best;
-        }
+        mergeInto(mAgg, agg);
         if (d < mAgg.firstDate) mAgg.firstDate = d;
         if (d > mAgg.lastDate) mAgg.lastDate = d;
       }
@@ -321,7 +322,7 @@ export default function PracticeHeatmap({
     });
       return `${dateStr} ${solvesPart} ${noBest}`;
     }
-    const bestPart = tr({ zh: '最佳 ', en: 'best ' }) + formatMs(agg.best);
+    const bestPart = tr({ zh: '最佳 ', en: 'best ' }) + labelBest(agg.best);
     return `${dateStr} ${solvesPart} ${bestPart}`;
   };
 
@@ -337,11 +338,12 @@ export default function PracticeHeatmap({
     const bestPart =
       agg.best === null
         ? tr({ zh: '最佳 -', en: 'best -' })
-        : tr({ zh: '最佳 ', en: 'best ' }) + formatMs(agg.best);
+        : tr({ zh: '最佳 ', en: 'best ' }) + labelBest(agg.best);
     const avgPart =
       agg.validCount === 0
         ? tr({ zh: '平均 -', en: 'avg -' })
-        : tr({ zh: '平均 ', en: 'avg ' }) + formatMs(agg.validSum / agg.validCount);
+        : tr({ zh: '平均 ', en: 'avg ' }) + labelValue(agg.validSum / agg.validCount)
+          + (event === '333mbld' ? ` ${formatMs(agg.validMs / agg.validCount, 0)}` : '');
     return `${label} ${solvesPart} ${bestPart} ${avgPart}`;
   };
 

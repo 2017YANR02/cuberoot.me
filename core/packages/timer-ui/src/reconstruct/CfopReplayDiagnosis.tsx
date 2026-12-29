@@ -125,7 +125,7 @@ export default function CfopReplayDiagnosis({ diagnosis, reportHistory, onAnalys
       : {zh:'所选样本尚未达到长期训练门槛。', en:'The selected sample is below the recurring-practice threshold.'});
   const scope = match && observation && value != null ? tr({
     zh: `本局观察：${observation.label} 的${metricName(signal)}为 ${seconds(value)}，同类基线 ${seconds(match.baselineMs)}。${above ? '本段明显偏慢。' : '本段在慢速门槛以内。'}按每局同类片段的中位数，近期 ${match.slowerCount}/${match.recentCount} 局明显变慢。${frequency}`,
-    en: `Single-solve observation: ${observation.label} ${metricName(signal)} was ${seconds(value)}, versus a personal baseline of ${seconds(match.baselineMs)}. ${above ? 'This segment crossed the slowdown threshold.' : 'This segment is within the threshold.'} By each solve’s median across matching segments, ${match.slowerCount}/${match.recentCount} recent solves were slower. ${frequency}`,
+    en: `Single-solve observation: ${observation.label} ${metricName(signal)} was ${seconds(value)}, versus a personal baseline of ${seconds(match.baselineMs)}. ${above ? 'This segment crossed the slowdown threshold.' : 'This segment is within the threshold.'} By each solve's median across matching segments, ${match.slowerCount}/${match.recentCount} recent solves were slower. ${frequency}`,
   }) : tr(goal === 'turns' && baseline ? {zh:'本局比较原解和参考解的步数。个人基线只统计起手前与执行用时，无法判断步数问题是否反复出现。',en:'Turn counts compare this attempt with its reference. The time-based history cannot establish a recurring move-count issue.'} : baseline ? {zh:'本局观察：所选历史缺少此目标的可比样本，无法确定是否反复出现。',en:'Single-solve observation: comparable history is insufficient for this target.'}
     : {zh:'本局观察：尚未选取个人基线，长期训练价值待核实。',en:'Single-solve observation: select a personal baseline to check recurrence.'});
   const gap = currentStage?.longestGap;

@@ -1,7 +1,7 @@
 // Ported from packages/client-vite/src/hooks/useSpaceHoldTimer.ts
 'use client';
 
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { shouldIgnoreTimerTarget } from '@cuberoot/timer-ui';
 
 const NOT_RUNNING = 0;
@@ -23,6 +23,7 @@ export interface SpaceHoldTimerOptions {
 
 export interface SpaceHoldTimerHandlers {
   onTouchStart: (e: React.TouchEvent) => void;
+  onTouchCancel: () => void;
   onTouchEnd: (e: React.TouchEvent) => void;
 }
 
@@ -33,11 +34,22 @@ export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHa
     onOtherKeyDown,
   } = opts;
 
+  // Only cancel presses owned by this hook. A connected device or the stage
+  // gesture wheel may drive the same timer state independently.
+  const pressed = useRef<'keyboard' | 'touch' | null>(null);
+  const cancel = useCallback(() => {
+    if (!pressed.current) return;
+    pressed.current = null;
+    if (enabled && state !== RUNNING) setNotRunning();
+  }, [enabled, state, setNotRunning]);
+
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     if (!enabled || shouldIgnoreTimerTarget(e.target)) return;
     if (e.code === 'Space') {
       e.preventDefault();
       if (e.repeat) return;
+      if (state !== NOT_RUNNING && state !== RUNNING) return;
+      pressed.current = 'keyboard';
       if (state === NOT_RUNNING) {
         getTimerReady(delayMs);
       } else if (state === RUNNING) {
@@ -48,30 +60,34 @@ export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHa
     onOtherKeyDown?.(e);
   }, [enabled, state, delayMs, getTimerReady, stopTimer, onOtherKeyDown]);
 
-  const handleKeyUp = useCallback((e: KeyboardEvent) => {
-    if (!enabled || shouldIgnoreTimerTarget(e.target)) return;
-    if (e.code !== 'Space') return;
-    e.preventDefault();
-    if (state === READY) {
-      startTimer();
-    } else if (state === AWAITING_READY) {
-      setNotRunning();
-    } else if (state === STOPPING) {
-      setNotRunning();
-    }
+  const release = useCallback((target: EventTarget | null) => {
+    pressed.current = null;
+    if (!enabled) return;
+    if (state === READY && !shouldIgnoreTimerTarget(target)) startTimer();
+    else if (state === READY || state === AWAITING_READY || state === STOPPING) setNotRunning();
   }, [enabled, state, startTimer, setNotRunning]);
 
+  const handleKeyUp = useCallback((e: KeyboardEvent) => {
+    if (e.code !== 'Space' || pressed.current !== 'keyboard') return;
+    e.preventDefault();
+    release(e.target);
+  }, [release]);
+
   useEffect(() => {
+    window.addEventListener('blur', cancel);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     return () => {
+      window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [handleKeyDown, handleKeyUp]);
+  }, [cancel, handleKeyDown, handleKeyUp]);
 
-  const onTouchStart = useCallback((_e: React.TouchEvent) => {
-    if (!enabled) return;
+  const onTouchStart = useCallback((e: React.TouchEvent) => {
+    if (!enabled || shouldIgnoreTimerTarget(e.target)) return;
+    if (state !== NOT_RUNNING && state !== RUNNING) return;
+    pressed.current = 'touch';
     if (state === RUNNING) {
       stopTimer();
     } else if (state === NOT_RUNNING) {
@@ -79,16 +95,13 @@ export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHa
     }
   }, [enabled, state, delayMs, getTimerReady, stopTimer]);
 
-  const onTouchEnd = useCallback((_e: React.TouchEvent) => {
-    if (!enabled) return;
-    if (state === READY) {
-      startTimer();
-    } else if (state === AWAITING_READY) {
-      setNotRunning();
-    } else if (state === STOPPING) {
-      setNotRunning();
-    }
-  }, [enabled, state, startTimer, setNotRunning]);
+  const onTouchEnd = useCallback((e: React.TouchEvent) => {
+    if (pressed.current === 'touch') release(e.target);
+  }, [release]);
 
-  return { onTouchStart, onTouchEnd };
+  const onTouchCancel = useCallback(() => {
+    if (pressed.current === 'touch') cancel();
+  }, [cancel]);
+
+  return { onTouchStart, onTouchEnd, onTouchCancel };
 }

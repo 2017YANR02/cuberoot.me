@@ -11,6 +11,7 @@ import {
   Globe,
   Link2,
   ListPlus,
+  Library,
   Maximize2,
   Minimize2,
   MoreHorizontal,
@@ -80,6 +81,7 @@ function actionIcon(id: TimerMoreActionId, active: boolean): ReactNode {
     case 'more.marks': return <Footprints aria-hidden="true" size={14} />;
     case 'more.stats-mobile': return <BarChart3 aria-hidden="true" size={14} />;
     case 'more.language-mobile': return <Globe aria-hidden="true" size={14} />;
+    case 'more.resources': return <Library aria-hidden="true" size={14} />;
     case 'more.drill': return <Crosshair aria-hidden="true" size={14} />;
     case 'more.bld-helper': return <Brain aria-hidden="true" size={14} />;
     case 'more.fullscreen': return active

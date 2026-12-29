@@ -58,9 +58,10 @@ function RemoteTimerDigits({
   return <SegmentTime text={text} />;
 }
 
-export function TimerNetPkArena({ children, room, pid, lock, liveCubePlayers, ownStatus, language, liveCubeView, liveCubeFinish, timerFont, timerFontScale, fontSize, precision, clockOffsetMs, onRename }: {
+export function TimerNetPkArena({ children, room, pid, lock, liveCubePlayers, ownStatus, language, liveCubeView, liveCubeFinish, liveCubeTurnSound, timerFont, timerFontScale, fontSize, precision, clockOffsetMs, onRename }: {
   children: ReactNode; room: NetRoomState; pid: string; lock: NetPkLock;
   liveCubePlayers: Record<string, NetBattleLiveCubePlayer>; ownStatus: string; language: 'en' | 'zh';
+  liveCubeTurnSound?: boolean;
   liveCubeFinish?: ComponentProps<typeof TimerRemoteLiveCube>['finish'];
   liveCubeView: ComponentProps<typeof TimerRemoteLiveCube>['mode']; timerFont: string; timerFontScale?: number;
   fontSize?: string; precision: 2 | 3; clockOffsetMs: number | null;
@@ -133,7 +134,7 @@ export function TimerNetPkArena({ children, room, pid, lock, liveCubePlayers, ow
     ? timerRoomPlayerName(opponent, language)
     : lock?.opponentName ?? tr({ zh: '对手', en: 'Opponent' });
   const opponentCubeSlot = opponentId && opponentLive?.facelets
-    ? <TimerRemoteLiveCube playerId={opponentId} live={opponentLive} reconnecting={!opponentFeedReady} mode={liveCubeView} finish={liveCubeFinish} language={language} />
+    ? <TimerRemoteLiveCube playerId={opponentId} live={opponentLive} reconnecting={!opponentFeedReady} mode={liveCubeView} finish={liveCubeFinish} turnSound={liveCubeTurnSound} language={language} />
     : undefined;
   return (
         <div className="net-pk-arena">

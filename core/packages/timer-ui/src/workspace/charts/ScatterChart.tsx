@@ -1,19 +1,19 @@
 'use client';
 
 /**
- * ScatterChart — pure-SVG scatter plot of single-solve times over solve index.
+ * ScatterChart — pure-SVG scatter plot of single-solve results over solve index.
  *
  * Inputs are expected oldest → newest (same convention as TrendChart / stats.ts).
  * X = solve index within the plotted window (1-based).
- * Y = effective ms (post-penalty). DNFs are drawn as open circles pinned to
- * the top of the y-axis. +2 solves get a tinted dot. PB and an ao12 trendline
+ * Y = time, moves or points. DNFs are drawn as open circles pinned to
+ * the worse end of the y-axis. +2 solves get a tinted dot. PB and an ao12 trendline
  * are overlaid for context.
  */
 
 import { useMemo } from 'react';
 import type { Solve } from '@cuberoot/shared/timer';
-import { effectiveMs } from '@cuberoot/shared/timer';
-import { averageOfN, formatMs, bestSingle } from '@cuberoot/shared/timer';
+import { chartValue, chartRange, tickMargin, useChartLabel } from './chart-values';
+import { averageOfN, bestMbldSolve, bestSingle } from '@cuberoot/shared/timer';
 import './charts.css';
 import { useWorkspaceText } from '../localization';
 
@@ -30,7 +30,7 @@ interface ScatterChartProps {
 interface Point {
   i: number;       // 1-based index within the window
   origIdx: number; // index into the (sliced) `view` array
-  ms: number;      // effective ms (Infinity for DNF)
+  value: number;   // Infinity for DNF
   isDnf: boolean;
   isPlus2: boolean;
 }
@@ -43,6 +43,9 @@ export default function ScatterChart({
   className,
 }: ScatterChartProps) {
   const tr = useWorkspaceText();
+  const event = solves[0]?.event ?? '333';
+  const label = useChartLabel(event);
+  const multi = event === '333mbld';
   const {
     view,
     points,
@@ -55,17 +58,17 @@ export default function ScatterChart({
     const start = Math.max(0, solves.length - windowSize);
     const v = solves.slice(start);
     const pts: Point[] = v.map((s, i) => {
-      const e = effectiveMs(s);
+      const e = chartValue(s);
       const dnf = !Number.isFinite(e);
       return {
         i: i + 1,
         origIdx: i,
-        ms: e,
+        value: e,
         isDnf: dnf,
         isPlus2: s.penalty === '+2',
       };
     });
-    const finite = pts.filter(p => !p.isDnf).map(p => p.ms);
+    const finite = pts.filter(p => !p.isDnf).map(p => p.value);
     let lo = Infinity;
     let hi = -Infinity;
     for (const t of finite) {
@@ -77,8 +80,8 @@ export default function ScatterChart({
     // Ao12 trendline over the full `solves` history, but only emit values for
     // indices that fall inside the plotted window. This way the early window
     // entries can still show trend if enough prior solves exist.
-    const ao12: Array<number | null> = new Array(v.length).fill(null);
-    for (let i = 0; i < v.length; i++) {
+    const ao12: Array<number | null> = multi ? [] : new Array(v.length).fill(null);
+    for (let i = 0; i < ao12.length; i++) {
       const globalIdx = start + i;
       if (globalIdx < 11) continue;
       const slice = solves.slice(globalIdx - 11, globalIdx + 1);
@@ -86,7 +89,8 @@ export default function ScatterChart({
       ao12[i] = a !== null && Number.isFinite(a) ? a : null;
     }
 
-    const pbVal = bestSingle(solves);
+    const best = multi ? bestMbldSolve(solves) : null;
+    const pbVal = multi ? (best && chartValue(best)) : bestSingle(solves);
     const pbFinite = pbVal !== null && Number.isFinite(pbVal) ? pbVal : null;
 
     return {
@@ -98,7 +102,7 @@ export default function ScatterChart({
       ao12Series: ao12,
       hasAny: any,
     };
-  }, [solves, windowSize]);
+  }, [solves, windowSize, multi]);
 
   // Empty state
   if (view.length < 2 || !hasAny) {
@@ -126,37 +130,20 @@ export default function ScatterChart({
   }
 
   // Layout
-  const padL = 40;
+  const [lo, hi] = chartRange(Math.min(yLo, pb ?? yLo), Math.max(yHi, pb ?? yHi), event, 0.08);
+  const yMid = (lo + hi) / 2;
+  const padL = tickMargin(label(hi), label(yMid), label(lo));
   const padR = 8;
   const padT = 16;
   const padB = 18;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
 
-  // Y range: include PB if present, pad a bit at top/bottom.
-  let lo = yLo;
-  let hi = yHi;
-  if (pb !== null) {
-    if (pb < lo) lo = pb;
-    if (pb > hi) hi = pb;
-  }
-  if (lo === hi) {
-    const pad = Math.max(lo * 0.05, 100);
-    lo -= pad;
-    hi += pad;
-  } else {
-    const pad = (hi - lo) * 0.08;
-    lo -= pad;
-    hi += pad;
-  }
-  if (lo < 0) lo = 0;
-
   const n = view.length;
   const xAt = (i: number) =>
     n <= 1 ? padL + innerW / 2 : padL + ((i - 1) / (n - 1)) * innerW;
   const yAt = (v: number) =>
     padT + innerH - ((v - lo) / (hi - lo)) * innerH;
-  const yMid = (lo + hi) / 2;
 
   // Build ao12 path, breaking on null gaps.
   const ao12Parts: string[] = [];
@@ -206,13 +193,13 @@ export default function ScatterChart({
 
       {/* Y-axis tick labels */}
       <text className="axis-tick" x={padL - 4} y={padT + 3} textAnchor="end">
-        {formatMs(hi)}
+        {label(hi)}
       </text>
       <text className="axis-tick" x={padL - 4} y={padT + innerH / 2 + 3} textAnchor="end">
-        {formatMs(yMid)}
+        {label(yMid)}
       </text>
       <text className="axis-tick" x={padL - 4} y={padT + innerH + 3} textAnchor="end">
-        {formatMs(lo)}
+        {label(lo)}
       </text>
 
       {/* X-axis tick labels: 1, mid, n */}
@@ -253,7 +240,7 @@ export default function ScatterChart({
             y={yAt(pb) - 2}
             textAnchor="end"
           >
-            {`PB ${formatMs(pb)}`}
+            {`PB ${label(pb)}`}
           </text>
         </>
       )}
@@ -262,7 +249,7 @@ export default function ScatterChart({
       {points.map(p => {
         if (p.isDnf) {
           const cx = xAt(p.i);
-          const cy = padT + 2;
+          const cy = multi ? padT + innerH - 2 : padT + 2;
           return (
             <circle
               key={`dnf-${p.origIdx}`}
@@ -280,7 +267,7 @@ export default function ScatterChart({
       {points.map(p => {
         if (p.isDnf) return null;
         const cx = xAt(p.i);
-        const cy = yAt(p.ms);
+        const cy = yAt(p.value);
         const cls = p.isPlus2 ? 'scatter-dot scatter-dot-plus2' : 'scatter-dot';
         return (
           <circle
@@ -291,7 +278,7 @@ export default function ScatterChart({
             r={3}
           >
             <title>
-              {`#${p.i} ${formatMs(p.ms)}${p.isPlus2 ? ' (+2)' : ''}`}
+              {`#${p.i} ${label(p.value)}${p.isPlus2 ? ' (+2)' : ''}`}
             </title>
           </circle>
         );

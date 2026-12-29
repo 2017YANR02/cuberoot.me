@@ -1,13 +1,13 @@
 'use client';
 
 /**
- * HourChart — pure-SVG bar chart pair showing when the user is fastest.
+ * HourChart — pure-SVG bar chart pair showing when the user is at their best.
  *
  * Two side-by-side panels:
  *   1. Hour-of-day (24 buckets, 0..23)
  *   2. Day-of-week (7 buckets, Mon..Sun)
  *
- * Each bucket renders a count bar (left Y axis) with a median-time dot
+ * Each bucket renders a count bar (left Y axis) with a median-result dot
  * overlay (right Y axis). Bucketization uses local timezone via getHours()
  * / getDay(). DNFs are excluded from median; +2 penalties are folded into
  * effective time. Buckets with no valid solves still render an empty slot
@@ -15,9 +15,8 @@
  */
 
 import { useMemo } from 'react';
-import type { Solve } from '@cuberoot/shared/timer';
-import { effectiveMs } from '@cuberoot/shared/timer';
-import { formatMs } from '@cuberoot/shared/timer';
+import type { EventId, Solve } from '@cuberoot/shared/timer';
+import { chartValue, chartRange, tickMargin, useChartLabel } from './chart-values';
 import './charts.css';
 import { useWorkspaceText } from '../localization';
 
@@ -32,7 +31,7 @@ interface HourChartProps {
 interface Bucket {
   label: string;
   count: number;
-  median: number | null; // ms; null when no valid solves
+  median: number | null; // null when no valid solves
 }
 
 /** Median of a sorted ascending number array. */
@@ -51,7 +50,7 @@ function buildBuckets(
 ): Bucket[] {
   const slots: number[][] = Array.from({ length: size }, () => []);
   for (const s of solves) {
-    const e = effectiveMs(s);
+    const e = chartValue(s);
     if (!Number.isFinite(e)) continue;
     const k = keyOf(new Date(s.ts));
     if (k < 0 || k >= size) continue;
@@ -69,21 +68,15 @@ function buildBuckets(
 
 interface PanelProps {
   buckets: Bucket[];
-  isZh: boolean;
+  event: EventId;
   title: string;
   width: number;
   height: number;
 }
 
-function Panel({ buckets, title, width, height }: PanelProps) {
+function Panel({ buckets, title, width, height, event }: PanelProps) {
   const tr = useWorkspaceText();
-  const padL = 32;
-  const padR = 32;
-  const padT = 20;
-  const padB = 26;
-  const innerW = width - padL - padR;
-  const innerH = height - padT - padB;
-
+  const label = useChartLabel(event);
   const n = buckets.length;
   const maxCount = buckets.reduce((m, b) => (b.count > m ? b.count : m), 0);
 
@@ -94,20 +87,13 @@ function Panel({ buckets, title, width, height }: PanelProps) {
     if (v < mLo) mLo = v;
     if (v > mHi) mHi = v;
   }
-  if (!Number.isFinite(mLo) || !Number.isFinite(mHi)) {
-    mLo = 0;
-    mHi = 1;
-  } else if (mLo === mHi) {
-    const pad = Math.max(mLo * 0.1, 100);
-    mLo -= pad;
-    mHi += pad;
-    if (mLo < 0) mLo = 0;
-  } else {
-    const pad = (mHi - mLo) * 0.15;
-    mLo -= pad;
-    mHi += pad;
-    if (mLo < 0) mLo = 0;
-  }
+  [mLo, mHi] = finiteMedians.length ? chartRange(mLo, mHi, event, 0.15) : [0, 1];
+  const padL = tickMargin(String(maxCount));
+  const padR = tickMargin(label(mHi), label(mLo));
+  const padT = 20;
+  const padB = 26;
+  const innerW = width - padL - padR;
+  const innerH = height - padT - padB;
 
   const slotW = innerW / n;
   const barW = Math.max(2, slotW * 0.7);
@@ -119,8 +105,8 @@ function Panel({ buckets, title, width, height }: PanelProps) {
   const yMedian = (m: number) =>
     padT + innerH - ((m - mLo) / (mHi - mLo)) * innerH;
 
-  const medianLabelTop = formatMs(mHi);
-  const medianLabelBot = formatMs(mLo);
+  const medianLabelTop = label(mHi);
+  const medianLabelBot = label(mLo);
 
   return (
     <svg
@@ -152,7 +138,7 @@ function Panel({ buckets, title, width, height }: PanelProps) {
         0
       </text>
 
-      {/* Right Y axis (median ms) */}
+      {/* Right Y axis (median result) */}
       {finiteMedians.length > 0 && (
         <>
           <text className="tc-hour-median-tick" x={padL + innerW + 4} y={padT + 3} textAnchor="start">
@@ -171,7 +157,7 @@ function Panel({ buckets, title, width, height }: PanelProps) {
         const yTop = yCount(b.count);
         const h = padT + innerH - yTop;
         const tooltip = b.median !== null
-          ? `${b.label} n=${b.count} ${tr({ zh: '中位', en: 'median' })} ${formatMs(b.median)}`
+          ? `${b.label} n=${b.count} ${tr({ zh: '中位', en: 'median' })} ${label(b.median)}`
           : `${b.label} n=${b.count}`;
         return (
           <g key={`bar-${i}`}>
@@ -201,7 +187,7 @@ function Panel({ buckets, title, width, height }: PanelProps) {
             cy={cy}
             r={2.8}
           >
-            <title>{`${b.label} ${tr({ zh: '中位', en: 'median' })} ${formatMs(b.median)} n=${b.count}`}</title>
+            <title>{`${b.label} ${tr({ zh: '中位', en: 'median' })} ${label(b.median)} n=${b.count}`}</title>
           </circle>
         );
       })}
@@ -209,7 +195,7 @@ function Panel({ buckets, title, width, height }: PanelProps) {
       {/* X-axis tick labels */}
       {buckets.map((b, i) => {
         // For 24-hour panel, show every 3rd label to avoid overlap.
-        const showEvery = n > 12 ? 3 : 1;
+        const showEvery = n > 12 ? Math.max(3, Math.ceil(24 / slotW)) : slotW < 30 ? 2 : 1;
         if (i % showEvery !== 0) return null;
         return (
           <text
@@ -268,7 +254,7 @@ export default function HourChart({
           viewBox={`0 0 ${width} ${height}`}
           preserveAspectRatio="xMidYMid meet"
           role="img"
-          aria-label={tr({ zh: '时段分布', en: 'When-fastest chart'
+          aria-label={tr({ zh: '时段分布', en: 'Results by time of day'
         })}
         >
           <text
@@ -290,7 +276,7 @@ export default function HourChart({
     <div className={`tc-hour-wrap ${className ?? ''}`.trim()}>
       <Panel
         buckets={hourBuckets}
-        isZh={isZh}
+        event={solves[0].event}
         title={tr({ zh: '按小时（0-23）', en: 'By hour (0-23)'
         })}
         width={width}
@@ -298,7 +284,7 @@ export default function HourChart({
       />
       <Panel
         buckets={dowBuckets}
-        isZh={isZh}
+        event={solves[0].event}
         title={tr({ zh: '按星期', en: 'By day of week' })}
         width={width}
         height={height}

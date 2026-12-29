@@ -1,8 +1,12 @@
 'use client';
+import './solve-number.css';
 
 import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import {
+  effectiveMs,
   formatMs,
+  timerEventUsesStopwatch,
+  timerSolvePenalty,
   formatSolveResult,
   isMbldDnf,
   mbldPoints,
@@ -16,6 +20,8 @@ import {
   type TimerSolveDetailActionId,
   type TimerSolveDetailStageId,
 } from '@cuberoot/shared/timer';
+import { ScrambleCopyButton } from './ScrambleCopyButton';
+import { browserClipboardTransport } from './browser-clipboard';
 import { X } from 'lucide-react';
 import { pllCommentName } from '@cuberoot/shared/recon/alg-case-display';
 import {
@@ -108,6 +114,7 @@ export interface TimerSolveDetailModalProps {
   onEntered?: () => void;
   onMoveToSession?: (targetSessionId: string) => void;
   /** Retry from the compact detail. The host applies the scramble and handles dismissal. */
+  writeClipboardText?: (text: string) => Promise<void>;
   onUseScramble?: (scramble: string) => void;
   preview?: ReactNode;
   /** Show a bounded replay window with the shared report and no history editing controls. */
@@ -168,6 +175,7 @@ export function TimerSolveDetailModal({
   onDelete,
   onEntered,
   onMoveToSession,
+  writeClipboardText = browserClipboardTransport,
   onUseScramble,
   preview,
   readOnlyReport = false,
@@ -182,6 +190,9 @@ export function TimerSolveDetailModal({
   const hasEnteredCallback = onEntered !== undefined;
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
+  const copyScramble = solve.scramble.trim() && <ScrambleCopyButton text={solve.scramble}
+    localize={localize} writeText={writeClipboardText} />;
+  const heading = title ?? <span className="timer-solve-number">#{index + 1}</span>;
   const titleId = useId();
   const closeCompletedRef = useRef(false);
   const closeStartedRef = useRef(false);
@@ -322,6 +333,7 @@ export function TimerSolveDetailModal({
     }
   };
 
+  const currentPenalty = timerSolvePenalty(solve);
   const penalty = (
     <span className="timer-solve-detail-penalty">
       <CompactSelect<Penalty>
@@ -330,18 +342,18 @@ export function TimerSolveDetailModal({
         disabled={action('solve.detail.penalty').disabled}
         items={[
           { value: 'ok', label: localize(COPY.noPenalty), ariaLabel: localize(COPY.noPenalty) },
-          { value: '+2', label: '+2' },
+          ...(timerEventUsesStopwatch(solve.event) ? [{ value: '+2' as const, label: '+2' }] : []),
           { value: 'DNF', label: 'DNF' },
           { value: 'DNS', label: 'DNS' },
         ]}
-        label={solve.penalty === 'ok' ? '✓' : solve.penalty}
+        label={currentPenalty === 'ok' ? '✓' : currentPenalty}
         mobileSheet
         onChange={(next) => onChangePenalty?.(next)}
         showArrow
         title={localize(COPY.penaltyHelp)}
         triggerData={{ 'data-history-action-id': 'solve.detail.penalty' }}
-        value={solve.penalty}
-        valueText={solve.penalty === 'ok' ? localize(COPY.noPenalty) : solve.penalty}
+        value={currentPenalty}
+        valueText={currentPenalty === 'ok' ? localize(COPY.noPenalty) : currentPenalty}
       />
     </span>
   );
@@ -418,7 +430,7 @@ export function TimerSolveDetailModal({
               <div className="timer-solve-detail-split-row timer-solve-detail-split-total">
                 <span className="timer-solve-detail-split-name">{localize(COPY.time)}</span>
                 <span />
-                <span className="timer-solve-detail-split-cumulative">{formatMs(solve.timeMs, 0)}</span>
+                <span className="timer-solve-detail-split-cumulative">{formatMs(currentPenalty === '+2' ? effectiveMs(solve) : solve.timeMs, 0)}</span>
               </div>
             </div>
             {isMbldDnf(solve) && <p className="timer-solve-detail-warning">{localize(COPY.rule9f12c)}</p>}
@@ -499,12 +511,13 @@ export function TimerSolveDetailModal({
             <header className={`timer-solve-detail-full-head${replayWindow ? '' : ' timer-solve-detail-full-head--record'}`}>
               <div className="timer-solve-detail-inner">
                 <div className="timer-solve-detail-meta">
-                  <h2 id={titleId}>{title ?? `#${index + 1}`}</h2>
+                  <h2 id={titleId}>{heading}</h2>
                   {(!replayWindow || (Number.isFinite(solve.ts) && solve.ts > 0)) && (
                     <time dateTime={new Date(solve.ts).toISOString()}>{formatDate(solve.ts)}</time>
                   )}
                 </div>
                 {!replayWindow && penalty}
+                {!replayWindow && copyScramble}
                 {fullHeaderActions && (
                   <div className="timer-solve-detail-header-actions">{fullHeaderActions}</div>
                 )}
@@ -536,8 +549,8 @@ export function TimerSolveDetailModal({
           <>
             <div className="timer-solve-detail-result">
               <h2 id={titleId}>
-                {title ?? `#${index + 1}`} {formatSolveResult(solve)}
-                {solve.penalty === '+2' && ' (+2)'}
+                {heading} {formatSolveResult(solve)}
+                {currentPenalty === '+2' && ' (+2)'}
               </h2>
               {penalty}
             </div>
@@ -547,6 +560,7 @@ export function TimerSolveDetailModal({
             {solve.scramble && <section className="timer-solve-detail-section">
               <div className="timer-solve-detail-header-actions">
                 <span>{localize(COPY.scramble)}</span>
+                {copyScramble}
                 {onUseScramble && solve.scramble.trim() && (
                   <button
                     className="timer-solve-detail-action"
@@ -558,7 +572,8 @@ export function TimerSolveDetailModal({
               <div className="timer-solve-detail-scramble">{solve.scramble}</div>
             </section>}
             {lsll}
-            {preview && <section className="timer-solve-detail-preview">{preview}</section>}
+            {/* Multi-blind uses several scrambles, so a single cube has no preview. */}
+            {preview && solve.event !== '333mbld' && <section className="timer-solve-detail-preview">{preview}</section>}
             {reconstructionMetrics && (
               <TimerReconstructMetrics localize={localize} metrics={reconstructionMetrics} />
             )}

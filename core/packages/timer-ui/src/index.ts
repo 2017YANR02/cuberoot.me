@@ -394,6 +394,7 @@ export {
   TimerConfirmDialog,
   TimerConfirmProvider,
   useTimerConfirm,
+  useTimerConfirmOpen,
   useTimerConfirmController,
   type TimerConfirmDialogProps,
   type TimerConfirmFn,

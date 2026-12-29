@@ -55,7 +55,7 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgb(0 0 0 / 50%);
+  background: var(--timer-settings-scrim, rgb(0 0 0 / 50%));
 }
 
 .settings-dialog-backdrop-sheet {

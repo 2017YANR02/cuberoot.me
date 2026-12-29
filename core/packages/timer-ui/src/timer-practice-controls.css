@@ -13,17 +13,11 @@
   appearance: none;
 }
 
-.shell-topbar-left > .timer-practice-control {
-  margin-inline: 4px;
-}
+.timer-practice-control:empty { display: none; }
 
 /* Desktop training uses the same spacing and control axis as the timer.
    Keep narrow training layouts under their workspace's responsive rules. */
 @media (min-width: 768px) {
-  .timer-training-workspace__navigation > .timer-practice-control {
-    margin-inline: 4px;
-  }
-
   .timer-training-workspace__navigation :is(.pp-trigger, .compact-select-trigger) {
     height: var(--timer-topbar-control-size, 32px);
     padding-block: 0;

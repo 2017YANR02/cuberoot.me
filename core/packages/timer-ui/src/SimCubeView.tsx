@@ -63,6 +63,7 @@
  * that header records what it cost to learn.
  */
 
+import { useTurnVoice } from './useCubeTurnSound';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 
 import './live-cube.css';
@@ -72,7 +73,7 @@ import type Controller from '@cuberoot/puzzle-render-core/engine/nxn/controller'
 import type { SimMount } from '@cuberoot/puzzle-render-core/sim/mountSimWorld';
 import { isTrackpadSwipe, liveCubeSceneRotation as sceneRotation, ORBIT_K, orbitScene } from '@cuberoot/puzzle-render-core/engine/viewControls';
 import {
-  appendedSlicePair,
+  appendedSlicePair, planReplaySeek,
   planLiveSimUpdate,
   planSimUpdate,
   LiveTurnCadence,
@@ -195,6 +196,7 @@ export interface SimCubeViewProps {
   /** Moves since the cube was last known SOLVED — see the note above. */
   moves: readonly string[];
   liveSource?: LiveSmartCubeDisplaySource;
+  turnSound?: boolean;
   /**
    * A whole-cube rotation appended to the log for VIEWING only — the replay
    * uses it to put the cross face down without renaming (and recolouring) the
@@ -241,6 +243,7 @@ export interface SimCubeViewProps {
    * `realtime`; replay callers keep the ordinary /sim animation contract.
    */
   animate?: boolean;
+  scrub?: boolean;
   /**
    * Duration of the next appended move in the engine's nominal 60 Hz ticks.
    * Replay caps this at normal turn speed and shortens it for dense moves;
@@ -304,6 +307,7 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
     sensorBasis = sensorBasisForBrand(null),
     mirror = mirrorForBrand(null),
     animate = false,
+    scrub = false,
     moveDurationTicks,
     realtime = false,
     stickering = '',
@@ -317,6 +321,7 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
   const retainedOrbit = allowViewDrag && !resetViewOnRelease ? viewOrbitRef : undefined;
 
   const hostRef = useRef<HTMLDivElement>(null);
+  const voice = useTurnVoice(!!props.turnSound);
   const mountRef = useRef<SimMount | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -417,6 +422,7 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
         preserveDrawingBuffer: !realtime,
         sceneRot: retainedOrbit?.current ?? sceneRotRef.current ?? sceneRotation(viewRef.current, gyroViewActiveRef.current),
         onFrame: (world: World, dtMs: number): boolean => {
+          voice()?.frame(world.cube as NxnCube, dtMs);
           const raw = externalQuatRef.current?.current ?? rawRef.current;
           if (!hasValidOrientation(raw)) return false;
           let cameraChanged = false;
@@ -607,6 +613,20 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
     return () => { cancelled = true; };
   }, [ready, stickering, stickeringOrientation]);
 
+  // Settle the previous arc even if a queued move starts on the same layer
+  // before the next render. State replacement resets the voice before setup.
+  useEffect(() => {
+    if (!ready || !props.turnSound || !mountRef.current) return;
+    const { callbacks } = mountRef.current.world.cube as NxnCube;
+    const settle = () => voice()?.finish();
+    callbacks.push(settle);
+    return () => {
+      const i = callbacks.indexOf(settle);
+      if (i >= 0) callbacks.splice(i, 1);
+      voice()?.reset();
+    };
+  }, [ready, props.turnSound, voice]);
+
   // ── Sticker state. ──
   //
   // Which engine entry point, and what exactly to hand it, is `planSimUpdate`'s
@@ -624,6 +644,17 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
     if (liveSource && realtime) return;
     const twister = (world.cube as NxnCube).twister;
     const next = { turns, pose };
+    if (!realtime && hasShownRef.current && shownRef.current.turns === turns && shownRef.current.pose === pose) return;
+    const seek = scrub && !realtime && hasShownRef.current && planReplaySeek(shownRef.current, next);
+    if (seek) {
+      voice()?.reset();
+      twister.setup(seek.setup);
+      twister.push(seek.turn, false, 1, 5, 'ease-out');
+      voice()?.frame(world.cube as NxnCube, 0);
+      shownRef.current = next;
+      mountRef.current?.invalidate();
+      return;
+    }
     const durationMs = cadenceRef.current.durationMs(undefined, performance.now());
     const durationTicks = durationMs * LIVE_TICKS_PER_MS;
     if (realtime) twister.accelerateRealtime(durationTicks);
@@ -651,10 +682,13 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
     } else if (plan.mode === 'catch-up') {
       twister.catchUpRealtime(plan.exp, plan.fallbackExp, durationTicks, 'linear');
     } else {
+      voice()?.reset();
       twister.setup(plan.exp);
     }
+    // Remember the target even when one long render frame finishes the tween.
+    if (plan.mode !== 'setup') voice()?.frame(world.cube as NxnCube, 0);
     mountRef.current?.invalidate();
-  }, [ready, turns, pose, animate, realtime, liveSource]);
+  }, [ready, turns, pose, animate, scrub, realtime, liveSource, voice]);
 
   // Physical commands arrive here before the parent React commit. A resync uses
   // a verified complete anchor; ordinary turns never reparse the whole history.
@@ -671,6 +705,7 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
     const apply = (event: LiveSmartCubeDisplayEvent): void => {
       if (!event.snapshot.algAnchored) { verified = false; return; }
       if (!verified || !event.move || !animate || pose) {
+        voice()?.reset();
         twister.setup(fullExpression(event));
         cadenceRef.current.reset();
         previousMove = '';
@@ -692,13 +727,14 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
         } else {
           twister.push(exp, false, 1, ticks, 'linear');
         }
+        voice()?.frame(mount.world.cube as NxnCube, 0);
       }
       verified = true;
       mount.invalidate();
     };
     apply({ snapshot: liveSource.getSnapshot() });
     return liveSource.subscribe(apply);
-  }, [ready, liveSource, realtime, gyroOrientation, pose, animate]);
+  }, [ready, liveSource, realtime, gyroOrientation, pose, animate, voice]);
 
   return (
     <div

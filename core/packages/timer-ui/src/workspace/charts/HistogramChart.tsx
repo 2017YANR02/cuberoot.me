@@ -1,16 +1,15 @@
 'use client';
 
 /**
- * HistogramChart — pure-SVG time distribution for a list of solves.
+ * HistogramChart — pure-SVG result distribution for a list of solves.
  *
- * Effective time = Solve.timeMs (+2000 if +2 penalty); DNF excluded.
+ * DNF excluded. Integer scores use inclusive bucket boundaries.
  * Auto-buckets the range [min,max] into `bucketCount` equal-width buckets.
  */
 
 import { useMemo } from 'react';
 import type { Solve } from '@cuberoot/shared/timer';
-import { effectiveMs } from '@cuberoot/shared/timer';
-import { formatMs } from '@cuberoot/shared/timer';
+import { chartValue, useChartLabel } from './chart-values';
 import { buildTimerHistogramBuckets } from '@cuberoot/shared/timer/stats';
 import './charts.css';
 import { useWorkspaceText } from '../localization';
@@ -26,6 +25,25 @@ interface HistogramChartProps {
   className?: string;
 }
 
+// Avoid fractional score boundaries and the time histogram's 100 ms
+// padding when all attempts have the same number of moves or points.
+function scoreBuckets(values: number[], count: number, unit: number) {
+  if (!values.length || count < 1) return [];
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of values) {
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  const span = max - min + unit;
+  const width = Math.ceil(span / unit / count) * unit;
+  const buckets = Array.from({ length: Math.ceil(span / width) }, (_, i) => ({
+    lo: min + i * width, hi: Math.min(max, min + (i + 1) * width - unit), count: 0,
+  }));
+  for (const value of values) buckets[Math.floor((value - min) / width)].count++;
+  return buckets;
+}
+
 export default function HistogramChart({
   solves,
   width = 320,
@@ -34,13 +52,16 @@ export default function HistogramChart({
   className,
 }: HistogramChartProps) {
   const tr = useWorkspaceText();
+  const event = solves[0]?.event ?? '333';
+  const label = useChartLabel(event);
+  const unit = event === '333fm' ? 1000 : event === '333mbld' ? 1 : 0;
   const { buckets, peakCount, minT, maxT, finiteCount } = useMemo(() => {
     const times: number[] = [];
     for (const s of solves) {
-      const e = effectiveMs(s);
+      const e = chartValue(s);
       if (Number.isFinite(e)) times.push(e);
     }
-    const bs = buildTimerHistogramBuckets(times, bucketCount);
+    const bs = unit ? scoreBuckets(times, bucketCount, unit) : buildTimerHistogramBuckets(times, bucketCount);
     let peak = 0;
     for (const b of bs) if (b.count > peak) peak = b.count;
     return {
@@ -50,10 +71,10 @@ export default function HistogramChart({
       maxT: bs.length > 0 ? bs[bs.length - 1].hi : 0,
       finiteCount: times.length,
     };
-  }, [solves, bucketCount]);
+  }, [solves, bucketCount, unit]);
 
   // Empty state — collapse to a tiny one-line hint instead of a full chart frame.
-  if (finiteCount < 5) {
+  if (finiteCount < 5 || !buckets.length) {
     return (
       <div className={`chart-empty-hint ${className ?? ''}`.trim()}>
         {tr({ zh: '至少 5 次成绩才显示分布', en: 'Need 5+ solves to chart distribution'
@@ -74,7 +95,7 @@ export default function HistogramChart({
   const emptyH = 1;  // tiny baseline mark for empty buckets
 
   const peak = Math.max(peakCount, 1);
-  const midT = (minT + maxT) / 2;
+  const midT = unit ? minT + Math.round((maxT - minT) / (2 * unit)) * unit : (minT + maxT) / 2;
 
   return (
     <svg
@@ -83,7 +104,7 @@ export default function HistogramChart({
       width={width}
       height={height}
       role="img"
-      aria-label={tr({ zh: '成绩分布直方图', en: 'Solve time histogram'
+      aria-label={tr({ zh: '成绩分布直方图', en: 'Result histogram'
     })}
     >
       {/* Bars */}
@@ -111,7 +132,7 @@ export default function HistogramChart({
             rx={Math.min(4, barW / 4)}
           >
             <title>
-              {`${formatMs(b.lo)} – ${formatMs(b.hi)}: ${b.count}`}
+              {b.lo === b.hi ? `${label(b.lo)}: ${b.count}` : `${label(b.lo)} – ${label(b.hi)}: ${b.count}`}
             </title>
           </rect>
         );
@@ -143,7 +164,7 @@ export default function HistogramChart({
         y={height - 4}
         textAnchor="start"
       >
-        {formatMs(minT)}
+        {minT !== maxT && label(minT)}
       </text>
       <text
         className="axis-tick"
@@ -151,7 +172,7 @@ export default function HistogramChart({
         y={height - 4}
         textAnchor="middle"
       >
-        {formatMs(midT)}
+        {(minT === maxT || (midT !== minT && midT !== maxT)) && label(midT)}
       </text>
       <text
         className="axis-tick"
@@ -159,7 +180,7 @@ export default function HistogramChart({
         y={height - 4}
         textAnchor="end"
       >
-        {formatMs(maxT)}
+        {minT !== maxT && label(maxT)}
       </text>
     </svg>
   );

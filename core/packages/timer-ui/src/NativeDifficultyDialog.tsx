@@ -28,7 +28,7 @@ export function NativeDifficultyDialog({ host, anchor, config, onEvent }: {
   }, [host, session]);
   useEffect(() => {
     let active = true;
-    void subscription.current?.then(() => {
+    const update = () => subscription.current?.then(() => {
       if (!active || !anchor.current) return;
       const { x, y, width, height } = anchor.current.getBoundingClientRect();
       const style = getComputedStyle(anchor.current);
@@ -43,7 +43,20 @@ export function NativeDifficultyDialog({ host, anchor, config, onEvent }: {
       return host.update({ session, accent, swatchLayout: { side: metric('tile'), gap: metric('gap'), rowGap: metric('row-gap') }, x, y, width, height, ...JSON.parse(snapshot),
         dark: getComputedStyle(anchor.current).getPropertyValue('--site-color-scheme').trim() === 'dark' });
     }).catch(() => { if (active) callback.current({ session, action: 'cancel' }); });
-    return () => { active = false; };
+    void update();
+    let frame = 0;
+    const reposition = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { void update(); });
+    };
+    window.addEventListener('resize', reposition);
+    window.visualViewport?.addEventListener('resize', reposition);
+    return () => {
+      active = false;
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', reposition);
+      window.visualViewport?.removeEventListener('resize', reposition);
+    };
   }, [snapshot, anchor, host, session]);
   return null;
 }

@@ -111,8 +111,8 @@ export function reviewFailureMessage(report: ReviewFailureReport, t: ReviewTrans
     }
     case 'mixed_rejections': return t('已倒推到起始画面，但各条候选解法未通过不同的校验。请查看诊断详情。',
       'Candidates reached the opening but failed different checks. See diagnostics.');
-    case 'no_supported_opening': return t('已确认还原画面，但无法验证打乱状态。当前记录没有更具体的原因。',
-      'The finish was confirmed but the scramble could not be verified. No further details were recorded.');
+    case 'no_supported_opening': return t('已确认还原画面，但无法验证起始状态。请核对选区和打乱。如果填了打乱，也可留空重试。',
+      'The solved finish was confirmed, but the opening could not be verified. Check the range and scramble. If you entered a scramble, try leaving it blank.');
   }
   return t('未能验证完整还原，当前记录不足以确定具体原因。', 'The solve could not be verified. The available data does not identify a specific cause.');
 }

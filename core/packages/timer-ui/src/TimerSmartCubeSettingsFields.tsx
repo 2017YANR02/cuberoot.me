@@ -84,6 +84,7 @@ export function TimerSmartCubeLiveViewSetting({ value, localize, onChange }: {
 /** The shared smart-cube rows; hosts only persist patches. */
 export function TimerSmartCubeSettingsFields({ value, localize, onChange, renderBooleanControl, orientationControl, trainerControls }: TimerSmartCubeSettingsFieldsProps) {
   const settings = normalizeTimerSmartCubeSettings(value);
+  const turnSound = field('liveCubeTurnSound');
   const gyro = field('gyroEnabled');
   const calibration = field('autoCalibrateGyro');
   const autoReady = field('bluetoothAutoReady');
@@ -131,6 +132,8 @@ export function TimerSmartCubeSettingsFields({ value, localize, onChange, render
         onChange={(autoCalibrateGyro) => onChange({ autoCalibrateGyro })} renderBooleanControl={renderBooleanControl}
         hint={trainerControls ? undefined : localize(TIMER_SMART_CUBE_AUTO_CALIBRATE_HINT)} />
       <TimerSmartCubeLiveViewSetting value={settings} localize={localize} onChange={onChange} />
+      <TimerBooleanSettingRow field={turnSound} label={localize(turnSound.copy)} value={settings.liveCubeTurnSound}
+        onChange={liveCubeTurnSound => onChange({ liveCubeTurnSound })} renderBooleanControl={renderBooleanControl} />
       {orientationControl}
       {!trainerControls && <TimerBooleanSettingRow field={liveAnalysis} label={localize(liveAnalysis.copy)} value={settings.liveSolutionAnalysis}
         onChange={(liveSolutionAnalysis) => onChange({ liveSolutionAnalysis })} renderBooleanControl={renderBooleanControl} />}

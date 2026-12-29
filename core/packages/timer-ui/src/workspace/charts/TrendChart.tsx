@@ -3,19 +3,23 @@
 /**
  * TrendChart — pure-SVG line chart of single + aoN curves over solve index.
  *
- * X = solve index (1-based). Y = effective ms.
+ * X = solve index (1-based). Y = time, moves or points.
  * DNF singles produce gaps in the line; DNF avgs (Infinity) are skipped too.
  * aoN values are precomputed once outside JSX so 5000+ solves render fine.
  */
 
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import type { Solve } from '@cuberoot/shared/timer';
-import { effectiveMs } from '@cuberoot/shared/timer';
-import { averageOfN, formatMs } from '@cuberoot/shared/timer';
+import { chartValue, chartRange, tickMargin, useChartLabel } from './chart-values';
+import { scanTimerAverages } from '@cuberoot/shared/timer';
 import './charts.css';
 import { useWorkspaceText } from '../localization';
 
 type CurveKind = 'single' | 'ao5' | 'ao12' | 'ao100';
+
+const DEFAULT_CURVES: CurveKind[] = ['single', 'ao5', 'ao12'];
+
+const POINT_CURVES: CurveKind[] = ['single'];
 
 interface TrendChartProps {
   solves: Solve[];
@@ -47,57 +51,71 @@ const CURVE_N: Record<CurveKind, number> = {
   ao100: 100,
 };
 
-/** Pre-compute one series of points: index → finite ms or null. */
+/** Pre-compute one series of points: index → finite value or null. */
 function buildSeries(solves: Solve[], kind: CurveKind): Array<number | null> {
   const out: Array<number | null> = new Array(solves.length).fill(null);
   if (kind === 'single') {
     for (let i = 0; i < solves.length; i++) {
-      const e = effectiveMs(solves[i]);
+      const e = chartValue(solves[i]);
       out[i] = Number.isFinite(e) ? e : null;
     }
     return out;
   }
-  const n = CURVE_N[kind];
-  // Pass only the last-n window into averageOfN (it slices internally too,
-  // but a smaller input keeps allocations bounded for 5000+ solves).
-  for (let i = n - 1; i < solves.length; i++) {
-    const window = solves.slice(i - n + 1, i + 1);
-    const v = averageOfN(window, n);
-    out[i] = v !== null && Number.isFinite(v) ? v : null;
-  }
+  scanTimerAverages(solves, CURVE_N[kind], (end, value) => {
+    if (Number.isFinite(value)) out[end] = value;
+  });
   return out;
 }
 
 /** Build an SVG `d` string for a series, breaking on null gaps. */
 function seriesToPath(
   series: Array<number | null>,
+  width: number,
   xAt: (i: number) => number,
   yAt: (v: number) => number,
 ): string {
   const parts: string[] = [];
-  let pen = false;
-  for (let i = 0; i < series.length; i++) {
-    const v = series[i];
-    if (v === null) {
-      pen = false;
-      continue;
-    }
-    const x = xAt(i);
-    const y = yAt(v);
-    parts.push(`${pen ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`);
-    pen = true;
+  // Keep extrema in chronological order within each pixel column. Inspect
+  // skipped samples too, so an omitted DNF never bridges two separate runs.
+  const size = series.length > 1000 ? Math.ceil(series.length / Math.max(1, width)) : 1;
+  let previous = -1;
+  function emit(i: number) {
+    if (i <= previous || series[i] === null) return;
+    let draw = previous >= 0;
+    for (let j = previous + 1; draw && j < i; j++) draw = series[j] !== null;
+    parts.push(`${draw ? 'L' : 'M'}${xAt(i).toFixed(1)} ${yAt(series[i]!).toFixed(1)}`);
+    previous = i;
   }
+  let last = -1;
+  for (let start = 0; start < series.length; start += size) {
+    let low = -1, high = -1;
+    const end = Math.min(start + size, series.length);
+    for (let i = start; i < end; i++) {
+      const v = series[i];
+      if (v === null) continue;
+      if (previous < 0) emit(i);
+      if (low < 0 || v < series[low]!) low = i;
+      if (high < 0 || v > series[high]!) high = i;
+      last = i;
+    }
+    emit(Math.min(low, high));
+    emit(Math.max(low, high));
+  }
+  emit(last);
   return parts.join(' ');
 }
 
-export default function TrendChart({
+function TrendChart({
   solves,
   width = 320,
   height = 140,
-  curves = ['single', 'ao5', 'ao12'],
+  curves: selected = DEFAULT_CURVES,
   className,
 }: TrendChartProps) {
- const tr = useWorkspaceText();
+  const tr = useWorkspaceText();
+  const event = solves[0]?.event ?? '333';
+  const label = useChartLabel(event);
+  const curves = event === '333mbld' ? POINT_CURVES : selected;
   const { seriesMap, yMin, yMax, hasAny } = useMemo(() => {
     const map = new Map<CurveKind, Array<number | null>>();
     let lo = Infinity;
@@ -127,33 +145,19 @@ export default function TrendChart({
   }
 
   // Layout
-  const padL = 36;
+  const [lo, hi] = chartRange(yMin, yMax, event, 0.06);
+  const yMid = (lo + hi) / 2;
+  const padL = tickMargin(label(hi), label(yMid), label(lo));
   const padR = 8;
   const padT = 18;
   const padB = 16;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
 
-  // Y range: pad slightly so peaks aren't flush against edges.
-  let lo = yMin;
-  let hi = yMax;
-  if (lo === hi) {
-    const pad = Math.max(lo * 0.05, 100);
-    lo -= pad;
-    hi += pad;
-  } else {
-    const pad = (hi - lo) * 0.06;
-    lo -= pad;
-    hi += pad;
-  }
-  if (lo < 0) lo = 0;
-
   const n = solves.length;
   const xAt = (i: number) =>
     n <= 1 ? padL + innerW / 2 : padL + (i / (n - 1)) * innerW;
   const yAt = (v: number) => padT + innerH - ((v - lo) / (hi - lo)) * innerH;
-
-  const yMid = (lo + hi) / 2;
 
   const labelMap = (tr({zh: CURVE_LABEL_ZH, en: CURVE_LABEL}));
 
@@ -163,7 +167,7 @@ export default function TrendChart({
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="xMidYMid meet"
       role="img"
-      aria-label={tr({ zh: '成绩趋势图', en: 'Solve time trend'
+      aria-label={tr({ zh: '成绩趋势图', en: 'Result trend'
     })}
     >
       {/* Grid: top, mid, bottom */}
@@ -191,7 +195,7 @@ export default function TrendChart({
 
       {/* Y-axis tick labels */}
       <text className="axis-tick" x={padL - 4} y={padT + 3} textAnchor="end">
-        {formatMs(hi)}
+        {label(hi)}
       </text>
       <text
         className="axis-tick"
@@ -199,7 +203,7 @@ export default function TrendChart({
         y={padT + innerH / 2 + 3}
         textAnchor="end"
       >
-        {formatMs(yMid)}
+        {label(yMid)}
       </text>
       <text
         className="axis-tick"
@@ -207,7 +211,7 @@ export default function TrendChart({
         y={padT + innerH + 3}
         textAnchor="end"
       >
-        {formatMs(lo)}
+        {label(lo)}
       </text>
 
       {/* X-axis tick labels: 1, mid, n */}
@@ -242,7 +246,7 @@ export default function TrendChart({
         .map(k => {
           const s = seriesMap.get(k);
           if (!s) return null;
-          const d = seriesToPath(s, xAt, yAt);
+          const d = seriesToPath(s, innerW, xAt, yAt);
           if (!d) return null;
           return (
             <path
@@ -275,3 +279,6 @@ export default function TrendChart({
     </svg>
   );
 }
+
+// Keep SVG path construction off the timer's high-frequency render path.
+export default memo(TrendChart);

@@ -59,8 +59,7 @@ const persistLocal = (p: string, s: string, v: Stored) => {
 
 // ── 云端(端点缺失即静默降级为纯本地)────────────────────────────────
 
-let cloudDown = false;
-const cloudEnabled = () => !cloudDown && !!getSessionToken();
+const cloudEnabled = () => !!getSessionToken();
 
 interface Wire { sweeps: Record<string, number>; cursor: SweepCursor | null; foldedAt: number; t: number }
 
@@ -71,7 +70,6 @@ async function cloudGet(puzzle: string, set: string): Promise<Wire | null> {
       await sessionFetch(apiUrl(`/v1/alg/sweep/${puzzle}/${set}`), { headers: authHeaders(false) }),
     );
   } catch (e) {
-    cloudDown = true;
     console.warn('[alg-sweep] cloud unavailable, local only', e);
     return null;
   }
@@ -79,33 +77,45 @@ async function cloudGet(puzzle: string, set: string): Promise<Wire | null> {
 
 /** 防抖上传:一个 set 一份整体状态,没有逐条队列 —— 它本来就只有几 KB。 */
 let putTimer: ReturnType<typeof setTimeout> | null = null;
-let putFor: { p: string; s: string } | null = null;
+const pending = new Map<string, { p: string; s: string; session: string }>();
+let onlineListenerBound = false;
 
 async function flushPut(): Promise<void> {
   putTimer = null;
-  const target = putFor;
-  putFor = null;
-  if (!target || !cloudEnabled()) return;
-  const session = getSessionToken();
-  const { p, s } = target;
-  const cur = loadLocal(p, s);
-  try {
-    const wire = await handleApi<Wire>(await sessionFetch(apiUrl(`/v1/alg/sweep/${p}/${s}`), {
-      method: 'PUT',
-      headers: authHeaders(),
-      body: JSON.stringify({ sweeps: cur.counts, cursor: cur.cursor, t: cur.t }),
-    }));
+  const batch = [...pending];
+  pending.clear();
+  await Promise.all(batch.map(async ([key, target]) => {
+    const { p, s, session } = target;
     if (session !== getSessionToken()) return;
-    // 服务端回的是合并后的权威值(别的设备可能刚推过)—— 直接采纳
-    adopt(p, s, { counts: countsFor(s, wire.sweeps), cursor: wire.cursor ?? null, t: wire.t ?? cur.t }, wire.foldedAt ?? cur.foldedAt);
-  } catch (e) {
-    console.warn('[alg-sweep] sync failed, will retry on next change', e);
-  }
+    const cur = loadLocal(p, s);
+    try {
+      const wire = await handleApi<Wire>(await sessionFetch(apiUrl(`/v1/alg/sweep/${p}/${s}`), {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify({ sweeps: cur.counts, cursor: cur.cursor, t: cur.t }),
+      }));
+      if (session !== getSessionToken()) return;
+      // A newer local round or cursor may already exist when this PUT finishes.
+      const latest = loadLocal(p, s);
+      const { merged } = mergeSweep(latest, {
+        counts: countsFor(s, wire.sweeps), cursor: wire.cursor ?? null, t: wire.t ?? cur.t,
+      });
+      adopt(p, s, merged, Math.max(latest.foldedAt, wire.foldedAt ?? 0));
+    } catch (e) {
+      if (session === getSessionToken() && !pending.has(key)) pending.set(key, target);
+      console.warn('[alg-sweep] sync failed, will retry on next change', e);
+    }
+  }));
 }
 
 function queuePut(p: string, s: string) {
-  if (!cloudEnabled()) return;
-  putFor = { p, s };
+  const session = getSessionToken();
+  if (!session) return;
+  if (!onlineListenerBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    onlineListenerBound = true;
+    window.addEventListener('online', () => { void flushSweep(); });
+  }
+  pending.set(storeKey(p, s), { p, s, session });
   if (putTimer) clearTimeout(putTimer);
   putTimer = setTimeout(() => { void flushPut(); }, 1000);
 }
@@ -124,11 +134,21 @@ function adopt(p: string, s: string, sw: SetSweep, foldedAt: number) {
 }
 
 /** 当前有手动状态标记的 case key —— 折叠永远绕开它们。 */
-function markedKeys(): Set<string> {
-  const { marks } = useTrainerMarks.getState();
+function markedKeys(puzzle: string, slug: string): Set<string> | null {
+  const state = useTrainerMarks.getState();
+  if (state.puzzle !== puzzle || state.set !== slug || state.sets || state.foldReady !== true) return null;
+  const { marks } = state;
   const out = new Set<string>();
   for (const k in marks) if (marks[k].s) out.add(k);
   return out;
+}
+
+/** null means there is no baseline yet. A reset tombstone is not a review. */
+export function memoSweepBaseline(
+  state: ReturnType<typeof useAlgSrs.getState>, puzzle: string | null | undefined, slug: string, pool: readonly string[],
+) {
+  if (state.loading || state.sets || state.puzzle !== puzzle || state.set !== slug || !pool.length) return null;
+  return pool.every(key => state.recs[key]?.n > 0);
 }
 
 // ── store ───────────────────────────────────────────────────────────
@@ -160,12 +180,13 @@ export const useAlgSweep = create<AlgSweepState>((set, get) => ({
 
   loadSweep: (puzzle, setSlug) => {
     const token = ++loadToken;
+    const session = getSessionToken();
     const local = loadLocal(puzzle, setSlug);
     set({ puzzle, set: setSlug, sweep: { counts: local.counts, cursor: local.cursor, t: local.t }, foldedAt: local.foldedAt });
     if (!cloudEnabled()) return;
     void (async () => {
       const wire = await cloudGet(puzzle, setSlug);
-      if (!wire || token !== loadToken) return;
+      if (!wire || token !== loadToken || session !== getSessionToken()) return;
       const st = get();
       if (st.puzzle !== puzzle || st.set !== setSlug) return;
       const cloud: SetSweep = { counts: countsFor(setSlug, wire.sweeps), cursor: wire.cursor ?? null, t: wire.t ?? 0 };
@@ -173,8 +194,12 @@ export const useAlgSweep = create<AlgSweepState>((set, get) => ({
       const foldedAt = Math.max(st.foldedAt, wire.foldedAt ?? 0);
       adopt(puzzle, setSlug, merged, foldedAt);
       // 别的设备折叠过 ⟹ 本地那批陈旧记录要跟着掉,否则下次合并又飞回云端
-      pruneFoldedSrs(puzzle, setSlug, foldedAt, markedKeys());
       if (dirty) queuePut(puzzle, setSlug);
+      if (!foldedAt) return;
+      await useTrainerMarks.getState().foldReady;
+      if (token !== loadToken || session !== getSessionToken()) return;
+      const marked = markedKeys(puzzle, setSlug);
+      if (marked) pruneFoldedSrs(puzzle, setSlug, foldedAt, marked);
     })();
   },
 
@@ -188,8 +213,10 @@ export const useAlgSweep = create<AlgSweepState>((set, get) => ({
     queuePut(puzzle, setSlug);
 
     // 折叠:水位以下一个都不折(库内集永远走这条,行为与今天完全一致)
-    const recs = useAlgSrs.getState().recs;
-    const keys = foldableKeys(roundKeys, k => k in recs, markedKeys(), Object.keys(recs).length);
+    const marked = markedKeys(puzzle, setSlug);
+    const srs = useAlgSrs.getState();
+    if (!marked || srs.loading || srs.puzzle !== puzzle || srs.set !== setSlug || srs.sets) return;
+    const keys = foldableKeys(roundKeys, k => k in srs.recs, marked, Object.keys(srs.recs).length);
     if (keys.length === 0) return;
     foldLocalSrs(puzzle, setSlug, keys);
     if (!cloudEnabled()) return;
@@ -231,9 +258,12 @@ export const useAlgSweep = create<AlgSweepState>((set, get) => ({
  * 先给本地那份(同步,首屏就能画),登录时再拉云端覆盖。
  */
 export async function readSweep(puzzle: string, setSlug: string): Promise<SetSweep> {
+  const session = getSessionToken();
+  const wire = await cloudGet(puzzle, setSlug);
+  if (session !== getSessionToken()) return emptySweep();
+  // The hub may have unmounted and a new round started during this read.
   const local = loadLocal(puzzle, setSlug);
   const localSweep: SetSweep = { counts: local.counts, cursor: local.cursor, t: local.t };
-  const wire = await cloudGet(puzzle, setSlug);
   if (!wire) return localSweep;
   const { merged } = mergeSweep(localSweep, { counts: countsFor(setSlug, wire.sweeps), cursor: wire.cursor ?? null, t: wire.t ?? 0 });
   persistLocal(puzzle, setSlug, { ...merged, foldedAt: Math.max(local.foldedAt, wire.foldedAt ?? 0) });
@@ -248,8 +278,8 @@ export const readLocalSweep = (puzzle: string, setSlug: string): SetSweep => {
 
 export function resetAlgSweepProfile() {
   ++loadToken;
-  putFor = null;
-  cloudDown = false;
+  pending.clear();
   if (putTimer) clearTimeout(putTimer);
+  putTimer = null;
   useAlgSweep.setState(useAlgSweep.getInitialState(), true);
 }

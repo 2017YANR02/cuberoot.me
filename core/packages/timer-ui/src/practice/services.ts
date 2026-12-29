@@ -2,8 +2,9 @@ import type { ReplayAttemptSource } from '@cuberoot/shared/practice/replay-train
 
 export type { ReplayAttemptSource };
 export interface PracticeServices {
-  /** Installed profiles share an origin. The website retains its existing unprefixed keys. */
   prefix: string;
+  /** Web only scopes account-synced progress. Installed profiles already scope every key. */
+  progressPrefix?(): string;
   owner(): string;
   token(): string;
   api(path: string): string;
@@ -31,7 +32,9 @@ export const handleApi = async <T>(r: Response): Promise<T> => {
 };
 export const linkedReplayPractice = (...args: Parameters<NonNullable<PracticeServices['replay']>>) => services?.replay?.(...args);
 export const petReact = (event: 'happy' | 'reactAnnoyed') => services?.react?.(event);
-const scoped = (key: string) => (services?.prefix ?? '') + key;
+const isProgress = (key: string) => /^(?:srs:|sweep:|trainer:marks:|alg:preferred:)/.test(key);
+const scoped = (key: string) =>
+  (services?.progressPrefix && isProgress(key) ? services.progressPrefix() : services?.prefix ?? '') + key;
 export function persistItem(key: string, value: string) {
   if (services) return services.save(scoped(key), value);
   try { localStorage.setItem(key, value); return true; } catch { return false; }
@@ -41,6 +44,11 @@ export const practiceStorage = {
   get length() { return localStorage.length; },
   key(index: number) {
     const key = localStorage.key(index);
+    if (key && services?.progressPrefix) {
+      const profile = services.progressPrefix();
+      if (profile && key.startsWith(profile)) return key.slice(profile.length);
+      if (profile && isProgress(key)) return null;
+    }
     const prefix = services?.prefix ?? '';
     return key?.startsWith(prefix) ? key.slice(prefix.length) : null;
   },

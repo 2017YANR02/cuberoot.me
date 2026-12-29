@@ -28,205 +28,194 @@
   line-height: 1.65;
 }
 
-.trainer {
+/* TimerWorkspace and InstalledPractice reserve the toolbar and safe area. */
+.host {
+  overflow-y: auto;
+}
+.trainer, .start, .done, .play, .question, .response {
   display: flex;
-  min-width: 0;
   flex-direction: column;
   align-items: center;
-  padding: 16px 0 56px;
-}
-
-.status {
-  margin: 24px 0;
-  color: var(--muted-foreground);
+  min-width: 0;
   text-align: center;
 }
-
-.guideRow,
-.progressWrap {
-  width: 100%;
-  max-width: 680px;
+.trainer {
+  box-sizing: border-box;
+  width: min(100%, 70rem);
+  margin-inline: auto;
+  gap: clamp(8px, 2vh, 20px);
+  padding: 16px;
 }
+.host .trainer {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+}
+.trainer > :global(.practice-progress) { flex-shrink: 0; }
 
-.guideRow {
+.guideRow, .actions, .doneActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
 }
-
-.progressWrap {
-  margin-bottom: 16px;
-}
-
-.progress {
-  position: relative;
-  height: 24px;
-  overflow: hidden;
-  border-radius: 6px;
-  background: var(--muted);
-}
-
-.progressFill {
-  height: 100%;
-  background: var(--signal-info);
-  transition: width 300ms ease;
-}
-
-.progressText {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--foreground);
-  font-size: 0.82rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 2px var(--background);
-}
-
-.image {
-  margin: 16px 0;
-  line-height: 0;
-}
-
-.imagePaused {
-  filter: brightness(0.15);
-}
-
-.hint {
-  min-height: 1.5em;
-  margin: 12px 0;
+.guideRow > *, .clear {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
   color: var(--muted-foreground);
-  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
 }
+.clear { color: var(--destructive); }
+.guideRow > :is(a, button):hover { color: var(--foreground); }
 
-.shake {
-  animation: headShake 1s ease;
+.start, .done, .status {
+  margin: auto;
+  padding-block: 24px;
+  gap: 20px;
 }
-
-.hint:empty { display: none; }
-
+.start h2, .done h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-weight: 600;
+}
+.host .status { flex: 0 0 auto; }
+.status, .hint { color: var(--muted-foreground); }
+.status p, .score, .mistakes { margin: 0; }
+.score { font-size: 1.2rem; }
+.correct { color: var(--signal-success); }
+.mistakes { color: var(--destructive); }
+.primaryAction:global(.btn-primary), .actions > *, .doneActions > *, .status button,
+.scopeActions > button, .scopeFooter > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 18px;
+  text-decoration: none;
+}
+.primaryAction:global(.btn-primary) {
+  min-height: 48px;
+  padding: 12px 26px;
+  gap: 9px;
+  font-size: 1.0625rem;
+}
+.shortcut { font: 500 .75rem var(--font-sans, sans-serif); opacity: .72; }
 @media (pointer: coarse), (hover: none) {
   .shortcut { display: none; }
-  .status button { min-height: 44px; }
 }
-
-.primaryAction {
-  min-height: 46px;
-  padding: 10px 28px;
-  font-size: 1.1rem;
+:is(.trainer, .done, .scope) :is(button, a):focus-visible {
+  outline: none;
+  color: var(--accent);
 }
+:is(.trainer, .done, .scope) :global(.btn-primary):focus-visible {
+  background: var(--foreground);
+  color: var(--background);
+}
+:is(.trainer, .done, .scope) :is(button, a):active { opacity: .7; }
 
-.actions,
-.doneActions {
+.play {
+  width: 100%;
+  margin-block: auto;
+  gap: clamp(12px, 2vh, 20px);
+}
+.host .play {
+  flex: 1;
+  min-height: 0;
+  justify-content: center;
+  justify-content: safe center;
+}
+.question {
+  flex: none;
+  max-width: 100%;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.image {
+  --case-size: min(250px, 30vh, 58vw);
+  width: var(--case-size);
+  max-width: 100%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 0;
+}
+/* SQ1 crops a double-size SVG or image inside its square wrapper. */
+.image > *, .trainer:not([data-set="sq1-shape"]) .image :is(svg, img) {
+  max-width: 100%;
+  max-height: var(--case-size);
+  object-fit: contain;
+}
+.hint {
+  line-height: 1.4;
+  font-size: .9375rem;
+  outline: none;
+  text-wrap: balance;
+}
+.question[data-correction] .hint { color: var(--foreground); font-weight: 600; }
+.answer {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px 12px;
+  gap: 4px 8px;
+  max-width: 100%;
 }
-
-.actions {
-  margin-top: 8px;
-}
-
-.actions > a {
-  display: inline-flex;
-  align-items: center;
-}
-
-.answer {
-  margin-top: 24px;
-  text-align: center;
-}
-
-.answer::before {
-  content: '';
-  display: block;
-  width: min(100%, 360px);
-  margin: 0 auto 18px;
-  border-top: 1px solid var(--border-default);
-}
-
-.answerName {
-  margin-bottom: 8px;
-  font-size: 1.5rem;
-  font-weight: 700;
-}
-
-.answerSolution {
-  color: var(--muted-foreground);
-  font-size: 0.9rem;
-}
-
-.done {
-  padding: 32px 0 64px;
-  text-align: center;
-}
-
-.done h2 {
-  margin-top: 0;
-}
-
-.score {
-  margin: 16px 0;
-  font-size: 1.2rem;
-}
-
-.correct {
-  color: var(--signal-success);
-}
-
-.mistakes {
-  color: var(--signal-danger);
-}
-
-.doneActions {
-  margin-top: 28px;
-}
-
-.textLinkButton {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-}
-
-@media (max-width: 640px) {
-  .header,
-  .navRow,
-  .body {
-    padding-inline: 16px;
-  }
-
-  .trainer {
-    padding-top: 10px;
-  }
-
-  .actions > *,
-  .doneActions > * {
-    min-height: 44px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .progressFill {
-    transition: none;
-  }
-
-  .shake {
-    animation: none;
-  }
-}
-
-
+.answer code { font-size: .9375rem; text-wrap: balance; }
+.answer:empty { display: none; }
 .response {
-  display: contents;
+  width: 100%;
+  gap: 10px;
+  min-height: 148px;
+}
+.actions { gap: 6px 12px; }
+.actions > * { font-size: .9375rem; }
+@media (max-width: 560px) {
+  .guideRow { gap: 10px; }
+  .actions > * { font-size: .875rem; padding-inline: 12px; }
+  .play[data-many] .image { --case-size: clamp(120px, 18vh, 180px); }
+  .trainer, .play, .response { gap: 8px; }
+  .question { gap: 4px; }
+  .hint, .answer code { font-size: .875rem; }
 }
 
+/* Put long keyboards beside the figure, and keep short landscape views usable. */
+@media (min-width: 760px), (min-width: 640px) and (max-height: 600px) {
+  .play[data-many] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+    grid-template-rows: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .play[data-many] .response { max-height: 100%; }
+  .play[data-many] .question { align-self: safe center; }
+}
+@media (min-width: 640px) and (max-height: 600px) {
+  .play {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .image { --case-size: min(205px, 41vh, 28vw); }
+  .question { align-self: safe center; }
+  .response { max-height: 100%; }
+  .hint, .answer code { font-size: .8125rem; }
+  .actions > * { padding-inline: 12px; font-size: .875rem; }
+  .trainer { gap: 4px; }
+}
 .scope {
+  box-sizing: border-box;
   width: min(100%, 880px);
   margin-inline: auto;
-  padding: 16px;
+  padding: 0;
 }
 
 .scopeActions,
@@ -262,8 +251,9 @@
 
 .scopeCase {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 8px;
   flex: 0 0 48px;
   padding-inline: 4px;
 }
@@ -317,118 +307,10 @@
   bottom: 0;
   justify-content: flex-end;
   margin-top: 20px;
-  padding: 12px;
-  background: var(--card);
-  border-radius: 8px;
+  padding: 10px 0;
+  background: var(--background);
 }
 
 .scopeFooter > span {
   margin-right: auto;
-}
-
-/* PLL has 21 short answers: keep all of them beside the case on short screens.
-   Other recognition sets retain their existing layouts and keyboard sizing. */
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 640px) {
-  .pllTrainer {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    grid-template-areas: 'progress guide' 'image response';
-    align-items: start;
-    gap: 8px 16px;
-    width: min(100%, 1040px);
-    margin-inline: auto;
-    padding: 8px 16px 16px;
-  }
-
-  .pllTrainer .guideRow {
-    grid-area: guide;
-    justify-content: flex-end;
-    margin: 0;
-  }
-
-  .pllTrainer .guideRow > a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding-block: 6px;
-  }
-
-  .pllTrainer .progressWrap {
-    grid-area: progress;
-    align-self: center;
-    margin: 0;
-  }
-
-  .pllTrainer .image {
-    grid-area: image;
-    display: flex;
-    justify-content: center;
-    margin: 0;
-    min-width: 0;
-  }
-
-  .pllTrainer .image > div {
-    width: min(100%, calc(100vh - 80px));
-    width: min(100%, calc(100dvh - 80px));
-    aspect-ratio: 1;
-  }
-
-  .pllTrainer .image img {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
-  .pllTrainer .response {
-    grid-area: response;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    min-width: 0;
-  }
-
-  .pllTrainer .hint {
-    margin: 0 0 6px;
-    font-size: 0.85rem;
-  }
-
-  .pllTrainer :global(.on-screen-keyboard) {
-    grid-template-columns: repeat(7, minmax(44px, 1fr));
-    max-width: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .pllTrainer :global(.kbd-btn) {
-    min-height: 44px;
-    padding: 4px;
-  }
-
-  .pllTrainer .actions {
-    margin-top: 6px;
-  }
-
-  .pllTrainer .actions > :global(.btn-secondary) {
-    min-height: 44px;
-    padding-block: 6px;
-  }
-
-  .pllTrainer .answer {
-    margin-top: 6px;
-    max-width: 100%;
-  }
-
-  .pllTrainer .answer::before {
-    display: none;
-  }
-
-  .pllTrainer .answerName {
-    margin-bottom: 2px;
-    font-size: 1rem;
-  }
-
-  .pllTrainer .answerSolution {
-    font-size: 0.8rem;
-    overflow-wrap: anywhere;
-  }
 }

@@ -79,7 +79,7 @@ export interface TimerNetBattlePageProps {
 export function TimerNetBattlePage({ language, className, mainClassName, ariaLabel, solving, topbar, video, unavailable, lobby, room, overlays, recap }: TimerNetBattlePageProps) {
   const ownStage = room && <TimerNetBattleStage {...room.stage} />;
   const toolbarCopy = TIMER_ROOM_TOOLBAR_COPY[language];
-  return <TimerWorkspace className={className} aria-label={ariaLabel} data-solving={solving ? 'true' : undefined}>
+  return <TimerWorkspace data-net-battle="" className={className} aria-label={ariaLabel} data-solving={solving ? 'true' : undefined}>
     <TimerTopbar {...topbar} controls={<>{topbar.controls}<VideoToggle video={video} /></>} />
     {unavailable && <div className="timer-workspace-main"><p className="battle-empty">{unavailable}</p></div>}
     {!room && lobby && <div className={`timer-workspace-main ${mainClassName ?? ''}`}><TimerRoomLobby {...lobby} /></div>}

@@ -1,9 +1,11 @@
 'use client';
+import './solve-number.css';
 
 import { getUsableViewport } from './host-viewport';
 import {
   TIMER_HISTORY_QUICK_ACTION_CONTRACTS,
   formatSolveResult,
+  timerSolvePenalty,
   timerHistoryQuickActionStates,
   type Penalty,
   type Solve,
@@ -162,7 +164,8 @@ function TimerHistoryQuickMenu({
   const [sheetMaxHeight, setSheetMaxHeight] = useState<number | null>(null);
   const actionStates = timerHistoryQuickActionStates({
     menuOpen: true,
-    currentPenalty: solve.penalty,
+    currentPenalty: timerSolvePenalty(solve),
+    event: solve.event,
     canChangePenalty: !!actions.onChangePenalty,
     canComment: !!actions.onComment,
     canDelete: !!actions.onDelete,
@@ -349,7 +352,7 @@ function TimerHistoryQuickMenu({
           style={{ maxHeight: sheetMaxHeight ?? undefined }}
         >
           <div className="timer-history-quick-heading">
-            #{index + 1} {formatSolveResult(solve)}
+            <span className="timer-solve-number">#{index + 1}</span> {formatSolveResult(solve)}
           </div>
           {items}
         </div>
@@ -532,11 +535,15 @@ export function TimerHistoryRow({
         {selectionMode !== 'none' && (
           <span aria-hidden="true" className="timer-history-selection-indicator" />
         )}
-        <span aria-label={`# ${index + 1},`} className="idx">{index + 1}</span>
+        <span aria-label={`# ${index + 1},`} className="idx timer-solve-number">{index + 1}</span>
         <span className="time">
           {formatSolveResult(solve)}
-          {solve.penalty === '+2' && <span className="penalty-flag">(+2)</span>}
-          {solve.comment && <span className="comment-flag" title={solve.comment}>·</span>}
+          {timerSolvePenalty(solve) === '+2' && <span className="penalty-flag">(+2)</span>}
+          {solve.comment && (
+            <span className="comment-flag" title={solve.comment} role="img" aria-label={solve.comment}>
+              <MessageSquare aria-hidden="true" size={14} />
+            </span>
+          )}
           {resultExtras && <span className="sr-only">, </span>}
           {resultExtras}
         </span>

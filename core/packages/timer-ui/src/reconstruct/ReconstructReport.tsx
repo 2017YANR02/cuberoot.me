@@ -208,7 +208,7 @@ function ReconstructReportBody({
   const displayedMethod = live ? analysis?.method ?? method : method;
   const captured = solve.videoNotation;
   const reconText = useMemo(() => captured ? {
-    ...(method === 'cfop' ? presentVideoCrossDown(captured.result) : captured.result),
+    ...(method === 'cfop' && !captured.result.cameraNotation ? presentVideoCrossDown(captured.result) : captured.result),
     cameraNotation: true,
   } : analysis?.text
     ? displayedMethod === 'cfop' ? applyReconTextOverride(analysis.text, solve.reconstruction) : analysis.text
@@ -249,6 +249,8 @@ function ReconstructReportBody({
     ? snapshotReconNotation(reconText) : null, [live, solve.event, method, analysis?.status, analysis?.provisional, reconText]);
   useEffect(() => { onReviewSnapshot?.(reviewSnapshot); }, [onReviewSnapshot, reviewSnapshot]);
 
+  // Keep the review trigger mounted while analysis fills in the notation controls.
+  const [notationToolbar, setNotationToolbar] = useState<HTMLDivElement | null>(null);
   const [reportUI, setReportUI] = useState(initialReportUI);
 
   const dt = new Date(solve.ts);
@@ -477,7 +479,7 @@ function ReconstructReportBody({
 
   const extras=reportNotationExtras(solve,playbackRecon,initialReportUI(solve.reconOk),tr,{recordGyro:host.recordGyro,canEnableGyro:Boolean(host.onEnableGyro),canFeedback:Boolean(onReconFeedback)});
   const composition=reportComposition({solve,recon:reconText,analysis:analysis??null,hasAnalysis:Boolean(analysisInput),scoreable,state:reportUI,tr,
-    hasCfopTraining:Boolean(training),hideActions,hasTable:Boolean(stageSegs||walk),hasMeta:false,autoMemoMs,hasBldMemo:Boolean(bldMemo),hasAssistantAction:Boolean(assistantAction && hideActions)});
+    hasCfopTraining:Boolean(training),hideActions,hasTable:Boolean(stageSegs||walk),hasMeta:false,autoMemoMs,hasBldMemo:Boolean(bldMemo)});
   const summary = reportSummary(solve, { stm: stmCount, tps: stmTps, fluency }, tr,
     hideDate ? undefined : { short: solveDate, full: `${solveDate} ${dt.toLocaleTimeString()}` });
   const document=resolveReportSlots(composition,{
@@ -492,8 +494,7 @@ function ReconstructReportBody({
     summary: summaryTarget
       ? createPortal(<ReportContent node={summary} dispatch={() => {}} />, summaryTarget)
       : <ReportContent node={summary} dispatch={() => {}} />,
-    actions:<ReconstructActions host={host} solve={solve} onUseScramble={onUseScramble} placement="report" snapshot={reviewSnapshot} assistant={assistantAction}/>,
-    'assistant-action':assistantAction,
+    actions:<ReconstructActions host={host} solve={solve} onUseScramble={onUseScramble} placement="report" snapshot={reviewSnapshot}/>,
     'cfop-training': training,
     analysis:<>{analysisBlock}
       {scoreable && method === 'cfop' && solve.penalty !== 'DNS' && solve.reconOk !== false && slots && host.renderPairPlayer &&
@@ -519,8 +520,9 @@ function ReconstructReportBody({
           rotations={reconText?.rotations}
           gyro={solve.gyro ?? null}
           deviceModel={solve.device?.model ?? null}
-          side={playbackRecon ? ({ idx, gesture, playFrom }) => (
+          side={playbackRecon || assistantAction ? ({ idx, gesture, playFrom }) => (<>
             <StepMoveList
+              toolbar={assistantAction ? notationToolbar : null}
               method={method}
               recon={reconText}
               reference={analysis?.reference ?? null}
@@ -528,11 +530,13 @@ function ReconstructReportBody({
               currentIdx={idx} currentGesture={gesture}
               onSeek={playFrom}
               notice={extras.notice && <ReportContent node={extras.notice} dispatch={()=>host.onEnableGyro?.()}/>}
-              feedback={<>
-                <ReportContent node={extras.feedback} dispatch={action=>onReconFeedback?.(reduceReportUI(initialReportUI(solve.reconOk),action).feedback??undefined)}/>
-              </>}
+              feedback={<ReportContent node={extras.feedback} dispatch={action=>onReconFeedback?.(reduceReportUI(initialReportUI(solve.reconOk),action).feedback??undefined)}/>}
             />
-          ) : undefined}
+            {assistantAction && <div className="sml-head sml-review-toolbar">
+              <div ref={setNotationToolbar} />
+              {assistantAction}
+            </div>}
+          </>) : undefined}
         />,
   }}/>;
 }

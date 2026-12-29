@@ -229,6 +229,8 @@ interface TrainerMarksState {
    */
   sets: string[] | null;
   marks: CaseMarks;
+  /** Pending single-set cloud merge. Only a successful merge (or local-only mode) permits pruning. */
+  foldReady: boolean | Promise<void>;
   /** 进 select/run 页调用:装本地,登录则再拉云端合并(带竞态 token)。 */
   loadMarks: (puzzle: string, set: string) => void;
   /** 合练版:一次装 N 个 set,合并成一张带前缀的表。 */
@@ -240,7 +242,7 @@ interface TrainerMarksState {
 let loadToken = 0;
 
 /** 拉一个 set 的云端标记(失败返回 null,调用方退化成纯本地)。 */
-async function fetchSetMarks(puzzle: string, setSlug: string, session: string): Promise<CaseMarks | null> {
+async function fetchSetMarks(puzzle: string, setSlug: string, session: string, readOnly = false): Promise<CaseMarks | null> {
   if (!session || getSessionToken() !== session) return null;
   try {
     const data = await handleApi<{ marks: CaseMarks }>(
@@ -249,7 +251,7 @@ async function fetchSetMarks(puzzle: string, setSlug: string, session: string): 
     if (getSessionToken() !== session) return null;
     // 云端可能还留着老版本设备写上去的退役字段——同样洗掉,并把清除回传
     const { marks, cleaned } = dropRetiredMarkData(data.marks, Date.now());
-    if (cleaned.length > 0) queueUpload(puzzle, setSlug, cleaned, session);
+    if (!readOnly && cleaned.length > 0) queueUpload(puzzle, setSlug, cleaned, session);
     return marks;
   } catch (e) {
     console.warn('[trainer-marks] cloud load failed, local only', e);
@@ -257,28 +259,38 @@ async function fetchSetMarks(puzzle: string, setSlug: string, session: string): 
   }
 }
 
+/** 仅供总览核对超出题库大小的计数。云端明细缺失时不能用空的本地缓存覆盖聚合。 */
+export async function readProgressMarks(puzzle: string, set: string): Promise<CaseMarks | null> {
+  const session = getSessionToken();
+  if (!session) return loadLocal(puzzle, set);
+  const cloud = await fetchSetMarks(puzzle, set, session, true);
+  if (!cloud || getSessionToken() !== session) return null;
+  return mergeMarks(loadLocal(puzzle, set), cloud).merged;
+}
+
 export const useTrainerMarks = create<TrainerMarksState>((set, get) => ({
   puzzle: null,
   set: null,
   sets: null,
   marks: {},
+  foldReady: false,
 
   loadMarks: (puzzle, setSlug) => {
     const token = ++loadToken;
     const session = getSessionToken();
-    set({ puzzle, set: setSlug, sets: null, marks: loadLocalClean(puzzle, setSlug) });
-    if (!session) return;
-    void (async () => {
-      const cloud = await fetchSetMarks(puzzle, setSlug, session);
-      if (!cloud || token !== loadToken || getSessionToken() !== session) return;
+    const marks = loadLocalClean(puzzle, setSlug);
+    const foldReady = !session || fetchSetMarks(puzzle, setSlug, session).then(cloud => {
+      if (token !== loadToken || getSessionToken() !== session) return;
+      if (!cloud) { set({ foldReady: false }); return; }
       // 合并基准用「此刻」的本地(拉取期间用户可能已经涂了几个)
       const st = get();
       if (st.puzzle !== puzzle || st.set !== setSlug) return;
       const { merged, toUpload } = mergeMarks(st.marks, cloud);
       persistLocal(puzzle, setSlug, merged);
-      set({ marks: merged });
+      set({ marks: merged, foldReady: true });
       if (toUpload.length > 0) queueUpload(puzzle, setSlug, toUpload);
-    })();
+    });
+    set({ puzzle, set: setSlug, sets: null, marks, foldReady });
   },
 
   loadMarksMulti: (puzzle, sets) => {
@@ -291,7 +303,7 @@ export const useTrainerMarks = create<TrainerMarksState>((set, get) => ({
     };
     const local: CaseMarks = {};
     for (const slug of sets) Object.assign(local, prefixed(slug, loadLocalClean(puzzle, slug)));
-    set({ puzzle, set: sets.join('+'), sets: [...sets], marks: local });
+    set({ puzzle, set: sets.join('+'), sets: [...sets], marks: local, foldReady: false });
     if (!session) return;
     void (async () => {
       // 每个成员 set 各自合并、各自回传 —— 云端仍是「一套 set 一张表」,合练不引入新表
@@ -350,7 +362,6 @@ export const useTrainerMarks = create<TrainerMarksState>((set, get) => ({
  */
 export async function resetSetMarks(puzzle: string, setSlug: string): Promise<void> {
   const session = getSessionToken();
-  dropPending(puzzle, setSlug);
   const local = loadLocal(puzzle, setSlug);
   const t = mutationTime();
 
@@ -358,17 +369,19 @@ export async function resetSetMarks(puzzle: string, setSlug: string): Promise<vo
     if (typeof window !== 'undefined') practiceStorage.removeItem(marksKey(puzzle, setSlug));
   } else {
     const cloud = await fetchSetMarks(puzzle, setSlug, session);
-    if (getSessionToken() !== session) return;
-    const keys = [...new Set([...Object.keys(local), ...Object.keys(cloud ?? {})])];
+    if (!cloud || getSessionToken() !== session) throw new Error('marks reset: cloud read failed');
+    dropPending(puzzle, setSlug);
+    const keys = [...new Set([...Object.keys(local), ...Object.keys(cloud)])];
     // 已经是墓碑、云端也没有的键不用再发一次
-    const live = keys.filter(k => local[k]?.s || cloud?.[k]);
+    const live = keys.filter(k => local[k]?.s || cloud[k]);
+    const resetTime = (k: string) => Math.max(t, cloud[k]?.t ?? 0, local[k]?.t ?? 0);
     for (let i = 0; i < live.length; i += MAX_ITEMS_PER_PUT) {
-      const items = live.slice(i, i + MAX_ITEMS_PER_PUT).map(k => ({ k, s: null, t }));
+      const items = live.slice(i, i + MAX_ITEMS_PER_PUT).map(k => ({ k, s: null, t: resetTime(k) }));
       await putItems(puzzle, setSlug, items, session);
-      if (getSessionToken() !== session) return;
+      if (getSessionToken() !== session) throw new Error('marks reset: session changed');
     }
     const tombs: CaseMarks = {};
-    for (const k of keys) tombs[k] = { t };
+    for (const k of keys) tombs[k] = { t: resetTime(k) };
     const { merged, toUpload } = mergeMarks(loadLocal(puzzle, setSlug), tombs);
     persistLocal(puzzle, setSlug, merged);
     if (toUpload.length) queueUpload(puzzle, setSlug, toUpload, session);

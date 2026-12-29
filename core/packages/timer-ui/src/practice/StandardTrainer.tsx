@@ -19,13 +19,14 @@ import {
   useTrainingSearchParams,
 } from './PracticeHost';
 import { useLang } from './messages';
+import { TimerConfirmDialog } from '../TimerConfirmDialog';
 import { CopySuccessIcon } from '@cuberoot/timer-ui/copy-success-icon';
 import { LayoutTemplate, Copy, HelpCircle, QrCode, RotateCcw, SkipForward, X } from 'lucide-react';
 import { Tooltip } from '@cuberoot/timer-ui/tooltip';
 import { ALG_CATALOG, getAlgSetMeta, type AlgCase } from '@cuberoot/shared/alg';
 import { loadTrainingAlg as loadAlg } from './practice-loader';
 import {
-  useTrainerStore, TimerState, trainerPool, trainerScramblesReady, mixSessionId,
+  useTrainerStore, TimerState, canGradeTrainerSolve, trainerPool, trainerScreenEntries, trainerScramblesReady, mixSessionId,
   completedRecapCount, readSessionSelection, subscribeTrainerHistory, type TrainerMode, type TrainerSolve,
 } from './trainer-store';
 import { timerHidesRunningUi } from '@cuberoot/shared/timer';
@@ -73,9 +74,8 @@ import OrientationPicker from './OrientationPicker';
 import TrainerSplitScreen from './TrainerSplitScreen';
 import { hasScrambleSolution, puzzleHasSmartCube, scrambleSolution } from './smartcube';
 import { resolveAlgPuzzle } from '@cuberoot/shared/timer/training-events';
-import { useAlgSrs, autoMarkFromSrs } from './alg-srs-store';
-import { useAlgSweep } from './alg-sweep-store';
-import { gradeFromSolve } from '@cuberoot/shared/practice/alg-srs';
+import { useAlgSrs } from './alg-srs-store';
+import { memoSweepBaseline, useAlgSweep } from './alg-sweep-store';
 import './trainer.css';
 import './memory.css';
 
@@ -84,6 +84,21 @@ import { Spinner } from './PracticeHost';
 import { ClientLoadStatus } from './PracticeHost';
 import { SettingsPopover } from './TrainingSettings';
 
+
+// Keep the animation clock below session, cube and history subscriptions.
+// External devices can report an already-running attempt on the first frame.
+function RunningTrainerClock({ startedAt, font }: { startedAt: number; font: string }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    let frame = requestAnimationFrame(tick);
+    function tick() {
+      setNow(Date.now());
+      frame = requestAnimationFrame(tick);
+    }
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <TimerDisplay state={TimerState.RUNNING} ms={Math.max(0, now - startedAt)} font={font} />;
+}
 
 // The light bulb answers the exact scramble, including randomized turns. The
 // library link still opens every alternative from its original reference state.
@@ -133,7 +148,7 @@ function TrainerResultDialog({ title, onClose, onClear, children }: {
     dialogRef.current?.querySelector<HTMLButtonElement>('.alg-admin-modal-head .clear-btn')?.focus();
   }, [canClear]);
   return (
-    <div className="alg-admin-modal-backdrop" {...backdropProps} data-no-timer>
+    <div className="alg-admin-modal-backdrop trainer-review-backdrop" {...backdropProps} data-no-timer>
       <div ref={dialogRef} className="alg-admin-modal trainer-review-dialog" data-af-glass-optics="frosted" data-site-surface="popover" role="dialog" aria-modal="true" aria-labelledby={titleId}
         onKeyDown={event => {
           if (event.key !== 'Tab') return;
@@ -300,7 +315,8 @@ export function StandardTrainer<C extends PracticeCube>({
   const params = useParams<{ puzzle: string; set: string }>();
   const puzzleParam = (Array.isArray(params?.puzzle) ? params.puzzle[0] : params?.puzzle) ?? '';
   const setSlug = (Array.isArray(params?.set) ? params.set[0] : params?.set) ?? '';
-  const isZh = useLang() === 'zh';
+  const language = useLang();
+  const isZh = language === 'zh';
   const router = useRouter();
 
   // 训练范围:subgroup 页的训练按钮带 ?scope=<组slug> 进来,只练该组(筛选/默认 replace)
@@ -501,6 +517,7 @@ export function StandardTrainer<C extends PracticeCube>({
   const setSrsFillExtra = useTrainerStore(s => s.setSrsFillExtra);
   const srsAutoMark = useTrainerStore(s => s.srsAutoMark);
   const setSrsAutoMark = useTrainerStore(s => s.setSrsAutoMark);
+  const canGradeSolves = useTrainerStore(canGradeTrainerSolve);
   const srsFromSolves = useTrainerStore(s => s.srsFromSolves);
   const setSrsFromSolves = useTrainerStore(s => s.setSrsFromSolves);
   const room = useTrainerStore(s => s.room);
@@ -539,19 +556,6 @@ export function StandardTrainer<C extends PracticeCube>({
   const setSolvePenalty = useTrainerStore(s => s.setSolvePenalty);
   const deleteSolve = useTrainerStore(s => s.deleteSolve);
   const clearSolves = useTrainerStore(s => s.clearSolves);
-
-  // allow-hydration-volatile-state: now is invisible in the SSR idle timer and starts changing only while running.
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (timerState !== TimerState.RUNNING) return;
-    let raf = 0;
-    const tick = () => {
-      setNow(Date.now());
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [timerState]);
 
   useEvidence({ timerState, solves, puzzle, setSlug, mode });
   // 偏好(pre-AUF / 计时 / 模式 / 字体)只在挂载后补水 —— SSG 壳渲染默认值,避免水合不一致
@@ -806,20 +810,12 @@ export function StandardTrainer<C extends PracticeCube>({
     if (!sessionReadyRef.current) return;
     const n = multiRef.current ? 3 : 1;
     const st = useTrainerStore.getState();
-    // 三条一屏必须三条全部就绪才整屏推进;单条只等当前题。先拦再自动标记,
-    // 否则点加载中的空白也会被误记成「已掌握」。store.nextScramble 另有单题兜底。
+    // 本轮末屏可能不足三题，只标记已经显示且打乱就绪的题目。
     if (!trainerScramblesReady(st, n)) return;
-    {
-      // 三条一屏:走掉的是屏上那三条(当前 + 预抽的 peek / peek2),三条一起标。
-      markPassedAsMastered(multiRef.current
-        ? [st.currentKey, st.hist.list[st.hist.idx]?.bottomKey, st.peek?.key, st.peek?.bottomKey, st.peek2?.key, st.peek2?.bottomKey]
-        : [st.currentKey, st.hist.list[st.hist.idx]?.bottomKey]);
-    }
-    // 房间协同:领取是异步网络往返,连调 nextScramble 会被 roomBusy 串行化吞掉后两次 ——
-    // 交给单一 roomAdvance(n) 内部按序 await 领 n 步(三条一屏 = 切下一屏三条)。
-    if (st.room) { void st.roomAdvance(n); return; }
-    for (let i = 0; i < n; i++) nextScramble();
-  }, [nextScramble]);
+    const entries = trainerScreenEntries(st, n);
+    markPassedAsMastered(entries.flatMap(entry => [entry.key, entry.bottomKey]));
+    nextScramble(n);
+  }, [markPassedAsMastered, nextScramble]);
 
   /** 邀请二维码弹窗(建房后自动弹一次)。 */
   const [qrOpen, setQrOpen] = useState(false);
@@ -869,7 +865,13 @@ export function StandardTrainer<C extends PracticeCube>({
     onCancel: finishExternal,
     onConnectionLost: () => finishExternal('bluetooth'),
   });
-  const practicePaused = layoutEditing || qrOpen || solution != null || metaCase != null || resultSolve != null || optsOpen || historyOpen || (trainingHost != null && statsExpanded);
+  const [pendingClear, setPendingClear] = useState<typeof solves | null>(null);
+  // A new solve or session invalidates the destructive action the user saw.
+  const confirmingClear = active && sessionReady && pendingClear === solves;
+  useEffect(() => {
+    if (!confirmingClear) setPendingClear(null);
+  }, [confirmingClear]);
+  const practicePaused = trainingHost?.inputBlocked || confirmingClear || layoutEditing || qrOpen || solution != null || metaCase != null || resultSolve != null || optsOpen || historyOpen || (trainingHost != null && statsExpanded);
   // Device panels block page shortcuts, but the live cube must keep receiving moves.
   const overlayOpen = !active || devices.open || deviceOpen || practicePaused;
   const overlayOpenRef = useRef(false);
@@ -1164,39 +1166,6 @@ export function StandardTrainer<C extends PracticeCube>({
     };
   }, [advanceScramble]);
 
-  /**
-   * 计时成绩也算一次「复习」—— 手上做出来了就是记得住,这一把该喂回记忆调度里,
-   * 否则计时练一整晚,记忆模式明天还当你没碰过。
-   *
-   * 去重:只有**当前到期**(或从没练过)的 case 才计分。同一个 case 在一场里连做十把,
-   * 第一把之后它已经被排到未来了,后面九把不再改期 —— 这正是间隔重复要的语义。
-   * 快慢基线取本场全部成功成绩的中位数(见 gradeFromSolve)。
-   */
-  const gradeSrs = useAlgSrs(s => s.grade);
-  const lastGradedSolve = useRef(-1);
-  // Restored solves are history, not new attempts in this mounting of the trainer.
-  useEffect(() => { lastGradedSolve.current = solves.length - 1; }, [storePuzzle, storeSet]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!sessionReady || !srsFromSolves || solves.length === 0) return;
-    // 训练模式(随机抽)不产生任何持久进度:LSLL 一套 149,188 个 case,随机刷出来的
-    // 排期既过不完一轮、也永远抽不全,只会把每用户 20,000 条的记录额度白白吃掉。
-    // 指针照常前进 —— 否则中途切到复习模式会把之前随机刷的那一串补记一遍。
-    const skip = mode === 'train';
-    const okMs = solves.filter(s => !s.bottomKey && s.penalty === 'ok').map(s => s.ms).sort((a, b) => a - b);
-    const median = okMs.length >= 3 ? okMs[Math.floor(okMs.length / 2)] : null;
-    const now = Date.now();
-    for (let i = Math.max(0, lastGradedSolve.current + 1); i < solves.length; i++) {
-      const sv = solves[i];
-      lastGradedSolve.current = i;
-      if (skip || sv.bottomKey || sv.chain?.missed) continue;
-      const rec = useAlgSrs.getState().recs[sv.caseKey];
-      if (rec && rec.n > 0 && rec.d > now) continue;   // 这张卡今天已经排过期了
-      const g = gradeFromSolve(sv.ms, sv.penalty, median);
-      const next = gradeSrs(sv.caseKey, g);
-      if (useTrainerStore.getState().srsAutoMark) autoMarkFromSrs(sv.caseKey, next, g);
-    }
-  }, [sessionReady, solves, srsFromSolves, gradeSrs, mode]);
-
   // ── 成绩驱动的标记升降级建议(只建议不自动改,标记主权在用户)──
   // 升:该 case 近 5 把全成功,且这 5 把的中位数不慢于本 session 全部成功成绩的中位数
   // 降:已掌握的 case 连续 2 把 DNF。每个 (case, 方向) 一个 session 只提一次。
@@ -1270,18 +1239,18 @@ export function StandardTrainer<C extends PracticeCube>({
   //    也就是每一个都至少过了一遍。缺了这条,拿记忆模式练 LSLL 就永远不会折叠,
   //    20,000 条上限照样在第 66 天撞上。
   // 训练(train)不在此列:随机抽,永远抽不全。
-  const srsRecs = useAlgSrs(s => s.recs);
-  const memoAllRated = mode === 'memo' && pool.length > 0 && pool.every(k => k in srsRecs);
+  const cloudRev = useAlgSrs(s => s.cloudRev);
+  const memoAllRated = useAlgSrs(s => mode === 'memo' && !skipSweep
+    ? memoSweepBaseline(s, puzzle, setSlug, pool) : null);
   // 进场时就已经全有排期 ⟹ 那是上一场留下的,不是这一场过完的。只认「本场从缺到全」那一次
   // 跳变,否则每开一次记忆模式就白记一遍(小集不折叠,排期一直在,次次都满足)。
   const memoBaseline = useRef<boolean | null>(null);
-  useEffect(() => { memoBaseline.current = null; }, [storePuzzle, storeSet, sweepScope]);
+  useEffect(() => { memoBaseline.current = null; }, [storePuzzle, storeSet, sweepScope, mode, pool, cloudRev]);
   const sweepRecorded = useRef(false);
   useEffect(() => {
+    if (!sessionReady || memoAllRated === null) memoBaseline.current = null;
     if (!sessionReady) return;
-    if (mode === 'memo' && memoBaseline.current === null && pool.length > 0) {
-      memoBaseline.current = memoAllRated;
-    }
+    if (memoBaseline.current === null) memoBaseline.current = memoAllRated;
     const done = mode === 'recap' ? recapRoundDone
       : mode === 'memo' ? (memoAllRated && memoBaseline.current === false)
       : false;
@@ -1291,7 +1260,7 @@ export function StandardTrainer<C extends PracticeCube>({
     // 本地轮次会跨页面保留;回到同一个结束弹窗时,组件 ref 已重置但不能再记一遍。
     if (mode === 'recap' && !useTrainerStore.getState().claimRecapSweep()) return;
     recordSweep(sweepScope, pool);
-  }, [sessionReady, recapRoundDone, memoAllRated, skipSweep, mode, sweepScope, pool, recordSweep]);
+  }, [sessionReady, recapRoundDone, memoAllRated, cloudRev, skipSweep, mode, sweepScope, pool, recordSweep]);
 
   /**
    * 智能魔方出题。必须摆在下面那几个提前 return 之前 —— hook 不能条件调用;
@@ -1469,7 +1438,6 @@ export function StandardTrainer<C extends PracticeCube>({
   if (emptySelection && !trainingHost) return <div className="trainer-root">{emptySelection}</div>;
 
   const ms =
-    timerState === TimerState.RUNNING ? now - timerStarted :
     timerState === TimerState.READY || timerState === TimerState.AWAITING_READY ? 0 :
     solves.length > 0 ? solves[solves.length - 1].ms : 0;
 
@@ -1477,19 +1445,8 @@ export function StandardTrainer<C extends PracticeCube>({
   // 与智能魔方那边同一份(它在提前 return 之前就要算),别各算一次免得漂
   const currentCase = cubeCase;
 
-  // 屏上的下一条(三条一屏的第 2 条 / 单条模式下的离屏预取目标):
-  // 回看过就是历史里 idx+1 那条,否则是预抽的 peek。
-  const nextEntry = (hist.idx >= 0 && hist.idx < hist.list.length - 1)
-    ? hist.list[hist.idx + 1]
-    : peek;
+  const [, nextEntry, next2Entry] = trainerScreenEntries({ hist, peek, peek2 }, 3);
   const nextCase = nextEntry ? findCaseByKey(cases, nextEntry.key) ?? null : null;
-
-  // 再往后一格(三条一屏的第 3 条):在队尾 = 二级预抽 peek2,队尾前一格 = peek,
-  // 更靠前 = 历史里 idx+2 那条(已看过、已缓存)。
-  const next2Entry =
-    (hist.idx >= 0 && hist.idx + 2 <= hist.list.length - 1) ? hist.list[hist.idx + 2]
-    : (hist.idx >= 0 && hist.idx + 1 <= hist.list.length - 1) ? peek
-    : peek2;
   const next2Case = next2Entry ? findCaseByKey(cases, next2Entry.key) ?? null : null;
 
   // 三条一屏只在不计时模式下成立(计时是一把一把的,一屏三条无从计时)。房间协同同样支持:
@@ -1630,9 +1587,7 @@ export function StandardTrainer<C extends PracticeCube>({
     restartRecapRound();
   };
 
-  const confirmClearSolves = () => {
-    if (confirm(tr({ zh: '清空所有成绩?', en: 'Clear all solves?' }))) clearSolves();
-  };
+  const confirmClearSolves = () => setPendingClear(solves);
 
   const solutionTrigger = !isMemo && !splitActive && !multi && !doubleZbll && currentCase && currentScramble
     ? <SolverLightTrigger label={tr({ zh: '解法', en: 'Solution' })} expanded={!!solution || metaCase === currentCase}
@@ -1726,8 +1681,19 @@ export function StandardTrainer<C extends PracticeCube>({
 
   return (
     <div data-lsll={virtual ? (isMemo ? 'memory' : 'practice') : undefined} data-timer-hide-ui={timerHidesRunningUi(timerState === TimerState.RUNNING ? 'running' : 'idle', settings) ? '' : undefined}
-      data-layout-editing={layoutEditing ? '' : undefined} style={trainerLayoutStyle(settings)} className={`trainer-root trainer-root--adjustable${trainingHost && !isMemo && !splitActive && !emptySelection ? ' trainer-root--fixed' : ''}${multi ? ' trainer-root--multi' : ''}`}>
+      data-memory={isMemo ? '' : undefined} data-layout-editing={layoutEditing ? '' : undefined} style={trainerLayoutStyle(settings)} className={`trainer-root trainer-root--adjustable${trainingHost && !splitActive && !emptySelection ? ' trainer-root--fixed' : ''}${multi ? ' trainer-root--multi' : ''}`}>
       {devices.dialogs}
+      {confirmingClear && <TimerConfirmDialog
+        language={language}
+        message={tr({ zh: '清空本组所有成绩？此操作无法撤销。', en: 'Clear all solves in this session? This cannot be undone.' })}
+        confirmLabel={tr({ zh: '清空', en: 'Clear' })}
+        destructive
+        onResolve={accepted => {
+          setPendingClear(null);
+          const current = useTrainerStore.getState();
+          if (accepted && current.puzzle === puzzle && current.set === sessionId && current.solves === pendingClear) clearSolves();
+        }}
+      />}
       {SmartCubeRow && !isMemo && !splitActive && <SmartCubeRow supported={cubeSupported} externalTimerActive={devices.active}
         state={trainerCube} isZh={isZh} open={deviceOpen} onOpenChange={setDeviceOpen}
         devicePortal={trainingHost?.devicePortal} settingsPortal={cubeSettingsPortal}
@@ -1955,8 +1921,8 @@ export function StandardTrainer<C extends PracticeCube>({
               {isMemo && (
                 <div className="trainer-opts-hint">
                   {tr({
-                      zh: '看图回忆公式后自评,系统按 SM-2 间隔重复排期:记得越牢下次间隔越长,忘了当场重来。每天只出到期的那些',
-                      en: 'Recall the alg from the picture, then grade yourself. An SM-2 spaced-repetition schedule stretches the interval as memory holds and repeats it immediately when it breaks — only due cards come up each day',
+                      zh: '回忆公式后给自己评分。记得越牢，复习间隔越长。忘了的公式会在本场再出现。',
+                      en: 'Rate how well you recalled the algorithm. Better recall means a longer review interval. Forgotten cards return this session.',
                     })}
                 </div>
               )}
@@ -2156,7 +2122,7 @@ export function StandardTrainer<C extends PracticeCube>({
               )}
               {/* 极简:侧栏两块各自可隐藏(issue #30)。统计=成绩用时列表,不计时根本
                   没有用时可统计 —— 不计时时连开关一起隐掉,而不是留一个永远关着的死开关。 */}
-              <div className="trainer-opts-row trainer-opts-toggles">
+              {!(isMemo && virtual) && <div className="trainer-opts-row trainer-opts-toggles">
                 {!isMemo && <BoolToggle value={timing} onChange={value => {
                   setManualTiming(value);
                   practiceStorage.setItem('trainer:manual-timing', value ? 'on' : 'off');
@@ -2191,7 +2157,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   />
                 )}
                 {/* 计时 = 成绩统计;不计时 = 打乱历史(查看以前的打乱)。同一开关,标签随模式变。 */}
-                {!splitActive && (!trainingHost || !timing) && (
+                {!isMemo && !splitActive && (!trainingHost || !timing) && (
                   <BoolToggle
                     value={showStats}
                     onChange={setShowStats}
@@ -2199,7 +2165,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   />
                 )}
                 {/* 计时练的这几把也算复习。 */}
-                {timing && (!virtual || mode === 'recap') && (
+                {!isMemo && timing && canGradeSolves && (
                   <div className="trainer-draw-control">
                     <BoolToggle
                       value={srsFromSolves}
@@ -2216,7 +2182,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   </div>
                 )}
                 {/* 三条一屏时「上一个」整屏回看,改叫「上三个」。 */}
-                {!virtual && !splitActive && (!trainingHost || !timing) && (
+                {!virtual && !isMemo && !splitActive && (!trainingHost || !timing) && (
                   <BoolToggle
                     value={showPrevCard}
                     onChange={setShowPrevCard}
@@ -2242,7 +2208,7 @@ export function StandardTrainer<C extends PracticeCube>({
                     label={tr({ zh: '分屏', en: 'Split view' })}
                   />
                 )}
-              </div>
+              </div>}
               {!virtual && splitScreenAvailable && !isMemo && (pool.length < (doubleZbll ? 4 : 2) || room) && (
                 <div className="trainer-opts-hint trainer-split-setting">
                   {pool.length < (doubleZbll ? 4 : 2)
@@ -2260,14 +2226,14 @@ export function StandardTrainer<C extends PracticeCube>({
                 </div>
               )}
               {/* 不计时那句「单击 / 空格 / → 切下一个」不出:那是点哪都能试出来的事。 */}
-              {!virtual && timing && !devices.active && (
+              {!virtual && !isMemo && timing && !devices.active && (
                 <div className="trainer-opts-help">
                   {cubeConnected
                     ? tr({ zh: '转动开始，完成自动停表；做错可点「放弃并下一题」或按 Esc', en: 'Turn to start; completion stops the clock. Tap Skip or press Esc if you miss' })
                     : tr({ zh: '按住计时区，松开开始，点按停止', en: 'Hold the timer, release to start, then tap to stop' })}
                 </div>
               )}
-              {!virtual && <div className="trainer-opts-help trainer-keyboard-hint">
+              {!virtual && !isMemo && <div className="trainer-opts-help trainer-keyboard-hint">
                 {multi
                   ? tr({
                       zh: '1 不熟，2 掌握（上一组末题）',
@@ -2306,6 +2272,7 @@ export function StandardTrainer<C extends PracticeCube>({
           set={setSlug}
           cases={cases}
           pool={memoPool}
+          scrambleFont={scrambleFont}
           reviewSingleCase={linkedCaseKeys?.length === 1}
           scrambleKind={scrambleKind}
           onExit={() => {
@@ -2340,6 +2307,7 @@ export function StandardTrainer<C extends PracticeCube>({
         left={!trainingHost && leftShown} right={!trainingHost && statsVisible}
         sidebar={!trainingHost && reviewContent}
         editor={layoutEditing ? { contentKey: `${currentKey}-${multi}-${timing}-${showStageThumb}-${scramblePending}`,
+          hideableRegions: separateThumb || showLiveTrainerCube ? [] : ['cubeGap'],
           getSettings, updateSettings, language: isZh ? 'zh' : 'en', onDone: finishLayoutEditing } : undefined}
         head={<>
           {virtual && solves.at(-1)?.chain?.missed && solves.at(-1)?.scramble === currentScramble && timerState === TimerState.NOT_RUNNING &&
@@ -2406,8 +2374,9 @@ export function StandardTrainer<C extends PracticeCube>({
               />
             </div>
           )}
-          {timing && (
-            <TimerDisplay
+          {timing && (timerState === TimerState.RUNNING
+            ? <RunningTrainerClock key={timerStarted} startedAt={timerStarted} font={timerFont} />
+            : <TimerDisplay
               state={timerState}
               ms={ms}
               penalty={solves.length > 0 ? solves[solves.length - 1].penalty : undefined}

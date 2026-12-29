@@ -1,6 +1,6 @@
 'use client';
 import type { DifficultyHost } from './NativeDifficultyDialog';
-import { TimerDifficultyEditor, difficultyColor, difficultyMethod } from './TimerDifficultyEditor';
+import { TimerDifficultyEditor, difficultyColor, difficultyMethod, useDifficultyVisibility } from './TimerDifficultyEditor';
 import { TimerMenuPresence } from './TimerMenuSurface';
 
 /**
@@ -32,6 +32,7 @@ import type { TimerUiLanguage } from './TimerColorSubsetPicker';
 
 export interface TimerRandomDifficultyConfigProps {
   nativeDifficulty?: DifficultyHost;
+  onOpenChange?(open: boolean): void;
   disabled?: boolean;
   language: TimerUiLanguage;
   settings: TimerRandomDifficultySettings;
@@ -41,13 +42,14 @@ export interface TimerRandomDifficultyConfigProps {
 }
 
 export function TimerRandomDifficultyConfig({
-  nativeDifficulty, disabled = false,
+  nativeDifficulty, disabled = false, onOpenChange,
   language,
   onChange: persist,
   settings: savedSettings,
   toggleSlot,
 }: TimerRandomDifficultyConfigProps) {
   const [draft, setDraft] = useState<Partial<TimerRandomDifficultySettings> | null>(null);
+  useDifficultyVisibility(draft !== null, disabled, setDraft, onOpenChange);
   const difficultyTriggerRef = useRef<HTMLButtonElement>(null);
   const settings = { ...savedSettings, ...draft };
   const onChange = (patch: Partial<TimerRandomDifficultySettings>) => {
@@ -77,7 +79,7 @@ export function TimerRandomDifficultyConfig({
       {/* 设置仅在弹窗中显示，来源条不留空的内联面板。 */}
       {toggleSlot && createPortal(diffToggle, toggleSlot)}
       {!toggleSlot && diffToggle}
-      <TimerMenuPresence animate={!nativeDifficulty}>{draft !== null && (
+      <TimerMenuPresence animate={!nativeDifficulty && !disabled}>{!disabled && draft !== null && (
         <TimerDifficultyEditor variant="random" nativeDifficulty={nativeDifficulty} anchorRef={difficultyTriggerRef}
           language={language} disabled={disabled}
           fields={body ? [

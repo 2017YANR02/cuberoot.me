@@ -4,7 +4,7 @@ import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import '@app-foundation/navigation-ui/resize-divider.css';
 import { getUsableViewport, useHostViewportLayout } from './host-viewport';
 import { DEFAULT_SOLO_LAYOUT, type SoloLayout } from '@cuberoot/shared/timer';
-import { observeSoloSpacing } from './solo-spacing-fit';
+import { observeSoloSpacing, soloLayoutStyle } from './solo-spacing-fit';
 
 // Unfolded landscape can use compact docks on either side of the timer.
 // Keep this in sync with timer-solver-panel.css and timing-surface.css.
@@ -92,18 +92,7 @@ export function TimerWorkspace({ active = true, portraitSolver = false, panelOpe
       gridTemplateColumns: 'var(--timer-fold-columns)',
       gridTemplateRows: 'var(--timer-fold-rows)',
       gridTemplateAreas: 'var(--timer-fold-areas)',
-    }), ...(soloLayout && {
-      '--solo-scramble-gap': `${soloLayout.scrambleGap}px`,
-      '--solo-source-gap': `${soloLayout.sourceGap}px`,
-      '--solo-timer-gap': `${soloLayout.timerGap}px`,
-      '--solo-cube-gap': `${soloLayout.cubeGap}px`,
-      '--solo-scramble-offset-y': `${soloLayout.scrambleOffsetY}px`,
-      '--solo-source-offset-y': `${soloLayout.sourceOffsetY}px`,
-      '--solo-timer-offset-y': `${soloLayout.timerOffsetY}px`,
-      '--solo-cube-offset-y': `${soloLayout.cubeOffsetY}px`,
-      '--solo-source-scale': soloLayout.sourceScale,
-      '--solo-cube-scale': soloLayout.cubeScale,
-    }) } as CSSProperties}
+    }), ...(soloLayout && soloLayoutStyle(soloLayout)) } as CSSProperties}
     data-triple-fold={hinge && second ? '' : undefined}
     data-fold-axis={hinge ? (stacked ? 'horizontal' : 'vertical') : undefined}
     data-fit-viewport={soloLayout ? '' : undefined} data-spacing-flow={expandedSpacing ? '' : undefined}

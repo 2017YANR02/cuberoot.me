@@ -1295,9 +1295,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
                     <span className="stsv-angle-n">{isTooBroad(counts[i]) ? '⋯' : isSentinel(counts[i]) ? '-' : counts[i]}</span>
                   ) : loading ? (
                     <Spinner size={12} label={t('求解中…', 'Solving…')} />
-                  ) : (
-                    <span className="stsv-angle-dot">·</span>
-                  )}
+                  ) : null}
                   {isBest && <span className="stsv-angle-best" role="img" aria-label={t('最优', 'best')} />}
                 </button>
               );

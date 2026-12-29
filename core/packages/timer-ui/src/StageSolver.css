@@ -452,7 +452,6 @@ body:not([data-site-scenery]) .stsv-modal[data-site-surface='panel'] {
 /* 选中时直接高亮原边框，保留底面色，不叠加外圈。 */
 .stsv-angle.is-sel { border: 2px solid var(--sv-accent); }
 .stsv-angle-n { font-size: 14px; font-weight: 700; line-height: 1; color: var(--face-fg, var(--sv-text)); }
-.stsv-angle-dot { color: var(--face-fg, var(--sv-text-mute)); font-size: 12px; line-height: 1; }
 .stsv-angle-best {
   position: absolute;
   top: 3px;

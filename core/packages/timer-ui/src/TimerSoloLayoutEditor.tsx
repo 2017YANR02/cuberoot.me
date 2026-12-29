@@ -9,6 +9,8 @@ import { moveSoloRegions, type SoloMoveBox, DEFAULT_SOLO_LAYOUT, TIMER_SOLO_LAYO
 import './solo-layout-editor.css';
 import { fitSoloSpacing } from './solo-spacing-fit';
 
+// Local battle still arranges mirrored rows by gap. Solo and practice share offsets.
+const offsetSurface = '.timer-solo-main, .trainer-stage';
 const defaultSelectors = {
   scrambleGap: '.scramble-text',
   sourceGap: '.scramble-src-row',
@@ -56,6 +58,10 @@ function layoutPreview(surface: HTMLElement, before: TimerSoloLayoutSettings, po
       value: settings => `${settings.soloLayout[region.offset]}px` });
   }
   if (!positionOnly) {
+    overrides.push(
+      { element: surface, property: '--solo-scramble-scale', value: settings => String(settings.scrambleFontScale) },
+      { element: surface, property: '--solo-timer-scale', value: settings => String(settings.timerFontScale) },
+    );
     const variables = { scrambleGap: 'scramble-gap', sourceGap: 'source-gap', timerGap: 'timer-gap',
       cubeGap: 'cube-gap', sourceScale: 'source-scale', cubeScale: 'cube-scale' } as const;
     for (const key of Object.keys(variables) as (keyof typeof variables)[]) {
@@ -155,6 +161,11 @@ export function TimerSoloLayoutEditor({ surfaceRef, contentKey, onDone, getSetti
         ? undefined : TIMER_SOLO_LAYOUT_REGIONS[index].offset);
     });
     for (const fixed of surface.querySelectorAll('.solo-layout-toolbar, .timer-stage-statistics, .timer-stage-devices')) add(fixed);
+    // Repeated practice rows share one offset. Preview all copies together
+    // instead of pushing a second copy as if it were an independent neighbor.
+    if (boxes.filter(box => box.offset === region.offset).length > 1) {
+      return (value: number) => timerSoloRegionPatch({ ...getSettings(), soloLayout: layout }, region, 'move', value, true).soloLayout ?? layout;
+    }
     return (value: number) => moveSoloRegions(layout, region.offset, value - layout[region.offset], boxes, bounds);
   };
   const updateWithinViewport = (patch: Partial<TimerSoloLayoutSettings>, positionOnly = false) => {
@@ -170,7 +181,7 @@ export function TimerSoloLayoutEditor({ surfaceRef, contentKey, onDone, getSetti
       .filter(element => element.isConnected);
     const stage = positionOnly ? surface.getBoundingClientRect() : undefined;
     const baseline = viewportOverflow(elements, stage?.height ? stage : undefined);
-    const limitOverlap = surface.matches('.timer-solo-main');
+    const limitOverlap = surface.matches(offsetSurface);
     const overlaps = limitOverlap ? regionOverlaps(regions) : [];
     const preview = layoutPreview(surface, before, positionOnly);
     const fits = () => viewportOverflow(elements, stage?.height ? stage : undefined).every((edges, index) => edges.every((overflow, edge) =>
@@ -230,7 +241,7 @@ function RegionHandles({ target, region, beginMove, getSettings, updateSettings,
 }) {
   const tr = (value: { en: string; zh: string }) => value[language];
   const drag = useRef<{ y: number; value: number; size: number; direction: number; mode: 'move' | 'size'; move?: (value: number) => SoloLayout } | null>(null);
-  const isSoloRegion = Boolean(target.closest('.timer-solo-main'));
+  const isSoloRegion = Boolean(target.closest(offsetSurface));
   const current = (mode: 'move' | 'size') => timerSoloRegionValue(getSettings(), region, mode, isSoloRegion);
   const apply = (mode: 'move' | 'size', requested: number) => {
     const patch = isSoloRegion && mode === 'move'

@@ -22,7 +22,21 @@ export async function mountVideoThreeView(host: HTMLElement, signal: AbortSignal
   const { mountSimWorld } = await import('@cuberoot/puzzle-render-core/sim/mountSimWorld');
   signal.throwIfAborted();
   const mounted = mountSimWorld({ host, sceneRot: { x: 0, y: 0, z: 0 }, preserveDrawingBuffer: false });
-  const cube = mounted.world.cube as NxnCube;
+  const driver = createVideoPoseDriver(mounted.world.cube as NxnCube);
+  return {
+    draw(pose) {
+      driver.draw(pose);
+      mounted.invalidate();
+    },
+    dispose() {
+      driver.dispose();
+      mounted.dispose();
+    },
+  };
+}
+
+/** Apply recorded turns without taking ownership of the camera or render loop. */
+export function createVideoPoseDriver(cube: NxnCube): VideoCubeViewEngine {
   let moves: CubePose['state']['moves'] | undefined;
   let axis: number | undefined;
   const held = new Set<NxnCube['table']['groups'][string][number]>();
@@ -63,12 +77,8 @@ export async function mountVideoThreeView(host: HTMLElement, signal: AbortSignal
         cube.quaternion.set(...videoRenderRotation(pose.rotation));
         cube.updateMatrix();
       }
-      mounted.invalidate();
     },
-    dispose() {
-      releaseLayers();
-      mounted.dispose();
-    },
+    dispose: releaseLayers,
   };
 }
 

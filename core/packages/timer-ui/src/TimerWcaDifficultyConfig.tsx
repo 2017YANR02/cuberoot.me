@@ -1,5 +1,5 @@
 import type { DifficultyHost } from './NativeDifficultyDialog';
-import { TimerDifficultyEditor, difficultyColor, difficultyMethod } from './TimerDifficultyEditor';
+import { TimerDifficultyEditor, difficultyColor, difficultyMethod, useDifficultyVisibility } from './TimerDifficultyEditor';
 import { TimerMenuPresence } from './TimerMenuSurface';
 import BoolToggle from './BoolToggle';
 import './compact-select.css';
@@ -48,6 +48,7 @@ export interface TimerWcaDifficultyLabels {
 
 export interface TimerWcaDifficultyConfigProps {
   nativeDifficulty?: DifficultyHost;
+  onOpenChange?(open: boolean): void;
   adapter: TimerWcaDifficultyDataAdapter;
   disabled?: boolean;
   language: TimerUiLanguage;
@@ -74,7 +75,7 @@ const EMPTY_CATALOG: TimerWcaDifficultyCatalog = {
 /** Complete WCA difficulty UI/normalization shared verbatim by every timer host. */
 export function TimerWcaDifficultyConfig({
   adapter,
-  nativeDifficulty, disabled = false,
+  nativeDifficulty, disabled = false, onOpenChange,
   language,
   labels,
   onChange: persist,
@@ -180,6 +181,7 @@ export function TimerWcaDifficultyConfig({
     return () => { cancelPreview.current?.(); cancelPreview.current = undefined; };
   }, [adapter, preview]);
 
+  useDifficultyVisibility(draft !== null, disabled || !model.canDifficulty, setDraft, onOpenChange);
   if (!model.canDifficulty) return null;
 
   const colorOption = timerColorSubsetOption(normalized.wcaDiffColors);
@@ -218,7 +220,7 @@ export function TimerWcaDifficultyConfig({
       {topControlsSlot ? createPortal(<>{mergeSlot === undefined && mergeControl}{!toggleSlot && difficultyToggle}</>, topControlsSlot) : localControls}
       {toggleSlot && createPortal(difficultyToggle, toggleSlot)}
       {mergeSlot && createPortal(mergeControl, mergeSlot)}
-      <TimerMenuPresence animate={!nativeDifficulty}>{draft !== null && (
+      <TimerMenuPresence animate={!nativeDifficulty && !disabled}>{!disabled && draft !== null && (
         <TimerDifficultyEditor variant="wca" nativeDifficulty={nativeDifficulty} anchorRef={difficultyTriggerRef}
           language={language} disabled={disabled} canApply={!model.locked}
           fields={normalized.wcaDifficultyOn ? [

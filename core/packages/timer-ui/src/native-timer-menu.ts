@@ -10,6 +10,8 @@ export interface TimerMenuChoice {
   colors?: readonly string[];
   accessibilityLabel?: string;
   disabled?: boolean;
+  /** Independent checkmarks for simultaneous connections. Single-choice menus use selected. */
+  checked?: boolean;
   children?: readonly TimerMenuChoice[];
 }
 

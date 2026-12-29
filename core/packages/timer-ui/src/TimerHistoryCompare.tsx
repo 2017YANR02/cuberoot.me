@@ -11,6 +11,7 @@ import {
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useModalBackdrop } from './useModalDismiss';
 
 export interface TimerHistoryCompareLabels {
   bBetter: string;
@@ -235,6 +236,7 @@ export function TimerHistoryCompareModal({
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   const titleId = useId();
+  const backdrop = useModalBackdrop(onClose);
   onCloseRef.current = onClose;
   const comparison = useMemo(
     () => buildTimerHistoryComparison(solveA, solveB),
@@ -251,6 +253,8 @@ export function TimerHistoryCompareModal({
       : null;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        // Capture before the full-screen history panel handles its own Escape.
+        event.stopPropagation();
         event.preventDefault();
         onCloseRef.current();
       } else if (event.key === 'Tab') {
@@ -258,10 +262,10 @@ export function TimerHistoryCompareModal({
         closeRef.current?.focus();
       }
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     closeRef.current?.focus();
     return () => {
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, []);
@@ -273,7 +277,7 @@ export function TimerHistoryCompareModal({
       : !comparison.b.stageSegments ? labels.noStageB : null;
 
   return createPortal(
-    <div className="timer-history-compare-backdrop" onClick={() => onCloseRef.current()}>
+    <div className="timer-history-compare-backdrop" {...backdrop}>
       <div
         aria-labelledby={titleId}
         aria-modal="true"

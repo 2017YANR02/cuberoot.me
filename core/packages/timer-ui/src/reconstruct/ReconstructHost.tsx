@@ -96,7 +96,7 @@ export interface ReconstructAssistantSummary {
 
 /** Only host capabilities; analysis, report structure and playback stay shared. */
 export interface ReconstructHost {
-  cubeSettings?: Pick<TimerSmartCubeSettings, 'liveCubeView' | 'liveCubeFinish'>;
+  cubeSettings?: Pick<TimerSmartCubeSettings, 'liveCubeView' | 'liveCubeFinish'> & { liveCubeTurnSound?: boolean };
   localize: ReconstructLocalize;
   writeClipboardText: (text: string) => Promise<void>;
   replayUrl?: (solve: Solve) => string | null | Promise<string | null>;

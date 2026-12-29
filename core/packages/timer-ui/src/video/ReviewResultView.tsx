@@ -24,7 +24,8 @@ import '../StageSolver.css';
 
 const StageSolver = lazy(() => import('../StageSolver'));
 
-export function ReviewResultView({ shareAction, actions, copyText, onExportImage, result, inferredScramble, language, origin, timeMs, onSeek, movieTime, playing, readTime, engine, onEngineChange }: {
+export function ReviewResultView({ onEdited, shareAction, actions, copyText, onExportImage, result, inferredScramble, language, origin, timeMs, onSeek, movieTime, playing, readTime, engine, onEngineChange }: {
+  onEdited?(review: ReviewResult): void;
   shareAction?(snapshot: () => Omit<VideoReviewSnapshot, 'start' | 'end'>, identity: string): ReactNode;
   actions?: ReactNode;
   copyText?: (text: string) => Promise<void>;
@@ -85,6 +86,15 @@ export function ReviewResultView({ shareAction, actions, copyText, onExportImage
   useEffect(() => { cube.current?.jumpToMoveCount(count); }, [count, result]);
   const source = [result.rawScramble ?? result.scramble, raw ?? result.text].join('\n');
   const header = variant ? formatCaptionHeader(stm(text), variant.seconds) : result.captionHeader;
+  // Publish only committed edits. Playback, drafts and rerenders must not rewrite a solve.
+  const notify = useRef(onEdited);
+  notify.current = onEdited;
+  useEffect(() => {
+    if (selected === undefined && mode === undefined && manual === undefined) return;
+    const notation = data && analysis && variant ? { ...data, analysis: { ...analysis, result: variant,
+      cameraOpeningRotation: selected?.grip ?? analysis.cameraOpeningRotation } } : data;
+    notify.current?.({ ...result, notation, text, scramble, timeline, captionHeader: header });
+  }, [selected, mode, manual, data, analysis, variant, result, text, scramble, timeline, header]);
   const formatted = [header, scramble, text].filter(Boolean).join('\n');
   const editor = useMemo(() => {
     if (!result.editorQuery) return;

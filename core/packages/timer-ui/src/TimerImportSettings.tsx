@@ -2,7 +2,7 @@
 import './timer-data-settings.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_TIMER_BACKUP_BYTES, eventInfo, TIMER_EVENT_PICKER_GROUPS, summarizeTimerDatabase, type TimerDatabase, type EventId } from '@cuberoot/shared/timer';
-import { planTimerImport, previewTimerMigration, type TimerImportSource, type TimerImportSession, type TimerImportPlan } from '@cuberoot/shared/timer/import-timer';
+import { planTimerImport, previewTimerMigration, type TimerImportSession, type TimerImportPlan } from '@cuberoot/shared/timer/import-timer';
 import { parseCstimerExport } from '@cuberoot/shared/timer/import-cstimer';
 import { CheckCircle2, CirclePlay, FileUp, X } from 'lucide-react';
 import MoreToggle from './MoreToggle';
@@ -19,11 +19,12 @@ const importIcons = {
 // Only the website ships the videos. Installed apps stream them on demand.
 const importGuides = {
   csTimer: { file: 'cstimer-v2.mp4', seconds: 16 },
-  dcTimer: { file: 'dctimer-android-v1.mp4', seconds: 22 },
+  dcAndroid: { file: 'dctimer-android-v1.mp4', seconds: 22 },
+  dcIos: { file: 'dctimer-ios-v1.mp4', seconds: 24 },
 } as const;
 
 function ImportGuide({ source, title, language, web }: {
-  source: TimerImportSource;
+  source: keyof typeof importGuides;
   title: string;
   language: 'zh' | 'en';
   web?: boolean;
@@ -140,7 +141,7 @@ export function TimerImportSettings({ language, database, web, disabled = false,
     if (!bytes.byteLength) {
       setMessage(/\.(db|sqlite3?)$/i.test(file.name) ? tr({
         zh: '只读到 0 字节。请重新选择数据库。安卓可在文件选择器左上角菜单中点手机名称，再进入保存文件的文件夹，如 Download 或 Documents。',
-        en: 'The database returned 0 bytes. Select it again. On Android, open the file picker menu, tap your phone’s name and browse to the folder you used, such as Download or Documents.',
+        en: 'The database returned 0 bytes. Select it again. On Android, open the file picker menu, tap your phone\'s name and browse to the folder you used, such as Download or Documents.',
       }) : tr({ zh: '没有读到文件内容，请检查文件或重新导出。', en: 'No file contents were read. Check the file or export it again.' }));
       return;
     }
@@ -224,16 +225,16 @@ export function TimerImportSettings({ language, database, web, disabled = false,
         <div><ImportGuide source="csTimer" title="csTimer" language={language} web={web} />
           <p>{tr({ zh: '点左上角的向上箭头，选「导出到文件」，保存 .txt 文件。', en: 'Tap the up arrow at the top left, choose “Export to file” and save the .txt file.' })}</p></div>
         <img src={importIcons.dcAndroid} alt="" width={28} height={28} />
-        <div><ImportGuide source="dcTimer" title={tr({ zh: 'DCTimer 安卓版', en: 'DCTimer on Android' })} language={language} web={web} />
+        <div><ImportGuide source="dcAndroid" title={tr({ zh: 'DCTimer 安卓版', en: 'DCTimer on Android' })} language={language} web={web} />
           <p>{tr({ zh: '左上角菜单 → 导入导出数据库 → 导出。将路径中的 DCTimer 改为 Documents，点「确定」。从手机存储的 Documents 文件夹选择 database.db。', en: 'Open the top-left menu → Import/export database → Export. Replace DCTimer in the path with Documents and tap OK. Choose database.db from Documents in phone storage.' })}</p></div>
         <img src={importIcons.dcIos} alt="" width={28} height={28} />
-        <div><strong>DCTimer (iPhone / iPad)</strong>
-          <p>{tr({ zh: '连接电脑，在访达的「文件」或 iTunes 的「文件共享」里找到 DCTimer²，保存 spdcube.sqlite。', en: 'Connect to a computer. In Finder or iTunes, open your device’s file sharing and save spdcube.sqlite from DCTimer².' })}</p></div>
+        <div><ImportGuide source="dcIos" title="DCTimer (iPhone / iPad)" language={language} web={web} />
+          <p>{tr({ zh: '连接电脑，在访达的「文件」或 iTunes 的「文件共享」里找到 DCTimer²，保存 spdcube.sqlite。', en: 'Connect to a computer. In Finder or iTunes, open your device\'s file sharing and save spdcube.sqlite from DCTimer².' })}</p></div>
       </div>
       <p className="migration-next">{tr({ zh: '选择 csTimer 或 DCTimer 文件，核对后点「确认迁移」，原有成绩会保留。恢复 CubeRoot 备份会替换本机已有的全部成绩。', en: 'Choose a csTimer or DCTimer file, check the preview, then tap “Confirm migration”. These imports keep your existing solves. Restoring a CubeRoot backup replaces all solves on this device.' })}</p>
       <details>
-        <MoreToggle as="summary">{tr({zh:'找不到文件？', en:'Can’t find the file?'})}</MoreToggle>
-        <p>{tr({zh:'csTimer 文件通常在「下载」里。安卓点文件选择器左上角菜单，点手机名称，进入导出时指定的文件夹。Mac 上请在访达里点设备名称，再点「文件」。用手机导入时，先把电脑上的文件传到手机。',en:'Check Downloads for csTimer. On Android, open the file picker menu, tap your phone’s name and browse to the export folder. On Mac, select your device in Finder and open Files. For mobile import, transfer the file to your phone first.'})}</p>
+        <MoreToggle as="summary">{tr({zh:'找不到文件？', en:'Can\'t find the file?'})}</MoreToggle>
+        <p>{tr({zh:'csTimer 文件通常在「下载」里。安卓点文件选择器左上角菜单，点手机名称，进入导出时指定的文件夹。Mac 上请在访达里点设备名称，再点「文件」。用手机导入时，先把电脑上的文件传到手机。',en:'Check Downloads for csTimer. On Android, open the file picker menu, tap your phone\'s name and browse to the export folder. On Mac, select your device in Finder and open Files. For mobile import, transfer the file to your phone first.'})}</p>
       </details>
     </>}
     {!!sessions.length && <>

@@ -1,19 +1,29 @@
 'use client';
 
+import { CubingIcon } from '@cuberoot/event-icon';
+import { TimerRoomDialog } from './TimerRoomDialog';
 import { getUsableViewport } from './host-viewport';
 import {
   TIMER_SESSION_UI_COPY,
+  TIMER_SESSION_COLUMNS,
+  TIMER_SESSION_ORDER,
+  orderTimerSessions,
+  timerEventPickerItem,
+  timerEventPickerName,
+  timerSessionOverview,
+  type TimerDatabase,
   timerSessionClearConfirmation,
   timerSessionDeleteConfirmation,
   type EventId,
   type TimerSessionMeta,
 } from '@cuberoot/shared/timer';
-import { Check, ChevronDown, Eraser, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, Eraser, Pencil, Plus, Search, Settings, Trash2 } from 'lucide-react';
 import {
   useCallback,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -48,6 +58,8 @@ export interface TimerSessionSwitcherHost {
 export interface TimerSessionSwitcherLabels {
   session: string;
   sessions: string;
+  manageSessions: string;
+  bulkDelete: string;
   switchSession: string;
   newSession: string;
   newSessionDefault: string;
@@ -76,6 +88,8 @@ export function timerSessionSwitcherLabels(
   return {
     session: text(TIMER_SESSION_UI_COPY.session),
     sessions: text(TIMER_SESSION_UI_COPY.sessions),
+    manageSessions: text(TIMER_SESSION_UI_COPY.manageSessions),
+    bulkDelete: text(TIMER_SESSION_UI_COPY.bulkDelete),
     switchSession: text(TIMER_SESSION_UI_COPY.switchSession),
     newSession: text(TIMER_SESSION_UI_COPY.newSession),
     newSessionDefault: text(TIMER_SESSION_UI_COPY.newSessionDefault),
@@ -99,7 +113,11 @@ export function timerSessionSwitcherLabels(
 }
 
 export interface TimerSessionSwitcherProps extends TimerOverlayControlProps {
+  language?: 'en' | 'zh';
+  sessionData?: TimerDatabase['dataBySession'];
+  precision?: 0 | 1 | 2 | 3;
   inlineActions?: boolean;
+  onSelectSolves?: () => void;
   hideActions?: boolean;
   trailing?: ReactNode;
   activeSessionId: string;
@@ -131,7 +149,8 @@ const MIN_PANEL_HEIGHT = 96;
  * async-success interaction contract.
  */
 export function TimerSessionSwitcher({
-  inlineActions = false, hideActions = false, trailing,
+  language = 'en', sessionData, precision,
+  inlineActions = false, hideActions = false, trailing, onSelectSolves,
   activeSessionId,
   className,
   confirm,
@@ -160,7 +179,18 @@ export function TimerSessionSwitcher({
   const [operationError, setOperationError] = useState(false);
   const [geometry, setGeometry] = useState<PanelGeometry | null>(null);
   const busyRef = useRef<TimerSessionOperation | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [managing, setManaging] = useState(false);
+  const [order, setOrder] = useState(0);
+  const overview = useMemo(() => open && managing
+    ? timerSessionOverview(sessions, sessionData ?? {}, event, precision)
+    : null, [open, managing, sessions, sessionData, event, precision]);
+  const rows = useMemo(() => overview ? orderTimerSessions(overview, order, language) : null,
+    [overview, order, language]);
+  const columns = TIMER_SESSION_COLUMNS;
+  const project = managing && open ? timerEventPickerItem(event) : null;
+  const pickerRef = useRef<HTMLButtonElement>(null);
+  const settingsRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = managing ? settingsRef : pickerRef;
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const successFocusRef = useRef<string | 'active' | null>(null);
@@ -176,9 +206,9 @@ export function TimerSessionSwitcher({
     setDraft('');
     setOperationError(false);
     if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
-  }, [changeOpen]);
+  }, [changeOpen, triggerRef]);
 
-  usePopoverDismiss(open && !busy, (reason) => {
+  usePopoverDismiss(open && !managing && !busy, (reason) => {
     if (busyRef.current) return;
     setCreating(false);
     setRenamingId(null);
@@ -202,7 +232,7 @@ export function TimerSessionSwitcher({
         }
       });
     }
-  }, [controlledOpen, open]);
+  }, [controlledOpen, open, triggerRef]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -230,7 +260,7 @@ export function TimerSessionSwitcher({
   }, [busy, creating, open, renamingId]);
 
   useLayoutEffect(() => {
-    if (!open) {
+    if (!open || managing) {
       setGeometry(null);
       return;
     }
@@ -282,7 +312,7 @@ export function TimerSessionSwitcher({
       window.visualViewport?.removeEventListener('resize', update);
       window.visualViewport?.removeEventListener('scroll', update);
     };
-  }, [creating, open, operationError, renamingId, sessions, viewportBottomInset, inlineActions]);
+  }, [creating, open, operationError, renamingId, sessions, viewportBottomInset, inlineActions, managing, triggerRef]);
 
   const run = useCallback(async (
     operation: TimerSessionOperation,
@@ -406,22 +436,33 @@ export function TimerSessionSwitcher({
     visibility: 'visible',
   } : undefined;
 
-  const panel = open && typeof document !== 'undefined' ? createPortal((
-    <div
-      aria-busy={busy !== null}
-      aria-label={labels.sessions}
-      aria-modal="true"
-      className={`tsession-panel${inlineActions ? ' tsession-panel--compact' : ''}`}
-      data-no-timer
-      id={popupId}
-      onKeyDown={handlePanelKeyDown}
-      ref={panelRef}
-      role="dialog"
-      style={panelStyle}
-      tabIndex={-1}
-    >
+  const content = open && (
+    <>
+      {managing && project && <div className="tsession-management">
+        <div className="tsession-event">
+          <span>{columns.currentEvent[language]}</span>
+          {project.iconClass && <CubingIcon icon={project.iconClass} />}
+          <strong>{timerEventPickerName(event, language)}</strong>
+        </div>
+        <label className="tsession-order">
+          <span aria-hidden>{TIMER_SESSION_ORDER[order][language]}</span>
+          <select aria-label={columns.order[language]} value={order} disabled={busy !== null}
+            onChange={e => setOrder(Number(e.target.value))}>
+            {TIMER_SESSION_ORDER.map((item, index) => <option key={index} value={index}>{item[language]}</option>)}
+          </select>
+          <ChevronDown aria-hidden size={14} />
+        </label>
+      </div>}
+      {managing && <div className="tsession-headings" aria-hidden>
+        <span>{labels.sessionName}</span>
+        <span>{columns.attempts[language]}</span>
+        <span>{columns.mean[language]}</span>
+        <span>{columns.total[language]}</span>
+        <span>{columns.latest[language]}</span>
+      </div>}
       <div className="tsession-list">
-        {sessions.map((session) => {
+        {(rows ?? sessions).map((session, index) => {
+          const stats = rows?.[index];
           const isActive = session.id === activeSessionId;
           const isRenaming = renamingId === session.id;
           return (
@@ -471,7 +512,13 @@ export function TimerSessionSwitcher({
                   >
                     <span className="tsession-name-text">{session.name}</span>
                   </button>
-                  {!inlineActions && <div className="tsession-actions">
+                  {stats && <div className="tsession-metrics">
+                    <span><small>{columns.attempts[language]}</small><span>{stats.solved}/{stats.count}</span></span>
+                    <span><small>{columns.mean[language]}</small><span>{stats.mean}</span></span>
+                    <span><small>{columns.total[language]}</small><span>{stats.total}</span></span>
+                    <span><small>{columns.latest[language]}</small><span>{stats.date}</span></span>
+                  </div>}
+                  {(!inlineActions || managing) && <div className="tsession-actions">
                     <button
                       aria-label={`${labels.renameSession}: ${session.name}`}
                       className="tsession-icon-btn"
@@ -482,7 +529,7 @@ export function TimerSessionSwitcher({
                     ><Pencil aria-hidden="true" size={13} /></button>
                     <button
                       aria-label={`${labels.clearSessionSolves}: ${session.name}`}
-                      className="tsession-icon-btn"
+                      className="tsession-icon-btn tsession-icon-btn--danger"
                       disabled={busy !== null}
                       onClick={() => handleClear(session)}
                       title={labels.clearSolves}
@@ -505,6 +552,8 @@ export function TimerSessionSwitcher({
       </div>
       <div className="tsession-footer">
         {operationError && <p className="tsession-error" role="alert">{labels.operationFailed}</p>}
+        {managing && !creating && onSelectSolves && <button className="tsession-bulk" type="button"
+          disabled={busy !== null} onClick={() => { closeAll(true); onSelectSolves(); }}>{labels.bulkDelete}</button>}
         {creating ? (
           <div className="tsession-edit">
             <div className="tsession-input-wrap">
@@ -538,7 +587,7 @@ export function TimerSessionSwitcher({
           </div>
         ) : (
           <button
-            className="tsession-add-btn"
+            className={managing ? 'tsession-create' : 'tsession-add-btn'}
             disabled={busy !== null}
             onClick={startCreate}
             type="button"
@@ -548,23 +597,51 @@ export function TimerSessionSwitcher({
           </button>
         )}
       </div>
+    </>
+  );
+
+  const panel = !open || typeof document === 'undefined' ? null : managing ? (
+    <TimerRoomDialog title={labels.manageSessions} language={language}
+      className="tsession-dialog" overlayClassName="tsession-overlay"
+      canClose={() => !busyRef.current} onClose={() => closeAll(true)}>
+      <div className="tsession-manager" id={popupId} ref={panelRef}
+        tabIndex={-1} aria-busy={busy !== null}>
+        {content}
+      </div>
+    </TimerRoomDialog>
+  ) : createPortal((
+    <div
+      aria-busy={busy !== null}
+      aria-label={labels.sessions}
+      data-site-surface="popover"
+      aria-modal="true"
+      className={`tsession-panel${inlineActions ? ' tsession-panel--compact' : ''}`}
+      data-no-timer
+      id={popupId}
+      onKeyDown={handlePanelKeyDown}
+      ref={panelRef}
+      role="dialog"
+      style={panelStyle}
+      tabIndex={-1}
+    >
+      {content}
     </div>
-  ), document.body) : null;
+  ), document.body);
 
   return (
     <div className={`tsession${inlineActions ? ' tsession--toolbar' : ''}${className ? ` ${className}` : ''}`} data-no-timer>
       <button
-        aria-controls={open ? popupId : undefined}
-        aria-expanded={open}
+        aria-controls={open && !managing ? popupId : undefined}
+        aria-expanded={open && !managing}
         aria-haspopup="dialog"
         aria-label={`${labels.switchSession}: ${active?.name ?? labels.session}`}
         className="tsession-trigger"
         disabled={busy !== null}
         onClick={() => {
-          if (open) closeAll(false);
-          else changeOpen(true, 'trigger');
+          if (open && !managing) closeAll(false);
+          else { setManaging(false); changeOpen(true, 'trigger'); }
         }}
-        ref={triggerRef}
+        ref={pickerRef}
         title={labels.switchSession}
         type="button"
       >
@@ -572,15 +649,13 @@ export function TimerSessionSwitcher({
         <ChevronDown aria-hidden="true" className="tsession-trigger-caret" size={14} />
       </button>
       {inlineActions && active && <div className={`tsession-actions${hideActions ? ' is-hidden' : ''}`} inert={hideActions}>
-        <button type="button" className="tsession-icon-btn" disabled={busy !== null}
-          aria-label={`${labels.renameSession}: ${active.name}`} title={labels.rename}
-          onClick={() => { startRename(active); changeOpen(true, 'trigger'); }}><Pencil size={16} /></button>
-        <button type="button" className="tsession-icon-btn" disabled={busy !== null}
-          aria-label={`${labels.clearSessionSolves}: ${active.name}`} title={labels.clearSolves}
-          onClick={() => handleClear(active)}><Eraser size={16} /></button>
-        <button type="button" className="tsession-icon-btn" disabled={busy !== null || sessions.length <= 1}
-          aria-label={`${labels.deleteSession}: ${active.name}`} title={labels.deleteSession}
-          onClick={() => handleDelete(active)}><Trash2 size={16} /></button>
+        <button type="button" ref={settingsRef} className="tsession-icon-btn" disabled={busy !== null}
+          aria-controls={open && managing ? popupId : undefined} aria-expanded={open && managing}
+          aria-haspopup="dialog" aria-label={labels.manageSessions} title={labels.manageSessions}
+          onClick={() => {
+            if (open && managing) closeAll(false);
+            else { setOrder(0); setManaging(true); changeOpen(true, 'trigger'); }
+          }}><Settings size={16} aria-hidden /></button>
       </div>}
       {trailing}
       {inlineActions && !open && operationError && <p className="tsession-error" role="alert">{labels.operationFailed}</p>}
@@ -599,7 +674,7 @@ export function TimerResultsSessionBar({ language, query, onQueryChange, ...prop
   // the keyboard. Only opening the empty search field needs autofocus.
   useEffect(() => { if (searchOpen && !query) searchInput.current?.focus(); }, [searchOpen, query]);
   const label = { en: 'Search solves', zh: '搜索成绩' }[language];
-  return <TimerSessionSwitcher {...props} inlineActions hideActions={searchOpen}
+  return <TimerSessionSwitcher {...props} language={language} inlineActions
     labels={{ ...props.labels, newSession: { en: 'New', zh: '新建' }[language] }}
     trailing={<div className={`tsession-search${searchOpen ? ' is-open' : ''}`}>
       <div className="tsession-search-field" inert={!searchOpen}>

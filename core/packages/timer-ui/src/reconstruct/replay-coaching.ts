@@ -73,14 +73,14 @@ export function retraceReading(check:RetraceCheck,tr:Translate) {
   const {before,after,label}=check;
   const from=`${before.returns}/${before.matches}`,to=`${after.returns}/${after.matches}`;
   if(Math.min(before.matches,after.matches)<MIN_TRANSFER_SOLVES){
-    return tr({zh:`${label} 同类局面练前 ${before.matches} 局，练后 ${after.matches} 局。各满 3 局再比较折返。`,
+    return tr({zh:`${label} 同类状态练前 ${before.matches} 局，练后 ${after.matches} 局。各满 3 局再比较折返。`,
       en:`${label} layout matches before and after practice: ${before.matches} and ${after.matches}. Collect at least three each.`});
   }
   const diff=after.returns*before.matches-before.returns*after.matches;
   const next=diff<0?tr({zh:'折返比例下降，继续用新打乱检查。',en:'Lower return rate. Check fresh scrambles.'})
     :after.returns?tr({zh:'折返比例未下降，先把折返前后的动作连起来。',en:'No decrease. Practise linking the moves around the return.'})
     :tr({zh:'两组均未出现折返。',en:'No returns in either group.'});
-  return tr({zh:`${label} 同类局面出现折返的局数，练前 ${from}，练后 ${to}。`,
+  return tr({zh:`${label} 同类状态出现折返的局数，练前 ${from}，练后 ${to}。`,
     en:`${label} layout returns before and after practice: ${from} and ${to}. `})+next;
 }
 
@@ -139,11 +139,11 @@ function practice({stage,kind,clip}:Candidate,tr:Translate){
     if(stage.layout==='corner-slotted')return tr({zh:'先找顶层棱块，提角时跟住这条棱，再把配对和入槽连起来。',en:'Locate the top edge and track it as you lift the corner. Link pairing and insertion.'});
   }
   if(kind==='execution' && stage.slot)return tr({zh:'先确认目标槽位，慢做一次配对和插入。再按平时速度连做，检查其他槽位是否保留。',en:'Identify the target slot. Pair and insert slowly, then repeat at speed without disturbing solved slots.'});
-  if(kind==='execution' && stage.formula)return tr({zh:`从 ${stage.formula.caseName} 的起始局面连做原公式，核对最后的顶层方向。`,en:`Run the original ${stage.formula.caseName} algorithm and check the final alignment.`});
+  if(kind==='execution' && stage.formula)return tr({zh:`从 ${stage.formula.caseName} 的起始状态连做原公式，核对最后的顶层方向。`,en:`Run the original ${stage.formula.caseName} algorithm and check the final alignment.`});
   if(kind==='entry' && stage.label==='F1')return tr({zh:'观察时先规划十字，再跟踪第一对的角块。慢速连做 3 次，再按平时速度做 2 次。',en:'Plan the cross and track the first corner during inspection. Do three slow attempts and two at normal speed.'});
   if(kind==='entry' && /^F[2-4]$/.test(stage.label))return tr({zh:'上一对入槽时，先找下一对的角块，再跟住对应的棱块。慢速连做 3 次，再按平时速度做 2 次。',en:'As you insert the previous pair, find the next corner and track its edge. Link them three times slowly, then twice at normal speed.'});
-  if(kind==='entry' && /^(OLL|PLL|ZBLL|LL)$/.test(stage.label))return tr({zh:'换几个顶层角度，先判断局面和起手方向，再执行原公式。',en:'Vary the top-layer angle. Identify the case and starting alignment before executing.'});
-  return kind==='entry'?tr({zh:'回看上一段结束时的局面，先确定下一步，再连做两段。',en:'Pause at the previous boundary. Plan the next move, then link both stages.'})
+  if(kind==='entry' && /^(OLL|PLL|ZBLL|LL)$/.test(stage.label))return tr({zh:'换几个顶层角度，先判断状态和起手方向，再执行原公式。',en:'Vary the top-layer angle. Identify the case and starting alignment before executing.'});
+  return kind==='entry'?tr({zh:'回看上一段结束时的状态，先确定下一步，再连做两段。',en:'Pause at the previous boundary. Plan the next move, then link both stages.'})
     :tr({zh:'按原解慢做 3 次，保持转动连续，再按平时速度做 2 次，检查是否仍然准确。',en:'Do three slow, continuous repetitions of the original, then two at normal speed. Check accuracy.'});
 }
 
@@ -207,14 +207,14 @@ export function wholeSolveCoaching(summary:ReconstructAssistantSummary,tr:Transl
     const count=last-first+1, opening=first===stage.range?.first;
     const heading=opening ? tr({zh:`${name}，试着直接从 ${shorter[0]} 开始`,en:`Start ${name} directly with ${shorter[0]}`})
       : tr({zh:`${name}，试着跳过这 ${count} 个动作`,en:`Try ${name} without these ${count} turns`});
-    const advice=opening?tr({zh:`开头转了 ${count} 下，又回到了原局面。跳过这段，按原解继续。`,
+    const advice=opening?tr({zh:`开头转了 ${count} 下，又回到了原来的状态。跳过这段，按原解继续。`,
       en:`The first ${count} turns returned to the starting position. Skip them and continue with your solution.`})
-      :tr({zh:`第 ${first} 到 ${last} 个动作回到了原局面。把前后两段直接连起来。`,
+      :tr({zh:`第 ${first} 到 ${last} 个动作回到了原来的状态。把前后两段直接连起来。`,
         en:`Turns ${first}–${last} returned to the same position. Link the moves on either side.`});
     const fact=tr({zh:`原解 ${original.length} 个记录动作，精简后 ${shorter.length} 个。`,en:`${original.length} recorded turns, ${shorter.length} after removing the return.`});
-    const recent=history && history.matches>=3 ? tr({zh:`此前 ${history.matches} 局同类局面中有 ${history.returns} 局出现折返。`,
+    const recent=history && history.matches>=3 ? tr({zh:`此前 ${history.matches} 局同类状态中有 ${history.returns} 局出现折返。`,
       en:`Returns appeared in ${history.returns} of ${history.matches} earlier solves with this layout.`}):'';
-    const reason=tr({zh:`去掉第 ${first}–${last} 个记录动作，段末和整局结束时的局面都不变。无法据此判断原因或能省多少时间。`,
+    const reason=tr({zh:`去掉第 ${first}–${last} 个记录动作，段末和整局结束时的状态都不变。无法据此判断原因或能省多少时间。`,
       en:`Removing turns ${first}–${last} preserves the stage and solve endpoints. Cause and time savings are unknown.`})+(recent?tr({zh:'',en:' '})+recent:'');
     const priority=tr({zh:`先回看 ${stage.label} 折返。${heading}。${advice}${reason}`,en:`Review ${stage.label} first. ${heading}. ${advice} ${reason}`});
     return {heading,advice,fact,reason,priority,strength,timing,f2lReading,review:{label:stage.label,kind,clip,comparison}};
@@ -238,7 +238,7 @@ export function wholeSolveCoaching(summary:ReconstructAssistantSummary,tr:Transl
     :tr({zh:`执行用时 ${seconds(stage.executionMs!)} 秒。`,en:`Execution took ${seconds(stage.executionMs!)} s.`});
   const metric=kind==='entry'?tr({zh:'起手前用时',en:'Time before execution'}):tr({zh:'执行',en:'Execution'});
   const basis=comparison?tr({
-    zh:`${metric}比同类局面基线（${comparison.baselineCount} 局中位数 ${seconds(comparison.baselineMs)} 秒）慢 ${seconds(best.amount)} 秒。近期 ${comparison.slowerCount}/${comparison.recentCount} 局超过门槛（慢至少 ${seconds(comparison.thresholdMs)} 秒）。`,
+    zh:`${metric}比同类状态基线（${comparison.baselineCount} 局中位数 ${seconds(comparison.baselineMs)} 秒）慢 ${seconds(best.amount)} 秒。近期 ${comparison.slowerCount}/${comparison.recentCount} 局超过门槛（慢至少 ${seconds(comparison.thresholdMs)} 秒）。`,
     en:`${metric} was ${seconds(best.amount)} s above the matching median (${seconds(comparison.baselineMs)} s over ${comparison.baselineCount} solves). ${comparison.slowerCount}/${comparison.recentCount} recent solves were at least ${seconds(comparison.thresholdMs)} s slower.`})
     :kind==='route'?tr({zh:'步数按同槽 HTM 比较，少走几步不一定更快。',en:'Both routes use same-slot HTM. Fewer moves may not be faster.'})
     :kind==='entry'?tr({zh:'起手前用时超过本段一半，比实际执行更长。缺少同类基线，先核对这一局。',en:'Entry took longer than execution. Without a matching baseline, review this solve first.'})

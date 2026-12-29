@@ -1,3 +1,5 @@
+@import '@cuberoot/shared/timer/external-timer.css';
+
 .timer-modal-overlay {
   position: fixed;
   inset: 0;
@@ -77,27 +79,19 @@
 .timer-smart-cube-device__modal.bluetooth-modal.bt-timer-modal {
   width: min(360px, calc(100vw - 16px));
 }
-.bt-timer-modal .bt-timer-content,
-.bt-timer-modal .bt-timer-content > .modal-section,
 .bt-timer-content [role="list"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 8px;
   margin: 0;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
-.bt-timer-content [role="list"] { gap: 8px; }
 .bt-timer-modal .bt-timer-content p { margin: 0; }
 .bt-timer-modal .bt-timer-content .bt-tip {
   padding: 0;
   background: transparent;
   border: 0;
-}
-.bt-timer-modal .bt-connect-btn {
-  min-height: 40px;
-  justify-content: center;
-  max-width: 100%;
 }
 .bt-timer-modal .bt-connect-btn:disabled { cursor: default; }
 .bt-timer-content [role="listitem"] .bt-connect-btn { width: 100%; }
@@ -230,20 +224,7 @@
 .bluetooth-modal .bt-value.ok { color: var(--signal-success); }
 .bluetooth-modal .bt-value.unsolved { color: var(--destructive); }
 .bluetooth-modal .bt-install-btn,
-.bluetooth-modal .bt-connect-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--primary);
-  border: 0;
-  color: var(--primary-foreground);
-  padding: 8px 14px;
-  border-radius: 999px;
-  cursor: pointer;
-  font-size: 13px;
-  text-decoration: none;
-  font-weight: 600;
-}
+.bluetooth-modal .bt-connect-btn { cursor: pointer; }
 .bluetooth-modal .bt-install-btn:hover,
 .bluetooth-modal .bt-connect-btn:hover { opacity: .84; }
 @media (max-width: 480px) {
@@ -265,6 +246,17 @@
   }
 }
 
+@media (max-width: 540px) {
+  .timer-modal:where(:not(.bt-timer-modal)) {
+    max-width: 100%;
+    max-height: 92vh;
+    max-height: 92dvh;
+    border-radius: 6px;
+    padding: 14px;
+  }
+  .timer-modal.stackmat-modal { --stackmat-modal-height: min(450px, calc(100vh - 16px)); }
+}
+
 @media (max-width: 480px) {
  .timer-modal.stackmat-modal { --stackmat-modal-height: min(550px, calc(100vh - 16px)); }
  .timer-modal .stackmat-health-guidance { height: 4.5em; }
@@ -272,5 +264,6 @@
 
 @supports (height: 100dvh) {
   .timer-modal.stackmat-modal { --stackmat-modal-height: min(430px, calc(100dvh - 40px)); }
+  @media (max-width: 540px) { .timer-modal.stackmat-modal { --stackmat-modal-height: min(450px, calc(100dvh - 16px)); } }
   @media (max-width: 480px) { .timer-modal.stackmat-modal { --stackmat-modal-height: min(550px, calc(100dvh - 16px)); } }
 }

@@ -76,8 +76,8 @@ export const allPllKeys = (pllMap: Record<string, unknown>): string[] => {
 const keyToCase = (
   key: string, dTurn: string, colorShift: number, crossColor: string
 ): PllCaseInstance => {
-  const [name, rot] = key.split('/');
-  return { name, rotation: rot, dTurn, colorShift, crossColor };
+  const split = key.lastIndexOf('/');
+  return { name: key.slice(0, split), rotation: key.slice(split + 1), dTurn, colorShift, crossColor };
 };
 
 export const caseToKey = (pllCase: PllCaseInstance): string =>
@@ -112,7 +112,7 @@ const isBetter = (r1: RecognitionResult, r2: RecognitionResult): boolean => {
 export const resultsToEvalResults = (results: RecognitionResult[]): RecognitionResult[] => {
   const keyToWorst: Record<string, RecognitionResult> = {};
   for (const r of results) {
-    const key = `${r.pllCase.name}/${r.pllCase.rotation}`;
+    const key = caseToKey(r.pllCase);
     if (!keyToWorst[key] || isBetter(keyToWorst[key], r)) {
       keyToWorst[key] = r;
     }
@@ -123,36 +123,21 @@ export const resultsToEvalResults = (results: RecognitionResult[]): RecognitionR
 export const evalResultsToNewQueue = (
   resultsSorted: RecognitionResult[],
   allowedCrossColors: string[],
-  allKeys: string[],
   turnOptions: string[] = D_TURN_OPTIONS,
 ): PllCaseInstance[] => {
   const queue: PllCaseInstance[] = [];
-
-  const addCases = (key: string, numResults: number) => {
-    const dTurns = shuffle(
-      numResults === 4 ? [...turnOptions] : [...turnOptions.slice(1)]
-    ).slice(0, numResults);
-    const colorShifts = shuffle([...COLOR_SHIFTS]).slice(0, numResults);
-    for (let i = 0; i < numResults; i++) {
-      queue.push(keyToCase(key, dTurns[i], colorShifts[i], randomCrossColor(allowedCrossColors)));
+  const count = resultsSorted.length;
+  resultsSorted.forEach(({ pllCase }, index) => {
+    const repeats = index < count * 0.15 ? 4 : index < count * 0.3 ? 3 : index < count * 0.5 ? 2 : 1;
+    // For fixed-orientation sets, the only legal turn is the empty string.
+    const turns = shuffle(turnOptions.length > repeats ? turnOptions.slice(1) : [...turnOptions]);
+    const shifts = shuffle([...COLOR_SHIFTS]);
+    for (let i = 0; i < repeats; i++) {
+      queue.push({
+        name: pllCase.name, rotation: pllCase.rotation, dTurn: turns[i % turns.length] ?? '',
+        colorShift: shifts[i], crossColor: randomCrossColor(allowedCrossColors),
+      });
     }
-  };
-
-  const resultKey = (r: RecognitionResult) => `${r.pllCase.name}/${r.pllCase.rotation}`;
-
-  const remainingKeysSet = new Set(allKeys);
-  resultsSorted.forEach((r) => remainingKeysSet.delete(resultKey(r)));
-
-  const top15 = Math.ceil(resultsSorted.length * 0.15);
-  const top30 = Math.ceil(resultsSorted.length * 0.3);
-  const top50 = Math.ceil(resultsSorted.length * 0.5);
-  const top100 = Math.ceil(resultsSorted.length * 1.0);
-
-  resultsSorted.slice(0, top15).forEach((r) => addCases(resultKey(r), 4));
-  resultsSorted.slice(top15, top30).forEach((r) => addCases(resultKey(r), 3));
-  resultsSorted.slice(top30, top50).forEach((r) => addCases(resultKey(r), 2));
-  resultsSorted.slice(top50, top100).forEach((r) => addCases(resultKey(r), 1));
-  [...remainingKeysSet].forEach((k) => addCases(k, 1));
-
+  });
   return shuffle(queue);
 };

@@ -11,7 +11,7 @@ import { reconstructedTrack, playbackIndexForRaw } from '@cuberoot/timer-ui/reco
 import { playbackMoveDurationTicks } from '@cuberoot/timer-ui/reconstruct/report-player';
 import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import tweener from '@cuberoot/puzzle-render-core/engine/tweener';
-import { planSimUpdate } from '@cuberoot/shared/timer/sim-log';
+import { planReplaySeek, planSimUpdate } from '@cuberoot/shared/timer/sim-log';
 import { Quaternion, Vector3 } from 'three';
 
 const sim = vi.hoisted(() => ({ quatRef: undefined as { current: { x: number; y: number; z: number; w: number } | null } | undefined }));
@@ -344,6 +344,9 @@ it('keeps slices and wide moves appendable when the teaching grip changes', asyn
     if (move !== 'F') expect(shown()!.dataset.review).not.toEqual(grip);
     expect(Number(shown()!.dataset.duration)).toBeGreaterThanOrEqual(3);
   }
+  const end = log();
   await click('Step back');
-  expect(shown()!.dataset.animate).toBe('false');
+  expect(shown()!.dataset.animate).toBe('true');
+  expect(planReplaySeek(end, log())?.turn).toBe("F'");
+  expect(planReplaySeek(log(), end)?.turn).toBe("F");
 });

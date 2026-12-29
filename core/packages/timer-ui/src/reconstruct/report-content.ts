@@ -226,7 +226,6 @@ export interface ReportCompositionInput {
   state:ReportUIState; tr:ReconstructLocalize; hideActions?:boolean; hasTable:boolean; hasMeta:boolean;
   autoMemoMs:number|null; hasBldMemo:boolean;
   trainingSummary?: boolean;
-  hasAssistantAction?: boolean;
   hasCfopTraining?: boolean;
 }
 /** Composition is shared too. Slots refer to shared content builders or platform drawing. */
@@ -241,7 +240,7 @@ export function reportComposition(input:ReportCompositionInput):ReportNode {
   const raw = dialog('raw', tr({ zh: `动作序列 (${count})`, en: `Move stream (${count})` }),
     tr({ zh: `动作 (${count})`, en: `Moves (${count})` }), [slot('raw-list')]);
   const report = groupNode('report',[
-    slot('summary'),!input.hideActions&&slot('actions'),input.hasAssistantAction&&slot('assistant-action'),
+    slot('summary'),!input.hideActions&&slot('actions'),
     Boolean(solve.scramble?.trim())&&!recon?.lines.length&&groupNode('scramble',[textNode('label',tr({zh:'打乱',en:'Scramble'}),'rc-scramble-label'),textNode('text',solve.scramble,'rc-scramble-text')],'rc-scramble'),
     input.autoMemoMs!=null&&slot('auto-memo'),input.hasBldMemo&&slot('bld-memo'),solve.bld?.memoMs!=null&&slot('memo-bar'),
     Boolean(solve.moves?.length)&&timerEventNxnSize(solve.event)!=null&&slot('playback'),

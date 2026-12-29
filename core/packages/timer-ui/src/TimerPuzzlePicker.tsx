@@ -234,12 +234,19 @@ export function TimerPuzzlePicker({
   };
 
   const hasSubmenus = !query.trim() && availableItems.some(item => item.children?.length);
-  const leaves = groups.flatMap(group => group.items.flatMap(item => item.children?.length
-    ? item.children.map(child => ({ ...child, detail: `${group.label} / ${item.label}` }))
+  const leaves = groups.flatMap(group => group.items.flatMap<TimerPuzzlePickerItem>(item => item.children?.length
+    ? item.children.map(child => ({ ...child, disabled: item.disabled || child.disabled, detail: `${group.label} / ${item.label}` }))
     : [{ ...item, detail: group.label }]));
   const uniqueLeaves = [...new Map(leaves.map(item => [item.id, item])).values()];
+  const resolveChoice = (id: string) => {
+    const resolved = discovery?.resolveItem?.(id);
+    if (!resolved) return;
+    const parent = availableItems.find(item => item.id === resolved.parentId);
+    return parent?.disabled || uniqueLeaves.find(item => item.id === resolved.id)?.disabled
+      ? { ...resolved, disabled: true } : resolved;
+  };
   const shortcutItems = (ids: string[]) => ids.flatMap(id => {
-    const item = uniqueLeaves.find(item => item.id === id) ?? discovery?.resolveItem?.(id);
+    const item = uniqueLeaves.find(item => item.id === id) ?? resolveChoice(id);
     return item ? [item] : [];
   });
   const shortcuts: TimerPuzzlePickerGroup[] = shortcutsConfig ? [
@@ -248,11 +255,11 @@ export function TimerPuzzlePicker({
   ].filter(group => group.items.length) : [];
   const normalizeSearch = (value: string) => value.normalize('NFKC').toLocaleLowerCase().replace(/[\s×_-]+/g, '');
   const needle = normalizeSearch(query);
-  const exact = needle && discovery?.resolveItem?.(query.normalize('NFKC').trim());
+  const exact = needle && resolveChoice(query.normalize('NFKC').trim());
   const menuGroups: TimerPuzzlePickerGroup[] = needle && discovery
     ? [{ id: 'picker-search', label: discovery.resultsLabel, items: exact ? [exact] : uniqueLeaves.filter(item => normalizeSearch(`${item.id} ${item.label} ${item.searchText ?? ''} ${item.detail}`).includes(needle)) }]
     : [...groups.slice(0, groups[0]?.id === 'wca' ? 1 : 0), ...shortcuts, ...groups.slice(groups[0]?.id === 'wca' ? 1 : 0)];
-  const submenu = availableItems.find(item => item.id === submenuId && item.children?.length);
+  const submenu = availableItems.find(item => item.id === submenuId && !item.disabled && item.children?.length);
   const resolved = discovery?.resolveItem?.(selectedPuzzle);
   const selectedItem = groups
     .flatMap((group) => group.items)
@@ -287,12 +294,12 @@ export function TimerPuzzlePicker({
   }, [submenuId]);
 
   useLayoutEffect(() => {
-    if (open && submenuId && focusSubmenu.current) submenuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    if (open && submenuId && focusSubmenu.current) submenuRef.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
   }, [open, submenuId]);
 
   const openSubmenuWithFocus = (id: string) => {
     focusSubmenu.current = true;
-    if (id === submenuId) submenuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    if (id === submenuId) submenuRef.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
     else setSubmenuId(id);
   };
 
@@ -432,19 +439,19 @@ export function TimerPuzzlePicker({
           cancelHoverClose();
           focusSubmenu.current = false;
           setActiveMenu('puzzle');
-          setSubmenuId(selectedItem?.children?.length ? selectedItem.id : null);
+          setSubmenuId(selectedItem?.children?.length && !selectedItem.disabled ? selectedItem.id : null);
           changeOpen(true, 'trigger');
         }}
         onKeyDown={event => {
           if (event.key !== 'ArrowDown') return;
           event.preventDefault(); setActiveMenu('puzzle'); changeOpen(true, 'trigger');
-          requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>('input, [role="menuitem"]')?.focus());
+          requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>('input, [role="menuitem"]:enabled')?.focus());
         }}
         onClick={() => {
           cancelHoverClose();
           focusSubmenu.current = true;
           setActiveMenu('puzzle');
-          setSubmenuId(!open && openSelectedSubmenu && selectedItem?.children?.length ? selectedItem.id : null);
+          setSubmenuId(!open && openSelectedSubmenu && selectedItem?.children?.length && !selectedItem.disabled ? selectedItem.id : null);
           if (open) close('trigger');
           else changeOpen(true, 'trigger');
         }}
@@ -464,7 +471,7 @@ export function TimerPuzzlePicker({
             if (event.target instanceof HTMLInputElement && (!discovery || event.key !== 'ArrowDown')) return;
             const menu = (event.target as Element).closest('[role="menu"]');
             const items = [...(menu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])]
-              .filter(item => item.closest('[role="menu"]') === menu);
+              .filter(item => !item.disabled && item.closest('[role="menu"]') === menu);
             if (!items.length) return;
             event.preventDefault();
             const current = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -480,7 +487,7 @@ export function TimerPuzzlePicker({
               if (searchResultsRef.current) searchResultsRef.current.scrollTop = 0;
             }}
               onKeyDown={event => {
-                if (exact && event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                if (exact && !exact.disabled && event.key === 'Enter' && !event.nativeEvent.isComposing) {
                   event.preventDefault();
                   choose(exact.id);
                 }
@@ -513,6 +520,7 @@ export function TimerPuzzlePicker({
                       aria-controls={hasChildren && submenuId === item.id ? `${popupId}-submenu` : undefined}
                       className={`pp-item${active ? ' pp-item--active' : ''}`}
                       key={item.id}
+                      disabled={item.disabled}
                       ref={node => { if (node) parentRefs.current.set(item.id, node); else parentRefs.current.delete(item.id); }}
                       onPointerEnter={event => preview(hasChildren ? item.id : null, event)}
                       onPointerMove={event => preview(hasChildren ? item.id : null, event)}

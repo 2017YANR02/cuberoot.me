@@ -29,6 +29,8 @@ const recsKey = (p: string, s: string) => `srs:recs:${p}/${s}`;
 const DAILY_KEY = 'srs:daily';
 /** 每日日志保留天数(热力图画一年 + 一点余量)。 */
 const DAILY_KEEP_DAYS = 400;
+/** Both ordinary uploads and explicit resets stay below the server's 2000-card limit. */
+const MAX_ITEMS_PER_PUT = 1000;
 
 // ── localStorage ────────────────────────────────────────────────────
 
@@ -97,11 +99,14 @@ function scheduleFlush(minDelayMs = 1200): void {
 
 async function cloudGet<T>(path: string): Promise<T | null> {
   if (!cloudEnabled()) return null;
+  const session = getSessionToken();
   try {
     const data = await handleApi<T>(await sessionFetch(apiUrl(path), { headers: authHeaders(false) }));
+    if (getSessionToken() !== session) return null;
     cloudBackoffUntil = 0;
     return data;
   } catch (e) {
+    if (getSessionToken() !== session) return null;
     cloudBackoffUntil = Date.now() + CLOUD_BACKOFF_MS;
     console.warn('[alg-srs] cloud unavailable, backing off temporarily', e);
     return null;
@@ -109,14 +114,16 @@ async function cloudGet<T>(path: string): Promise<T | null> {
 }
 
 async function cloudPut(path: string, body: unknown): Promise<boolean> {
-  if (!cloudEnabled()) return false;
+  // Backoff applies between batches. A failed chunk must not skip its siblings.
+  const session = getSessionToken();
+  if (!session) return false;
   try {
     await handleApi(await sessionFetch(apiUrl(path), {
       method: 'PUT', headers: authHeaders(), body: JSON.stringify(body),
     }));
-    cloudBackoffUntil = 0;
-    return true;
+    return getSessionToken() === session;
   } catch (e) {
+    if (getSessionToken() !== session) return false;
     cloudBackoffUntil = Date.now() + CLOUD_BACKOFF_MS;
     console.warn('[alg-srs] cloud put failed, will retry later', e);
     return false;
@@ -126,9 +133,20 @@ async function cloudPut(path: string, body: unknown): Promise<boolean> {
 type SrsUploadItem = SrsPutItem & { force?: boolean };
 
 /** 防抖上传队列:key = `${puzzle}/${set}|${caseKey}`。 */
-let pending = new Map<string, { p: string; s: string; item: SrsUploadItem }>();
+const pending = new Map<string, { p: string; s: string; item: SrsUploadItem }>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let flushing: Promise<void> | null = null;
 let dailyDirty = false;
+let queueSession = '';
+
+function clearQueue() {
+  pending.clear();
+  flushing = null;
+  dailyDirty = false;
+  queueSession = '';
+  if (flushTimer) clearTimeout(flushTimer);
+  flushTimer = null;
+}
 let onlineListenerBound = false;
 
 function ensureOnlineRecovery(): void {
@@ -143,47 +161,68 @@ function ensureOnlineRecovery(): void {
 }
 
 async function flushPending(): Promise<void> {
+  if (flushTimer) clearTimeout(flushTimer);
   flushTimer = null;
   const session = getSessionToken();
-  if (!session) return;
+  if (!session || session !== queueSession) return clearQueue();
+  // A debounce may be uploading already. Wait for its writes, then
+  // pick up any grades entered while the network request was pending.
+  while (flushing) {
+    await flushing;
+    if (session !== getSessionToken() || session !== queueSession) return;
+  }
+  if (!pending.size && !dailyDirty) return;
   if (Date.now() < cloudBackoffUntil) {
-    if (pending.size > 0 || dailyDirty) scheduleFlush(0);
+    scheduleFlush(0);
     return;
   }
+  const work = uploadBatch(session);
+  flushing = work;
+  try {
+    await work;
+  } finally {
+    if (flushing === work) flushing = null;
+  }
+}
+
+async function uploadBatch(session: string): Promise<void> {
   let anyFailed = false;
   if (dailyDirty) {
     dailyDirty = false;
     const daily = loadDaily();
-    const days = Object.entries(daily).map(([d, [n, again]]) => [d, n, again]);
+    const days = Object.keys(daily).sort().slice(-DAILY_KEEP_DAYS).map(d => [d, ...daily[d]]);
     const ok = !days.length || await cloudPut('/v1/alg/srs/daily', { days });
-    if (getSessionToken() !== session) return;
+    if (getSessionToken() !== session || session !== queueSession) return;
     if (!ok) {
       dailyDirty = true;
       anyFailed = true;
     }
   }
   if (pending.size > 0) {
-    const batch = pending;
-    pending = new Map();
     const groups = new Map<string, { p: string; s: string; items: SrsUploadItem[] }>();
-    for (const [, v] of batch) {
+    for (const v of pending.values()) {
       const gk = `${v.p}/${v.s}`;
       const g = groups.get(gk) ?? { p: v.p, s: v.s, items: [] };
       g.items.push(v.item);
       groups.set(gk, g);
     }
-    await Promise.all([...groups.values()].map(async (g) => {
-      const ok = await cloudPut(`/v1/alg/srs/${g.p}/${g.s}`, { items: g.items });
-      // 失败塞回队列,冷却后或下次操作连带重试(不覆盖期间产生的新版本)
-      if (session !== getSessionToken()) return;
-      if (!ok) {
-        anyFailed = true;
-        for (const it of g.items) {
-          const key = `${g.p}/${g.s}|${it.k}`;
-          if (!pending.has(key)) pending.set(key, { p: g.p, s: g.s, item: it });
-        }
+    // The server serializes writes per account. Avoid queuing many simultaneous
+    // transactions when an offline library is merged for the first time.
+    for (const g of groups.values()) {
+      // Keep unsent chunks visible to resets and folds. Only acknowledge the
+      // exact version sent, so an in-flight grade never erases a newer one.
+      const key = (it: SrsUploadItem) => `${g.p}/${g.s}|${it.k}`;
+      const current = (it: SrsUploadItem) => pending.get(key(it))?.item === it;
+      for (let i = 0; i < g.items.length; i += MAX_ITEMS_PER_PUT) {
+        if (session !== getSessionToken() || session !== queueSession) return;
+        const items = g.items.slice(i, i + MAX_ITEMS_PER_PUT).filter(current);
+        if (!items.length) continue;
+        const ok = await cloudPut(`/v1/alg/srs/${g.p}/${g.s}`, { items });
+        if (session !== getSessionToken() || session !== queueSession) return;
+        if (!ok) { anyFailed = true; continue; }
+        for (const it of items) if (current(it)) pending.delete(key(it));
       }
-    }));
+    }
   }
   if (anyFailed && getSessionToken() === session && (pending.size > 0 || dailyDirty)) {
     scheduleFlush(CLOUD_BACKOFF_MS);
@@ -191,7 +230,10 @@ async function flushPending(): Promise<void> {
 }
 
 function queueUpload(puzzle: string, set: string, items: SrsUploadItem[]) {
-  if (!getSessionToken()) return;
+  const session = getSessionToken();
+  if (!session) return;
+  if (queueSession !== session) clearQueue();
+  queueSession = session;
   ensureOnlineRecovery();
   for (const it of items) pending.set(`${puzzle}/${set}|${it.k}`, { p: puzzle, s: set, item: it });
   dailyDirty = true;
@@ -200,7 +242,6 @@ function queueUpload(puzzle: string, set: string, items: SrsUploadItem[]) {
 
 /** 立即冲队列(进度总览页拉聚合前调,避免刚打的分还没上云)。 */
 export async function flushSrs(): Promise<void> {
-  if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
   await flushPending();
 }
 
@@ -220,6 +261,8 @@ interface AlgSrsState {
   sessionCount: number;
   /** 云端合并完成版本号(每次云端数据落地递增,供 MemoryTrainer 同步未答队列)。 */
   cloudRev: number;
+  /** A sweep cannot start from the local snapshot while this set is merging. */
+  loading: boolean;
   /** 进 run 页调用:装本地,登录则拉云端合并。 */
   loadSrs: (puzzle: string, set: string) => void;
   /** 合练版:一次装 N 个 set,合并成一张带前缀的表。 */
@@ -242,22 +285,26 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
   daily: {},
   sessionCount: 0,
   cloudRev: 0,
+  loading: false,
 
   loadSrs: (puzzle, setSlug) => {
     const token = ++loadToken;
+    const session = getSessionToken();
     ensureOnlineRecovery();
     clearCloudBackoff();
-    set({ puzzle, set: setSlug, sets: null, recs: loadLocalRecs(puzzle, setSlug), daily: loadDaily() });
-    if (!cloudEnabled()) return;
+    const loading = cloudEnabled();
+    set({ puzzle, set: setSlug, sets: null, recs: loadLocalRecs(puzzle, setSlug), daily: loadDaily(), loading });
+    if (!loading) return;
     void (async () => {
       await flushSrs();
-      if (token !== loadToken) return;
+      if (token !== loadToken || session !== getSessionToken()) return;
       const data = await cloudGet<{ recs: SrsRecs; daily?: Array<[string, number, number]> }>(
         `/v1/alg/srs/${puzzle}/${setSlug}`,
       );
-      if (!data || token !== loadToken) return;
+      if (token !== loadToken || session !== getSessionToken()) return;
       const st = get();
       if (st.puzzle !== puzzle || st.set !== setSlug) return;
+      if (!data) { set({ loading: false }); return; }
       const { merged, toUpload } = mergeSrs(st.recs, data.recs ?? {});
       persistLocalRecs(puzzle, setSlug, merged);
       let daily = st.daily;
@@ -267,13 +314,14 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
         daily = mergeDaily(st.daily, cloudDaily);
         persistDaily(daily);
       }
-      set({ recs: merged, daily, cloudRev: st.cloudRev + 1 });
+      set({ recs: merged, daily, cloudRev: st.cloudRev + 1, loading: false });
       if (toUpload.length > 0) queueUpload(puzzle, setSlug, toUpload);
     })();
   },
 
   loadSrsMulti: (puzzle, sets) => {
     const token = ++loadToken;
+    const session = getSessionToken();
     ensureOnlineRecovery();
     clearCloudBackoff();
     const prefixed = (slug: string, r: SrsRecs): SrsRecs => {
@@ -283,11 +331,11 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
     };
     const local: SrsRecs = {};
     for (const slug of sets) Object.assign(local, prefixed(slug, loadLocalRecs(puzzle, slug)));
-    set({ puzzle, set: sets.join('+'), sets: [...sets], recs: local, daily: loadDaily() });
+    set({ puzzle, set: sets.join('+'), sets: [...sets], recs: local, daily: loadDaily(), loading: false });
     if (!cloudEnabled()) return;
     void (async () => {
       await flushSrs();
-      if (token !== loadToken) return;
+      if (token !== loadToken || session !== getSessionToken()) return;
       // 每个成员 set 各自合并回自己那张表 —— 云端结构不变,合练不引入新表
       const results = await Promise.all(sets.map(async slug => ({
         slug,
@@ -295,7 +343,7 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
           `/v1/alg/srs/${puzzle}/${slug}`,
         ),
       })));
-      if (token !== loadToken) return;
+      if (token !== loadToken || session !== getSessionToken()) return;
       let anyHydrated = false;
       const merged: SrsRecs = { ...get().recs };
       let daily = get().daily;
@@ -396,12 +444,14 @@ function writeRec(
 // One LSLL card counts once in the daily total, with independent component schedules.
 export function gradeChainStep(step: { set: string; key: string }, grade: SrsGrade) {
   const { set, key } = step;
+  const session = getSessionToken();
   const records = loadLocalRecs('3x3', set);
   const previous = records[key];
   const rec = scheduleNext(previous, grade, Date.now(), Math.random() * 2 - 1);
   persistLocalRecs('3x3', set, { ...records, [key]: rec });
   queueUpload('3x3', set, [{ k: key, ...rec }]);
   return () => {
+    if (session !== getSessionToken()) return;
     const latest = loadLocalRecs('3x3', set);
     if (latest[key]?.t !== rec.t) return;
     if (previous) latest[key] = previous;
@@ -438,10 +488,9 @@ export function autoMarkFromSrs(key: string, next: SrsRec, grade: SrsGrade): voi
 export type SrsOverview = Record<string, SrsSetStat>;
 
 /** 扫本地所有 `srs:recs:*`。 */
-export function scanLocalSrsOverview(now: number): { overview: SrsOverview; recs: Record<string, SrsRecs> } {
-  const overview: SrsOverview = {};
+function scanLocalSrsRecords(): Record<string, SrsRecs> {
   const all: Record<string, SrsRecs> = {};
-  if (typeof window === 'undefined') return { overview, recs: all };
+  if (typeof window === 'undefined') return all;
   const prefix = 'srs:recs:';
   const keys: string[] = [];
   try {
@@ -449,7 +498,7 @@ export function scanLocalSrsOverview(now: number): { overview: SrsOverview; recs
       const k = practiceStorage.key(i);
       if (k && k.startsWith(prefix)) keys.push(k);
     }
-  } catch { return { overview, recs: all }; }
+  } catch { return all; }
   for (const k of keys) {
     const ps = k.slice(prefix.length);
     try {
@@ -466,17 +515,31 @@ export function scanLocalSrsOverview(now: number): { overview: SrsOverview; recs
       if (isSq1CsTarget(puzzle, setSlug) && JSON.stringify(recs) !== JSON.stringify(parsed)) {
         persistItem(k, JSON.stringify(recs));
       }
-      const stat = summarizeSrs(recs, now);
-      if (stat.tracked > 0) { overview[ps] = stat; all[ps] = recs; }
+      all[ps] = recs;
     } catch { /* 坏 JSON 跳过 */ }
   }
-  return { overview, recs: all };
+  return all;
+}
+
+// 重置记录仍需要参与跨设备的时间戳合并，只在交给进度页时去掉。
+function scheduledOverview(all: Record<string, SrsRecs>, now: number) {
+  const overview: SrsOverview = {};
+  const recs: Record<string, SrsRecs> = {};
+  for (const ps in all) {
+    const cards = Object.fromEntries(Object.entries(all[ps] ?? {}).filter(([, card]) => card?.n > 0));
+    const stat = summarizeSrs(cards, now);
+    if (!stat.tracked) continue;
+    overview[ps] = stat;
+    recs[ps] = cards;
+  }
+  return { overview, recs };
+}
+
+export function scanLocalSrsOverview(now: number) {
+  return scheduledOverview(scanLocalSrsRecords(), now);
 }
 
 // ── 重置(/alg/progress 的「重置进度」)────────────────────────────────
-
-/** 一次 PUT 最多带几条(服务端上限 2000,留余量)。 */
-const MAX_ITEMS_PER_PUT = 1000;
 
 /** 丢掉某一套还没发出的防抖条目(重置前调:否则队列里的旧排期会在清空之后又飞上去)。 */
 function dropPendingSrs(puzzle: string, setSlug: string): void {
@@ -491,25 +554,29 @@ function dropPendingSrs(puzzle: string, setSlug: string): void {
  * 先云后本地:云端没写成功就整个失败,免得本地清了、下次进页又被合并回来。
  */
 export async function resetSetSrs(puzzle: string, setSlug: string): Promise<void> {
-  dropPendingSrs(puzzle, setSlug);
+  const session = getSessionToken();
   // 用户显式点了重置 → 清除退避,立即尝试同步云端。
   clearCloudBackoff();
   const local = loadLocalRecs(puzzle, setSlug);
-  let keys = Object.keys(local);
-
-  if (cloudEnabled()) {
+  if (session) {
     const data = await cloudGet<{ recs: SrsRecs }>(`/v1/alg/srs/${puzzle}/${setSlug}`);
-    if (data?.recs) keys = [...new Set([...keys, ...Object.keys(data.recs)])];
-    const t = Date.now();
-    const blanks = keys.map(k => ({ k, ...blankRec(), t }));
+    if (!data?.recs || session !== getSessionToken()) throw new Error('srs reset: cloud read failed');
+    const keys = [...new Set([...Object.keys(local), ...Object.keys(data.recs)])];
+    const now = Date.now();
+    // Force an explicit reset and keep its timestamp at least as new as the
+    // other device's copy, so the next ordinary merge cannot restore that copy.
+    const blanks = keys.map(k => ({
+      k, ...blankRec(), force: true, t: Math.max(now, local[k]?.t ?? 0, data.recs[k]?.t ?? 0),
+    }));
     for (let i = 0; i < blanks.length; i += MAX_ITEMS_PER_PUT) {
       const ok = await cloudPut(`/v1/alg/srs/${puzzle}/${setSlug}`, {
         items: blanks.slice(i, i + MAX_ITEMS_PER_PUT),
       });
-      if (!ok) throw new Error('srs reset: cloud write failed');
+      if (!ok || session !== getSessionToken()) throw new Error('srs reset: cloud write failed');
     }
   }
 
+  dropPendingSrs(puzzle, setSlug);
   if (typeof window !== 'undefined') practiceStorage.removeItem(recsKey(puzzle, setSlug));
   const st = useAlgSrs.getState();
   if (st.puzzle === puzzle && st.set === setSlug && !st.sets) useAlgSrs.setState({ recs: {} });
@@ -571,31 +638,25 @@ export function pruneFoldedSrs(
  * 清空复习日历 / 连续天数(每日日志)。只有「重置全部」才动它 —— 单套重置不碰,
  * 那是跨 set 的活动流水。云端合并语义是同日取较大值,归零写不掉,只能真删。
  *
- * 返回云端那一份是否也清掉了。删不掉不阻断本地清空(与本模块「云端是可选的」一致),
- * 但要如实告诉调用方 —— 下次同步日历会从云端合并回来。不置 cloudDown:
- * DELETE 端点没上线不代表读写也挂了。
+ * 登录时先删云端，失败保留本地以供重试。
  */
-export async function resetSrsDaily(): Promise<{ cloudCleared: boolean }> {
-  let cloudCleared = true;
-  clearCloudBackoff();   // 同 resetSetSrs:显式操作不受早先瞬时失败的退避影响
-  if (cloudEnabled()) {
-    try {
-      await handleApi(await sessionFetch(apiUrl('/v1/alg/srs/daily'), {
-        method: 'DELETE', headers: authHeaders(),
-      }));
-    } catch (e) {
-      console.warn('[alg-srs] daily delete failed, cleared locally only', e);
-      cloudCleared = false;
-    }
+export async function resetSrsDaily(): Promise<void> {
+  const session = getSessionToken();
+  clearCloudBackoff();
+  if (session) {
+    await handleApi(await sessionFetch(apiUrl('/v1/alg/srs/daily'), {
+      method: 'DELETE', headers: authHeaders(),
+    }));
+    if (session !== getSessionToken()) throw new Error('srs daily reset: session changed');
   }
+  dailyDirty = false;
   if (typeof window !== 'undefined') practiceStorage.removeItem(DAILY_KEY);
   useAlgSrs.setState({ daily: {}, sessionCount: 0 });
-  return { cloudCleared };
 }
 
 export interface SrsDashboardData {
   overview: SrsOverview;
-  /** 每套 set 的完整记录(算到期预测 / 薄弱卡用)。 */
+  /** 每套 set 的已排期记录(算到期预测 / 薄弱卡用)。 */
   recs: Record<string, SrsRecs>;
   daily: SrsDaily;
   /** 云端是否供了数据(false = 纯本地,UI 提示登录同步)。 */
@@ -611,19 +672,22 @@ export async function loadSrsDashboard(now: number, options?: { readOnly?: boole
     ensureOnlineRecovery();
     clearCloudBackoff();
   }
-  const local = scanLocalSrsOverview(now);
+  const session = getSessionToken();
+  const stale = { overview: {}, recs: {}, daily: {}, fromCloud: false };
+  const local = scanLocalSrsRecords();
   const localDaily = loadDaily();
   if (!cloudEnabled()) {
-    return { overview: local.overview, recs: local.recs, daily: localDaily, fromCloud: false };
+    return { ...scheduledOverview(local, now), daily: localDaily, fromCloud: false };
   }
   if (!options?.readOnly) await flushSrs();
+  if (session !== getSessionToken()) return stale;
   const data = await cloudGet<{
     sets: Array<{ puzzle: string; set: string; recs: SrsRecs }>;
     daily: Array<[string, number, number]>;
   }>('/v1/alg/srs');
-  if (!data) return { overview: local.overview, recs: local.recs, daily: localDaily, fromCloud: false };
+  if (session !== getSessionToken()) return stale;
+  if (!data) return { ...scheduledOverview(local, now), daily: localDaily, fromCloud: false };
 
-  const recs: Record<string, SrsRecs> = { ...local.recs };
   for (const s of data.sets ?? []) {
     const ps = `${s.puzzle}/${s.set}`;
     const cloud = normalizeStoredSq1CsRecord(
@@ -632,26 +696,16 @@ export async function loadSrsDashboard(now: number, options?: { readOnly?: boole
       s.recs ?? {},
       (current, incoming) => current.t > incoming.t ? current : incoming,
     );
-    recs[ps] = mergeSrs(local.recs[ps] ?? {}, cloud).merged;
-  }
-  const overview: SrsOverview = {};
-  for (const ps in recs) {
-    const stat = summarizeSrs(recs[ps], now);
-    if (stat.tracked > 0) overview[ps] = stat;
+    local[ps] = mergeSrs(local[ps] ?? {}, cloud).merged;
   }
   const cloudDaily: SrsDaily = {};
   for (const [d, n, again] of data.daily ?? []) cloudDaily[d] = [n, again];
-  return { overview, recs, daily: mergeDaily(localDaily, cloudDaily), fromCloud: true };
+  return { ...scheduledOverview(local, now), daily: mergeDaily(localDaily, cloudDaily), fromCloud: true };
 }
 
 export function resetAlgSrsProfile() {
   ++loadToken;
-  pending.clear();
-  dailyDirty = false;
+  clearQueue();
   clearCloudBackoff();
-  if (flushTimer) {
-    clearTimeout(flushTimer);
-    flushTimer = null;
-  }
   useAlgSrs.setState(useAlgSrs.getInitialState(), true);
 }
