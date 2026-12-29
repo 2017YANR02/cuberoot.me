@@ -1,10 +1,8 @@
-import { GAN_TIMER_SERVICE, GAN_TIMER_STATE_CHAR, GAN_TIMER_NAME_PREFIXES, parseGanTimerFrame } from '@cuberoot/shared/timer/external/gan';
+import { GAN_TIMER_SERVICE, GAN_TIMER_STATE_CHAR, matchesGanTimerName, parseGanTimerFrame } from '@cuberoot/shared/timer/external/gan';
 import { QIYI_TIMER_SERVICE, QIYI_TIMER_READ_CHAR, QIYI_TIMER_WRITE_CHAR, QIYI_TIMER_NAME_PREFIXES, createQiyiTimerReassembler, parseQiyiTimerFrame, decodeQiyiTimerPayload, encodeQiyiTimerPackets, buildQiyiHelloContent } from '@cuberoot/shared/timer/external/qiyi';
 import { qiyiTimerMacFromName } from '@cuberoot/shared/timer/external/qiyi-mac';
 import type { ExternalTimerEvent } from '@cuberoot/shared/timer/external/types';
 import { BLUETOOTH_TIMER_DIALOG_COPY } from '@cuberoot/shared/timer/device-contract';
-import { matchesGanV3Name } from '@cuberoot/shared/smart-cube/gan-v3';
-import { matchesGanV4Name } from '@cuberoot/shared/smart-cube/gan-v4';
 import { connectEncryptedBle, extractBleMacFromAdvertisement, normalizeBleMac } from '../smart-cube/encrypted-ble';
 import type { BleAbortSignal, MiniProgramBleApi, DiscoveredDevice } from '../smart-cube/ble-api';
 import { discoverBleCandidates } from '../smart-cube/discover-driver';
@@ -18,14 +16,11 @@ export interface NativeBluetoothTimerCandidate {
   name: string;
 }
 
-const timerNamePrefixes = {
-  'gan-timer': GAN_TIMER_NAME_PREFIXES,
-  'qiyi-timer': QIYI_TIMER_NAME_PREFIXES,
-};
-
 function matchingTimerName(device: DiscoveredDevice, kind: NativeBluetoothTimerKind): string | undefined {
-  return [device.name, device.localName].find(name =>
-    timerNamePrefixes[kind].some(prefix => name?.toLowerCase().startsWith(prefix.toLowerCase())));
+  const names = [device.name, device.localName];
+  if (kind === 'gan-timer') return names.find(matchesGanTimerName);
+  return names.find(name =>
+    QIYI_TIMER_NAME_PREFIXES.some(prefix => name?.toLowerCase().startsWith(prefix.toLowerCase())));
 }
 
 export function resolveNativeQiyiTimerMac(device: DiscoveredDevice): string | null {
@@ -55,7 +50,6 @@ export function discoverNativeTimers(options: {
     classify(device): NativeBluetoothTimerKind | null {
       if (device.connectable === false) return null;
       if (matchingTimerName(device, 'qiyi-timer')) return 'qiyi-timer';
-      if ([device.name, device.localName].some(name => matchesGanV3Name(name) || matchesGanV4Name(name))) return null;
       if (matchingTimerName(device, 'gan-timer')) return 'gan-timer';
       return null;
     },

@@ -61,6 +61,8 @@ describe('native external timers', () => {
     await vi.waitFor(() => {
       found([
         { deviceId: 'other', name: 'Headphones', RSSI: -40 },
+        { deviceId: 'v2', name: 'GAN-X', RSSI: -32 },
+        { deviceId: 'v3', localName: 'GAN356i', RSSI: -36 },
         { deviceId: 'cube', name: 'GAN16ui_C2AF', RSSI: -40 },
         { deviceId: 'second', name: 'Generic Bluetooth Device', localName: 'QY-Adapter', RSSI: -55 },
         { deviceId: 'selected', name: 'GAN Timer', RSSI: -43 },

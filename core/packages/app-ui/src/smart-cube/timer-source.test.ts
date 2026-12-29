@@ -19,6 +19,26 @@ function fixture() {
   return {transport,source,send};
 }
 describe('native smart timer lifecycle', () => {
+  it('ignores GAN cubes while keeping GAN and QiYi timer choices', async () => {
+    const { transport } = fixture();
+    transport.scanDevices = async (_, update) => {
+      update(['GAN-X', 'GAN356i', 'GAN16ui', 'GAN-STv4953', 'GAN Timer', 'QY-Adapter'].map(name => ({ id: name, name })));
+      return async () => {};
+    };
+    const seen: string[][] = [];
+    const source = createNativeTimerSource(transport, labels, {
+      onDevices(devices, choose) {
+        seen.push(devices.map(d => d.id));
+        choose('GAN-X');
+        choose('GAN-STv4953');
+      },
+    });
+    await source.connect();
+    expect(seen[0]).toEqual(['GAN-STv4953', 'GAN Timer', 'QY-Adapter']);
+    expect(source.deviceName).toBe('GAN-STv4953');
+    await source.disconnect();
+  });
+
   it('releases a native connection that finishes after cancellation', async () => {
     const {transport,source} = fixture();
     let finish!: () => void;

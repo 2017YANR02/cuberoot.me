@@ -1,11 +1,15 @@
 import { createBluetoothTimerReconnect, createExternalTimerBus, type ExternalTimerSource, type ExternalTimerEvent, type ExternalTimerKind, type ExternalTimerState } from '@cuberoot/shared/timer/external/types';
-import { GAN_TIMER_SERVICE, GAN_TIMER_STATE_CHAR, GAN_TIMER_NAME_PREFIXES } from '@cuberoot/shared/timer/external/gan';
+import { GAN_TIMER_SERVICE, GAN_TIMER_STATE_CHAR, GAN_TIMER_NAME_PREFIXES, matchesGanTimerName } from '@cuberoot/shared/timer/external/gan';
 import { QIYI_TIMER_SERVICE, QIYI_TIMER_READ_CHAR, QIYI_TIMER_WRITE_CHAR, QIYI_TIMER_NAME_PREFIXES } from '@cuberoot/shared/timer/external/qiyi';
 import { startGanTimer, startQiyiTimer } from '@cuberoot/shared/timer/external/session';
 import { normalizeMac, macFromPayload, QIYI_MAC_ADV, QIYI_CIC_LIST } from '@cuberoot/shared/timer/external/mac';
 import { qiyiTimerMacFromName } from '@cuberoot/shared/timer/external/qiyi-mac';
 import type { ExternalTimerSourceOptions } from '@cuberoot/timer-ui/external';
 import type { BleTransport, BleDeviceRef, BleDevicePickerLabels, BleRequestOptions } from './transport';
+
+function isTimer(device: BleDeviceRef): boolean {
+  return matchesGanTimerName(device.name) || /^QY-(Timer|Adapter)/i.test(device.name);
+}
 
 /** Native transport lifecycle; protocol sessions and React controller are shared with Web. */
 export function createNativeTimerSource(transport: BleTransport, labelsSource: BleDevicePickerLabels | (() => BleDevicePickerLabels), options: ExternalTimerSourceOptions & { onDevices?: (devices: readonly BleDeviceRef[], select: (id: string) => void) => void }): ExternalTimerSource {
@@ -101,7 +105,15 @@ export function createNativeTimerSource(transport: BleTransport, labelsSource: B
           let select: (value: BleDeviceRef | null) => void = () => {};
           const selected = new Promise<BleDeviceRef | null>(resolve => { select = resolve; });
           cancelPick = () => select(null);
-          pendingScan = transport.scanDevices(request, devices => { sawDevices = devices.length > 0; if(token === generation) options.onDevices?.(devices, id => { const hit = devices.find(item => item.id === id); if(hit) select(hit); }); });
+          pendingScan = transport.scanDevices(request, devices => {
+            if (token !== generation) return;
+            const timers = devices.filter(isTimer);
+            sawDevices = timers.length > 0;
+            options.onDevices?.(timers, id => {
+              const hit = timers.find(item => item.id === id);
+              if (hit) select(hit);
+            });
+          });
           const stopScan = await pendingScan;
           if(token !== generation) select(null);
           const emptyScanTimeout = setTimeout(() => { if (!sawDevices) select(null); }, 8500);
@@ -117,7 +129,7 @@ export function createNativeTimerSource(transport: BleTransport, labelsSource: B
           }
         } else picked = await transport.requestDevice(request);
         if (!picked) return;
-        if (!/^(GAN|QY-(Timer|Adapter))/i.test(picked.name)) throw new Error(labels.noDeviceFound);
+        if (!isTimer(picked)) throw new Error(labels.noDeviceFound);
         if(token !== generation) return;
         mac = null;
         if (/^QY-(Timer|Adapter)/i.test(picked.name)) {

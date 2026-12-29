@@ -53,6 +53,12 @@ export const GAN_TIMER_STATE_CHAR = '0000fff5-0000-1000-8000-00805f9b34fb';
 /** Name prefixes csTimer registers for the GAN timer (gantimer.js:116). */
 export const GAN_TIMER_NAME_PREFIXES = ['GAN', 'Gan', 'gan'] as const;
 
+/** The broad GAN v2 name prefix also matches timers. Without a GATT probe,
+ * only explicit timer advertisements can safely enter the timer picker. */
+export function matchesGanTimerName(name: string | undefined): boolean {
+  return /^gan[-\s_]?(?:st|(?:smart[-\s_]?)?timer)/i.test(name?.trim() ?? '');
+}
+
 const GAN_TIMER_MAGIC = 0xfe;
 
 /** State table indexed by `data[3]`. Order is load-bearing. */
