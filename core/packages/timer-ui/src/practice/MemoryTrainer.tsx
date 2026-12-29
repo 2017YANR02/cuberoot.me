@@ -118,6 +118,7 @@ export default function MemoryTrainer({
   const [tally, setTally] = useState<SessionTally>(emptyTally);
   const [restoredPrompt, setRestoredPrompt] = useState(false);
   const [undo, setUndo] = useState<UndoFrame | null>(null);
+  const [firstGrade, setFirstGrade] = useState<SrsGrade | null>(null);
 
   // 组队列。只在池 / 额度变化时重组 —— 评分会改 recs,但**不能**据此重排当前这场
   //(刷到一半整队洗牌,人就找不着北了)。所以 recs 读一次快照,不进依赖。
@@ -133,13 +134,14 @@ export default function MemoryTrainer({
     setRevealed(false);
     setTally(emptyTally());
     setRestoredPrompt(false);
+    setFirstGrade(null);
     setUndo(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [puzzle, set, poolSig, newLimit, sessionLimit, fillExtra, reviewSingleCase]);
   const active = usePracticeActive();
   useEffect(() => { rebuild(); }, [rebuild]);
 
-  const hasAnswered = tally[0] + tally[1] + tally[2] + tally[3] > 0;
+  const hasAnswered = firstGrade !== null || tally[0] + tally[1] + tally[2] + tally[3] > 0;
   const hasAnsweredRef = useRef(hasAnswered);
   hasAnsweredRef.current = hasAnswered;
   const queueRef = useRef(queue);
@@ -267,7 +269,6 @@ export default function MemoryTrainer({
   }, [queue, pos]);
 
   const [chain, setChain] = useState<Chain | null>(null);
-  const [firstGrade, setFirstGrade] = useState<SrsGrade | null>(null);
   const [chainFailed, setChainFailed] = useState(false);
   const sessionRef = useRef<HTMLDivElement>(null);
   const responseRef = useRef<HTMLDivElement>(null);
@@ -338,12 +339,20 @@ export default function MemoryTrainer({
       requeuedAt = at;
     }
     setRestoredPrompt(false);
+    setFirstGrade(null);
     setUndo({ scramble, chain, key: card.key, prev: rec, grade: g, gradedAt: next.t, prevMark, requeuedAt, pos });
     setPos(p => p + 1);
     setRevealed(false);
   }, [card, gradeCase, autoMark, queue.length, pos, rec, set, chain, firstGrade, scramble]);
 
   const doUndo = useCallback(() => {
+    // ZBLS is provisional until ZBLL is graded. The stored undo frame
+    // and both component records still belong to the previous card.
+    if (firstGrade !== null) {
+      setFirstGrade(null);
+      setRevealed(true);
+      return;
+    }
     if (!undo) return;
     for (const restore of undoSteps.current.splice(0)) restore();
     restoreCase(undo.key, undo.prev, { grade: undo.grade, ts: undo.gradedAt });
@@ -370,7 +379,7 @@ export default function MemoryTrainer({
     setPos(undo.pos);
     setRevealed(true);
     setUndo(null);
-  }, [undo, restoreCase]);
+  }, [firstGrade, undo, restoreCase]);
 
   /**
    * 往下一张走而不评分。只剩一个用处:队列里的 case 已经不在本集里(set 改过),
@@ -423,7 +432,7 @@ export default function MemoryTrainer({
   }, [active, answer, doUndo]);
 
   const undoButton = (
-    <button type="button" className="srs-link-btn" onClick={doUndo} disabled={!undo}
+    <button type="button" className="srs-link-btn" onClick={doUndo} disabled={firstGrade === null && !undo}
       aria-keyshortcuts="U" aria-label={tr({ zh: '撤销上一次评分', en: 'Undo last grade' })}>
       <Undo2 size={16} aria-hidden /> {tr({ zh: '撤销', en: 'Undo' })} <kbd className="trainer-keyboard-hint">U</kbd>
     </button>

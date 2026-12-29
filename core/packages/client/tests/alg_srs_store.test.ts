@@ -66,6 +66,9 @@ import { useTrainerMarks, markStatus, resetSetMarks } from '@cuberoot/timer-ui/p
 import { useTrainerStore } from '@cuberoot/timer-ui/practice/trainer-store';
 import { caseKey } from '@cuberoot/shared/practice/trainer-case-key';
 import MemoryTrainer from '@cuberoot/timer-ui/practice/MemoryTrainer';
+import { firstLooks, loadChainCases, pairScope, caseLibrary, targetOf } from '@cuberoot/timer-ui/practice/lsll/chain';
+import { solvedZbllKey, zbllRoundKeys } from '@cuberoot/timer-ui/practice/lsll/class3';
+import { invertAlg } from '@cuberoot/shared/alg-transform';
 
 const CASES: AlgCase[] = [
   { name: 'T', subgroup: '', setup: 'R U', standard: "R U R' U'", algs: [[{ alg: "R U R' U'" }]], sticker: { kind: 'face', us: '', ub: '', uf: '', ul: '', ur: '' } },
@@ -517,6 +520,57 @@ describe('MemoryTrainer undo mark restoration & async cloud hydration', () => {
     expect(useAlgSrs.getState().daily[dayKey(Date.now())]?.[0]).toBe(1);
     expect(host.querySelector('.srs-scramble')?.textContent).toBe('F R');
     expect(host.querySelector('.srs-reveal-btn')).not.toBeNull();
+  });
+
+  it.each([0, 1])('undoes only the provisional ZBLS grade on LSLL card at index %i', async index => {
+    mocks.token = null;
+    const offline = vi.spyOn(globalThis, 'fetch').mockRejectedValue(Error('offline'));
+    const scope = pairScope(firstLooks().slice(0, 2), [zbllRoundKeys().find(l => l !== solvedZbllKey())!]);
+    const cases = await loadChainCases(scope);
+    offline.mockRestore();
+    const lib = await caseLibrary(cases[0]);
+    mocks.scramble.mockReset();
+    for (const c of cases) {
+      const { z, l } = targetOf(c)!;
+      mocks.scramble.mockReturnValueOnce(invertAlg(lib.z.get(z)!.moves + ' ' + lib.l.get(l)!.moves));
+    }
+    useAlgSrs.getState().loadSrs('3x3', 'lsll');
+    await act(async () => root.render(createElement(MemoryTrainer, {
+      puzzle: '3x3', set: 'lsll', cases, pool: cases.map(caseKey), scrambleKind: 'inv', onExit: vi.fn(),
+    })));
+    const click = (selector: string) => act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
+    if (index) {
+      for (let step = 0; step < 2; step++) {
+        await click('.srs-reveal-btn');
+        await click('.srs-grade.is-good');
+      }
+      expect(useAlgSrs.getState().recs[caseKey(cases[0])]?.n).toBe(1);
+    }
+    const records = () => JSON.stringify([useAlgSrs.getState().recs, useAlgSrs.getState().daily,
+      ...['zbls', 'zbll', 'pll'].map(set => localStorage.getItem('srs:recs:3x3/' + set))]);
+    const before = records();
+    const scramble = host.querySelector('.srs-scramble')!.textContent;
+    await click('.srs-reveal-btn');
+    const answer = host.querySelector('.srs-answer-alg')!.textContent;
+    await click('.srs-grade.is-again');
+    expect(host.querySelector('.srs-question strong')?.textContent).toContain('ZBLL');
+    if (index) {
+      await click('.srs-reveal-btn');
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU' })); });
+    } else {
+      // Hydration arriving between steps must not treat this as an untouched deck.
+      await act(async () => { useAlgSrs.setState(s => ({ cloudRev: s.cloudRev + 1 })); });
+      expect(host.querySelector('.srs-question strong')?.textContent).toContain('ZBLL');
+      await click('[aria-keyshortcuts="U"]');
+    }
+    expect(host.querySelector('.srs-question strong')?.textContent).toContain('ZBLS');
+    expect(host.querySelector('.srs-scramble')?.textContent).toBe(scramble);
+    expect(host.querySelector('.srs-answer-alg')?.textContent).toBe(answer);
+    expect(records()).toBe(before);
+    await click('.srs-grade.is-good');
+    await click('.srs-reveal-btn');
+    await click('.srs-grade.is-good');
+    expect(useAlgSrs.getState().recs[caseKey(cases[index])]).toMatchObject({ n: 1, l: 0 });
   });
 
   it.each(['button', 'keyboard'])('restores the revealed answer and exact scramble via %s undo', async mode => {
