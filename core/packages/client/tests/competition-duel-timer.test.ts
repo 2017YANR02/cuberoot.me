@@ -81,6 +81,16 @@ describe('ordinary duel timer', () => {
     expect(api.recordCompetitionDuel).toHaveBeenCalledWith('match', 2, { centiseconds: 123, penalty: 'none' }, expect.any(String));
   });
 
+  it('displays the penalized time but submits the raw solve with exactly one +2', async () => {
+    const result = { centiseconds: 843, penalty: '+2' };
+    localStorage.setItem('competition-duel-result:match:2', JSON.stringify({ key: 'pending', result }));
+    await act(async () => root.render(createElement(DuelTimer, { duel: duel(), clockOffset: epoch, onSaved: vi.fn() })));
+    expect(host.querySelector('output')?.textContent).toBe('10.43 (+2)');
+    await act(async () => button('提交本局成绩').click());
+    expect(api.recordCompetitionDuel).toHaveBeenCalledExactlyOnceWith('match', 2, result, 'pending');
+    expect(host.querySelector('output')?.textContent).toBe('10.43 (+2)');
+  });
+
   it('keeps a 1:58 stop during the three seconds before confirmation', async () => {
     await act(async () => root.render(createElement(DuelTimer, {
       duel: duel({ inspectAt: iso(epoch), solveAt: iso(epoch) }), clockOffset: epoch, onSaved: vi.fn(),

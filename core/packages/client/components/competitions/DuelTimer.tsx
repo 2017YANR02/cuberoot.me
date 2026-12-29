@@ -6,7 +6,7 @@ import { useT } from '@/hooks/useT';
 import { TimingSurface } from '@cuberoot/timer-ui';
 import { competitionErrorMessage } from './competition-error';
 import { formatWcaResult } from '@/lib/wca-format-result';
-import { attemptValue } from './competition-results';
+import { attemptText } from './competition-results';
 import { persistItem } from '@/lib/safe-storage';
 import { recordCompetitionDuel, setCompetitionDuelPhase, type CompetitionAttemptResult, type CompetitionDuel } from '@/lib/online-competition-api';
 
@@ -139,7 +139,7 @@ export function DuelTimer({ duel, clockOffset, onSaved, onReadout, preview }: {
     else onReadout?.(null);
   }, [result, solveAt, inspectAt, clockOffset, onReadout]);
   const elapsedCentiseconds = solveAt ? Math.max(0, Math.floor((now - Date.parse(solveAt)) / 10)) : 0;
-  const display = result ? formatWcaResult(attemptValue({ ...result, penalty: result.penalty === '+2' ? 'none' : result.penalty }), duel.project, 'single') + (result.penalty === '+2' ? ' +2' : '')
+  const display = result ? attemptText(result, duel.project)
     : expired ? 'DNF' : solveAt ? (elapsedCentiseconds ? formatWcaResult(elapsedCentiseconds, duel.project, 'single') : '0.00')
       : inspectAt ? inspectionStatus === '+2' ? '+2' : `${Math.max(0, Math.ceil((limit * 1000 - inspection) / 1000))}s`
         : '0.00';
