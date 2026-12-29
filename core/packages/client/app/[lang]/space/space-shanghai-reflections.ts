@@ -1,13 +1,9 @@
 import * as THREE from 'three';
+import { bands, bins, projectGlass, type Edge, type SkylineInput } from './space-shanghai-glass-rays';
 import type { ShanghaiPolygon } from './space-shanghai-geometry';
 import type { Point } from './space-shanghai-block';
 import type { ShanghaiRoad } from './space-shanghai-bridges';
 
-// The silhouette seen in a pane changes as the observer moves. Store
-// intersections with real plan edges, in four distance bands around each
-// building. No per-frame cube cameras or extra draw of the entire city.
-const bins = 2048, bands = 4;
-const orbit = Math.PI * 2;
 const correction = new Map([
   ['way/1370141322', 6.49],
   ['way/1370141321', 7.42],
@@ -172,10 +168,6 @@ const correction = new Map([
   ['way/520990202', 12.8], ['way/164970991', 12.8],
 ]);
 
-type Edge = {
-  x: number; z: number; dx: number; dz: number; width: number;
-  height: number; shade: number; phase: number;
-};
 // Multipolygon members carry the same OSM ID. Their podiums should not
 // occlude the tower or fill in the space between buildings in the glass.
 // The west marina is one water polygon in the map. Use the buildings' own
@@ -218,14 +210,17 @@ function roofHeight(p: ShanghaiPolygon) {
   if (p.id === 'relation/12981304') return p.points.some(([x]) => x < 535) ? 32.17 : 167.56;
   return correction.get(p.id) ?? p.height!;
 }
-function edges(polygons: ShanghaiPolygon[]) {
+// The fixed facade probes cover the central districts. A driving mirror
+// has already limited its input to a neighbourhood around the vehicle.
+export function edges(polygons: ShanghaiPolygon[], scope: 'facade' | 'vehicle' = 'facade') {
   const result: Edge[] = [];
   for (const p of polygons) {
     if (p.kind !== 'building') continue;
     const height = roofHeight(p);
     const [px, pz] = p.points[0];
     if (!(height > 0)) continue;
-    if ((height < 9 || px < -3050 || px > 2850 || pz < -1400 || pz > 4840) && !correction.has(p.id)) continue;
+    const outside = scope === 'facade' && (px < -3050 || px > 2850 || pz < -1400 || pz > 4840);
+    if ((height < 9 || outside) && !correction.has(p.id)) continue;
     let area = 0;
     for (let i = 1; i < p.points.length; i++) {
       const [x, z] = p.points[i-1], [a, b] = p.points[i];
@@ -243,32 +238,6 @@ function edges(polygons: ShanghaiPolygon[]) {
     }
   }
   return result;
-}
-
-function project(data: Float32Array, offset: number, [cx, cz]: Point, walls: Edge[], wave: Float32Array) {
-  for (const e of walls) {
-    const x = e.x - cx, z = e.z - cz, det = x * e.dz - z * e.dx;
-    if (det >= 0 || Math.abs(x) > 2300 || Math.abs(z) > 2300) continue;
-    // CCW edges facing the origin cover a decreasing, possibly wrapped arc.
-    const last = Math.atan2(z, x) * bins / orbit;
-    let first = Math.atan2(z + e.dz, x + e.dx) * bins / orbit;
-    if (first > last) first -= bins;
-    for (let k = Math.ceil(first); k <= last; k++) {
-      const i = k & (bins - 1), ux = wave[i * 2], uz = wave[i * 2 + 1];
-      const denominator = ux * e.dz - uz * e.dx;
-      const distance = det / denominator;
-      if (!(distance > 22 && distance < 2200)) continue;
-      const band = distance < 141 ? 0 : distance < 345 ? 1 : distance < 782 ? 2 : 3;
-      const j = offset + 4 * (band * bins + i);
-      // Keep a backdrop visible above the lower street wall. A small depth
-      // bias favours the nearer facade of buildings with comparable height.
-      if (data[j] && data[j + 1] * (distance + 330) >= e.height * (data[j] + 330)) continue;
-      data[j] = distance;
-      data[j + 1] = e.height;
-      data[j + 2] = e.shade;
-      data[j + 3] = e.phase + (x * uz - z * ux) * e.width / denominator;
-    }
-  }
 }
 
 // A coarse plan is enough for the diffuse ground reflection. Sample it at
@@ -312,7 +281,40 @@ function groundPlan(polygons: ShanghaiPolygon[], roads: ShanghaiRoad[]) {
 type Probe = { map: THREE.Texture; ground: THREE.Texture; anchor: THREE.Vector4 };
 const probes = new WeakMap<THREE.Material, Probe>();
 
-export function reflectCity(root: THREE.Object3D, polygons: ShanghaiPolygon[], roads: ShanghaiRoad[]) {
+// Overlap the facade probe projection with spatial batching, vegetation
+// and water preparation. The same rays run locally on a worker failure or
+// in the authoring renderer, which has no worker bundle.
+function bake(input: SkylineInput, signal?: AbortSignal): Promise<Float32Array<ArrayBuffer> | null> {
+  if (signal?.aborted) return Promise.resolve(null);
+  if (!signal || typeof Worker === 'undefined') return Promise.resolve(projectGlass(input));
+  return new Promise(resolve => {
+    let worker: Worker | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let finished = false;
+    function finish(pixels: Float32Array<ArrayBuffer> | null) {
+      if (finished) return;
+      finished = true;
+      worker?.terminate();
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', cancel);
+      resolve(signal?.aborted ? null : pixels ?? projectGlass(input));
+    }
+    const cancel = () => finish(null);
+    signal.addEventListener('abort', cancel, { once: true });
+    try {
+      worker = new Worker(new URL('./space-shanghai-glass.worker.ts',import.meta.url), {type: 'module'});
+      worker.onmessage = ({ data }: MessageEvent<ReturnType<typeof projectGlass>>) => {
+        finish(data instanceof Float32Array && data.length === input.centres.length * bands * bins * 4 ? data : null);
+      };
+      worker.onmessageerror = cancel;
+      worker.onerror = event => { event.preventDefault(); cancel(); };
+      timeout = setTimeout(cancel, 3000);
+      worker.postMessage(input);
+    } catch { cancel(); }
+  });
+}
+
+export function reflectCity(root: THREE.Object3D, polygons: ShanghaiPolygon[], roads: ShanghaiRoad[], signal?: AbortSignal) {
   const entries = new Map<string, { centre: Point; materials: Set<THREE.Material> }>();
   root.updateWorldMatrix(true, true);
   root.traverse(object => {
@@ -326,28 +328,27 @@ export function reflectCity(root: THREE.Object3D, polygons: ShanghaiPolygon[], r
       entry.materials.add(m);
     }
   });
-  if (!entries.size) return [];
+  if (!entries.size) return { textures: [], ready: Promise.resolve() };
   const plan = polygons.filter(p => p.id !== 'relation/12894550').concat(marina,financeRoofs);
   const walls = edges(plan);
+  const pending = bake({ walls, centres: Array.from(entries.values(), entry => entry.centre) }, signal);
   const ground = groundPlan(plan, roads);
-  const wave = new Float32Array(bins * 2);
-  for (let i = 0; i < bins; i++) {
-    wave[i * 2] = Math.cos(i * orbit / bins);
-    wave[i * 2 + 1] = Math.sin(i * orbit / bins);
-  }
-  const rows = entries.size * bands, data = new Float32Array(bins * rows * 4);
-  const map = new THREE.DataTexture(data, bins, rows, THREE.RGBAFormat, THREE.FloatType);
+  const rows = entries.size * bands;
+  const map = new THREE.DataTexture(null, bins, rows, THREE.RGBAFormat, THREE.FloatType);
   map.name = 'Shanghai reflected skyline';
   map.wrapS = THREE.RepeatWrapping;
-  map.needsUpdate = true;
+  const ready = pending.then(data => {
+    if (!data || signal?.aborted) return;
+    map.image.data = data;
+    map.needsUpdate = true;
+  });
   let row = 0;
   for (const { centre, materials } of entries.values()) {
-    project(data, row * bins * 4, centre, walls, wave);
     const anchor = new THREE.Vector4(centre[0], centre[1], (row + .5) / rows, 1 / rows);
     for (const m of materials) probes.set(m, { map, ground, anchor });
     row += bands;
   }
-  return [map, ground];
+  return { textures: [map, ground], ready };
 }
 
 export function cityReflectionUniforms(m: THREE.Material) {
@@ -357,17 +358,24 @@ export function cityReflectionUniforms(m: THREE.Material) {
 
 export const skylineShader = /* glsl */ `
   uniform sampler2D pdCity, pdGround;
-  uniform vec4 pdAnchor;
+  #ifdef PD_VERTEX_ANCHOR
+    flat varying vec4 pdAnchor;
+  #else
+    uniform vec4 pdAnchor;
+  #endif
   float pdWindowHash(vec2 p) {
     return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);
   }
-  vec4 pdBand(vec2 rel,vec2 ray,float rise,float depth,float row,float pixel) {
+  vec4 pdBand(vec2 rel,vec2 ray,float rise,float depth,float row,float pixel,out float wallDepth) {
     // Shift a lookup from the building's centre to this particular pane.
     // The sampled depth supplies a more precise vertical intersection.
     vec2 pos=ray*depth+rel-ray*dot(ray,rel);
     float angle=atan(pos.y,pos.x)*.159154943+.000244140625;
     vec4 wall=texture2D(pdCity,vec2(angle,pdAnchor.z+row*pdAnchor.w));
     float t=wall.x-dot(rel,ray);
+    // Driving mirrors need the reprojected distance for fog and occlusion.
+    // A missing sample must stay empty even when the lens is off the anchor.
+    wallDepth=wall.x>0. ? t : 0.;
     float y=pdPoint.y+.65+t*rise;
     float blur=.36+wall.x*(pixel*.65+.002);
     float mask=step(.5,t)*smoothstep(-blur,blur,y)*(1.-smoothstep(wall.y-blur,wall.y+blur,y));
@@ -385,6 +393,10 @@ export const skylineShader = /* glsl */ `
     float night=mix(.06,.015+.63*step(.73,warm)*pane*mix(.72,1.08,rowHash),resolve);
     float depthFade=1.-.61*smoothstep(140.,2070.,wall.x);
     return vec4(day,night,depthFade,mask);
+  }
+  vec4 pdBand(vec2 rel,vec2 ray,float rise,float depth,float row,float pixel) {
+    float unusedDepth;
+    return pdBand(rel,ray,rise,depth,row,pixel,unusedDepth);
   }
   vec3 pdBuildings(vec3 reflected) {
     vec2 rel=pdPoint.xz-pdAnchor.xy;

@@ -1,4 +1,4 @@
-import { ArrowDown, Bike, ChevronDown, ChevronRight, Compass, CarFront, Drone, Footprints, House, Pause, Play, RotateCcw, ScanEye, Ship, Waves } from '@app-foundation/icons/lucide';
+import { ArrowDown, Bike, Motorbike, ChevronDown, ChevronRight, Compass, CarFront, Drone, Footprints, House, Pause, Play, RotateCcw, ScanEye, Ship, Waves } from '@app-foundation/icons/lucide';
 import type { CruiseView } from './space-shanghai-sailing';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { GlassTabBar } from '@cuberoot/app-ui/appearance';
@@ -15,10 +15,9 @@ import { isTourStart, walkTours, type TourStart } from './space-bund-trails';
 import { bundPathGroups, bundPathTours, isBundPath } from './space-bund-paths';
 import { buildingStarts } from './space-bund-walk';
 import type { FlightAction, FlightPlan } from './space-bund-drone';
-import { localStops, stops, type RideInfo, type RideAction } from './space-bund-journey';
+import { localStops, rideSpeedDigits, stops, type RideInfo, type RideAction } from './space-bund-journey';
 
-export const travelModes = ['walk','bike','car','ship','drone'] as const;
-export type TravelMode = typeof travelModes[number];
+export { travelModes, type TravelMode } from './space-travel-modes';
 
 export function CruiseChoices({ view, select }: { view: CruiseView; select: (view: CruiseView) => void }) {
   const compact = useMediaQuery('(max-width: 480px), (max-height: 465px)');
@@ -37,8 +36,8 @@ export function CruiseChoices({ view, select }: { view: CruiseView; select: (vie
   </nav>;
 }
 
-export function TravelChoices({ mode, city, select, host, tour }: {
-  tour?: () => void;
+export function TravelChoices({ mode, city, select, host, tour, walkHint }: {
+  tour?: () => void; walkHint?: string;
   mode:Navigation; city:boolean; select:(mode:Navigation)=>void; host:RefObject<HTMLElement | null>;
 }) {
   const compact = useMediaQuery('(max-width: 470px), (max-height: 465px)');
@@ -47,6 +46,7 @@ export function TravelChoices({ mode, city, select, host, tour }: {
     {value:'walk', icon:<Footprints/>, label:tr({zh:'步行',en:'Walk'})},
     ...(city ? [
       {value:'bike', icon:<Bike/>, label:tr({zh:'骑车',en:'Bike'})},
+      {value:'motorcycle', icon:<Motorbike/>, label:tr({zh:'摩托车',en:'Moto'})},
       {value:'car', icon:<CarFront/>, label:tr({zh:'乘车',en:'Ride'})},
       {value:'ship', icon:<Ship/>, label:tr({zh:'轮船',en:'Ship'})},
     ] as const : []),
@@ -66,8 +66,9 @@ export function TravelChoices({ mode, city, select, host, tour }: {
   }}>
     {compact ? <LiquidGlassChips ariaLabel={label} value={mode} onChange={choose}
       items={options.map(({value,label})=>({value,label}))}/> :
-      <GlassTabBar data-corner-shape="native" aria-label={label} items={[...options]} value={mode}
-        onValueChange={choose}/>}
+      <GlassTabBar data-corner-shape="native" aria-label={label} value={mode} onValueChange={choose}
+        items={options.map(item=>item.value==='walk' && walkHint
+          ? {...item, label:<span title={walkHint}><span>{item.label}</span> <kbd aria-hidden="true">WASD</kbd></span>} : item)}/>}
   </nav>;
 }
 
@@ -130,7 +131,7 @@ export function MouseLookButton({host}: {host:RefObject<HTMLElement | null>}) {
   if (!canvas?.requestPointerLock) return null;
   return <button className="space-control space-mouselook" type="button" aria-pressed={state==='on'}
     aria-keyshortcuts="M" onClick={toggle}
-    title={tr({zh:'移动鼠标转向，按 M 或 Esc 释放鼠标',en:'Move the mouse to look around. Press M or Esc to release it.'})}>
+    title={tr({zh:'在画面中按 M 开启鼠标环顾，再按 M 或 Esc 释放鼠标',en:'Press M in the scene to look around with the mouse. Press M again or Esc to release it.'})}>
     <ScanEye size={15}/><span aria-live="polite">{state==='on' ? tr({zh:'释放鼠标',en:'Release mouse'})
       : state==='denied' ? tr({zh:'请拖动环顾',en:'Drag to look around'})
       : tr({zh:'鼠标环顾',en:'Mouse look'})}</span><kbd>M</kbd>
@@ -184,8 +185,8 @@ export function WalkTours({current, select, disabled}: {
   </section>;
 }
 
-export function RideControls({ride, bike, action, dismount}: {
-  ride: RideInfo; bike:boolean; action:(key:RideAction)=>void; dismount:()=>void;
+export function RideControls({ride, bike, motorcycle, action, dismount}: {
+  ride: RideInfo; bike:boolean; motorcycle:boolean; action:(key:RideAction)=>void; dismount:()=>void;
 }) {
   const {speed,stop,metres,auto,end,reverse,free}=ride;
   const remaining=metres>=1000 ? (metres/1000).toFixed(2)+' km' : metres+' m';
@@ -193,13 +194,16 @@ export function RideControls({ride, bike, action, dismount}: {
     ? tr({zh:'停车',en:'Stop'})
     : free ? tr({zh:'定速前进',en:'Cruise ahead'}) : end ? tr({zh:'返程',en:'Return'}) : tr({zh:'继续导览',en:'Resume tour'});
   return <div className="space-flight-settings space-ride space-row">
-    {free ? <span>{bike ? tr({zh:'自由骑行',en:'Free cycling'}) : tr({zh:'自由驾驶',en:'Free driving'})}</span> :
+    {free ? <span>{motorcycle ? tr({zh:'摩托车',en:'Motorcycle'}) : bike ? tr({zh:'自由骑行',en:'Free cycling'}) : tr({zh:'自由驾驶',en:'Free driving'})}</span> :
     <CompactSelect variant="plain" value={stop} label={tr(stops[stop])} showArrow
       ariaLabel={tr({zh:'途经地点',en:'Route stops'})} valueText={tr(stops[stop])}
       items={localStops(stop).map(value=>({value,label:tr(stops[value])}))}
       onChange={action} />}
-    <span className="space-trip-meter">{speed} km/h</span>
-    <span className="space-trip-distance">{free ? tr(reverse ? {zh:'倒退',en:'Reverse'} : {zh:'已行驶',en:'Travelled'}) :
+    <span className="space-trip-meter">{rideSpeedDigits(ride)} km/h</span>
+    {motorcycle && ride.motor && <span className="space-trip-meter">
+      {ride.motor.gear === 0 ? 'N' : tr({zh:ride.motor.gear+' 挡',en:'Gear '+ride.motor.gear})} {ride.motor.rpm} rpm
+    </span>}
+    <span className="space-trip-distance">{free ? tr({zh:'已行驶',en:'Travelled'}) :
       tr(reverse ? {zh:'往北',en:'North'} : {zh:'往南',en:'South'})} {remaining}</span>
     <button className="space-control" onClick={()=>action(free?'tour':'free')}>
       {free ? tr({zh:'前往沿江导览路线',en:'Join riverside tour'}) : tr({zh:'自己控制方向',en:'Steer freely'})}
@@ -210,7 +214,7 @@ export function RideControls({ride, bike, action, dismount}: {
     <button className="space-control" onClick={()=>action('turn')}><RotateCcw size={14}/>{tr({zh:'掉头',en:'Turn around'})}</button>
     <button className="space-control" onClick={()=>action('centre')}>{tr({zh:'看前方',en:'Face forward'})}</button>
     {!bike && <button className="space-control" aria-keyshortcuts="V" onClick={()=>action('camera')}>
-      {ride.chase?tr({zh:'切回座舱',en:'Cabin view'}):tr({zh:'跟车视角',en:'Chase view'})} <kbd>V</kbd>
+      {ride.chase ? motorcycle ? tr({zh:'骑手视角',en:'Rider view'}) : tr({zh:'切回座舱',en:'Cabin view'}) : tr({zh:'跟车视角',en:'Chase view'})} <kbd>V</kbd>
     </button>}
     <button className="space-control" aria-keyshortcuts="R" onClick={()=>action('recover')}>{tr({zh:'回到路面',en:'Return to road'})} <kbd>R</kbd></button>
     <button className="space-control" onClick={dismount}>{tr({zh:'下车',en:'Get off'})}</button>
@@ -235,9 +239,17 @@ export function FlightControls({city, plan, action}: {
   </div>;
 }
 
-export function RideHelp({bike}:{bike:boolean}) {
-  return <>{bike
-    ? tr({zh:'W 蹬车，A 和 D 转向。',en:'W pedals, A and D steer. '})
-    : tr({zh:'W 加速，A 和 D 转向，V 切换座舱和跟车视角。',en:'W accelerates, A and D steer. V switches between cabin and chase views. '})}
-    {tr({zh:'S 刹车，停稳后倒车。空格切换定速前进。方向键或拖动画面调整视角，C 看前方，T 掉头，R 回到路面，E 下车，Esc 退出。导览中按 WASD 即可接管。',en:'S brakes and reverses from a stop. Space toggles cruise control. Use the arrow keys or drag to look around. C faces forward, T turns around, R returns to the road, E dismounts and Esc exits. WASD takes over a tour.'})}</>;
+export function RideHelp({bike, motorcycle}:{bike:boolean; motorcycle:boolean}) {
+  return <>
+    {bike ? tr({zh:'W 蹬车。',en:'W pedals. '}) : motorcycle
+      ? tr({zh:'W 加油，车身随速度压弯。V 切换骑手和跟车视角。',en:'W opens the throttle. The bike leans as you turn. V switches between rider and chase views. '})
+      : tr({zh:'W 加速，V 切换座舱和跟车视角。',en:'W accelerates. V switches between cabin and chase views. '})}
+    {tr({
+      zh:'A 和 D 转向。按住 S 刹车，停稳后继续按住可后退。方向键或拖动画面环顾，C 看前方，T 掉头，R 回到路面。按住空格制动。F 切换定速，导览时可暂停或继续。按 WASD 接管导览。在空旷处停稳后按 E 下车。Esc 退出。',
+      en:'A and D steer. Hold S to brake and keep holding to reverse once stopped. Use the arrow keys or drag to look around. C faces forward, T turns around and R returns to the road. Hold Space to brake. F toggles cruise control or pauses and resumes a tour. Use WASD to take over a tour. Stop in a clear spot, then press E to get off. Esc exits.',
+    })}
+    <br/>
+    {tr({zh:'手柄用 RT 加速，LT 刹车，停稳后继续按住 LT 可倒车。A 切换定速或导览，B 停车，X 下车。',en:'On a controller, RT accelerates and LT brakes. Hold LT after stopping to reverse. A toggles cruise or the tour, B stops and X lets you get off. '})}
+    {!bike && tr({zh:'Y 切换视角。',en:'Y switches views.'})}
+  </>;
 }

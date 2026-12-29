@@ -114,10 +114,11 @@ export function Photos({ globe, enter }: { globe: AtlasGlobe; enter: () => void 
       accept="image/jpeg,image/heic,image/heif,image/tiff,image/png,.jpg,.jpeg,.heic,.heif,.tif,.tiff,.dng,.png"
       onChange={event => void add(event.currentTarget)} />
     <GlassButton ref={trigger} type="button" size="lg" className="atlas-photo-trigger"
+      aria-label={hasList ? t(`照片 ${photos.length}`, `Photos ${photos.length}`) : addLabel}
       aria-expanded={hasList ? open : undefined} aria-controls={open ? panelId : undefined}
       icon={hasList ? <Images /> : <ImagePlus />}
       onClick={() => hasList ? setOpen(!open) : picker.current?.click()}>
-      {hasList ? t(`照片 ${photos.length}`, `Photos ${photos.length}`) : addLabel}
+      <span>{hasList ? t(`照片 ${photos.length}`, `Photos ${photos.length}`) : addLabel}</span>
     </GlassButton>
     {open && <Glass ref={panel} id={panelId} className="atlas-photo-panel" variant="regular"
       role="region" aria-label={t('本机照片', 'Local photos')}>

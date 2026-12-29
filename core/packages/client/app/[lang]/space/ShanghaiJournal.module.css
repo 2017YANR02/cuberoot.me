@@ -1,0 +1,27 @@
+.links {
+  display: flex;
+  gap: 4px;
+  padding: 0 4px 6px;
+  justify-content: space-evenly;
+  flex-wrap: wrap;
+}
+.links > button, .stop > button, .actions > button { min-height: 44px; }
+.links > button, .stop > :global(.space-control) {
+  gap: 5px;
+  padding-inline: 7px;
+  color: var(--accent);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.links > button:focus-visible, .stop > :global(.space-control):focus-visible { text-decoration: underline; }
+.stop { display: flex; align-items: center; }
+.stop > :global(.space-shortcut) { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.check { color: var(--accent); }
+.photo { margin: 0 8px; }
+.photo + .photo { margin-block-start: 18px; }
+.preview { width: 100%; object-fit: contain; max-height: 38dvh; display: block; border-radius: 12px; }
+.photo figcaption { display: grid; gap: 2px; margin-block: 8px 4px; }
+.photo strong { font-size: 14px; font-weight: 550; }
+.photo time { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+.actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.actions > :global(.space-delete) { margin-inline-start: auto; font-size: 14px; }

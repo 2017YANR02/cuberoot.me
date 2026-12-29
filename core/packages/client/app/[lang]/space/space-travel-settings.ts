@@ -1,6 +1,7 @@
 // Each vehicle keeps its own controls. For drones the setting is a velocity,
 // for ground and water travel it scales the vehicle's normal operating range.
-export type ControlMode = 'walk' | 'bike' | 'car' | 'ship' | 'drone' | 'indoorDrone' | 'cruise';
+import { controlModes, type ControlMode } from './space-travel-modes';
+export type { ControlMode } from './space-travel-modes';
 
 // The HUD and the keyboard share one layout across all travel modes.
 export const TRAVEL_DIRECTIONS = [
@@ -23,12 +24,12 @@ export type TravelSettings = {
 };
 
 export const TRAVEL_KEY = 'cuberoot.space.travel.v1';
+export const SHANGHAI_ORBIT = { maxTargetRadius: 20_000, maxDistance: 24_000 } as const;
 export const DRONE_DEFAULT_SPEED = 10;
 export const DRONE_MIN_SPEED = .1;
 export const DRONE_MAX_SPEED = 2000;
 export const DRONE_SPEEDS = [.1,.5,1,2,5,10,20,50,100,200,500,1000,2000] as const;
 const paceSteps = [.25,.5,.75,1,1.25,1.5,1.75,2] as const;
-const modes: ControlMode[] = ['walk','bike','car','ship','drone','indoorDrone','cruise'];
 export type TravelPreferences = Partial<Record<ControlMode,TravelSettings>>;
 export const isFlight = (mode:ControlMode)=>mode==='drone'||mode==='indoorDrone';
 export const speedSteps = (mode:ControlMode)=>isFlight(mode)?DRONE_SPEEDS:paceSteps;
@@ -56,7 +57,7 @@ export function loadControls():TravelPreferences {
   const settings:TravelPreferences={};
   try {
     const saved=JSON.parse(localStorage.getItem(TRAVEL_KEY)??'null');
-    for (const mode of modes) if (saved?.[mode]) settings[mode]=checkedControls(mode,saved[mode]);
+    for (const mode of controlModes) if (saved?.[mode]) settings[mode]=checkedControls(mode,saved[mode]);
   } catch { /* Browsers that block storage still have session settings. */ }
   return settings;
 }

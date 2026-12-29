@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { VesselNavigation } from './space-vessel-navigation';
+import type { CarModel } from './road-fleet/kit';
+import type { Vehicle } from './space-travel-modes';
+import type { SavedVessel } from './space-save';
+import { travelForward, travelLateral } from './space-input-controller';
+import type { VesselNavigation } from './space-vessel-navigation';
+import { VesselBerth } from './space-vessel-berth';
 import { createVessel, vesselSpecs, type VesselKind, type VesselModel } from './vessels';
 import type { TravelSettings } from './space-travel-settings';
 import type { ShanghaiTerrain } from './space-shanghai-terrain';
@@ -27,10 +32,43 @@ const wrapAngle=(value:number)=>{
   return (value<0 ? value+tau : value)-Math.PI;
 };
 
+// The opaque finish batches span an entire ship. A bow camera can see
+// the foredeck while almost all of those triangles are behind the lens.
+// Append a second index range in the original order. Keep crossing faces,
+// share every vertex and leave the full range intact for shadows and turns.
+function indexForedeck(mesh:THREE.Mesh, split:number) {
+  const geometry=mesh.geometry, box=geometry.boundingBox, index=geometry.index;
+  if (!box || !index || index.count<3000 || box.min.z>=split || box.max.z<=split) return;
+  const position=geometry.attributes.position, ids=index.array, full=index.count;
+  const forward=(i:number)=>position.getZ(ids[i])<=split || position.getZ(ids[i+1])<=split ||
+    position.getZ(ids[i+2])<=split;
+  let count=0;
+  for (let i=0;i<full;i+=3) if (forward(i)) count+=3;
+  if (!count || count>=full*.75) return;
+  const both=ids instanceof Uint16Array ? new Uint16Array(full+count) : new Uint32Array(full+count);
+  both.set(ids);
+  for (let i=0,j=full;i<full;i+=3) if (forward(i)) {
+    both[j++]=ids[i]; both[j++]=ids[i+1]; both[j++]=ids[i+2];
+  }
+  geometry.setIndex(new THREE.BufferAttribute(both,1));
+  geometry.setDrawRange(0,full);
+  const aft=box.clone(), clip=new THREE.Matrix4(), view=new THREE.Frustum();
+  aft.min.z=split;
+  aft.expandByScalar(.05);
+  // Check the actual camera for each pass, including the river reflection.
+  mesh.onBeforeRender=(_renderer,_scene,camera)=>{
+    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+    view.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
+    if (!view.intersectsBox(aft)) geometry.setDrawRange(full,count);
+  };
+  mesh.onAfterRender=()=>geometry.setDrawRange(0,full);
+}
+
 // The helm and the observer have independent headings. The external
 // camera orbits the hull instead of turning the vessel when dragged.
 export class VesselRide {
   readonly nav:VesselNavigation;
+  private readonly berth:VesselBerth;
   readonly model:VesselModel;
   readonly position=new THREE.Vector3();
   view:VesselView='chase';
@@ -43,16 +81,48 @@ export class VesselRide {
   private readonly lookDirection=new THREE.Vector3();
   private readonly angleOffset=new THREE.Euler();
 
-  constructor(readonly kind:VesselKind, terrain:ShanghaiTerrain, origin:THREE.Vector3, heading:THREE.Vector3) {
+  private chaseExtent=1;
+  constructor(readonly kind:VesselKind, private terrain:ShanghaiTerrain, origin:THREE.Vector3, heading:THREE.Vector3) {
     const hx=Number.isFinite(heading.x) ? heading.x : 0;
     const hz=Number.isFinite(heading.z) ? heading.z : -1;
     const yaw=Math.hypot(hx,hz)>.001 ? Math.atan2(-hx,-hz) : 0;
-    this.nav=new VesselNavigation(terrain,kind,{x:origin.x,z:origin.z,yaw});
+    this.berth=new VesselBerth(terrain,kind,origin,yaw);
+    this.nav=this.berth.nav;
     this.model=createVessel(kind,'ride');
+    // The river is opaque at order zero. Let the hull and decks write
+    // depth before its wave shader, then let water occlude the submerged
+    // mechanisms. Keep every moving joint, shadow, and transparent pane.
+    // The freshly assembled model still uses waterline-local coordinates.
+    const bounds=new THREE.Box3(), spec=vesselSpecs[kind];
+    this.model.root.traverse(node=>{
+      if (!(node instanceof THREE.Mesh) || node.renderOrder!==0 || Array.isArray(node.material) ||
+          node.material.transparent || !node.material.depthWrite || !node.material.depthTest) return;
+      const box=node.geometry.boundingBox;
+      if (!box) return;
+      bounds.copy(box).applyMatrix4(node.matrixWorld);
+      node.renderOrder=bounds.max.y<0 ? .25 : -.25;
+      if (node.parent===this.model.root) indexForedeck(node,spec.bow[2]+spec.beam*.5);
+    });
     this.centre();
   }
 
+  snapshot():SavedVessel {
+    const {x,z,yaw}=this.nav;
+    return {kind:this.kind,view:this.view,x,z,yaw,bearing:this.bearing,pitch:this.pitch};
+  }
+
+  resume(saved:SavedVessel) {
+    if (saved.kind!==this.kind) return;
+    this.nav.resume(saved);
+    this.action(saved.view);
+    this.look(saved.bearing-this.bearing,saved.pitch-this.pitch);
+  }
+
   get defaultFov() { return this.view==='chase' ? 54 : this.view==='helm' ? 73 : 65; }
+  get landingFailure() { return this.berth.landingFailure; }
+  landing(mode:'walk'|Vehicle='walk',heading?:THREE.Vector3,carModel?:CarModel) {
+    return this.berth.landing(mode,heading,carModel);
+  }
 
   private centre() {
     this.bearing=this.view==='chase' ? angle(-28) : 0;
@@ -85,8 +155,8 @@ export class VesselRide {
     camera:THREE.PerspectiveCamera,target:THREE.Vector3) {
     const nav=this.nav;
     nav.setSpeedScale(Number.isFinite(settings.speed)?settings.speed:1);
-    const throttle=Number(keys.has('forward'))-Number(keys.has('back'));
-    const steer=(Number(keys.has('right'))-Number(keys.has('left')))*
+    const throttle=travelForward(keys);
+    const steer=travelLateral(keys)*
       (Number.isFinite(settings.steering)?clamp(settings.steering,.5,1.5):1);
     nav.step(dt,{throttle,steer,brake:keys.has('brake')});
     const {kind,x,z,yaw,speed,targetSpeed,rudder,blocked}=nav;
@@ -114,6 +184,15 @@ export class VesselRide {
       target.set(x,waterHeight+spec.airDraft*.39,z);
       const fit=Math.max(1,Math.min(1.78,.97/camera.aspect));
       camera.position.set(0,0,radius*fit).applyEuler(this.angleOffset.set(this.pitch,yaw+this.bearing,0,'YXZ')).add(target);
+      const limit=this.terrain.cameraFraction(target,camera.position,.48);
+      this.chaseExtent=stable?limit:Math.min(limit,THREE.MathUtils.damp(this.chaseExtent,limit,5,dt));
+      if (this.chaseExtent*radius*fit>spec.length*.56) camera.position.lerp(target,1-this.chaseExtent);
+      else {
+        // Under a low span there is no free chase boom. Move to the bow
+        // until the full stern and propellers clear the bridge again.
+        camera.position.fromArray(spec.bow).applyQuaternion(root.quaternion).add(root.position);
+        target.copy(camera.position).addScaledVector(this.lookDirection.set(0,0,-1).applyQuaternion(root.quaternion),8);
+      }
     } else {
       camera.position.fromArray(spec[this.view]).applyQuaternion(root.quaternion).add(root.position);
       this.lookDirection.set(0,0,-1).applyEuler(this.angleOffset.set(this.pitch,this.bearing,0,'YXZ')).applyQuaternion(root.quaternion);

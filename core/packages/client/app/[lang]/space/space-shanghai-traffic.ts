@@ -3,12 +3,15 @@ import {
   bundJunctions,
   junctionSpeed,
   sampleJunction,
+  streetCrossings,
   trafficSignals,
   trafficSignalKey,
   trafficSignalPhase,
   type Junction,
-  type TrafficSignal,
+  type TrafficStop,
 } from './space-shanghai-traffic-junctions';
+import { ShanghaiPedestrianBikeAI } from './space-shanghai-pedestrian-bike-ai';
+import type { ShanghaiTerrain } from './space-shanghai-terrain';
 import { CityGeometry, type MaterialFactory } from './space-shanghai-geometry';
 import { shanghaiRoadElevations, type ShanghaiRoad } from './space-shanghai-bridges';
 import { shanghaiRoadWidth } from './space-shanghai-streets';
@@ -20,6 +23,8 @@ type Track = {
   points: THREE.Vector3[];
   distances: number[];
   length: number;
+  width: number;
+  stops: TrafficStop[];
   offset: number;
   laneCount: number;
   laneWidth: number;
@@ -29,8 +34,8 @@ const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary
 
 // OSM supplies the street alignment and mapped travel direction, not live traffic.
 // Follow the same elevation solution as the rendered bridges and spiral ramps.
-export function shanghaiTrafficTracks(roads: ShanghaiRoad[]): Track[] {
-  const elevations = shanghaiRoadElevations(roads), tracks: Track[] = [];
+export function shanghaiTrafficTracks(roads: ShanghaiRoad[], elevations = shanghaiRoadElevations(roads)): Track[] {
+  const tracks: Track[] = [];
   roads.forEach((road, ri) => {
     if (!DRIVABLE.has(road.kind ?? '') || road.width < 5 || (road.layer ?? 0) < 0) return;
     const vertices = postBridgeTrack(road) ?? zhapuBridgeTrack(road) ?? road.points.map(([x, z], i) => new THREE.Vector3(x, elevations[ri][i], z))
@@ -50,7 +55,7 @@ export function shanghaiTrafficTracks(roads: ShanghaiRoad[]): Track[] {
       const laneCount = road.oneway ? totalLanes : Math.max(1, Math.floor(totalLanes / 2));
       const laneWidth = width / Math.max(2, totalLanes);
       const offset = road.oneway ? 0 : lushun ? 2.95 : Math.min(width / 4, 3.3);
-      tracks.push({ road: ri, points, distances, length: distances.at(-1)!, offset, laneCount, laneWidth, next: [] });
+      tracks.push({ road: ri, points, distances, length: distances.at(-1)!, width, stops: [], offset, laneCount, laneWidth, next: [] });
     }
   });
   const key = (p: THREE.Vector3) => `${p.x},${p.y.toFixed(2)},${p.z}`, starts = new Map<string, number[]>();
@@ -83,32 +88,110 @@ function sampleSegment(track: Track, distance: number, position: THREE.Vector3, 
   return lo;
 }
 
-function laneKey(track: number, lane: number) { return `${track}:${lane}`; }
-
-function gapAhead(car: Car, leader: Car, length: number) {
-  const raw = leader.distance - car.distance;
-  return raw > 0 ? raw : raw + length;
-}
+// At most four lanes per directed track. Keep the keys numeric in the hot loop.
+function laneKey(track: number, lane: number) { return track * 4 + lane; }
+function laneOffsetAt(track: Track, lane: number) { return (lane - (track.laneCount - 1) / 2) * track.laneWidth * .72; }
 
 const TRAFFIC_RANGE = 2480;
 const LOW_DENSITY_SPACING = 68;
 type VehicleKind = 'car' | 'bus';
+export type TrafficObstacle = {
+  center: THREE.Vector3;
+  yaw: number;
+  size: { width: number; length: number; height?: number };
+  /** Signed metres per second along the vehicle's heading. Omit for a stationary obstacle. */
+  speed?: number;
+};
+type StreetBody = TrafficObstacle['size'] & { position: THREE.Vector3; direction: THREE.Vector3; speed: number };
 type Car = {
-  track: number; distance: number; speed: number; velocity: number; seed: number; fadeIn: boolean;
-  kind: VehicleKind; length: number; lane: number; laneOffset: number; laneTarget: number;
+  track: number; origin: number; routeSeed: number; distance: number; cruise: number; speed: number; seed: number; fadeIn: boolean;
+  kind: VehicleKind; length: number; width: number; lane: number; laneOffset: number; laneTarget: number;
   laneChangeCooldown: number; busStop: number; busDwell: number; busServed: boolean;
   leader?: Car;
+  passingSpeed?: number;
   entry?: Junction; exit?: Junction; roll: number;
   position: THREE.Vector3; direction: THREE.Vector3; segment: number; turn: boolean; visibility: number;
 };
+
+type CarPose = Pick<Car, 'position' | 'direction' | 'roll' | 'length' | 'width'>;
+
+// Render and collision checks must follow the same curve, including the
+// signed distance on either side of the road boundary and the lane offset.
+function samplePose(pose: CarPose, track: Track, distance: number, offset: number,
+                    entry?: Junction, exit?: Junction, previous = 0) {
+  const entering = entry && distance < entry.after;
+  const turn = entering ? entry : exit && track.length - distance < exit.before ? exit : undefined;
+  if (turn) {
+    pose.roll = sampleJunction(turn, entering ? distance : distance - track.length, pose.position, pose.direction);
+    pose.position.x -= pose.direction.z * offset;
+    pose.position.z += pose.direction.x * offset;
+    return -1; // Curved pose, no reusable straight segment.
+  }
+  pose.roll = 0;
+  return sampleSegment(track, distance, pose.position, pose.direction, Math.max(0, previous), offset);
+}
+
+const mergeHeadway = 1.15, mergeClearance = 4;
+type GapMode = 'contact' | 'ahead' | { carSpeed: number; bodySpeed: number };
+
+// Four separating axes of the two ground rectangles. For a moving AI vehicle,
+// intersect its forward ray with those same slabs to find first bumper contact.
+function bodyGap(car: CarPose, center: THREE.Vector3, size: TrafficObstacle['size'], ux: number, uz: number, mode: GapMode) {
+  let dx = center.x - car.position.x, dz = center.z - car.position.z;
+  const dy = center.y - car.position.y;
+  if (dy > 2.3 || -dy > (size.height ?? 2.3)) return Infinity;
+  let l = car.length / 2, length = size.length / 2;
+  if (typeof mode === 'object') {
+    // For a merge reserve each swept rectangle independently, so either
+    // driver may brake. Shift each centre by half its signed travel. Fast
+    // vehicles can reach the lane from beyond the local contact radius.
+    const travel = mode.carSpeed * mergeHeadway / 2, other = mode.bodySpeed * mergeHeadway / 2;
+    dx += ux * other - car.direction.x * travel;
+    dz += uz * other - car.direction.z * travel;
+    l += travel + mergeClearance;
+    length += Math.abs(other);
+  } else if (Math.abs(dx) > 32 || Math.abs(dz) > 32) return Infinity;
+  const horizontal = Math.hypot(car.direction.x, car.direction.z);
+  if (!horizontal) return Infinity;
+  const x = car.direction.x / horizontal, z = car.direction.z / horizontal;
+  const ahead = dx * x + dz * z, side = dz * x - dx * z;
+  if (mode === 'ahead' && ahead < 0) return Infinity;
+  const c = x * ux + z * uz, s = x * uz - z * ux;
+  const a = Math.abs(c), b = Math.abs(s);
+  const w = car.width / 2, width = size.width / 2;
+  const lateral = Math.abs(side) - w - b * length - a * width;
+  if (lateral > 0) return Infinity;
+  const front = Math.abs(ahead) - l - a * length - b * width;
+  const along = dx * ux + dz * uz, across = dz * ux - dx * uz;
+  const longitudinal = length + a * l + b * w, transverse = width + b * l + a * w;
+  if (mode !== 'ahead') return Math.max(front, lateral, Math.abs(along) - longitudinal, Math.abs(across) - transverse);
+  // The lateral test guarantees an intersection somewhere along the line.
+  // Clip its near end on each non-parallel axis, then convert back to road metres.
+  let gap = front;
+  if (a > 1e-6) gap = Math.max(gap, (Math.sign(c) * along - longitudinal) / a);
+  if (b > 1e-6) gap = Math.max(gap, (-Math.sign(s) * across - transverse) / b);
+  return gap / horizontal;
+}
 
 export class ShanghaiTraffic {
   readonly root = new THREE.Group();
   readonly tracks: Track[];
   private cars: Car[] = [];
   private readonly junction: ReturnType<typeof bundJunctions>;
-  private readonly signals: Map<string, TrafficSignal>;
+  private readonly heights: number[][];
+  private readonly groups = new Map<number, Car[]>();
+  private readonly occupied: Car[][] = [];
+  private readonly nearby: StreetBody[] = [];
+  private readonly obstacles: StreetBody[] = [];
+  private readonly proposed: CarPose = { position: new THREE.Vector3(), direction: new THREE.Vector3(), roll: 0, length: 0, width: 0 };
+  private readonly contacts: Car[] = [];
+  private populationEye?: THREE.Vector3;
+  private localTarget = 0;
+  private pedestrians?: ShanghaiPedestrianBikeAI;
+  private simulation = 0;
+  private disposed = false;
   private meshes: THREE.InstancedMesh[] = [];
+  private beamMaterial?: THREE.ShaderMaterial;
   private matrices: THREE.InstancedBufferAttribute;
   private visibility: THREE.InstancedBufferAttribute;
   private wet = { value: 0 };
@@ -119,6 +202,7 @@ export class ShanghaiTraffic {
   private readonly palette=[0xe0ddd2,0x1e2934,0x829398,0xb9c4cd,0x342f35,0x527b83,0x754039].map(hex=>new THREE.Color(hex));
   private readonly busColor = new THREE.Color(0xad3b3b);
   private lastTime: number | null = null;
+  private rolling = false;
   private slots: Car[] = [];
   private front: Car[] = [];
   private outside: Car[] = [];
@@ -131,9 +215,14 @@ export class ShanghaiTraffic {
 
   constructor(roads: ShanghaiRoad[], material: MaterialFactory, narrow: boolean, authored?: THREE.Object3D) {
     this.root.name = 'Shanghai road traffic';
-    this.tracks = shanghaiTrafficTracks(roads);
+    this.heights = shanghaiRoadElevations(roads);
+    this.tracks = shanghaiTrafficTracks(roads, this.heights);
     this.junction = bundJunctions(roads, this.tracks, sampleShanghaiTraffic);
-    this.signals = trafficSignals(this.tracks);
+    const signals = trafficSignals(this.tracks);
+    this.tracks.forEach((track, i) => {
+      const signal = signals.get(trafficSignalKey(track.points.at(-1)!, i));
+      if (signal) track.stops.push({ distance: track.length, radius: Math.max(3, track.width / 2), signal });
+    });
     // Deterministic spread, with the dense central waterfront loaded first.
     const order = this.tracks.map((t, i) => ({ i, priority: Math.min(...t.points.map(p => Math.hypot(p.x + 650, (p.z - 1900) * .7))) })).sort((a, b) => a.priority - b.priority);
     for (const { i } of order) {
@@ -143,11 +232,12 @@ export class ShanghaiTraffic {
         const kind: VehicleKind = track.length > 180 && seed % 17 === 0 ? 'bus' : 'car';
         const speed = kind === 'bus' ? 6.7 + seed % 3 * .35 : 6 + seed % 5;
         const lane = seed % track.laneCount;
-        const laneOffset = (lane - (track.laneCount - 1) / 2) * track.laneWidth * .72;
-        this.cars.push({ track: i, distance: (j + .25 + seed % 17 / 34) * track.length / count, speed, velocity: speed, seed, fadeIn: false,
-          kind, length: kind === 'bus' ? 11.8 : 4.7, lane, laneOffset, laneTarget: laneOffset,
-          laneChangeCooldown: seed % 11, busStop: kind === 'bus' ? track.length * (.42 + seed % 3 * .12) : Infinity,
-          busDwell: 0, busServed: false,
+        const laneOffset = laneOffsetAt(track, lane);
+        const distance = (j + .25 + seed % 17 / 34) * track.length / count;
+        const busStop = kind === 'bus' ? track.length * (.42 + seed % 3 * .12) : Infinity;
+        this.cars.push({ track: i, origin: i, routeSeed: seed, distance, speed, cruise: speed, seed, fadeIn: false,
+          kind, length: kind === 'bus' ? 11.8 : 4.7, width: kind === 'bus' ? 2.5 : 2.2, lane, laneOffset, laneTarget: laneOffset,
+          laneChangeCooldown: seed % 11, busStop, busDwell: 0, busServed: distance > busStop,
           entry: undefined, exit: this.junction(track, seed), roll: 0, position: new THREE.Vector3(),
           direction: new THREE.Vector3(), segment: 0, turn: false, visibility: 1 });
       }
@@ -157,7 +247,7 @@ export class ShanghaiTraffic {
     this.root.userData.cars = this.cars.length; this.root.userData.tracks = this.tracks.length;
     this.root.userData.trafficDensity = 'low';
     this.root.userData.trafficAi = 'lane-following-signals-avoidance-bus-v1';
-    this.root.userData.signals = this.signals.size;
+    this.root.userData.signals = signals.size;
     if (!this.cars.length) return;
 
     const parts = authored?.children.filter((o): o is THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> => o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && !o.material.userData.spaceRuntimeShader);
@@ -211,6 +301,7 @@ export class ShanghaiTraffic {
             gl_FragColor.rgb*=1.-fogFactor;
           #endif
         }` });
+    this.beamMaterial = light;
     this.instance(lightGeometry,light);
     if (authored) {
       this.root.position.copy(authored.position); this.root.quaternion.copy(authored.quaternion); this.root.scale.copy(authored.scale);
@@ -222,6 +313,20 @@ export class ShanghaiTraffic {
     const sphere=bounds.expandByScalar(20).getBoundingSphere(new THREE.Sphere());
     for(const mesh of this.meshes) mesh.boundingSphere=sphere;
     this.update(0);
+  }
+
+  // Install only after the shared floor and collision surfaces are registered.
+  // The static Blender capture keeps its original seven-part car prefab.
+  activatePedestrians(terrain: Pick<ShanghaiTerrain, 'roads' | 'footLevel'>, material: MaterialFactory, narrow: boolean) {
+    if (this.disposed || this.pedestrians) return;
+    const crossings = streetCrossings(terrain.roads, this.heights, this.tracks);
+    this.pedestrians = new ShanghaiPedestrianBikeAI(terrain.roads, material, {
+      terrain, crossings, heights: this.heights, maxPedestrians: narrow ? 6 : 12, maxBikes: narrow ? 2 : 4,
+    });
+    this.root.add(this.pedestrians.root);
+    this.localTarget = narrow ? 8 : 14;
+    this.root.userData.crossings = crossings.size;
+    this.lastTime = null;
   }
 
   static carTemplate(material: MaterialFactory) {
@@ -274,119 +379,324 @@ export class ShanghaiTraffic {
     return this.scratch.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(world);
   }
 
-  private laneGroups() {
-    const groups = new Map<string, Car[]>();
-    for (const car of this.cars) {
-      const key = laneKey(car.track, car.lane), group = groups.get(key) ?? [];
-      group.push(car); groups.set(key, group);
-    }
-    for (const group of groups.values()) {
-      group.sort((a, b) => a.distance - b.distance);
-      for (let i = 0; i < group.length; i++) group[i].leader = group.length > 1 ? group[(i + 1) % group.length] : undefined;
-    }
-    return groups;
+  private laneGroup(track: number, lane: number) {
+    const key = laneKey(track, lane);
+    let group = this.groups.get(key);
+    if (!group) this.groups.set(key, group = []);
+    return group;
   }
 
-  /** Try a neighbouring lane only when both its forward and rear gaps are safe. */
-  private tryLaneChange(car: Car, track: Track, groups: Map<string, Car[]>) {
-    if (car.laneChangeCooldown > 0 || track.laneCount < 2 || car.entry || car.exit) return false;
-    const order = car.seed % 2 ? [1, -1] : [-1, 1];
-    for (const side of order) {
-      const lane = car.lane + side;
+  private reserve(group: Car[], car: Car) {
+    if (!group.length) this.occupied.push(group);
+    group.push(car);
+  }
+
+  private assignLeaders() {
+    // Reuse the lane arrays without sweeping every road visited since startup.
+    for (const group of this.occupied) group.length = 0;
+    this.occupied.length = 0;
+    for (const car of this.cars) this.reserve(this.laneGroup(car.track, car.lane), car);
+    for (const group of this.occupied) {
+      if (group.length > 1) group.sort((a, b) => a.distance - b.distance);
+      for (let i = 0; i < group.length; i++) group[i].leader = group[i + 1];
+    }
+  }
+
+  private passingLane(car: Car, track: Track) {
+    if (car.laneChangeCooldown > 0 || track.laneCount < 2 || car.entry || car.exit || track.length - car.distance < 18) return;
+    for (let side = 1; side >= -1; side -= 2) {
+      const lane = car.lane + (car.seed % 2 ? side : -side);
       if (lane < 0 || lane >= track.laneCount) continue;
-      const group = groups.get(laneKey(car.track, lane)) ?? [];
-      let ahead = Infinity, behind = Infinity;
+      const group = this.laneGroup(car.track, lane);
+      let safe = true;
       for (const other of group) {
         const delta = other.distance - car.distance;
-        if (delta >= 0) ahead = Math.min(ahead, delta);
-        else behind = Math.min(behind, -delta);
+        if (Math.abs(delta) < (car.length + other.length) / 2 + mergeClearance + (delta >= 0 ? car.speed : other.speed) * mergeHeadway) {
+          safe = false;
+          break;
+        }
       }
-      const needAhead = car.length + 5 + car.velocity * 1.15;
-      const needBehind = car.length + 4 + car.velocity * .45;
-      if (ahead < needAhead || behind < needBehind) continue;
-      car.lane = lane;
-      car.laneTarget = (lane - (track.laneCount - 1) / 2) * track.laneWidth * .72;
-      car.laneChangeCooldown = 4.2;
+      if (!safe) continue;
+      // Player vehicles do not belong to an AI lane group. Reject a merge
+      // into their lane, but leave other lanes and elevated roads available.
+      if (this.obstacles.length) {
+        const pose = this.proposed;
+        pose.length = car.length;
+        pose.width = car.width;
+        samplePose(pose, track, car.distance, laneOffsetAt(track, lane));
+        for (const body of this.obstacles) {
+          const reserve = { carSpeed: car.speed, bodySpeed: body.speed };
+          if (bodyGap(pose, body.position, body, body.direction.x, body.direction.z, reserve) < 0) {
+            safe = false;
+            break;
+          }
+        }
+      }
+      if (safe) return lane;
+    }
+  }
+
+  private clearance(car: Car, position: THREE.Vector3, radius: number) {
+    if (Math.abs(position.y - car.position.y) > 2.3) return Infinity;
+    const dx = position.x - car.position.x, dz = position.z - car.position.z;
+    const ahead = dx * car.direction.x + dz * car.direction.z;
+    if (ahead < 0 || ahead > 22 || Math.abs(dx * car.direction.z - dz * car.direction.x) > car.width / 2 + radius) return Infinity;
+    return ahead - car.length / 2 - radius - .9;
+  }
+
+  // Called by the driver's short movement steps. Only AI traffic participates:
+  // the player's own vehicle must never obstruct itself or a boarding check.
+  blocked({ center, yaw, size }: TrafficObstacle, from?: THREE.Vector3, fromYaw = yaw) {
+    const cars = this.lastEye && center.distanceToSquared(this.lastEye) < 48 ** 2 ? this.contacts : this.slots;
+    const x = -Math.sin(yaw), z = -Math.cos(yaw);
+    for (const car of cars) {
+      if (center.distanceToSquared(car.position) > 12 ** 2) continue;
+      const gap = bodyGap(car, center, size, x, z, 'contact');
+      if (gap >= 0) continue;
+      // A restore or a moving queue may put the driver inside an existing
+      // overlap. Permit escape, including sliding out along a parallel side.
+      if (from) {
+        // A rear corner can swing into the next lane as the centre moves
+        // away. Only allow escape from contact at the actual previous pose.
+        const before = bodyGap(car, from, size, -Math.sin(fromYaw), -Math.cos(fromYaw), 'contact');
+        if (before < 0 && (gap > before + 1e-7 || (gap >= before - 1e-7 &&
+            center.distanceToSquared(car.position) > from.distanceToSquared(car.position)))) continue;
+      }
       return true;
     }
     return false;
   }
 
-  update(elapsed: number, viewer?: THREE.Vector3, eye?: THREE.Vector3, camera?: THREE.Camera) {
+  private setObstacles(vehicles: readonly TrafficObstacle[], viewer?: THREE.Vector3) {
+    let walker = viewer;
+    for (let i = 0; i < vehicles.length; i++) {
+      const { center, yaw, size, speed } = vehicles[i];
+      const body: StreetBody = this.obstacles[i] ??= { position: center, direction: new THREE.Vector3(), width: 0, length: 0, speed: 0 };
+      body.position = center;
+      body.direction.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+      body.width = size.width;
+      body.length = size.length;
+      body.height = size.height;
+      body.speed = speed ?? 0;
+      if (viewer?.equals(center)) walker = undefined;
+    }
+    this.obstacles.length = vehicles.length;
+    return walker;
+  }
+
+  // The original fleet starts along the central Bund. Reuse out-of-range
+  // sedans on distant visits, otherwise the entire south bank stays empty.
+  // Run on entry to an area, never during a paused camera pan.
+  private populateRoads(eye: THREE.Vector3, viewer?: THREE.Vector3) {
+    if (!this.localTarget || eye.y > 220 || (this.populationEye && this.populationEye.distanceToSquared(eye) < 110 ** 2)) return;
+    this.populationEye = (this.populationEye ?? new THREE.Vector3()).copy(eye);
+    const local = this.cars.filter(c => c.segment && eye.distanceToSquared(c.position) < 220 ** 2);
+    if (local.length >= this.localTarget) return;
+    const distant = this.cars.filter(c => c.kind === 'car' && eye.distanceToSquared(c.position) > 850 ** 2);
+    if (!distant.length) return;
+    const p = new THREE.Vector3(), heading = new THREE.Vector3();
+    const sites: { track: number; distance: number; priority: number }[] = [];
+    this.tracks.forEach((t, track) => {
+      if (eye.distanceToSquared(t.points[0]) > (220 + t.length) ** 2) return;
+      const count = Math.floor(t.length / LOW_DENSITY_SPACING);
+      for (let j = 0; j < count; j++) {
+        const distance = (j + .3 + ((track * 37 + j * 19) % 17) / 42) * t.length / count;
+        sampleShanghaiTraffic(t, distance, p, heading);
+        const priority = eye.distanceToSquared(p);
+        if (priority < 19 ** 2 || priority > 220 ** 2 || t.stops.some(s => Math.abs(distance - s.distance) < s.radius + 8)) continue;
+        sites.push({ track, distance, priority });
+      }
+    });
+    sites.sort((a, b) => a.priority - b.priority);
+    for (const site of sites) {
+      if (local.length >= this.localTarget || !distant.length) break;
+      const track = this.tracks[site.track], car = distant.at(-1)!;
+      const lane = car.seed % track.laneCount, offset = laneOffsetAt(track, lane);
+      sampleSegment(track, site.distance, p, heading, 0, offset);
+      if ((viewer && p.distanceToSquared(viewer) < 12 ** 2) || this.obstacles.some(o => p.distanceToSquared(o.position) < 12 ** 2)
+          || local.some(c => p.distanceToSquared(c.position) < 15 ** 2)
+          || this.pedestrians?.actors.some(a => p.distanceToSquared(a.position) < 8 ** 2)) continue;
+      car.track = car.origin = site.track;
+      car.routeSeed = car.seed;
+      car.distance = site.distance;
+      car.position.copy(p);
+      car.direction.copy(heading);
+      car.segment = -1; // Refresh the full transform even if its draw slot is unchanged.
+      car.lane = lane;
+      car.laneOffset = car.laneTarget = offset;
+      car.entry = undefined;
+      car.exit = this.junction(track, car.seed);
+      car.roll = 0;
+      car.speed = car.cruise;
+      car.fadeIn = false;
+      local.push(distant.pop()!);
+    }
+  }
+
+  private advance(car: Car, track: Track, dt: number, viewer?: THREE.Vector3) {
+    const left = track.length - car.distance;
+    car.laneChangeCooldown = Math.max(0, car.laneChangeCooldown - dt);
+    let target = car.entry || car.exit ? junctionSpeed(car.cruise, car.distance, left, car.entry, car.exit) : car.cruise;
+    let limit = Infinity;
+    let nearby = false;
+    if (car.segment && viewer) limit = this.clearance(car, viewer, 1.15);
+    if (car.segment) for (const body of this.obstacles) {
+      const d = car.position.distanceToSquared(body.position);
+      if (d > 32 ** 2) continue;
+      if (d < 16 ** 2) nearby = true;
+      const gap = bodyGap(car, body.position, body, body.direction.x, body.direction.z, 'ahead');
+      limit = Math.min(limit, gap - .9);
+    }
+    if (car.segment && this.pedestrians && this.pedestrians.near(car.position)) {
+      for (const actor of this.pedestrians.actors) {
+        limit = Math.min(limit, this.clearance(car, actor.position, actor.kind === 'bike' ? 1 : .55));
+      }
+    }
+    for (const stop of track.stops) {
+      const gap = stop.distance - stop.radius - car.length / 2 - car.distance;
+      if (gap > 22) break;
+      // Once the bumper has crossed the stop line, clear the intersection.
+      if (gap >= -.0001 && trafficSignalPhase(stop.signal, this.simulation) !== 'green') limit = Math.min(limit, gap);
+    }
+    if (car.kind === 'bus') {
+      car.busDwell = Math.max(0, car.busDwell - dt);
+      if (!car.busServed && car.busStop < track.length - 8) {
+        const gap = car.busStop - car.distance;
+        if (gap >= 0) limit = Math.min(limit, gap);
+        if (gap < .001) {
+          car.busServed = true;
+          car.busDwell = 1.8 + car.seed % 3 * .45;
+        }
+      }
+      if (car.busDwell > 0) limit = 0;
+    }
+    const leader = car.leader;
+    let passing: number | undefined;
+    if (leader && leader.track === car.track) {
+      const gap = leader.distance - car.distance - (car.length + leader.length) / 2 - 1.7;
+      if (gap < 6 + car.speed * 1.2 && leader.speed + .45 < car.speed && limit > 16) passing = this.passingLane(car, track);
+      limit = Math.min(limit, gap);
+      target = Math.min(target, Math.max(0, gap * .95));
+    }
+    // Fade out at a dead end and re-enter at the original approach. Recycling
+    // on the final way alone traps the whole queue on short OSM stubs.
+    const next = track.next.length ? track.next[car.routeSeed % track.next.length] : car.origin;
+    const nextTrack = this.tracks[next];
+    const lane = track.next.length ? Math.min(car.lane, nextTrack.laneCount - 1) : car.seed % nextTrack.laneCount;
+    if (left < 22) {
+      // Some crossings sit only a few metres into the next OSM way. Their
+      // stop line may lie on the current one, particularly for a bus.
+      const stop = nextTrack.stops[0];
+      if (stop) {
+        const gap = left + stop.distance - stop.radius - car.length / 2;
+        if (gap >= -.0001 && gap < 22 && trafficSignalPhase(stop.signal, this.simulation) !== 'green') limit = Math.min(limit, gap);
+      }
+      const entering = this.laneGroup(next, lane);
+      for (const other of entering) if (other !== car && other.track === next) {
+        limit = Math.min(limit, left + other.distance - (car.length + other.length) / 2 - 1.7);
+      }
+    }
+    limit = Math.max(0, limit);
+    target = Math.min(target, Math.sqrt(7 * limit));
+    const acceleration = target >= car.speed ? (car.kind === 'bus' ? 1.25 : 1.9) : 4.5;
+    car.speed = THREE.MathUtils.damp(car.speed, target, acceleration, dt);
+    const step = Math.min(limit, dt * car.speed);
+    if (step === limit) car.speed = 0;
+    if (!step) return track;
+    const distance = car.distance + step;
+    const crossing = distance >= track.length;
+    if (!crossing && !nearby && passing === undefined && car.laneOffset === car.laneTarget) {
+      car.distance = distance;
+      return track;
+    }
+    const destination = crossing ? nextTrack : track;
+    const run = crossing ? distance - track.length : distance;
+    const entry = crossing ? car.exit : car.entry;
+    const targetLane = crossing ? lane : passing ?? car.lane;
+    const offset = crossing || passing !== undefined ? laneOffsetAt(destination, targetLane) : car.laneTarget;
+    // Spread the lateral change over the outgoing arc. Using distance keeps
+    // the body still while waiting, even on a turn between unequal lane counts.
+    const start = crossing ? 0 : car.distance;
+    let laneOffset = offset;
+    if (entry && start < entry.after) {
+      const fraction = Math.min(1, (run - start) / (entry.after - start));
+      laneOffset = THREE.MathUtils.lerp(car.laneOffset, offset, fraction);
+    } else if (!crossing && car.laneOffset !== offset) {
+      laneOffset = THREE.MathUtils.damp(car.laneOffset, offset, 4.5, dt);
+    }
+    // The forward ray misses a turning tail or a sideways lane change. Check
+    // the actual next pose before reserving a lane or advancing the route.
+    if (nearby || (crossing && this.obstacles.length)) {
+      const pose = this.proposed;
+      pose.length = car.length;
+      pose.width = car.width;
+      samplePose(pose, destination, run, laneOffset, entry, crossing ? undefined : car.exit);
+      for (const body of this.obstacles) {
+        const { position, direction } = body;
+        const gap = bodyGap(pose, position, body, direction.x, direction.z, 'contact');
+        if (gap >= 0 || gap > bodyGap(car, position, body, direction.x, direction.z, 'contact')) continue;
+        car.speed = 0;
+        return track;
+      }
+    }
+    car.distance = run;
+    car.laneOffset = laneOffset;
+    car.laneTarget = offset;
+    if (passing !== undefined) car.laneChangeCooldown = 4.2;
+    // Retain the previous lane's reservation for the rest of this step.
+    const targetTrack = crossing ? next : car.track;
+    if (targetTrack !== car.track || targetLane !== car.lane) this.reserve(this.laneGroup(targetTrack, targetLane), car);
+    car.lane = targetLane;
+    if (!crossing) return track;
+    car.fadeIn = !track.next.length;
+    car.track = next;
+    car.entry = car.exit;
+    // Using the same turn at every fork sends cars around a single block
+    // indefinitely. Pick once on entry so the arc and the exit lane agree.
+    if (nextTrack.next.length > 1) car.routeSeed = (Math.imul(car.routeSeed, 1664525) + 1013904223) >>> 8;
+    car.exit = this.junction(nextTrack, car.routeSeed);
+    car.segment = 0;
+    car.busStop = car.kind === 'bus' ? nextTrack.length * (.42 + car.seed % 3 * .12) : Infinity;
+    car.busServed = false;
+    return nextTrack;
+  }
+
+  update(elapsed: number, viewer?: THREE.Vector3, eye?: THREE.Vector3, camera?: THREE.Camera,
+         obstacles: readonly TrafficObstacle[] = []) {
+    if (this.disposed || !Number.isFinite(elapsed)) return;
+    // Use the actual body for a driver. A second point obstacle would hide
+    // the stopped queue and block adjacent lanes when riding a bicycle.
+    const walker = this.setObstacles(obstacles, viewer);
     if (camera) {
       camera.updateWorldMatrix(true, false);
       this.root.updateWorldMatrix(true, false);
       this.projection(camera, this.root.matrixWorld);
     }
     const frozen = elapsed === this.lastTime;
+    this.rolling = this.lastTime !== null && elapsed > this.lastTime;
     if (frozen && camera === this.camera && (!camera || this.clip.equals(this.scratch))
-        && (viewer ? this.lastViewer?.equals(viewer) : !this.lastViewer)
+        && (walker ? this.lastViewer?.equals(walker) : !this.lastViewer)
         && (eye ? this.lastEye?.equals(eye) : !this.lastEye)) return;
     this.camera = camera;
     if (camera) this.view.setFromProjectionMatrix(this.clip.copy(this.scratch));
     this.lastEye = eye ? (this.lastEye ?? new THREE.Vector3()).copy(eye) : undefined;
-    this.lastViewer = viewer ? (this.lastViewer ?? new THREE.Vector3()).copy(viewer) : undefined;
+    this.lastViewer = walker ? (this.lastViewer ?? new THREE.Vector3()).copy(walker) : undefined;
     const dt = this.lastTime === null ? 0 : THREE.MathUtils.clamp(elapsed - this.lastTime, 0, .1);
     this.lastTime = elapsed;
-    const groups = this.laneGroups();
+    this.simulation += dt;
+    if (this.pedestrians) {
+      if (eye && (dt || !this.populationEye)) this.populateRoads(eye, walker);
+      this.nearby.length = 0;
+      for (const car of this.cars) if (car.segment && (!eye || car.position.distanceToSquared(eye) < 270 ** 2)) this.nearby.push(car);
+      for (const body of this.obstacles) this.nearby.push(body);
+      this.pedestrians.update(this.simulation, eye, walker, this.nearby);
+    }
+    if (dt) this.assignLeaders();
     let front = 0, outside = 0;
+    this.contacts.length = 0;
     for (const car of this.cars) {
-      let track = this.tracks[car.track];
-      car.laneChangeCooldown = Math.max(0, car.laneChangeCooldown - dt);
       const oldLaneOffset = car.laneOffset;
-      car.laneOffset = THREE.MathUtils.damp(car.laneOffset, car.laneTarget, 4.5, dt);
-      let targetSpeed = car.entry || car.exit
-        ? junctionSpeed(car.speed, car.distance, track.length - car.distance, car.entry, car.exit) : car.speed;
-      // The traveller is a real obstacle for the road controller even though
-      // the draw pass fades vehicles close to the camera.  Use a narrow
-      // forward cone so a person beside the kerb does not stop both lanes.
-      if (viewer) {
-        const dx = viewer.x - car.position.x, dz = viewer.z - car.position.z;
-        const forward = dx * car.direction.x + dz * car.direction.z;
-        const lateral = Math.abs(dx * car.direction.z - dz * car.direction.x);
-        if (forward > -3 && forward < 14 && lateral < 2.25) targetSpeed = 0;
-      }
-      const signal = this.signals.get(trafficSignalKey(track.points.at(-1)!, car.track));
-      if (signal && track.next.length && track.length - car.distance < Math.max(9, car.length + 5)) {
-        const phase = trafficSignalPhase(signal, elapsed);
-        // Amber is treated as a stop for the low-speed city fleet. This avoids
-        // a late acceleration through a junction and leaves a deterministic
-        // release on the next green phase.
-        if (phase !== 'green') targetSpeed = 0;
-      }
-      if (car.kind === 'bus') {
-        car.busDwell = Math.max(0, car.busDwell - dt);
-        if (!car.busServed && car.distance >= car.busStop && car.busStop < track.length - 8) {
-          car.busServed = true;
-          car.busDwell = 1.8 + (car.seed % 3) * .45;
-        }
-        if (car.busDwell > 0) targetSpeed = 0;
-      }
-      const leader = car.leader;
-      if (leader && leader !== car) {
-        const gap = gapAhead(car, leader, track.length);
-        const required = car.length * .65 + 3.8 + car.velocity * 1.15;
-        if (gap < required * 1.35 && leader.velocity + .45 < car.velocity && this.tryLaneChange(car, track, groups)) {
-          // The lateral move is eased below. Keep the current speed while the
-          // vehicle enters the open lane instead of braking in two directions.
-        } else if (gap < required) {
-          targetSpeed = Math.min(targetSpeed, Math.max(0, (gap - car.length * .65) * 1.35));
-        }
-      }
-      const acceleration = targetSpeed >= car.velocity ? (car.kind === 'bus' ? 1.25 : 1.9) : 4.5;
-      car.velocity = THREE.MathUtils.damp(car.velocity, Math.max(0, targetSpeed), acceleration, dt);
-      car.distance += dt * car.velocity;
-      if (car.distance >= track.length) {
-        car.distance -= track.length;
-        car.fadeIn = !track.next.length;
-        if (track.next.length) car.track = track.next[car.seed % track.next.length];
-        track = this.tracks[car.track];
-        car.entry = car.exit;
-        car.exit = this.junction(track, car.seed);
-        car.segment = 0;
-        car.busStop = car.kind === 'bus' ? track.length * (.42 + car.seed % 3 * .12) : Infinity;
-        car.busServed = false;
-      }
+      const track = dt ? this.advance(car, this.tracks[car.track], dt, walker) : this.tracks[car.track];
       // Include the short reach into the next lane when testing the range.
       // Advance distant cars, then resample on their return.
       if (eye && eye.distanceToSquared(track.points[0]) >= (TRAFFIC_RANGE + track.length + track.offset + (car.exit?.after ?? 0)) ** 2) {
@@ -395,25 +705,16 @@ export class ShanghaiTraffic {
       }
       const previous = car.segment;
       if (!frozen || !previous) {
-        // Both halves use the same arc and signed distance at the junction.
-        const entering = car.entry && car.distance < car.entry.after;
-        const turn = entering ? car.entry : car.exit && track.length - car.distance < car.exit.before ? car.exit : undefined;
-        if (turn) {
-          car.roll = sampleJunction(turn, entering ? car.distance : car.distance - track.length, car.position, car.direction);
-          car.position.x -= car.direction.z * car.laneOffset; car.position.z += car.direction.x * car.laneOffset;
-          car.segment = -1; // Curved pose, no reusable straight segment.
-        } else {
-          car.roll = 0;
-          car.segment = sampleSegment(track, car.distance, car.position, car.direction, Math.max(0, previous), car.laneOffset);
-        }
+        car.segment = samplePose(car, track, car.distance, car.laneOffset, car.entry, car.exit, previous);
       }
       car.turn = car.segment !== previous || (!frozen && car.segment === -1) || Math.abs(oldLaneOffset - car.laneOffset) > .0001;
       const d = eye ? eye.distanceToSquared(car.position) : 0;
       if (d >= TRAFFIC_RANGE ** 2) continue;
+      if (d < 64 ** 2) this.contacts.push(car);
       const fade = 1 - THREE.MathUtils.smoothstep(d, 1710 ** 2, TRAFFIC_RANGE ** 2);
-      // Keep the bicycle and car clear even while traffic is frozen.
-      const visibility = viewer ? THREE.MathUtils.smoothstep(viewer.distanceTo(car.position), 4.6, 10.9) : 1;
-      car.visibility = Math.fround(Math.min(fade, visibility, car.fadeIn ? car.distance / 8 : 1,
+      const visibility = walker ? THREE.MathUtils.smoothstep(walker.distanceTo(car.position), 4.6, 10.9) : 1;
+      const cameraFade = eye ? THREE.MathUtils.smoothstep(d, (car.length * .5) ** 2, (car.length * .5 + 2) ** 2) : 1;
+      car.visibility = Math.fround(Math.min(fade, visibility, cameraFade, car.fadeIn ? car.distance / 8 : 1,
         track.next.length ? 1 : (track.length - car.distance) / 8));
       // Pack the main view first, retaining the rest for secondary cameras.
       this.envelope.center.copy(car.position);
@@ -453,15 +754,45 @@ export class ShanghaiTraffic {
     if (faded) this.upload(this.visibility, count);
   }
 
-  // Include traffic behind the listener. Slots are the live, range-culled
-  // instances, so a car hidden to avoid crossing the rider is silent too.
+  // There is one passing-tyre voice. A stopped queue must not silence the
+  // moving cross traffic. Keep the nearest pose available when all cars stop.
   nearestCar(eye: THREE.Vector3) {
-    let nearest: Car | undefined, best = 55 ** 2;
+    let nearest: Car | undefined, passing: Car | undefined, best = 55 ** 2, strongest = 0;
     for (const car of this.slots) {
       const d = car.position.distanceToSquared(eye);
-      if (d < best && car.visibility > .1) { best = d; nearest = car; }
+      if (d >= 55 ** 2 || car.visibility <= .1) continue;
+      if (d < best) { best = d; nearest = car; }
+      if (!this.rolling || car.speed <= 0) continue;
+      // Squared relative gain of the 12 m passing layer, before screening.
+      const strength = car.speed * car.visibility ** 2 / (12 ** 2 + d) ** 2;
+      if (strength > strongest) { strongest = strength; passing = car; }
     }
-    return nearest;
+    const source = passing ?? nearest;
+    // A camera can still move while the traffic clock is frozen. Preserve
+    // the simulation velocity for resume without playing stationary tyres.
+    if (source) source.passingSpeed = this.rolling ? source.speed : 0;
+    return source;
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.pedestrians?.dispose();
+    this.pedestrians = undefined;
+    for (const mesh of this.meshes) {
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    // Other materials are owned by the scene material factory or GLB.
+    this.beamMaterial?.dispose();
+    this.beamMaterial = undefined;
+    this.root.removeFromParent();
+    this.root.clear();
+    this.meshes.length = this.slots.length = this.front.length = this.outside.length = 0;
+    this.contacts.length = this.obstacles.length = this.nearby.length = this.cars.length = 0;
+    this.occupied.length = 0;
+    this.groups.clear();
+    this.camera = undefined;
   }
 
   private upload(attribute: THREE.InstancedBufferAttribute, count: number) {

@@ -315,14 +315,18 @@ export class HuangpuRiverWater {
     material.polygonOffsetFactor = -1;
     material.polygonOffsetUnits = -1;
     material.vertexShader = material.vertexShader
-      .replace('varying vec4 vUv;', 'varying vec4 vUv; varying vec2 rwUv; varying vec3 rwWorld;')
-      .replace('void main() {', 'void main() { rwUv = uv; rwWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
-    material.fragmentShader = material.fragmentShader
-      .replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse; uniform float rwTime; uniform float rwNight; uniform float rwRainAmount; uniform float rwWind; uniform vec4 rwShore[8]; varying vec2 rwUv; varying vec3 rwWorld;')
-      .replace('varying vec4 vUv;', 'varying vec4 vUv; varying vec2 rwUv; varying vec3 rwWorld;')
-      .replace(
-        'vec4 base = texture2DProj( tDiffuse, vUv );\n\t\t\tgl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );',
-        `${waterShaderNoise}
+      .replace('varying vec4 vUv;', 'varying vec4 vUv; varying vec3 rwWorld;')
+      .replace('void main() {', 'void main() { rwWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
+    material.fragmentShader = /* glsl */ `
+        uniform sampler2D tDiffuse;
+        uniform float rwTime, rwNight, rwRainAmount, rwWind;
+        uniform vec4 rwShore[8];
+        varying vec4 vUv;
+        varying vec3 rwWorld;
+        #include <logdepthbuf_pars_fragment>
+        ${waterShaderNoise}
+        void main() {
+          #include <logdepthbuf_fragment>
           vec2 projected = vUv.xy / max(vUv.w, .0001);
           vec2 flow = rwWorld.xz * .013 + vec2(rwTime * rwWind * .018, -rwTime * .011);
           float waveA = rwNoise(flow * 4.2 + vec2(rwTime * .17, -rwTime * .11));
@@ -351,8 +355,10 @@ export class HuangpuRiverWater {
           vec3 lit = result + amber + blue;
           float litLuma = dot(lit, vec3(.2126, .7152, .0722));
           lit *= 1.0 / (1.0 + max(litLuma - .84, 0.0) * .48);
-          gl_FragColor = vec4(lit, 1.0);`,
-      );
+          gl_FragColor = vec4(lit, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`;
     material.uniforms.rwTime = this.time;
     material.uniforms.rwNight = this.night;
     material.uniforms.rwRainAmount = this.rain;

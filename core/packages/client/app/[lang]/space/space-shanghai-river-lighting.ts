@@ -166,29 +166,33 @@ void riverNightEmission(inout vec3 emission) {
 }
 `;
 
-const WATER_GLSL = /* glsl */ `
+const WATER_HELPERS = /* glsl */ `
   float riverReflectionHash(vec2 p) {
     return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);
   }
+  float riverLampGroup(float x,float seed) {
+    float cell=floor(x), t=fract(x);
+    t=t*t*(3.-2.*t);
+    float a=riverReflectionHash(vec2(cell,seed)), b=riverReflectionHash(vec2(cell+1.,seed));
+    return mix(a,b,t);
+  }
+`;
+
+const WATER_GLSL = /* glsl */ `
   vec2 riverRel=worldPosition.xz-riverReflectionCenter;
   float riverAlong=dot(riverRel,riverReflectionAxis);
   float riverAcross=dot(riverRel,vec2(-riverReflectionAxis.y,riverReflectionAxis.x));
   float riverWave=sin(riverAlong*.031+sin(riverAcross*.073+riverReflectionTime*.21)*.58+riverReflectionTime*.13);
   float riverStreak=exp(-abs(riverAcross+riverWave*riverReflectionDistortion)*.016);
-  float riverBreakup=.56+.44*sin(riverAlong*.139+riverWave*2.7+sin(riverAcross*.11));
-  // A warped, world-anchored cell field breaks the old evenly spaced dash
-  // pattern while keeping the reflection readable from a wide shot.
+  // Interpolate the light density through adjacent groups. A step at each
+  // cell boundary made the reflection switch abruptly along the river.
   float riverCoord=riverAlong*.022+
     .12*sin(riverAcross*.019+riverReflectionTime*.043)+
     .055*sin(riverAlong*.0047+riverAcross*.031);
-  float riverCell=floor(riverCoord);
-  float riverLocal=fract(riverCoord)-.5;
-  float riverJitter=(riverReflectionHash(vec2(riverCell,7.1))-.5)*.34;
-  float riverSpan=mix(.34,.78,riverReflectionHash(vec2(riverCell,3.6)));
-  float riverSegment=1.-smoothstep(riverSpan, min(.99,riverSpan+.11), abs(riverLocal-riverJitter));
-  float gate=riverReflectionHash(vec2(riverCell,9.7));
-  riverSegment*=smoothstep(.18,.42,gate);
-  riverSegment*=.72+.28*riverReflectionHash(vec2(riverCell,4.9));
+  float riverSegment=smoothstep(.18,.84,riverLampGroup(riverCoord,9.7));
+  float detailCoord=riverCoord*4.61+riverAcross*.056+riverWave*.51;
+  float riverBreakup=mix(.24+.68*riverLampGroup(detailCoord,3.6),.58,
+    smoothstep(.34,.95,fwidth(detailCoord)));
   float riverFade=smoothstep(-36.,36.,riverAlong)*(1.-smoothstep(680.,1780.,abs(riverAlong)));
   vec3 riverCool=vec3(.095,.19,.42);
   vec3 riverWarm=vec3(1.0,.36,.095);
@@ -317,7 +321,7 @@ export function attachRiverReflection(material: THREE.Material, state: RiverNigh
     shader.uniforms.riverReflectionCenter = handle.uniforms.center;
     shader.uniforms.riverReflectionAxis = handle.uniforms.axis;
     const declarations = /uniform\s+float\s+[^;]*\briverNight\b/.test(shader.fragmentShader) ? '' : 'uniform float riverNight;\n';
-    shader.fragmentShader = `${declarations}uniform float riverReflectionTime,riverReflectionVisibility,riverReflectionGain,riverReflectionWarmth,riverReflectionDistortion;\nuniform vec2 riverReflectionCenter,riverReflectionAxis;\n` + shader.fragmentShader;
+    shader.fragmentShader = `${declarations}uniform float riverReflectionTime,riverReflectionVisibility,riverReflectionGain,riverReflectionWarmth,riverReflectionDistortion;\nuniform vec2 riverReflectionCenter,riverReflectionAxis;\n${WATER_HELPERS}` + shader.fragmentShader;
     const hook = 'vec3 outgoingLight = albedo;';
     if (!shader.fragmentShader.includes(hook)) throw new Error(`River reflection material ${material.name || '(unnamed)'} has no Water outgoingLight hook`);
     shader.fragmentShader = shader.fragmentShader.replace(hook, `${hook}\n${WATER_GLSL}`);

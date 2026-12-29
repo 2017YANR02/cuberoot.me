@@ -30,6 +30,8 @@ const MAX_SAFE_ZONES = 8;
 const MIN_ZONE_DISTANCE = 1.5;
 const MIN_ZONE_INTERVAL_MS = 900;
 const RETRY_DELAYS_MS = [250, 1_000, 2_500, 5_000] as const;
+const PRESSURE_HOLD_MS = 600;
+const RECOVERY_HOLD_MS = 1_000;
 
 function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -77,12 +79,13 @@ export function writeRecoverySafeZones(zones: readonly RecoverySafeZone[], stora
   } catch { return false; }
 }
 
-/** Keep the newest point for each scene and bound the amount persisted. */
+/** Keep geographically distinct fallback points, with a bounded history. */
 export function rememberRecoverySafeZone(zone: RecoverySafeZone, storage?: Storage | null): RecoverySafeZone[] {
   if (!validZone(zone)) return readRecoverySafeZones(storage);
   const next = { ...zone, updatedAt: finite(zone.updatedAt) ? zone.updatedAt : Date.now() };
   const zones = readRecoverySafeZones(storage)
-    .filter(existing => existing.sceneId !== next.sceneId)
+    .filter(existing => existing.sceneId !== next.sceneId || existing.mode!==next.mode ||
+      Math.hypot(existing.x-next.x,existing.y-next.y,existing.z-next.z)>24)
     .concat(next)
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
     .slice(0, MAX_SAFE_ZONES);
@@ -94,12 +97,13 @@ export function nearestRecoverySafeZone(
   position: Pick<RecoverySafeZone, 'x' | 'y' | 'z'>,
   zones: readonly RecoverySafeZone[],
   sceneId?: string,
+  mode?: string,
 ): RecoverySafeZone | undefined {
   if (!finite(position.x) || !finite(position.y) || !finite(position.z)) return undefined;
   let best: RecoverySafeZone | undefined;
   let bestDistance = Infinity;
   for (const zone of zones) {
-    if (!validZone(zone) || sceneId && zone.sceneId !== sceneId) continue;
+    if (!validZone(zone) || sceneId && zone.sceneId !== sceneId || mode && zone.mode!==mode) continue;
     const distance = Math.hypot(zone.x - position.x, zone.y - position.y, zone.z - position.z);
     if (distance < bestDistance) { best = zone; bestDistance = distance; }
   }
@@ -116,20 +120,17 @@ export function readMemorySnapshot(): MemorySnapshot {
     deviceMemory: finite(nav.deviceMemory) ? nav.deviceMemory : undefined,
     jsHeapSizeLimit: finite(performanceMemory?.jsHeapSizeLimit) ? performanceMemory?.jsHeapSizeLimit : undefined,
     usedJSHeapSize: finite(performanceMemory?.usedJSHeapSize) ? performanceMemory?.usedJSHeapSize : undefined,
-    totalJSHeapSize: finite(performanceMemory?.totalJSHeapSize) ? performanceMemory?.totalJSHeapSize : undefined,
   };
 }
 
 export function memoryPressure(snapshot: MemorySnapshot = readMemorySnapshot()): MemoryPressure {
-  const heapRatio = snapshot.jsHeapSizeLimit && snapshot.usedJSHeapSize
-    ? snapshot.usedJSHeapSize / snapshot.jsHeapSizeLimit
-    : snapshot.totalJSHeapSize && snapshot.usedJSHeapSize
-      ? snapshot.usedJSHeapSize / snapshot.totalJSHeapSize
-      : undefined;
-  if (heapRatio !== undefined && heapRatio >= 0.94) return 'critical';
-  if (snapshot.deviceMemory !== undefined && snapshot.deviceMemory <= 1) return 'critical';
-  if (heapRatio !== undefined && heapRatio >= 0.82) return 'constrained';
-  if (snapshot.deviceMemory !== undefined && snapshot.deviceMemory <= 2) return 'constrained';
+  // The currently allocated heap grows with demand. Only a known limit
+  // tells us how much headroom remains after loading a tile.
+  const { jsHeapSizeLimit: limit, usedJSHeapSize: used, deviceMemory } = snapshot;
+  const heapRatio = finite(limit) && limit > 0 && finite(used) ? used / limit : 0;
+  const ram = finite(deviceMemory) && deviceMemory > 0 ? deviceMemory : Infinity;
+  if (heapRatio >= 0.94 || ram <= 1) return 'critical';
+  if (heapRatio >= 0.82 || ram <= 2) return 'constrained';
   return 'normal';
 }
 
@@ -163,27 +164,54 @@ export class SpaceRecoveryController {
   private readonly zones: RecoverySafeZone[];
   private readonly attempts = new Map<string, number>();
   private lastWrite?: RecoverySafeZone;
+  private level: MemoryPressure = 'normal';
+  private pending?: { level: MemoryPressure; since: number };
 
   constructor(private readonly storage?: Storage | null) {
     this.zones = readRecoverySafeZones(storage);
   }
 
   get memoryPressure(): MemoryPressure { return memoryPressure(); }
+  get renderPressure(): MemoryPressure { return this.level; }
+
+  // Critical pressure acts immediately. Confirm smaller spikes and wait for
+  // stable headroom before growing the multisampled targets again.
+  updateRenderPressure(now: number, sample = this.memoryPressure): boolean {
+    if (sample === this.level) {
+      this.pending = undefined;
+      return false;
+    }
+    if (sample !== 'critical') {
+      if (this.pending?.level !== sample) this.pending = { level: sample, since: now };
+      const hold = this.level === 'normal' ? PRESSURE_HOLD_MS : RECOVERY_HOLD_MS;
+      if (now - this.pending.since < hold) return false;
+    }
+    this.level = sample;
+    this.pending = undefined;
+    return true;
+  }
+
+  get needsMemoryCheck(): boolean {
+    if (this.pending) return true;
+    if (this.level === 'normal') return false;
+    // A permanent device cap cannot recover while the scene is idle.
+    return this.level !== memoryPressure({ deviceMemory: readMemorySnapshot().deviceMemory });
+  }
 
   recordSafeZone(zone: RecoverySafeZone): RecoverySafeZone[] {
     if (!validZone(zone)) return this.zones;
     const previous = this.lastWrite;
-    if (previous && previous.sceneId === zone.sceneId &&
-      Math.hypot(previous.x - zone.x, previous.y - zone.y, previous.z - zone.z) < MIN_ZONE_DISTANCE &&
-      Date.now() - (previous.updatedAt ?? 0) < MIN_ZONE_INTERVAL_MS) return this.zones;
+    if (previous && previous.sceneId===zone.sceneId && previous.mode===zone.mode &&
+      (Date.now()-(previous.updatedAt??0)<MIN_ZONE_INTERVAL_MS ||
+        Math.hypot(previous.x-zone.x,previous.y-zone.y,previous.z-zone.z)<MIN_ZONE_DISTANCE)) return this.zones;
     const next = rememberRecoverySafeZone(zone, this.storage);
     this.zones.splice(0, this.zones.length, ...next);
     this.lastWrite = { ...zone, updatedAt: Date.now() };
     return this.zones;
   }
 
-  nearest(position: Pick<RecoverySafeZone, 'x' | 'y' | 'z'>, sceneId?: string) {
-    return nearestRecoverySafeZone(position, this.zones, sceneId);
+  nearest(position: Pick<RecoverySafeZone, 'x' | 'y' | 'z'>, sceneId?: string, mode?:string) {
+    return nearestRecoverySafeZone(position, this.zones, sceneId, mode);
   }
 
   nextRetry(key: string): number {

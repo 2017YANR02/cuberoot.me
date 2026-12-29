@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { forEachWalkMesh, siteKey } from './space-shanghai-walk-mesh';
 import type { SHANGHAI_VIEWS, ShanghaiView } from './space-shanghai';
 import type { StepOff, Vec3 } from './space-state';
-import { WATER_LEVEL, type ShanghaiTerrain } from './space-shanghai-terrain';
+import { STREET_STEP, WATER_LEVEL, type ShanghaiTerrain } from './space-shanghai-terrain';
 import cameras from './space-shanghai-cameras.json';
 import { local, plaza, world } from './space-xuhui-survey';
 import { bundPaths, atBundCrossing, isBundPath, type BundPathKey } from './space-bund-paths';
@@ -33,11 +33,10 @@ const outdoorAreas={
   westBundLumina:{anchor:'westBundLuminaDoor',adjacent:['LuminaPodium','MediaNobu','MediaArcade','MediaSpiralTiles','MediaTencent']},
   westBundMediaNobu:{anchor:'westBundMediaSpiral',adjacent:['MediaTencent','MediaArcade','MediaSpiralTiles','Lumina','LuminaPodium']},
   westBundGate2:{anchor:'westBundDreamWalk',adjacent:['Theatre','PlayhousePlaza','Pier','Gate1','Gate3','Gate4','GatePlaza','DreamSquare','DreamPier','DockStage']},
-  // Yu Garden is one connected outdoor walk. Keep its twelve authored
-  // precincts in the same collision index so the courtyard, bridges and
-  // rockery remain freely traversable from every garden camera.
-  yuGarden:{anchor:'yuGarden',adjacent:['yuTea','yuBridge','yuMarket','yuEntrance','yuNorth','yuEast','yuInner','yuCentral','yuLibrary','yuLanes','yuGrove','yuCourt']},
-} satisfies Record<string,{anchor:ShanghaiView;adjacent:string[]}>;
+  // The Yu Garden camera group has no mesh of its own. Pin its twelve
+  // physical precincts together for every entrance and the full city.
+  yuGarden:{anchor:'yuGarden',members:['yuTea','yuBridge','yuMarket','yuEntrance','yuNorth','yuEast','yuInner','yuCentral','yuLibrary','yuLanes','yuGrove','yuCourt']},
+} satisfies Record<string,{anchor:ShanghaiView} & ({adjacent:string[]} | {members:string[]})>;
 type BuildingStart = {
   [K in ShanghaiView]: typeof cameras[K] extends {walkSites:string[]} ? K : never
 }[ShanghaiView];
@@ -68,6 +67,8 @@ function pathBounds(site: BundPathKey) {
 // eye. Start on the path alongside that same bed when changing to walking.
 export function outdoorStart(site:WalkingSite, view?:string):ShanghaiView|undefined {
   if (view==='regent') return 'regentDoor';
+  // Both views look across the pond. Start on the bridge facing Huxinting.
+  if (view==='yuGardenLake'||view==='yuGardenHuxinting') return 'yuGardenBridge';
   if (view==='tankTulips'||view==='tankPerennials') return 'tankPoppies';
   if (view==='tankPlumes') return 'tankGrasses';
   if (view==='tankReflection') return 'tankMist';
@@ -126,9 +127,9 @@ export function walkingSites(hotel: WalkingSite, eyeHeight: number, root?: THREE
   if (assigned?.length) return new Set(assigned);
   const sites = new Set<string>([hotel]);
   if (hotel in outdoorAreas) {
-    for (const site of outdoorAreas[hotel as keyof typeof outdoorAreas].adjacent) {
-      sites.add(hotel === 'yuGarden' ? site : 'westBund'+site);
-    }
+    const area = outdoorAreas[hotel as keyof typeof outdoorAreas];
+    if ('members' in area) return new Set(area.members);
+    for (const site of area.adjacent) sites.add('westBund'+site);
   }
   if (hotel==='westBundGate2') {
     sites.add('westRoomsDock');
@@ -228,7 +229,9 @@ export class BundWalk {
     if (this.sloped && site==='westBundTanks' && shader==='xuhui-pavers-v1') this.parkPavers.add(id);
     const water = shader==='xuhui-pool-v1'||shader==='xuhui-basin-v1'||shader==='pudong-glass-pool-v1';
     const finish = [mesh.name, shader, Array.isArray(mesh.material) ? '' : mesh.material.name].join(' ');
-    this.sources.push({ street, points, index: geometry.index, water, finish });
+    // The detail tile can release its shared BIN while a jump still reads
+    // this walk. Retain only the index of each mesh admitted above.
+    this.sources.push({ street, points, index: geometry.index?.clone() ?? null, water, finish });
     const stride = this.sloped ? 1 : blockSize;
     for (let i=0,n=index?.length ?? position.count;i<n;i+=3) {
       const a = index ? 3*index[i] : 3*i, b = index ? 3*index[i+1] : a+3, c = index ? 3*index[i+2] : a+6;
@@ -370,8 +373,15 @@ export class BundWalk {
 
   private support(x:number,z:number,foot:number,tolerance:number,terrain?:ShanghaiTerrain) {
     if (terrain?.atVehicle(x,z,foot)) return null;
+    // Apply the step limit after grading the street seam. The 1.05 m
+    // storey-selection window is not a climbable riser.
+    const street=()=>{
+      const level=this.streetSupport(x,z,foot,terrain);
+      const rise=tolerance===step ? STREET_STEP : tolerance;
+      return level!==null && Math.abs(level-foot)<=rise ? level : null;
+    };
     const hits = this.at(x,z,foot);
-    if (!hits?.length) return this.streetSupport(x,z,foot,terrain);
+    if (!hits?.length) return street();
     let best = this.floorAt(hits,x,z,foot,tolerance,undefined,!terrain);
     if (Number.isNaN(best)) return null;
     // A shoe can straddle a slot drain or a gap between timber planks.
@@ -387,9 +397,9 @@ export class BundWalk {
       // The authored sidewalk may end in the middle of the street. Continue
       // onto the city surface while still checking walls in this column.
       if (!Number.isFinite(best)) {
-        const street=this.streetSupport(x,z,foot,terrain);
-        if (street == null) return null;
-        best=street;
+        const level=street();
+        if (level===null) return null;
+        best=level;
       }
     }
     // Clearance includes headroom, but the lower riser of a stair may
@@ -409,7 +419,7 @@ export class BundWalk {
 
   // A step vault needs an actual narrow, load-bearing top. Look for one
   // reachable from the takeoff point, with headroom and a clear far side.
-  vaultEdge([x,y,z]:Vec3,ux:number,uz:number) {
+  vaultEdge([x,y,z]:Vec3,ux:number,uz:number,terrain?:ShanghaiTerrain) {
     if (!this.sloped) return;
     for (let i=7;i<=84;i++) {
       const distance=i*.02, px=x+ux*distance, pz=z+uz*distance;
@@ -424,6 +434,7 @@ export class BundWalk {
       if (!this.clear(this.at(bx,bz,y)??[],bx,bz,top-.22,top+headroom)) return;
       return {distance,height:top-y};
     }
+    return terrain?.vaultEdge([x,y,z],ux,uz);
   }
 
   swimClear(x:number,z:number) {
@@ -442,6 +453,11 @@ export class BundWalk {
     return {top,stand};
   }
 
+  climbClear(x:number,z:number,crest:number) {
+    const hits=this.at(x,z,crest);
+    return !hits?.length || this.clear(hits,x,z,crest+.08,crest+headroom+.07);
+  }
+
   // The landing under a jumping player may be a lower storey. Search down
   // from the feet, never up through an awning, and sweep the whole body.
   jumpColumn(x:number,z:number,from:number,to:number,launch:number,terrain?:ShanghaiTerrain,footLift=0) {
@@ -458,20 +474,24 @@ export class BundWalk {
       if (hits) floor=this.floorAt(hits,x,z,mid,high-mid,undefined,!terrain);
       if (this.sloped || floor!==-Infinity) break;
     }
-    let water=false;
+    let water=false, safe=true;
     if (floor===-Infinity) {
-      floor=this.streetSupport(x,z,launch,terrain) ?? (this.sloped ? terrain?.footLevel(x,z) : null) ?? -Infinity;
-      if (floor<=WATER_LEVEL && low<=WATER_LEVEL && terrain?.waterAt(x,z)) {
-        floor=WATER_LEVEL;
-        water=true;
+      const street=this.streetSupport(x,z,launch,terrain);
+      if (street!==null) floor=street;
+      else if (this.sloped && terrain) {
+        const hit=terrain.jumpColumn(x,z,launch,footLift ? Math.min(from,to)+footLift : undefined);
+        if (!hit) return null;
+        floor=hit.floor;
+        water=!!hit.water;
+        safe=hit.safe;
       }
     }
-    if (!Number.isFinite(floor) || floor>high || terrain?.atVehicle(x,z,floor)) return null;
+    if (!Number.isFinite(floor) || (!water && floor>high) || terrain?.atVehicle(x,z,floor)) return null;
     const hits=this.at(x,z,from);
-    if (!hits?.length) return {floor,safe:!water,water};
+    if (!hits?.length) return {floor,safe,water};
     const top=high+headroom;
     const sole=floor+step+.012;
-    if (this.clear(hits,x,z,sole,top)) return {floor,safe:!water,water};
+    if (this.clear(hits,x,z,sole,top)) return {floor,safe,water};
     // A rail can be below the shoes during flight, but that does not make
     // the pavement directly beneath it a safe place to stop.
     const bottom=Math.min(from,to)+footLift+.012;
@@ -532,9 +552,9 @@ export class BundWalk {
     dx/=n; dz/=n;
     for (let i=0;i<n;i++) {
       const floor=this.support(x+dx,z+dz,y,step,terrain);
-      if ((floor===null || floor<y-step) && drop?.([x,y,z],[x+dx,y,z+dz])) return [x+dx,y,z+dz];
       if (floor!==null) { x+=dx; y=floor; z+=dz; continue; }
       if (terrain?.passThrough) { x+=dx; z+=dz; continue; }
+      if (drop?.([x,y,z],[x+dx,y,z+dz])) return [x+dx,y,z+dz];
       const horizontal=dx ? this.support(x+dx,z,y,step,terrain) : null;
       if (horizontal!==null) { x+=dx; y=horizontal; continue; }
       const vertical=dz ? this.support(x,z+dz,y,step,terrain) : null;

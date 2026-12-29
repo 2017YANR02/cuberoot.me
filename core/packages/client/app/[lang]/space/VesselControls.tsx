@@ -13,7 +13,14 @@ const shots = {
 };
 
 export function ShipHelp() {
-  return <>{tr({zh:'W 和 S 调速，松开保持。A 和 D 转舵，空格停车，H 鸣笛。方向键或拖动画面调整视角，V 切换机位，C 回正镜头，R 回到航道，E 上岸，Esc 退出。',en:'W and S adjust thrust. Release to hold. A and D steer. Space stops and H sounds the horn. Use the arrow keys or drag to look around. V changes views, C centres the camera, R returns to the channel, E goes ashore and Esc exits.'})}</>;
+  return <>
+    {tr({
+      zh:'W 和 S 调速，松开保持。A 和 D 转舵，空格减速至停船，H 鸣笛。方向键或拖动画面环顾，V 切换机位，C 回正镜头，R 回到航道。靠近可上岸处按 E 下船。Esc 退出。',
+      en:'W and S adjust thrust. Release to hold. A and D steer. Space slows the ship to a stop and H sounds the horn. Use the arrow keys or drag to look around. V changes views, C centres the camera and R returns to the channel. Near a landing, press E to go ashore. Esc exits.',
+    })}
+    <br/>
+    {tr({zh:'手柄用 RT 和 LT 调速，A 或 B 停船，RB 鸣笛，Y 切换机位，X 上岸。',en:'On a controller, RT and LT adjust thrust. A or B stops the ship, RB sounds the horn, Y changes views and X takes you ashore.'})}
+  </>;
 }
 
 export function VesselControls({vessel, select, action, inspect, land}:{

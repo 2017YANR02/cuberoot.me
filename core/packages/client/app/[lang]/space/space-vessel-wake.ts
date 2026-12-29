@@ -187,15 +187,13 @@ PILOT_FIELD pilotRidge(float q, float width, float envelope, vec2 axis) {
   #endif
 }
 
-void pilotBands(float d, float r, float speed, vec2 h, vec2 side, float px,
+void pilotBands(vec2 p, float d, float r, float speed, vec2 h, vec2 side, float px,
                 float gain, inout PILOT_FIELD field, inout float froth) {
   float ratio=r/max(1.,d);
-  if (ratio>.398 || speed<1.) return;
+  if (d<=3. || ratio>=.398 || speed<1.) return;
   float root=sqrt(max(0.,1.-8.*ratio*ratio)), k=9.80665/(speed*speed);
   float window=smoothstep(3.,12.,d)*(1.-smoothstep(.33,.398,ratio));
-  float breakup=.86+.14*smoothstep(.14,.88,texture2D(normalSampler,
-    (pilotPose.xy+h*d+vec2(.31,-.44)*pilotDrive.z)*.0041).b);
-  window*=breakup;
+  window*=wakeBreakup(p,pilotDrive.z,px);
   PILOT_FIELD bands=window*(.23*wakePhase(2.*ratio/(1.+root),k,d,r,h,side,px)
     +.155*smoothstep(.095,.24,ratio)*wakePhase((1.+root)/max(.42,4.*ratio),k,d,r,h,side,px));
   field+=gain*bands;
@@ -253,7 +251,7 @@ vec3 pilotWake(vec2 p, float px) {
     field+=pilotRidge(q,width,.205*crest,outward+h*(pilotSpread+.845*(1.-release)));
     froth=max(.91*shoulder,.64*crest);
     churn=shoulder+.41*crest;
-    pilotBands(d,r,speed,h,outward,px,gain,field,froth);
+    pilotBands(p,d,r,speed,h,outward,px,gain,field,froth);
   }
 
   // Stern centreline in world metres. Only the small rectangle enclosing
@@ -296,7 +294,7 @@ vec3 pilotWake(vec2 p, float px) {
       float crest=energy*exp(-.5*q*q-.092*age);
       field+=pilotRidge(q,width,.17*crest,normal+tangent*pilotSpread);
       froth=max(froth,.49*crest);
-      pilotBands(station,radius,runSpeed,tangent,normal,px,energy*exp(-.068*age),field,froth);
+      pilotBands(p,station,radius,runSpeed,tangent,normal,px,energy*exp(-.068*age),field,froth);
       #ifndef PILOT_HEIGHT
         // The twin streams meet downstream. The bulk carrier has a single
         // deeper propeller with a wider, slower-decaying aerated core.
@@ -314,25 +312,14 @@ vec3 pilotWake(vec2 p, float px) {
   // Return a subdued, bank-parallel packet when the vessel is working close
   // to a surveyed quay. It shares the pilot clock with the propeller wash,
   // so the reflected pattern remains phase-stable during a turn or stop.
-  if (pilotShoreDistance<96.) {
-    vec2 tangent=normalize(pilotShore.zw);
-    vec2 bankNormal=vec2(-tangent.y,tangent.x);
-    if (dot(pilotPose.xy-pilotShore.xy,bankNormal)<0.) bankNormal=-bankNormal;
-    vec2 fromBank=p-pilotShore.xy;
-    float bank=dot(fromBank,bankNormal);
-    float along=dot(fromBank,tangent)-dot(pilotPose.xy-pilotShore.xy,tangent);
-    float packet=exp(-.5*pow(along/(16.+.27*pilotShoreDistance),2.))
-      *exp(-max(bank,0.)/(22.+.46*pilotShoreDistance))
-      *smoothstep(-1.,4.,bank)*(1.-smoothstep(8.,96.,pilotShoreDistance));
-    float phase=bank*(.59+.017*speed)-clock*(.27+.017*speed)+along*.036;
-    float packetBreakup=.84+.16*smoothstep(.12,.86,texture2D(normalSampler,
-      (p+vec2(.17,-.29)*clock)*.0087).r);
-    float crest=.0068*min(halfL,40.)*packet*packetBreakup*sin(phase);
-    #ifdef PILOT_HEIGHT
-      field+=crest;
-    #else
-      field+=bankNormal*(crest*(.59+.017*speed));
-      froth=max(froth,.04*packet*smoothstep(1.,5.8,speed));
+  float drive=max(power,.35*rpm);
+  float radius2=dot(relative,relative);
+  if (pilotShoreDistance<96. && drive>.001 && radius2<210.*210.) {
+    float packet;
+    float fade=1.-smoothstep(140.*140.,210.*210.,radius2);
+    field+=.002*min(halfL,40.)*drive*fade*quayReturn(p,pilotPose.xy,pilotShore,pilotShoreDistance,clock,px,packet);
+    #ifndef PILOT_HEIGHT
+      froth=max(froth,.04*packet*fade*smoothstep(1.,5.8,speed));
     #endif
   }
 

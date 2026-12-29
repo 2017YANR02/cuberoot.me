@@ -1,6 +1,6 @@
 import { MathUtils } from 'three';
 import type { BundWalk } from './space-bund-walk';
-import { WATER_LEVEL, type ShanghaiTerrain } from './space-shanghai-terrain';
+import { STREET_STEP, WATER_LEVEL, type ShanghaiTerrain } from './space-shanghai-terrain';
 import type { Vec3 } from './space-state';
 import { GRAVITY } from './space-walk-jump';
 
@@ -13,6 +13,9 @@ const smooth=MathUtils.smoothstep;
 const bodyCentreAboveFeet=.85;
 const waterImmersionRange=1.45;
 const maxSwimPace=4;
+const armReach=.79;
+const maxClimb=1.57;
+const gripSamples=9;
 
 // Metres and seconds. The view tracks the eyes; feet are a standing-height
 // reference only. Legs fold up behind the body as it becomes buoyant.
@@ -24,6 +27,7 @@ export class Swim {
   private vz:number;
   private vy:number;
   private boost=0;
+  private boostDirection:Direction={x:0,z:0};
   private exhausted=false;
   private check=0;
   private shore?:Exit;
@@ -58,7 +62,7 @@ export class Swim {
 
   private open(x:number,z:number) {
     return Number.isFinite(x) && Number.isFinite(z) &&
-      this.terrain.waterAt(x,z) && (!this.walk || this.walk.swimClear(x,z));
+      this.terrain.swimClear(x,z) && (this.terrain.passThrough || !this.walk || this.walk.swimClear(x,z));
   }
 
   private findShore(facing:Direction):Exit|undefined {
@@ -68,20 +72,60 @@ export class Swim {
     const length=Math.hypot(fx,fz);
     if (length<.001) return;
     const dx=fx/length,dz=fz/length;
+    const exit=(distance:number,level:number,crest:number):Exit|undefined=>{
+      // Put both feet on the landing, beyond the edge of the quay. A
+      // handrail cap alone cannot support a standing player.
+      const reach=distance+.18, x=this.x+reach*dx,z=this.z+reach*dz;
+      const shore=this.walk?.shoreAt(x,z);
+      const floor=shore ? (shore.stand ? shore.top : null) : this.terrain.footLevel(x,z,WATER_LEVEL);
+      if (floor===null || floor-this.water>maxClimb || Math.abs(floor-level)>STREET_STEP ||
+          this.terrain.atVehicle(x,z,floor)) return;
+      const top=Math.max(floor,crest);
+      if (!this.terrain.passThrough) {
+        // A detailed landing can overlap a mapped wall. Check both
+        // collision sources all the way from open water to the dry tread.
+        const steps=Math.ceil(reach/.095);
+        for (let i=0;i<=steps;i++) {
+          const d=reach*i/steps, px=this.x+d*dx, pz=this.z+d*dz;
+          if (this.walk && !this.walk.climbClear(px,pz,top)) return;
+          if (!this.terrain.swimClear(px,pz)) {
+            const support=this.terrain.footLevel(px,pz,WATER_LEVEL);
+            if (support===null || support>top+.08) return;
+          }
+        }
+      }
+      return {end:[x,floor,z],top};
+    };
     // Only grab an edge within arm's reach, never an isolated dry point on
     // the far side of a wall. Walk back from a handrail to a clear landing.
-    if (this.open(this.x+.79*dx,this.z+.79*dz)) return;
     let crest=this.water;
-    for (let i=1;i<=15;i++) {
-      const x=this.x+.095*i*dx,z=this.z+.095*i*dz;
+    let touched=false;
+    // Sample the full reach, including its endpoint. A shoulder brushing a
+    // dock fascia is not yet a handhold on the upper edge.
+    for (let i=1;i<=16;i++) {
+      if (!touched && i>gripSamples) return;
+      const d=armReach*i/gripSamples, x=this.x+d*dx,z=this.z+d*dz;
+      if (this.open(x,z)) {
+        if (touched) return;
+        continue;
+      }
       const shore=this.walk?.shoreAt(x,z);
       if (shore) {
+        if (shore.top-this.water>maxClimb) return;
+        touched=true;
         crest=Math.max(crest,shore.top);
-        if (shore.stand && crest-shore.top<1.37) return {end:[x,shore.top,z],top:crest};
-      } else if (!this.terrain.waterAt(x,z)) {
-        const floor=this.terrain.footLevel(x,z);
-        if (floor!==null && floor-this.water<=1.57 && crest-floor<1.37)
-          return {end:[x,floor,z],top:Math.max(crest,floor)};
+        if (shore.stand && crest-shore.top<1.37) {
+          const landing=exit(d,shore.top,crest);
+          if (landing) return landing;
+        }
+      } else {
+        // A mapped wall, parked vehicle or tall retaining face cannot be
+        // skipped by finding another dry sample behind it. A detailed dock
+        // fascia may, however, touch the shoulders just before its tread.
+        const floor=this.terrain.footLevel(x,z,WATER_LEVEL);
+        if (floor===null && this.walk && this.terrain.swimClear(x,z)) continue;
+        if (floor===null || floor-this.water>maxClimb || crest-floor>=1.37) return;
+        return exit(d,floor,Math.max(crest,floor));
       }
     }
   }
@@ -97,7 +141,12 @@ export class Swim {
       return;
     }
     // A power stroke costs energy and still has to push against the water.
-    if (this.boost<=0 && this.stamina>=.2) this.boost=.86;
+    if (this.boost<=0 && this.stamina>=.2) {
+      const length=Math.hypot(facing.x,facing.z);
+      if (!Number.isFinite(length) || length<.001) return;
+      this.boostDirection={x:facing.x/length,z:facing.z/length};
+      this.boost=.86;
+    }
   }
 
   private pullUp(c:Climb,dt:number) {
@@ -118,31 +167,36 @@ export class Swim {
       this.pullUp(this.climb,dt);
       return this.feet;
     }
+    const mx=Number.isFinite(move?.x) ? move.x : 0;
+    const mz=Number.isFinite(move?.z) ? move.z : 0;
+    const length=Math.hypot(mx,mz);
+    const direction=length>.001 ? {x:mx/length,z:mz/length} : undefined;
+    // Only an explicit movement input can steer a power stroke. Looking
+    // around while gliding must not redirect the last push.
+    if (this.boost>0 && direction) this.boostDirection=direction;
     const steps=Math.ceil(dt*100), h=dt/steps;
     for (let i=0;i<steps;i++) {
-      const mx=Number.isFinite(move?.x) ? move.x : 0;
-      const mz=Number.isFinite(move?.z) ? move.z : 0;
-      const fx=Number.isFinite(facing?.x) ? facing.x : 0;
-      const fz=Number.isFinite(facing?.z) ? facing.z : 0;
-      const input=this.boost>0 && !mx && !mz ? {x:fx,z:fz} : {x:mx,z:mz};
-      const length=Math.hypot(input.x,input.z);
-      const active=length>.001 && this.floating>.55;
+      const input=this.boost>0 ? this.boostDirection : direction;
+      const strength=this.boost>0 ? 1 : Math.min(1,length);
+      const active=!!input && this.floating>.55;
       const sprint=active && (fast || this.boost>0) && !this.exhausted;
       this.boost=Math.max(0,this.boost-h);
-      this.stamina=MathUtils.clamp(this.stamina+h*(sprint ? -.19 : active ? .063 : .158),0,1);
+      this.stamina=MathUtils.clamp(this.stamina+h*(sprint ? -.19*strength : active ? .063 : .158),0,1);
       if (this.stamina===0) this.exhausted=true;
       if (this.stamina>.33) this.exhausted=false;
-      this.effort=MathUtils.damp(this.effort,active ? sprint ? 1 : .65 : 0,6,h);
+      // Thrust below scales with effort squared. Preserve the filtered
+      // left-stick travel instead of treating any deflection as full power.
+      this.effort=MathUtils.damp(this.effort,active ? (sprint ? 1 : .65)*Math.sqrt(strength) : 0,6,h);
       // One breaststroke cycle: outsweep, pull, recovery, kick and glide.
       // The hands, feet, breathing, splash and thrust share the same phase.
       const paceValue=Number.isFinite(pace) ? MathUtils.clamp(pace,0,maxSwimPace) : 1;
       const cadence=(.32+.65*this.effort)*Math.sqrt(paceValue);
       const before=this.phase;
       this.phase=(this.phase+h*cadence)%1;
-      if (before<.16 && this.phase>=.16 && this.effort>.18) this.strokes++;
+      if (active && before<.16 && this.phase>=.16 && this.effort>.18) this.strokes++;
       const pull=Math.max(0,Math.sin(tau*(this.phase+.04)))**2;
       const kick=Math.max(0,Math.sin(tau*(this.phase-.4)))**4;
-      const drive=active ? this.effort**2*(.51+3.62*pull+5.33*kick)*Math.min(1.45,paceValue)/length : 0;
+      const drive=active ? this.effort**2*(.51+3.62*pull+5.33*kick)*Math.min(1.45,paceValue) : 0;
       // Linear skin friction plus quadratic form drag. Integrate implicitly
       // so even a fast entry cannot reverse motion in a long frame.
       // Buoyancy follows the torso volume, not the camera's eye point. The
@@ -151,9 +205,12 @@ export class Swim {
       // became buoyant. Keep the same surface equilibrium and drag limits.
       const bodyDepth=this.depth+bodyCentreAboveFeet;
       const wet=MathUtils.clamp((bodyDepth+.9)/waterImmersionRange,0,1.26);
-      const drag=1+h*Math.min(1,wet)*(.29+.51*this.speed);
-      this.vx=(this.vx+input.x*drive*h)/drag;
-      this.vz=(this.vz+input.z*drive*h)/drag;
+      // The swimmer coasts first, then opens the arms to tread water.
+      // Keep the initial entry momentum while the head is above the water.
+      const treading=active ? 0 : smooth(this.depth,-.65,-.28)*(1-smooth(this.effort,.05,.55));
+      const drag=1+h*Math.min(1,wet)*(.29+.51*this.speed+1.45*treading);
+      this.vx=(this.vx+(input?.x ?? 0)*drive*h)/drag;
+      this.vz=(this.vz+(input?.z ?? 0)*drive*h)/drag;
       const nx=this.x+this.vx*h,nz=this.z+this.vz*h;
       if (this.open(nx,nz)) { this.x=nx; this.z=nz; }
       else {
@@ -168,14 +225,11 @@ export class Swim {
       const breathe=Math.sin(tau*(this.phase-.05))*(.32+1.09*this.effort);
       const support=GRAVITY*(wet-1)+this.floating*(breathe+Math.max(0,this.depth)*5);
       this.vy=(this.vy+support*h)/(1+h*Math.min(1,wet)*(1.92+1.21*Math.abs(this.vy)));
-      this.eye+=h*this.vy;
-
-      // A numerical overshoot should settle at the breathing envelope rather
-      // than launch the swimmer through the surface or let them sink forever
-      // after a long tab-suspended frame. This is a boundary condition, not a
-      // visual snap, and only removes velocity directed out of the valid band.
-      const surfaceLimit=this.water+.32;
+      // Allow the eyes to travel from standing height to the breathing line
+      // on entry. From there only remove outward velocity at either limit.
+      const surfaceLimit=Math.max(this.water+.32,this.eye);
       const deepLimit=this.water-4;
+      this.eye+=h*this.vy;
       if (this.eye>surfaceLimit) {
         this.eye=surfaceLimit;
         if (this.vy>0) this.vy=0;

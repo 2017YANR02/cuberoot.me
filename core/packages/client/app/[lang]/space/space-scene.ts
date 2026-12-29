@@ -1,4 +1,6 @@
-import { defaultControls, DRONE_DEFAULT_SPEED, DRONE_MAX_SPEED, DRONE_MIN_SPEED, travelKeys, type TravelPreferences } from './space-travel-settings';
+import { spaceHidden, watchSpaceWindow } from './space-window';
+import { isRoadVehicle, SPACE_NAVIGATIONS, type Navigation } from './space-travel-modes';
+import { defaultControls, DRONE_DEFAULT_SPEED, DRONE_MAX_SPEED, DRONE_MIN_SPEED, SHANGHAI_ORBIT, travelKeys, type TravelPreferences } from './space-travel-settings';
 import type { VesselAction, VesselInfo, VesselRide } from './space-vessel-ride';
 import type { VesselKind } from './vessels/specs';
 import type { CruiseView } from './space-shanghai-sailing';
@@ -28,12 +30,14 @@ import { INITIAL_LAYOUT, companyRoomAt, companyWalkStart, RUBIK_RESIDENCE_ROOFS,
 import { SpaceRoom } from './space-room';
 import { companyPlacementHit } from './space-company-occlusion';
 import type { SpaceAssetProgress } from './space-blender';
+import { useCityStream } from './space-shanghai-policy';
+import { nearbyVessel } from './space-vessel-berth';
 import roomCameras from './space-room-cameras.json';
 import { pickTurn, turnBusy, turnPuzzle } from './space-turn';
 import { validSpaceMove, layoutTime, MAX_OBJECT_MOVES, type Weather } from './space-state';
 import { SpaceWeather } from './space-weather';
 import { BundDrone, type FlightAction, type FlightPlan } from './space-bund-drone';
-import { BundJourney, vehicleSize, type Vehicle, type RideAction, type RideInfo } from './space-bund-journey';
+import { BundJourney, type Vehicle, type RideAction, type RideInfo } from './space-bund-journey';
 import { spacePhoto } from './space-photo';
 import { CompanyTour } from './space-company-tour';
 import { BundVisit } from './space-bund-visit';
@@ -43,20 +47,25 @@ import { StreetParking, StreetEntrance } from './space-street-play';
 import { WalkJump } from './space-walk-jump';
 import { Swim, type SwimStatus } from './space-swim';
 import { WATER_LEVEL } from './space-shanghai-terrain';
+import { weatherProfile } from './space-weather-conditions';
+import { carModel, type CarModel } from './road-fleet/kit';
+import type { RoadCar } from './road-fleet/assembly';
 import type { Cybercab } from './cybercab/assembly';
 import { TravelAudio } from './space-travel-audio';
-import { readConnectedGamepadInput, type NormalizedGamepadInput } from './space-input-controller';
+import { readConnectedGamepadInput, suppressHeldGamepad, TravelKeys, travelForward, travelLateral, type NormalizedGamepadInput } from './space-input-controller';
+import { TravelMotion } from './space-travel-motion';
 import { defaultOutfit, type Outfit } from './space-bund-outfit';
 import { BundWalk, hotelAtView, outdoorStart, walkingSites } from './space-bund-walk';
 import { ShanghaiScene, SHANGHAI_VIEWS, type ShanghaiView } from './space-shanghai';
+import { visitShanghaiFinishes } from './space-shanghai-batches';
 import { ShanghaiRoomLights } from './space-shanghai-room-lights';
-import type { SpacePlayerSnapshot, SpaceQuality } from './space-save';
+import type { SavedParked, SpacePlayerSnapshot, SpaceQuality } from './space-save';
 import { SpaceRecoveryController, classifySpaceFailure, type RecoverySafeZone } from './space-recovery';
 
 type Entry = { root: THREE.Group; model: Cube | Sq1Cube | PyraCube | MegaminxCube | SkewbCube; proxy: THREE.Mesh; data: SpaceObject; appliedMoves: string; turning?: boolean; materials: Map<THREE.Material, THREE.MeshPhysicalMaterial>; originals: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 export type View = Destination | CompanyView | ShanghaiView | 'island' | 'shore' | 'home' | 'front' | 'side' | 'top';
 export type Mode = 'translate' | 'rotate' | 'twist';
-export type Navigation = 'orbit' | 'walk' | 'drone' | 'ship' | Vehicle;
+export type { Navigation } from './space-travel-modes';
 export { DRONE_DEFAULT_SPEED, DRONE_MIN_SPEED, DRONE_MAX_SPEED, DRONE_SPEEDS } from './space-travel-settings';
 export const DRONE_MAX_HEIGHT = 6000;
 const SCENE_SAMPLES = 4;
@@ -76,10 +85,10 @@ function movementVelocity(direction: THREE.Vector3, keys: ReadonlySet<string>, s
   if (![direction.x, direction.y, direction.z, speed].every(Number.isFinite) || speed <= 0) return movement;
   const forward = new THREE.Vector3(direction.x, 0, direction.z).normalize();
   const right = new THREE.Vector3(-forward.z, 0, forward.x);
-  return movement.copy(forward).multiplyScalar(Number(keys.has('forward')) - Number(keys.has('back')))
-    .addScaledVector(right, Number(keys.has('right')) - Number(keys.has('left')))
-    .setY(Number(keys.has('up')) - Number(keys.has('down')))
-    .normalize().multiplyScalar(Math.min(speed, DRONE_MAX_SPEED));
+  movement.copy(forward).multiplyScalar(travelForward(keys))
+    .addScaledVector(right, travelLateral(keys))
+    .setY(Number(keys.has('up')) - Number(keys.has('down')));
+  return movement.multiplyScalar(Math.min(speed, DRONE_MAX_SPEED)/Math.max(1,movement.length()));
 }
 
 export function droneMovement(direction: THREE.Vector3, keys: ReadonlySet<string>, speed: number, dt: number) {
@@ -114,8 +123,18 @@ export function visibleBounds(model: THREE.Object3D, relativeTo?: THREE.Object3D
 export class SpaceScene {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(42, 1, 0.05, 100000);
+  // Keep one authored near plane per view, then apply the shallow-water
+  // override while the player's eye is submerged. A single setter prevents
+  // travel modes from leaving a stale near plane after a mode switch.
+  private cameraNearBase = .05;
+  // OrbitControls can move the eye through a mapped facade while the player
+  // is reviewing the city. Keep the previous accepted eye so the terrain's
+  // continuous sightline sweep can retract only the blocked part of a pan.
+  private lastOrbitCamera = new THREE.Vector3();
+  private orbitCollisionReady = false;
   private disposed = false;
   private contextLost = false;
+  private graphicsReleased = false;
   private sky: THREE.DataTexture | null = null;
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer;
@@ -157,13 +176,17 @@ export class SpaceScene {
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private currentView: View = 'home';
   private readonly recovery = new SpaceRecoveryController();
-  private memoryProtected = false;
+  private quality: SpaceQuality = 'auto';
   private networkFailure = false;
+  private lastStreamIssue:'base'|'detail'|null=null;
   private flight: { start: number; from: THREE.Vector3; to: THREE.Vector3; fromTarget: THREE.Vector3; target: THREE.Vector3 } | null = null;
   private observer: ResizeObserver;
   private viewportObserver: IntersectionObserver;
   private inViewport = true;
   private inspecting = false;
+  private gamePaused = false;
+  private pauseAt = 0;
+  private needsResize = false;
   private themeObserver: MutationObserver;
   private media = window.matchMedia('(prefers-color-scheme: dark)');
   private events = new AbortController();
@@ -191,15 +214,23 @@ export class SpaceScene {
   private pausedWalk?: { eye:THREE.Vector3; direction:THREE.Vector3 };
   private pendingPlayerRestore?: SpacePlayerSnapshot;
   private vessel?:VesselRide;
+  private pendingLanding?:{ride:VesselRide; mode:Navigation; model?:CarModel};
   private vesselType?:typeof import('./space-vessel-ride').VesselRide;
   private pendingShip?:Promise<typeof import('./space-vessel-ride')>;
   private shipKind:VesselKind='star';
-  private pendingCar?: Promise<typeof import('./cybercab/assembly')>;
-  private cabType?: typeof Cybercab;
+  private pendingCar?:Promise<()=>Cybercab|RoadCar>;
+  private readonly factories=new Map<CarModel,()=>Cybercab|RoadCar>();
+  // A failed or superseded import must not replace the last usable ride.
+  private carChoice:CarModel='cybercab';
+  private pendingModel?:CarModel;
+  private get chosenCar() {return this.pendingModel??this.carChoice;}
+  private roadWeather=weatherProfile('sunny');
   private streetWalk = false;
   private readonly parking=new StreetParking();
+  private restoringParked?:SavedParked;
+  private pausedRide?:SavedParked;
   private readonly entrance=new StreetEntrance();
-  private nearbyVehicle?:Vehicle;
+  private nearbyVehicle?:Vehicle | 'ship';
   mapFrame?: (time:number)=>void;
   private traveller?: Traveller;
   private outfit = defaultOutfit;
@@ -207,11 +238,13 @@ export class SpaceScene {
   private officeTour?: CompanyTour;
   private journey?: BundJourney;
   private drone?: BundDrone;
+  private readonly motion=new TravelMotion();
   private droneSpeed = DRONE_DEFAULT_SPEED;
   private controls:TravelPreferences={};
   // Analog sticks retain partial speed while keyboard and pointer controls
   // continue to use their existing full-speed direction bindings.
-  private gamepadMoveScale = 1;
+  private padButtons: number | null = 0;
+  private heldPadControls = 0;
   private gamepadPoll = 0;
   private gamepadInput:NormalizedGamepadInput=readConnectedGamepadInput();
   get flightLimit() { return this.drone?.speedLimit; }
@@ -227,13 +260,34 @@ export class SpaceScene {
   private altitude = NaN;
   get navigating() { return this.navigation !== 'orbit'; }
   private get pendingTravel() { return !!(this.pendingWalk || this.pendingCar || this.pendingShip); }
+  get saveSuspended() {
+    // A deferred vehicle or walk is still acquiring its assets. A checkpoint
+    // now would replace the destination with the temporary orbit camera.
+    return this.disposed || this.graphicsReleased || this.contextLost ||
+      (!this.pendingPlayerRestore && !this.navigating && !!(this.pendingTravel || this.pendingModel));
+  }
   get droneMinHeight() { return this.room?.environment === 'island' ? -5 : 1; }
   /** Return only camera and navigation state. Three.js objects never enter the save. */
   getPlayerSnapshot(): SpacePlayerSnapshot {
-    const position = this.camera.position;
-    const target = this.orbit.target;
+    // A failed import can still be retried after its promise was cleared.
+    if (this.pendingPlayerRestore) return this.pendingPlayerRestore;
+    const position = this.camera.position.clone();
+    const target = this.orbit.target.clone();
+    if (this.airborne) {
+      // Reload on the ledge, never in mid-air with the jump integrator lost.
+      position.fromArray(this.airborne.safe);
+      position.y+=1.65;
+      target.add(position.clone().sub(this.camera.position));
+    }
     return {
       view: this.currentView,
+      revision: this.city?.root.userData.spaceRevision,
+      vehicle: this.journey?.snapshot(),
+      carChoice: this.city && this.navigation!=='car' && this.carChoice!=='cybercab' ? this.carChoice : undefined,
+      parked: this.parking.snapshot()??this.restoringParked,
+      vessel: this.vessel?.snapshot(),
+      street: this.navigation==='walk' ? this.streetWalk : undefined,
+      swim: this.swimmer ? {home:this.swimmer.home,stamina:this.swimmer.stamina} : undefined,
       navigation: this.navigation,
       position: [position.x, position.y, position.z],
       target: [target.x, target.y, target.z],
@@ -258,13 +312,20 @@ export class SpaceScene {
       'study', 'bedroom', 'bathroom', 'courtyard', 'garage', 'cinema', 'gym'].includes(snapshot.view);
     const knownCityView = Object.hasOwn(SHANGHAI_VIEWS, snapshot.view);
     if (!knownRoomView && !knownCityView) return false;
-    this.pendingPlayerRestore = snapshot;
+    if (!this.city && (isRoadVehicle(snapshot.navigation) || snapshot.navigation==='ship')) return false;
+    if (![...snapshot.position,...snapshot.target,snapshot.fov].every(Number.isFinite)) return false;
     this.view(view, true);
+    if (this.city && snapshot.navigation!=='car') {
+      this.carChoice=carModel(snapshot.parked?.kind==='car' ? snapshot.parked.model : snapshot.carChoice);
+    }
+    if (snapshot.parked && !isRoadVehicle(snapshot.navigation)) void this.restoreParking(snapshot.parked);
+    if (snapshot.navigation==='ship' && snapshot.vessel) this.shipKind=snapshot.vessel.kind;
+    this.pendingPlayerRestore = snapshot;
     if (snapshot.navigation === 'orbit') {
       this.applyPlayerSnapshot(snapshot);
       this.pendingPlayerRestore = undefined;
     } else {
-      this.setNavigation(snapshot.navigation);
+      this.setNavigation(snapshot.navigation, snapshot.navigation==='car'?carModel(snapshot.vehicle?.model):undefined);
     }
     return true;
   }
@@ -274,18 +335,59 @@ export class SpaceScene {
     const [x, y, z] = snapshot.position;
     const office = this.room?.style === 'company' && this.room.environment === 'original';
     if (office && snapshot.navigation === 'orbit' && (y < .05 || y >= (companyRoomAt(x, z)?.ceiling ?? 0))) return;
-    this.camera.position.fromArray(snapshot.position);
-    this.orbit.target.fromArray(snapshot.target);
-    if (office && snapshot.navigation === 'walk') {
-      const start = companyWalkStart(x, z, this.room!.obstacles);
-      if (start) {
-        this.orbit.target.add(new THREE.Vector3(start[0]-x, 1.65-y, start[2]-z));
-        this.camera.position.set(start[0], 1.65, start[2]);
+    const position=new THREE.Vector3(x,y,z);
+    const target=new THREE.Vector3(...snapshot.target);
+    const direction=target.clone().sub(position);
+    // A distant flight can save just the selected preset. Keep the camera
+    // already placed by view() when the snapshot carries no direction.
+    if (direction.lengthSq()<.0001) return;
+    const terrain=this.city?.terrain;
+    if (snapshot.navigation==='walk') {
+      const walk=this.walkingSurface();
+      let start:Vec3|undefined;
+      if (office) {
+        const xy=companyWalkStart(x,z,this.room!.obstacles);
+        if (xy) start=[xy[0],0,xy[2]];
+      } else if (terrain && snapshot.swim && terrain.swimClear(x,z) && (!walk || walk.swimClear(x,z))) {
+        const {home,stamina}=snapshot.swim;
+        const safe=terrain.footLevel(home[0],home[2],home[1]);
+        const shore:Vec3=safe===null ? terrain.land(new THREE.Vector3(...home)).toArray() : [home[0],safe,home[2]];
+        start=[x,THREE.MathUtils.clamp(y,WATER_LEVEL-.5,WATER_LEVEL+.22)-1.65,z];
+        this.swimmer=new Swim(shore,start,[0,0,0],terrain,walk);
+        this.swimmer.stamina=stamina;
+        this.callbacks.swimming?.(this.swimmer.status);
+      } else if (walk) {
+        start=walk.stand(position,direction,terrain);
+      } else if (terrain && this.streetWalk) {
+        const floor=terrain.footLevel(x,z,y-1.65);
+        if (floor!==null && Math.abs(floor+1.65-y)<.8) start=[x,floor,z];
+      } else if (this.room) {
+        const floor=walkFloor(x,z,y>5 ? 5 : 0,this.room.style);
+        if (floor!==null) start=[x,floor,z];
+      }
+      if (!start) return;
+      position.fromArray(start);
+      position.y+=1.65;
+    }
+    if (snapshot.navigation==='drone') {
+      position.y=THREE.MathUtils.clamp(position.y,this.droneMinHeight,DRONE_MAX_HEIGHT);
+      if (terrain && snapshot.revision && snapshot.revision!==this.city?.root.userData.spaceRevision) {
+        // A new skyline may have occupied the saved path.
+        const top=position.clone().setY(DRONE_MAX_HEIGHT);
+        position.lerpVectors(top,position,terrain.cameraFraction(top,position));
+      }
+    }
+    if (!this.journey && !this.vessel) {
+      this.camera.position.copy(position);
+      this.orbit.target.copy(position).add(direction);
+      this.camera.lookAt(this.orbit.target);
+      if (snapshot.navigation==='orbit') {
+        if (this.city && y<target.y) this.orbit.maxPolarAngle=Math.PI-.025;
+        this.orbit.update();
       }
     }
     this.camera.fov = THREE.MathUtils.clamp(snapshot.fov, 1, 120);
     this.camera.updateProjectionMatrix();
-    this.orbit.update();
     this.reportZoom();
     this.cameraRender();
   }
@@ -293,13 +395,8 @@ export class SpaceScene {
   /** Persisted quality is intentionally a renderer preference, independent of scene assets. */
   setQuality(quality: SpaceQuality) {
     if (this.disposed || this.contextLost) return;
-    const device = Math.min(window.devicePixelRatio || 1, 2);
-    const ratio = quality === 'low' ? Math.min(device, 1)
-      : quality === 'medium' ? Math.min(device, 1.5)
-      : quality === 'high' ? device : device;
-    this.renderer.setPixelRatio(ratio);
-    this.travelResolution = undefined;
-    this.setTravelResolution();
+    if (this.quality===quality) return;
+    this.quality = quality;
     this.resize();
   }
   private walkKeys = new Map<string, {direction:string;held:boolean;remaining:number}>();
@@ -310,6 +407,7 @@ export class SpaceScene {
   private walkBlocked=false;
   private travelResolution?: number;
   private slowTravelFrames = 0;
+  private travelHeadroom = 0;
   private travelShadow = false;
   private lastMotion = -Infinity;
   private cameraMoved = false;
@@ -325,12 +423,15 @@ export class SpaceScene {
     change: (object: SpaceObject) => void;
     place: (position: [number, number], level: Level, scale: number) => void;
     unavailable: () => void;
+    contextRestored?: () => void;
+    streamIssue?: (issue:'base'|'detail'|null) => void;
+    pause?: () => void;
     navigation: (mode: Navigation,street:boolean) => void;
     altitude: (height: number) => void;
     ride?: (info: RideInfo | null) => void;
     vessel?: (info: VesselInfo | null) => void;
-    shipState?: (state: 'loading' | 'error' | null) => void;
-    nearbyVehicle?: (kind:Vehicle|undefined) => void;
+    shipState?: (state: 'loading' | 'error' | 'noShore' | 'obstructed' | 'stopping' | null) => void;
+    nearbyVehicle?: (kind:Vehicle|'ship'|undefined) => void;
     visiting?: (active:boolean) => void;
     officeTour?: (tour: CompanyTour | null) => void;
     flightPlan?: (plan: FlightPlan) => void;
@@ -339,14 +440,17 @@ export class SpaceScene {
     walkState?: (state: 'loading' | 'error' | null) => void;
     walkBlocked?: (blocked:boolean) => void;
     swimming?: (status:SwimStatus|null) => void;
-    cabState?: (state: 'loading' | 'error' | null) => void;
+    cabState?: (state: 'loading' | 'error' | 'occupied' | null) => void;
     cityState: (state: 'loading' | 'ready' | 'error' | null) => void;
     roomState?: (state: 'loading' | 'ready' | 'error') => void;
     assetProgress?: (asset: 'room' | 'city', progress: SpaceAssetProgress | null) => void;
     cruising: (active: boolean) => void;
     zoom: (value: number) => void;
   }) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    // The screen receives a full-screen FXAA triangle. Sample coverage belongs
+    // to the earlier 3D pass, not this high-DPI presentation buffer.
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
+    this.scene.matrixAutoUpdate = false;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;
@@ -356,6 +460,10 @@ export class SpaceScene {
     this.weather = new SpaceWeather(host.clientWidth < 600, this.renderer, this.render, callbacks.weatherError);
     this.scene.add(this.weather.root);
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: SCENE_SAMPLES }));
+    // The second buffer is the one RenderPass reads into. The other buffer
+    // only stores full-screen pixels (AO or tone mapping), with no depth.
+    this.composer.renderTarget1.samples = 0;
+    this.composer.renderTarget1.depthBuffer = false;
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
     this.ao.updateGtaoMaterial({ radius: 0.24, thickness: 0.5, distanceExponent: 1.4 });
@@ -496,7 +604,7 @@ export class SpaceScene {
     this.themeObserver.observe(document.documentElement, { attributes: true });
     this.media.addEventListener('change', this.theme);
     this.reducedMotion.addEventListener('change', this.render, { signal: this.events.signal });
-    document.addEventListener('visibilitychange', () => this.updateVisibility(), { signal: this.events.signal });
+    watchSpaceWindow(() => this.updateVisibility(), this.events.signal);
     window.addEventListener('online', this.recoverNetwork, { signal: this.events.signal });
     const surface = host.closest('main') ?? host;
     for (const event of ['pointerdown','touchend','click','keydown'] as const) {
@@ -552,20 +660,36 @@ export class SpaceScene {
     canvas.addEventListener('pointercancel',endPointer,options);
     canvas.addEventListener('lostpointercapture',endPointer,options);
     canvas.addEventListener('webglcontextlost', event => this.loseContext(event), { signal: this.events.signal });
+    canvas.addEventListener('webglcontextrestored', () => {
+      // The GPU reset invalidated the water targets, decoded tiles and
+      // weather worker. Recreate their owner together in the same tab.
+      if (!this.disposed && this.contextLost) this.callbacks.contextRestored?.();
+    }, {signal:this.events.signal});
     window.addEventListener('blur', () => this.cancelTouches(), { signal: this.events.signal });
     canvas.addEventListener('blur', () => this.clearMovement(), { signal: this.events.signal });
     const wakeGamepad = () => this.startGamepadPolling();
     window.addEventListener('gamepadconnected', wakeGamepad, { signal: this.events.signal });
     window.addEventListener('gamepaddisconnected', wakeGamepad, { signal: this.events.signal });
     this.startGamepadPolling();
+    // macOS can omit a movement key's keyup during a Command shortcut.
+    // Interrupt just the keyboard so a held pointer or gamepad stays independent.
+    const releaseKeyboard = () => {
+      for (const [code, input] of this.walkKeys) {
+        if (code.startsWith('pointer:') || code.startsWith('button:')) continue;
+        input.remaining = 0;
+        this.navigationInput(input.direction, false, code);
+      }
+    };
     window.addEventListener('keydown', event => {
+      if (event.metaKey || event.ctrlKey) releaseKeyboard();
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
-          this.inspecting || this.contextLost || !this.inViewport || document.hidden || this.preparingCity) return;
+          this.gamePaused || this.inspecting || this.contextLost || !this.inViewport || spaceHidden() || this.preparingCity) return;
       const target=event.target;
       if (!(target instanceof HTMLElement) || surface.hasAttribute('data-open') ||
           target.isContentEditable || target.closest('input,textarea,select,[role=slider],[role=dialog],[role=menu],[role=listbox]')) return;
       const code=event.code || event.key;
-      const direction=travelKeys.get(code) ?? (this.navigation==='drone' ? DRONE_LIFT[code] : undefined);
+      const direction=travelKeys.get(code) ?? (this.navigation==='drone' ? DRONE_LIFT[code]
+        : this.journey && code==='Space' ? 'brake' : undefined);
       const looking=direction?.startsWith('look-');
       const groundKey=direction && ['forward','back','left','right'].includes(direction);
       if (this.officeTour && (target === canvas || target === document.body)) {
@@ -581,7 +705,7 @@ export class SpaceScene {
         if ((!this.city && !office) || target!==document.body && !surface.contains(target)) return;
         // A focussed tab, button or switch keeps native keyboard interaction.
         if (code==='Space' && target!==document.body || code.startsWith('Arrow') && target.closest('[role=tablist],[role=radiogroup]')) return;
-        if (!direction && !['KeyR','KeyT','KeyC','KeyE','KeyV','KeyH','Space'].includes(code)) return;
+        if (!direction && !['KeyR','KeyT','KeyC','KeyE','KeyV','KeyH','KeyF','Space'].includes(code)) return;
       }
       if (!this.navigating && !this.pendingTravel) {
         if (this.selected || this.placing || this.drag || this.turnDrag || this.press || !this.orbit.enabled) return;
@@ -648,16 +772,21 @@ export class SpaceScene {
         if (!event.repeat) this.setNavigation(this.nearbyVehicle);
         return;
       }
-      if (this.journey?.kind==='car' && code==='KeyV') {
+      if (this.journey?.carModel==='tractor' && code==='KeyH') {
+        event.preventDefault();
+        if (!event.repeat) this.rideAction('lift');
+        return;
+      }
+      if (this.journey && this.journey.kind!=='bike' && code==='KeyV') {
         event.preventDefault();
         if (!event.repeat) this.rideAction('camera');
         return;
       }
-      if (this.journey && ['Space','KeyC','KeyT','KeyE'].includes(event.code)) {
+      if (this.journey && ['KeyF','KeyC','KeyT','KeyE'].includes(code)) {
         event.preventDefault();
         if (!event.repeat) {
-          if (event.code === 'KeyE') this.setNavigation('walk');
-          else this.rideAction(event.code === 'Space' ? 'auto' : event.code === 'KeyT' ? 'turn' : 'centre');
+          if (code === 'KeyE') this.setNavigation('walk');
+          else this.rideAction(code === 'KeyF' ? 'auto' : code === 'KeyT' ? 'turn' : 'centre');
         }
         return;
       }
@@ -674,6 +803,7 @@ export class SpaceScene {
       if (this.navigation==='walk' && event.key==='Shift') this.navigationInput('run',true,'sprint');
     }, { signal: this.events.signal });
     window.addEventListener('keyup', event => {
+      if (event.key==='Meta' || event.key==='Control') releaseKeyboard();
       const code=event.key==='Shift' ? 'sprint' : event.code||event.key, input=this.walkKeys.get(code);
       if (input) this.navigationInput(input.direction,false,code);
     }, { signal: this.events.signal });
@@ -682,9 +812,19 @@ export class SpaceScene {
 
   private resize() {
     if (this.disposed || this.contextLost) return;
+    if (this.gamePaused) { this.needsResize=true; return; }
+    this.needsResize=false;
     // A hidden canvas has no renderable area; keep its last valid targets.
     const width = this.host.clientWidth, height = this.host.clientHeight;
     if (!width || !height) return;
+    // Browser zoom and display changes can also change the effective DPR.
+    // The composer owns separate render targets and keeps its own ratio.
+    const cap = this.quality === 'low' ? 1 : this.quality === 'medium' ? 1.5 : 2;
+    const ratio = Math.min(globalThis.devicePixelRatio || 1, cap);
+    if (ratio !== this.renderer.getPixelRatio()) {
+      this.renderer.setPixelRatio(ratio);
+      if (this.travelResolution === undefined) this.composer.setPixelRatio(ratio);
+    }
     const passengerDefault=this.navigation==='car' && this.camera.fov===this.passengerFov();
     this.camera.aspect = width / height;
     // Navigation zoom belongs to the camera, not the viewport. Rotating a phone
@@ -748,8 +888,22 @@ export class SpaceScene {
     this.updateVisibility();
   }
 
+  setPaused(paused:boolean) {
+    if (this.disposed || this.contextLost || this.gamePaused===paused) return;
+    this.gamePaused=paused;
+    if (paused) {
+      this.pauseAt=performance.now();
+      if (document.pointerLockElement===this.renderer.domElement) document.exitPointerLock();
+    } else {
+      if (this.flight) this.flight.start+=performance.now()-this.pauseAt;
+      this.walkTime=0;
+      if (this.needsResize) this.resize();
+    }
+    this.updateVisibility();
+  }
+
   private syncAudio() {
-    this.audio.enable(!this.inspecting && !this.contextLost && !document.hidden && this.inViewport &&
+    this.audio.enable(!this.gamePaused && !this.inspecting && !this.contextLost && !spaceHidden() && this.inViewport &&
       (this.navigating || this.pendingTravel || !!this.city?.cruising || !!this.officeTour?.active));
   }
 
@@ -757,8 +911,9 @@ export class SpaceScene {
     if (this.disposed || this.contextLost) return;
     this.syncAudio();
     clearTimeout(this.weatherTimer);
-    if (document.hidden || !this.inViewport || this.inspecting) {
+    if (spaceHidden() || !this.inViewport || this.inspecting || this.gamePaused) {
       this.officeTour?.suspend();
+      this.traveller?.steps?.suspend();
       this.cancelTouches();
       cancelAnimationFrame(this.frame); this.frame = 0;
     } else this.render();
@@ -772,7 +927,7 @@ export class SpaceScene {
     if ((scale ?? full) !== (this.travelResolution ?? full)) this.composer.setPixelRatio(scale ?? full);
     this.travelResolution = scale;
     if (scale === undefined) {
-      this.slowTravelFrames = 0;
+      this.slowTravelFrames = this.travelHeadroom = 0;
       this.lastMotion = -Infinity;
       this.shadowDirty ||= this.travelShadow;
       this.travelShadow = false;
@@ -780,41 +935,82 @@ export class SpaceScene {
     }
   }
 
+  private travelPixelRatio(budget: number) {
+    const pixels = Math.max(1, this.host.clientWidth * this.host.clientHeight);
+    const native = this.renderer.getPixelRatio();
+    // Retina city shots need a little more than a 1x travel target. The old
+    // auto tier often settled at exactly 1x while the camera was moving, which
+    // made mullions, railings and distant windows look soft even on the Pro.
+    // Keep the adaptive budget, with a 1.25x floor on high-DPI displays. The
+    // explicit low tier and memory-pressure branch still retain their lower
+    // targets.
+    const floor = this.quality === 'auto' && native > 1.25 ? 1.25 : .5;
+    return Math.min(native, Math.max(floor, Math.sqrt(budget / pixels)));
+  }
+
+  // At the helm a rudder tap can be followed by several slow reflection
+  // frames. Don't repeatedly throw away a Retina framebuffer in those gaps.
+  private get travelHold() { return this.vessel ? 1150 : TRAVEL_HOLD_MS; }
+
   private adjustTravelResolution(time: number, moving: boolean) {
-    if (this.memoryProtected) {
-      this.setTravelResolution(0.5);
-      return .42;
+    const pressure = this.recovery?.renderPressure ?? 'normal';
+    if (pressure !== 'normal') {
+      if (moving) this.lastMotion = time;
+      const critical = pressure === 'critical';
+      this.setTravelResolution(critical ? .5 : Math.min(1, this.travelPixelRatio(1_310_720)));
+      return critical ? .42 : .65;
     }
     const dt = time - this.lastMotion;
-    if (!this.city || this.ao.enabled || (!moving && dt >= TRAVEL_HOLD_MS)) {
+    if (!this.city || this.ao.enabled || (!moving && dt >= this.travelHold)) {
       this.setTravelResolution();
       return 1;
     }
-    // Ignore isolated stalls and gaps in input. Latch the lower tier for
-    // this gesture to avoid reallocating targets on alternating slow frames.
+    // Don't keep a whole bike ride at a low resolution after a brief burst
+    // of tile uploads. Require sustained headroom before resizing again, so
+    // a few alternating frames around 30 Hz cannot thrash the render targets.
     if (this.slowTravelFrames < 3) {
       this.slowTravelFrames = moving && dt > 35 && dt < TRAVEL_HOLD_MS ? this.slowTravelFrames + 1 : 0;
+      this.travelHeadroom=0;
+    } else if (moving && this.quality==='auto') {
+      this.travelHeadroom = dt<=0 || dt>70 ? 0 : Math.max(0,this.travelHeadroom+(dt<=24?dt:-1.6*dt));
+      if (this.travelHeadroom>=1800) this.slowTravelFrames=this.travelHeadroom=0;
     }
     if (moving) {
       this.lastMotion = time;
       this.scheduleRender();
     }
     const slow = this.slowTravelFrames >= 3;
-    const pixels = Math.max(1, this.host.clientWidth * this.host.clientHeight);
     // Preserve fine facade patterns at 1080p, with a lower tier for sustained load.
-    const budget = slow ? 1_310_720 : 1_920 * 1_080;
-    this.setTravelResolution(Math.min(this.renderer.getPixelRatio(), Math.max(.5, Math.sqrt(budget / pixels))));
-    return slow ? .42 : .65;
+    const budget = this.quality==='high' ? 3_686_400 : this.quality==='low' ? 1_048_576 :
+      this.quality==='medium' ? 1_572_864 : slow ? 1_310_720 : 1_920 * 1_080;
+    this.setTravelResolution(this.travelPixelRatio(budget));
+    return this.quality==='high' ? .85 : this.quality==='medium' ? .6 : this.quality==='low' || slow ? .42 : .65;
+  }
+
+  private setCameraNear(near: number) {
+    if (!Number.isFinite(near) || near <= 0) return;
+    this.cameraNearBase = near;
+    this.syncCameraNear();
+  }
+
+  private syncCameraNear() {
+    // A submerged eye needs a smaller clip distance so the water surface,
+    // hands and nearby wakes do not disappear as the camera bobs. Keep the
+    // authored view distance as soon as the swimmer exits the water.
+    const near = this.swimmer ? Math.min(this.cameraNearBase, .024) : this.cameraNearBase;
+    if (this.camera.near === near) return;
+    this.camera.near = near;
+    this.camera.updateProjectionMatrix();
   }
 
   private scheduleRender() {
-    if (this.disposed || this.contextLost || this.preparingCity || this.frame || document.hidden || !this.inViewport || this.inspecting) return;
+    if (this.disposed || this.contextLost || this.preparingCity || this.frame || spaceHidden() || !this.inViewport || this.inspecting || this.gamePaused) return;
     this.frame = requestAnimationFrame(time => {
       this.frame = 0;
-      if (this.disposed || this.contextLost || this.preparingCity || document.hidden || !this.inViewport || this.inspecting) return;
-      this.protectMemory();
+      if (this.disposed || this.contextLost || this.preparingCity || spaceHidden() || !this.inViewport || this.inspecting || this.gamePaused) return;
+      this.protectMemory(time);
       let stride = 0;
-      this.gamepadInput=readConnectedGamepadInput();
+      this.sampleGamepad();
       const gamepadActive = this.gamepadActive();
       if (this.gamepadMovementActive() && !this.navigating && !this.pendingTravel && this.city?.terrain &&
         !this.selected && !this.placing && !this.drag && !this.turnDrag && !this.press && this.orbit.enabled &&
@@ -822,7 +1018,7 @@ export class SpaceScene {
       if (gamepadActive && this.officeTour) this.setNavigation('walk');
       if (gamepadActive && this.visit) this.takeOver();
       if (gamepadActive && this.drone?.automatic) this.stopFlightPlan();
-      let moving = this.walkKeys.size>0 || gamepadActive || !!this.airborne || !!this.swimmer || !!this.drone?.automatic;
+      let moving = this.walkKeys.size>0 || this.motion.moving || gamepadActive || !!this.airborne || !!this.swimmer || !!this.drone?.automatic;
       if (this.officeTour) {
         moving = this.officeTour.tick(time, this.camera, this.orbit.target);
         if (moving) this.audio.office(time, this.camera, 0, this.officeTour);
@@ -849,15 +1045,23 @@ export class SpaceScene {
           if (moving) this.scheduleRender();
           else this.walkTime = 0;
         } else {
+          const start=this.camera.position.clone();
           this.drone?.tick(dt, this.droneSpeed);
+          const limit=this.city?.terrain?.cameraFraction(start,this.camera.position)??1;
+          if (limit<1) {
+            const offset=start.sub(this.camera.position).multiplyScalar(1-limit);
+            this.camera.position.add(offset);
+            this.orbit.target.add(offset);
+            this.stopFlightPlan();
+          }
           if (!this.drone?.automatic) this.callbacks.flightPlan?.(null);
           this.scheduleRender();
         }
-      } else if ((this.walkKeys.size || gamepadActive || this.airborne || this.swimmer) && !this.pendingTravel && this.room) {
+      } else if ((this.walkKeys.size || this.motion.moving || gamepadActive || this.airborne || this.swimmer) && !this.pendingTravel && this.room) {
         const dt = this.walkTime ? THREE.MathUtils.clamp((time - this.walkTime) / 1000, 0, this.airborne || this.swimmer ? .25 : .05) : 0;
         this.walkTime = time;
         const keys = this.movementKeys(Math.min(dt,.05));
-        if (this.navigating && (keys.size || this.airborne || this.swimmer)) stride = this.moveFreely(keys,dt);
+        if (this.navigating && (keys.size || this.motion.moving || this.airborne || this.swimmer)) stride = this.moveFreely(keys,dt);
         this.scheduleRender();
       } else this.walkTime = 0;
       if (this.flight) {
@@ -876,15 +1080,29 @@ export class SpaceScene {
         else if (e.turning) { e.turning = false; this.apply(e, e.data); }
       }
       this.room?.update(this.camera, !this.freeCamera && ['home', 'front', 'side', 'top'].includes(this.currentView));
-      if (this.navigation === 'walk') this.traveller?.walk(this.camera, stride, this.reducedMotion.matches || this.control.steady, this.airborne?.tuck,this.swimmer);
+      const gait = this.navigation === 'walk' ? this.traveller?.steps : undefined;
+      if (gait) {
+        const reduced = this.reducedMotion.matches;
+        gait.advance(time, stride, !this.airborne && !this.swimmer && !this.flight, reduced || this.control.steady);
+        this.traveller?.walk(this.camera, reduced, this.airborne?.tuck, this.swimmer);
+        if (gait.settling) this.scheduleRender();
+      }
+      this.syncCameraNear();
       // Only a rendered camera should request detail. Shader warmup uses a
       // temporary camera and a jump between two presets crosses many blocks.
       if (this.city?.stream?.update(this.camera, this.flight, this.citySubject())) this.shadowDirty = true;
+      const issue = useCityStream && this.city?.root.userData.spaceSource==='bootstrap' ? 'base'
+        : this.city?.stream?.detailErrors ? 'detail' : null;
+      if (this.lastStreamIssue!==issue) {
+        this.lastStreamIssue=issue;
+        this.callbacks.streamIssue?.(issue);
+      }
       moving ||= this.cameraMoved || !!this.flight || !!this.city?.cruising;
       this.cameraMoved = false;
       const detail = this.adjustTravelResolution(time, moving);
+      this.city?.roadLights?.follow(this.journey && this.traveller, this.city.darkness);
       const streetEye = this.journey?.base ?? (this.streetWalk || this.hotelWalk ? this.camera.position : undefined);
-      if (this.city?.update(time, this.weatherMotion && !this.reducedMotion.matches, this.camera, this.orbit.target, streetEye, detail)) this.shadowDirty = true;
+      if (this.city?.update(time, this.weatherMotion && !this.reducedMotion.matches, this.camera, this.orbit.target, streetEye, detail, this.journey?.obstacle)) this.shadowDirty = true;
       if (!this.officeTour) this.reportZoom();
       this.reportAltitude();
       if (this.navigating) this.mapFrame?.(time);
@@ -896,9 +1114,10 @@ export class SpaceScene {
       }
       const animateWeather = this.weather.update(time, this.camera, this.weatherMotion && !this.reducedMotion.matches);
       if (this.navigating || this.city?.cruising) {
-        this.audio.update(time,this.navigation,stride,this.weather,this.camera,this.city,this.hotelWalk,this.room,this.streetWalk);
+        this.audio.update(time,this.navigation,gait ?? stride,this.weather,this.camera,this.city,this.hotelWalk,this.room,this.streetWalk);
       }
-      if (this.navigating && !this.airborne && !this.swimmer) this.rememberSafeZone();
+      if (this.navigating && !this.airborne && !this.swimmer && !this.pendingTravel &&
+          !this.city?.terrain?.passThrough) this.rememberSafeZone();
       if ((this.room?.style !== 'company' || this.city) && this.weather.environment) this.scene.environment = this.weather.environment;
       // Weather changes don't move the building or cubes; retain their shadow maps.
       if (this.shadowDirty && detail < 1) this.travelShadow = true;
@@ -908,21 +1127,51 @@ export class SpaceScene {
         this.scene.fog.density = this.weather.cityFogDensity(this.camera.position.y);
       }
       if (this.journey) this.traveller?.cab?.screen.update(time,this.journey);
-      this.drawFrame(detail === 1);
+      if (gait) gait.render(this.camera, () => this.drawFrame(detail));
+      else this.drawFrame(detail);
       clearTimeout(this.weatherTimer);
       if (animateWeather || this.city?.cruising || this.city?.lightingTransitioning) this.weatherTimer = window.setTimeout(() => this.scheduleRender(), Math.max(0, 33 - (performance.now() - time)));
-      else if (!this.frame && this.travelResolution !== undefined) {
+      else if (!this.frame && !this.memoryProtected && this.travelResolution !== undefined) {
         // A paused scene only needs one final still after the last input.
-        this.weatherTimer = window.setTimeout(() => this.scheduleRender(), Math.max(0, this.lastMotion + TRAVEL_HOLD_MS - performance.now()));
+        this.weatherTimer = window.setTimeout(() => this.scheduleRender(), Math.max(0, this.lastMotion + this.travelHold - performance.now()));
+      } else if (!this.frame && this.recovery?.needsMemoryCheck) {
+        this.weatherTimer = window.setTimeout(this.checkIdleMemory, 500);
       }
     });
   }
 
-  private drawFrame(still: boolean, delta?: number) {
-    if (!this.city || this.ao.enabled) { this.composer.render(delta); return; }
+  private drawFrame(detail: number, delta?: number) {
+    const still=detail===1;
+    const batches = this.city?.batches;
+    if (batches) {
+      batches.select(this.camera, this.citySubject(), detail, this.city?.stream?.geometryRevision);
+      batches.draw(() => this.drawCity(still, delta));
+    } else this.drawCity(still, delta);
+  }
+
+  private drawCity(still: boolean, delta?: number) {
+    if (!this.city || this.ao.enabled) { this.renderComposer(delta); return; }
     const preset = (!this.freeCamera || this.hotelWalk) && !this.city.cruising
       ? SHANGHAI_VIEWS[this.currentView as ShanghaiView] : undefined;
-    this.cityRooms.render(this.camera.position, preset, still, this.renderer, () => this.composer.render(delta));
+    this.cityRooms.render(this.camera.position, preset, still && !this.memoryProtected, this.renderer, () => this.renderComposer(delta));
+  }
+
+  private renderComposer(delta?: number) {
+    // Optional AO changes the number of swaps. Always restore the MSAA
+    // scene target first, even after changing environments or taking photos.
+    if (this.composer.readBuffer !== this.composer.renderTarget2) this.composer.swapBuffers();
+    if (!this.memoryProtected) { this.composer.render(delta); return; }
+    // Limit only this draw. A time-of-day or room change during pressure
+    // must still take effect at its intended strength when quality returns.
+    const ao = this.ao.enabled, bloom = this.bloom.strength;
+    this.ao.enabled = false;
+    this.bloom.strength = Math.min(bloom, .08);
+    try {
+      this.composer.render(delta);
+    } finally {
+      this.ao.enabled = ao;
+      this.bloom.strength = bloom;
+    }
   }
 
   private loseContext(event: Event) {
@@ -939,25 +1188,36 @@ export class SpaceScene {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.callbacks.unavailable();
+    // Retire VAOs while their original context is still lost. The restored
+    // context cannot delete handles that belonged to its predecessor.
+    if (this.callbacks.contextRestored) this.releaseGraphics();
   }
 
   private recoverNetwork = () => {
-    if (!this.networkFailure || this.disposed || this.contextLost || this.preparingCity || !this.layout) return;
+    if (this.disposed || this.contextLost || this.preparingCity || !this.layout) return;
+    if (this.lastStreamIssue==='detail') this.city?.stream?.retryDetails();
+    if (!this.networkFailure) return;
     this.networkFailure = false;
     this.retryAssets(this.layout);
   };
 
-  private protectMemory() {
-    if (this.memoryProtected || !this.recovery || this.recovery.memoryPressure === 'normal') return;
-    this.memoryProtected = true;
-    // Keep the current scene usable on low-memory devices. The city stream can
-    // release walk-only detail, while lower resolution and AO avoid allocating
-    // another large render target during recovery.
-    this.city?.stream?.releaseWalk();
-    this.ao.enabled = false;
-    this.bloom.strength = Math.min(this.bloom.strength, 0.08);
-    this.setTravelResolution(0.5);
+  private get memoryProtected() {
+    return (this.recovery?.renderPressure ?? 'normal') !== 'normal';
   }
+
+  private protectMemory(time = performance.now()) {
+    if (!this.recovery?.updateRenderPressure(time)) return false;
+    if (this.memoryProtected && this.navigation !== 'walk' && !this.pendingWalk) this.city?.stream?.releaseWalk();
+    this.shadowDirty = true;
+    return true;
+  }
+
+  // A reduced target can persist after input stops. Sample without drawing
+  // until the tier changes, sharing the visibility/disposal timer.
+  private checkIdleMemory = () => {
+    if (this.protectMemory()) this.scheduleRender();
+    else if (this.recovery.needsMemoryCheck) this.weatherTimer = window.setTimeout(this.checkIdleMemory, 500);
+  };
 
   private recoverySceneId() {
     return this.city ? 'shanghai' : this.room?.environment ?? 'original';
@@ -1040,7 +1300,8 @@ export class SpaceScene {
         new THREE.Matrix4().multiplyMatrices(projectionMatrix, matrixWorldInverse),
       );
       const assets = new THREE.Group();
-      assets.traverse = visit => {
+      const visitVisible: typeof assets.traverse = visit => {
+        city.visitReflectionMaterial(visit);
         for (const root of [city.root, room.root]) {
           root.updateWorldMatrix(true, true);
           root.traverseVisible(object => {
@@ -1049,6 +1310,12 @@ export class SpaceScene {
           });
         }
       };
+      const batches = city.batches;
+      batches?.select(this.camera, this.citySubject(),1,city.stream?.geometryRevision);
+      assets.traverse = batches ? visit => {
+        batches.draw(() => visitVisible(visit));
+        visitShanghaiFinishes(city.root,visit);
+      } : visitVisible;
       const target = this.renderer.getRenderTarget();
       let compilation: Promise<THREE.Object3D>;
       try {
@@ -1062,7 +1329,16 @@ export class SpaceScene {
       }
       try { await compilation; }
       finally { if (this.cityCompilation === compilation) this.cityCompilation = null; }
-      if (current()) this.callbacks.cityState('ready');
+      if (current()) {
+        // Resolve the driver's deferred reflection now, before the first
+        // gesture queues a busy frame behind synchronous shader queries.
+        for (const program of this.renderer.info.programs ?? []) {
+          program.getUniforms();
+          program.getAttributes();
+        }
+        if (this.restoringParked) void this.restoreParking(this.restoringParked);
+        this.callbacks.cityState('ready');
+      }
     } catch (error) {
       if (!current()) return;
       const failure = classifySpaceFailure(error, 'asset');
@@ -1186,6 +1462,10 @@ export class SpaceScene {
     return { ...entry.data, position: [position.x, position.z], rotation: [rotation.x, rotation.y, rotation.z] as Vec3 };
   }
 
+  retryDetails() {
+    if (!this.disposed && !this.contextLost) this.city?.stream?.retryDetails();
+  }
+
   retryAssets(layout: Layout) {
     if (this.preparingCity) return;
     this.networkFailure = false;
@@ -1210,15 +1490,19 @@ export class SpaceScene {
     }
     const openingAtrium = !this.room && layout === INITIAL_LAYOUT && style === 'minimal' && environment === 'original';
     this.currentWeather = layout.weather ?? 'sunny';
+    this.roadWeather=weatherProfile(this.currentWeather);
     this.riverColor = layout.riverColor ?? 'huangpu';
-    this.orbit.maxTargetRadius = environment === 'shanghai' ? 20000 : environment === 'island' ? 500 : 70;
-    this.orbit.maxDistance = environment === 'shanghai' ? 24000 : 240;
+    this.orbit.maxTargetRadius = environment === 'shanghai' ? SHANGHAI_ORBIT.maxTargetRadius : environment === 'island' ? 500 : 70;
+    this.orbit.maxDistance = environment === 'shanghai' ? SHANGHAI_ORBIT.maxDistance : 240;
     const environmentChanged = this.room?.environment !== environment;
     const roomChanged = this.room?.style !== style || environmentChanged || reloadAssets;
     if (environmentChanged || reloadAssets) {
+      this.orbitCollisionReady = false;
       this.networkFailure = false;
       this.pendingPlayerRestore = undefined;
       this.setNavigation('orbit');
+      this.pausedRide=undefined;
+      this.restoringParked=environmentChanged?undefined:this.parking.snapshot()??this.restoringParked;
       this.parking.clear();
       this.entrance.clear();
       this.cruise(false); this.retireScene(this.city); this.city = null;
@@ -1228,9 +1512,7 @@ export class SpaceScene {
         this.callbacks.cityState('loading');
         const city = new ShanghaiScene(this.host.clientWidth < 600, () => { this.syncAudio(); this.callbacks.cruising(city.cruising); this.render(); }, undefined, progress => {
           if (!this.disposed && !this.contextLost && this.city === city) this.callbacks.assetProgress?.('city', progress);
-        }, process.env.NEXT_PUBLIC_SPACE_STREAMING === '1' ||
-          (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_SPACE_STREAMING !== '0'),
-        true, this.callbacks.landing?.());
+        }, useCityStream, true, this.callbacks.landing?.(), this.renderer);
         this.city = city; this.scene.add(city.root);
       } else this.callbacks.cityState(null);
     }
@@ -1265,7 +1547,7 @@ export class SpaceScene {
         const failure = classifySpaceFailure(error, 'asset');
         console.error('Space room asset failed to load', { failure, error });
         if (failure === 'network') this.networkFailure = true;
-        if (failure === 'memory') this.protectMemory();
+        if (failure === 'memory' && this.protectMemory()) this.scheduleRender();
         const safe = this.recovery?.nearest(this.camera.position, this.recoverySceneId());
         if (safe && this.navigating) this.restoreSafeZone(safe);
         this.callbacks.roomState?.('error');
@@ -1396,6 +1678,18 @@ export class SpaceScene {
   }
 
   private cameraChanged = () => {
+    if (this.orbitCollisionReady && this.city?.terrain && (this.city.stream?.geometryRevision ?? 0) > 0 &&
+        !this.flight && !this.navigating && !this.freeCamera) {
+      const limit = this.city.terrain.cameraFraction(this.lastOrbitCamera, this.camera.position, .28);
+      if (limit < 1) {
+        const safe = this.lastOrbitCamera.clone().lerp(this.camera.position, limit);
+        const offset = safe.sub(this.camera.position);
+        this.camera.position.add(offset);
+        this.orbit.target.add(offset);
+      }
+    }
+    this.lastOrbitCamera.copy(this.camera.position);
+    this.orbitCollisionReady = true;
     const bounds = this.cameraRoomBounds();
     if (bounds && !this.flight && !this.navigating) {
       this.camera.position.clamp(bounds.min, bounds.max);
@@ -1449,7 +1743,7 @@ export class SpaceScene {
   resetLens() {
     if (!this.navigating) return;
     const fov=this.vessel ? this.vessel.defaultFov : this.navigation==='car' ? this.passengerFov()
-      : this.navigation==='bike' ? 69 : this.navigation==='drone' ? 54 : this.streetWalk ? 66 : 65;
+      : this.navigation==='motorcycle' ? 72 : this.navigation==='bike' ? 69 : this.navigation==='drone' ? 54 : this.streetWalk ? 66 : 65;
     this.setZoom((90-fov)/.75);
   }
 
@@ -1530,6 +1824,7 @@ export class SpaceScene {
     this.orbit.cursor.set(0, 0, 0);
     this.orbit.maxPolarAngle = Math.PI / 2 - .025;
     this.currentView = view;
+    this.orbitCollisionReady = false;
     const cityView = !!this.city && Object.hasOwn(SHANGHAI_VIEWS, view);
     if (!cityView) this.enterResidence();
     const preset = cityView ? SHANGHAI_VIEWS[view as ShanghaiView] : undefined;
@@ -1538,7 +1833,7 @@ export class SpaceScene {
     this.orbit.minDistance = inside ? 0.2 : 4;
     this.ao.enabled = !cityView;
     if (inside && !cityView) this.orbit.maxPolarAngle = Math.PI - .025;
-    this.camera.near = preset?.near ?? (cityView ? 1 : inside && this.room?.style === 'company' ? .018 : .05);
+    this.setCameraNear(preset?.near ?? (cityView ? 1 : inside && this.room?.style === 'company' ? .018 : .05));
     const mobile = this.host.clientWidth < 600;
     this.camera.fov = this.presetFov(this.host.clientWidth);
     // Architectural lens rise, in fractions of the sensor height. The
@@ -1561,6 +1856,14 @@ export class SpaceScene {
       position.set(...preset.camera); target.set(...preset.target);
       // Ground-level courtyard presets must be able to look up beneath bridges.
       if (position.y <= target.y) this.orbit.maxPolarAngle = Math.PI - .025;
+      else {
+        // Keep near-horizontal authored lenses (wharf, waterfront) intact.
+        // OrbitControls clamps every tween frame, including the last one.
+        const offset = position.clone().sub(target);
+        const polar = Math.atan2(Math.hypot(offset.x, offset.z), offset.y);
+        this.orbit.maxPolarAngle = Math.max(this.orbit.maxPolarAngle, polar);
+      }
+      this.orbit.minDistance = Math.min(this.orbit.minDistance, position.distanceTo(target));
       // Keep authored walk starts on the same pavement or stair at every width.
       if (mobile && !preset.inside && !preset.walkSites?.length && !isTourStart(view)) position.sub(target).multiplyScalar(1.2).add(target);
     }
@@ -1609,7 +1912,7 @@ export class SpaceScene {
   }
 
   focus() {
-    this.cruise(false); this.ao.enabled = true; this.camera.near = .05; this.camera.clearViewOffset();
+    this.cruise(false); this.ao.enabled = true; this.setCameraNear(.05); this.camera.clearViewOffset();
     this.setNavigation('orbit');
     const entry = this.selected && this.entries.get(this.selected);
     if (!entry) return;
@@ -1636,14 +1939,17 @@ export class SpaceScene {
     if ((!this.city && !company) || this.disposed || this.contextLost || this.preparingCity) throw new Error('Scene is not ready');
     // No preserveDrawingBuffer penalty on normal frames. Draw once at
     // screen resolution on request, even during a moving Retina view.
-    if (this.travelResolution !== undefined) {
+    if (this.protectMemory()) this.scheduleRender();
+    if (this.memoryProtected) {
+      this.adjustTravelResolution(performance.now(), false);
+    } else if (this.travelResolution !== undefined) {
       this.setTravelResolution();
       this.city?.setCameraDetail(this.camera);
       this.renderer.shadowMap.needsUpdate ||= this.shadowDirty;
       this.shadowDirty = false;
     }
-    if (this.city) this.city.withOriginalHorizon(() => this.drawFrame(true, 0));
-    else this.drawFrame(true, 0);
+    if (this.city) this.city.withOriginalHorizon(() => this.drawFrame(1, 0));
+    else this.drawFrame(1, 0);
     return spacePhoto(this.renderer.domElement, !!this.city);
   }
 
@@ -1659,6 +1965,8 @@ export class SpaceScene {
 
   takeOver() {
     if (!this.visit) return;
+    // A guided staircase smooths the lens, not the physical contact point.
+    this.placeFeet(this.visit.standingFoot);
     this.visit=undefined;
     this.walkTime=0;
     this.callbacks.visiting?.(false);
@@ -1673,7 +1981,7 @@ export class SpaceScene {
   }
 
   jump() {
-    if (this.navigation!=='walk' || this.airborne || this.pendingTravel || !this.room || this.inspecting || this.contextLost) return;
+    if (this.navigation!=='walk' || this.airborne || this.pendingTravel || !this.room || this.gamePaused || this.inspecting || this.contextLost) return;
     if (this.swimmer) {
       this.swimmer.action(this.camera.getWorldDirection(new THREE.Vector3()));
       this.swimReport=0;
@@ -1682,9 +1990,13 @@ export class SpaceScene {
     this.takeOver();
     const p=this.camera.position;
     const terrain=this.streetWalk || this.hotelWalk ? this.city?.terrain : undefined;
-    const held=new Set([...this.walkKeys.values()].filter(k=>k.held).map(k=>k.direction));
-    const velocity=movementVelocity(this.camera.getWorldDirection(new THREE.Vector3()),held,this.walkSpeed(held));
+    const held=new TravelKeys([...this.walkKeys.values()].filter(k=>k.held).map(k=>k.direction));
+    if (this.gamepadInput?.connected && !this.gamepadBlocked()) held.withPad(this.gamepadInput,false,false);
+    const velocity=this.motion.moving ? this.motion.velocity.clone() :
+      movementVelocity(this.camera.getWorldDirection(new THREE.Vector3()),held,this.walkSpeed(held));
+    this.motion.stop();
     this.airborne=new WalkJump([p.x,p.y-1.65,p.z],this.room,terrain,this.walkingSurface(),velocity);
+    this.updateNearbyVehicle();
     this.walkTime=performance.now();
     this.reportBlock(false);
     this.showDirection('jump',true);
@@ -1700,7 +2012,7 @@ export class SpaceScene {
   }
 
   private walkSpeed(keys:ReadonlySet<string>) {
-    return (keys.has('run') ? 4.8 : 2.2)*this.control.speed*this.gamepadMoveScale;
+    return (keys.has('run') ? 4.8 : 2.2)*this.control.speed;
   }
 
   private endSwim(restore:boolean) {
@@ -1720,7 +2032,7 @@ export class SpaceScene {
       const {x,z}=this.camera.position;
       const swim=this.swimmer;
       this.placeFeet(swim.advance(dt,movementVelocity(facing,keys,1),facing,keys.has('run'),
-        this.control.speed*this.gamepadMoveScale,water?.level(x,z) ?? WATER_LEVEL));
+        this.control.speed,water?.level(x,z) ?? WATER_LEVEL));
       this.audio.swim(swim);
       water?.swim(swim,facing);
       if (swim.done) {
@@ -1751,20 +2063,26 @@ export class SpaceScene {
       // Airborne motion must not advance the gait or trigger walking sounds.
       return 0;
     }
-    const speed = this.drone ? this.droneSpeed*this.gamepadMoveScale : this.walkSpeed(keys);
-    const movement = droneMovement(this.camera.getWorldDirection(new THREE.Vector3()), keys, speed, dt);
+    const speed = this.drone ? this.droneSpeed : this.walkSpeed(keys);
+    const request=movementVelocity(this.camera.getWorldDirection(new THREE.Vector3()),keys,speed);
+    if (this.drone) request.y*=this.control.vertical;
+    const movement=this.motion.advance(request,dt,!!this.drone);
     if (!this.room || !movement.lengthSq()) return 0;
-    if (this.drone) movement.y*=this.control.vertical;
     const p = this.camera.position, foot = p.y - 1.65;
-    const room=this.room, walk=this.drone ? undefined : this.walkingSurface();
+    if (this.drone) {
+      const next=this.motion.fly(p,movement,this.city?.terrain,this.droneMinHeight,DRONE_MAX_HEIGHT);
+      return this.placeFeet([next.x,next.y-1.65,next.z]);
+    }
+    const room=this.room, walk=this.walkingSurface();
     const terrain=this.streetWalk || this.hotelWalk ? this.city?.terrain : undefined;
     const drop=(last:Vec3,edge:Vec3)=>{
-      const velocity=movement.clone().setLength(speed);
+      const velocity=this.motion.velocity.clone();
       this.airborne=WalkJump.stepOff(last,edge,room,terrain,walk,velocity);
+      this.updateNearbyVehicle();
+      if (this.airborne) this.motion.stop();
       return !!this.airborne;
     };
-    const next:Vec3 = this.drone ? [p.x + movement.x, THREE.MathUtils.clamp(p.y + movement.y, this.droneMinHeight, DRONE_MAX_HEIGHT) - 1.65, p.z + movement.z]
-      : walk?.move([p.x, foot, p.z], movement.x, movement.z, terrain,drop)
+    const next:Vec3 = walk?.move([p.x, foot, p.z], movement.x, movement.z, terrain,drop)
         ?? terrain?.walk([p.x,foot,p.z],movement.x,movement.z,drop)
         ?? walkStep([p.x, foot, p.z], movement.x, movement.z, room.style, room.obstacles,drop);
     const stride = this.placeFeet(next);
@@ -1776,22 +2094,26 @@ export class SpaceScene {
   private updateJourney(dt:number) {
     const ride = this.journey!;
     const settings=this.controls[ride.kind] ?? defaultControls(ride.kind);
+    const {snow,wetness}=this.roadWeather;
+    ride.wet=Math.max(snow,wetness);
+    ride.surfaceWater=this.weatherMotion && !this.reducedMotion.matches ? wetness : 0;
+    ride.lights=(this.city?.darkness??0)>.21 || ride.wet>.3;
     ride.speedScale=settings.speed;
     ride.steeringScale=settings.steering;
     const stable=this.reducedMotion.matches || settings.steady;
     const frame = ride.tick(dt, this.movementKeys(dt), stable);
     const {info, pedal, steer, moving} = frame;
-    this.audio.vehicle(frame);
     this.camera.position.copy(ride.eye);
     this.camera.quaternion.copy(ride.gaze);
     // In portrait keep the road and the center display in view without
     // changing vehicle heading, seat position or the user's steering input.
     const exterior=ride.follow(this.camera,dt,stable);
-    if (ride.kind==='car' && !exterior) this.camera.rotateY(.195*(1-THREE.MathUtils.smoothstep(this.camera.aspect,.49,.97)));
-    this.orbit.target.set(0,0,-6).applyQuaternion(this.camera.quaternion).add(ride.eye);
+    this.audio.vehicle(frame, exterior ? ride.base : undefined);
+    if (ride.kind==='car' && ride.carModel==='cybercab' && !exterior) this.camera.rotateY(.195*(1-THREE.MathUtils.smoothstep(this.camera.aspect,.49,.97)));
+    this.orbit.target.set(0,0,-6).applyQuaternion(this.camera.quaternion).add(this.camera.position);
     this.traveller?.ride(ride, pedal, steer, exterior, frame.brake);
     if (info) this.callbacks.ride?.(info);
-    return moving || this.walkKeys.size>0;
+    return moving || ride.cameraSettling || this.traveller?.fleet?.pedalsMoving || this.walkKeys.size>0;
   }
 
   private updateVessel(dt:number) {
@@ -1801,7 +2123,22 @@ export class SpaceScene {
     city.pilot=result.state;
     this.audio.vessel({...result.state,horn:result.horn,cabin:result.cabin});
     if (result.info) this.callbacks.vessel?.(result.info);
+    // One E press or mode click is one transfer. Keep the boat physical
+    // while slowing, then query the bank at the actual stopping position.
+    const landing=this.pendingLanding;
+    if (landing?.ride===ride) {
+      if (ride.nav.targetSpeed!==0) this.cancelLanding();
+      else if (ride.nav.speed===0) {
+        this.setNavigation(landing.mode,landing.model);
+        return true;
+      }
+    }
     return result.moving || this.walkKeys.size>0;
+  }
+
+  cancelLanding() {
+    this.pendingLanding=undefined;
+    this.callbacks.shipState?.(null);
   }
 
   vesselAction(action:VesselAction|number) {
@@ -1809,7 +2146,7 @@ export class SpaceScene {
     if (!ride) return;
     if (action==='horn') this.audio.unlock();
     if (action==='stop' || action==='recover') this.clearMovement();
-    if (action==='recover') this.city?.resetWake();
+    if (action==='recover') { this.cancelLanding(); this.city?.resetWake(); }
     const prior=ride.view;
     ride.action(action);
     if (ride.view!==prior) {
@@ -1817,6 +2154,72 @@ export class SpaceScene {
       this.reportZoom();
     }
     this.cameraMoved=true;
+    this.scheduleRender();
+  }
+
+  private async loadCar(model:CarModel) {
+    const cached=this.factories.get(model);
+    if (cached) return cached;
+    if (model==='cybercab') {
+      const {Cybercab}=await import('./cybercab/assembly');
+      return ()=>new Cybercab(true).finish();
+    }
+    const {roadFactory}=await import('./road-fleet/assembly');
+    return roadFactory(model,true);
+  }
+
+  // Restore parking without boarding. Never let a late model import move
+  // the player, resurrect a replaced car, or reuse a stale road elevation.
+  private async restoreParking(saved:SavedParked) {
+    const city=this.city;
+    const streets=city?.streets,terrain=city?.terrain;
+    if (!city||!streets||!terrain||this.journey||terrain.parked) return;
+    const token=this.restoringParked={...saved};
+    const model=carModel(saved.model);
+    let traveller:Traveller|undefined;
+    try {
+      const make=saved.kind==='car'?await this.loadCar(model):undefined;
+      if (this.disposed||this.contextLost||city!==this.city||token!==this.restoringParked||this.journey||terrain.parked) return;
+      const heading=new THREE.Vector3(-Math.sin(saved.yaw),0,-Math.cos(saved.yaw));
+      const origin=new THREE.Vector3(...saved.base);
+      const ride=new BundJourney(streets,saved.kind,origin,terrain,heading,saved.base[1],model,city.blockedByTraffic);
+      if (!ride.resume(saved)) return;
+      // A parked model gets no driving frames to recover the road grade and bank.
+      ride.tick(0,new Set(),true);
+      if (this.navigation==='walk' && Math.abs(this.camera.position.y-1.65-origin.y)<1) {
+        const p=this.camera.position.clone().sub(origin).applyAxisAngle(new THREE.Vector3(0,1,0),-saved.yaw);
+        if (Math.abs(p.x)<ride.size.width*.5+.12 && Math.abs(p.z)<ride.size.length*.5+.12) return;
+      }
+      if (make) this.factories.set(model,make);
+      traveller=new Traveller(make?make():saved.kind==='motorcycle'?'motorcycle':'bike',this.outfit);
+      this.parking.install(ride,traveller);
+      // A failed attempt must leave the checkpoint available on reload.
+      this.restoringParked=undefined;
+      this.scene.add(traveller.root);
+      this.updateNearbyVehicle();
+      this.scheduleRender();
+    } catch (error) {
+      traveller?.dispose();
+      console.warn('Could not restore the parked vehicle',error);
+    }
+  }
+
+  chooseCar(model:CarModel) {
+    this.setNavigation('car',model);
+  }
+
+  retryCar() {
+    if (this.pendingModel) this.chooseCar(this.pendingModel);
+  }
+
+  cancelCar() {
+    this.pendingPlayerRestore=undefined;
+    this.pendingCar=undefined;
+    this.pendingModel=undefined;
+    this.callbacks.cabState?.(null);
+    this.clearMovement();
+    this.syncAudio();
+    this.renderer.domElement.focus({preventScroll:true});
     this.scheduleRender();
   }
 
@@ -1841,7 +2244,12 @@ export class SpaceScene {
   }
 
   private updateNearbyVehicle() {
-    const kind=this.navigation==='walk' && !this.swimmer ? this.parking.nearby(this.camera.position) : undefined;
+    const walking = this.navigation === 'walk' && !this.swimmer && !this.airborne;
+    const road = walking ? this.parking.nearby(this.camera.position) : undefined;
+    const ship = walking && !road && this.city?.terrain && this.streetWalk
+      ? nearbyVessel(this.city.terrain, this.camera.position) : undefined;
+    if (ship) this.shipKind = ship;
+    const kind = road ?? (ship ? 'ship' : undefined);
     if (kind===this.nearbyVehicle) return;
     this.nearbyVehicle=kind;
     this.callbacks.nearbyVehicle?.(kind);
@@ -1860,7 +2268,7 @@ export class SpaceScene {
     const dir=this.camera.getWorldDirection(new THREE.Vector3());
     const point=this.city.terrain.roadStart(this.camera.position,Math.atan2(-dir.x,-dir.z));
     if (!point) {
-      const safe = this.recovery?.nearest(this.camera.position, 'shanghai');
+      const safe = this.recovery?.nearest(this.camera.position, 'shanghai', 'walk');
       if (safe) this.restoreSafeZone(safe);
       return;
     }
@@ -1875,21 +2283,20 @@ export class SpaceScene {
     const terrain=this.city?.terrain;
     if (!terrain || terrain.passThrough===enabled) return;
     terrain.passThrough=enabled;
-    if (!enabled && (this.streetWalk || this.hotelWalk || this.journey)) {
+    if (!enabled && !this.swimmer && !this.airborne && (this.streetWalk || this.journey)) {
       const {x,y,z}=this.groundOrigin();
-      const size=this.journey && vehicleSize[this.journey.kind];
-      const floor=terrain.floor(x,z,this.journey ? y : y-1.65,size?.width);
-      if (floor===null || (this.journey && size && !terrain.fits(x,floor,z,this.journey.rotation.y,size))) this.exploreAt(x,z);
+      const floor=this.journey ? this.journey.supportedFloor(x,y,z,this.journey.rotation.y) : terrain.footLevel(x,z,y-1.65);
+      if (floor===null) this.exploreAt(x,z);
     }
   }
 
   mapOrigin() {
     const terrain=this.city?.terrain;
-    const {x,z}=this.groundOrigin();
+    const {x,y,z}=this.groundOrigin();
     if (!terrain) return;
     const forward=this.camera.getWorldDirection(new THREE.Vector3());
     const yaw=this.vessel?.nav.yaw ?? this.journey?.rotation.y ?? Math.atan2(-forward.x,-forward.z);
-    return {terrain,x,z,yaw,height:this.camera.position.y};
+    return {terrain,x,y,z,yaw,height:this.camera.position.y};
   }
 
   openMap() {
@@ -1956,7 +2363,7 @@ export class SpaceScene {
     this.freeCamera = true;
     this.ao.enabled = false;
     this.camera.clearViewOffset();
-    this.camera.near = span > 120 ? .08 : .026;
+    this.setCameraNear(span > 120 ? .08 : .026);
     this.camera.fov = fov;
     this.camera.updateProjectionMatrix();
     this.orbit.minDistance = .18;
@@ -1969,8 +2376,14 @@ export class SpaceScene {
     this.positionSun();
   }
 
-  setNavigation(mode: Navigation) {
-    if (!['orbit', 'walk', 'drone', 'bike', 'car', 'ship'].includes(mode)) return;
+  setNavigation(mode: Navigation, request?:CarModel) {
+    if (!SPACE_NAVIGATIONS.includes(mode)) return;
+    const model=mode==='car' ? request ?? this.parking.parkedCar ??
+      (this.restoringParked?.kind==='car' ? carModel(this.restoringParked.model) : this.carChoice) : undefined;
+    // Choosing another car while restoring keeps the checkpoint. The new
+    // model still supplies its own dimensions to the spawn checks.
+    if (this.pendingPlayerRestore?.navigation!==mode) this.pendingPlayerRestore=undefined;
+    this.pendingModel=model;
     if (this.officeTour) this.leaveCompanyTour();
     if (mode!=='walk') this.endSwim(true);
     if (this.airborne && mode!=='walk') {
@@ -1978,10 +2391,10 @@ export class SpaceScene {
       this.placeFeet(this.airborne.safe);
       this.airborne=undefined;
     }
-    if (mode!==this.navigation || this.pendingTravel) this.clearMovement();
+    if (mode!==this.navigation || this.pendingTravel || (mode==='car'&&model!==this.carChoice)) this.clearMovement();
     this.pendingWalk = undefined;
     this.pendingShip = undefined;
-    this.callbacks.shipState?.(null);
+    this.cancelLanding();
     this.pendingCar = undefined;
     this.callbacks.cabState?.(null);
     this.callbacks.walkState?.(null);
@@ -1989,7 +2402,8 @@ export class SpaceScene {
       this.entrance.clear();
       this.city?.stream?.releaseWalk();
     }
-    if (mode === this.navigation) {
+    if (mode === this.navigation && (mode!=='car'||this.chosenCar===this.journey?.carModel)) {
+      this.pendingModel=undefined;
       if (mode === 'walk') this.takeOver();
       this.syncAudio();
       return;
@@ -2018,13 +2432,14 @@ export class SpaceScene {
     }
     // Keep the cabin out of the first city load. A subsequent navigation
     // invalidates the request before it can move the camera or build a car.
-    if (mode==='car' && !this.cabType) {
-      const request=this.pendingCar=import('./cybercab/assembly');
+    if (mode==='car' && !this.factories.has(this.chosenCar)) {
+      const selected=this.chosenCar;
+      const request=this.pendingCar=this.loadCar(selected);
       this.syncAudio();
       this.callbacks.cabState?.('loading');
-      void request.then(({Cybercab})=>{
+      void request.then(factory=>{
         if (this.disposed || this.contextLost || this.pendingCar!==request) return;
-        this.cabType=Cybercab;
+        this.factories.set(selected,factory);
         this.pendingCar=undefined;
         this.callbacks.cabState?.(null);
         this.enterNavigation('car',true);
@@ -2041,7 +2456,7 @@ export class SpaceScene {
   }
 
   private enterNavigation(mode: Navigation, prepared = false) {
-    const vehicle = mode === 'car' || mode === 'bike';
+    const vehicle = isRoadVehicle(mode);
     const streets = this.city?.streets;
     const terrain = this.city?.terrain;
     if (vehicle && (!streets || !terrain)) return;
@@ -2051,14 +2466,16 @@ export class SpaceScene {
     this.reportBlock(false);
     this.cancelTouches();
     if (queued) this.walkKeys=queued;
+    const restore=this.pendingPlayerRestore?.navigation===mode ? this.pendingPlayerRestore : undefined;
+    const savedEye=restore && new THREE.Vector3(...restore.position);
     const resume=mode==='walk' && this.navigation==='orbit' ? this.pausedWalk : undefined;
-    const inStreet = !resume && !!(this.journey || this.streetWalk || this.drone || this.freeCamera);
+    const inStreet = !resume && !!(restore?.street || this.journey || this.vessel || this.streetWalk || this.drone || this.freeCamera);
     // The Regent panorama lens sits over the river. Use the entrance's
     // actual storey for both streaming and the walk collision index.
     const offshore=this.currentView==='regent' && mode==='walk' && !inStreet;
-    const launch=offshore ? 'regentDoor' : this.currentView;
-    const preset = this.city && Object.hasOwn(SHANGHAI_VIEWS, launch)
-      ? SHANGHAI_VIEWS[launch as ShanghaiView] : undefined;
+    const launchView=offshore ? 'regentDoor' : this.currentView;
+    const preset = this.city && Object.hasOwn(SHANGHAI_VIEWS, launchView)
+      ? SHANGHAI_VIEWS[launchView as ShanghaiView] : undefined;
     const startEye = resume?.eye ?? this.flight?.to ?? this.camera.position;
     const hotel = mode === 'walk' && !inStreet && preset &&
       (resume || offshore || Math.hypot(startEye.x-preset.camera[0],startEye.z-preset.camera[2]) < 30) && hotelAtView(this.currentView, !!preset.inside);
@@ -2082,7 +2499,28 @@ export class SpaceScene {
     if (active && this.flight) {
       this.camera.position.copy(this.flight.to); this.orbit.target.copy(this.flight.target); this.camera.lookAt(this.orbit.target); this.flight = null;
     }
-    const origin = this.groundOrigin().clone();
+    const origin = restore?.vehicle ? new THREE.Vector3(...restore.vehicle.base) : restore?.vessel ?
+      new THREE.Vector3(restore.vessel.x,WATER_LEVEL,restore.vessel.z) : savedEye ?? this.groundOrigin().clone();
+    // Resolve a real shoreline before releasing the helm. A ground query at
+    // the vessel origin can return the deck of a bridge directly overhead.
+    const leavingShip = this.vessel && (mode === 'walk' || vehicle);
+    // The berth resolves a clear path inland. Preserve that heading so the
+    // first step off the gangway cannot aim the traveller back into the river.
+    const landingHeading = leavingShip ? this.camera.getWorldDirection(new THREE.Vector3()) : undefined;
+    const landing = landingHeading ? this.vessel!.landing(vehicle ? mode : 'walk', landingHeading,this.chosenCar) : undefined;
+    if (leavingShip && !landing) {
+      this.clearMovement();
+      const reason=this.vessel!.landingFailure ?? 'obstructed';
+      if (reason==='stopping') {
+        this.pendingLanding={ride:this.vessel!,mode,model:mode==='car'?this.chosenCar:undefined};
+      }
+      this.pendingModel=undefined;
+      this.callbacks.shipState?.(reason);
+      this.syncAudio();
+      this.scheduleRender();
+      return;
+    }
+    if (landing) origin.copy(landing);
     // Acquire navigable water and finish the model before relinquishing the
     // current camera. A failed or superseded request cannot strand a player.
     let ship:VesselRide|undefined;
@@ -2091,7 +2529,9 @@ export class SpaceScene {
       try {
         const heading=this.vessel ? new THREE.Vector3(0,0,-1).applyAxisAngle(new THREE.Vector3(0,1,0),this.vessel.nav.yaw)
           : this.camera.getWorldDirection(new THREE.Vector3());
+        if (restore?.vessel) heading.set(-Math.sin(restore.vessel.yaw),0,-Math.cos(restore.vessel.yaw));
         ship=new this.vesselType(this.shipKind,terrain,origin,heading);
+        if (restore?.vessel) ship.resume(restore.vessel);
       } catch (error) {
         console.warn('Could not board vessel',error);
         this.clearMovement();
@@ -2101,7 +2541,8 @@ export class SpaceScene {
         return;
       }
     }
-    const roadLevel = this.journey?.base.y ?? (this.streetWalk ? origin.y-1.65 : undefined);
+    const roadLevel = landing?.y ?? restore?.vehicle?.base[1] ?? this.journey?.base.y ??
+      (this.streetWalk || restore?.street ? origin.y-1.65 : undefined);
     const exit=mode==='walk' && this.journey && this.traveller ? this.parking.leave(this.journey,this.traveller) : undefined;
     if (mode==='walk' && this.journey?.terrain && !exit) {
       // Never spawn a pedestrian through a wall or remove their vehicle
@@ -2111,7 +2552,67 @@ export class SpaceScene {
       this.scheduleRender();
       return;
     }
-    const boarding=vehicle ? this.parking.take(mode,origin) : undefined;
+    // Construct before giving up a playable camera. A broken model should
+    // leave both the existing mount and any parked car available for retry.
+    let replacement:Traveller|undefined;
+    if (mode==='car' && !this.parking.canBoardCar(origin,this.chosenCar)) {
+      try {
+        const make=this.factories.get(this.chosenCar);
+        if (!make) throw Error('Car assets unavailable');
+        replacement=new Traveller(make(),this.outfit);
+      } catch (error) {
+        this.factories.delete(this.chosenCar);
+        this.clearMovement();
+        this.callbacks.cabState?.('error');
+        this.syncAudio();
+        console.warn('Could not assemble vehicle',error);
+        return;
+      }
+    }
+    // Check the spawn against THIS frame's traffic before releasing the
+    // current camera, occupant, or parked vehicle. Never replace a bike with
+    // a wider tractor inside the car beside it.
+    let launch:BundJourney|undefined;
+    if (vehicle && streets && terrain) {
+      const board=this.parking.nearby(origin)===mode &&
+        (mode!=='car'||this.parking.parkedCar===this.chosenCar);
+      if (!board) {
+        let occupied=false;
+        if (this.journey) occupied=this.journey.change(mode,this.chosenCar)===false;
+        else {
+          launch=new BundJourney(streets,mode,origin,terrain,
+            landingHeading ?? this.camera.getWorldDirection(new THREE.Vector3()),roadLevel,
+            this.chosenCar,this.city?.blockedByTraffic);
+          if (restore?.vehicle) {
+            if (!launch.resume(restore.vehicle)) launch.resumeProgress(restore.vehicle);
+          } else {
+            // A map jump chooses a new safe start. Carry only the same ride's
+            // progress, never its old coordinates, route or a different model.
+            const previous=this.pausedRide ?? this.parking.snapshot() ?? this.restoringParked;
+            if (previous?.kind===mode && (mode!=='car' || carModel(previous.model)===this.chosenCar)) {
+              launch.resumeProgress(previous);
+            }
+          }
+          occupied=launch.occupied;
+        }
+        if (occupied) {
+          replacement?.dispose();
+          if (!restore?.vehicle) this.cancelCar();
+          this.callbacks.cabState?.('occupied');
+          return;
+        }
+      }
+    }
+    if (mode==='car') {
+      this.carChoice=this.chosenCar;
+      this.pendingModel=undefined;
+    }
+    // Both the atlas and the local map pass through orbit before landing.
+    this.pausedRide=mode==='orbit' && this.journey
+      ? {kind:this.journey.kind,...this.journey.snapshot()} : undefined;
+    if (vehicle) this.restoringParked=undefined;
+    const boarding=vehicle ? this.parking.take(mode,origin,this.carChoice) : undefined;
+    if (active && this.city?.cruising) this.cruise(false);
     // Orbiting a room must not drop the next walk onto the street below.
     this.pausedWalk=mode==='orbit' && this.hotelWalk
       ? {eye:this.camera.position.clone(),direction:this.camera.getWorldDirection(new THREE.Vector3())} : undefined;
@@ -2138,20 +2639,19 @@ export class SpaceScene {
       this.streetCamera(ship.defaultFov,ship.kind==='star'?110:285);
       this.updateVessel(0);
     } else if (vehicle && streets && terrain) {
-      if (boarding) this.journey=boarding.ride;
-      else if (this.journey) this.journey.change(mode);
-      else this.journey = new BundJourney(streets,mode,origin,terrain,this.camera.getWorldDirection(new THREE.Vector3()),roadLevel);
+      this.journey=boarding?.ride ?? launch ?? this.journey!;
+      this.journey.blockedByTraffic=this.city?.blockedByTraffic;
       if (this.traveller) this.traveller.dress(this.outfit);
       else {
-        this.traveller=new Traveller(mode==='car'?new this.cabType!(true).finish():'bike',this.outfit);
+        this.traveller=mode==='car'?replacement!:new Traveller(mode,this.outfit);
         this.scene.add(this.traveller.root);
       }
       this.updateJourney(0);
-      this.streetCamera(mode === 'bike' ? 69 : this.passengerFov(), 91);
+      this.streetCamera(mode === 'bike' ? 69 : mode === 'motorcycle' ? 72 : this.passengerFov(), 91);
     } else if (street && terrain) {
-      const view = this.camera.getWorldDirection(new THREE.Vector3());
+      const view = landingHeading ?? this.camera.getWorldDirection(new THREE.Vector3());
       this.streetWalk = true;
-      this.camera.position.copy(exit ?? terrain.land(origin,roadLevel));
+      this.camera.position.copy(landing ?? exit ?? terrain.land(origin,roadLevel));
       this.camera.position.y += 1.65;
       view.setY(0);
       if (view.lengthSq()<1e-8) view.set(0,0,-1);
@@ -2189,7 +2689,7 @@ export class SpaceScene {
       this.orbit.target.copy(eye).addScaledVector(view, 1.52);
       this.camera.lookAt(this.orbit.target);
       this.camera.clearViewOffset();
-      this.camera.near = .034;
+      this.setCameraNear(.034);
       this.camera.fov = 65;
       this.camera.updateProjectionMatrix();
       this.orbit.minDistance = .2;
@@ -2234,9 +2734,9 @@ export class SpaceScene {
     this.renderer.domElement.focus({ preventScroll: true });
     this.navigation = mode;
     if (this.pendingPlayerRestore && this.pendingPlayerRestore.navigation === mode) {
-      const restore = this.pendingPlayerRestore;
+      const saved = this.pendingPlayerRestore;
       this.pendingPlayerRestore = undefined;
-      this.applyPlayerSnapshot(restore);
+      this.applyPlayerSnapshot(saved);
     }
     this.updateNearbyVehicle();
     this.syncAudio();
@@ -2245,6 +2745,12 @@ export class SpaceScene {
   }
 
   private clearMovement() {
+    // Preserve the initial stick push that starts walking from orbit.
+    if (this.gamepadInput?.connected && (this.navigating || this.pendingTravel || this.gamePaused || this.gamepadBlocked())) {
+      // A transition can clear the same sample more than once.
+      this.heldPadControls |= suppressHeldGamepad(this.gamepadInput, 'all');
+    }
+    this.motion.stop();
     this.walkKeys.clear();
     this.walkTime=0;
     this.host.parentElement?.querySelectorAll('[data-direction][data-held]').forEach(el=>el.removeAttribute('data-held'));
@@ -2255,31 +2761,83 @@ export class SpaceScene {
   }
 
   private gamepadActive() {
-    if (this.gamepadBlocked()) return false;
+    if (!this.gamepadInput?.connected || this.gamepadBlocked()) return false;
     const input=this.gamepadInput;
-    return Math.hypot(input.moveX,input.moveY,input.lookX,input.lookY)>.01;
+    return Math.hypot(input.moveX,input.moveY,input.lookX,input.lookY)>.01 ||
+      !!this.drone && !!(input.buttons&3) || !!(this.journey || this.vessel) && Math.max(input.accelerator??0,input.brake??0,Math.abs(input.pedal))>.01;
   }
 
   private gamepadMovementActive() {
-    if (this.gamepadBlocked()) return false;
+    if (!this.gamepadInput?.connected || this.gamepadBlocked()) return false;
     const input=this.gamepadInput;
     return Math.hypot(input.moveX,input.moveY)>.1;
   }
 
-  private gamepadBlocked() {
+  private gamepadBlocked(resume = false) {
+    if (this.disposed || this.contextLost || this.preparingCity || this.inspecting || spaceHidden() ||
+        !document.hasFocus() || !this.inViewport) return true;
     const surface=this.host.closest('main') ?? this.host;
-    if (surface.hasAttribute('data-open')) return true;
     const target=document.activeElement;
-    return target instanceof HTMLElement && !!target.closest('input,textarea,select,[role=dialog],[role=menu],[role=listbox]');
+    if (target && target!==document.body && !surface.contains(target)) return true;
+    if (this.gamePaused) return !resume;
+    if (surface.hasAttribute('data-open')) return true;
+    return target instanceof HTMLElement && (target.isContentEditable ||
+      !!target.closest('input,textarea,select,[role=slider],[role=dialog],[role=menu],[role=listbox]'));
+  }
+
+  // Both the idle poll and render loop read the same rising edges, so
+  // holding Start through a paused render loop cannot immediately resume.
+  private sampleGamepad() {
+    const prior=this.gamepadInput;
+    const input=this.gamepadInput=readConnectedGamepadInput();
+    if (prior?.connected && prior.index!==input.index) this.padButtons=null;
+    if (!input.connected) {
+      if (prior?.connected) this.padButtons=null;
+      return input;
+    }
+    // A missing sample cannot prove the player released a button or pedal.
+    // Take a fresh baseline after reconnecting, preserving first-use input.
+    const reconnect=this.padButtons===null;
+    const pressed=input.buttons & ~(this.padButtons ?? input.buttons);
+    this.padButtons=input.buttons;
+    // Track raw button edges even while paused so Start can resume once.
+    const blocked = this.gamepadBlocked();
+    this.heldPadControls = suppressHeldGamepad(input, blocked || reconnect ? 'all' : this.heldPadControls);
+    if (!pressed || !this.city) return input;
+    if (pressed & (1<<9) && (!blocked || this.gamePaused && !this.gamepadBlocked(true))) {
+      this.callbacks.pause?.();
+      return input;
+    }
+    if (blocked || this.pendingTravel || this.selected || this.placing) return input;
+    if (pressed & 2 && (this.journey || this.vessel)) {
+      if (this.vessel) this.vesselAction('stop');
+      else this.rideAction('pause');
+    } else if (pressed & 4) {
+      if (this.journey || this.vessel || this.drone || !this.navigating) this.setNavigation('walk');
+      else if (this.nearbyVehicle) this.setNavigation(this.nearbyVehicle);
+    } else if (pressed & 8) {
+      if (this.vessel) this.vesselAction('view');
+      else if (this.journey && this.journey.kind!=='bike') this.rideAction('camera');
+      else if (this.drone) this.flightAction('horizon');
+    } else if (pressed & 1 && !this.drone) {
+      if (this.vessel) this.vesselAction('stop');
+      else if (this.journey) this.rideAction('auto');
+      else if (this.navigation==='walk') this.jump();
+      else this.setNavigation('walk');
+    } else if (pressed & 2 && !this.drone) {
+      if (this.navigating) this.setNavigation('orbit');
+    } else if (pressed & 32 && this.vessel) this.vesselAction('horn');
+    else if (pressed & 256) this.recoverTravel();
+    return input;
   }
 
   private startGamepadPolling() {
-    if (this.gamepadPoll || this.disposed) return;
+    if (this.gamepadPoll || this.disposed || this.contextLost) return;
     const poll = () => {
       this.gamepadPoll = 0;
-      const input = this.gamepadInput = readConnectedGamepadInput();
+      const input = this.sampleGamepad();
       if (!input.connected) return;
-      if (Math.hypot(input.moveX,input.moveY,input.lookX,input.lookY)>.01) this.scheduleRender();
+      if (this.gamepadActive()) this.scheduleRender();
       this.gamepadPoll = window.setTimeout(poll, 80);
     };
     this.gamepadPoll = window.setTimeout(poll, 0);
@@ -2289,15 +2847,16 @@ export class SpaceScene {
   // input a short simulated step, never a wall-clock timer or a latched key.
   private movementKeys(dt:number) {
     const keys=new Set<string>();
-    if (this.pendingTravel) { this.gamepadMoveScale=1; return keys; }
+    if (this.pendingTravel) return keys;
     let yaw=0, pitch=0;
+    let keyYaw=false, keyPitch=false;
     for (const [source,input] of this.walkKeys) {
       const step=input.held ? dt : Math.min(dt,input.remaining);
       switch (input.direction) {
-        case 'look-left': yaw+=step; break;
-        case 'look-right': yaw-=step; break;
-        case 'look-up': pitch+=step; break;
-        case 'look-down': pitch-=step; break;
+        case 'look-left': keyYaw=true; yaw+=step; break;
+        case 'look-right': keyYaw=true; yaw-=step; break;
+        case 'look-up': keyPitch=true; pitch+=step; break;
+        case 'look-down': keyPitch=true; pitch-=step; break;
         default: keys.add(input.direction);
       }
       input.remaining-=dt;
@@ -2307,19 +2866,13 @@ export class SpaceScene {
       }
     }
     const gamepad=this.gamepadInput;
-    const gamepadMove=Math.hypot(gamepad.moveX,gamepad.moveY);
-    const keyboardMovement=['forward','back','left','right'].some(direction=>keys.has(direction));
-    this.gamepadMoveScale=gamepadMove>0 && !keyboardMovement ? Math.max(.2,Math.min(1,gamepadMove)) : 1;
-    if (gamepad.moveY>.1) keys.add('forward');
-    if (gamepad.moveY<-.1) keys.add('back');
-    if (gamepad.moveX<-.1) keys.add('left');
-    if (gamepad.moveX>.1) keys.add('right');
-    if (gamepad.run) keys.add('run');
+    const analog=gamepad?.connected && !this.gamepadBlocked();
+    if (analog) {
+      if (!keyYaw) yaw-=gamepad.lookX*dt;
+      if (!keyPitch) pitch-=gamepad.lookY*dt;
+    }
     // Right-stick and D-pad look use the same camera-relative path as arrow
     // keys and touch drags, including the active mode's sensitivity/invert.
-    const gamepadLookRate=2.25;
-    yaw+=gamepad.lookX*dt*gamepadLookRate;
-    pitch-=gamepad.lookY*dt*gamepadLookRate;
     // Keep camera input out of steering, tour takeover and terrain collision.
     // Normalise simultaneous axes and overlapping keyboard / pointer input.
     const duration=Math.hypot(yaw,pitch);
@@ -2327,10 +2880,11 @@ export class SpaceScene {
       const gain=KEY_LOOK_RATE*Math.min(1,dt/duration);
       this.look(yaw*gain,pitch*gain);
     }
-    return keys;
+    return analog ? new TravelKeys(keys).withPad(gamepad,!!(this.journey || this.vessel),!!this.drone) : keys;
   }
 
   navigationInput(direction: string, pressed: boolean, source = direction) {
+    if (this.gamePaused) return;
     const key=this.walkKeys.get(source);
     if (!pressed) {
       if (!key) return;
@@ -2338,12 +2892,12 @@ export class SpaceScene {
       if (key.remaining<=0) {
         this.walkKeys.delete(source);
         if (![...this.walkKeys.values()].some(k=>k.direction===key.direction)) this.showDirection(key.direction,false);
-        if (!this.walkKeys.size && !this.journey && !this.vessel && !this.airborne && !this.swimmer) this.walkTime=0;
+        if (!this.walkKeys.size && !this.motion.moving && !this.journey && !this.vessel && !this.airborne && !this.swimmer) this.walkTime=0;
       }
       return;
     }
     const looking=direction.startsWith('look-');
-    if (!looking && (!this.navigating || !['forward', 'back', 'left', 'right', ...(this.navigation==='walk'?['run']:[]), ...(this.navigation==='drone' ? ['up','down'] : [])].includes(direction))) return;
+    if (!looking && (!this.navigating || !['forward', 'back', 'left', 'right', ...(this.navigation==='walk'?['run']:[]), ...(this.navigation==='drone' ? ['up','down'] : this.journey ? ['brake'] : [])].includes(direction))) return;
     if (key?.held && key.direction===direction) return;
     this.flight = null; this.cruise(false);
     this.takeOver();
@@ -2393,7 +2947,10 @@ export class SpaceScene {
   setDroneHeight(height: number) {
     if (this.navigation !== 'drone' || !Number.isFinite(height)) return;
     this.stopFlightPlan();
-    const delta = THREE.MathUtils.clamp(height, this.droneMinHeight, DRONE_MAX_HEIGHT) - this.camera.position.y;
+    this.motion.stop();
+    const end=this.camera.position.clone();
+    end.y=THREE.MathUtils.clamp(height, this.droneMinHeight, DRONE_MAX_HEIGHT);
+    const delta=(end.y-this.camera.position.y)*(this.city?.terrain?.cameraFraction(this.camera.position,end)??1);
     this.camera.position.y += delta; this.orbit.target.y += delta;
     this.reportAltitude(); this.cameraRender();
   }
@@ -2663,7 +3220,7 @@ export class SpaceScene {
     if (this.cancelling) return;
     this.cancelling = true;
     try {
-      this.cruise(false);
+      if (!this.gamePaused) this.cruise(false);
       this.clearMovement();
       const captures = new Set([this.walkLook?.id, this.turnDrag?.id, this.drag?.id, this.press?.id]);
       const drag = this.drag;
@@ -2688,7 +3245,7 @@ export class SpaceScene {
   setCruiseView(view: CruiseView) {
     if (!this.city?.cruising) return;
     this.city.cruiseView = view;
-    this.camera.near = view === 'air' ? 1 : .035;
+    this.setCameraNear(view === 'air' ? 1 : .035);
     this.camera.fov = view === 'air' ? 58 : view === 'helm' ? 67 : 69;
     this.camera.updateProjectionMatrix();
     this.cameraMoved = true;
@@ -2721,7 +3278,16 @@ export class SpaceScene {
   }
 
   dispose() {
+    if (this.disposed) return;
     this.disposed = true;
+    this.events.abort();
+    this.renderer.domElement.remove();
+    this.releaseGraphics();
+  }
+
+  private releaseGraphics() {
+    if (this.graphicsReleased) return;
+    this.graphicsReleased=true;
     this.officeTour = undefined;
     this.entrance.clear();
     this.parking.clear();
@@ -2730,7 +3296,6 @@ export class SpaceScene {
     this.traveller?.dispose();
     this.flight = null;
     this.cancelTouches();
-    this.events.abort();
     this.observer.disconnect();
     this.viewportObserver.disconnect();
     this.themeObserver.disconnect();
@@ -2740,7 +3305,6 @@ export class SpaceScene {
     clearTimeout(this.weatherTimer);
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.themeFrame);
-    this.renderer.domElement.remove();
     this.afterCityCompilation(() => this.disposeRenderer());
     clearTimeout(this.gamepadPoll);
     this.gamepadPoll = 0;

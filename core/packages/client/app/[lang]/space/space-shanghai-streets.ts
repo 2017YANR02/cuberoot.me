@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { RoadLights } from './road-fleet/road-lights';
 import { CityGeometry, type MaterialFactory, type ShanghaiPolygon } from './space-shanghai-geometry';
 import type { ShanghaiRoad } from './space-shanghai-bridges';
 import type { Vec3 } from './space-state';
@@ -111,7 +112,7 @@ export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: Mater
   return g.finish();
 }
 
-export function createBundStreets(roads: ShanghaiRoad[], polygons: ShanghaiPolygon[], material: MaterialFactory) {
+export function createBundStreets(roads: ShanghaiRoad[], polygons: ShanghaiPolygon[], material: MaterialFactory, roadLights?: RoadLights) {
   const g = new CityGeometry(); g.group.name = 'Bund streetscape';
   g.group.userData.reconstruction = 'OSM road and footway positions; four surface lanes from Shanghai 2010 project report. Lane widths, paving, curb heights and lighting furniture are estimates, not a current street survey.';
   // No roads, invalid/zero-length segments, bridges and out-of-area paths must not
@@ -133,11 +134,13 @@ export function createBundStreets(roads: ShanghaiRoad[], polygons: ShanghaiPolyg
     return inside;
   });
   const paving = shanghaiStreetMaterial(material, true, true);
+  roadLights?.receive(paving);
   const curb = material(0xc2c1b5, .015, .85), paint = material(0xdad8c6, .01, .87), yellow = material(0xb8a55f, .01, .87);
   // Road markings are decals. Depth bias keeps a shallow camera from resolving
   // the asphalt and paint as the same depth; retain depth testing for occlusion.
   for (const m of [paint, yellow]) {
     applyShanghaiMarking(m);
+    roadLights?.receive(m);
   }
   const metal = material(0x535c58, .6, .48), lamp = material(0xffecd0, .1, .55, 18);
   const rail = material(0x69716d, .68, .42), pitEdge = material(0x77756b, .08, .72);

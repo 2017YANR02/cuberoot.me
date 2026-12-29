@@ -149,6 +149,13 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
   gap: 8px;
   font-variant-numeric: tabular-nums;
 }
+/* Leave the tank's instrument panel readable in the rider camera. */
+.space-travel-status[data-mode="motorcycle"] {
+  right: var(--space-right);
+  left: auto;
+  transform: none;
+  justify-content: flex-end;
+}
 .space-tour {
   @apply site-glass-menu;
   left: var(--space-left);
@@ -244,6 +251,15 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
   border-radius: 50%;
   color: var(--foreground);
 }
+/* Keep the upper-right cabin mirrors visible. The tractor mirror also
+   reaches into the header row. */
+@media (min-width: 961px) and (min-height: 466px) and (pointer: fine) {
+  .cube-space:is([data-cockpit="u9x"], [data-cockpit="tractor"]) .space-mini-map {
+    left: var(--space-left);
+    right: auto;
+  }
+  .cube-space[data-cockpit="tractor"] .space-header { justify-content: flex-start; }
+}
 .space-mini-map canvas { display: block; width: 100%; border-radius: 50%; opacity: .91; }
 .space-mini-map span {
   @apply site-glass-menu;
@@ -281,6 +297,16 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
 .space-popover[data-panel=more] { --space-width: 265px; }
 .space-popover[data-panel=editor] { --space-width: 390px; }
 .space-popover[data-panel=weather] { --space-width: 402px; }
+.space-popover[data-panel=pause] {
+  --space-width: 392px;
+  left: 50%; top: 50%; right: auto;
+  max-height: calc(100% - var(--space-top) - var(--space-bottom));
+  transform: translate(-50%, -50%);
+}
+.cube-space[data-open=pause] :is(.space-feedback,.space-workspace > :not(.space-canvas)) { visibility: hidden; }
+.space-popover .space-resume { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-block: 4px 10px; gap: 8px; }
+.space-pause-controls > summary { cursor: pointer; line-height: 44px; padding-inline: 8px; font-weight: 550; }
+.space-pause-controls > summary:focus-visible { color: var(--primary); }
 .space-popover:is([data-panel=places],[data-panel=walkStart],[data-panel=guide]) { --space-width: 388px; height: min(614px, calc(100% - var(--space-panel-top) - var(--space-panel-bottom))); }
 .space-panel-heading { flex: none; justify-content: space-between; padding: 0 0 3px 12px; }
 .space-panel-heading h2 { margin: 0; font-size: 17px; font-weight: 620; letter-spacing: -.022em; }

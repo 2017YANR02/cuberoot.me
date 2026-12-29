@@ -1,4 +1,4 @@
-import { weatherProfile } from './space-weather-conditions';
+import { directSun, puddleGLSL, weatherPositionGLSL, weatherProfile } from './space-weather-conditions';
 import { bundRoof, bundRoofShader } from './space-bund-shelter';
 import * as THREE from 'three';
 import { WEATHER_NOISE_GLSL as noiseShader, precipitationGeometry, debrisFlowSample } from '@/lib/three-weather';
@@ -16,7 +16,7 @@ export function sceneDaylight(timeOfDay: string) {
   const elevation = Math.asin(direction.y);
   const day = THREE.MathUtils.smoothstep(elevation, -.12, .12);
   return { direction, elevation, azimuth: Math.atan2(direction.z, direction.x),
-    day, sun: THREE.MathUtils.smoothstep(elevation, 0, .18), phase: sceneTimePhase(timeOfDay),
+    day, sun: directSun(elevation), phase: sceneTimePhase(timeOfDay),
     twilight: 1 - Math.abs(day * 2 - 1), night: 1 - day } as const;
 }
 
@@ -29,7 +29,9 @@ export function cityHorizon(day: number, cloud: number, sand = false) {
 // Bounds: weather never enters layout geometry or picking; roofs shelter interiors,
 // including cutaways. All effects have fixed budgets and own their GPU resources.
 export function weatherRoof(x: number, z: number, style: RoomStyle, atrium = false) {
-  if (x < -1050 && x > -1328 && z > 770 && z < 877) return bundRoof(x,z);
+  // The surveyed shelter bounds already include the newer riverside decks.
+  const cityRoof = bundRoof(x, z);
+  if (cityRoof > -120) return cityRoof;
   if (style === 'company') return companyRoomAt(x, z)?.ceiling ?? -120;
   if (atrium) return rubikAtriumRoofHeight(x, z);
   return Object.values(VILLA_ROOMS).reduce((height, r) => Math.abs(x - r.x) <= r.width / 2 + .35 && Math.abs(z - r.z) <= r.depth / 2 + .35
@@ -88,6 +90,7 @@ export class SpaceWeather {
     uTime: { value: 0 }, uCompany: { value: 0 }, uAtrium: { value: 0 }, uUrban: { value: 0 }, uCity: { value: 0 }, uWind: { value: 0 },
     uKind: { value: 0 }, uDensity: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 },
     uAnchor: { value: new THREE.Vector3() }, uTint: { value: new THREE.Color() },
+    uCityNightLight: { value: new THREE.Color(0) },
   };
   private kind: Weather = 'sunny';
   private elapsed = 0;
@@ -96,14 +99,15 @@ export class SpaceWeather {
   private patched = new Set<THREE.Material>();
   private storm = false;
   private profile = weatherProfile('sunny');
-  private fogScale = 1;
+  private fogDensity = .0008;
   private matrix = new THREE.Object3D();
   private readonly budget: number;
 
   constructor(narrow: boolean, renderer: THREE.WebGLRenderer, invalidate: () => void, onError: () => void) {
     this.budget = narrow ? 2400 : 6500;
     this.root.name = 'space-weather'; this.root.userData.spaceBackdrop = true;
-    this.engine = new WeatherSystem(renderer, narrow, roofShader, { uCompany: this.uniforms.uCompany, uAtrium: this.uniforms.uAtrium }, invalidate, onError);
+    const { uCompany, uAtrium, uCity, uCityNightLight } = this.uniforms;
+    this.engine = new WeatherSystem(renderer, narrow, roofShader, { uCompany, uAtrium, uCity, uCityNightLight }, invalidate, onError);
     this.root.add(this.engine.root);
   }
 
@@ -120,8 +124,12 @@ export class SpaceWeather {
   set(kind: Weather, style: RoomStyle, room: THREE.Group, island = false, city = false) {
     this.clearEffects();
     this.kind = kind; this.elapsed = 0; this.lastTime = 0;
-    this.fogScale = city ? .025 : island && kind !== 'fog' ? .15 : 1;
     const profile = this.profile = weatherProfile(kind);
+    const fogScale = city ? .025 : island && kind !== 'fog' ? .15 : 1;
+    // Feed the same rain column to the low sky, reflection probe and city.
+    // Ordinary rain adds little attenuation at street level but softens the far bank.
+    const fog = profile.fog * fogScale + (city ? profile.engineRain * .0004 : 0);
+    this.fogDensity = fog || .0008 * fogScale;
     const { cloud, particle, density, wind } = profile;
     this.uniforms.uTime.value = 0;
     this.uniforms.uKind.value = particle; this.uniforms.uDensity.value = density; this.uniforms.uWind.value = wind;
@@ -130,14 +138,14 @@ export class SpaceWeather {
     this.uniforms.uCity.value = Number(city);
     this.uniforms.uUrban.value = Number(!island && !city && (style === 'penthouse' || style === 'cyberpunk'));
     this.uniforms.uSnow.value = profile.snow;
-    this.uniforms.uWet.value = Number(profile.wet);
+    this.uniforms.uWet.value = city ? profile.wetness : Number(profile.wet);
     this.uniforms.uTint.value.setHex(particle === 4 ? kind === 'sandstorm' ? 0xb9a17c : 0x9f997b : 0xdce8f0);
     this.storm = profile.storm;
     this.animated = island || city || wind > 0 || particle > 0 || this.storm || kind === 'mudslide';
     // Hail and snow have their own particle pass. The profile keeps the
     // liquid layer limited to drizzle/rain/sleet so hail does not double it.
     this.engine.set({ cloud, rain: profile.engineRain,
-      island, city, wind, fog: profile.fog * this.fogScale, storm: this.storm, tornado: kind === 'tornado',
+      island, city, wind, fog, storm: this.storm, tornado: kind === 'tornado',
       sand: kind === 'sandstorm', urban: this.uniforms.uUrban.value > 0 });
     if (kind === 'sleet') this.precipitation(2, density * .5);
     else if (particle > 1) this.precipitation(particle, density);
@@ -150,27 +158,27 @@ export class SpaceWeather {
     this.daylight = sceneDaylight(timeOfDay);
     const { elevation, azimuth, day } = this.daylight;
     this.engine.setTime(elevation, azimuth, day);
-    this.engine.sky.shared.uHorizonColor.value.copy(this.lighting().fog.color);
+    const horizon = this.lighting().fog.color;
+    this.engine.sky.shared.uHorizonColor.value.copy(horizon);
+    this.uniforms.uCityNightLight.value.copy(horizon).multiplyScalar(this.daylight.night);
   }
 
   // The overview camera sits several kilometres above the city. In the
   // thinner air the extra horizon haze falls off, while fog and rain keep
   // their own optical depth. Street and tower views stay unchanged.
   cityFogDensity(altitude: number) {
-    const weather = (this.profile.fog || .0008) * this.fogScale;
     const height = Math.max(0, altitude - 650);
     const haze = .000134 / (1 + height / 1580);
-    return Math.hypot(haze, weather);
+    return Math.hypot(haze, this.fogDensity);
   }
 
   lighting() {
-    const { cloud, fog } = this.profile;
+    const { cloud } = this.profile;
     const fogColor = this.uniforms.uCity.value ? cityHorizon(this.daylight.day, cloud, this.kind === 'sandstorm') : new THREE.Color(0x17202e).lerp(new THREE.Color(this.kind === 'sandstorm' ? 0x978267 : cloud > 0.8 ? 0x647581 : 0xadc4d2), this.daylight.day);
     // Let the new outer districts recede into the same skyline as the river
     // and sky. Blend optical depths, preserving the weather-specific haze.
-    const density = (fog || .0008) * this.fogScale;
-    const visibility = this.uniforms.uCity.value ? this.cityFogDensity(0) : density;
-    return { sun: Math.max(0.04, 1 - cloud * 0.96), ambient: 1 - cloud * 0.32,
+    const visibility = this.uniforms.uCity.value ? this.cityFogDensity(0) : this.fogDensity;
+    return { sun: this.profile.sunlight, ambient: 1 - cloud * 0.32,
       fog: new THREE.FogExp2(fogColor, visibility) };
   }
 
@@ -273,27 +281,37 @@ export class SpaceWeather {
         material.onBeforeCompile = (shader, renderer) => {
           compile.call(material, shader, renderer);
           shader.uniforms.uCompany = this.uniforms.uCompany; shader.uniforms.uAtrium = this.uniforms.uAtrium; shader.uniforms.uSnow = this.uniforms.uSnow; shader.uniforms.uWet = this.uniforms.uWet; shader.uniforms.uCity = this.uniforms.uCity;
-          shader.vertexShader = 'varying vec3 vWeatherPosition; varying vec3 vWeatherNormal;\n' + shader.vertexShader;
+          shader.vertexShader = 'varying vec4 vWeatherSurface;\n' + shader.vertexShader;
           shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-            vec4 weatherPosition=vec4(transformed,1.); vec3 weatherNormal=objectNormal;
-            #ifdef USE_INSTANCING
-            weatherPosition=instanceMatrix*weatherPosition; weatherNormal=mat3(instanceMatrix)*weatherNormal;
-            #endif
-            vWeatherPosition=(modelMatrix*weatherPosition).xyz; vWeatherNormal=normalize(mat3(modelMatrix)*weatherNormal);`);
-          shader.fragmentShader = `${city ? cityRoofShader : roofShader}\n${noiseShader}\nuniform float uSnow,uWet,uCity; varying vec3 vWeatherPosition,vWeatherNormal;\n` + shader.fragmentShader;
+            {
+              ${weatherPositionGLSL}
+              vWeatherSurface=vec4(weatherPosition.xyz,inverseTransformDirection(transformedNormal,viewMatrix).y);
+            }`);
+          shader.fragmentShader = `${city ? cityRoofShader : roofShader}\n${puddleGLSL}\nuniform float uSnow,uWet,uCity; varying vec4 vWeatherSurface;\n` + shader.fragmentShader;
           shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             // The villa's deep eaves allowance would wet X5's indoor shelves,
             // light fittings and door hardware. Keep city roofs unchanged.
-            float eaves = uCompany > 0.5 && uCity < 0.5 ? 0. : .55;
-            float exposed=step(roofAt(vWeatherPosition.xz)-eaves,vWeatherPosition.y)*smoothstep(.45,.85,vWeatherNormal.y);
-            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.92,.95),exposed*uSnow);
-            diffuseColor.rgb*=1.-exposed*uWet*.14;`);
+            float exposed=0.;
+            if ((uSnow>0. || uWet>0.) && vWeatherSurface.w>.45) {
+              float eaves = uCompany > 0.5 && uCity < 0.5 ? 0. : .55;
+              exposed=step(roofAt(vWeatherSurface.xz)-eaves,vWeatherSurface.y)*smoothstep(.45,.85,vWeatherSurface.w);
+              diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.92,.95),exposed*uSnow);
+              if (uCity<.5) diffuseColor.rgb*=1.-exposed*uWet*.14;
+            }`);
           shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             // Rain darkens porous surfaces but does not turn an entire city into
             // polished metal. Broad puddle variation stays stable while flying.
-            float puddle=noise(vec3(vWeatherPosition.xz*.012,2.7))*.7+noise(vec3(vWeatherPosition.xz*.037,7.1))*.3;
-            float wetRoughness=mix(.16,mix(.42,.64,puddle),uCity);
-            roughnessFactor=mix(roughnessFactor,min(roughnessFactor,wetRoughness),exposed*uWet);
+            if (uWet>0.) {
+              float wetRoughness=.16;
+              if (uCity>.5) {
+                // Pooling changes absorption and gloss together. Keep the same
+                // mean darkening on distant paving as the detail fades out.
+                float pool=smoothstep(.30,.70,weatherPuddle(vWeatherSurface.xz,exposed));
+                diffuseColor.rgb*=1.-exposed*uWet*mix(.08,.20,pool);
+                wetRoughness=mix(.64,.37,pool);
+              }
+              roughnessFactor=mix(roughnessFactor,min(roughnessFactor,wetRoughness),exposed*uWet);
+            }
             roughnessFactor=mix(roughnessFactor,.88,exposed*uSnow);
           `);
         };

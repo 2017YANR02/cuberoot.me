@@ -82,6 +82,8 @@ const mat2 turn=mat2(.8,.6,-.6,.8);
 // Grazing views can still resolve crests travelling across the screen.
 vec3 wave(vec2 p, vec2 dx, vec2 dz, vec4 mode, float amplitude){
   float band=max(abs(dot(dx,mode.xy)),abs(dot(dz,mode.xy)));
+  // Beyond the existing pixel filter the contribution is exactly zero.
+  if(band>=3.10) return vec3(0.);
   float a=amplitude*(1.-smoothstep(.93,3.10,band));
   float phase=dot(p,mode.xy)+mode.w-mode.z*time;
   return a*vec3(mode.xy*cos(phase),sin(phase));
@@ -192,20 +194,19 @@ float fresnel(float cosine) {
 // Spread the glints instead of aliasing individual bright subpixel crests.
 float sunGlint(vec3 n, vec3 v, float nv, float rough) {
   float nl=max(dot(n,sunDirection),0.);
-  vec3 h=normalize(v+sunDirection);
+  vec3 h=v+sunDirection;
+  h*=inversesqrt(max(dot(h,h),1.e-6));
   float nh=clamp(dot(n,h),0.,1.);
   float a2=rough*rough;
   float d=1.-nh*nh*(1.-a2);
   float D=a2/(PI*d*d);
   float G=nl/(2.*(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2))+.0001);
-  // Water glints are HDR, but a single unresolved facet must not turn into a
-  // white disc in the overview camera. Leave close grazing sparkle intact and
-  // compress the rare high tail before it is combined with the reflection.
-  float energy=min(3.2,D*G*fresnel(dot(v,h)));
-  return energy/(1.+energy*.42);
+  // A smooth shoulder preserves variation even at the centre of a glint.
+  float energy=D*G*fresnel(dot(v,h));
+  return energy/(1.+energy*.84);
 }
 
-vec3 reflectedLight(vec3 v,vec3 n,float blur) {
+vec3 reflectedLight(vec3 v,vec3 n,float rough) {
   // Project the *change* in reflected world direction through the same
   // virtual camera as the cached reflection. In particular a yaw must not
   // rotate ripple slopes with the screen.
@@ -216,12 +217,17 @@ vec3 reflectedLight(vec3 v,vec3 n,float blur) {
   d*=.32/(1.+length(d)*2.1);
   vec2 edge=min(uv,1.-uv);
   uv+=d*smoothstep(0.,.065,min(edge.x,edge.y));
-  vec2 radius=vec2(.32,1.)*blur;
-  vec2 mid=clamp(uv,radius,1.-radius);
-  vec3 reflected=.5*texture2D(tDiffuse,mid).rgb+
-    .25*(texture2D(tDiffuse,mid+radius).rgb+texture2D(tDiffuse,mid-radius).rgb);
-  float luma=dot(reflected,vec3(.2126,.7152,.0722));
-  return reflected/(1.+max(luma-.76,0.)*.55);
+  // One trilinear footprint follows the local distortion. Separated taps
+  // copied bright windows into parallel bands on passing waves. Cap the
+  // filter width at 1% of the target to preserve the skyline at both sizes.
+  float size=float(textureSize(tDiffuse,0).y);
+  vec2 dx=dFdx(uv),dy=dFdy(uv);
+  float variance=.32*(dot(dx,dx)+dot(dy,dy))+.0025*rough*rough;
+  float lod=.5*log2(1.+min(variance,.0001)*size*size);
+  vec3 reflected=textureLod(tDiffuse,uv,lod).rgb;
+  // Compress all channels by the same factor to preserve the lamp colour.
+  float peak=max(reflected.r,max(reflected.g,reflected.b));
+  return reflected/(1.+max(peak-.76,0.)*.67);
 }
 
 void main() {
@@ -270,9 +276,14 @@ void main() {
   slope+=wake.xy;
   vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
   float nv=max(dot(v,n),.001);
-  float rough=.029+.042*wind+.021*rain+.043*smoothstep(.01,.65,footprint);
+  // A pixel spanning several facets needs a broader specular lobe. Evaluate
+  // derivatives before the daylight branch so near and distant views agree.
+  vec3 nx=dFdx(n), ny=dFdy(n);
+  float variance=min(.0075,.12*(dot(nx,nx)+dot(ny,ny)));
+  float baseRough=.029+.042*wind+.021*rain+.043*smoothstep(.01,.65,footprint);
+  float rough=sqrt(baseRough*baseRough+variance);
   float F=fresnel(sqrt(nv*nv+rough*rough));
-  vec3 reflection=reflectedLight(v,n,.00067+rough*.035);
+  vec3 reflection=reflectedLight(v,n,rough);
 
   // The Huangpu carries suspended sediment. Keep the preset hue in the
   // volume and the sky / building radiance in the reflected component.
@@ -295,16 +306,18 @@ void main() {
   // At city overview distances a single unresolved crest can turn the direct
   // sun glint into a circular white bloom. Keep the close-water sparkle, then
   // fade the subpixel highlight before it reaches the overview camera.
-  float glintDistance=1.-smoothstep(300.,760.,range);
-  float glintEnergy=sunGlint(n,v,nv,rough)*glintDistance;
-  vec3 glintTint=mix(sunColor,vec3(1.0,.73,.48),riverNight*.28);
-  vec3 radiance=mix(body,reflection,F)+shade*glintTint*glintEnergy;
+  vec3 radiance=mix(body,reflection,F);
+  if(sunColor.r>0. && range<760.){
+    float glintDistance=1.-smoothstep(300.,760.,range);
+    radiance+=shade*sunColor*sunGlint(n,v,nv,rough)*glintDistance;
+  }
   // Capillary crests only foam in the resolved near field. At larger pixel
   // footprints the old threshold produced isolated white specks and stripes.
   float cap=smoothstep(.30,.58,length(slope))*smoothstep(.52,.93,wind)*
     smoothstep(.0,.06,field.z)*(1.-smoothstep(.14,.48,footprint));
-  float foam=clamp(max(wake.z,cap),0.,.72);
-  foam*=1.-smoothstep(.82,4.2,footprint);
+  // atlas/sea.ts inserts its shore break at this shared foam calculation.
+  float foam=max(wake.z,cap);
+  foam=min(foam,.72)*(1.-smoothstep(.82,4.2,footprint));
   foam=foam/(1.+foam*.85);
   vec3 white=mix(vec3(.74,.81,.79),vec3(.052,.076,.11),riverNight);
   vec3 foamColour=mix(white*(.60+.40*shade)+reflection*.13,body,.16);

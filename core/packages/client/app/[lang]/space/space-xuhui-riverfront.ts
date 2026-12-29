@@ -1,30 +1,16 @@
-import type { Point, Plan } from './space-shanghai-block';
+import type { Plan } from './space-shanghai-block';
 import { plot, type Plot } from './space-xuhui-plot';
 import { Plants, leaf } from './space-xuhui-botany';
 import { pathLight, slattedSeat, steps, utilityCover, facade } from './space-xuhui-elements';
 import { offset, tau } from './space-xuhui-kit';
-import { heading, between, mix, polar, plaza as y } from './space-xuhui-survey';
+import { between, heading, polar, plaza as y } from './space-xuhui-survey';
+import {
+  coping, dikeSpans, forecourt, lowerPlatforms, mooringCap, mooringPads,
+  platformLip, riverWalk, shore, shoreHeading, shoreStairs,
+} from './space-xuhui-shore-ground';
 import { cableRail, rescue, quayLamp } from './space-xuhui-theatre-pier';
 import { runner, landing } from './space-xuhui-boardwalk';
 import signs from './space-shanghai-inscriptions.json';
-
-// Mapped waterline along way/71118319. The two crooked end points are shared
-// with the landings to the south. Keep the inlet under the projecting pier.
-const bank:Plan=[
-  [181.629,-219.5],[188.44,-190.95],[213.85,-85.29],[220.88,-55.76],
-  [233.73,5.57],[235.05,12.11],[246.13,67.98],[247.58,75.29],[248.48,80],
-];
-function shore(z:number):Point {
-  for(let j=1;j<bank.length;j++){
-    const a=bank[j-1],b=bank[j];
-    if(z<=b[1])return [mix(a[0],b[0],(z-a[1])/(b[1]-a[1])),z];
-  }
-  return bank[bank.length-1];
-}
-
-function shoreHeading(z:number) {
-  return heading(shore(z-.6),shore(z+.6));
-}
 
 function mooringCleat(p:Plot,x:number,y:number,z:number,a:number) {
   const f=facade(p,x,z,a);
@@ -50,24 +36,14 @@ function riverServiceCabin(p:Plot,x:number,y:number,z:number,a:number) {
   f.box('honey',0,y+1.78,-.95,.39,.05,.03);
 }
 function dike(p:Plot) {
-  const levels=[...bank.map(([,z])=>z),-123.628,-120.794,-114.184,-108.677,-94.172,-80.663,-32.516,
-    -.857,5.15,16.72].sort((a,b)=>a-b);
-  for(let i=1;i<levels.length;i++){
-    const a=shore(levels[i-1]),b=shore(levels[i]),z=(a[1]+b[1])*.5;
-    const open=z>67.98&&z<75.29||z>5.15&&z<16.72||
-      z> -94.172&&z< -80.663||z> -123.628&&z< -120.794||z> -114.184&&z< -108.677;
-    if(open)continue;
+  for(const {a,b} of dikeSpans()){
     p.stick('lip',a,b,y,.181,.683);
-    p.stick('limestone',a,b,y+.091,.061,.692);
+    p.stick('limestone',a,b,coping.y,coping.height,coping.width);
     cableRail(p,a,b,y+.119);
   }
-  for(let v=-211.65;v<65;v+=15.382) {
-    const a=shore(v),b=shore(v+1);
-    const angle=heading(a,b),[x,z]=offset(...a,angle,0,-1.482);
-    const middle=v> -85 && v<3;
-    const depth=middle?2.84:1.93;
+  for(const {x,z,angle,depth,capDepth} of mooringPads()) {
     p.box('slate',x,-.493,z,2.477,.674,depth,angle);
-    p.box('precast',x,-.177,z,2.552,.186,depth+.045,angle);
+    p.box('precast',x,mooringCap.y,z,mooringCap.width,mooringCap.height,capDepth,angle);
     const tip=offset(x,z,angle,0,-depth*.47);
     p.stick('liner',offset(...tip,angle,-1.137,0),offset(...tip,angle,1.137,0),-.381,.398,.18);
     p.pole('ink',x,z,-.136,.137,.261,10);
@@ -88,30 +64,15 @@ function dike(p:Plot) {
   }
   // The -87 m break carries the elevated running path. Both stair rails
   // and a low platform here would cross the bend at runner height.
-  for(const z of [-117,10,71]){
-    const edge=shore(z),a=shoreHeading(z);
-    const top=offset(...edge,a,0,-.34),bottom=offset(...edge,a,0,-3.72);
-    steps(p,bottom,top,y-.56,y,2.18,8,true);
-  }
+  for(const stair of shoreStairs)steps(p,...stair,true);
 }
 
 // Lower decks in the two southern flood wall openings.
 function riverPlatforms(p:Plot) {
-  const stations=[
-    {z:10.94,width:3.78,depth:4.12,hasLampAndRing:true},
-    {z:71.64,width:3.24,depth:3.68,hasLampAndRing:false},
-  ];
-  for(const {z,width,depth,hasLampAndRing} of stations) {
-    const edge=shore(z),a=heading(shore(z-.45),shore(z+.45));
-    const plan:Plan=[
-      offset(...edge,a,-width*.5,-.44),
-      offset(...edge,a,width*.5,-.44),
-      offset(...edge,a,width*.5,-depth),
-      offset(...edge,a,-width*.5,-depth),
-    ];
+  for(const {edge,a,width,depth,hasLampAndRing,plan,top} of lowerPlatforms) {
     p.slab('precast',plan,y-.64,y-.39);
-    p.slab('granite-pavers',plan,y-.39,y-.15);
-    p.stick('lip',plan[3],plan[2],y-.095,.13,.236);
+    p.slab('granite-pavers',plan,y-.39,top);
+    p.stick('lip',plan[3],plan[2],platformLip.y,platformLip.height,platformLip.width);
     cableRail(p,plan[0],plan[3],y-.025);
     cableRail(p,plan[1],plan[2],y-.025);
     cableRail(p,plan[2],plan[3],y-.025);
@@ -151,14 +112,9 @@ function pierSign(p:Plot,x:number,z:number,a:number) {
 
 function riverside(p:Plot) {
   p.paint('yellow-mooring',0xeab448,.163,.583,.047);
-  const north:Plan=[[167.87,-219.5],[181.629,-219.5],[188.44,-190.95],[213.85,-85.29],
-    [220.88,-55.76],[233.73,5.57],[235.05,12.11],[246.13,67.98],[247.58,75.29],[248.48,80],
-    [226.92,80],[222.819,64.162],[208.3,1.54],[213.694,-2.33],[206.8,-52.77],
-    [198.921,-85.25],[198.44,-97.044],[195.503,-109.51],[186.102,-136.82]];
-  p.slab('granite-pavers',north,y-.693,y);
+  p.slab('granite-pavers',riverWalk,y-.693,y);
   // Landing before the forecourt, between the pump house and the apron.
-  p.slab('sand-pavers',[[169.17,11.94],[184.212,6.347],[212.6,-2.12],[215.11,9.1],
-    [209.14,12.45],[207.651,2.4],[169.71,13.124]],y-.167,y-.042);
+  p.slab('sand-pavers',forecourt,y-.167,y-.042);
   p.slab('turf',[[187.43,6.157],[196.138,2.93],[205.231,2.146],[201.96,4.71]],y-.127,y-.021);
   // A narrow planting seam and a walk against the airport boundary keep
   // the maintenance access behind the flight operations building clear.

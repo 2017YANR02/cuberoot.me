@@ -3,6 +3,7 @@ import {
   CloudSnow, CloudSun, Cloudy, Moon, Mountain, Rainbow, Snowflake, Sun, Tornado, Volume2, VolumeX, Wind, Zap,
 } from '@app-foundation/icons/lucide';
 import { GlassSlider, GlassSwitch } from '@cuberoot/app-ui/appearance';
+import type { SpaceQuality } from './space-save';
 import type { SoundSettings } from './space-travel-audio';
 import { CompactSelect } from '@/components/CompactSelect';
 import { tr } from '@/i18n/tr';
@@ -50,15 +51,12 @@ function SettingChoice<T extends string>({label,values,value,onChange}:SettingPr
       onChange={onChange}/>
   </div>;
 }
-export function SpaceWeather({ layout, outfit, dress, setTime, update, sound, changeSound, crossing, setCrossing }: {
-  layout:Layout; outfit:Outfit; dress:(value:Outfit)=>void; setTime:(time:string)=>void;
+type PlaybackProps = {
   sound:SoundSettings; changeSound:(next: SoundSettings)=>void;
-  crossing:boolean; setCrossing:(next:boolean)=>void;
-  update:(patch:PickWeather)=>void;
-}) {
-  const weather=layout.weather??'sunny';
-  const time=layoutTime(layout);
-  const city=layout.environment==='shanghai';
+  quality:SpaceQuality; changeQuality:(next: SpaceQuality)=>void;
+};
+
+export function PlaybackSettings({sound,changeSound,quality,changeQuality}:PlaybackProps) {
   const volume = tr({zh:'漫游音量',en:'Travel volume'});
   const toggle = sound.enabled ? tr({zh:'静音',en:'Mute travel sounds'}) : tr({zh:'开启漫游声音',en:'Unmute travel sounds'});
   return <>
@@ -71,6 +69,22 @@ export function SpaceWeather({ layout, outfit, dress, setTime, update, sound, ch
         aria-label={volume} onValueChange={value=>changeSound({enabled:value>0,volume:Math.round(value)||sound.volume})}/>
       <span>{volume} {sound.enabled ? sound.volume : 0}%</span>
     </div>
+    <SettingChoice<SpaceQuality> label={tr({zh:'画质',en:'Graphics'})} value={quality} onChange={changeQuality}
+      values={{auto:{zh:'自动',en:'Auto'},low:{zh:'流畅',en:'Performance'},
+        medium:{zh:'均衡',en:'Balanced'},high:{zh:'精细',en:'High detail'}}}/>
+  </>;
+}
+
+export function SpaceWeather({ layout, outfit, dress, setTime, update, crossing, setCrossing, ...playback }: PlaybackProps & {
+  layout:Layout; outfit:Outfit; dress:(value:Outfit)=>void; setTime:(time:string)=>void;
+  crossing:boolean; setCrossing:(next:boolean)=>void;
+  update:(patch:PickWeather)=>void;
+}) {
+  const weather=layout.weather??'sunny';
+  const time=layoutTime(layout);
+  const city=layout.environment==='shanghai';
+  return <>
+    <PlaybackSettings {...playback}/>
     {city && <SettingSwitch label={tr({zh:'自由穿行（穿墙、跨水面）',en:'Pass through walls and water'})}
       value={crossing} onChange={setCrossing}/>}
     <div className="space-weather-time">

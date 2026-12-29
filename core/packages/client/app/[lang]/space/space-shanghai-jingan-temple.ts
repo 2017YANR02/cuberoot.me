@@ -48,10 +48,10 @@ function materials(factory: MaterialFactory) {
 export type TempleMaterials = ReturnType<typeof materials>;
 
 const sides = [-1, 1] as const;
-const mainLevel = 4.5;
-const gateFront = -38.5, gateBack = -25;
-const mainFront = 0, mainBack = 21;
-const stairTop = -3;
+const { apron, stairs } = site;
+const { front: gateFront, back: gateBack } = site.gate;
+const { front: mainFront, back: mainBack, level: mainLevel } = site.hall;
+const stairTop = stairs.top;
 
 // Share a vertical section wherever the pitch changes. Separate tilted bars
 // would overlap at the turns and leave a broken highlight along the hips.
@@ -257,9 +257,7 @@ function portalWall(g: CityGeometry, m: TempleMaterials, z: number, front: boole
   const height = gate ? 6.05 : 8.84;
   const clear = gate ? 4.6 : 5.65;
   const wall = gate ? m.stone : m.wood;
-  const centreHalf = gate ? 2.32 : 2.84;
-  const sideStart = gate ? 5.5 : 5.3;
-  const sideEnd = gate ? 8.7 : 8.9;
+  const { centreHalf, sideStart, sideEnd } = gate ? site.gate : site.hall;
   const closedCentre = !gate && !front;
   const panel = (x: number, w: number) => g.box([w, clear, .64], [x, base + clear / 2, z], wall);
   g.box([30, height - clear, .64], [0, base + (height + clear) / 2, z], wall);
@@ -346,12 +344,12 @@ function mainHall(g: CityGeometry, m: TempleMaterials, detailed: boolean) {
   rail(g, m, [-18.2, mainLevel, 22.81], [18.2, mainLevel, 22.81], 20, true);
   // 25 treads at 180 mm. A tread spans more than the full walking footprint,
   // so the capsule can clear one rise before it encounters the next.
-  const steps = 25, run = .36;
+  const { count: steps, run } = stairs;
   for (let i = 0; i < steps; i++) {
     const top = mainLevel * (i + 1) / steps;
-    g.box([19.8, top, run], [0, top / 2, stairTop - (steps - i - .5) * run], m.stone);
+    g.box([stairs.width, top, run], [0, top / 2, stairTop - (steps - i - .5) * run], m.stone);
   }
-  for (const x of [-9.77, -2.7, 2.7, 9.77]) rail(g, m, [x, .18, -11.82], [x, mainLevel, -3.18], 8);
+  for (const x of stairs.rails) rail(g, m, [x, .18, -11.82], [x, mainLevel, -3.18], 8);
   portalWall(g, m, mainFront, true, false, detailed);
   portalWall(g, m, mainBack, false, false, detailed);
   for (const s of sides) {
@@ -481,14 +479,9 @@ function tree(g: CityGeometry, m: TempleMaterials, x: number, z: number, scale =
 // of the site. They use the same narrow-bay proportions as the temple galleries
 // so the street reads as a lane of shops instead of a second monumental hall.
 function streetEdge(g: CityGeometry, m: TempleMaterials) {
-  const z = -63.2, depth = 6.2, height = 8.3;
-  const units = [
-    { x: 11.2, width: 9.7, colour: m.stone },
-    { x: 23.3, width: 10.3, colour: m.red },
-    { x: 36.1, width: 10.1, colour: m.stone },
-  ];
-  for (const unit of units) {
-    const { x, width, colour } = unit;
+  const { z, depth, height, units } = site.shops;
+  for (const [i, [x, width]] of units.entries()) {
+    const colour = i === 1 ? m.red : m.stone;
     const front = z - depth / 2;
     g.box([width, height, depth], [x, height / 2, z], colour);
     g.box([width + .34, .22, depth + .22], [x, height + .12, z], m.roof);
@@ -536,7 +529,7 @@ export function jinganTempleExterior(material: MaterialFactory, options: JingAnT
   const { detailed = true, includeTrees = true } = options;
   const m = materials(material), g = new CityGeometry();
   g.group.name = "Jing'an Temple";
-  g.group.position.set(JINGAN_TEMPLE_ANCHOR[0], -.44, JINGAN_TEMPLE_ANCHOR[1]);
+  g.group.position.set(JINGAN_TEMPLE_ANCHOR[0], apron.level, JINGAN_TEMPLE_ANCHOR[1]);
   g.group.userData.spaceBundSite = 'jinganTemple';
   g.group.userData.facadeLighting = {
     width: 82, height: 26.71, centre: [0, 7.9, -5],
@@ -551,8 +544,9 @@ export function jinganTempleExterior(material: MaterialFactory, options: JingAnT
   };
   // Top of the apron is the common zero datum, down one 15 cm step at
   // the pavement. The foundation reaches the city's -1 m ground plane.
-  g.box([82.2, .56, 86.6], [0, -.28, -6.65], m.paving);
-  g.box([82.2, .41, .57], [0, -.355, -50.235], m.stone);
+  g.box([apron.width, .56, apron.depth], [0, -.28, apron.z], m.paving);
+  g.box([apron.width, .56 - apron.step, apron.tread],
+    [0, -(.56 + apron.step) / 2, apron.z - (apron.depth + apron.tread) / 2], m.stone);
   for (const x of [-18, -10, -2.6, 2.6, 10, 18]) g.box([.12, .023, 12.9], [x, .002, -18.45], m.stone);
   for (const x of [-10, -3, 3, 10]) g.box([.24, .018, 10.65], [x, .003, -44.41], m.stone);
   gateHall(g, m, detailed);
@@ -560,13 +554,7 @@ export function jinganTempleExterior(material: MaterialFactory, options: JingAnT
   wings(g, m);
   rearCourt(g, m);
   if (detailed) streetEdge(g, m);
-  if (includeTrees) {
-    for (const s of sides) {
-      tree(g, m, s * 14.75, -17.5, 1.25);
-      tree(g, m, s * 37.5, -40.93, 1.17);
-    }
-    tree(g, m, -29.8, 28.7, 1.35);
-  }
+  if (includeTrees) for (const [x, z, scale] of site.trees) tree(g, m, x, z, scale);
   // Build in the same local frame. Both the authoring bridge and the distant
   // district worker read direct children only, with one mesh per finish.
   if (detailed) jinganTempleCourtyardInterior(g, m, mainLevel);

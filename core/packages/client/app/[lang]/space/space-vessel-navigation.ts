@@ -8,7 +8,7 @@ import { vesselSpecs, type VesselKind } from './vessels/specs';
 
 export type { VesselKind } from './vessels/specs';
 type Point = [number, number];
-type Pose = { x:number; z:number; yaw:number };
+export type VesselPose = { x:number; z:number; yaw:number };
 type Controls = { throttle:number; steer:number; brake:boolean };
 type Edge = { a:Point; b:Point; solid:boolean };
 const clamp = (x:number, lo:number, hi:number) => Math.max(lo,Math.min(hi,x));
@@ -36,6 +36,23 @@ function polygonExtent(points:Point[]) {
 // reference until the first launch, independent of camera LOD and wave motion.
 const meshes = new WeakMap<ShanghaiTerrain,BufferGeometry>();
 const charts = new WeakMap<ShanghaiTerrain,RiverChart>();
+// The survey line is used only for an explicit return to the channel.
+// Normal sailing, including approaches to the bank, remains unconstrained.
+const routes = new WeakMap<ShanghaiTerrain,readonly Point[]>();
+export function registerVesselRoute(terrain:ShanghaiTerrain, route:readonly Point[]) {
+  routes.set(terrain,route);
+}
+
+function projectEdge(x:number,z:number,a:Point,b:Point) {
+  const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+  const u=dx/length,v=dz/length,t=clamp((x-a[0])*u+(z-a[1])*v,0,length);
+  const px=a[0]+t*u,pz=a[1]+t*v;
+  return {u,v,px,pz,distance:Math.hypot(px-x,pz-z)};
+}
+
+const alongEdge = (yaw:number,u:number,v:number) =>
+  Math.sin(yaw)*u+Math.cos(yaw)*v<0 ? Math.atan2(-u,-v) : Math.atan2(u,v);
+
 export function registerVesselWater(terrain:ShanghaiTerrain, geometry:BufferGeometry) {
   meshes.set(terrain,geometry);
   charts.delete(terrain);
@@ -186,6 +203,13 @@ class RiverChart {
       const w=width/2,h=length/2;
       solid([at(-w,-h),at(w,-h),at(w,h),at(-w,h)]);
     };
+    // The low platforms in space-xuhui-theatre-pier.outerBerths project
+    // beyond the surveyed wharf face. Keep the gaps between them open.
+    const [,sea,outer]=westBundQuays[2];
+    const dx=outer[0]-sea[0],dz=outer[1]-sea[1];
+    for (const [station,width,depth] of [[.21,3.72,3.62],[.52,4.18,4.08],[.83,3.72,3.62]]) {
+      box(sea[0],sea[1],Math.atan2(dx,dz),depth/2,Math.hypot(dx,dz)*station,depth,width);
+    }
     // The permanent Shanghai Star at the Pearl pier, Qinhuangdao's two
     // vessels, Qichang and Fuxing East Road pontoons, and marina lock gates.
     box(-647.5,1197.7,Math.atan2(.686,.7276),12.1,-51.336,vesselSpecs.star.length,vesselSpecs.star.beam);
@@ -237,6 +261,14 @@ class RiverChart {
   // against both hull axes and its own normal, including short quay corners
   // and entire piers that could fall between point samples.
   fits(x:number,z:number,yaw:number,w:number,h:number) {
+    return this.clear(x,z,yaw,w,h,false);
+  }
+
+  dry(x:number,z:number,yaw:number,w:number,h:number) {
+    return this.clear(x,z,yaw,w,h,true);
+  }
+
+  private clear(x:number,z:number,yaw:number,w:number,h:number,land:boolean) {
     if (![x,z,yaw,w,h].every(Number.isFinite) || !(w>0) || !(h>0)) return false;
     const c=Math.cos(yaw),s=Math.sin(yaw);
     const reachX=Math.abs(c)*w+Math.abs(s)*h,reachZ=Math.abs(s)*w+Math.abs(c)*h;
@@ -246,6 +278,9 @@ class RiverChart {
       const list=this.rows.get(r);
       if (!list) continue;
       for (const {a,b,solid} of list) {
+        // Only the river outline is shared. Pier footprints prohibit sailing
+        // but the terrain decides whether a passenger can use their deck.
+        if (land && solid) continue;
         const ax=a[0]-x,az=a[1]-z,bx=b[0]-x,bz=b[1]-z;
         if (r===mid && (az>0)!==(bz>0) && ax>az*(bx-ax)/(bz-az)) {
           if (solid) winding+=bz>az?1:-1;
@@ -258,28 +293,84 @@ class RiverChart {
         if (Math.abs(u*q-v*p)<=w*Math.abs(v-q)+h*Math.abs(u-p)) return false;
       }
     }
-    return wet && winding===0;
+    return land ? !wet : wet && winding===0;
   }
 
-  launch(origin:Pose,w:number,h:number) {
+  // A legal alongside pose can still point into the next pontoon. Look
+  // roughly six seconds down the berth at cruise speed, including the bow.
+  // Only turn a newly berthed vessel when the other course is actually clear.
+  private departure(pose:VesselPose,w:number,h:number) {
+    const {x,z,yaw}=pose;
+    const dx=Math.sin(yaw)*18,dz=Math.cos(yaw)*18;
+    if (this.fits(x-dx,z-dz,yaw,w,h+18)) return pose;
+    if (this.fits(x+dx,z+dz,yaw,w,h+18)) return {x,z,yaw:Math.atan2(-dx,-dz)};
+  }
+
+  private banks({x,z}:VesselPose) {
+    // A tile cut and the clipped mouths are chart bounds, not landings.
+    return this.edges.filter(({a,b,solid})=>!solid &&
+      !(a[0]===2464.8 && b[0]===2464.8) && !(a[1]===12623.6 && b[1]===12623.6) &&
+      !mouths.some(line=>line.some(([u,v])=>u===a[0] && v===a[1]) &&
+        line.some(([u,v])=>u===b[0] && v===b[1])))
+      .map(({a,b})=>projectEdge(x,z,a,b)).sort((a,b)=>a.distance-b.distance);
+  }
+
+  // Project from the ship onto the river-facing edge. A pontoon or gangway
+  // can stand off the mapped bank, so search outwards until the full hull
+  // clears it. A beam-wide swept strip rejects approaches across a headland.
+  *berths(origin:VesselPose,w:number,h:number) {
+    for (const {px,pz,u,v,distance} of this.banks(origin)) {
+      if (distance>740) break;
+      const side=Math.sign((origin.x-px)*v-(origin.z-pz)*u);
+      if (!side) continue;
+      const nx=v*side,nz=-u*side,yaw=alongEdge(origin.yaw,u,v);
+      let pose:VesselPose|undefined;
+      for (const extra of [.25,3,8,16,28,44,60]) {
+        const x=px+nx*(w+extra),z=pz+nz*(w+extra);
+        if (!this.fits(x,z,yaw,w,h)) continue;
+        const dx=origin.x-x,dz=origin.z-z,run=Math.hypot(dx,dz);
+        if (run>1 && !this.fits(x+dx/2,z+dz/2,Math.atan2(dx,dz),w,run/2)) continue;
+        // A concave bank can trap both ends. Prefer the next open offset,
+        // keeping the closest fit for narrow water where a turn is needed.
+        const candidate={x,z,yaw};
+        const clear=this.departure(candidate,w,h);
+        if (clear) { pose=clear; break; }
+        pose??=candidate;
+      }
+      if (pose) yield {pose,px,pz,nx,nz};
+    }
+  }
+
+  channel({x,z,yaw}:VesselPose,route:readonly Point[],w:number,h:number) {
+    const candidates:ReturnType<typeof projectEdge>[]=[];
+    for (let i=1;i<route.length;i++) {
+      const a=route[i-1],b=route[i];
+      if (a[0]===b[0] && a[1]===b[1]) continue;
+      const point=projectEdge(x,z,a,b);
+      // The extended Yangpu and Xupu reaches have no sightseeing route.
+      // Keep the vessel on its local water instead of jumping kilometres.
+      if (point.distance<=740) candidates.push(point);
+    }
+    candidates.sort((a,b)=>a.distance-b.distance);
+    for (const run of [90,35,0]) for (const {u,v,px,pz} of candidates) {
+      const heading=alongEdge(yaw,u,v);
+      if (this.fits(px,pz,heading,w,h+run)) return {x:px,z:pz,yaw:heading};
+    }
+  }
+
+  launch(origin:VesselPose,w:number,h:number) {
     const {x,z}=origin;
     const yaw=Number.isFinite(origin.yaw) ? origin.yaw : 0;
     if (![x,z].every(Number.isFinite) || !(w>0) || !(h>0)) throw new Error('Invalid vessel launch pose');
     if (this.fits(x,z,yaw,w,h)) return {x,z,yaw};
     // Project the player onto nearby banks and working quay faces. Try both
     // sides and successively wider clearances, keeping a run-up at each end.
-    const candidates=this.edges.map(({a,b})=>{
-      const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
-      const u=dx/length,v=dz/length,t=clamp((x-a[0])*u+(z-a[1])*v,0,length);
-      const px=a[0]+t*u,pz=a[1]+t*v;
-      return {u,v,px,pz,distance:Math.hypot(px-x,pz-z)};
-    }).sort((a,b)=>a.distance-b.distance);
-    let best:Pose|undefined, score=Infinity;
+    const candidates=this.edges.map(({a,b})=>projectEdge(x,z,a,b)).sort((a,b)=>a.distance-b.distance);
+    let best:VesselPose|undefined, score=Infinity;
     const reach=w+Math.max(96,h);
     for (const {u,v,px,pz,distance} of candidates) {
       if (distance>score+reach) break;
-      const facing=Math.sin(yaw)*u+Math.cos(yaw)*v;
-      const heading=facing<0 ? Math.atan2(-u,-v) : Math.atan2(u,v);
+      const heading=alongEdge(yaw,u,v);
       for (const offset of [0, w+.25, w+5, w+15, w+30, w+56, reach]) {
         for (const side of [-1,1]) {
           const a=offset ? px+side*offset*v : x, b=offset ? pz-side*offset*u : z;
@@ -287,9 +378,11 @@ class RiverChart {
           // pontoon, also try the broadside orientation before falling back
           // to the next edge. This avoids spawning a hull across a quay when
           // the camera arrives at the end of a turning basin.
-          const headings=[heading,heading+Math.PI,heading+Math.PI/2,heading-Math.PI/2];
+          // The swept rectangle is identical on opposite courses. Keep the
+          // closer course, including for the perpendicular fallback.
+          const headings=[heading,alongEdge(yaw,v,-u)];
           for (const candidate of headings) {
-            const alignment=Math.abs(Math.cos(candidate-heading));
+            const alignment=Math.abs(Math.cos(candidate-yaw));
             const cost=Math.hypot(a-x,b-z)+w*.45*(1-alignment);
             if (cost<score && this.fits(a,b,candidate,w,h)) {
               score=cost;
@@ -300,7 +393,7 @@ class RiverChart {
         }
       }
     }
-    if (!best) throw new Error('No navigable Huangpu water for this hull');
+    if (!best) return;
     // A coarse offset can be tens of metres too far out beside a concave
     // bank. Close that gap without giving up the chosen bow clearance.
     let lo=0,hi=1;
@@ -311,7 +404,7 @@ class RiverChart {
     }
     best.x=x+dx*hi;
     best.z=z+dz*hi;
-    return best;
+    return this.departure(best,w,h) ?? best;
   }
 }
 
@@ -335,7 +428,17 @@ export class VesselNavigation {
   private readonly halfBeam:number;
   private readonly halfLength:number;
 
-  constructor(private readonly terrain:ShanghaiTerrain, readonly kind:VesselKind, origin:Pose) {
+  private get boardingWidth(){ return this.halfBeam+Math.max(2.5,vesselSpecs[this.kind].beam*.12); }
+  private get boardingLength(){ return this.halfLength+Math.max(5,vesselSpecs[this.kind].length*.035); }
+  berths() { return this.chart.berths(this,this.boardingWidth,this.boardingLength); }
+
+  distanceToHull(point:{x:number;z:number}) {
+    const {beam,length}=vesselSpecs[this.kind];
+    const dx=point.x-this.x,dz=point.z-this.z,c=Math.cos(this.yaw),s=Math.sin(this.yaw);
+    return Math.hypot(Math.max(0,Math.abs(dx*c-dz*s)-beam/2),Math.max(0,Math.abs(dx*s+dz*c)-length/2));
+  }
+
+  constructor(private readonly terrain:ShanghaiTerrain, readonly kind:VesselKind, origin:VesselPose) {
     const {length,beam}=vesselSpecs[kind];
     // Draft is vertical. It must not inflate the horizontal collision box,
     // otherwise the bulk carrier becomes nearly twice its real beam and can
@@ -364,14 +467,29 @@ export class VesselNavigation {
       this.targetSpeed=clamp(metresPerSecond,this.minSpeed,this.maxSpeed);
   }
 
-  private place(origin:Pose,recovery:boolean) {
+  resume(pose:VesselPose) {
+    // A reload beside a pier may have less run-up than boarding requires.
+    // The full hull still has to fit, even with the engine stopped.
+    if (!this.chart.fits(pose.x,pose.z,pose.yaw,this.halfBeam,this.halfLength)) return;
+    this.x=pose.x; this.z=pose.z; this.yaw=pose.yaw;
+    this.speed=this.targetSpeed=this.rudder=this.turnRate=0;
+    this.blocked=false;
+  }
+
+  private place(origin:VesselPose,recovery:boolean) {
     const {length,beam}=vesselSpecs[this.kind];
     // Leave a short run-up around the hull at normal boarding and a wider
     // search on explicit recovery. The previous ahead*8 margin made a 225 m
     // carrier reserve almost 180 m of half-length and reject valid berths.
-    const lateral=recovery ? Math.max(5,beam*.28) : Math.max(2.5,beam*.12);
-    const longitudinal=recovery ? Math.max(12,length*.12) : Math.max(5,length*.035);
-    const pose=this.chart.launch(origin,this.halfBeam+lateral,this.halfLength+longitudinal);
+    const w=recovery ? this.halfBeam+Math.max(5,beam*.28) : this.boardingWidth;
+    const h=recovery ? this.halfLength+Math.max(12,length*.12) : this.boardingLength;
+    const route=recovery && routes.get(this.terrain);
+    const channel=route && this.chart.channel(origin,route,w,h);
+    // Recovery can ask for more room than a narrow water tile contains.
+    // If the current hull is already clear, stop safely in place instead.
+    const pose=channel || this.chart.launch(origin,w,h) ||
+      (recovery && this.chart.launch(origin,this.halfBeam,this.halfLength));
+    if (!pose) throw new Error('No navigable Huangpu water for this hull');
     this.x=pose.x; this.z=pose.z; this.yaw=pose.yaw;
     this.speed=this.targetSpeed=this.rudder=this.turnRate=0;
     this.blocked=false;
@@ -384,9 +502,9 @@ export class VesselNavigation {
   step(dt:number,controls:Controls,timeScale=1) {
     const elapsed=clamp(Number.isFinite(dt)?dt:0,0,1)*clamp(Number.isFinite(timeScale)?timeScale:1,0,8);
     if (!(elapsed>0)) return;
-    // At 200% speed the furthest corner still advances less than one metre
-    // per step, inside the minimum collision margin even during a hard turn.
-    const steps=Math.ceil(elapsed*30);
+    // Keep low frame rates on the same helm and brake intervals as 60 Hz.
+    // At 200% speed even the carrier's outer corner moves <.35 m per step.
+    const steps=Math.ceil(elapsed*60);
     for (let i=0;i<steps;i++) this.advance(elapsed/steps,controls);
   }
 
@@ -402,7 +520,9 @@ export class VesselNavigation {
       this.setSpeed(command+clamp(throttle,-1,1)*this.maxSpeed*dt*.46);
     }
     const reversing=this.targetSpeed*this.speed<0;
-    const power=brake || reversing ? spec.brake : spec.thrust;
+    // Space and the on-screen stop issue one zero order, not a held key.
+    // Keep braking until rest, or until the pilot orders movement again.
+    const power=this.targetSpeed===0 || reversing ? spec.brake : spec.thrust;
     const slowing=Math.abs(this.speed)>Math.abs(this.targetSpeed) || reversing;
     const gain=slowing ? Math.max(1,this.scale,Math.abs(this.speed)/ahead) : this.scale;
     const previousSpeed=this.speed;
@@ -410,15 +530,16 @@ export class VesselNavigation {
     // Never cross through zero in one integration step. A large counter-order
     // should first settle the hull, then build sternway on the next frame.
     this.speed=previousSpeed!==0 && nextSpeed!==0 && previousSpeed*nextSpeed<0 ? 0 : nextSpeed;
-    if (Math.abs(this.speed)<.012 && Math.abs(this.targetSpeed)<.012) this.speed=0;
     // Extra steering sensitivity winds the helm over faster without exceeding
     // the mechanical 35 degree stop used by the animated rudder.
     this.rudder=toward(this.rudder,clamp(steer,-1,1),Math.max(1,Math.abs(steer))*dt/spec.helm);
+    // Even 1% astern at the lowest scale is a real order. Let toward()
+    // reach zero exactly, then stop the stern swinging while the helm centres.
+    if (!this.speed) { this.turnRate=0; return; }
     const flow=this.speed/ahead;
     const turn=-this.rudder*flow*spec.turn;
     this.turnRate+=(turn-this.turnRate)*(1-Math.exp(-dt/spec.lag));
     if (Math.abs(this.turnRate)<1e-6 && !turn) this.turnRate=0;
-    if (!this.speed && !this.turnRate) return;
     const angle=this.turnRate*dt, yaw=this.yaw+angle, mid=this.yaw+angle/2;
     const x=this.x-Math.sin(mid)*this.speed*dt, z=this.z-Math.cos(mid)*this.speed*dt;
     const {chart,halfBeam:w,halfLength:h}=this;
@@ -433,7 +554,7 @@ export class VesselNavigation {
     this.turnRate=0;
     const straightX=this.x-Math.sin(this.yaw)*this.speed*dt;
     const straightZ=this.z-Math.cos(this.yaw)*this.speed*dt;
-    if (angle && this.speed && chart.fits(straightX,straightZ,this.yaw,w,h)) {
+    if (angle && chart.fits(straightX,straightZ,this.yaw,w,h)) {
       this.x=straightX; this.z=straightZ;
     } else {
       this.speed=this.targetSpeed=0;

@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { SpaceAssetProgress } from './space-blender';
+import { cityStreamPath as dir } from './space-shanghai-policy';
+import { withShanghaiTextures, type ShanghaiBasis } from './space-shanghai-textures';
+import { ShanghaiBuffer, releaseShanghaiBuffer, trackShanghaiGeometry } from './space-shanghai-buffer';
+import type { ShanghaiSightlines } from './space-shanghai-sightlines';
+import limits from './space-shanghai-budgets.json';
 import { forEachWalkMesh, siteKey } from './space-shanghai-walk-mesh';
 
 // These separately streamed buildings share the skyline and waterline of
@@ -8,7 +13,6 @@ import { forEachWalkMesh, siteKey } from './space-shanghai-walk-mesh';
 const eastMarinaFront = new Set(['huishanEsplanade', 'huishanInletCourt', 'huishanLandings', 'huishanCourtPaving', 'huishanBerths', 'huishanCourt',
   'hongkouAmberQuay', 'ruifengEastPodium', 'bundMarinaTwins', 'huishanEast']);
 const westBankFront = /^(?:westBund|alibaba|westAvenue|westTunnel|westEdge|westFinish|westGrove|westOil|yanlordWest|oceanWest|mansionWest)/;
-const dir = '/assets/space/shanghai-stream/';
 const digest = /^[0-9a-f]{64}$/;
 const streamVersion = 1 as const;
 // Keep manifest values bounded before allocating either side of a gzip
@@ -22,11 +26,51 @@ const maxTileMeshes = 65536;
 const maxIdLength = 512;
 type Model = { sha256: string; bytes: number; decoded: number; format: 'glb.gz' };
 type District = { id: string; ids: string[]; site?: string; indoor: boolean };
-type Part = Model & District;
+type Part = Model & District & { full: number; far: number };
 export type ProceduralPart = District & { display?: (close:boolean)=>void; build: () => Promise<Map<string,THREE.BufferGeometry>> };
 type Layer = { base: Model; tiles: Part[] };
 type TextureRecord = { sha256: string; bytes: number; format: 'png'|'jpg'|'webp' };
-type Pack = Layer & { version: 1; source: string; textures?: TextureRecord[]; meshoptBase?: Model; increment?: Layer };
+type TileBudget = { id:string; triangles:number; far:number; decoded:number; bytes:number; textures:number };
+type Pack = Layer & {
+  version: 1; source: string; textures?: TextureRecord[]; meshoptBase?: Model; increment?: Layer;
+  basis?: ShanghaiBasis;
+  budgets?: {version:1; source:string; profiles:typeof limits; tiles:TileBudget[]};
+  lineage?: {version:1; revision:string; sourceSha256:string; manifestSha256:string; blendSha256:string};
+};
+
+export function shanghaiProfile(narrow: boolean) {
+  return narrow ? 'mobile' : typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 ? 'touch' : 'desktop';
+}
+
+// Explicit limits from the audited export can tighten, never relax, the
+// built-in ceilings. The geometry-only replacements inherit the base maps.
+function checkBudgets(pack: Pack) {
+  const b = pack.budgets, link = pack.lineage;
+  if (link && (link.version !== 1 || link.sourceSha256 !== pack.source ||
+      ![link.revision, link.manifestSha256, link.blendSha256].every(v => typeof v === 'string' && digest.test(v))))
+    throw Error('Unbound Shanghai version');
+  if (!b) return;
+  const rows = pack.tiles.concat(pack.increment?.tiles ?? []);
+  if (b.version !== 1 || b.source !== pack.source || !Array.isArray(b.tiles) || b.tiles.length !== rows.length)
+    throw Error('Invalid Shanghai district budgets');
+  const budgets = new Map(b.tiles.map(item => [item.id,item]));
+  const positive = (n:number) => Number.isSafeInteger(n) && n > 0;
+  const textureBytes = (pack.textures ?? []).reduce((sum,t) => sum+t.bytes,0);
+  const first = (pack.meshoptBase ?? pack.base).bytes + (pack.increment?.base.bytes ?? 0) + textureBytes;
+  for (const id of ['desktop','touch','mobile'] as const) {
+    const p = b.profiles?.[id];
+    if (!p || (Object.keys(limits[id]) as (keyof typeof p)[]).some(k => !positive(p[k])) ||
+        textureBytes > Math.min(limits[id].textureBytes,p.textureBytes) || first > Math.min(limits[id].baseBytes,p.baseBytes))
+      throw Error('Invalid Shanghai profile ' + id);
+  }
+  for (const row of rows) {
+    const item = budgets.get(row.id);
+    if (!item || ![item.triangles, item.far, item.decoded, item.bytes, row.full, row.far].every(positive) ||
+        item.textures !== 0 || row.full > item.triangles || row.far > item.far || row.far > row.full ||
+        row.bytes > item.bytes || row.decoded > Math.min(item.decoded,limits.mobile.loadingBytes))
+      throw Error('Shanghai detail exceeds budget ' + row.id);
+  }
+}
 
 function valid(m: unknown): m is Model {
   if (!m || typeof m !== 'object') return false;
@@ -92,17 +136,25 @@ function validatePack(value: unknown): asserts value is Pack {
       typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes <= 0 || bytes > maxCompressedPackage ||
       !['png','jpg','webp'].includes(String(record.format));
   }))) throw Error('Invalid Shanghai stream textures');
+  checkBudgets(value as Pack);
 }
 
-async function model(m: Model, signal: AbortSignal, notify?: (progress: SpaceAssetProgress) => void,
-  loader = new GLTFLoader()) {
-  const response = await fetch(dir + m.sha256 + '.glb.gz', { signal });
+type ModelOptions = {
+  notify?: (progress: SpaceAssetProgress) => void;
+  loader?: GLTFLoader;
+  pack?: Pack;
+  renderer?: THREE.WebGLRenderer;
+  cache?: DetailCache;
+};
+async function model(m: Model, signal: AbortSignal, {notify,loader=new GLTFLoader(),pack,renderer,cache}:ModelOptions={}) {
+  const prior = cache?.get(m.sha256);
+  const response = prior ? new Response(prior) : await fetch(dir + m.sha256 + '.glb.gz', { signal, cache: 'force-cache' });
   if (!response.ok || !response.body) throw Error('Shanghai package HTTP ' + response.status);
   // Inflate while the bytes arrive. The base city is hundreds of MB when
   // decoded, so write directly to the GLB buffer instead of joining chunks
   // in a second Response. Keep compressed bytes only for the integrity check.
-  const data = globalThis.crypto?.subtle ? new Uint8Array(m.bytes) : undefined;
-  const bytes = new Uint8Array(m.decoded);
+  const bytes = new ShanghaiBuffer(m.decoded);
+  const data = !prior && globalThis.crypto?.subtle ? new Uint8Array(m.bytes) : undefined;
   let loaded = 0, last = -1;
   const progress = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
     transform(chunk, controller) {
@@ -119,33 +171,85 @@ async function model(m: Model, signal: AbortSignal, notify?: (progress: SpaceAss
       notify?.({ phase: 'prepare', loaded, total: m.bytes });
     },
   });
-  const reader = response.body.pipeThrough(progress).pipeThrough(new DecompressionStream('gzip')).getReader();
-  let decoded = 0;
-  for (;;) {
-    signal.throwIfAborted();
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (decoded + value.byteLength > m.decoded) {
-      await reader.cancel();
-      throw Error('Oversized Shanghai geometry');
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  try {
+    reader = response.body.pipeThrough(progress, {signal}).pipeThrough(new DecompressionStream('gzip')).getReader();
+    for (;;) {
+      signal.throwIfAborted();
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes.write(value);
+      // ShanghaiBuffer.write copies synchronously. Retire private inflate
+      // chunks immediately so a burst of detail loads does not keep a
+      // second decoded copy alive until the next major collection.
+      if (value.byteOffset === 0 && value.byteLength === value.buffer.byteLength)
+        releaseShanghaiBuffer(value.buffer);
     }
-    bytes.set(value, decoded);
-    decoded += value.byteLength;
+    signal.throwIfAborted();
+    if (data) {
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+      if (!cache) releaseShanghaiBuffer(data.buffer);
+      if (Array.from(hash, b => b.toString(16).padStart(2,'0')).join('') !== m.sha256) throw Error('Shanghai package checksum mismatch');
+    }
+    signal.throwIfAborted();
+    const parse = () => bytes.parse(loader, dir);
+    const parsed=await (pack ? withShanghaiTextures(loader, renderer, signal, pack, parse) : parse());
+    if (pack) {
+      const buffers=new Set<ArrayBuffer>();
+      parsed.scene.traverse(o=>{if (o instanceof THREE.Mesh) trackShanghaiGeometry(buffers,o.geometry);});
+      if (signal.aborted) {
+        buffers.forEach(releaseShanghaiBuffer);
+        signal.throwIfAborted();
+      }
+      signal.addEventListener('abort',()=>buffers.forEach(releaseShanghaiBuffer),{once:true});
+    }
+    // The caller owns a complete parse until the tile passes mesh validation.
+    // A cache hit is borrowed and must never be released by this request.
+    return {scene:parsed.scene, bytes, compressed:cache ? data : undefined, key:m.sha256};
+  } catch (error) {
+    // A rejected transport can take time to finish cancelling. The GLB and
+    // checksum copy are private to this request and can be dropped now.
+    void reader?.cancel().catch(()=>{});
+    bytes.discard();
+    if (data) releaseShanghaiBuffer(data.buffer);
+    throw error;
   }
-  if (decoded !== m.decoded) throw Error('Wrong Shanghai geometry size');
-  signal.throwIfAborted();
-  if (data) {
-    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
-    if (Array.from(hash, b => b.toString(16).padStart(2,'0')).join('') !== m.sha256) throw Error('Shanghai package checksum mismatch');
+}
+
+// The HTTP cache can be disabled by a development server. Keep only
+// checksum-verified compressed bytes, never another copy of the city base.
+class DetailCache {
+  private rows = new Map<string,Uint8Array<ArrayBuffer>>();
+  private size = 0;
+  constructor(private cap:number) {}
+  get(key:string) {
+    const data = this.rows.get(key);
+    if (data) {
+      this.rows.delete(key);
+      this.rows.set(key,data);
+    }
+    return data;
   }
-  signal.throwIfAborted();
-  return loader.parseAsync(bytes.buffer, dir);
+  add(key:string, data:Uint8Array<ArrayBuffer>) {
+    if (data.byteLength > this.cap || this.rows.has(key)) return false;
+    this.size += data.byteLength;
+    for (const [id,value] of this.rows) {
+      if (this.size <= this.cap) break;
+      this.size -= value.byteLength;
+      this.rows.delete(id);
+      releaseShanghaiBuffer(value.buffer);
+    }
+    this.rows.set(key,data);
+    return true;
+  }
+  clear() { this.rows.forEach(value=>releaseShanghaiBuffer(value.buffer)); this.rows.clear(); this.size = 0; }
 }
 
 // An additive export contains the same city origin and only new sites.
 // Validate everything before attaching it. The main city is still usable
 // when the optional layer is absent or a cached download is incomplete.
 async function withIncrement(scene: THREE.Group, pack: Pack, signal: AbortSignal) {
+  const version = {source: pack.source, revision:pack.lineage?.revision ?? pack.source, profiles:pack.budgets?.profiles};
   const extra = pack.increment;
   if (extra) {
     let addition: THREE.Group | undefined;
@@ -179,7 +283,7 @@ async function withIncrement(scene: THREE.Group, pack: Pack, signal: AbortSignal
         }
       }
       city.add(...origin.children.slice());
-      return { scene, tiles: pack.tiles.concat(extra.tiles) };
+      return { scene, tiles: pack.tiles.concat(extra.tiles), ...version };
     } catch (error) {
       addition?.traverse(node => {
         if (node instanceof THREE.Mesh) {
@@ -191,7 +295,7 @@ async function withIncrement(scene: THREE.Group, pack: Pack, signal: AbortSignal
       console.warn('Skipping optional Shanghai detail', error);
     }
   }
-  return { scene, tiles: pack.tiles };
+  return { scene, tiles: pack.tiles, ...version };
 }
 
 function closeMatrix(a: THREE.Matrix4, b: THREE.Matrix4, epsilon = 1e-6) {
@@ -200,7 +304,8 @@ function closeMatrix(a: THREE.Matrix4, b: THREE.Matrix4, epsilon = 1e-6) {
 
 // A saved Blender edit immediately invalidates yesterday's packages. The
 // regular full-GLB path remains available to the authoring verifier.
-export async function streamedCity(signal: AbortSignal, progress?: (p: SpaceAssetProgress) => void) {
+export async function streamedCity(signal: AbortSignal, progress?: (p: SpaceAssetProgress) => void,
+  renderer?: THREE.WebGLRenderer) {
   if (typeof DecompressionStream === 'undefined' || typeof TransformStream === 'undefined') return;
   const options = { cache: 'no-store' as const, signal };
   const response = await fetch(dir + 'index.json', options);
@@ -208,6 +313,8 @@ export async function streamedCity(signal: AbortSignal, progress?: (p: SpaceAsse
   if (!response.ok) throw Error('Shanghai stream index HTTP ' + response.status);
   const pack: unknown = await response.json();
   validatePack(pack);
+  // A deployment without the audited release can still open its bundled city.
+  if (process.env.NODE_ENV === 'production' && (!pack.lineage || !pack.budgets || !globalThis.crypto?.subtle)) return;
   const original = await fetch('/assets/space/blender-v1/shanghai.json', options);
   if (!original.ok || (await original.json()).sha256 !== pack.source) return;
   signal.throwIfAborted();
@@ -222,7 +329,7 @@ export async function streamedCity(signal: AbortSignal, progress?: (p: SpaceAsse
         await MeshoptDecoder.ready;
         signal.throwIfAborted();
         const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-        const { scene } = await model(compact, signal, progress, loader);
+        const { scene } = await model(compact, signal, {notify:progress,loader,pack,renderer});
         return withIncrement(scene, pack, signal);
       }
     } catch (error) {
@@ -230,7 +337,12 @@ export async function streamedCity(signal: AbortSignal, progress?: (p: SpaceAsse
       console.warn('Falling back to the original Shanghai base', error);
     }
   }
-  const { scene } = await model(pack.base, signal, progress);
+  // The normal first-load budget applies to the preferred encoding.
+  // Allow the checked original as a recovery path only, still bounded
+  // independently of manifest input and by the same decoded-size ceiling.
+  const fallbackBudget = Math.min(limits.desktop.loadingBytes, maxCompressedPackage);
+  if (pack.budgets && pack.base.bytes > fallbackBudget) return;
+  const { scene } = await model(pack.base, signal, {notify:progress,pack,renderer});
   return withIncrement(scene, pack, signal);
 }
 
@@ -240,6 +352,7 @@ type Tile = {
   bounds: THREE.Box3;
   meshes: Map<string, { mesh: THREE.Mesh; far: THREE.BufferGeometry }>;
   close: boolean;
+  occluded: boolean;
   distance: number;
   // Monotonic camera-use stamp for resident detail eviction. A tile is
   // touched only when selection changes, so a long frame loop cannot starve
@@ -264,6 +377,7 @@ function plantingFor(site?: string) {
 // Position, material and application bindings stay on the base object. Only
 // swap GPU geometry. This also keeps the clock, reflections and weather live.
 export class ShanghaiStream {
+  private readonly cache: DetailCache;
   private readonly tiles: Tile[];
   private readonly frustum = new THREE.Frustum();
   private readonly matrix = new THREE.Matrix4();
@@ -301,19 +415,19 @@ export class ShanghaiStream {
   private flightActive = false;
   private useClock = 0;
   private nightMode = false;
+  private readonly failed=new Set<Tile>();
+  geometryRevision=0;
 
   constructor(parts: (Part | ProceduralPart)[], nodes: Map<string,THREE.Object3D>, private signal: AbortSignal,
-    private redraw: () => void, private narrow: boolean, private night: {value:number} = {value:0}) {
+    private redraw: () => void, private narrow: boolean, private night: {value:number} = {value:0},
+    profiles = limits, private sightlines?: ShanghaiSightlines) {
     const seen = new Set<string>();
-    // The largest current detail tile is about 123 MiB decoded. Keep normal
-    // overlap below 192 MiB on desktop and 64 MiB on narrow screens. A single
-    // oversized tile is allowed so a landmark cannot starve indefinitely.
-    this.maxLoadingBytes = (narrow ? 64 : 192) * mib;
-    // Resident detail is capped independently from the in-flight queue. The
-    // narrow tier is deliberately conservative because the base GLB already
-    // decodes to roughly 503 MB (about 480 MiB) before Three.js creates GPU buffers.
-    this.maxResidentBytes = (narrow ? 192 : 384) * mib;
-    this.walkPinBudget = (narrow ? 128 : 192) * mib;
+    const id = shanghaiProfile(narrow);
+    const profile = profiles[id], local = limits[id];
+    this.maxLoadingBytes = Math.min(profile.loadingBytes,local.loadingBytes);
+    this.maxResidentBytes = Math.min(profile.residentBytes,local.residentBytes);
+    this.walkPinBudget = Math.min(profile.pinBytes,local.pinBytes);
+    this.cache = new DetailCache((id === 'desktop' ? 72 : id === 'touch' ? 48 : 32) * mib);
     this.tiles = parts.map(part => {
       const meshes: Tile['meshes'] = new Map();
       const bounds = new THREE.Box3();
@@ -330,7 +444,7 @@ export class ShanghaiStream {
         }
         bounds.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
       }
-      return { part, meshes, bounds, close: false, distance: Infinity, useStamp: 0, retryAt: 0 };
+      return { part, meshes, bounds, close: false, occluded:false, distance: Infinity, useStamp: 0, retryAt: 0 };
     });
     // The packer leaves some complete sites in the base GLB. There is no
     // close tile to request for them. A name alone, an empty group, or a
@@ -382,6 +496,7 @@ export class ShanghaiStream {
   }
 
   private clearRetry(tile: Tile) {
+    this.failed.delete(tile);
     if (tile.retryTimer !== undefined) {
       clearTimeout(tile.retryTimer);
       tile.retryTimer = undefined;
@@ -389,25 +504,40 @@ export class ShanghaiStream {
     tile.retryAt = 0;
   }
 
+  // Close GLBs own their decoded arrays. A tile can contain many meshes
+  // sharing one BIN, so detach only after the entire tile has gone away.
+  // Procedural builds may retain borrowed views and are never detached here.
+  private retireDetail(tile: Tile) {
+    const owned = 'build' in tile.part ? undefined : new Set<ArrayBuffer>();
+    for (const {mesh, far} of tile.meshes.values()) {
+      if (mesh.geometry === far) continue;
+      if (owned) trackShanghaiGeometry(owned, mesh.geometry);
+      mesh.geometry.dispose();
+      mesh.geometry = far;
+    }
+    owned?.forEach(releaseShanghaiBuffer);
+  }
+
   private evict(tile: Tile) {
     if (!tile.close || tile.pending) return false;
     tile.releasePlanting?.();
     tile.releasePlanting = undefined;
-    for (const {mesh, far} of tile.meshes.values()) {
-      mesh.geometry.dispose();
-      mesh.geometry = far;
-    }
+    this.retireDetail(tile);
     if ('build' in tile.part) tile.part.display?.(false);
     tile.close = false;
+    this.geometryRevision++;
     this.dirty = true;
     return true;
   }
 
-  private trimResident() {
-    if (this.flightActive) return;
+  private trimResident(reserve=0, urgent?:Tile) {
+    if (this.flightActive && !this.walkPreparing) return;
+    const available=this.maxResidentBytes-reserve;
     let resident = this.residentDecodedBytes();
-    if (resident <= this.maxResidentBytes) return;
-    const candidates = this.tiles.filter(tile => tile.close && !tile.pending && !this.wantsWalk(tile));
+    if (resident <= available) return;
+    const candidates = this.tiles.filter(tile => tile.close && !tile.pending && !this.wantsWalk(tile) &&
+      (!urgent || this.wantsWalk(urgent) || !this.wanted(tile) ||
+        (this.priority(tile)>this.priority(urgent)+45 && tile.distance>50)));
     // Prefer details outside the current request window, then use the oldest
     // camera touch and finally distance to make ties deterministic.
     candidates.sort((a, b) => {
@@ -415,7 +545,7 @@ export class ShanghaiStream {
       return wanted || a.useStamp - b.useStamp || b.distance - a.distance;
     });
     for (const tile of candidates) {
-      if (resident <= this.maxResidentBytes) break;
+      if (resident <= available) break;
       if (this.evict(tile)) resident -= this.tileDecodedBytes(tile);
     }
   }
@@ -429,25 +559,36 @@ export class ShanghaiStream {
     const controller = tile.controller = new AbortController();
     const abort = () => controller.abort();
     this.signal.addEventListener('abort', abort, {once:true});
-    const request = Promise.resolve().then(() => 'build' in tile.part ? tile.part.build() :
-      model(tile.part, controller.signal).then(({ scene }) => {
-        const incoming = new Map<string,THREE.BufferGeometry>();
-        scene.traverse(node => {
-          if (!(node instanceof THREE.Mesh)) return;
-          for (const m of Array.isArray(node.material) ? node.material : [node.material]) m.dispose();
-          incoming.set(node.userData.spaceId, node.geometry);
-        });
-        return incoming;
-      }));
+    const request = Promise.resolve().then(async () => {
+      controller.signal.throwIfAborted();
+      if ('build' in tile.part) return {incoming:await tile.part.build()};
+      const detail = await model(tile.part, controller.signal, {cache:this.cache});
+      return {incoming:new Map<string,THREE.BufferGeometry>(), detail};
+    });
     const planting = plantingFor(tile.part.site)?.catch(error => {
       if (!controller.signal.aborted) console.warn('Keeping original planting', tile.part.site, error);
     });
-    tile.pending = request.then(async incoming => {
+    tile.pending = request.then(async ({incoming, detail}) => {
       let installed = false;
+      let cancelPlanting: (() => void) | undefined;
       const previous = new Map<string,THREE.BufferGeometry>();
       try {
-        if (generation !== this.contextGeneration || this.suspended) return;
-        const finish = planting ? await planting : undefined;
+        if (detail) {
+          let duplicate = false;
+          detail.scene.traverse(node => {
+            if (!(node instanceof THREE.Mesh)) return;
+            for (const m of Array.isArray(node.material) ? node.material : [node.material]) m.dispose();
+            if (incoming.has(node.userData.spaceId)) duplicate = true;
+            incoming.set(node.userData.spaceId, node.geometry);
+          });
+          if (duplicate) throw Error('Duplicate Shanghai replacement mesh');
+        }
+        if (generation !== this.contextGeneration || this.suspended || controller.signal.aborted) return;
+        // A late optional module must not keep an abandoned parse alive.
+        const finish = planting && await Promise.race([planting, new Promise<undefined>(resolve => {
+          cancelPlanting = () => resolve(undefined);
+          controller.signal.addEventListener('abort', cancelPlanting, {once:true});
+        })]);
         // The job was already selected in view. A small camera turn or
         // crossing the entry distance should not throw its result away.
         if (generation !== this.contextGeneration || this.suspended || this.closed || this.signal.aborted ||
@@ -456,9 +597,12 @@ export class ShanghaiStream {
           throw Error('Incomplete building ' + tile.part.id);
         // Validate every replacement before mutating a mesh. A malformed
         // primitive must leave the original far geometry usable.
+        let triangles=0, bytes=0;
         for (const [id, { mesh, far }] of tile.meshes) {
           const geometry = incoming.get(id)!;
           if (!geometry.getAttribute('position')) throw Error('Missing position in ' + tile.part.id + '/' + id);
+          triangles+=(geometry.index?.count??geometry.attributes.position.count)/3;
+          bytes+=this.geometryBytes(geometry);
           previous.set(id,mesh.geometry);
           // Facade lighting assigns per-building constants after GLB import.
           for (const key of ['bundBuildingId', 'bundLightTop']) {
@@ -468,22 +612,15 @@ export class ShanghaiStream {
             else if (attr) geometry.setAttribute(key,new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(attr.getX(0)),1));
           }
         }
-        try {
-          for (const [id, { mesh }] of tile.meshes) mesh.geometry = incoming.get(id)!;
-        } catch (error) {
-          for (const [id, old] of previous) {
-            const mesh = tile.meshes.get(id)?.mesh;
-            if (mesh && mesh.geometry !== old) {
-              mesh.geometry.dispose();
-              mesh.geometry = old;
-            }
-          }
-          throw error;
-        }
+        if ('full' in tile.part && (!Number.isInteger(triangles) || triangles>tile.part.full || bytes>tile.part.decoded))
+          throw Error('Unexpected Shanghai mesh size '+tile.part.id);
+        for (const [id, { mesh }] of tile.meshes) mesh.geometry = incoming.get(id)!;
         for (const [id, { far }] of tile.meshes) {
           if (far !== incoming.get(id)) far.dispose();
         }
+        if (controller.signal.aborted) return;
         installed = tile.close = this.dirty = true;
+        this.geometryRevision++;
         tile.useStamp = ++this.useClock;
         if ('build' in tile.part) {
           try { tile.part.display?.(true); }
@@ -496,23 +633,31 @@ export class ShanghaiStream {
             catch (error) { console.warn('Keeping original planting', tile.part.site, error); }
           }
         }
-      } catch (error) {
+      } finally {
+        if (cancelPlanting) controller.signal.removeEventListener('abort', cancelPlanting);
         if (!installed) {
+          // Restore all bindings before releasing any shared BIN. A malformed
+          // tile can contain meshes that never made it into the ID map.
           for (const [id, old] of previous) {
             const mesh = tile.meshes.get(id)?.mesh;
-            if (mesh && mesh.geometry !== old) {
-              mesh.geometry.dispose();
-              mesh.geometry = old;
-            }
+            if (mesh && mesh.geometry === incoming.get(id) && mesh.geometry !== old) mesh.geometry = old;
           }
+          const rejected = new Set(incoming.values());
+          detail?.scene.traverse(o => { if (o instanceof THREE.Mesh) rejected.add(o.geometry); });
+          // Only detach the BIN allocated for this request. Procedural builds
+          // and attributes supplied by a different model can be borrowed.
+          for (const geometry of rejected) geometry.dispose();
+          detail?.bytes.discard();
         }
-        throw error;
-      } finally {
-        if (!installed) for (const geometry of incoming.values()) geometry.dispose();
+        if (detail?.compressed && (!installed || this.closed || this.signal.aborted ||
+            !this.cache.add(detail.key, detail.compressed))) {
+          releaseShanghaiBuffer(detail.compressed.buffer);
+        }
       }
     }).catch(error => {
       if (controller.signal.aborted) return;
       const delay = 15000;
+      this.failed.add(tile);
       tile.retryAt = performance.now() + delay;
       tile.retryTimer = setTimeout(() => {
         tile.retryTimer = undefined;
@@ -558,14 +703,6 @@ export class ShanghaiStream {
         return this.narrow ? 1020 : 1590;
     }
     if (this.subject === 'huishanEast' && key && eastMarinaFront.has(key)) return 760;
-    // West Bund establishing views sit several hundred metres above the
-    // campus. The normal walk range leaves those facades on their coarse
-    // silhouettes, which reads as empty slots or square towers from the
-    // river. Keep only the west-bank sites in this wider window so the rest
-    // of the city does not become a first-frame preload.
-    if (key && westBankFront.test(key) && this.eye.x > -4520 && this.eye.x < -3200 &&
-        this.eye.z > 9000 && this.eye.z < 10500 && this.eye.y < 360)
-      return this.narrow ? 430 : 620;
     // The three flower banks each hold tens of thousands of individual
     // flowers. Their colour remains in the turf once the petals are smaller
     // than a pixel. The high overview still resolves all three banks.
@@ -573,6 +710,11 @@ export class ShanghaiStream {
     if (key?.startsWith('westBundMeadow')) return this.narrow ? 126 : 154;
     if (key?.startsWith('westBund') && /Road|AirLane|Cars|QuayBeds|Grove/.test(key))
       return this.narrow ? 125 : 165;
+    // Restrict flowers and street furniture before extending the facade
+    // range. The original campus towers have stable ids but no site field.
+    if (this.eye.x > -4520 && this.eye.x < -3200 && this.eye.z > 9000 && this.eye.z < 10500 &&
+        this.eye.y < 360 && ((key && westBankFront.test(key)) || t.part.id.startsWith('authored/alibaba-xuhui-')))
+      return this.narrow ? 430 : 620;
     // Night materials add a light-uniform pass per visible batch. Keep the
     // nearby 220 m ring detailed, while leaving the horizon in its compact
     // silhouette. Indoor sites stay pinned by the walk controller above.
@@ -583,7 +725,7 @@ export class ShanghaiStream {
   private wanted(t: Tile) {
     if (this.wantsWalk(t)) return true;
     const range = this.detailRange(t);
-    return t.distance <= range && (t.distance < 50 || this.frustum.intersectsBox(t.bounds));
+    return !t.occluded && t.distance <= range && (t.distance < 50 || this.frustum.intersectsBox(t.bounds));
   }
 
   private retained(t: Tile, distance = t.distance) {
@@ -591,26 +733,48 @@ export class ShanghaiStream {
     return this.wantsWalk(t) || distance <= this.detailRange(t) + margin;
   }
 
+  get detailErrors() {
+    let count=0;
+    for (const t of this.failed) if (!t.close && this.wanted(t)) count++;
+    return count;
+  }
+
+  retryDetails() {
+    if (this.closed || this.suspended || this.signal.aborted) return;
+    for (const t of this.failed) if (!t.pending) this.clearRetry(t);
+    this.needsSelection=true;
+    this.pump();
+    this.redraw();
+  }
+
+  private priority(t:Tile) {
+    if (this.wantsWalk(t)) return -1000;
+    if (this.subject && t.part.site===this.subject) return -750;
+    if (t.part.indoor && t.distance<1) return -500;
+    const facing=t.bounds.getCenter(this.center).sub(this.eye).normalize().dot(this.forward);
+    // Keep the 50 m reserve around the player, but don't let unseen detail
+    // behind the camera displace a visible doorway or the next street.
+    const behind=t.distance<50 && !this.frustum.intersectsBox(t.bounds);
+    return t.distance+120*(1-facing)+(behind?180:0);
+  }
+
   private pump() {
     if (this.closed || this.suspended || this.signal.aborted) return;
     this.trimResident();
     const now = performance.now();
     const candidates = this.tiles.filter(t => !t.pending && !t.close && t.retryAt <= now && this.wanted(t));
-    const priority = (t:Tile) => {
-      if (this.wantsWalk(t)) return -1000;
-      if (this.subject && t.part.site === this.subject) return -750;
-      if (t.part.indoor && t.distance < 1) return -500;
-      const facing = t.bounds.getCenter(this.center).sub(this.eye).normalize().dot(this.forward);
-      return t.distance + 120*(1-facing);
-    };
-    candidates.sort((a,b) => priority(a)-priority(b));
-    const resident = this.residentDecodedBytes();
+    candidates.sort((a,b) => this.priority(a)-this.priority(b));
+    let resident = this.residentDecodedBytes();
     for (const t of candidates) {
       if (this.loading >= ('build' in t.part ? 1 : this.narrow ? 2 : 3)) break;
       const decodedBytes = this.tileDecodedBytes(t);
       if (this.walkPreparing && !this.wantsWalk(t) &&
           resident + this.loadingBytes + decodedBytes > this.walkPinBudget) continue;
       if (decodedBytes && this.loading && this.loadingBytes + decodedBytes > this.maxLoadingBytes) continue;
+      if (resident+this.loadingBytes+decodedBytes>this.maxResidentBytes && decodedBytes<=this.maxResidentBytes) {
+        this.trimResident(this.loadingBytes+decodedBytes,t);
+        resident=this.residentDecodedBytes();
+      }
       // Do not let the next request push resident detail over the cap. A
       // single landmark larger than the cap is admitted when no other detail
       // is resident or loading, otherwise it would be impossible to reach it.
@@ -693,8 +857,12 @@ export class ShanghaiStream {
       this.eye.copy(camera.position);
       camera.getWorldDirection(this.forward);
       this.frustum.setFromProjectionMatrix(this.matrix);
+      this.sightlines?.prepare(this.eye);
       for (const t of this.tiles) {
         t.distance = t.bounds.distanceToPoint(this.eye);
+        t.occluded=!!this.sightlines && t.distance>85 && t.distance<=this.detailRange(t) &&
+          !(this.subject && this.subject===t.part.site) && !this.wantsWalk(t) &&
+          this.frustum.intersectsBox(t.bounds) && this.sightlines.occluded(t.bounds);
         if (this.wanted(t)) t.useStamp = ++this.useClock;
         if (!t.close && !t.pending) {
           if (t.retryTimer && !this.retained(t)) this.clearRetry(t);
@@ -713,12 +881,15 @@ export class ShanghaiStream {
 
   dispose() {
     this.closed = true;
+    this.cache.clear();
+    this.failed.clear();
     for (const tile of this.tiles) {
       tile.controller?.abort();
       this.clearRetry(tile);
     }
     for (const tile of this.tiles) if (tile.close) {
       tile.releasePlanting?.();
+      this.retireDetail(tile);
       for (const {far} of tile.meshes.values()) far.dispose();
     }
     this.tiles.length = 0;

@@ -1,0 +1,39 @@
+.cube-space .space-popover[data-panel=garage] {
+  --space-width: 414px;
+  top: auto;
+  bottom: var(--space-panel-bottom);
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+.space-garage section {
+  display: grid;
+  grid-template-columns: minmax(0, .89fr) minmax(166px, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 12px 3px;
+}
+.space-garage img { width: 100%; height: auto; }
+.space-garage h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; font-weight: 640; }
+.space-garage h3 svg { color: var(--accent); }
+.space-garage span { display: block; font-size: 13px; margin: 2px 0 9px; }
+.space-garage-actions { display: flex; align-items: center; gap: 4px; }
+.space-garage-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-weight: 560;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--foreground);
+  cursor: pointer;
+  outline: none;
+}
+.space-garage-actions button:first-child { color: var(--background); background: var(--foreground); padding: 0 15px; }
+.space-garage-actions button:first-child:is(:hover,:focus-visible) { background: var(--accent); }
+.space-garage-actions button:last-child:is(:hover,:focus-visible) { color: var(--accent); }
+@media (pointer:coarse) { .space-garage-actions button { min-height: 44px; } }

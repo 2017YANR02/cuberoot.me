@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { RoadLights } from './road-fleet/road-lights';
 import { CityGeometry, type MaterialFactory } from './space-shanghai-geometry';
 import { isShanghaiWalkway, shanghaiRoadWidth, shanghaiStreetMaterial } from './space-shanghai-streets';
 import { waibaiduDeck, waibaiduLevel } from './space-bund-waibaidu-grade';
@@ -233,12 +234,28 @@ export function createShanghaiBridges(material: MaterialFactory) {
   return root;
 }
 
+// Collision and geometry use the same subdivisions. Only the detailed
+// approaches carry a 1.6 m concrete slab. Named spans have their own mesh.
+export const bridgeSliceCount = (length: number) => Math.ceil(length / 8);
+
+export function bridgeSlice(r: ShanghaiRoad, a: Point, b: Point, from: number, to: number, j: number, count: number) {
+  const t0 = j / count, t1 = (j + 1) / count;
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const ax = a[0] + dx * t0, az = a[1] + dz * t0, bx = a[0] + dx * t1, bz = a[1] + dz * t1;
+  const ay = THREE.MathUtils.lerp(from, to, t0), by = THREE.MathUtils.lerp(from, to, t1);
+  const named = r.bridge && !!roadBridgeAt(r, [(ax + bx) / 2, (az + bz) / 2]);
+  const detailed = r.bridge && !named && Math.min(ay, by) >= 2 &&
+    Object.values(SHANGHAI_BRIDGES).some(b => Math.hypot(ax - b.x, az - b.z) < (b.length > 200 ? 1050 : 85));
+  return { t0, t1, ax, az, bx, bz, ay, by, named, depth: detailed ? 1.6 : undefined };
+}
+
 export function createShanghaiRoads(roads: ShanghaiRoad[], material: MaterialFactory,
-  modelledSurfaces = new Set<number>(), replacementOnly = false) {
+  modelledSurfaces = new Set<number>(), replacementOnly = false, lamps?: RoadLights) {
   const g = new CityGeometry(), elevations = roadLevels(roads, false);
   g.group.name = 'Shanghai roads and graded approaches';
   const asphalt = shanghaiStreetMaterial(material, false, true), concrete = material(0xafafa3, 0, .82), steel = material(0xb3b8b0, .25, .6);
   const paving = shanghaiStreetMaterial(material, true);
+  lamps?.receive(asphalt); lamps?.receive(paving);
   // OSM crossings overlap the road in plan. Asphalt must win their coincident
   // depth; paint is supplied separately by the detailed Bund streetscape.
   paving.polygonOffset = true; paving.polygonOffsetFactor = 1; paving.polygonOffsetUnits = 2;
@@ -258,33 +275,29 @@ export function createShanghaiRoads(roads: ShanghaiRoad[], material: MaterialFac
       const a = r.points[i - 1], b = r.points[i], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
       if (len < .01) continue;
       const width = shanghaiRoadWidth(r), nx = -dz / len * width / 2, nz = dx / len * width / 2;
-      const steps = r.bridge ? Math.ceil(len / 8) : 1;
+      const steps = r.bridge ? bridgeSliceCount(len) : 1;
       for (let j = 0; j < steps; j++) {
-        const t0 = j / steps, t1 = (j + 1) / steps;
-        const ax = a[0] + dx * t0, az = a[1] + dz * t0, bx = a[0] + dx * t1, bz = a[1] + dz * t1;
-        if (r.bridge && roadBridgeAt(r, [(ax + bx) / 2, (az + bz) / 2])) continue;
-        const ay = THREE.MathUtils.lerp(elevations[index][i - 1], elevations[index][i], t0), by = THREE.MathUtils.lerp(elevations[index][i - 1], elevations[index][i], t1);
+        const {t0,t1,ax,az,bx,bz,ay,by,named,depth} =
+          bridgeSlice(r,a,b,elevations[index][i-1],elevations[index][i],j,steps);
+        if (named) continue;
         surfacePositions.push(ax - nx, ay, az - nz, ax + nx, ay, az + nz, bx + nx, by, bz + nz, ax - nx, ay, az - nz, bx + nx, by, bz + nz, bx - nx, by, bz - nz);
         if (!isShanghaiWalkway(r)) {
           const lit = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified'].includes(r.kind ?? '') && width >= 5;
           const start = lit ? (along + len * t0) / 34 : -1000, end = lit ? (along + len * t1) / 34 : -1000;
           roadUV.push(start, -1, start, 1, end, 1, start, -1, end, 1, end, -1);
         }
-        if (!r.bridge || Math.min(ay, by) < 2) continue;
-        // Detailed supports are limited to the bridge approaches, not every city viaduct.
-        const detailed = Object.values(SHANGHAI_BRIDGES).some(b => Math.hypot(ax - b.x, az - b.z) < (b.length > 200 ? 1050 : 85));
-        if (!detailed) continue;
+        if (!depth) continue;
         for (const side of [-1, 1]) {
           const v0: Vec3 = [ax + side * nx, ay, az + side * nz], v1: Vec3 = [bx + side * nx, by, bz + side * nz];
           const a = side === 1 ? v1 : v0, b = side === 1 ? v0 : v1;
-          sidePositions.push(...a, ...b, b[0], b[1] - 1.6, b[2], ...a, b[0], b[1] - 1.6, b[2], a[0], a[1] - 1.6, a[2]);
+          sidePositions.push(...a, ...b, b[0], b[1] - depth, b[2], ...a, b[0], b[1] - depth, b[2], a[0], a[1] - depth, a[2]);
           g.beam([v0[0], ay + .8, v0[2]], [v1[0], by + .8, v1[2]], .13, steel);
           g.box([.12, .9, .12], [v0[0], ay + .45, v0[2]], steel);
         }
-        sidePositions.push(ax - nx, ay - 1.6, az - nz, bx + nx, by - 1.6, bz + nz, ax + nx, ay - 1.6, az + nz,
-          ax - nx, ay - 1.6, az - nz, bx - nx, by - 1.6, bz - nz, bx + nx, by - 1.6, bz + nz);
+        sidePositions.push(ax - nx, ay - depth, az - nz, bx + nx, by - depth, bz + nz, ax + nx, ay - depth, az + nz,
+          ax - nx, ay - depth, az - nz, bx - nx, by - depth, bz - nz, bx + nx, by - depth, bz + nz);
         pierDistance += len / steps;
-        if (pierDistance >= 32) { pierDistance %= 32; g.box([2.3, ay - 1.6, 2.3], [ax, (ay - 1.6) / 2, az], concrete); }
+        if (pierDistance >= 32) { pierDistance %= 32; g.box([2.3, ay - depth, 2.3], [ax, (ay - depth) / 2, az], concrete); }
       }
       along += len;
     }

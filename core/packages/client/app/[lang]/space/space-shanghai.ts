@@ -12,6 +12,8 @@ import { westBundExposure } from './space-xuhui-exposure';
 import { WestBundRuntime } from './space-xuhui-runtime';
 import { attachDistricts, fetchDistricts } from './space-shanghai-districts';
 import { ShanghaiStream, streamedCity } from './space-shanghai-stream';
+import { ShanghaiBatches } from './space-shanghai-batches';
+import { cityMapPath } from './space-shanghai-policy';
 import { waitanyuanFinish, waitanyuanRole } from './space-bund-waitanyuan-finish';
 import { heroesFinish, heroesRole } from './space-bund-heroes-finish';
 import { shanghaiDistantGlass } from './space-shanghai-distant-glass';
@@ -22,7 +24,7 @@ import * as THREE from 'three';
 import shanghaiCameras from './space-shanghai-cameras.json';
 import { Footprints } from './space-shanghai-footprints';
 import type { VesselWakeState } from './space-vessel-wake';
-import { registerVesselWater } from './space-vessel-navigation';
+import { registerVesselRoute, registerVesselWater } from './space-vessel-navigation';
 import { HuangpuSurface } from './space-shanghai-wave-surface';
 import { BRIDGE_LIGHTS, DEFAULT_BRIDGE_LIGHT, type BridgeLight, type RiverColor, type Vec3, type Weather } from './space-state';
 import { createShanghaiBridges, createShanghaiRoads, shanghaiRoadElevations, type ShanghaiRoad } from './space-shanghai-bridges';
@@ -62,6 +64,7 @@ import { astorFinish, astorRole } from './space-bund-astor-finish';
 import { regentStone } from './space-bund-regent-stone';
 import { ballroomLights, hotelStone } from './space-shanghai-hotel-materials';
 import { masonry, sheetMetal } from './space-shanghai-masonry';
+import { riverSilhouette } from './space-shanghai-river-lod';
 import { reflectCity } from './space-shanghai-reflections';
 import { EYE_BRASS, EYE_JADE, eyeMaterial } from './space-shanghai-tower-eye-light';
 import { TOWER_INNER, TOWER_SKIN, towerGlass } from './space-shanghai-tower-glass';
@@ -76,8 +79,9 @@ import { bindDistrictRoof, districtRoof, districtRoofMapper } from './space-shan
 import { applyNewsStone } from './space-shanghai-bund';
 import { applyCommercialFixtures } from './space-shanghai-commercial-bank';
 import { loadSpaceBlender, SPACE_ASSET_SOURCE, type SpaceAssetProgress } from './space-blender';
-import { ShanghaiTraffic } from './space-shanghai-traffic';
+import { ShanghaiTraffic, type TrafficObstacle } from './space-shanghai-traffic';
 import { ShanghaiFacadeLighting } from './space-shanghai-lighting';
+import { RoadLights } from './road-fleet/road-lights';
 import { BlenderInteriorMirrors, guardPlanarReflection } from './space-planar-reflections';
 
 type Point = [number, number];
@@ -125,6 +129,7 @@ export class ShanghaiScene {
   private abort = new AbortController();
   private disposed = false;
   private cameraDetail = 1;
+  private reflectionRevision = 0;
   private surface?: HuangpuSurface;
   pilot:VesselWakeState|null=null;
   get darkness(){ return this.night.value; }
@@ -141,8 +146,14 @@ export class ShanghaiScene {
   streets?: BundRoads;
   terrain?: ShanghaiTerrain;
   stream?: ShanghaiStream;
+  batches?: ShanghaiBatches;
+  private reflectedSkyline?: ReturnType<typeof riverSilhouette>;
+  visitReflectionMaterial(visit: (mesh: THREE.Object3D) => void) {
+    this.reflectedSkyline?.visitMaterial(visit);
+  }
   private distantGlass?: ReturnType<typeof shanghaiDistantGlass>;
   private traffic?: ShanghaiTraffic;
+  readonly blockedByTraffic=(vehicle:TrafficObstacle,from?:THREE.Vector3,fromYaw?:number)=>this.traffic?.blocked(vehicle,from,fromYaw)??false;
   private banks: Polygon[] = [];
   private night = { value: 0 };
   private creekGate = new CreekGate();
@@ -161,23 +172,38 @@ export class ShanghaiScene {
   private homeWindows = shanghaiWindowTexture(false);
   private materials = new Set<THREE.Material>();
   private facadeLighting: ShanghaiFacadeLighting;
+  readonly roadLights?: RoadLights;
   private westBund: WestBundRuntime;
   private skylineDetail?: ReturnType<typeof skylineDetail>;
   private riverDetail?: (camera: THREE.PerspectiveCamera) => void;
   withOriginalHorizon = (draw: () => void) => draw();
 
-  constructor(private narrow: boolean, private changed: () => void, private source: 'blender' | 'bootstrap' = SPACE_ASSET_SOURCE, private progress?: (progress: SpaceAssetProgress) => void, private streaming = false, private progressive = false, private landing?:ShanghaiView | null) {
+  constructor(private narrow: boolean, private changed: () => void, private source: 'blender' | 'bootstrap' = SPACE_ASSET_SOURCE,
+    private progress?: (progress: SpaceAssetProgress) => void, private streaming = false, private progressive = false,
+    private landing?:ShanghaiView | null, private renderer?: THREE.WebGLRenderer) {
     this.root.name = 'Shanghai Huangpu River';
     this.facadeLighting = new ShanghaiFacadeLighting(narrow);
+    if (progressive) this.roadLights = new RoadLights();
     this.westBund = new WestBundRuntime(narrow,changed,this.root);
     this.root.add(this.facadeLighting.root);
     this.textures.add(this.officeWindows); this.textures.add(this.homeWindows);
     this.ready = this.load().then(()=>{
       if (this.disposed) return;
       this.skylineDetail=skylineDetail(this.root);
+      if (this.progressive && this.terrain) this.traffic?.activatePedestrians(this.terrain, this.material.bind(this), this.narrow);
       if (this.progressive && this.boats) this.riverVessels=installRiverVessels(this.boats,this.night,this.narrow);
       // The Blender capture and verification entry points retain their original geometry.
-      if (this.progressive) this.withOriginalHorizon = prepareHorizon(this.root, this.abort.signal);
+      if (this.progressive) {
+        const drawOriginal = prepareHorizon(this.root, this.abort.signal);
+        const batches = this.batches;
+        this.withOriginalHorizon = draw => {
+          this.reflectionRevision++;
+          try {
+            if (batches) batches.original(() => drawOriginal(draw));
+            else drawOriginal(draw);
+          } finally { this.reflectionRevision++; }
+        };
+      }
     });
   }
 
@@ -187,6 +213,7 @@ export class ShanghaiScene {
     // the shared finish program regardless of which tile compiles first.
     if (!m.userData.spaceIllumination) this.material(m.color.getHex(), m.metalness, m.roughness, 0, m, true);
     this.westBund.bind(m, key);
+    this.roadLights?.receiveFinish(m, key);
   }
 
   private material(color: number, metalness = 0, roughness = .8, illumination = 0, target?: THREE.MeshStandardMaterial, withNight = false) {
@@ -248,32 +275,46 @@ export class ShanghaiScene {
     try {
       const signal = this.abort.signal;
       const early = this.source === 'bootstrap' && !this.streaming;
-      const [response,skyline,preview,signs] = await Promise.all([
-        fetch('/assets/space/shanghai-v1/huangpu.json?v=20260908-traffic', {signal}),
-        early ? loadSkyline(signal) : undefined,
-        early && this.progressive && typeof Worker !== 'undefined' ? fetchDistricts(signal).catch(error=>{
+      const fallback = () => Promise.all([
+        loadSkyline(signal),
+        this.progressive && typeof Worker !== 'undefined' ? fetchDistricts(signal).catch(error=>{
           if (!this.disposed) console.warn('Shanghai preview unavailable',error);
         }) : undefined,
-        early ? fetch(signFontUrl,{signal}) : undefined,
-      ]);
+        fetch(signFontUrl,{signal}),
+      ] as const);
+      const streamed = this.streaming ? streamedCity(signal, this.progress, this.renderer).catch(error => {
+        if (!this.disposed) console.warn('Shanghai packages unavailable, using standard scene', error);
+      }) : undefined;
+      const [response,bootstrap] = await Promise.all([fetch(cityMapPath, {signal}), early ? fallback() : undefined]);
       if (!response.ok) throw new Error(`Shanghai map HTTP ${response.status}`);
       const data: unknown = await response.json(); validateShanghaiData(data);
       const heights = shanghaiRoadElevations(data.roads);
       this.streets = bundRoads(data.roads,heights);
       this.terrain = new ShanghaiTerrain(data.roads,heights,data.polygons);
+      // Build the full static collision index while the map response is
+      // already in hand. Travel modes can then start without spending their
+      // first input frame indexing thousands of polygons and road segments.
+      this.terrain.prepareCollisionIndex();
       this.sailing.terrain = this.terrain;
+      registerVesselRoute(this.terrain, data.river);
       if (this.disposed) return;
       this.route = HuangpuSailing.route(data.river);
       this.banks = data.polygons.filter(p => p.kind === 'water' || p.kind === 'green');
       if (this.streaming) {
-        const pack = await streamedCity(this.abort.signal, this.progress).catch(error => {
-          if (!this.disposed) console.warn('Shanghai packages unavailable, using standard scene', error);
-        });
-        if (pack) { await this.loadBlender(data, pack); return; }
+        const pack = await streamed;
+        if (pack) {
+          this.root.userData.spaceRevision = pack.revision;
+          this.root.userData.spaceExport = pack.source;
+          await this.loadBlender(data, pack);
+          return;
+        }
         if (this.disposed) return;
       }
-      if (this.source === 'blender') { await this.loadBlender(data); return; }
-      const horizon = skyline ?? await loadSkyline(signal);
+      // Never translate a transient stream failure into a multi-gigabyte
+      // authoring download. The bundled city uses the same cameras and terrain.
+      if (!this.streaming && this.source === 'blender') { await this.loadBlender(data); return; }
+      this.root.userData.spaceSource = 'bootstrap';
+      const [horizon, preview, fontResponse] = bootstrap ?? await fallback();
       if (this.disposed) return;
       // Coverage travels with the preview. The foreground only needs to load
       // the modelling catalogue itself on the non-worker fallback path.
@@ -281,7 +322,6 @@ export class ShanghaiScene {
       if (this.disposed) return;
       const sites = preview ?? generators;
       const keys = new Set(sites.map(site => site.key));
-      const fontResponse = signs ?? await fetch(signFontUrl, { signal: this.abort.signal });
       if (!fontResponse.ok) throw new Error(`Bund sign font HTTP ${fontResponse.status}`);
       const fontData = await fontResponse.json();
       if (this.disposed) return;
@@ -340,8 +380,8 @@ export class ShanghaiScene {
         batch.footprints.add(p);
         if (i % 700 === 699) { await new Promise(resolve => setTimeout(resolve, 0)); if (this.disposed) return; }
       }
-      this.root.add(createShanghaiRoads(data.roads, this.material.bind(this), walks));
-      if (!keys.has('bundSidewalk')) this.root.add(createBundStreets(data.roads, data.polygons, this.material.bind(this)));
+      this.root.add(createShanghaiRoads(data.roads, this.material.bind(this), walks, false, this.roadLights));
+      if (!keys.has('bundSidewalk')) this.root.add(createBundStreets(data.roads, data.polygons, this.material.bind(this), this.roadLights));
       this.root.add(createShanghaiQuays(data.polygons, this.material.bind(this), keys));
       this.traffic = new ShanghaiTraffic(data.roads, this.material.bind(this), this.narrow);
       this.root.add(this.traffic.root);
@@ -382,7 +422,10 @@ export class ShanghaiScene {
         (m, key) => this.bindWestBund(m, key), authored, this.terrain);
       this.facadeLighting.register(this.root);
       this.bindFoliage();
-      for (const t of reflectCity(this.root, data.polygons, data.roads)) this.textures.add(t);
+      const reflection = reflectCity(this.root, data.polygons, data.roads);
+      for (const texture of reflection.textures) this.textures.add(texture);
+      await reflection.ready;
+      if (this.disposed) return;
       this.distantGlass = shanghaiDistantGlass(this.root, this.materials);
       this.creekGate.bind(this.root);
       this.regentMirror = installRegentMirror(this.root, this.narrow);
@@ -395,6 +438,7 @@ export class ShanghaiScene {
   private finishStreet(m: THREE.MeshStandardMaterial, data: ShanghaiData) {
     const texture = streetSurface(m, data, this.night, this.narrow);
     if (texture) this.textures.add(texture);
+    this.roadLights?.receive(m);
   }
 
   // The export and authoring path must not capture these additions a second time.
@@ -510,7 +554,8 @@ export class ShanghaiScene {
         (m, key) => this.bindWestBund(m, key), undefined, this.terrain);
       this.bindFoliage();
     }
-    for (const t of reflectCity(scene, data.polygons, data.roads)) this.textures.add(t);
+    const reflection = reflectCity(scene, data.polygons, data.roads, this.progressive ? this.abort.signal : undefined);
+    for (const texture of reflection.textures) this.textures.add(texture);
     this.distantGlass = shanghaiDistantGlass(scene, this.materials);
     this.creekGate.bind(scene);
     this.regentMirror = installRegentMirror(scene, this.narrow);
@@ -546,8 +591,15 @@ export class ShanghaiScene {
     river.renderOrder = water.renderOrder;
     water.parent!.add(river); water.removeFromParent();
     this.facadeLighting.register(scene);
-    if (pack) this.stream = new ShanghaiStream(pack.tiles, nodes, this.abort.signal, this.changed, this.narrow, this.night);
-    this.changed();
+    if (pack) {
+      this.stream = new ShanghaiStream(pack.tiles, nodes, this.abort.signal, this.changed, this.narrow, this.night, pack.profiles, this.terrain?.sightlines);
+      if (this.progressive) {
+        this.batches = new ShanghaiBatches(this.root, nodes, this.night);
+        if (!this.narrow) this.reflectedSkyline = riverSilhouette(nodes,this.night,river.material,boats as THREE.InstancedMesh[]);
+      }
+    }
+    await reflection.ready;
+    if (!this.disposed) this.changed();
   }
 
   private restoreBlenderMaterial(m: THREE.MeshStandardMaterial, bank?: { width: number; axes: number[]; wingAxes: number[]; wingZ: number }) {
@@ -630,9 +682,15 @@ export class ShanghaiScene {
       if (key.endsWith('-news-two-stone-zones')) applyNewsStone(m);
       if (bank && key.includes('-commercial-bank-fixtures-')) applyCommercialFixtures(m, bank.width, bank.axes, bank.wingAxes, bank.wingZ);
     } else if (roof) roofMetal(factory, m.color.getHex(), Number(roof[1]), Number(roof[2]));
-    else if (street) shanghaiStreetMaterial(factory, street[1] === 'true', street[2] === 'true');
+    else if (street) {
+      shanghaiStreetMaterial(factory, street[1] === 'true', street[2] === 'true');
+      this.roadLights?.receive(m);
+    }
     else if (tower) glazing(factory, this.officeWindows, m.color.getHex(), Number(tower[1]), Number(tower[2]), tower[3] === 'true');
-    else if (key.endsWith('-bund-marking-aa')) applyShanghaiMarking(m);
+    else if (key.endsWith('-bund-marking-aa')) {
+      applyShanghaiMarking(m);
+      this.roadLights?.receive(m);
+    }
     else if (key === 'oriental-pearl-panels-v1') pearlGlazing(factory(m.color.getHex(), m.metalness, m.roughness, .012));
     else if (key === 'oriental-pearl-core-v1' || key === 'oriental-pearl-panel-v1' || key === 'oriental-pearl-window-v1') {
       pearlCladding(factory(m.color.getHex(), m.metalness, m.roughness, .001),
@@ -653,6 +711,7 @@ export class ShanghaiScene {
       }
       else if (key && !key.includes('onBeforeCompile') && !key.includes('trafficVisibility')) throw new Error(`Unsupported Blender material: ${key}`);
     }
+    if (!key.startsWith('xuhui-')) this.roadLights?.receiveFinish(m, key);
     m.needsUpdate = true;
   }
 
@@ -668,10 +727,11 @@ export class ShanghaiScene {
     // Reflection coordinates are projected in world space. Reuse the last
     // projection between nearby frames on a ride, but refresh immediately
     // after a turn or jump. A short dolly can reuse the world projection
-    // across several frames. Refresh at rest even with weather motion off.
+    // across several frames. Only the low-frequency reflected scene is
+    // cached. Normals, rain, foam, boat wakes and ripples update every frame.
     const origin = new THREE.Vector3(), orientation = new THREE.Quaternion();
     const visible=riverVisibility(geometry);
-    let stamp = -Infinity, lens = NaN;
+    let stamp = -Infinity, lens = NaN, aspect = NaN, revision = -1, detail = 1;
     water.onBeforeRender = (...args) => {
       if (args[2].userData.spaceRearView) return;
       const camera = args[2], eye:THREE.Vector3 = m.uniforms.eye.value;
@@ -681,16 +741,35 @@ export class ShanghaiScene {
       if (river==='outside') return;
       const far=river==='distant';
       if (!far && eye.y<72) surface.prepareRain();
-      const maxAge = far ? 320 : this.cameraDetail < .5 ? 180 : 124;
-      if (this.cameraDetail < 1 && this.lastTime-stamp<maxAge && Math.abs(lens/zoom-1)<.12 &&
-          eye.distanceToSquared(origin)<Math.max(far?360:2.25,eye.y*eye.y*.2) &&
-          Math.abs(orientation.dot(camera.quaternion))>(far?.989:.9984)) return;
+      const moving = this.cameraDetail < 1;
+      const maxAge = far ? 320 : eye.y<5 ? 90 : this.cameraDetail < .5 ? 180 : 124;
+      if (revision===this.reflectionRevision && this.lastTime-stamp<maxAge &&
+          (moving || detail === 1) && Math.abs(lens/zoom-1)<(moving?.08:.001) &&
+          Math.abs(aspect/camera.projectionMatrix.elements[0]-1)<(moving?.08:.001) &&
+          eye.distanceToSquared(origin)<(moving?Math.max(far?360:2.25,eye.y*eye.y*.2):.0001) &&
+          Math.abs(orientation.dot(camera.quaternion))>(moving?(far?.989:.9984):.999999)) return;
       stamp = this.lastTime;
+      revision = this.reflectionRevision;
+      detail = this.cameraDetail;
       origin.copy(eye);
       orientation.copy(camera.quaternion);
       lens = zoom;
-      reflect(...args);
-      surface.captureProjection();
+      aspect = camera.projectionMatrix.elements[0];
+      // The parent render has already updated every world matrix. The
+      // reflected camera is independent and still updates its own transform.
+      const scene=args[1], auto=scene.matrixWorldAutoUpdate;
+      scene.matrixWorldAutoUpdate=false;
+      try {
+        const skyline = moving && this.reflectedSkyline;
+        const draw = () => reflect(...args);
+        if (skyline && eye.y > 64) skyline.draw(scene, this.root, draw);
+        else if (!(skyline && this.batches?.withNearbyReflections(eye, 165,
+          (near, replaced) => skyline.draw(scene, this.root, draw, near, replaced)))) {
+          if (this.batches) this.batches.reflect(draw);
+          else draw();
+        }
+        surface.captureProjection();
+      } finally { scene.matrixWorldAutoUpdate=auto; }
     };
     guardPlanarReflection(water);
     water.rotation.x = -Math.PI / 2; water.position.y = -.5; water.userData.spaceBackdrop = true;
@@ -771,6 +850,7 @@ export class ShanghaiScene {
   }
 
   setWeather(weather: Weather, night: number, sunDirection: THREE.Vector3, riverColor: RiverColor = 'huangpu', timeOfDay?: string) {
+    this.reflectionRevision++;
     this.interiorMirrors?.invalidateProbe();
     this.night.value = night;
     this.creekGate.weather(weather);
@@ -800,7 +880,7 @@ export class ShanghaiScene {
     return { banks: this.banks, car: this.traffic?.nearestCar(eye), boats: this.boats };
   }
 
-  update(time: number, motion: boolean, camera: THREE.PerspectiveCamera, target: THREE.Vector3, traveller?: THREE.Vector3, detail = 1) {
+  update(time: number, motion: boolean, camera: THREE.PerspectiveCamera, target: THREE.Vector3, traveller?: THREE.Vector3, detail = 1, roadUser?: TrafficObstacle) {
     const dt = this.lastTime ? Math.min(.1, (time - this.lastTime) / 1000) : 0; this.lastTime = time;
     if (motion) this.elapsed += dt;
     if (this.route && this.boats) {
@@ -821,7 +901,9 @@ export class ShanghaiScene {
     this.regentMirror?.update(camera);
     this.museumMirror?.update(camera);
     this.interiorMirrors?.update(camera, !this.lightingTransitioning);
-    this.traffic?.update(this.elapsed, traveller, camera.position, camera);
+    const parked=this.terrain?.parked;
+    const obstacles=parked ? (roadUser ? [roadUser,parked] : [parked]) : roadUser ? [roadUser] : undefined;
+    this.traffic?.update(this.elapsed, traveller, camera.position, camera, obstacles);
     return shadowChanged;
   }
 
@@ -831,6 +913,8 @@ export class ShanghaiScene {
     this.regentMirror?.dispose();
     this.museumMirror?.dispose();
     this.interiorMirrors?.dispose();
+    this.traffic?.dispose();
+    this.traffic = undefined;
     this.root.traverse(o => {
       if (o instanceof THREE.Mesh) { o.geometry.dispose(); for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.materials.add(m); }
       if (o instanceof THREE.InstancedMesh) o.dispose();
@@ -841,6 +925,8 @@ export class ShanghaiScene {
       this.surface.dispose();
       this.surface = undefined;
     }
+    this.reflectedSkyline?.dispose();
+    this.batches?.dispose();
     this.facadeLighting.dispose();
     this.westBund.dispose();
     this.materials.forEach(m => m.dispose()); this.textures.forEach(t => t.dispose()); this.root.clear();

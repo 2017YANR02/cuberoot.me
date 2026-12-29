@@ -198,7 +198,9 @@ export class HuangpuSailing {
       this.centre.setFromMatrixPosition(this.board);
     }
 
-    if (!view) return;
+    // The voyage camera can still be set on the hand-off frame. Keep the
+    // fleet moving and avoiding the player, but leave the helm in control.
+    if (!view || player) return;
     if (view==='air') {
       route.getPoint(Math.min(.998,t),camera.position);
       route.getPoint(Math.min(1,(distance+460)/length),target);

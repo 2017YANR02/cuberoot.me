@@ -1,6 +1,8 @@
+import { spaceHidden, watchSpaceWindow } from '../space-window';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { releaseShanghaiBuffer, trackShanghaiGeometry } from '../space-shanghai-buffer';
 import pier from './liandao.json';
 import { createGulls } from './gulls';
 import { moor } from './mooring';
@@ -25,14 +27,39 @@ const views = {
 type View = keyof typeof views;
 type Shot = typeof views.photo;
 
-async function model() {
-  const response = await fetch(asset + '.json', { cache: 'no-cache' });
+async function model(signal?: AbortSignal) {
+  const response = await fetch(asset + '.json', { cache: 'no-cache', signal });
   if (!response.ok) throw new Error('Liandao manifest ' + response.status);
   const { sha256 } = await response.json();
   if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256)) {
     throw new Error('Invalid Liandao model version');
   }
-  return (await new GLTFLoader().loadAsync(asset + '.glb?v=' + sha256)).scene;
+  // Keep each visit's download independently cancellable. Three's FileLoader
+  // shares in-flight loads by URL, including across a rapid close and reopen.
+  const binary = await fetch(asset + '.glb?v=' + sha256, { signal });
+  if (!binary.ok) throw new Error('Liandao model ' + binary.status);
+  const bytes = await binary.arrayBuffer();
+  signal?.throwIfAborted();
+  return (await new GLTFLoader().parseAsync(bytes, asset.slice(0, asset.lastIndexOf('/') + 1))).scene;
+}
+
+function disposeIsland(island: THREE.Group) {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const buffers = new Set<ArrayBuffer>();
+  island.traverse(mesh => {
+    if (!(mesh instanceof THREE.Mesh)) return;
+    if (mesh instanceof THREE.InstancedMesh) mesh.dispose();
+    geometries.add(mesh.geometry);
+    for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(mat);
+  });
+  for (const geometry of geometries) {
+    trackShanghaiGeometry(buffers, geometry);
+    geometry.dispose();
+  }
+  materials.forEach(material => material.dispose());
+  // parseAsync owns this copy. No other visit or city renderer uses its data.
+  buffers.forEach(releaseShanghaiBuffer);
 }
 
 // Salt marks in world units stay on the masonry as the camera and sun move.
@@ -69,10 +96,31 @@ function weather(material: THREE.MeshStandardMaterial) {
   };
 }
 
-export async function mountHarbour(host: HTMLElement) {
-  const island = await model();
+export async function mountHarbour(host: HTMLElement, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const island = await model(signal);
+  // A failure during setup or the first render must unwind the same resources
+  // as a normal exit. Release the context last, after the scene and controls.
+  const cleanup: Array<() => void> = [() => disposeIsland(island)];
+  function dispose() {
+    while (cleanup.length) cleanup.pop()!();
+  }
+  try {
+    signal?.throwIfAborted();
+    return { ...createHarbour(host, island, cleanup), dispose };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+}
+
+function createHarbour(host: HTMLElement, island: THREE.Group, cleanup: Array<() => void>) {
   const fleet = moor(island);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  cleanup.unshift(() => {
+    renderer.dispose();
+    renderer.forceContextLoss();
+  });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = true;
@@ -86,6 +134,14 @@ export async function mountHarbour(host: HTMLElement) {
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(44, 1, .22, 15000);
   const controls = new OrbitControls(camera, canvas);
+  let disposed = false;
+  cleanup.push(() => {
+    disposed = true;
+    // OrbitControls attached to the detached canvas root during construction.
+    canvas.remove();
+    controls.dispose();
+  });
+  controls.enabled = false;
   controls.enableDamping = true;
   controls.dampingFactor = .1;
   controls.zoomSpeed = .86;
@@ -98,11 +154,15 @@ export async function mountHarbour(host: HTMLElement) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   let lensFov = camera.fov;
+  const viewport = new THREE.Vector2();
   function size() {
+    if (disposed) return;
     const w = host.clientWidth || window.innerWidth;
     const h = host.clientHeight || window.innerHeight;
-    renderer.setPixelRatio(Math.max(1, Math.min(devicePixelRatio, 2, Math.sqrt(4200000 / (w * h)))));
-    renderer.setSize(w, h);
+    const ratio = Math.max(1, Math.min(devicePixelRatio, 2, Math.sqrt(4200000 / (w * h))));
+    if (viewport.x === w && viewport.y === h && renderer.getPixelRatio() === ratio) return;
+    viewport.set(w, h);
+    renderer.setDrawingBufferSize(w, h, ratio);
     camera.aspect = w / h;
     // 36 × 24 mm gate for the reference photograph. Allow more sky and
     // foreground on tall screens, without stretching the lighthouse.
@@ -112,8 +172,11 @@ export async function mountHarbour(host: HTMLElement) {
   }
   size();
   const sky = createSky(scene);
+  cleanup.push(sky.dispose);
   const birds = createGulls(scene);
+  cleanup.push(birds.dispose);
   const sea = createSea(scene, renderer);
+  cleanup.push(sea.dispose);
   const fill = new THREE.HemisphereLight(0xd2e6ff, 0x9e8672, 1.68);
   const sun = new THREE.DirectionalLight(0xfff4df, 3.74);
   sun.castShadow = true;
@@ -122,14 +185,13 @@ export async function mountHarbour(host: HTMLElement) {
   sun.shadow.camera.far = 2300;
   sun.shadow.normalBias = .019;
   sun.shadow.bias = -.000035;
+  cleanup.push(() => sun.shadow.dispose());
   scene.add(fill, sun, sun.target, island);
 
-  const geometries = new Set<THREE.BufferGeometry>();
   const paints = new Set<THREE.MeshStandardMaterial>();
   const lenses: THREE.MeshStandardMaterial[] = [];
   island.traverse(mesh => {
     if (!(mesh instanceof THREE.Mesh)) return;
-    geometries.add(mesh.geometry);
     mesh.castShadow = mesh.receiveShadow = true;
     for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       if (paints.has(mat)) continue;
@@ -157,6 +219,7 @@ export async function mountHarbour(host: HTMLElement) {
   map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   flare.material.map = map;
+  cleanup.push(() => { flare.material.dispose(); map.dispose(); });
   flare.scale.setScalar(10);
   scene.add(flare);
 
@@ -228,9 +291,10 @@ export async function mountHarbour(host: HTMLElement) {
     controls.maxDistance = Math.max(2800, camera.position.distanceTo(controls.target));
   }
   controls.addEventListener('start', cancel);
+  cleanup.push(() => controls.removeEventListener('start', cancel));
 
   function frame(now: number) {
-    if (!active || document.hidden) return;
+    if (!active || spaceHidden()) return;
     const dt = Math.min(.09, Math.max(0, now - previous) / 1000);
     seconds += dt;
     previous = now;
@@ -263,7 +327,7 @@ export async function mountHarbour(host: HTMLElement) {
   function resume() {
     cancelAnimationFrame(raf);
     previous = performance.now();
-    if (active && !document.hidden) frame(previous);
+    if (active && !spaceHidden()) frame(previous);
   }
   function pause() {
     active = false;
@@ -272,14 +336,16 @@ export async function mountHarbour(host: HTMLElement) {
     controls.enabled = false;
   }
   const resize = new ResizeObserver(size);
+  cleanup.push(() => resize.disconnect());
   resize.observe(host);
-  document.addEventListener('visibilitychange', resume);
+  cleanup.push(watchSpaceWindow(resume), pause);
   host.append(canvas);
   place(views.photo);
   light(0);
   renderer.render(scene, camera);
   return {
     enter(instant: boolean, origin?: { height: number; distance: number }) {
+      if (disposed) return;
       active = controls.enabled = true;
       if (!instant && !reduced.matches && origin) {
         camera.fov = mapFov;
@@ -290,8 +356,9 @@ export async function mountHarbour(host: HTMLElement) {
       resume();
     },
     pause,
-    view(name: View) { fly(views[name], 1380); },
+    view(name: View) { if (active) fly(views[name], 1380); },
     zoom(delta: number) {
+      if (!active) return;
       const start = flight?.to ?? { eye: camera.position, target: controls.target };
       const target = start.target.clone();
       const offset = start.eye.clone().sub(target);
@@ -304,24 +371,5 @@ export async function mountHarbour(host: HTMLElement) {
       fly({ eye: offset.setLength(distance).add(target), target }, 315);
     },
     dusk(on: boolean) { goal = on ? 1 : 0; },
-    dispose() {
-      pause();
-      resize.disconnect();
-      document.removeEventListener('visibilitychange', resume);
-      controls.removeEventListener('start', cancel);
-      controls.dispose();
-      sea.dispose();
-      sky.dispose();
-      birds.dispose();
-      sun.shadow.dispose();
-      island.traverse(obj => { if (obj instanceof THREE.InstancedMesh) obj.dispose(); });
-      geometries.forEach(g => g.dispose());
-      paints.forEach(m => m.dispose());
-      flare.material.dispose();
-      map.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
-      canvas.remove();
-    },
   };
 }

@@ -34,6 +34,7 @@ uniform vec3 uCamPos;
 uniform vec3 uCamFwd;
 uniform float uTime;
 uniform float uRain;
+uniform float uCity;
 uniform vec2 uWindDir;
 uniform float uWindSpeed;
 uniform float uGustiness;
@@ -59,11 +60,16 @@ void main(){
 
   // Only a fraction of the slots are live at low rain rates. Fading a drop in
   // rather than popping it keeps the onset of a squall smooth.
-  float live = step(h.x, clamp(uRain * 1.15, 0.0, 1.0));
+  // h.x also sets the azimuth. Keep light rain around the whole Shanghai
+  // camera instead of cutting a wedge out of the field when the rider turns.
+  float live = step(uCity > 0.5 ? hash11(id) : h.x, clamp(uRain * 1.15, 0.0, 1.0));
 
   // Bias the field toward the camera's view direction: rain behind the lens is
   // wasted geometry, so the box is pushed forward along the look vector.
-  vec3 anchor = uCamPos + uCamFwd * uBox.x * 0.45;
+  // The dense core at 36 m sits behind most street facades. Stagger it
+  // across the foreground using a stable sequence independent of azimuth.
+  float lead = uCity > 0.5 ? mix(0.04, 0.26, fract(id * 0.618034)) : 0.45;
+  vec3 anchor = uCamPos + uCamFwd * uBox.x * lead;
   anchor.y = uCamPos.y;
 
   // terminal velocity of a raindrop, 4 m/s for drizzle to 9 m/s for a downpour
@@ -75,6 +81,12 @@ void main(){
   float fall = mod(h.z * uBox.y + uTime * vy, uBox.y);
   vec3 wp;
   wp.y = anchor.y + uBox.y * 0.55 - fall;
+  // All six vertices share the same centre. Skip the curtain noise and roof
+  // survey for inactive or submerged drops before expanding their quads.
+  if (uCity > 0.5 && (live == 0.0 || wp.y <= uSeaLevel - 0.5)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
 
   // Uniform density in space wastes almost every drop: at 80 m a raindrop is
   // far under a pixel. Biasing the radius toward the camera gives roughly
@@ -97,7 +109,7 @@ void main(){
 
   // The streak is what the shutter integrates: the drop's own length is
   // irrelevant, only how far it travels while the frame is open.
-  float len = clamp(speed * uStreak, 0.30, 3.2) * mix(0.7, 1.3, size);
+  float len = clamp(speed * uStreak, uCity > 0.5 ? 0.10 : 0.30, 3.2) * mix(0.7, 1.3, size);
 
   // A raindrop is a few millimetres across, which is far under a pixel at any
   // useful distance. Rasterising that honestly gives a flickering dotted mess,
@@ -123,6 +135,7 @@ void main(){
   float edge = 1.0 - smoothstep(uBox.x * 0.72, uBox.x, length(wp.xz - anchor.xz));
   float above = smoothstep(-0.5, 2.0, wp.y - uSeaLevel);
   vFade = live * edge * above * curtain * clamp(uRain * 1.6, 0.0, 1.0);
+  if (uCity > 0.5) vFade *= smoothstep(1.5, 4.0, dist);
 
   vUv = vec2(position.x, position.y);
   vWorld = wp;
@@ -142,6 +155,8 @@ in vec3 vWorld;
 
 uniform sampler2D uEnvMap;
 uniform float uEnvMaxLod;
+uniform float uCity;
+uniform vec3 uCityNightLight;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform float uSunIntensity;
@@ -176,7 +191,14 @@ void main(){
 
   // total internal reflection puts a hard glint on the sun side of the drop
   float glint = pow(max(dot(refr, uSunDir), 0.0), 24.0);
+  if (uCity > 0.5) glint *= smoothstep(0.0, 0.18, uSunDir.y);
   vec3 col = lens * (0.85 + body * 0.35) + uSunColor * uSunIntensity * glint * 0.9;
+  if (uCity > 0.5) {
+    // The sky probe misses light from the street below. Reuse the city's
+    // horizon radiance at night and roll off glints below the bloom threshold.
+    col = max(col, uCityNightLight * (2.0 + 4.0 * vSeed * vSeed));
+    col /= 1.0 + col;
+  }
   col += uLightningColor * uAmbientFlash * 2.5;
 
   float a = vFade * body * ends * vThin * 0.7;

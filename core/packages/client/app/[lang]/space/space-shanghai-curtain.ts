@@ -54,7 +54,10 @@ export function curtainSystem(key: string) {
   if (id && Object.hasOwn(systems, id)) return id as System;
 }
 
-export function curtain(m: THREE.Material, id: System) {
+// In the distant pass several buildings share one draw. Keep the exact
+// window layout and the same skyline textures, supplying the individual
+// probe coordinates with each face instead of one uniform per draw.
+export function curtain(m: THREE.Material, id: System, batch?: THREE.Material) {
   const compile = m.onBeforeCompile;
   const system = new THREE.Vector4(...systems[id]);
   const screen = id === 'aurora' ? 1 : id === 'citi' ? 2 : 0;
@@ -75,7 +78,7 @@ export function curtain(m: THREE.Material, id: System) {
   m.userData.spaceShaderKey = 'pudong-glass-' + id + '-v1';
   m.onBeforeCompile = (shader, renderer) => {
     compile.call(m, shader, renderer);
-    Object.assign(shader.uniforms, cityReflectionUniforms(m));
+    Object.assign(shader.uniforms, cityReflectionUniforms(batch ?? m));
     shader.uniforms.pdGrid = { value: system };
     shader.uniforms.pdSeed = { value: seed };
     shader.uniforms.pdFascia = { value: sign ? 1 : 0 };
@@ -87,7 +90,9 @@ export function curtain(m: THREE.Material, id: System) {
     shader.uniforms.pdLobby = { value: lobby ? 1 : 0 };
     if (screen) shader.uniforms.pdArt = { value: screen };
     const varyings = 'varying vec2 pdST; varying vec3 pdPoint, pdNormal;\n';
-    shader.vertexShader = varyings + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    const anchors = batch ? 'attribute vec4 facadeAnchor; flat varying vec4 pdAnchor;\n' : '';
+    shader.vertexShader = anchors + varyings + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      ${batch ? 'pdAnchor=facadeAnchor;' : ''}
       pdST=uv;
       pdPoint=(modelMatrix*vec4(position,1.)).xyz;
       pdNormal=normalize(mat3(modelMatrix)*normal);
@@ -101,6 +106,7 @@ export function curtain(m: THREE.Material, id: System) {
         p+=dot(p,p.yzx+33.33);
         return fract((p.x+p.y)*p.z);
       }
+      ${batch ? '#define PD_VERTEX_ANCHOR' : ''}
       ${skylineShader}
       ${gridFilter}
     ` + shader.fragmentShader;

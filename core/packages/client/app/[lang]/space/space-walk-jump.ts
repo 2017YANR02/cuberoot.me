@@ -1,5 +1,5 @@
 import type { BundWalk } from './space-bund-walk';
-import { WATER_LEVEL, type ShanghaiTerrain } from './space-shanghai-terrain';
+import { WATER_LEVEL, type FootColumn, type ShanghaiTerrain } from './space-shanghai-terrain';
 import { walkFloor, walkObstacleAt, type RoomStyle, type Vec3, type WalkObstacle } from './space-state';
 
 export const GRAVITY = 9.81;
@@ -7,7 +7,6 @@ const normalRise = .7;
 const waterContactEpsilon = 1e-3;
 type Room = { style: RoomStyle; obstacles: readonly WalkObstacle[] };
 type Velocity = { x:number; z:number };
-type Column = {floor:number;safe:boolean;water?:boolean};
 type Plant = { approach:number; duration:number; ax:number; az:number; ay:number };
 
 // Positions track the body relative to standing height, not the soles of
@@ -17,6 +16,7 @@ export class WalkJump {
   private vx:number;
   private vz:number;
   private readonly launch:number;
+  private floor:number;
   private position:Vec3;
   private plant?:Plant;
   private waterContact=false;
@@ -37,14 +37,14 @@ export class WalkJump {
       Number.isFinite(start[2]) ? start[2] : 0,
     ];
     this.position=this.safe=origin;
-    this.launch=origin[1];
+    this.floor=this.launch=origin[1];
     this.vx=Number.isFinite(velocity.x) ? velocity.x : 0;
     this.vz=Number.isFinite(velocity.z) ? velocity.z : 0;
     if (kind==='fall') { this.vy=0; return; }
     const speed=Math.hypot(this.vx,this.vz);
-    if (!walk || !speed) return;
+    if (!speed || terrain?.passThrough) return;
     const ux=this.vx/speed, uz=this.vz/speed;
-    const edge=walk.vaultEdge(origin,ux,uz);
+    const edge=walk ? walk.vaultEdge(origin,ux,uz,terrain) : terrain?.vaultEdge(origin,ux,uz);
     if (!edge) return;
 
     // Plant one shoe on the cap at the apex. The ground impulse aims for
@@ -87,30 +87,36 @@ export class WalkJump {
   }
 
   static stepOff(last:Vec3,edge:Vec3,room:Room,terrain:ShanghaiTerrain|undefined,walk:BundWalk|undefined,velocity:Velocity) {
+    if (terrain?.passThrough) return;
     const fall=new WalkJump(last,room,terrain,walk,velocity,'fall');
     const [x,y,z]=edge, hit=fall.column(x,z,y,y);
     if (!hit || (!hit.water && hit.floor>=y-.227)) return;
-    fall.position=edge;
+    fall.floor=hit.floor;
+    // Unsurveyed dry banks can be 23 cm below the river datum. Crossing
+    // this boundary is a lateral water entry with no vertical impact.
+    if (hit.water && y<=WATER_LEVEL && fall.column(last[0],last[2],y,y)?.safe) {
+      fall.position=[x,WATER_LEVEL,z];
+      fall.splash=[fall.vx,0,fall.vz];
+      fall.landed=true;
+    } else fall.position=edge;
     return fall;
   }
 
-  private column(x:number,z:number,from:number,to:number):Column|null {
+  private column(x:number,z:number,from:number,to:number):FootColumn|null {
     if (this.walk) {
       // Let the trailing shoe clear the vertical face of the ledge on
       // departure. The toes and torso are still checked against the wall.
       const trailing=Math.hypot(x-this.start[0],z-this.start[2])<.29 && to<=this.launch ? .22 : 0;
       return this.walk.jumpColumn(x,z,from,to,this.launch,this.terrain,Math.max(trailing,this.fold*this.bent(Math.min(from,to))));
     }
-    // Keep the crossing preference consistent with ordinary terrain.walk.
-    // A jump over a wall or water gap stays on its launch plane instead of
-    // entering Swim or getting rejected by the static polygon index.
-    if (this.terrain?.passThrough) return {floor:this.launch,safe:true};
-    const floor=this.terrain ? this.terrain.footLevel(x,z,this.launch) ?? this.terrain.footLevel(x,z)
-      : walkFloor(x,z,this.launch,this.room.style) ?? (this.launch>0 ? walkFloor(x,z,0,this.room.style) : null);
-    if (this.terrain && (floor===null || floor<=WATER_LEVEL) && this.terrain.waterAt(x,z))
-      return {floor:WATER_LEVEL,safe:false,water:true};
+    if (this.terrain) {
+      const low=Math.min(from,to);
+      const shoe=this.fold ? low+this.fold*this.bent(low) : undefined;
+      const hit=this.terrain.jumpColumn(x,z,this.launch,shoe);
+      return hit && (hit.water || hit.floor<=Math.max(from,to)+.015) ? hit : null;
+    }
+    const floor=walkFloor(x,z,this.launch,this.room.style) ?? (this.launch>0 ? walkFloor(x,z,0,this.room.style) : null);
     if (floor===null || floor>Math.max(from,to)+.015) return null;
-    if (this.terrain) return {floor,safe:true};
     let safe=true;
     for (const o of this.room.obstacles) {
       if (!walkObstacleAt(o,x,z,floor+.3,Math.max(from,to)+1.8)) continue;
@@ -123,15 +129,23 @@ export class WalkJump {
   advance(dt:number):Vec3 {
     if (!Number.isFinite(dt) || dt<=0) return this.position;
     let [x,y,z]=this.position;
-    // Split exactly at shoe contact and release, and sweep at most 8 cm
-    // horizontally. Changing frame rate or looking around cannot steer flight.
+    // Match the 2 cm cap probes when sprinting. Limit the subdivision
+    // even if a stale input exceeds the fastest supported run (9.6 m/s).
     for (let left=dt;left>1e-9 && !this.landed;) {
       const p=this.plant, pushing=p && p.approach<=1e-9;
-      const h=Math.min(left,1/120,p ? pushing ? p.duration : p.approach : Infinity);
+      let ax=pushing ? p.ax : 0, az=pushing ? p.az : 0;
+      const ay=pushing ? p.ay : -GRAVITY;
+      const speed=Math.hypot(this.vx,this.vz)+(pushing ? Math.hypot(ax,az)/120 : 0);
+      let h=Math.min(left,1/120,Math.max(1/480,.02/speed),p ? pushing ? p.duration : p.approach : Infinity);
+      let ny=y+this.vy*h+ay*h*h/2;
+      // Stop the horizontal probe at the current surface crossing first.
+      // The rest of this substep may already be over a lower tread or bank.
+      if (y>this.floor && ny<this.floor) {
+        h=this.descendingRoot(y,this.floor,this.vy,ay,h);
+        ny=this.floor;
+      }
       left-=h;
-      const ax=pushing ? p.ax : 0, az=pushing ? p.az : 0, ay=pushing ? p.ay : -GRAVITY;
-      const ny=y+this.vy*h+ay*h*h/2;
-      const nx=x+this.vx*h+ax*h*h/2, nz=z+this.vz*h+az*h*h/2;
+      let nx=x+this.vx*h+ax*h*h/2, nz=z+this.vz*h+az*h*h/2;
       let hit=this.column(nx,nz,y,ny);
       if (!hit) {
         this.plant=undefined;
@@ -141,61 +155,62 @@ export class WalkJump {
           // gap. Cancel ascent at a ceiling and recover from the last proven
           // ground point when descending outside the walkable area.
           if (ny>y) { this.vy=0; continue; }
-          // A missing column means the traveller left the indexed walkable
-          // area. Do not leave the camera suspended at the last airborne
-          // sample. The latest safe projection is the only grounded point we
-          // can prove, so use it as the recovery landing.
           [x,y,z]=this.safe;
           this.vx=this.vz=0;
           this.landed=true;
           break;
         }
-        // Inelastic side impact. Never resume the old run after clearing it.
-        this.vx=this.vz=0;
-        // A valid column under the current body means the failed probe was a
-        // horizontal side impact, not a ceiling. Preserve vertical momentum
-        // so a wall cannot freeze the jump halfway through its arc.
-        if (ny>y) {
-          if (hit.safe) this.safe=[x,hit.floor,z];
-          this.vy+=ay*h;
-          y=ny;
-          continue;
-        }
-      } else {
-        if (p) {
-          if (!pushing) p.approach-=h;
-          else if ((p.duration-=h)<=1e-9) this.plant=undefined;
-        }
-        if (ny<=hit.floor && this.vy+ay*h<=0) {
-          // Solve the descending root, including a change of storey. Keep
-          // this tied to the acceleration used for this substep so an
-          // assisted descent cannot silently use the wrong gravity constant.
-          const t=this.descendingRoot(y,hit.floor,this.vy,ay,h);
-          x+=this.vx*t+ax*t*t/2;
-          z+=this.vz*t+az*t*t/2;
-          this.vx+=ax*t;
-          this.vz+=az*t;
-          this.vy+=ay*t;
-          // A water column is only an entry when the feet crossed its top
-          // while descending. This keeps a jump that merely passes over a
-          // mapped water polygon from starting Swim, and avoids a splash for
-          // a fall that was already submerged at construction time.
-          const contactVelocity=this.vy;
-          const atOrAboveWater=(y>hit.floor+waterContactEpsilon) ||
-            (Math.abs(y-hit.floor)<=waterContactEpsilon && contactVelocity < -waterContactEpsilon);
-          if (hit.water && !this.waterContact && atOrAboveWater &&
-              contactVelocity < -waterContactEpsilon) {
-            this.splash=[this.vx,this.vy,this.vz];
-            this.waterContact=true;
-          }
-          this.landed=true;
-          y=hit.floor;
-          if (hit.safe) this.safe=[x,y,z];
-          break;
-        }
-        x=nx; z=nz;
-        this.vx+=ax*h; this.vz+=az*h;
+        // A side impact cancels horizontal motion only. Still solve the
+        // landing in this substep, even if the collision was at touchdown.
+        this.vx=this.vz=ax=az=0;
+        nx=x; nz=z;
+      } else if (p) {
+        if (!pushing) p.approach-=h;
+        else if ((p.duration-=h)<=1e-9) this.plant=undefined;
       }
+      if (ny<=hit.floor+1e-7 && this.vy+ay*h<=0) {
+        // Solve the descending root, including a change of storey. Keep
+        // this tied to the acceleration used for this substep so an
+        // assisted descent cannot silently use the wrong gravity constant.
+        let t=this.descendingRoot(y,hit.floor,this.vy,ay,h);
+        if (hit.floor>this.floor && ny<=hit.floor) {
+          // On rising ground the endpoint height may belong to a step
+          // beyond the computed root. Find the first supported position.
+          let lo=0;
+          t=h;
+          for (let i=0;i<12;i++) {
+            const m=(lo+t)/2, bottom=y+this.vy*m+ay*m*m/2;
+            const mid=this.column(x+this.vx*m+ax*m*m/2,z+this.vz*m+az*m*m/2,y,bottom);
+            if (mid && bottom<=mid.floor) { t=m; hit=mid; }
+            else lo=m;
+          }
+        }
+        x+=this.vx*t+ax*t*t/2;
+        z+=this.vz*t+az*t*t/2;
+        this.vx+=ax*t;
+        this.vz+=az*t;
+        this.vy+=ay*t;
+        // A water column is only an entry when the feet crossed its top
+        // while descending. This keeps a jump that merely passes over a
+        // mapped water polygon from starting Swim, and avoids a splash for
+        // a fall that was already submerged at construction time.
+        const contactVelocity=this.vy;
+        const atOrAboveWater=(y>hit.floor+waterContactEpsilon) ||
+          (Math.abs(y-hit.floor)<=waterContactEpsilon && contactVelocity < -waterContactEpsilon);
+        if (hit.water && !this.waterContact && atOrAboveWater &&
+            contactVelocity < -waterContactEpsilon) {
+          this.splash=[this.vx,this.vy,this.vz];
+          this.waterContact=true;
+        }
+        this.landed=true;
+        if (hit.safe) this.safe=[x,hit.floor,z];
+        if (hit.safe || this.splash) y=hit.floor;
+        else [x,y,z]=this.safe;
+        break;
+      }
+      x=nx; z=nz;
+      this.floor=hit.floor;
+      this.vx+=ax*h; this.vz+=az*h;
       if (hit.safe) this.safe=[x,hit.floor,z];
       this.vy+=ay*h;
       y=ny;

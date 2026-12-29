@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { puddleGLSL, weatherPositionGLSL } from './space-weather-conditions';
 
 /**
  * Film-oriented weather values for the Huangpu riverfront.
@@ -174,7 +175,7 @@ type FilmMaterialPatch = {
 };
 
 const MATERIAL_PATCHES = new WeakMap<THREE.Material, FilmMaterialPatch>();
-const REVISION = 'space-film-weather-v1';
+const REVISION = 'space-film-weather-v2';
 
 function makeUniforms(): FilmUniforms {
   return {
@@ -213,19 +214,24 @@ function patchMaterial(material: THREE.Material): FilmMaterialPatch {
     originalCompile.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
 
-    const hasProjectVertex = shader.vertexShader.includes('#include <project_vertex>');
+    const hasProjectVertex = shader.vertexShader.includes('#include <project_vertex>')
+      && shader.fragmentShader.includes('#include <roughnessmap_fragment>');
     if (hasProjectVertex) {
-      shader.vertexShader = `varying vec3 vFilmWorldPosition;\n${shader.vertexShader}`;
+      shader.vertexShader = `varying vec2 vFilmGround;\n${shader.vertexShader}`;
       shader.vertexShader = shader.vertexShader.replace(
         '#include <project_vertex>',
-        '#include <project_vertex>\n  vFilmWorldPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+        `#include <project_vertex>
+        {
+          ${weatherPositionGLSL}
+          vFilmGround=weatherPosition.xz;
+        }`,
       );
     }
 
     shader.fragmentShader = `
       uniform float uFilmWet, uFilmRain, uFilmFog, uFilmNight, uFilmDusk, uFilmBlue, uFilmSun;
       uniform vec3 uFilmSunColor, uFilmRainColor;
-      ${hasProjectVertex ? 'varying vec3 vFilmWorldPosition;' : ''}
+      ${hasProjectVertex ? puddleGLSL + 'varying vec2 vFilmGround;' : ''}
       ${shader.fragmentShader}
     `;
     if (shader.fragmentShader.includes('#include <color_fragment>')) {
@@ -239,15 +245,15 @@ function patchMaterial(material: THREE.Material): FilmMaterialPatch {
       `);
     }
     if (shader.fragmentShader.includes('#include <roughnessmap_fragment>')) {
-      const puddle = hasProjectVertex
-        ? 'float filmPuddle = fract(sin(dot(vFilmWorldPosition.xz, vec2(127.1, 311.7))) * 43758.5453);'
-        : 'float filmPuddle = .5;';
+      const puddle = hasProjectVertex ? 'weatherPuddle(vFilmGround)' : '.5';
       shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
-        ${puddle}
         float filmWet = clamp(uFilmWet + uFilmRain * .18, 0., 1.);
-        float filmGloss = mix(.68, .38, filmPuddle) * filmWet;
-        roughnessFactor = mix(roughnessFactor, max(.11, roughnessFactor * filmGloss), filmWet);
+        if (filmWet>0.) {
+          float filmGloss = mix(.68, .38, ${puddle});
+          float filmRoughness = min(roughnessFactor, max(.22, roughnessFactor*filmGloss));
+          roughnessFactor = mix(roughnessFactor, filmRoughness, filmWet);
+        }
         roughnessFactor = mix(roughnessFactor, min(.96, roughnessFactor + .12), uFilmFog * .28);
       `);
     }

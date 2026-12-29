@@ -1,15 +1,9 @@
 import type { Point } from './space-shanghai-block';
 import type { Vec3 } from './space-state';
-import { offset } from './space-xuhui-kit';
 import { type Plot } from './space-xuhui-plot';
-import { stations } from './space-xuhui-land';
-import { runningPath } from './space-xuhui-running';
-import { ease, heading, plaza } from './space-xuhui-survey';
+import { runningSections, track, wharf } from './space-xuhui-shore-ground';
 import { cableRail, quayLamp, rescue } from './space-xuhui-theatre-pier';
 import { facade, pathLight, slattedSeat, steps } from './space-xuhui-elements';
-
-const y=plaza+.018;
-const elevation=(v:number)=>y+1.247*ease(-98.83,-71,v)*ease(14.21,-16,v);
 
 function mooringCleat(p:Plot,x:number,y:number,z:number,a:number) {
   const f=facade(p,x,z,a);
@@ -38,26 +32,14 @@ export function runner(p:Plot) {
   p.paint('aged-teak',0xb87e56,.022,.781,.012);
   p.paint('pontoon',0x505858,.39,.612,.004);
   p.paint('joint',0x4a3b35,.08,.65,.008);
-  const route=stations(runningPath,1.921);
-  route[route.length-1]=runningPath[runningPath.length-1];
   // A complete section normal at the joins keeps the two shore segments
   // and the longer elevated section level and gap free, even at the turns.
-  const frame=route.map((pt,i)=>{
-    const a=heading(route[i-1]??pt,route[i+1]??pt);
-    const h=elevation(pt[1]);
-    const xyz=(d:number,r=0):Vec3=>{
-      const [x,z]=i===route.length-1?[pt[0]+d,pt[1]]:offset(...pt,a,0,-d);
-      return [x,h+r,z];
-    };
-    return {pt,a,h,xyz};
-  });
+  const frame=runningSections();
   for(let j=1;j<frame.length;j++){
-    const {xyz:A,pt:[,v]}=frame[j-1],{xyz:B,pt,a,h}=frame[j];
-    const lifted=(v+pt[1])*.5;
-    const onBridge=lifted>-99 && lifted<15;
+    const {xyz:A}=frame[j-1],{xyz:B,a,h,onBridge}=frame[j];
     const strip=(name:string,d:number,e:number,t=0,k=t)=>p.quad(name,A(d,t),B(d,t),B(e,k),A(e,k));
     strip('running-track',-1.444,1.444);
-    for(const [l,r,k] of [[-1.62,-1.5,'liner'],[-1.5,-1.444,'chalk'],[1.444,1.5,'chalk'],[1.5,1.62,'liner']] as const)
+    for(const [l,r,k] of [[-track.half,-1.5,'liner'],[-1.5,-1.444,'chalk'],[1.444,1.5,'chalk'],[1.5,track.half,'liner']] as const)
       strip(k,l,r);
     if(j%2===0)strip('chalk',-.026,.026,.004);
     if(!onBridge)continue;
@@ -68,12 +50,12 @@ export function runner(p:Plot) {
       for(let i=0;i<9;i++){
         const l=1.622+i*.207,r=l+.202;
         const lo=side<0?-r:l,hi=side<0?-l:r;
-        strip((j*19+i*3)%17<4?'aged-teak':'plank',lo,hi,-.016);
+        strip((j*19+i*3)%17<4?'aged-teak':'plank',lo,hi,track.timber);
         strip('joint',lo-.005,lo,-.025);
       }
-      const end=side*3.488;
-      strip('liner',end,end+.116*side,-.025,.015);
-      strip('zinc',end+.116*side,end+.116*side,.015,-.468);
+      const end=side*track.edge;
+      strip('liner',end,end+track.trim*side,-.025,.015);
+      strip('zinc',end+track.trim*side,end+track.trim*side,.015,-.468);
       strip('steel',end+.117*side,end+.117*side,-.397,-.426);
       const stand=side*3.344;
       const corner=(u:number)=>stand+side*u;
@@ -132,11 +114,8 @@ function fender(p:Plot,x:number,z:number,a:number) {
 }
 
 export function landing(p:Plot){
-  const a=Math.PI/2-.2186;
-  const origin:Point=[222.08,-129.05];
-  const pt=(u:number,v:number)=>offset(...origin,a,u,v);
-  const length=40.971,high=.504;
-  p.slab('precast',[pt(0,-4.729),pt(length,-4.729),pt(length,4.729),pt(0,4.729)],-.343,high);
+  const {a,pt,length,high,plan,gangways,stair}=wharf;
+  p.slab('precast',plan,-.343,high);
   for(const s of [-1,1]){
     const u=s>0?length:0;
     p.stick('chalk',pt(u,-4.732),pt(u,4.732),high+.016,.034,.216);
@@ -150,7 +129,7 @@ export function landing(p:Plot){
         p.pole('ink',m,n,high,high+.243,.308,8);
         p.pole('yellow-mooring',m,n,high+.231,high+.323,.422,10);
       }
-      if(s<0)fender(p,...pt(v,-4.733),a+Math.PI);
+      if(s<0)fender(p,...pt(v,wharf.fenderOffset),a+Math.PI);
     }
   }
   for(let i=1;i<9;i++)p.stick('seam',pt(i*length/9,-4.508),pt(i*length/9,4.509),high+.004,.008,.021);
@@ -158,19 +137,16 @@ export function landing(p:Plot){
   for(const u of [2.34,38.64])quayLamp(p,...toXYZ(pt(u,4.128),high),5.064);
   rescue(p,...toXYZ(pt(8.12,4.174),high),a+Math.PI);
   for(const u of [10.834,26.681])slattedSeat(p,...toXYZ(pt(u,3.801),high),3.111,a+Math.PI,true);
-  for(const [u,w] of [[7.496,2.195],[18.441,4.882]]){
-    const v=18.114;
-    const lo=pt(u-w*.5,v),hi=pt(u+w*.5,v),left=pt(u-w*.5,4.7),right=pt(u+w*.5,4.7);
-    const start=y+.054;
+  for(const {lo,hi,left,right,start} of gangways){
     p.quad('precast',toXYZ(lo,start),toXYZ(hi,start),toXYZ(right,high),toXYZ(left,high));
     for(const [top,end] of [[hi,right],[lo,left]]){
-      p.beam('seam',toXYZ(top,start-.134),toXYZ(end,high-.134),.282,4,.264);
+      p.beam('seam',toXYZ(top,start-.134),toXYZ(end,high-.134),wharf.beamWidth,4,.264);
       cableRail(p,top,end,start,high);
     }
   }
   // A short edge stair serves the lower maintenance landing. It stays
   // outside the 9.4 m clear deck and does not interrupt the through route.
-  steps(p,pt(4.25,4.67),pt(4.25,7.58),high-.53,high,1.78,8,true);
+  steps(p,...stair,true);
   for(const u of [10.6,22.4,34.6]){
     const [x,z]=pt(u,4.17);
     pathLight(p,x,high-.012,z,2.25,a);

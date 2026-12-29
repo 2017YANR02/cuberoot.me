@@ -8,6 +8,8 @@ import { SHANGHAI_VIEWS, type ShanghaiView } from './space-shanghai';
 import { visitForView } from './space-shanghai-visits';
 import { walkTours } from './space-bund-trails';
 import { bundPathGroups } from './space-bund-paths';
+import { JournalLinks, JournalPage, type JournalActions, type JournalSection } from './ShanghaiJournal';
+import { featuredStarts, highlights } from './space-shanghai-landmarks-featured';
 
 import { areaNames, district, districts, keys, placeForView, places, type District } from './space-shanghai-places';
 
@@ -98,13 +100,6 @@ const options = keys.map(key => {
 type Choose = (view: ShanghaiView) => void;
 type Area = 'all' | 'building' | District;
 
-// A short list of one-tap destinations before the building directory. The
-// search field remains global, including when a single building is open.
-const highlights: ShanghaiView[] = [
-  'whiteMagnolia','mandarinSuite','bundNorthEnd','regent','peaceAtrium','alibabaTanks','lujiazui','huangpu',
-];
-const featuredStarts: ShanghaiView[] = ['whiteMagnoliaStreet','mandarinEntry','mandarinSuite','wShanghaiRoom','peaceAtrium','regentDoor','tankMeadow','westBundRun'];
-
 export function searchViews(query: string) {
   const words = query.trim().split(/\s+/).map(normalize).filter(Boolean);
   if (!words.length) return;
@@ -159,10 +154,11 @@ function Thumbnail({ view }: { view: ShanghaiView }) {
 }
 
 type Collection = (typeof places)[District][number];
-export default function ShanghaiViews({ current, choose, starts }: {
-  current?: ShanghaiView | null; choose: Choose; starts?: readonly ShanghaiView[];
+export default function ShanghaiViews({ current, choose, starts, journal }: {
+  current?: ShanghaiView | null; choose: Choose; starts?: readonly ShanghaiView[]; journal?: JournalActions;
 }) {
   const [query, setQuery] = useState('');
+  const [section, setSection] = useState<JournalSection>();
   const levels = starts ? visitForView(current)?.levels : undefined;
   const byFloor = levels && levels.length > 1 ? levels : undefined;
   const [area, setArea] = useState<Area>(byFloor ? 'building' : starts && current && district(current)==='west' ? 'west' : 'all');
@@ -177,6 +173,14 @@ export default function ShanghaiViews({ current, choose, starts }: {
   const inBuilding = browse && area === 'building' && byFloor;
   const hint = starts ? tr({zh:'搜索步行起点',en:'Search walking locations'})
     : tr({ zh: '搜索建筑或机位', en: 'Search buildings or views' });
+
+  if (section && journal) return <JournalPage journal={journal} section={section} choose={choose}
+    navigate={navigateChoices} back={() => {
+      setSection(undefined);
+      requestAnimationFrame(() => {
+        list.current?.querySelector<HTMLButtonElement>('[data-journal="'+section+'"]')?.focus({preventScroll:true});
+      });
+    }}/>;
 
   function openGroup(group: Collection) {
     previousScroll.current = list.current?.scrollTop ?? 0;
@@ -203,7 +207,8 @@ export default function ShanghaiViews({ current, choose, starts }: {
       key={key} onClick={()=>choose(key)}>
       <Thumbnail view={key}/>
       <span>{tr(SHANGHAI_VIEWS[key])}</span>
-      {key===current && <Check size={16} aria-hidden="true"/>}
+      {key===current ? <Check size={16} aria-hidden="true"/> : journal?.data.stops.has(key) &&
+        <small>{tr({zh:'已到访',en:'Visited'})}</small>}
     </button>;
   }
   return <div className="space-view-menu" onKeyDown={event => {
@@ -231,6 +236,7 @@ export default function ShanghaiViews({ current, choose, starts }: {
       if (event.key === 'ArrowLeft' && collection) { event.preventDefault(); back(); return; }
       navigateChoices(event);
     }}>
+      {journal && browse && area==='all' && <JournalLinks data={journal.data} open={setSection} choose={choose}/>}
       {inBuilding && byFloor.map(level => <section key={level.height} className="space-place-area">
         <h3>{level.height === 0 ? tr({zh:'地面层',en:'Ground level'})
           : tr({zh:`标高 ${level.height} 米`,en:`Elevation ${level.height} m`})}</h3>

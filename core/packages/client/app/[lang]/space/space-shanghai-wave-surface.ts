@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RIVER_COLORS, type RiverColor, type Weather } from './space-state';
-import { rainIntensity, presets } from './space-weather-conditions';
+import { directSun, weatherProfile } from './space-weather-conditions';
 import { RiverRain } from './space-shanghai-rain';
 import { RiverGrid } from './space-shanghai-river-grid';
 import { HuangpuWakes } from './space-shanghai-wakes';
 import { swimSwell, waveFragment, waveVertex } from './space-shanghai-wave-shader';
 import type { Swim } from './space-swim';
 import { VesselWake } from './space-vessel-wake';
+
+const middaySun = new THREE.Color(0xffead4);
 
 export class HuangpuSurface {
   readonly mesh: Reflector & {material: THREE.ShaderMaterial};
@@ -31,10 +33,15 @@ export class HuangpuSurface {
           textureMatrix:{value:null}, tDiffuse:{value:null}, color:{value:null},
           waterColor:{value:new THREE.Color(RIVER_COLORS.huangpu.color)},
           sunDirection:{value:new THREE.Vector3(-.5,.55,.5).normalize()},
-          sunColor:{value:new THREE.Color(0xffebca)},eye:{value:new THREE.Vector3()},
+          sunColor:{value:middaySun},eye:{value:new THREE.Vector3()},
           time:{value:0},wind:{value:0},rain:{value:0},cloud:{value:0},riverTint:{value:0},drops:{value:null},
         }},
     }) as Reflector & {material:THREE.ShaderMaterial};
+    // Refresh the mip chain only when Reflector renders a new projection.
+    // The movement cache reuses it on intervening frames.
+    const reflection=mesh.getRenderTarget().texture;
+    reflection.generateMipmaps=true;
+    reflection.minFilter=THREE.LinearMipmapLinearFilter;
     mesh.material.lights=true;
     mesh.material.fog=true;
     mesh.receiveShadow=true;
@@ -80,15 +87,18 @@ export class HuangpuSurface {
 
   weather(weather:Weather,sunDirection:THREE.Vector3,riverColor:RiverColor) {
     const {uniforms:u}=this.mesh.material;
-    const [cloud,,,wind]=presets[weather];
+    const {cloud,wind,rain,sunlight}=weatherProfile(weather);
     u.wind.value=Math.min(1,Math.sqrt(wind/22));
-    u.rain.value=rainIntensity(weather);
+    u.rain.value=rain;
     u.cloud.value=cloud;
     u.riverTint.value=Number(riverColor!=='huangpu');
     const naturalStorm=riverColor==='huangpu' && ['typhoon','thunderstorm','downpour'].includes(weather);
     u.waterColor.value.setHex(naturalStorm ? 0x364740 : RIVER_COLORS[riverColor].color);
     u.sunDirection.value.copy(sunDirection);
-    u.sunColor.value.setHex(0xffebca).multiplyScalar((1-.94*cloud)*THREE.MathUtils.smoothstep(sunDirection.y,0,.18));
+    // Match the city's directional light, including the last minutes before
+    // sunset. The sky and window lights already arrive in the reflector.
+    const sun=directSun(Math.asin(THREE.MathUtils.clamp(sunDirection.y,-1,1)));
+    u.sunColor.value.setHex(0xffb66e).lerp(middaySun,sun).multiplyScalar(sunlight*sun);
   }
 
   update(boats:THREE.InstancedMesh|undefined,camera:THREE.PerspectiveCamera,elapsed:number,dt:number) {

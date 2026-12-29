@@ -1,26 +1,17 @@
-export type AtlasRegionId =
-  | 'world' | 'eastAsia' | 'yellowSea' | 'haizhouBay' | 'liandao'
-  | 'xuhuiTanks' | 'xuhuiAirfield' | 'puxiRiverfront' | 'northBund'
-  | 'magnolia' | 'pudongRiverfront' | 'lujiazui';
+// Only layout.tsx (a server component) reads the full camera catalogue. The
+// map receives the projected destinations, not the city renderer or its JSON.
+import cameras from '../space-shanghai-cameras.json';
+import type { ShanghaiView } from '../space-shanghai';
+import { regionAt } from './map-regions';
+import pier from './liandao.json';
+import { geographic } from './coordinates';
 
 export type AtlasBounds = readonly [west: number, south: number, east: number, north: number];
+export type AtlasFocus = readonly [longitude: number, latitude: number];
+type Text = { zh: string; en: string };
+type Region = { id: string; label: Text; detail: Text; bounds: AtlasBounds; focus: AtlasFocus; zoom: number };
 
-export type AtlasRegion = {
-  id: AtlasRegionId;
-  kind: 'region' | 'scene';
-  bounds: AtlasBounds;
-  source: 'earth' | 'asia' | 'bay' | 'coast' | 'liandao' | 'space';
-  label: { zh: string; en: string };
-  detail: { zh: string; en: string };
-  focus: readonly [longitude: number, latitude: number];
-  zoom: number;
-  sceneId?: string;
-  status?: 'inProgress' | 'complete' | 'review';
-};
-
-// Keep these extents in sync with the image sources in globe.ts. They are
-// geographic metadata for overlays and agents, not a second map projection.
-export const atlasRegions: readonly AtlasRegion[] = [
+const areas = [
   {
     id: 'world', kind: 'region', bounds: [-180, -85.051129, 180, 85.051129], source: 'earth',
     label: { zh: '世界', en: 'World' }, detail: { zh: '全球概览', en: 'Global overview' },
@@ -44,75 +35,61 @@ export const atlasRegions: readonly AtlasRegion[] = [
   {
     id: 'liandao', kind: 'region', bounds: [119.316140465, 34.68346448, 119.540719286, 34.867931392], source: 'liandao',
     label: { zh: '连岛', en: 'Liandao' }, detail: { zh: '渔港与灯塔', en: 'Harbour and lighthouse' },
-    focus: [119.42843, 34.77575], zoom: 14.65,
+    focus: [pier.lon, pier.lat], zoom: 14.65,
   },
-  // These are the real Shanghai scene blocks already represented by the
-  // local Space assets. Their scene IDs are the handoff point for opening the
-  // corresponding three-dimensional view from the atlas.
-  {
-    id: 'xuhuiTanks', kind: 'scene', bounds: [121.444, 31.157, 121.458, 31.171], source: 'space',
-    label: { zh: '徐汇滨江油罐', en: 'Xuhui tank meadow' }, detail: { zh: '油罐、花坡与亲水平台', en: 'Tanks, meadow and river platforms' },
-    focus: [121.451, 31.164], zoom: 15.4, sceneId: 'tankMeadow', status: 'complete',
-  },
-  {
-    id: 'xuhuiAirfield', kind: 'scene', bounds: [121.449, 31.170, 121.466, 31.183], source: 'space',
-    label: { zh: '徐汇滨江机场跑道', en: 'Xuhui airfield' }, detail: { zh: '塔楼、跑道与机场步道', en: 'Tower, runway and airfield walk' },
-    focus: [121.457, 31.177], zoom: 15.1, sceneId: 'xuhui', status: 'complete',
-  },
-  {
-    id: 'puxiRiverfront', kind: 'scene', bounds: [121.455, 31.190, 121.482, 31.218], source: 'space',
-    label: { zh: '浦西滨江', en: 'Puxi riverfront' }, detail: { zh: '西岸道路、绿化与岸线建筑', en: 'West-bank streets, planting and façades' },
-    focus: [121.469, 31.204], zoom: 14.6, sceneId: 'westBundRun', status: 'complete',
-  },
-  {
-    id: 'northBund', kind: 'scene', bounds: [121.478, 31.238, 121.505, 31.270], source: 'space',
-    label: { zh: '北外滩', en: 'North Bund' }, detail: { zh: '白玉兰、码头与航运建筑', en: 'Magnolia, piers and shipping buildings' },
-    focus: [121.493, 31.253], zoom: 14.7, sceneId: 'bundNorthEnd', status: 'complete',
-  },
-  {
-    id: 'magnolia', kind: 'scene', bounds: [121.490, 31.247, 121.501, 31.258], source: 'space',
-    label: { zh: '白玉兰广场', en: 'White Magnolia Plaza' }, detail: { zh: '裙房、塔楼与江岸机位', en: 'Podium, tower and river cameras' },
-    focus: [121.496, 31.253], zoom: 16.1, sceneId: 'whiteMagnolia', status: 'complete',
-  },
-  {
-    id: 'pudongRiverfront', kind: 'scene', bounds: [121.500, 31.205, 121.532, 31.242], source: 'space',
-    label: { zh: '浦东滨江', en: 'Pudong riverfront' }, detail: { zh: '浦东岸线、酒店与高层建筑', en: 'Pudong riverfront, hotels and towers' },
-    focus: [121.517, 31.224], zoom: 14.3, sceneId: 'alibabaRiverside', status: 'complete',
-  },
-  {
-    id: 'lujiazui', kind: 'scene', bounds: [121.490, 31.220, 121.525, 31.255], source: 'space',
-    label: { zh: '陆家嘴', en: 'Lujiazui' }, detail: { zh: '陆家嘴塔楼与沿江天际线', en: 'Lujiazui towers and skyline' },
-    focus: [121.506, 31.240], zoom: 15.2, sceneId: 'tankSkyline', status: 'complete',
-  },
+] as const satisfies readonly (Region & {kind: 'region'; source: string})[];
+
+// Bounds describe the neighbourhood used for the map label, not a collision
+// boundary or a second copy of the streaming manifest.
+function scene<const Id extends string>(id: Id, sceneId: ShanghaiView, label: Text, zoom: number,
+  radius: number, anchor: 'camera' | 'target' = 'camera') {
+  const view = cameras[sceneId];
+  const [x, , z] = view[anchor];
+  const bounds: AtlasBounds = [...geographic(x - radius, z + radius), ...geographic(x + radius, z - radius)];
+  return {
+    id, kind: 'scene' as const, source: 'space' as const, status: 'complete' as const,
+    sceneId, anchor, focus: geographic(x, z), bounds, zoom, label,
+    detail: { zh: view.zh, en: view.en },
+  };
+}
+
+// Pin street views at the photographer's feet. Two portraits look across the
+// river, so pin those at the actual landmark instead of the distant lens.
+export const atlasScenes = [
+  scene('northBund', 'bundLanding', { zh: '北外滩', en: 'North Bund' }, 15.8, 460),
+  scene('magnolia', 'whiteMagnolia', { zh: '白玉兰广场', en: 'White Magnolia Plaza' }, 16, 180, 'target'),
+  scene('bund', 'bundNewsFront', { zh: '外滩', en: 'The Bund' }, 14.8, 520),
+  scene('lujiazui', 'lujiazui', { zh: '陆家嘴', en: 'Lujiazui' }, 14.6, 860, 'target'),
+  scene('pudongRiverfront', 'lujiazuiWaterfrontWalk', { zh: '浦东滨江', en: 'Pudong riverfront' }, 15.3, 510),
+  scene('yuGarden', 'yuGardenLake', { zh: '豫园', en: 'Yu Garden' }, 15.8, 230),
+  scene('jingan', 'jinganTempleGate', { zh: '静安寺', en: "Jing'an Temple" }, 15.8, 190),
+  scene('expo', 'expoExhibitionNorth', { zh: '世博园区', en: 'Expo district' }, 14.7, 750),
+  scene('houtan', 'bankAH02', { zh: '后滩公园', en: 'Houtan Park' }, 15.3, 460),
+  scene('qiantan', 'qiantanRiverfront', { zh: '前滩', en: 'Qiantan' }, 15.4, 500),
+  scene('xuhuiAirfield', 'westBundAirTower', { zh: '龙华机场', en: 'Longhua Airport' }, 16.7, 125),
+  scene('puxiRiverfront', 'westBundRun', { zh: '浦西滨江', en: 'West Bund waterfront' }, 16.7, 100),
+  scene('xuhuiTanks', 'tankMeadow', { zh: '油罐艺术中心', en: 'Tank Shanghai' }, 16.7, 125),
+  scene('alibaba', 'alibabaCourt', { zh: '阿里巴巴滨江园区', en: 'Alibaba Riverside Campus' }, 16.7, 105),
+  scene('westBundDream', 'westBundDreamWalk', { zh: '西岸梦中心', en: 'Gate M Dream Center' }, 16, 190),
+  scene('westBundMediaPort', 'westBundMediaSteps', { zh: '西岸传媒港', en: 'West Bund Media Port' }, 15.8, 240),
 ] as const;
 
-function contains(bounds: AtlasBounds, longitude: number, latitude: number) {
-  return longitude >= bounds[0] && longitude <= bounds[2] &&
-    latitude >= bounds[1] && latitude <= bounds[3];
-}
+const west = Math.min(...atlasScenes.map(s => s.bounds[0]));
+const south = Math.min(...atlasScenes.map(s => s.bounds[1]));
+const east = Math.max(...atlasScenes.map(s => s.bounds[2]));
+const north = Math.max(...atlasScenes.map(s => s.bounds[3]));
+const shanghai = {
+  id: 'shanghai', kind: 'region', source: 'space', bounds: [west, south, east, north],
+  label: { zh: '上海', en: 'Shanghai' }, detail: { zh: '黄浦江两岸', en: 'Huangpu riverfront' },
+  focus: [(west + east) / 2, (south + north) / 2], zoom: 11.25,
+} as const;
+export const atlasRegions = [...areas, shanghai, ...atlasScenes] as const;
+export type AtlasScene = typeof atlasScenes[number];
+export type AtlasRegion = typeof atlasRegions[number];
+export type AtlasRegionId = AtlasRegion['id'];
 
-function area(bounds: AtlasBounds) {
-  return Math.max(0, bounds[2] - bounds[0]) * Math.max(0, bounds[3] - bounds[1]);
-}
-
-function focusDistance(region: AtlasRegion, longitude: number, latitude: number) {
-  const dLongitude = region.focus[0] - longitude;
-  const dLatitude = region.focus[1] - latitude;
-  return dLongitude * dLongitude + dLatitude * dLatitude;
-}
-
-// Return the most specific known region. The world fallback keeps callers
-// total when a map camera is outside the local imagery.
 export function atlasRegionAt(longitude: number, latitude: number): AtlasRegionId {
-  const matches = atlasRegions.filter(item => item.id !== 'world' && contains(item.bounds, longitude, latitude));
-  const scenes = matches.filter(item => item.kind === 'scene');
-  // Shanghai scene bounds intentionally overlap at the river and skyline.
-  // When several scene blocks contain a point, the nearest declared focus is
-  // the stable reverse lookup that agrees with the marker the user selected.
-  const region = (scenes.length ? scenes : matches)
-    .sort((a, b) => focusDistance(a, longitude, latitude) - focusDistance(b, longitude, latitude)
-      || area(a.bounds) - area(b.bounds))[0];
-  return region?.id ?? 'world';
+  return regionAt(atlasRegions, longitude, latitude).id;
 }
 
 export function atlasRegion(id: AtlasRegionId) {

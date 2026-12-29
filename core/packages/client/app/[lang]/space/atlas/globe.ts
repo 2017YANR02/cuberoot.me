@@ -1,14 +1,21 @@
-import type { ImageSource, ImageSourceSpecification, JumpToOptions, Source, StyleSpecification } from 'maplibre-gl';
+import { spaceHidden, watchSpaceWindow } from '../space-window';
+import type { ImageSource, ImageSourceSpecification, JumpToOptions, Source, StyleSpecification, VectorTileSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { trFor } from '@/i18n/tr';
 import pier from './liandao.json';
-import { atlasRegionAt, type AtlasRegionId } from './regions';
+import { chartSource, chartState, offlineAtlas } from './offline-map';
+import { placeLabels, shanghaiFrame } from './shanghai-frame';
+
+import type { AtlasFocus, AtlasRegion } from './regions';
+import { regionAt, sceneGroups } from './map-regions';
 
 export interface AtlasGlobe {
   home(instant?: boolean): void;
   approach(): { height: number; distance: number };
   fly(lon: number, lat: number, near: boolean, instant?: boolean): Promise<void>;
-  pin(el: HTMLElement, lon: number, lat: number, options?: AtlasPinOptions): () => void;
+  focus(point: AtlasFocus, zoom: number, instant?: boolean): Promise<void>;
+  focusShanghai(instant?: boolean): Promise<void>;
+  pin(el: HTMLElement, lon: number, lat: number, offsetY?: number): () => void;
   zoom(delta: number): void;
   state(): AtlasMapState;
   onStateChange(listener: (state: AtlasMapState) => void): () => void;
@@ -17,15 +24,10 @@ export interface AtlasGlobe {
 }
 
 export type AtlasMapState = {
-  regionId: AtlasRegionId;
+  region: AtlasRegion;
+  groups: ReturnType<typeof placeLabels>;
   zoom: number;
   moving: boolean;
-};
-
-export type AtlasPinOptions = {
-  /** Keep close pins selectable in the world overview, then restore geography when zoomed in. */
-  overviewOffset?: readonly [x: number, y: number];
-  collapseZoom?: number;
 };
 
 // Web Mercator edges of the local 2048 px Sentinel-2 L2A crop, converted
@@ -129,9 +131,10 @@ function satelliteStyle(): StyleSpecification {
 }
 
 function overview(host: HTMLElement): JumpToOptions {
-  const center: [number, number] = [104.5, 34.5];
   const width = host.clientWidth || 400;
   const height = host.clientHeight || 300;
+  // Leave the right-hand zoom controls free on a narrow portrait map.
+  const center: [number, number] = [width <= 520 ? 116 : 104.5, 34.5];
   // MapLibre's default vertical FOV places the surface 1.5 viewport heights
   // away. Invert the projected radius so the limb stays in view on rotation.
   const radius = Math.min(width * 0.72, height * 0.74);
@@ -141,15 +144,18 @@ function overview(host: HTMLElement): JumpToOptions {
   return { center, zoom, pitch: 0, bearing: 0 };
 }
 
-export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh'): Promise<AtlasGlobe> {
+export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh', regions: readonly AtlasRegion[], signal?: AbortSignal): Promise<AtlasGlobe> {
   const { Map, Marker, LngLatBounds, getVersion, setWorkerUrl } = await import('maplibre-gl');
+  signal?.throwIfAborted();
   setWorkerUrl(`/maplibre/${getVersion()}/maplibre-gl-worker.mjs`);
   const t = trFor(locale);
+  const offline = process.env.NEXT_PUBLIC_SPACE_OFFLINE === '1'
+    || (process.env.NEXT_PUBLIC_SPACE_OFFLINE !== '0' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname));
   const map = new Map({
     container: host,
-    style: satelliteStyle(),
+    style: offline ? offlineAtlas(satelliteStyle()) : satelliteStyle(),
     ...overview(host),
-    maxZoom: 15,
+    maxZoom: 17,
     pixelRatio: Math.min(window.devicePixelRatio, 2),
     attributionControl: { customAttribution: '<a href="https://maplibre.org/" target="_blank">MapLibre</a>' },
     locale: {
@@ -161,22 +167,62 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh'): Promis
     transformRequest: url => ({ url, referrerPolicy: 'no-referrer' }),
   });
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const scenes = regions.filter(r => r.kind === 'scene');
+  const city = regions.find(r => r.id === 'shanghai');
   const port = new LngLatBounds(coastExtent);
   const pins = new Set<() => void>();
   const stateListeners = new Set<(state: AtlasMapState) => void>();
+  // The attribution can grow from one line to several as imagery changes.
+  // Keep its links and the travel controls separate even when it expands.
+  const atlas = host.closest<HTMLElement>('.space-atlas');
+  const credits = host.querySelector('.maplibregl-ctrl-attrib');
+  function measure() {
+    const { width, height, top } = host.getBoundingClientRect();
+    const header = atlas?.querySelector('.atlas-top')?.getBoundingClientRect();
+    const status = atlas?.querySelector('.atlas-map-status')?.getBoundingClientRect();
+    return {
+      width: width || host.clientWidth || 400, height: height || host.clientHeight || 300,
+      top: header?.height ? header.bottom - top : 0,
+      bottom: status?.height ? status.top - top : height || host.clientHeight || 300,
+    };
+  }
+  let view = measure();
   let disposed = false;
-  let atHome = true;
+  const creditSize = new ResizeObserver(([entry]) => {
+    if (disposed || !atlas) return;
+    const height = entry.target.getBoundingClientRect().height + 'px';
+    if (atlas.style.getPropertyValue('--atlas-credits') !== height) atlas.style.setProperty('--atlas-credits', height);
+  });
+  if (credits) creditSize.observe(credits);
+  let framing: 'world' | 'waiting' | 'shanghai' | null = 'world';
+  let resumeCity: (() => void) | undefined;
+  let survey: VectorTileSource['bounds'] | undefined;
+  let chartVisible = false;
+  function syncChart() {
+    if (!survey || disposed) return;
+    const visible = map.getZoom() >= 7 && map.getBounds().intersects(survey);
+    if (visible === chartVisible) return;
+    chartVisible = visible;
+    map.setGlobalStateProperty(chartState, visible ? 1 : 0);
+  }
   let finishFlight: (() => void) | undefined;
 
   let lastState: AtlasMapState | undefined;
+  const project = ([lon, lat]: AtlasFocus) => map.project([lon, lat]);
+  function inView(point: AtlasFocus, offsetY = 0) {
+    const { x, y } = project(point);
+    return x >= 0 && x <= host.clientWidth && y + offsetY >= 0 && y + offsetY <= host.clientHeight;
+  }
   function readState(): AtlasMapState {
     const center = map.getCenter();
     const zoom = map.getZoom();
+    const groups = placeLabels(sceneGroups(scenes, zoom, project).filter(group => inView(group.focus)), zoom, project, view);
     return {
       // At the globe overview the camera can sit over East Asia while still
       // showing every continent. Keep the status at the world level until the
       // user has zoomed into a meaningful regional view.
-      regionId: zoom < 3.5 ? 'world' : atlasRegionAt(center.lng, center.lat),
+      region: regionAt(regions, center.lng, center.lat, zoom),
+      groups,
       // One decimal is enough for the UI and prevents a React update on every
       // fractional zoom tick while the native map animation is running.
       zoom: Math.round(zoom * 10) / 10,
@@ -186,8 +232,11 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh'): Promis
   function emitState(force = false) {
     if (disposed) return;
     const next = readState();
-    if (!force && lastState && next.regionId === lastState.regionId &&
-        next.zoom === lastState.zoom && next.moving === lastState.moving) return;
+    const previous = lastState;
+    if (!force && previous && next.region === previous.region &&
+        next.zoom === previous.zoom && next.moving === previous.moving &&
+        next.groups.length === previous.groups.length &&
+        next.groups.every((g, i) => g.key === previous.groups[i].key && g.offsetY === previous.groups[i].offsetY)) return;
     lastState = next;
     stateListeners.forEach(listener => listener(next));
   }
@@ -202,15 +251,20 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh'): Promis
   canvas.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight + - Home');
   const pointerdown = () => canvas.focus({ preventScroll: true });
   canvas.addEventListener('pointerdown', pointerdown, { passive: true });
+  function zoom(delta: number) {
+    if (disposed) return;
+    framing = null;
+    finishFlight?.();
+    localApproach(false);
+    map.zoomTo(map.getZoom() + delta, { duration: reduced.matches ? 0 : 300 });
+  }
   const keydown = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing) return;
-    if (event.key === '+' || event.key === '=') {
-      event.preventDefault();
-      map.zoomIn({ duration: reduced.matches ? 0 : 240 });
-    } else if (event.key === '-' || event.key === '_') {
-      event.preventDefault();
-      map.zoomOut({ duration: reduced.matches ? 0 : 240 });
-    }
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!['+', '=', '-', '_'].includes(event.key)) return;
+    event.preventDefault();
+    // MapLibre also listens on the canvas parent. Apply the shortcut once.
+    event.stopPropagation();
+    zoom(event.key === '+' || event.key === '=' ? 1 : -1);
   };
   canvas.addEventListener('keydown', keydown);
   emitState(true);
@@ -218,13 +272,10 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh'): Promis
   // Start the local download at takeoff. Manual navigation into the same
   // area also reveals the recent image without loading it for other trips.
   function loadPort() {
+    if (disposed) return;
     for (const id of ['coast', 'liandao']) {
       const source = map.getSource<ImageSource & Source>(id);
-      if (!source) {
-        // Direct links can arrive before the inline style is parsed.
-        map.once('style.load', loadPort);
-        return;
-      }
+      if (!source) return;
       if (source.url) continue;
       // Image sources accept attribution at runtime, not in the style JSON.
       source.attribution = '<a href="https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2C_50SQD_20261201_0_L2A" target="_blank">2026-12-01</a> Contains modified Copernicus Sentinel data 2026';
@@ -235,47 +286,66 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh'): Promis
 
   // On the known route use continuous local charts, so out-of-order tiles
   // from other dates never cut squares into the sea during the descent.
+  let useLocalApproach = false;
   function localApproach(on: boolean) {
     if (disposed) return;
-    if (!map.getLayer('sentinel')) {
-      map.once('style.load', () => localApproach(on));
-      return;
-    }
+    useLocalApproach = on;
+    if (offline || !map.getLayer('sentinel')) return;
     const visibility = on ? 'none' : 'visible';
     if ((map.getLayoutProperty('sentinel', 'visibility') ?? 'visible') !== visibility) {
       map.setLayoutProperty('sentinel', 'visibility', visibility);
     }
   }
-  function checkPort() {
-    if (map.getZoom() >= 9 && map.getBounds().intersects(port)) loadPort();
+  function nearPort() {
+    return map.getZoom() >= 9 && map.getBounds().intersects(port);
   }
-  map.on('style.load', checkPort);
-  map.on('moveend', checkPort);
-
-  // MapLibre observes its container with ResizeObserver. Reframe only if
-  // the user has left the overview camera untouched.
-  map.on('movestart', event => {
-    if (event.originalEvent) {
-      atHome = false;
-      localApproach(false);
-    }
-    emitState();
-  });
-  map.on('move', () => emitState());
-  map.on('moveend', () => emitState());
-  map.on('zoom', () => emitState());
-  map.on('zoomend', () => emitState());
-  map.on('rotate', () => emitState());
-  map.on('pitch', () => emitState());
-  map.on('resize', () => {
-    if (atHome && !finishFlight && host.clientWidth && host.clientHeight) map.jumpTo(overview(host));
-    emitState();
-  });
+  function reframeCity() {
+    if (framing === 'shanghai' && !disposed && city && !finishFlight && host.clientWidth && host.clientHeight)
+      map.jumpTo(shanghaiFrame(city.focus, scenes, view, survey));
+  }
+  const subscriptions = [
+    // Direct links can arrive before the style is parsed. Apply only the
+    // latest camera choice, even if the user has already flown elsewhere.
+    map.on('style.load', () => {
+      if (disposed) return;
+      localApproach(useLocalApproach);
+      if (useLocalApproach || nearPort()) loadPort();
+    }),
+    map.on('sourcedata', event => {
+      if (!offline || disposed || event.sourceId !== chartSource || event.sourceDataType !== 'metadata') return;
+      survey = map.getSource<VectorTileSource>(chartSource)?.bounds;
+      resumeCity?.();
+      syncChart();
+      reframeCity();
+    }),
+    map.on('movestart', event => {
+      if (event.originalEvent) {
+        framing = null;
+        localApproach(false);
+      }
+      emitState();
+    }),
+    map.on('move', () => { syncChart(); emitState(); }),
+    map.on('moveend', () => {
+      if (!disposed && nearPort()) loadPort();
+      emitState();
+    }),
+    // MapLibre observes its container. Reframe only an untouched overview.
+    map.on('resize', () => {
+      if (disposed) return;
+      view = measure();
+      if (framing === 'world' && !finishFlight && host.clientWidth && host.clientHeight) map.jumpTo(overview(host));
+      reframeCity();
+      syncChart();
+      emitState();
+    }),
+  ];
 
   function travel(target: JumpToOptions, duration: number, instant?: boolean): Promise<void> {
     if (disposed) return Promise.resolve();
+    finishFlight?.();
     map.stop();
-    if (instant || reduced.matches || document.hidden) {
+    if (instant || reduced.matches || spaceHidden()) {
       map.jumpTo(target);
       return Promise.resolve();
     }
@@ -283,21 +353,23 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh'): Promis
     // A background tab can suspend animation frames without firing moveend.
     return new Promise(resolve => {
       function done() {
+        if (finishFlight !== done) return;
         clearTimeout(timeout);
         map.off('moveend', done);
-        document.removeEventListener('visibilitychange', land);
+        stopWatchingWindow();
         reduced.removeEventListener('change', land);
         finishFlight = undefined;
         resolve();
       }
       function land() {
+        if (disposed || finishFlight !== done) return;
         done();
         map.jumpTo(target);
       }
       const timeout = window.setTimeout(land, duration + 400);
       finishFlight = done;
       map.on('moveend', done);
-      document.addEventListener('visibilitychange', land);
+      const stopWatchingWindow = watchSpaceWindow(land);
       reduced.addEventListener('change', land);
       map.flyTo({ ...target, duration, easing: k => k * k * (3 - 2 * k) });
     });
@@ -305,8 +377,9 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh'): Promis
 
   return {
     home(instant) {
-      atHome = true;
-      void travel(overview(host), 1900, instant).then(() => { if (atHome) localApproach(false); });
+      if (disposed) return;
+      framing = 'world';
+      void travel(overview(host), 1900, instant).then(() => { if (framing === 'world') localApproach(false); });
     },
     approach() {
       // Match the physical camera on the last Mercator frame. The orbit
@@ -317,7 +390,7 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh'): Promis
       return { height: radius * Math.cos(pitch), distance: radius * Math.sin(pitch) };
     },
     fly(lon, lat, near, instant) {
-      atHome = false;
+      framing = null;
       const local = near && port.contains([lon, lat]);
       localApproach(local);
       if (!disposed && local) loadPort();
@@ -326,36 +399,66 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh'): Promis
         bearing: near ? pier.bearing : 0, pitch: near ? 48 : 0,
       }, near ? 2310 : 1850, instant);
     },
-    pin(el, lon, lat, options) {
+    focus([lon, lat], zoom, instant) {
+      if (disposed) return Promise.resolve();
+      framing = null;
+      localApproach(false);
+      canvas.focus({ preventScroll: true });
+      return travel({ center: [lon, lat], zoom, bearing: 0, pitch: 0 }, 1000, instant);
+    },
+    async focusShanghai(instant) {
+      if (disposed || !city) return;
+      // The first embedded opening often precedes MapLibre's local TileJSON
+      // by a frame. Wait for that metadata, never for tile downloads or idle.
+      // If the source is unavailable the camera still has a usable fallback.
+      if (offline && !survey && !map.getSource<VectorTileSource>(chartSource)?.loaded()) {
+        framing = 'waiting';
+        resumeCity?.();
+        await new Promise<void>(resolve => {
+          const timeout = window.setTimeout(done, 250);
+          function done() {
+            clearTimeout(timeout);
+            resumeCity = undefined;
+            resolve();
+          }
+          resumeCity = done;
+        });
+        if (disposed || framing !== 'waiting' || resumeCity) return;
+      }
+      framing = 'shanghai';
+      localApproach(false);
+      canvas.focus({ preventScroll: true });
+      view = measure();
+      const current = view, bounds = survey;
+      return travel(shanghaiFrame(city.focus, scenes, view, survey), 1000, instant).then(() => {
+        if (current !== view || bounds !== survey) reframeCity();
+      });
+    },
+    pin(el, lon, lat, offsetY = 0) {
       if (disposed) return () => {};
       const marker = new Marker({
-        element: el, anchor: 'center', subpixelPositioning: true, opacityWhenCovered: 0,
+        element: el, anchor: 'center', offset: [0, offsetY], subpixelPositioning: true, opacityWhenCovered: 0,
       }).setLngLat([lon, lat]).addTo(map);
-      const offset = options?.overviewOffset;
-      const collapseZoom = options?.collapseZoom ?? 10;
-      const updateOffset = () => {
-        if (!offset) return;
-        const clustered = map.getZoom() < collapseZoom;
-        marker.setOffset(clustered ? [offset[0], offset[1]] : [0, 0]);
+      // MapLibre keeps distant markers mounted, including the lighthouse and
+      // local photos. Their buttons must not trap Tab outside the viewport.
+      const syncFocus = () => {
+        if (disposed) return;
+        const hidden = !inView([lon, lat], offsetY);
+        if (el.inert !== hidden) el.inert = hidden;
       };
-      if (offset) {
-        map.on('zoom', updateOffset);
-        updateOffset();
-      }
+      syncFocus();
+      map.on('move', syncFocus);
+      map.on('resize', syncFocus);
       const remove = () => {
         if (!pins.delete(remove)) return;
-        if (offset) map.off('zoom', updateOffset);
+        map.off('move', syncFocus);
+        map.off('resize', syncFocus);
         marker.remove();
       };
       pins.add(remove);
       return remove;
     },
-    zoom(delta) {
-      if (disposed) return;
-      atHome = false;
-      localApproach(false);
-      map.zoomTo(map.getZoom() + delta, { duration: reduced.matches ? 0 : 300 });
-    },
+    zoom,
     state() {
       return lastState ?? readState();
     },
@@ -369,11 +472,16 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh'): Promis
     dispose() {
       if (disposed) return;
       disposed = true;
+      resumeCity?.();
       canvas.removeEventListener('pointerdown', pointerdown);
       canvas.removeEventListener('keydown', keydown);
+      creditSize.disconnect();
+      atlas?.style.removeProperty('--atlas-credits');
       stateListeners.clear();
       finishFlight?.();
+      subscriptions.forEach(subscription => subscription.unsubscribe());
       pins.forEach(remove => remove());
+      map.stop();
       map.remove();
     },
   };

@@ -16,7 +16,7 @@ const label = (mode:ControlMode)=>isFlight(mode)?tr({zh:'飞行速度',en:'Fligh
   mode==='walk'?tr({zh:'步行速度',en:'Walking speed'}):
   mode==='ship'?tr({zh:'航速倍率',en:'Ship speed scale'}):
   mode==='cruise'?tr({zh:'巡游速度',en:'Tour speed'}):
-  mode==='bike'?tr({zh:'骑行速度',en:'Cycling speed'}):tr({zh:'驾驶速度',en:'Driving speed'});
+  mode==='motorcycle'?tr({zh:'摩托车速度',en:'Motorcycle speed'}):mode==='bike'?tr({zh:'骑行速度',en:'Cycling speed'}):tr({zh:'驾驶速度',en:'Driving speed'});
 
 export function SpeedControl({mode,settings,change,limit,open,expanded}:Options & {open:()=>void;expanded:boolean}) {
   const speed=settings.speed, value=Math.min(limit??Infinity,speed);
@@ -71,7 +71,7 @@ export function TravelSpeed({mode,settings,change,limit,zoom,setZoom,resetLens,d
     })}</p>}
     {mode!=='cruise' && <>
       {flight && slider(tr({zh:'升降速度',en:'Climb rate'}),settings.vertical,.1,2,vertical=>change({vertical}))}
-      {['bike','car','ship'].includes(mode) && slider(tr({zh:'转向灵敏度',en:'Steering'}),settings.steering,.5,1.5,steering=>change({steering}))}
+      {['bike','motorcycle','car','ship'].includes(mode) && slider(tr({zh:'转向灵敏度',en:'Steering'}),settings.steering,.5,1.5,steering=>change({steering}))}
       {slider(tr({zh:'视角灵敏度',en:'Look speed'}),settings.sensitivity,.25,3,sensitivity=>change({sensitivity}))}
       <div className="space-pace-line">
         <span>{tr({zh:'视野',en:'Field of view'})}</span>

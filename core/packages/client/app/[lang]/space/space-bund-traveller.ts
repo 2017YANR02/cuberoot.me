@@ -3,13 +3,15 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BundJourney } from './space-bund-journey';
 import type { Swim } from './space-swim';
+import type { RoadCar } from './road-fleet/assembly';
 import type { Cybercab } from './cybercab/assembly';
 import { eye } from './cybercab/kit';
+import { motorcycle } from './space-bund-motorcycle';
 import { bicycle } from './space-bund-vehicles';
 import { defaultOutfit, jackets, type Outfit } from './space-bund-outfit';
 
-// A half cycle brings the other shoe down. Sound and gait share this distance.
-export const STEP_METRES = Math.PI / 4.63;
+import { WalkGait } from './space-walk-gait';
+export { STEP_METRES } from './space-walk-gait';
 
 type P = [number, number, number];
 type Part = THREE.Object3D;
@@ -181,11 +183,10 @@ function walkBody(k:TravelKit) {
     for(let i=0;i<4;i++)k.bar(knee,k.metal,[-.032,-.379,-.031-i*.019],[.032,-.379,-.039-i*.019],.003);
     return {s,arm,elbow,hip,knee};
   });
-  let phase=0;
-  return (distance:number, pitch:number,still:boolean,tuck:number,swim?:Swim) => {
-    phase+=distance*Math.PI/STEP_METRES;
+  return (gait:WalkGait, pitch:number,still:boolean,tuck:number,swim?:Swim) => {
+    const phase = gait.phase;
     face.rotation.x=THREE.MathUtils.clamp(pitch,-.65,.47);
-    const gain=still ? 0:Math.min(1,distance*116);
+    const gain=still ? 0 : gait.swing;
     const wet=swim?.floating ?? 0;
     const t=still ? .08 : swim?.phase ?? 0;
     const effort=swim?.effort ?? 0;
@@ -245,19 +246,28 @@ export class Traveller {
   private kit = new TravelKit();
   readonly root = this.kit.root;
   readonly cab?: Cybercab;
+  readonly fleet?: RoadCar;
+  readonly steps?: WalkGait;
   private gait?: ReturnType<typeof walkBody>;
   private vehicle?: ReturnType<typeof bicycle>;
+  private motorbike?: ReturnType<typeof motorcycle>;
   private passenger?: THREE.Group;
-  constructor(mode:'walk'|'bike'|Cybercab, outfit=defaultOutfit) {
+  constructor(mode:'walk'|'bike'|'motorcycle'|Cybercab|RoadCar, outfit=defaultOutfit) {
     this.root.name='First person / '+(typeof mode==='string'?mode:'car');
-    if(mode==='walk')this.gait=walkBody(this.kit);
+    if (mode==='walk') {
+      this.gait = walkBody(this.kit);
+      this.steps = new WalkGait();
+    }
     else if (mode==='bike') this.vehicle=bicycle(this.kit);
-    else passenger(this.kit,this.passenger=this.kit.joint(this.root));
+    else if (mode==='motorcycle') this.motorbike=motorcycle(this.kit);
+    else if (!('model' in mode)) passenger(this.kit,this.passenger=this.kit.joint(this.root));
     this.kit.bake(this.root);
+    this.motorbike?.ready();
     this.dress(outfit);
     if (typeof mode!=='string') {
-      this.cab=mode;
-      this.root.add(this.cab.root);
+      if ('model' in mode) this.fleet=mode;
+      else this.cab=mode;
+      this.root.add(mode.root);
     }
   }
 
@@ -268,7 +278,7 @@ export class Traveller {
     if (glasses) glasses.visible=outfit.glasses;
   }
 
-  walk(camera:THREE.PerspectiveCamera,distance:number,still:boolean,tuck=0,swim?:Swim) {
+  walk(camera:THREE.PerspectiveCamera,still:boolean,tuck=0,swim?:Swim) {
     const euler=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');
     this.root.rotation.y=euler.y;
     // Lean over the toes as the gaze goes down. The camera stays on the
@@ -276,19 +286,24 @@ export class Traveller {
     this.root.position.copy(camera.position);
     this.root.translateZ(.089*THREE.MathUtils.smoothstep(-euler.x,.7,1.39));
     this.root.position.y-=1.65;
-    this.gait?.(distance,euler.x,still,still ? 0 : tuck,swim);
+    if (this.steps) this.gait?.(this.steps,euler.x,still,still ? 0 : tuck,swim);
   }
 
   ride(route:BundJourney,pedal:number,steer:number,exterior:boolean,brake:boolean,parked=false) {
     this.root.position.copy(route.base);
     this.root.rotation.copy(route.rotation);
     if (this.passenger) this.passenger.visible=!exterior;
+    this.fleet?.pose(route.roadPose(exterior,brake,parked));
+    this.fleet?.mirrors?.update(route,exterior || parked);
     this.cab?.street(exterior,brake,route.odometer,steer);
     this.vehicle?.(pedal,steer,parked);
+    this.motorbike?.update(route,steer,exterior,brake,parked);
   }
 
   dispose() {
+    this.fleet?.dispose();
     this.cab?.dispose();
+    this.motorbike?.dispose();
     this.root.removeFromParent();
     const materials=new Set<THREE.Material>();
     this.root.traverse(part=>{

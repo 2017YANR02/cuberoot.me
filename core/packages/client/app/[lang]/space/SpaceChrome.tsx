@@ -1,3 +1,4 @@
+import { localNavigation } from './atlas/map-regions';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Glass, GlassButton, GlassToolbar } from '@cuberoot/app-ui/appearance';
 import {
@@ -12,7 +13,7 @@ import { tr } from '@/i18n/tr';
 import { WEATHER, type Weather } from './space-state';
 import { weatherIcon } from './SpaceWeather';
 
-export type Panel = 'space' | 'places' | 'map' | 'walkStart' | 'weather' | 'more' | 'editor' | 'guide' | 'lens' | 'help' | 'sources' | 'travel' | 'pace';
+export type Panel = 'space' | 'places' | 'map' | 'walkStart' | 'weather' | 'more' | 'editor' | 'guide' | 'lens' | 'help' | 'sources' | 'travel' | 'pace' | 'pause' | 'garage';
 type ChromeState = {
   panel: Panel | null;
   toggle: (key: Panel) => void;
@@ -40,7 +41,7 @@ export function useSpacePanels() {
     if (!panel) return;
     function key(event: KeyboardEvent) {
       if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing) return;
-      if (!(event.target instanceof Element) || !event.target.closest('.cube-space')) return;
+      if (!(event.target instanceof Element) || !event.target.closest('.cube-space') && !(panel==='pause' && event.target===document.body)) return;
       if (document.querySelector('.compact-select-popup, .cube-space [role="menu"], dialog[open]')) return;
       event.preventDefault();
       dismiss();
@@ -87,7 +88,7 @@ export function SpacePanel({ name, title, close, children }: {
     (search || heading.current)?.focus({ preventScroll: true });
   }, [name]);
   return <section className="space-popover" data-panel={name} data-site-surface="popover"
-    role="dialog" aria-labelledby="space-panel-title" id="space-panel">
+    role="dialog" aria-modal={name==='pause' || undefined} aria-labelledby="space-panel-title" id="space-panel">
     <header className="space-panel-heading">
       <h2 ref={heading} id="space-panel-title" tabIndex={-1}>{title}</h2>
       <ClearButton variant="standalone" className="space-icon touch-target" onClick={close}
@@ -200,8 +201,8 @@ export function SpaceCorners({ panel, toggle, city, disabled, zoom, setZoom, res
   </>;
 }
 
-export function MoreTools({toggle, ready, undo, redo, load, save, takePhoto, immerse, canEdit, city, company = false}: SceneTools & {
-  toggle: ChromeState['toggle']; ready: boolean; undo?: () => void; redo?: () => void; load: () => void;
+export function MoreTools({atlas, atlasHref='/space/atlas', toggle, ready, undo, redo, load, save, takePhoto, immerse, canEdit, city, company = false}: SceneTools & {
+  atlas?: () => void; atlasHref?: string; toggle: ChromeState['toggle']; ready: boolean; undo?: () => void; redo?: () => void; load: () => void;
   save: () => void; takePhoto: () => void; immerse: () => void; canEdit: boolean;
 }) {
   const compact = useIsMobile(670);
@@ -221,7 +222,12 @@ export function MoreTools({toggle, ready, undo, redo, load, save, takePhoto, imm
       <Shortcut icon={<ArrowDownToLine/>} label={tr({zh:'导出布局',en:'Export layout'})} disabled={!ready} onClick={save}/>
     </div>
     <div className="space-group">
-      <AppLink className="space-shortcut" href="/space/atlas" prefetch={false}><Globe2/><span>{tr({zh:'世界地图',en:'World map'})}</span><ChevronRight/></AppLink>
+      <AppLink className="space-shortcut" href={atlasHref} prefetch={false}
+        onClick={event => {
+          if (!atlas || !localNavigation(event)) return;
+          event.preventDefault();
+          atlas();
+        }}><Globe2/><span>{tr({zh:'世界地图',en:'World map'})}</span><ChevronRight/></AppLink>
       <AppLink className="space-shortcut" href="/sim" prefetch={false}><Box/><span>{tr({zh:'模拟器',en:'Simulator'})}</span><ChevronRight/></AppLink>
       <Shortcut icon={<CircleHelp/>} label={tr({zh:'操作与快捷键',en:'Controls and shortcuts'})} onClick={()=>toggle('help')} hint={<ChevronRight/>}/>
       <Shortcut icon={<Info/>} label={tr({zh:'建模说明与来源',en:'Modeling notes and credits'})} onClick={()=>toggle('sources')}

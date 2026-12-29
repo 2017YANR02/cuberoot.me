@@ -6126,7 +6126,7 @@
     "id": "astorCorniceWalk:astorCorniceWalk",
     "sceneId": "astorCorniceWalk",
     "cameraId": "astorCorniceWalk",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "浦江饭店檐口",
@@ -6138,7 +6138,7 @@
     "id": "astorGate:astorGate",
     "sceneId": "astorGate",
     "cameraId": "astorGate",
-    "district": "pudong",
+    "district": "bund",
     "mode": "entrance",
     "label": {
       "zh": "中国证券博物馆",
@@ -6150,7 +6150,7 @@
     "id": "astorLobby:astorLobby",
     "sceneId": "astorLobby",
     "cameraId": "astorLobby",
-    "district": "pudong",
+    "district": "bund",
     "mode": "entrance",
     "label": {
       "zh": "中国证券博物馆前厅",
@@ -6162,7 +6162,7 @@
     "id": "astorWalk:astorWalk",
     "sceneId": "astorWalk",
     "cameraId": "astorWalk",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "黄浦路看浦江饭店",
@@ -6538,7 +6538,7 @@
     "id": "broadwayDoor:broadwayDoor",
     "sceneId": "broadwayDoor",
     "cameraId": "broadwayDoor",
-    "district": "pudong",
+    "district": "bund",
     "mode": "entrance",
     "label": {
       "zh": "上海大厦门廊",
@@ -6550,7 +6550,7 @@
     "id": "broadwayShoulderWalk:broadwayShoulderWalk",
     "sceneId": "broadwayShoulderWalk",
     "cameraId": "broadwayShoulderWalk",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "上海大厦转角",
@@ -6562,7 +6562,7 @@
     "id": "broadwayTerrace:broadwayTerrace",
     "sceneId": "broadwayTerrace",
     "cameraId": "broadwayTerrace",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "瞰江楼露台近观",
@@ -6766,7 +6766,7 @@
     "id": "creekBridge:creekBridge",
     "sceneId": "creekBridge",
     "cameraId": "creekBridge",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "外白渡桥东侧人行道",
@@ -6778,7 +6778,7 @@
     "id": "creekGarden:creekGarden",
     "sceneId": "creekGarden",
     "cameraId": "creekGarden",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "南苏州路滨河花园",
@@ -6790,7 +6790,7 @@
     "id": "creekPark:creekPark",
     "sceneId": "creekPark",
     "cameraId": "creekPark",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "黄浦公园滨河步道",
@@ -6802,7 +6802,7 @@
     "id": "creekWalk:creekWalk",
     "sceneId": "creekWalk",
     "cameraId": "creekWalk",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "黄浦公园看北外滩",
@@ -7387,7 +7387,7 @@
     "id": "heroesGate:heroesGate",
     "sceneId": "heroesGate",
     "cameraId": "heroesGate",
-    "district": "pudong",
+    "district": "bund",
     "mode": "entrance",
     "label": {
       "zh": "纪念塔题名石屏",
@@ -8600,7 +8600,7 @@
     "id": "panoramaEntrance:panoramaEntrance",
     "sceneId": "panoramaEntrance",
     "cameraId": "panoramaEntrance",
-    "district": "pudong",
+    "district": "bund",
     "mode": "entrance",
     "label": {
       "zh": "海湾大厦门前",
@@ -10397,7 +10397,7 @@
     "id": "quayGarden:quayGarden",
     "sceneId": "quayGarden",
     "cameraId": "quayGarden",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "滨江步道西侧花园",
@@ -10409,7 +10409,7 @@
     "id": "quayPier:quayPier",
     "sceneId": "quayPier",
     "cameraId": "quayPier",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "浦江浮台与北外滩",
@@ -10421,7 +10421,7 @@
     "id": "receptionEntry:receptionEntry",
     "sceneId": "receptionEntry",
     "cameraId": "receptionEntry",
-    "district": "pudong",
+    "district": "bund",
     "mode": "entrance",
     "label": {
       "zh": "会客厅一号楼门廊",
@@ -10433,7 +10433,7 @@
     "id": "receptionGarden:receptionGarden",
     "sceneId": "receptionGarden",
     "cameraId": "receptionGarden",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "会客厅临江花园",
@@ -10445,7 +10445,7 @@
     "id": "receptionLobby:receptionLobby",
     "sceneId": "receptionLobby",
     "cameraId": "receptionLobby",
-    "district": "pudong",
+    "district": "bund",
     "mode": "entrance",
     "label": {
       "zh": "世界会客厅迎宾厅",
@@ -10457,7 +10457,7 @@
     "id": "redHallDoor:redHallDoor",
     "sceneId": "redHallDoor",
     "cameraId": "redHallDoor",
-    "district": "pudong",
+    "district": "bund",
     "mode": "entrance",
     "label": {
       "zh": "红楼正门石阶",
@@ -10469,7 +10469,7 @@
     "id": "regentDoor:regentDoor",
     "sceneId": "regentDoor",
     "cameraId": "regentDoor",
-    "district": "pudong",
+    "district": "bund",
     "mode": "entrance",
     "label": {
       "zh": "丽晶落客门廊",
@@ -10481,7 +10481,7 @@
     "id": "regentEntrance:regentEntrance",
     "sceneId": "regentEntrance",
     "cameraId": "regentEntrance",
-    "district": "pudong",
+    "district": "bund",
     "mode": "entrance",
     "label": {
       "zh": "丽晶酒店门前",
@@ -10493,7 +10493,7 @@
     "id": "regentLanding:regentLanding",
     "sceneId": "regentLanding",
     "cameraId": "regentLanding",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "丽晶二层回廊",
@@ -10505,7 +10505,7 @@
     "id": "regentLobby:regentLobby",
     "sceneId": "regentLobby",
     "cameraId": "regentLobby",
-    "district": "pudong",
+    "district": "bund",
     "mode": "entrance",
     "label": {
       "zh": "丽晶大堂花厅",
@@ -10529,7 +10529,7 @@
     "id": "regentTerrace:regentTerrace",
     "sceneId": "regentTerrace",
     "cameraId": "regentTerrace",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "丽晶江景露台",
@@ -10944,7 +10944,7 @@
     "id": "suzhouQuay:suzhouQuay",
     "sceneId": "suzhouQuay",
     "cameraId": "suzhouQuay",
-    "district": "pudong",
+    "district": "bund",
     "mode": "walk",
     "label": {
       "zh": "北外滩滨江步道",
@@ -11263,7 +11263,7 @@
     "id": "unionGate:unionGate",
     "sceneId": "unionGate",
     "cameraId": "unionGate",
-    "district": "pudong",
+    "district": "bund",
     "mode": "entrance",
     "label": {
       "zh": "新天安堂钟楼入口",

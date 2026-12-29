@@ -17,7 +17,7 @@ const unit = (x:number) => Math.min(1,Math.max(0,x));
 
 // The passenger boat's twin engines beat slightly out of phase. Use whole
 // cycles so all partials meet at the loop seam.
-function diesel(ctx:AudioContext, bulk:boolean, strokes:number) {
+function diesel(ctx:BaseAudioContext, bulk:boolean, strokes:number) {
   const buffer = ctx.createBuffer(1,seconds*rate,rate), wave = buffer.getChannelData(0);
   for (let i=0; i<wave.length; i++) {
     const t = tau*i/wave.length;
@@ -37,7 +37,7 @@ function diesel(ctx:AudioContext, bulk:boolean, strokes:number) {
 
 // Blade passages modulate the broadband turbulence. Taper just the noise
 // at the join so the low mechanical component stays continuous.
-function propeller(ctx:AudioContext, bulk:boolean, turns:number, blades:number) {
+function propeller(ctx:BaseAudioContext, bulk:boolean, turns:number, blades:number) {
   const buffer = ctx.createBuffer(1,seconds*rate,rate), wave = buffer.getChannelData(0);
   const passes = turns*blades;
   let foam = 0, wash = 0;
@@ -55,7 +55,7 @@ function propeller(ctx:AudioContext, bulk:boolean, turns:number, blades:number) 
 
 // The air valve opens before the diaphragm settles. A short reflection
 // trails the direct blast. Both share a single cancellable mixer voice.
-function whistle(ctx:AudioContext, bulk:boolean) {
+function whistle(ctx:BaseAudioContext, bulk:boolean) {
   const hold = bulk ? 1.38 : .77, pitch = bulk ? 94 : 264;
   const buffer = ctx.createBuffer(1,Math.ceil((hold+1)*rate),rate), wave = buffer.getChannelData(0);
   const echo = Math.round((bulk ? .29 : .21)*rate);
@@ -82,9 +82,9 @@ function voices(kind:VesselKind) {
   const strokes = turns*reduction*(bulk ? 5 : 3);
   return {
     nominal: rotations/turns,
-    engine:(ctx:AudioContext) => diesel(ctx,bulk,strokes),
-    screw:(ctx:AudioContext) => propeller(ctx,bulk,turns,blades),
-    horn:(ctx:AudioContext) => whistle(ctx,bulk),
+    engine:(ctx:BaseAudioContext) => diesel(ctx,bulk,strokes),
+    screw:(ctx:BaseAudioContext) => propeller(ctx,bulk,turns,blades),
+    horn:(ctx:BaseAudioContext) => whistle(ctx,bulk),
   };
 }
 const sounds = { star:voices('star'), antonis:voices('antonis') };
@@ -118,13 +118,14 @@ export class VesselAudio {
     mix.loop(screw,0);
   }
 
-  update(mix:SpaceSoundMixer, sources:Sources, dt:number, breeze:number) {
+  update(mix:SpaceSoundMixer, sources:Sources, dt:number, breeze:number, rain=0) {
     const {kind,speed,throttle,cabin} = this.frame;
     const bulk = kind === 'antonis', now = mix.ctx.currentTime;
     this.hornSource = sources.horn;
     const {engine,screw,nominal} = sounds[kind];
-    const flow = unit(Math.abs(speed)/(2*vesselSpecs[kind].ahead));
-    const load = throttle === undefined ? unit(flow*2) : unit(Math.abs(throttle));
+    const headway = speed/vesselSpecs[kind].ahead;
+    const flow = unit(Math.abs(headway)*.5);
+    const load = unit(Math.abs(throttle ?? headway));
     const opposing = speed*(throttle ?? 0)<0 ? Math.min(1,flow*4)*load : 0;
     if (!this.nextSlap) {
       this.revs = load;
@@ -136,20 +137,23 @@ export class VesselAudio {
     // screw on the mixer clock even if there is no subsequent scene tick.
     if (!speed && !load) this.revs = 0;
     else this.revs += (load-this.revs)*(1-Math.exp(-dt/(bulk ? .94 : .37)));
-    const rpm = this.revs, turn = Math.sqrt(rpm);
+    const rpm = this.revs;
     const flutter = 1+.007*Math.sin(now*2.4)+.004*Math.sin(now*5.3);
     const pitch = nominal*(bulk ? .56+.44*rpm : .43+.57*rpm)*flutter;
-    mix.loop(engine,sources.engine.gain*((bulk ? .16+.34*turn : .21+.19*rpm)+.09*load),
+    mix.loop(engine,sources.engine.gain*((bulk ? .16+.34*Math.sqrt(rpm) : .21+.19*rpm)+.09*load),
       pitch,sources.engine.pan*.58,460+910*load,cabin);
-    mix.loop(screw,sources.screw.gain*(.37*turn+.18*opposing)*(cabin ? .54 : 1),
-      pitch,sources.screw.pan,(cabin ? 620 : 1850)+1100*opposing,cabin);
+    // Match the shaft rotation in VesselRide. Coasting still turns the
+    // screw, and opposite orders can cancel headway before the hull stops.
+    const shaft=Math.abs(.48*(throttle ?? headway)+.52*headway);
+    mix.loop(screw,sources.screw.gain*(.37*Math.sqrt(unit(shaft))+.18*opposing)*(cabin ? .54 : 1),
+      nominal*Math.max(.12,shaft)*flutter,sources.screw.pan,(cabin ? 620 : 1850)+1100*opposing,cabin);
     mix.loop('cabin',cabin ? .19+.1*load : 0,.72+.19*rpm,0,730);
     mix.loop('air',breeze*(cabin ? .16 : .43),.88+.62*breeze,0,cabin ? 710 : 2300);
     const swell = .96+.11*Math.sin(now*1.76)+.075*Math.sin(now*3.67);
-    mix.loop('wake',sources.screw.gain*(.095+.39*Math.sqrt(flow)+.11*opposing)*swell*(cabin ? .32 : 1),
+    const chop = unit(flow+.5*breeze+.24*rain);
+    mix.loop('wake',sources.screw.gain*(.095+.39*Math.sqrt(flow)+.11*opposing+.08*chop)*swell*(cabin ? .32 : 1),
       (bulk ? .76 : .99)+.58*flow,.46*sources.screw.pan+.12*Math.sin(now*.83),cabin ? 910 : 8500);
     if (now >= this.nextSlap) {
-      const chop = unit(flow+.5*breeze);
       this.nextSlap = now+(1.8+Math.random()*2.9)/(1+chop*2.2);
       const side = Math.random()<.5 ? sources.port : sources.starboard;
       mix.play('bank',side.gain*(.12+.21*chop),(bulk ? .64 : .88)+Math.random()*.31,

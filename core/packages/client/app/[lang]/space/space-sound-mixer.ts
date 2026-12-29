@@ -1,21 +1,29 @@
 import { driveBuffer, type DriveLoop } from './cybercab/sound';
+import { mixFleetBeds, RoadVoice, type FleetMotor } from './road-fleet/sound';
+import { isMotorcycleSample, motorcycleLoop } from './space-motorcycle-audio';
 
 // Each clip is decoded once, on demand. Inactive modes have no source nodes.
 // The street, river and weather share a window filter. Shoes and the vehicle
 // travel with the listener and never go through that filter.
+// shanghai-stream-manifest.mjs enumerates the literal clip names here.
 type Sample = 'steps' | 'wind' | 'street' | 'leaves' | 'bank' | 'rain' | 'ship' | 'thunder'
+  | 'moto-idle' | 'moto-road' | 'moto-high'
+  | 'tractor-idle' | 'tractor-load' | 'u9x-drive'
   | 'drive' | 'cycle' | 'rubber' | 'cabin' | 'x5-room' | 'x5-cooler' | 'x5-shoes';
+export type MotorcycleSample = Extract<Sample, `moto-${string}`>;
 // A stable generator doubles as its clip and loop key. Vehicle modules can
 // supply their own local sounds without creating a separate audio graph.
-type Generator = (ctx: AudioContext) => AudioBuffer;
+type Generator = (ctx: BaseAudioContext) => AudioBuffer;
 type Generated = 'motor' | 'rotor' | DriveLoop | Generator;
 type Loop = Exclude<Sample, 'steps' | 'ship' | 'thunder' | 'x5-shoes'> | Generated | keyof typeof reuse;
 type Voice = { source: AudioBufferSourceNode; level: GainNode; pan: StereoPannerNode; filter: BiquadFilterNode; exterior: boolean; startedAt: number; stopped: boolean };
 const local = new Set<Loop>(['drive','cycle','rubber','cabin','motor','rotor','air','traction','regen','x5-room','x5-vent','x5-cooler']);
+const engineLag = .018;
 // These layers keep one decoded source while giving each environment its own
 // gain, filter and spatial position. `bridge` is a low, reflected copy of the
 // river bed rather than a second large download.
-const reuse = { passing: 'rubber', air: 'wind', wake: 'bank', bridge: 'bank', 'x5-vent': 'x5-room' } as const;
+const reuse = { passing: 'rubber', ferry:'motor', air: 'wind', wake: 'bank', bridge: 'bank', 'x5-vent': 'x5-room' } as const;
+const reused = (key:Loop):key is keyof typeof reuse => typeof key==='string' && Object.hasOwn(reuse,key);
 
 // A compact distance law shared by the zone sampler and the mixer. The near
 // field stays stable while a source moves through a camera cut, then falls off
@@ -27,7 +35,7 @@ export function distanceAttenuation(distance: number, radius: number) {
 
 // A boat's low combustion pulse and two almost coincident pairs of drone blades.
 // Integer Hz partials join at the loop boundary. Pitch follows the drivetrain.
-function mechanical(ctx: AudioContext, rotor: boolean) {
+function mechanical(ctx: BaseAudioContext, rotor: boolean) {
   const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const samples = buffer.getChannelData(0);
   for (let i = 0; i < samples.length; i++) {
@@ -42,7 +50,18 @@ function mechanical(ctx: AudioContext, rotor: boolean) {
 // Initialise the context before the nodes. A film pass supplies predecoded
 // local samples and advances this same graph with OfflineAudioContext.
 class SoundContext {
-  constructor(readonly ctx: AudioContext | OfflineAudioContext) {}
+  readonly ctx: AudioContext | OfflineAudioContext;
+  protected readonly live?: AudioContext;
+
+  constructor(offline?: OfflineAudioContext) {
+    // OfflineAudioContext can also expose close(). Only manage playback
+    // and lifetime for the live context we create here.
+    if (offline) this.ctx = offline;
+    else {
+      this.live = new AudioContext({latencyHint:'interactive'});
+      this.ctx = this.live;
+    }
+  }
 }
 
 export class SpaceSoundMixer extends SoundContext {
@@ -51,7 +70,7 @@ export class SpaceSoundMixer extends SoundContext {
   private readonly outside = this.ctx.createBiquadFilter();
   private readonly exteriorLevel = this.ctx.createGain();
   private readonly reflectionSend = this.ctx.createGain();
-  private readonly reflectionDelay = this.ctx.createDelay(1);
+  private reflectionDelay = this.ctx.createDelay(1);
   private readonly reflectionFilter = this.ctx.createBiquadFilter();
   private readonly reflectionReturn = this.ctx.createGain();
   private readonly reflectionFeedback = this.ctx.createGain();
@@ -60,13 +79,14 @@ export class SpaceSoundMixer extends SoundContext {
   private readonly loops = new Map<Loop,Voice>();
   private readonly shots = new Set<Voice>();
   private readonly abort = new AbortController();
+  private road?: RoadVoice;
   private sleeping = true;
   private timer = 0;
 
   constructor(private invalidate: () => void,
     offline?: { context: OfflineAudioContext; samples: ReadonlyMap<Sample, AudioBuffer> }) {
-    super(offline?.context ?? new AudioContext({latencyHint:'interactive'}));
-    if (offline) for (const [name, clip] of offline.samples) this.buffers.set(name, clip);
+    super(offline?.context);
+    if (offline) for (const [name, clip] of offline.samples) this.cacheSample(name, clip);
     this.master.gain.value = 0;
     this.limiter.threshold.value = -10;
     this.limiter.knee.value = 9;
@@ -84,17 +104,24 @@ export class SpaceSoundMixer extends SoundContext {
     // deck without making every sample sound like a separate echo. The zone
     // sampler controls send, delay and decay together through reverb().
     this.reflectionSend.gain.value = 0;
-    this.reflectionDelay.delayTime.value = .16;
     this.reflectionFilter.frequency.value = 2600;
     this.reflectionFilter.Q.value = -.8;
     this.reflectionReturn.gain.value = .32;
     this.reflectionFeedback.gain.value = .24;
-    this.reflectionSend.connect(this.reflectionFilter).connect(this.reflectionDelay);
-    this.reflectionDelay.connect(this.reflectionReturn).connect(this.limiter);
-    this.reflectionDelay.connect(this.reflectionFeedback).connect(this.reflectionFilter);
-    this.ctx.onstatechange = () => {
+    this.reflectionSend.connect(this.reflectionFilter);
+    this.reflectionReturn.connect(this.limiter);
+    this.reflectionFeedback.connect(this.reflectionFilter);
+    this.connectDelay();
+    if (this.live) this.live.onstatechange = () => {
       if (!this.sleeping && this.ctx.state === 'running') this.invalidate();
     };
+  }
+
+  private connectDelay() {
+    this.reflectionDelay.delayTime.value = .16;
+    this.reflectionFilter.connect(this.reflectionDelay);
+    this.reflectionDelay.connect(this.reflectionReturn);
+    this.reflectionDelay.connect(this.reflectionFeedback);
   }
 
   level(volume: number) {
@@ -104,27 +131,35 @@ export class SpaceSoundMixer extends SoundContext {
     if (volume) this.resume();
     else {
       this.silence();
-      const ctx = this.ctx;
-      if ('close' in ctx) this.timer = window.setTimeout(() => { void ctx.suspend().catch(() => {}); }, 160);
+      const ctx = this.live;
+      if (ctx) this.timer = window.setTimeout(() => {
+        // A fast return can see 'running' while suspend is still in flight.
+        // Recheck the latest volume request once the context actually stops.
+        void ctx.suspend().then(() => this.resume()).catch(() => {});
+      }, 160);
     }
   }
 
   // Calling resume directly from a later touch/key also recovers from
   // browser autoplay restrictions and interrupted mobile audio sessions.
   resume() {
-    if ('close' in this.ctx && !this.sleeping && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
+    if (this.live && !this.sleeping && this.live.state !== 'running') void this.live.resume().catch(() => {});
+  }
+
+  private cacheSample(key: Sample, clip: AudioBuffer) {
+    this.buffers.set(key, isMotorcycleSample(key) ? motorcycleLoop(this.ctx, key, clip) : clip);
   }
 
   private buffer(key: Sample | Generated) {
     const cached = this.buffers.get(key);
     if (cached) return cached;
-    if (!('close' in this.ctx)) throw new Error('Missing offline sound ' + key);
     if (typeof key === 'function' || key === 'motor' || key === 'rotor' || key === 'traction' || key === 'regen') {
       const clip = typeof key === 'function' ? key(this.ctx) :
         key === 'traction' || key === 'regen' ? driveBuffer(this.ctx,key) : mechanical(this.ctx,key==='rotor');
       this.buffers.set(key, clip);
       return clip;
     }
+    if (!this.live) throw new Error('Missing offline sound ' + key);
     if (this.pending.has(key)) return;
     this.pending.add(key);
     const {signal} = this.abort;
@@ -136,7 +171,7 @@ export class SpaceSoundMixer extends SoundContext {
       .then(data => this.ctx.decodeAudioData(data))
       .then(buffer => {
         if (signal.aborted) return;
-        this.buffers.set(key, buffer);
+        this.cacheSample(key, buffer);
         this.pending.delete(key);
         if (!this.sleeping) this.invalidate();
       })
@@ -144,11 +179,45 @@ export class SpaceSoundMixer extends SoundContext {
         if (signal.aborted) return;
         // Avoid retrying every animation frame on a missing/corrupt file.
         console.warn('Space sound unavailable', key, error);
-        window.setTimeout(() => this.pending.delete(key), 30000);
+        window.setTimeout(() => {
+          if (signal.aborted) return;
+          this.pending.delete(key);
+          // A tractor can idle with no new render frames. Request a fresh
+          // frame for a retry, never start a voice from a stale request.
+          if (!this.sleeping && this.road && key.startsWith(this.road.model + '-')) this.invalidate();
+        }, 30000);
       });
   }
 
   prepare(key: Sample) { this.buffer(key); }
+
+  // Keep oscillators, recorded loops and the room send under the same
+  // lifetime. No vehicle graph or sample requests during scene startup.
+  fleet(frame: FleetMotor | undefined, speed: number, brake: boolean, wet: number,
+    exterior?: { gain: number; pan: number }) {
+    if (this.road && this.road.model !== frame?.model) this.stopFleet();
+    if (!frame || this.sleeping) return;
+    if (!this.road) {
+      this.loop('traction', 0);
+      this.loop('regen', 0);
+      if (frame.model === 'tractor') {
+        this.prepare('tractor-idle');
+        this.prepare('tractor-load');
+      } else this.prepare('u9x-drive');
+      this.road = new RoadVoice(this.ctx, this.limiter, frame.model, this.reflectionSend);
+    }
+    this.road.update(speed, frame.rpm, frame.power, brake, !!exterior, wet, exterior?.gain, exterior?.pan, frame);
+    mixFleetBeds(this, frame, speed, brake, exterior);
+  }
+
+  private stopFleet() {
+    if (!this.road) return;
+    this.road.dispose();
+    this.road = undefined;
+    this.loop('tractor-idle', 0);
+    this.loop('tractor-load', 0);
+    this.loop('u9x-drive', 0);
+  }
 
   shelter(cutoff: number, volume: number) {
     const now = this.ctx.currentTime;
@@ -195,12 +264,13 @@ export class SpaceSoundMixer extends SoundContext {
 
   loop(key: Loop, amplitude: number, rate = 1, balance = 0, cutoff = 16000, exteriorOverride?: boolean) {
     let voice = this.loops.get(key);
+    const engine = isMotorcycleSample(key) || key === 'tractor-idle' || key === 'tractor-load' || key === 'u9x-drive';
     if (amplitude < .002) {
-      if (voice) { this.release(voice); this.loops.delete(key); }
+      if (voice) { this.release(voice, engine ? engineLag : undefined); this.loops.delete(key); }
       return;
     }
     const now = this.ctx.currentTime;
-    const onboard = typeof key === 'function' || local.has(key);
+    const onboard = engine || typeof key === 'function' || local.has(key);
     const exterior = exteriorOverride ?? !onboard;
     // The generated engine and shaft loops can move behind the cabin wall.
     // Rebuild the voice only when that boundary changes, avoiding a stale
@@ -211,7 +281,7 @@ export class SpaceSoundMixer extends SoundContext {
       voice = undefined;
     }
     if (!voice) {
-      const clip = this.buffer(key === 'passing' || key === 'air' || key === 'wake' || key === 'bridge' || key === 'x5-vent' ? reuse[key] : key);
+      const clip = this.buffer(reused(key) ? reuse[key] : key);
       if (!clip) return;
       voice = this.voice(clip, exterior);
       voice.source.loop = true;
@@ -219,10 +289,10 @@ export class SpaceSoundMixer extends SoundContext {
       voice.filter.frequency.value = cutoff;
       voice.pan.pan.value = balance;
       voice.startedAt = now;
-      voice.source.start(now, 'close' in this.ctx ? Math.random()*clip.duration : key === 'x5-vent' ? clip.duration * .39 : 0);
+      voice.source.start(now, this.live ? Math.random()*clip.duration : key === 'x5-vent' ? clip.duration * .39 : 0);
       this.loops.set(key, voice);
     }
-    const lag = key === 'passing' || onboard ? .053 : .29;
+    const lag = engine ? engineLag : key === 'passing' || onboard ? .053 : .29;
     voice.source.playbackRate.setTargetAtTime(rate, now, lag);
     voice.pan.pan.setTargetAtTime(balance, now, lag);
     voice.filter.frequency.setTargetAtTime(cutoff, now, lag);
@@ -248,17 +318,30 @@ export class SpaceSoundMixer extends SoundContext {
   }
 
   silence() {
+    this.stopFleet();
     for (const voice of this.loops.values()) this.release(voice,.023);
     for (const voice of this.shots) this.release(voice,.018);
     this.loops.clear();
     this.shots.clear();
-    this.reverb(0);
+    // Suspending a context freezes its delay line. A previous horn or
+    // thunderclap must not reappear on resuming or entering the office.
+    const now = this.ctx.currentTime;
+    this.reflectionSend.gain.cancelScheduledValues(now);
+    this.reflectionSend.gain.setValueAtTime(0,now);
+    this.reflectionFilter.disconnect(this.reflectionDelay);
+    this.reflectionDelay.disconnect();
+    this.reflectionDelay = this.ctx.createDelay(1);
+    this.connectDelay();
   }
 
   dispose() {
+    this.sleeping = true;
     clearTimeout(this.timer);
+    this.stopFleet();
     this.abort.abort();
-    this.ctx.onstatechange = null;
-    if ('close' in this.ctx) void this.ctx.close().catch(() => {});
+    if (this.live) {
+      this.live.onstatechange = null;
+      void this.live.close().catch(() => {});
+    }
   }
 }

@@ -84,6 +84,10 @@ export class BundVisit {
     this.foot=[camera.position.x,camera.position.y-1.65,camera.position.z];
     camera.getWorldDirection(this.heading);
   }
+  // The guided eye eases up stairs. Manual movement and jumps need the
+  // actual tread underfoot when the visitor takes control mid-stride.
+  get standingFoot():Vec3 { return [...this.foot]; }
+
   tick(dt:number, camera:THREE.PerspectiveCamera, target:THREE.Vector3) {
     const {length,at}=this.route;
     const remaining=length-this.distance;
@@ -111,6 +115,6 @@ export class BundVisit {
     }
     target.copy(camera.position).addScaledVector(this.heading,2.5);
     camera.lookAt(target);
-    return {stride,done};
+    return {stride:Math.hypot(step[0]-b[0],step[2]-b[2]),done};
   }
 }

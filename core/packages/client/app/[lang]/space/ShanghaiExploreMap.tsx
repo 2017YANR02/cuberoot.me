@@ -47,6 +47,7 @@ export function ShanghaiMiniMap({scene,mode,pin,open}:{
         for (const [key,token,opacity] of [['green','signal-success',.32],['building','foreground',.16],['water','signal-info',.52]] as const) {
           if (mode==='drone' && key==='building') continue;
           map.globalAlpha=opacity;map.fillStyle=palette[token];map.fill(shapes[key],'evenodd');
+          if (key==='building') map.fill(shapes.structures);
         }
         map.lineJoin='round';map.lineCap='round';
         for (const [path,width] of [[shapes.roads,4],[shapes.bridges,7]] as const) {
@@ -114,17 +115,22 @@ function paths(terrain:ShanghaiTerrain) {
 }
 function buildPaths(terrain:ShanghaiTerrain) {
   const building=new Path2D(), green=new Path2D(), water=new Path2D(), roads=new Path2D(), bridges=new Path2D();
+  const structures=new Path2D(), extra=new Map(terrain.additionalBuildings.map(p=>[p.id,p]));
   const trace=(path:Path2D,points:[number,number][])=>{
     path.moveTo(...points[0]);
     for (let i=1;i<points.length;i++) path.lineTo(...points[i]);
   };
   for (const polygon of terrain.polygons) {
+    extra.delete(polygon.id);
     const path={building,green,water}[polygon.kind];
     trace(path,polygon.points); path.closePath();
     for (const hole of polygon.holes ?? []) {trace(path,hole);path.closePath();}
   }
-  for (const road of terrain.roads) trace(road.bridge ? bridges : roads,road.points);
-  return {building,green,water,roads,bridges};
+  // Solid walls and columns overlap at joints. Fill them with nonzero winding
+  // so those joints stay solid while OSM courtyards retain their even-odd holes.
+  for (const part of extra.values()) {trace(structures,part.points);structures.closePath();}
+  terrain.forEachRoad(road=>trace(road.bridge ? bridges : roads,road.points));
+  return {building,structures,green,water,roads,bridges};
 }
 
 export function ShanghaiExploreMap({scene,mode,go,pin,mark}:{
@@ -157,6 +163,7 @@ export function ShanghaiExploreMap({scene,mode,go,pin,mark}:{
       if (key==='building' && view.span>5400) continue;
       ctx.fillStyle=color(token);ctx.globalAlpha=opacity;
       ctx.fill(shapes[key],'evenodd');
+      if (key==='building') ctx.fill(shapes.structures);
     }
     ctx.strokeStyle=color('foreground');
     ctx.globalAlpha=.26;ctx.lineWidth=Math.max(2,.68/scale);ctx.stroke(shapes.roads);
@@ -186,7 +193,7 @@ export function ShanghaiExploreMap({scene,mode,go,pin,mark}:{
   },[view,origin,shapes,pin]);
   const zoom=(amount:number)=>setView(v=>({...v,span:Math.max(80,Math.min(20800,v.span*amount))}));
   const hint=tr({zh:'点地图或拖动选点，方向键可微调。',en:'Tap or drag the map. Use arrow keys to fine-tune.'});
-  const action=mode==='bike' ? tr({zh:'从这里骑车',en:'Bike here'}) : mode==='car' ? tr({zh:'从这里开车',en:'Drive here'}) :
+  const action=mode==='motorcycle' ? tr({zh:'从这里骑摩托车',en:'Ride a motorcycle here'}) : mode==='bike' ? tr({zh:'从这里骑车',en:'Bike here'}) : mode==='car' ? tr({zh:'从这里开车',en:'Drive here'}) :
     mode==='ship' ? tr({zh:'在附近水域登船',en:'Board on nearby water'}) : mode==='drone' ? tr({zh:'飞到这里',en:'Fly here'}) : tr({zh:'从这里步行',en:'Walk here'});
   return <>
     <div className="space-map-surface">

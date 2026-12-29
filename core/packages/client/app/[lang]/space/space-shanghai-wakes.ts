@@ -132,9 +132,6 @@ export class HuangpuWakes {
         MathUtils.smoothstep(track.speed,.55,6.8)*MathUtils.smoothstep(track.travelled,0,3) *
         (1-MathUtils.smoothstep(track.age,4,12));
       if (track.weight<.001) continue;
-      // Shore reflections are only evaluated for candidates that survived
-      // camera culling. This keeps the per-frame segment search bounded.
-      track.shoreDistance=nearestRippleEdge(track.pose.x,track.pose.y,track.shore);
       track.score=d2-.31*ahead*ahead;
       selected.push(track);
     }
@@ -142,6 +139,9 @@ export class HuangpuWakes {
     const count=uniforms.wakeCount.value=Math.min(selected.length,this.narrow ? 2 : slots);
     for (let i=0;i<count;i++) {
       const t=selected[i];
+      // The score never uses the bank. Only query the two or four tracks
+      // that actually feed both water shaders.
+      t.shoreDistance=nearestRippleEdge(t.pose.x,t.pose.y,t.shore);
       uniforms.wakeWeight.value[i]=t.weight;
       uniforms.wakePose.value[i].copy(t.pose);
       uniforms.wakeState.value[i].set(t.scale,t.speed,t.age,t.travelled);
@@ -173,14 +173,47 @@ const wakeSource = `
     #define WAKE_FIELD vec2
   #endif
   WAKE_FIELD wakePhase(float tangent, float k0, float d, float r, vec2 h, vec2 outwards, float px) {
-    float kx=k0*sqrt(1.+tangent*tangent);
     float k=k0*(1.+tangent*tangent);
+    if (k*px>=2.55) return WAKE_FIELD(0.);
+    float kx=k0*sqrt(1.+tangent*tangent);
     float amplitude=(1.-smoothstep(.65,2.55,k*px))/max(1.,k*.68);
     float phase=kx*(r*tangent-d);
     #ifdef VESSEL_HEIGHT
       return amplitude*cos(phase);
     #else
       return -sin(phase)*(h+tangent*outwards)*(kx*amplitude);
+    #endif
+  }
+
+  // Boat masks diverge within a pixel quad. Use the known footprint with
+  // the 1024² normal map so both passes sample the same world-space eddies.
+  float wakeBreakup(vec2 p, float clock, float px) {
+    float lod=log2(max(.001,px)*4.81);
+    float eddy=textureLod(normalSampler,(p+vec2(.31,-.44)*clock)*.0047,lod).g;
+    return .84+.16*smoothstep(.12,.88,eddy);
+  }
+
+  // The surveyed quay returns a packet outside the Kelvin wedge as well.
+  // Keep frequency independent of the throttle: multiplying the absolute
+  // clock by changing speed would jump the entire pattern on every turn.
+  WAKE_FIELD quayReturn(vec2 p, vec2 centre, vec4 shore, float distanceToBank,
+                        float clock, float px, out float packet) {
+    vec2 tangent=shore.zw;
+    vec2 normal=vec2(-tangent.y,tangent.x);
+    if (dot(centre-shore.xy,normal)<0.) normal=-normal;
+    float bank=dot(p-shore.xy,normal), along=dot(p-centre,tangent);
+    float u=along/(14.+.30*distanceToBank);
+    packet=exp(-.5*u*u-max(bank,0.)/(20.+.48*distanceToBank))
+      *smoothstep(-1.,4.,bank)*(1.-smoothstep(8.,96.,distanceToBank));
+    if (packet<.001) return WAKE_FIELD(0.);
+    float phase=bank*.66-clock*1.82+along*.04;
+    float eddy=textureLod(normalSampler,(p+clock*vec2(.19,-.27))*.0091,
+      log2(max(.001,px)*9.32)).r;
+    float amplitude=packet*(.82+.18*smoothstep(.16,.86,eddy));
+    #ifdef VESSEL_HEIGHT
+      return amplitude*sin(phase);
+    #else
+      return (.66*normal+.04*tangent)*(amplitude*cos(phase));
     #endif
   }
 
@@ -200,6 +233,18 @@ const wakeSource = `
       if (dot(delta,delta)>247.*247.) continue;
       vec4 state=wakeState[i];
       float scale=state.x, speed=state.y, age=state.z;
+      float shoreDistance=wakeShoreDistance[i];
+      if (shoreDistance<96.) {
+        float packet;
+        WAKE_FIELD ripple=quayReturn(position,pose.xy,wakeShore[i],shoreDistance,timeSeconds,footprint,packet);
+        float gain=.027*scale*wakeWeight[i]*(1.-smoothstep(1.5,6.,footprint))
+          *(1.-smoothstep(160.*160.,247.*247.,dot(delta,delta)));
+        #ifdef VESSEL_HEIGHT
+          result+=ripple*gain;
+        #else
+          result.xy+=ripple*gain;
+        #endif
+      }
       vec2 h=pose.zw;
       float tail=-dot(delta,h)-24.*scale;
       if (tail>0.) {
@@ -233,8 +278,7 @@ const wakeSource = `
       float width=.76*scale+.026*d+.22*age;
       float edge=beam+spread*d+.23*age*speed;
       float q=(r-edge)/width;
-      float breakup=.84+.16*smoothstep(.12,.88,texture2D(normalSampler,
-        (position+vec2(.31,-.44)*timeSeconds)*.0047).g);
+      float breakup=wakeBreakup(position,timeSeconds,footprint);
       float envelope=exp(-.5*q*q-.014*d-.55*age)*smoothstep(0.,2.5,d)*breakup;
       float crest=.22*scale*envelope;
       #ifdef VESSEL_HEIGHT
@@ -253,33 +297,6 @@ const wakeSource = `
       float bands=smoothstep(8.,29.,d)*(1.-smoothstep(.33,.394,ratio))*exp(-.12*age-.006*d)*breakup;
       field+=bands*(.28*wakePhase(2.*ratio/(1.+root),k0,reach,r,h,outward,footprint)
         +.13*smoothstep(.08,.24,ratio)*wakePhase((1.+root)/max(.42,4.*ratio),k0,reach,r,h,outward,footprint));
-
-      // A working quay returns a low, broad packet instead of a second
-      // mirror boat. The packet is strongest on the water side of the edge,
-      // follows the surveyed tangent, and is cheap enough for the four
-      // selected tracks. The vertex and optical passes share this phase.
-      float shoreDistance=wakeShoreDistance[i];
-      if (shoreDistance<96.) {
-        vec4 shore=wakeShore[i];
-        vec2 tangent=normalize(shore.zw);
-        vec2 bankNormal=vec2(-tangent.y,tangent.x);
-        if (dot(pose.xy-shore.xy,bankNormal)<0.) bankNormal=-bankNormal;
-        vec2 fromBank=position-shore.xy;
-        float bank=dot(fromBank,bankNormal);
-        float along=dot(fromBank,tangent)-dot(pose.xy-shore.xy,tangent);
-        float packet=exp(-.5*pow(along/(13.+.32*shoreDistance),2.))
-          *exp(-max(bank,0.)/(18.+.52*shoreDistance))
-          *smoothstep(-1.,4.,bank)*(1.-smoothstep(8.,96.,shoreDistance));
-        float phase=bank*(.64+.026*speed)-timeSeconds*(.31+.024*speed)+along*.041;
-        float packetBreakup=.82+.18*smoothstep(.16,.86,texture2D(normalSampler,
-          (position+timeSeconds*vec2(.19,-.27))*.0091).r);
-        float ripple=.027*scale*packet*packetBreakup*sin(phase);
-        #ifdef VESSEL_HEIGHT
-          field+=ripple;
-        #else
-          field+=bankNormal*(ripple*(.64+.026*speed));
-        #endif
-      }
 
       #ifdef VESSEL_HEIGHT
       result+=field*strength;
