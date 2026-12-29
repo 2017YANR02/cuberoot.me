@@ -702,7 +702,10 @@
   font-variant-numeric: tabular-nums;
 }
 .nt-results-columns { color: var(--cr-muted); font-size: 11px; }
-.nt-results-record { display: block; width: 100%; font-size: 14px; }
+.nt-result-swipe { position: relative; overflow: hidden; }
+.nt-result-swipe .nt-swipe-delete { position: absolute; inset: 0 0 0 auto; width: 76px; color: var(--cr-danger); background: var(--cr-accent-soft); }
+.nt-results-record.is-revealed { transform: translateX(-76px); }
+.nt-results-record { transition: transform 160ms ease-out; display: block; width: 100%; font-size: 14px; }
 .nt-results-record .nt-results-row { min-height: 44px; }
 .nt-results-columns > text:first-child { text-align: center; }
 .nt-solve-number {

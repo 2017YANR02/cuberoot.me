@@ -403,7 +403,7 @@ interface NativePage {
   locale?: MiniProgramLocale;
   events?: ReturnType<typeof nativeTimerEvents>;
   data: {
-    sessionManager?: boolean; sessionOrder?: number;
+    sessionManager?: boolean; sessionOrder?: number; revealedResult?: string;
     solutionHints?: boolean; phase?: string; cubeConnected?: boolean; display?: string;
     soloReadoutSize?: number; soloReadoutTextSize?: number;
     appearanceStyle?: string; appearanceScheme?: 'light' | 'dark';
@@ -466,6 +466,7 @@ interface NativePage {
   resultId?: string;
   historyLimit?: number;
   renameSessionId?: string;
+  resultSwipe?: { x: number; y: number; id: string };
   selection?: { sessionId: string; event: NativeTimer['event']; ids: Set<string> };
   statisticsOptions?: NativeTimerStatisticsOptions;
   statisticsExpanded?: boolean;
@@ -1548,7 +1549,7 @@ function refresh(page: NativePage, history = false) {
     deviceError: page.deviceError ?? '',
     targetPulse, hasTrainingTarget: targetMs !== null,
     showStageSplits: t.attemptSplitOptions.multiStage, showMemoSplit: t.attemptSplitOptions.bldMemo,
-    ...(summary ? { selecting: Boolean(page.selection), selectedCount: page.selection?.ids.size ?? 0,
+    ...(summary ? { revealedResult: '', selecting: Boolean(page.selection), selectedCount: page.selection?.ids.size ?? 0,
       summary: page.selection ? { ...summary, rows: summary.rows.map(row => ({ ...row, selected: page.selection!.ids.has(row.id) })) } : summary,
       soloStatRows: timerSoloStatRailRows(summary), settings: t.settings,
       trainingGoal: t.settings.dailySolveGoal === null ? null : localizeTimerGoalProgress(timerGoalProgress(t.records, t.settings.dailySolveGoal), tr),
@@ -4274,6 +4275,35 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       if (p.sheet !== 'recap' || !p.recap) return;
       const data = e.currentTarget.dataset.kind === 'link' ? p.recap.shareUrl() : p.recap.copyText;
       miniProgramApi().setClipboardData({ data });
+    },
+    beginResultSwipe(e: WechatMiniprogram.TouchEvent) {
+      const p = this as unknown as NativePage, touch = e.touches[0];
+      p.resultSwipe = !p.selection && e.touches.length === 1
+        ? { x: touch.clientX, y: touch.clientY, id: String(e.currentTarget.dataset.id) } : undefined;
+      if (p.data.revealedResult) this.setData({ revealedResult: '' });
+    },
+    endResultSwipe(e: WechatMiniprogram.TouchEvent) {
+      const p = this as unknown as NativePage, start = p.resultSwipe, end = e.changedTouches[0];
+      p.resultSwipe = undefined;
+      if (!start || !end || p.selection || p.sheet !== 'history') return;
+      const distance = start.x - end.clientX;
+      if (distance >= 38 && distance > Math.abs(start.y - end.clientY) * 1.3) {
+        this.setData({ revealedResult: start.id });
+      }
+    },
+    deleteSwipedResult(e: WechatMiniprogram.TouchEvent) {
+      const p = this as unknown as NativePage, t = p.nativeTimer, id = String(e.currentTarget.dataset.id);
+      if (!t || t.busy || p.selection || p.data.revealedResult !== id) return;
+      this.setData({ revealedResult: '' });
+      const sessionId = t.activeSessionId, event = t.event;
+      miniProgramApi().showModal({ title: tr({ en: 'Delete this result?', zh: '删除这条成绩？' }),
+        content: tr({ en: 'This cannot be undone.', zh: '删除后无法恢复。' }),
+        success: r => {
+          if (!r.confirm || !p.active || t.busy || p.sheet !== 'history' || p.selection
+            || sessionId !== t.activeSessionId || event !== t.event) return;
+          t.remove(id);
+          refresh(p, true);
+        } });
     },
     editResult(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage, t = p.nativeTimer, id = String(e.currentTarget.dataset.id);

@@ -1100,13 +1100,16 @@
           <text wx:elif="{{!summary.filteredCount}}" class="nt-hint">{{copy.noMatches}}</text>
           <view wx:else class="nt-results-table {{selecting ? 'is-selecting' : ''}}" style="--results-rolling-columns: {{summary.rolling.length + 1}}">
             <view class="nt-results-row nt-results-columns"><text>#</text><text>{{event === '333mbld' ? copy.resultsPanel.result : copy.resultsPanel.time}}</text><text wx:for="{{summary.rolling}}" wx:key="key">{{item.key}}</text></view>
-            <button class="nt-results-record {{item.selected ? 'is-selected' : ''}}" aria-pressed="{{item.selected}}" wx:for="{{summary.rows}}" wx:key="id" data-id="{{item.id}}" bindtap="editResult" hover-class="press-feedback">
+            <view wx:for="{{summary.rows}}" wx:key="id" class="nt-result-swipe">
+            <button class="nt-results-record {{item.selected ? 'is-selected' : ''}} {{revealedResult === item.id ? 'is-revealed' : ''}}" aria-pressed="{{item.selected}}" data-id="{{item.id}}" bindtouchstart="beginResultSwipe" bindtouchend="endResultSwipe" bindtap="editResult" hover-class="press-feedback">
               <view class="nt-results-row">
                 <text>{{item.number}}</text>
                 <view class="nt-results-time"><text>{{item.result}}</text><text wx:if="{{item.penalty === '+2'}}" class="nt-results-mark"> (+2)</text><text wx:if="{{item.hasComment}}" class="nt-results-mark"> ·</text></view><!-- /* allow-middot: 成绩已添加备注的状态标记 */ -->
                 <text wx:for="{{item.rolling}}" wx:for-item="stat" wx:key="key" class="{{stat.isPb ? 'nt-results-pb' : ''}}">{{stat.value}}</text>
               </view>
             </button>
+            <button wx:if="{{revealedResult === item.id && !selecting}}" class="nt-swipe-delete" data-id="{{item.id}}" bindtap="deleteSwipedResult" hover-class="press-feedback">{{copy.deleteSelected}}</button>
+            </view>
           </view>
           <button hover-class="press-feedback" wx:if="{{summary.rows.length < summary.filteredCount}}" class="nt-control" bindtap="loadMoreHistory">{{copy.more}}</button>
         </view>

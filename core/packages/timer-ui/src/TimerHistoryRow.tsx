@@ -36,6 +36,8 @@ import {
 } from './timer-overlay-control';
 import { usePopoverDismiss } from './usePopoverDismiss';
 
+const DELETE_WIDTH = 76;
+const DELETE_ACTION = TIMER_HISTORY_QUICK_ACTION_CONTRACTS.find(action => action.effect === 'delete-solve')!;
 export type TimerHistoryQuickMenuVariant = 'popup' | 'sheet';
 export type TimerHistorySelectionMode = 'none' | 'compare' | 'select';
 
@@ -405,7 +407,10 @@ export function TimerHistoryRow({
   const rowRef = useRef<HTMLButtonElement>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressFiredRef = useRef(false);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number; offset: number; dragging: boolean } | null>(null);
+  const [reveal, setReveal] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const deleteOpen = !dragging && reveal === DELETE_WIDTH;
   const [menuRequest, setMenuRequest] = useState<QuickMenuRequest | null>(null);
   const [quickMenuOpen, changeQuickMenuOpen] = useTimerOverlayControl({
     id: TIMER_OVERLAY_IDS.historyQuickMenu,
@@ -413,6 +418,31 @@ export function TimerHistoryRow({
     open: quickMenu?.open,
   });
   const quickEnabled = selectionMode === 'none' && hasAnyQuickEffect(quickMenu);
+
+  const canSwipe = quickEnabled && !!quickMenu?.onDelete;
+  const dismissSwipe = useCallback(() => {
+    touchStartRef.current = null;
+    setDragging(false);
+    setReveal(0);
+  }, []);
+  useEffect(() => { dismissSwipe(); }, [canSwipe, solve.id, dismissSwipe]);
+  useEffect(() => {
+    if (!deleteOpen) return;
+    const outside = (event: Event) => {
+      if (!rowRef.current?.parentElement?.contains(event.target as Node)) dismissSwipe();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') dismissSwipe();
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('scroll', dismissSwipe, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('scroll', dismissSwipe, true);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [deleteOpen, dismissSwipe]);
 
   const closeMenu = useCallback(() => {
     setMenuRequest(null);
@@ -433,9 +463,10 @@ export function TimerHistoryRow({
 
   const openMenu = useCallback((x: number, y: number, reason: TimerOverlayOpenReason = 'trigger') => {
     if (!quickEnabled) return;
+    dismissSwipe();
     setMenuRequest({ x, y });
     changeQuickMenuOpen(true, reason);
-  }, [changeQuickMenuOpen, quickEnabled]);
+  }, [changeQuickMenuOpen, quickEnabled, dismissSwipe]);
 
   useEffect(() => {
     if (quickMenuOpen) return;
@@ -446,10 +477,11 @@ export function TimerHistoryRow({
   const onTouchStart = (event: ReactTouchEvent<HTMLButtonElement>) => {
     if (!quickEnabled) return;
     const touch = event.touches[0];
-    if (!touch) return;
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
-    longPressFiredRef.current = false;
     cancelLongPress();
+    if (!touch || event.touches.length !== 1) return dismissSwipe();
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY, offset: reveal, dragging: false };
+    longPressFiredRef.current = false;
+    if (deleteOpen) return;
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = null;
       longPressFiredRef.current = true;
@@ -460,19 +492,42 @@ export function TimerHistoryRow({
   const onTouchMove = (event: ReactTouchEvent<HTMLButtonElement>) => {
     const start = touchStartRef.current;
     const touch = event.touches[0];
-    if (!start || !touch) return;
-    if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > LONG_PRESS_SLOP_PX) {
+    if (!start || !touch || longPressFiredRef.current) return;
+    const dx = start.x - touch.clientX;
+    const dy = start.y - touch.clientY;
+    if (!start.dragging) {
+      if (Math.hypot(dx, dy) <= LONG_PRESS_SLOP_PX) return;
       cancelLongPress();
-      touchStartRef.current = null;
+      if (!canSwipe || Math.abs(dx) < Math.abs(dy) * 1.3 || (!start.offset && dx < 0)) {
+        dismissSwipe();
+        return;
+      }
+      start.dragging = true;
+      setDragging(true);
     }
+    event.stopPropagation();
+    setReveal(Math.max(0, Math.min(DELETE_WIDTH, start.offset + dx)));
   };
 
-  const onTouchEnd = () => {
+  const onTouchEnd = (event: ReactTouchEvent<HTMLButtonElement>) => {
     cancelLongPress();
+    const start = touchStartRef.current;
     touchStartRef.current = null;
+    if (!start?.dragging) return;
+    event.stopPropagation();
+    const end = event.changedTouches[0];
+    const offset = end ? start.offset + start.x - end.clientX : reveal;
+    setDragging(false);
+    setReveal(offset >= DELETE_WIDTH / 2 ? DELETE_WIDTH : 0);
+    longPressFiredRef.current = true;
   };
 
   const activate = () => {
+    if (deleteOpen) {
+      longPressFiredRef.current = false;
+      dismissSwipe();
+      return;
+    }
     if (longPressFiredRef.current) {
       longPressFiredRef.current = false;
       return;
@@ -484,8 +539,7 @@ export function TimerHistoryRow({
     onActivate(solve, index);
   };
 
-  return (
-    <>
+  const row = (
       <button
         data-solve-id={solve.id}
         aria-expanded={quickEnabled ? quickMenuOpen && menuRequest !== null : undefined}
@@ -505,6 +559,9 @@ export function TimerHistoryRow({
           event.preventDefault();
         }}
         onClick={activate}
+        onPointerDown={event => {
+          if (event.pointerType === 'mouse') longPressFiredRef.current = false;
+        }}
         onContextMenu={(event) => {
           if (!quickEnabled) return;
           event.preventDefault();
@@ -524,7 +581,7 @@ export function TimerHistoryRow({
           const rect = rowRef.current?.getBoundingClientRect();
           openMenu(rect?.left ?? VIEWPORT_MARGIN, rect?.bottom ?? VIEWPORT_MARGIN, 'keyboard');
         }}
-        onTouchCancel={onTouchEnd}
+        onTouchCancel={() => { cancelLongPress(); dismissSwipe(); }}
         onTouchEnd={onTouchEnd}
         onTouchMove={onTouchMove}
         onTouchStart={onTouchStart}
@@ -550,6 +607,27 @@ export function TimerHistoryRow({
         {trailing}
         {accessibleTimestamp && <span className="sr-only">, {accessibleTimestamp}</span>}
       </button>
+  );
+  return (
+    <>
+      {canSwipe ? (
+        <div className="timer-history-swipe">
+          <div className="timer-history-swipe-track" style={{
+            transform: reveal ? `translateX(-${reveal}px)` : undefined,
+            transition: dragging ? 'none' : undefined,
+          }}>
+            {row}
+            {(reveal > 0 || dragging) && <button className="timer-history-swipe-delete" type="button" disabled={!deleteOpen}
+              aria-hidden={!deleteOpen} style={{ width: DELETE_WIDTH }}
+              onClick={() => {
+                dismissSwipe();
+                quickMenu.onDelete?.(solve);
+              }}>
+              {quickMenu.labels.actions[DELETE_ACTION.id]}
+            </button>}
+          </div>
+        </div>
+      ) : row}
       {menuRequest && quickMenuOpen && quickMenu && (
         <TimerHistoryQuickMenu
           actions={quickMenu}

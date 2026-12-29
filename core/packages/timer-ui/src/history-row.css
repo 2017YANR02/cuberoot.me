@@ -1,3 +1,24 @@
+.timer-history-swipe {
+  min-width: 0;
+  overflow: clip;
+  touch-action: pan-y pinch-zoom;
+}
+.timer-history-swipe-track { position: relative; }
+@media (prefers-reduced-motion: no-preference) {
+  .timer-history-swipe-track { transition: transform 160ms ease-out; }
+}
+.timer-history-swipe-delete {
+  position: absolute;
+  inset: 0 auto 0 100%;
+  border: 0;
+  background: color-mix(in srgb, var(--destructive) 16%, transparent);
+  color: var(--destructive);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.timer-history-swipe-delete:focus-visible { color: var(--foreground); }
+
 .timer-history-row {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) auto;

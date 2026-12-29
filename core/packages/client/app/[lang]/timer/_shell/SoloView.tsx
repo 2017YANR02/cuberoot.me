@@ -2814,9 +2814,9 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   }, [solves, updateSolve]);
 
   // Swipe and keyboard delete use the same session-bound undo toast.
-  const swipeDeleteLast = useCallback(() => {
+  const quickDeleteSolve = useCallback((id?: string) => {
     if (assessmentRef.current) return;
-    const last = solves[solves.length - 1];
+    const last = id ? solves.find(solve => solve.id === id) : solves.at(-1);
     if (!last) return;
     const ev = event;
     const completed = liveCompletionRef.current;
@@ -2828,8 +2828,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     }
     deleteSolve(last.id);
     setInfoToast({
-      msg: tr({ zh: '已删除最后一次成绩', en: 'Deleted last solve'
-    }),
+      msg: id ? tr({ zh: '已删除成绩', en: 'Deleted solve' })
+        : tr({ zh: '已删除最后一次成绩', en: 'Deleted last solve' }),
       undo: bindSessionUndo(activeSessionId, getActiveSessionId, () => {
         if (previousEvent.current === ev && solvesRef.current.at(-1)?.id === solves.at(-2)?.id && restoreReadout?.()) {
           liveCompletionRef.current = completed;
@@ -2842,6 +2842,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       }),
     });
   }, [solves, event, deleteSolve, activeSessionId]);
+  const swipeDeleteLast = useCallback(() => quickDeleteSolve(), [quickDeleteSolve]);
 
   const confirmDialog = useTimerConfirm();
   const clearAll = useCallback(() => {
@@ -3515,7 +3516,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           rollingStatColumns={settings.statsRollingColumns}
           onRowClick={(s, idx) => setModalSolve({ s, idx })}
           onQuickPenalty={(id, p) => updateSolve(id, { penalty: p })}
-          onQuickDelete={(id) => deleteSolve(id)}
+          onQuickDelete={quickDeleteSolve}
           onBulkDelete={ids => { if (!deleteSessionSolves(activeSessionId, event, ids)) return false; reloadActiveSession(); return true; }}
           onQuickComment={(s, idx) => setModalSolve({ s, idx })}
         />
