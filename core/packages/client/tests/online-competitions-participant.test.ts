@@ -2896,6 +2896,44 @@ describe('online competition views', () => {
     expect(host.querySelector('table.competition-result-table')).not.toBeNull();
   });
 
+  it('prefills disputed raw attempts without folding penalties into their times', async () => {
+    api.user = { uid: 7, isAdmin: true };
+    api.getOnlineCompetition.mockResolvedValue({ competition: fixture('review', { canManage: true, canPublish: true, format: 'average' }) });
+    api.listCompetitionRegistrations.mockResolvedValue({ registrations: [{
+      ...smartEntry('review-entry'), displayName: '选手甲', device: 'ordinary', userId: 8, status: 'attended',
+      attempts: [{ centiseconds: 1089, penalty: 'none' }, { centiseconds: 843, penalty: '+2' },
+        { centiseconds: null, penalty: 'DNF' }, { centiseconds: 1187, penalty: 'none' }, { centiseconds: null, penalty: 'DNS' }],
+    }] });
+    api.listCompetitionDisputes.mockResolvedValue({ disputes: [{ id: 'appeal', registrationId: 'review-entry', reason: '复核' }] });
+    await act(async () => root.render(createElement(NuqsTestingAdapter, {
+      hasMemory: true, children: createElement(OnlineCompetitions, { mode: 'manage', id: 'review' }),
+    })));
+    await act(async () => button('成绩与申诉').click());
+    await act(async () => button('根据复核结果更正成绩').click());
+    const scores = [...host.querySelectorAll<HTMLInputElement>('.competition-dispute input[type=number]')];
+    expect(scores.map(input => input.value)).toEqual(['10.89', '8.43', '', '11.87', '']);
+    expect(scores.map(input => input.disabled)).toEqual([false, false, true, false, true]);
+    expect(host.querySelector('.competition-dispute')?.textContent).toContain('+2');
+  });
+
+  it('loads an existing appeal directly in the completed self-service arena', async () => {
+    api.user = { uid: 7 };
+    const now = new Date().toISOString();
+    api.getOnlineCompetition.mockResolvedValue({ competition: fixture('appeal', {
+      format: 'average', supervisionMode: 'self_service', startsAt: new Date(Date.now() - 100_000).toISOString(),
+    }) });
+    api.listCompetitionRegistrations.mockResolvedValue({ registrations: [{
+      ...smartEntry('finished'), device: 'ordinary', checkedInAt: now, resultRecordedAt: now,
+    }] });
+    api.listCompetitionDisputes.mockResolvedValue({ disputes: [{ id: 'dispute', registrationId: 'finished', reason: '核对计时' }] });
+    await act(async () => root.render(createElement(NuqsTestingAdapter, {
+      searchParams: '?entry=finished', children: createElement(OnlineCompetitions, { id: 'appeal' }),
+    })));
+    expect(api.listCompetitionDisputes).toHaveBeenCalledWith('appeal');
+    expect(host.querySelector('.competition-arena-settlement .competition-dispute-summary')?.textContent).toContain('核对计时');
+    expect(button('提交申诉')).toBeUndefined();
+  });
+
   it('allows a spot-check decision in the host workspace', async () => {
     api.user = { uid: 7, isAdmin: true };
     api.getOnlineCompetition.mockResolvedValue({ competition: fixture('spot', { canManage: true, supervisionMode: 'self_service' }) });

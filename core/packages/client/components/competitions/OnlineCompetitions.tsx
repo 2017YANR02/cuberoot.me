@@ -741,7 +741,7 @@ function CompetitionDetail({ id, view }: {
     return <CompetitionDuelArena key={competition.id} id={activeMatch || selectedMatchId} checkInEntry={checkInEntry}
       competition={competition} matches={bracket.brackets?.matches} standings={bracket.brackets?.standings}
       reviewActions={registrationId => <>
-        <CompetitionDisputeForm registrationId={registrationId} onSaved={refresh} />
+        <CompetitionDisputeForm key={registrationId} competitionId={competition.id} revision={revision} registrationId={registrationId} onSaved={refresh} />
         <CompetitionEvidenceFiles registrationId={registrationId} canUpload />
       </>} onNextMatch={matchId => { void setActiveMatch(matchId); }} onCheckedIn={refreshSeatProgress} onMatchSettled={refreshSeatProgress} />;
   }
@@ -752,7 +752,7 @@ function CompetitionDetail({ id, view }: {
         endsAt={selectedRegistration.sessionEndsAt ?? competition.sessions.find(item => item.id === selectedRegistration.sessionId)?.endsAt}
         onSaved={refresh} resultRevision={revision} supervising={false} />}
       reviewActions={<>
-        {selectedRegistration.resultRecordedAt && !competition.finalizedAt && <CompetitionDisputeForm registrationId={selectedRegistration.id} onSaved={refresh} />}
+        {selectedRegistration.resultRecordedAt && !competition.finalizedAt && <CompetitionDisputeForm competitionId={competition.id} revision={revision} registrationId={selectedRegistration.id} onSaved={refresh} />}
         <CompetitionEvidenceFiles registrationId={selectedRegistration.id} canUpload={!competition.finalizedAt} />
       </>}
  />;
@@ -1042,7 +1042,7 @@ function CompetitionDetail({ id, view }: {
       <p className="competition-appeal-deadline" id={appealDeadlineId}>{t('成绩定稿前可提交申诉。', 'You can appeal before results are finalized.')}</p>
       {appealEntries.map(item => <div key={item.id} className="competition-bracket-dispute">
         <h3>{eventDisplayName(item.project, lang === 'zh')} ({competitionDeviceName(item.device, t)})</h3>
-        <CompetitionDisputeForm registrationId={item.id} onSaved={refresh} offstageCompetitionId={competition.id} revision={revision} deadlineDescriptionId={appealDeadlineId} />
+        <CompetitionDisputeForm registrationId={item.id} onSaved={refresh} competitionId={competition.id} revision={revision} deadlineDescriptionId={appealDeadlineId} />
         <CompetitionEvidenceFiles registrationId={item.id} canUpload />
       </div>)}
     </section> : finished && registered && !showAppeals ? <p className="competition-appeal-deadline">
@@ -1604,14 +1604,14 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
       <CompetitionAttemptReplay registrationId={registration.id}
         attemptNumbers={attempts.filter(a => a.telemetry?.status === 'device_reported' && !!a.telemetry.moveCount).map(a => a.attemptNumber)} />}
     {completed && !report ? <p role="status" className="competition-muted">{t('已完赛，成绩已进入公示。', 'Result recorded and available for review.')}</p> : null}
-    {registration.resultRecordedAt && ownEntry && !finalized && <CompetitionDisputeForm registrationId={registration.id} onSaved={onSaved} />}
+    {registration.resultRecordedAt && ownEntry && !finalized && <CompetitionDisputeForm competitionId={competitionId} revision={resultRevision} registrationId={registration.id} onSaved={onSaved} />}
     <CompetitionEvidenceFiles registrationId={registration.id} canUpload={!finalized} />
     {error ? <p role="alert" className="competition-error">{error}</p> : null}
   </section>;
 }
 
-function CompetitionDisputeForm({ registrationId, onSaved, offstageCompetitionId, revision, deadlineDescriptionId }: {
-  registrationId: string; onSaved: () => void; offstageCompetitionId?: string; revision?: number; deadlineDescriptionId?: string;
+function CompetitionDisputeForm({ registrationId, onSaved, competitionId, revision, deadlineDescriptionId }: {
+  registrationId: string; onSaved: () => void; competitionId: string; revision: number; deadlineDescriptionId?: string;
 }) {
   const t = useT();
   const [reason, setReason] = useState('');
@@ -1619,13 +1619,12 @@ function CompetitionDisputeForm({ registrationId, onSaved, offstageCompetitionId
   const [error, setError] = useState('');
   const [dispute, setDispute] = useState<CompetitionDispute>();
   useEffect(() => {
-    if (!offstageCompetitionId) return;
     let active = true;
-    void listCompetitionDisputes(offstageCompetitionId).then(({ disputes }) => {
+    void listCompetitionDisputes(competitionId).then(({ disputes }) => {
       if (active) setDispute(disputes.find(item => item.registrationId === registrationId));
     }).catch(() => {});
     return () => { active = false; };
-  }, [offstageCompetitionId, registrationId, revision]);
+  }, [competitionId, registrationId, revision]);
 
   async function submit() {
     if (state !== 'ready' || !reason.trim()) return;
@@ -1645,15 +1644,14 @@ function CompetitionDisputeForm({ registrationId, onSaved, offstageCompetitionId
   }
   return <details className="competition-rules" aria-describedby={deadlineDescriptionId}>
     <MoreToggle as="summary">{t('成绩申诉', 'Result appeal')}</MoreToggle>
-    {offstageCompetitionId && (dispute || state === 'saved') ? <div className="competition-dispute-summary">
+    {dispute || state === 'saved' ? <div className="competition-dispute-summary">
       <p className="competition-dispute-status" role="status">{dispute?.resolvedAt ? t('已裁定', 'Ruled') : t('待处理', 'Pending review')}</p>
       <p>{dispute?.reason ?? reason}</p>
       {dispute?.resolution && <p>{dispute.resolution}</p>}
     </div> : <>
     <label className="competition-field">{t('申诉原因', 'Reason for appeal')}<textarea autoComplete="off" className="platform-field-control"
-      rows={3} maxLength={4000} value={reason} disabled={state === 'saved'} onChange={event => setReason(event.target.value)} /></label>
-    <button type="button" className={offstageCompetitionId ? 'competition-primary' : 'competition-secondary'} disabled={state !== 'ready' || !reason.trim()} onClick={() => void submit()}>{t('提交申诉', 'Submit appeal')}</button>
-    {state === 'saved' && <p role="status">{t('申诉已提交，等待处理。', 'Appeal submitted for review.')}</p>}
+      rows={3} maxLength={4000} value={reason} disabled={state === 'busy'} onChange={event => setReason(event.target.value)} /></label>
+    <button type="button" className={deadlineDescriptionId ? 'competition-primary' : 'competition-secondary'} disabled={state !== 'ready' || !reason.trim()} onClick={() => void submit()}>{t('提交申诉', 'Submit appeal')}</button>
     {error && <p className="competition-error" role="alert">{error}</p>}
     </>}
   </details>;
@@ -1919,7 +1917,7 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
       return <div className="competition-dispute" key={issue.id}>
       <strong>{entry ? displayCuberName(entry.displayName, lang === 'zh') : t('参赛选手', 'Competitor')}</strong><p className="competition-muted">{dateText(issue.createdAt)}</p><p>{issue.reason}</p>
       {competition.canPublish ? <CompetitionEvidenceFiles registrationId={issue.registrationId} canUpload={false} /> : null}
-      {issue.resolvedAt ? <p>{t('处理结果：', 'Resolution: ')}{issue.resolution}</p> : competition.canPublish ? <DisputeResolutionForm canCorrect={competition.format !== 'advancement' && entry?.device === 'ordinary'} busy={busy} onResolve={(resolution, attempts) => act(() => resolveCompetitionDispute(issue.id, resolution, attempts))} /> : <p className="competition-muted">{t('等待 CubeRoot 处理。', 'Awaiting CubeRoot review.')}</p>}
+      {issue.resolvedAt ? <p>{t('处理结果：', 'Resolution: ')}{issue.resolution}</p> : competition.canPublish ? <DisputeResolutionForm initial={entry?.attempts} canCorrect={competition.format !== 'advancement' && entry?.device === 'ordinary'} busy={busy} onResolve={(resolution, attempts) => act(() => resolveCompetitionDispute(issue.id, resolution, attempts))} /> : <p className="competition-muted">{t('等待 CubeRoot 处理。', 'Awaiting CubeRoot review.')}</p>}
     </div>; })}
     </>}
     {section !== 'scores' && <>
@@ -2005,16 +2003,17 @@ function AttemptInputs({ rows, onChange }: { rows: AttemptInput[]; onChange: (ro
       ariaLabel={t(`第 ${index + 1} 把罚时`, `Penalty for attempt ${index + 1}`)} onChange={value => update(index, { penalty: value as AttemptInput['penalty'] })} />
   </div>)}</div>;
 }
-function DisputeResolutionForm({ busy, canCorrect, onResolve }: { busy: boolean; canCorrect: boolean; onResolve: (resolution: string, attempts?: CompetitionResult['attempts']) => Promise<void> }) {
+function DisputeResolutionForm({ busy, initial, canCorrect, onResolve }: { initial?: CompetitionRegistration['attempts']; busy: boolean; canCorrect: boolean; onResolve: (resolution: string, attempts?: CompetitionResult['attempts']) => Promise<void> }) {
   const t = useT();
   const [resolution, setResolution] = useState('');
   const [correct, setCorrect] = useState(false);
-  const [attempts, setAttempts] = useState(() => editableAttempts());
-  const scores = correct ? parseAttemptInputs(attempts) : undefined;
+  const [draft, setDraft] = useState<AttemptInput[]>();
+  const attempts = draft ?? editableAttempts(initial);
+  const scores = correct && canCorrect ? parseAttemptInputs(attempts) : undefined;
   return <div><label className="competition-field">{t('处理说明', 'Resolution')}<textarea autoComplete="off" rows={3} className="platform-field-control" maxLength={4000} value={resolution} onChange={event => setResolution(event.target.value)} /></label>
     {canCorrect && <BoolToggle value={correct} onChange={setCorrect} label={t('根据复核结果更正成绩', 'Correct the result after review')} />}
-    {correct && <AttemptInputs rows={attempts} onChange={setAttempts} />}
-    <button type="button" className="competition-secondary" disabled={busy || !resolution.trim() || (correct && !scores)} onClick={() => { void onResolve(resolution.trim(), scores); }}>{t('确认处理', 'Resolve dispute')}</button>
+    {canCorrect && correct && <AttemptInputs rows={attempts} onChange={setDraft} />}
+    <button type="button" className="competition-secondary" disabled={busy || !resolution.trim() || (canCorrect && correct && !scores)} onClick={() => { void onResolve(resolution.trim(), scores); }}>{t('确认处理', 'Resolve dispute')}</button>
   </div>;
 }
 function OfflineResults({ registrations, busy, onRecord }: {
