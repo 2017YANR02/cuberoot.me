@@ -586,3 +586,47 @@ it('shows importing feedback, forwards transform to reconstruct & player, and su
     vi.unstubAllGlobals();
   }
 });
+
+it.each([false, true])('protects a pending picker and discards late imports (copying: %s)', async copying => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const root = createRoot(document.createElement('div'));
+  const close = vi.fn();
+  let dismiss: (() => boolean) | null = null;
+  let finish!: (movie: Awaited<ReturnType<NativeReviewProcessing['pick']>>) => void;
+  const pick = vi.fn<NativeReviewProcessing['pick']>((_session, _source, _formats, _labels, selection) => {
+    if (copying) selection?.onImporting?.(true);
+    return new Promise(resolve => { finish = resolve; });
+  });
+  const processing: NativeReviewProcessing = {
+    pick, thumbnails: vi.fn(), reconstruct: vi.fn(), release: vi.fn(async () => {}),
+  };
+  try {
+    await act(async () => root.render(createElement(InstalledTimerVideoReview, {
+      language: 'en', origin: 'https://cuberoot.me', scramble: '', appearance: null,
+      processing, onClose: close, onDismissChange: next => { dismiss = next; },
+    })));
+    await act(async () => { vi.advanceTimersByTime(10); });
+    await act(async () => { dismiss?.(); });
+    expect(close).not.toHaveBeenCalled();
+    if (copying) {
+      const prompt = document.querySelector('.timer-video-confirm-exit');
+      expect(prompt?.textContent).toContain('Discard and leave');
+      await act(async () => { dismiss?.(); });
+      expect(document.querySelector('.timer-video-confirm-exit')).toBeNull();
+      expect(close).not.toHaveBeenCalled();
+    }
+    const session = pick.mock.calls[0][0];
+    await act(async () => root.render(null));
+    expect(processing.release).toHaveBeenCalledWith(session);
+    vi.mocked(processing.release).mockClear();
+    // Cancellation can suppress the movie ID even though a native file was created.
+    await act(async () => finish(copying ? { id: 'late', url: 'blob:late', duration: 3, fps: 30, width: 640, height: 480 } : undefined));
+    expect(processing.release).toHaveBeenCalledWith(session);
+    expect(processing.thumbnails).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

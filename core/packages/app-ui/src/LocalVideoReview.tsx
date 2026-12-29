@@ -119,7 +119,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   const [playing, setPlaying] = useState(false);
   const selected = useRef<string | undefined>(undefined);
   const alive = useRef(false);
-  const pending = useRef(false);
+  const pending = useRef<'pick' | 'review' | null>(null);
   useEffect(() => {
     alive.current = true;
     void processing.prepare?.(session).catch(() => {});
@@ -131,13 +131,15 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   const confirmExitRef = useRef(confirmExit);
   confirmExitRef.current = confirmExit;
   const canClose = useCallback(() => {
-    if (phase !== 'processing') return true;
+    // The system picker owns Back while the workspace is hidden.
+    if (pending.current === 'pick' && !dialogVisible) return false;
+    if (pending.current !== 'pick' && phase !== 'processing') return true;
     // A second Back dismisses the open confirmation.
     const next = !confirmExitRef.current;
     confirmExitRef.current = next;
     setConfirmExit(next);
     return false;
-  }, [phase]);
+  }, [dialogVisible, phase]);
   useEffect(() => {
     onDismissChange(() => { if (canClose()) onClose(); return true; });
     return () => onDismissChange(null);
@@ -162,7 +164,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
 
   async function pick(source: 'library' | 'camera') {
     if (pending.current) return;
-    pending.current = true;
+    pending.current = 'pick';
     setPicking(true);
     clearFailure();
     try {
@@ -194,8 +196,16 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
         ? t('无法使用摄像头。请检查相机权限，或选择已有视频。', 'Camera unavailable. Check camera permission or choose an existing video.')
         : t('无法打开视频，请重新选择。', 'Could not open the video. Choose it again.'));
     } finally {
-      pending.current = false;
-      if (alive.current) { setPicking(false); setImporting(false); }
+      pending.current = null;
+      if (alive.current) {
+        setPicking(false);
+        setImporting(false);
+        setConfirmExit(false);
+      } else {
+        // A late native copy can recreate files after unmount. The picker may
+        // withhold the cancelled movie ID, so sweep the entire session again.
+        void processing.release(session).catch(() => {});
+      }
     }
   }
   const openCamera = useRef(() => {});
@@ -222,7 +232,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   }
   async function reconstruct() {
     if (!clip || pending.current) return;
-    pending.current = true;
+    pending.current = 'review';
     setConfirmExit(false);
     frameFraction.current = 0;
     clearFailure();
@@ -269,7 +279,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
             'Search stopped. The video may use a different scramble. Turn off “Use current timer scramble” and try again.'));
         }
       }
-    } finally { pending.current = false; previewRows.current = []; liveCube.current = null; }
+    } finally { pending.current = null; previewRows.current = []; liveCube.current = null; }
   }
 
   const split = phase !== 'trim';
@@ -326,7 +336,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   return <TimerRoomDialog glassOptics="frosted" title={title} language={language} onClose={onClose} canClose={canClose}
     overlayClassName={clip ? 'review-workspace-overlay' : undefined}
     className={`installed-video-review timer-video-dialog timer-video-glass af-glass-surface${clip ? ' is-workspace' : ''}${split ? ' is-review-result' : clip ? ' is-trimming' : ''}`}>
-    {confirmExit && phase === 'processing' && <ReviewExitConfirmation t={t} onContinue={() => setConfirmExit(false)} onDiscard={onClose} />}
+    {confirmExit && (phase === 'processing' || picking) && <ReviewExitConfirmation t={t} onContinue={() => setConfirmExit(false)} onDiscard={onClose} />}
     <div className="timer-video-review" style={stopStyle} data-source={clip ? 'detector' : undefined}>
       {cubeComparison && !clip && !importing && <p role="status">{t('同步记录智能魔方', 'Recording turns from')} <bdi>{cubeComparison.capture.device.name}</bdi></p>}
       {!clip ? (importing
