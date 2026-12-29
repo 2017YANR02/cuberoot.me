@@ -6,6 +6,8 @@
 // All timezone conversion uses native Intl.DateTimeFormat — no luxon/date-fns.
 
 import { eventDisplayName, isWcaEvent } from './wca-events';
+import { tr } from '@/i18n/tr';
+import { decodeMbldFields, isMbldEvent } from './mbf-average';
 import { apiUrl } from './api-base';
 import { retryDelayMs } from './competition-refresh';
 import { persistItem } from './safe-storage';
@@ -390,8 +392,10 @@ export function centisecondsToClock(cs: number): string {
   return `${s}.${cc2}`;
 }
 
-// MBLD points decode stub — no MBLD cutoff/advancement observed in practice.
-function mbPoints(v: number): number { return v; }
+// A schedule can contain a point threshold or a full WCA result.
+function mbPoints(v: number): number {
+  return v <= 99 ? v : 99 - decodeMbldFields(v).dd;
+}
 
 // Time limit text. Returns '' if no meaningful limit.
 export function timeLimitText(
@@ -399,7 +403,7 @@ export function timeLimitText(
 ): string {
   if (round.timeLimit === null) {
     if (round.eventId === '333fm') return (isZh ? '一小时' : '1 hour');
-    if (round.eventId === '333mbf') {
+    if (isMbldEvent(round.eventId)) {
       return (isZh ? '每魔方十分钟' : '10:00.00 per cube, up to 60:00.00');
     }
     return '';
@@ -429,11 +433,12 @@ export function cutoffText(round: RoundInfo, isZh: boolean): string {
           ? `${n}次尝试 < ${moves}步`
           : `${n} attempt${n > 1 ? 's' : ''} to get < ${moves} moves`);
   }
-  if (round.eventId === '333mbf') {
+  if (isMbldEvent(round.eventId)) {
     const points = mbPoints(attemptResult);
-    return (isZh
-          ? `${n}次尝试 > ${points}分`
-          : `${n} attempt${n > 1 ? 's' : ''} to get > ${points} points`);
+    return tr({
+      zh: `${n}次尝试 > ${points}分`,
+      en: `${n} attempt${n > 1 ? 's' : ''} to get > ${points} point${points === 1 ? '' : 's'}`,
+    }, isZh ? 'zh' : 'en');
   }
   const time = centisecondsToClock(attemptResult);
   return (isZh
@@ -458,11 +463,12 @@ export function advancementText(round: RoundInfo, isZh: boolean): string {
           ? `${rf} < ${ac.level}步晋级下一轮`
           : `${rf} < ${ac.level} moves advances to next round`);
   }
-  if (round.eventId === '333mbf') {
+  if (isMbldEvent(round.eventId)) {
     const pts = mbPoints(ac.level);
-    return (isZh
-          ? `${rf} > ${pts}点晋级下一轮`
-          : `${rf} > ${pts} points advances to next round`);
+    return tr({
+      zh: `${rf} > ${pts}分晋级下一轮`,
+      en: `${rf} > ${pts} point${pts === 1 ? '' : 's'} advances to next round`,
+    }, isZh ? 'zh' : 'en');
   }
   const time = centisecondsToClock(ac.level);
   return (isZh

@@ -10,6 +10,7 @@ import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import luxonPlugin from '@fullcalendar/luxon3';
 import { eventDisplayName } from '@/lib/wca-events';
+import { isMbldEvent } from '@/lib/mbf-average';
 import { tr } from '@/i18n/tr';
 import { colorHex } from '@/lib/calendar-colors';
 import { EventIcon } from '@/components/EventIcon';
@@ -62,7 +63,7 @@ function clock(cs: number) {
 function roundDetails(round: RoundInfo, rounds: ScheduleData['rounds'], isZh: boolean) {
   const lang = isZh ? 'zh' : 'en';
   const { cutoff, timeLimit, advancementCondition: advance } = round;
-  const timed = round.eventId !== '333fm' && round.eventId !== '333mbf';
+  const timed = round.eventId !== '333fm' && !isMbldEvent(round.eventId);
   const details = [];
   if (cutoff) {
     const full = cutoffText(round, isZh);

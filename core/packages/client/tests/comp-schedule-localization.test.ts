@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { localizeActivityName } from '@/lib/comp-schedule';
+import { advancementText, cutoffText, localizeActivityName, type RoundInfo } from '@/lib/comp-schedule';
 import { competitionPresentation, stripCompYear } from '@/lib/comp-localize';
 import { recordCompetition } from '@/app/[lang]/wca/comp/[slug]/record-news';
 
@@ -29,4 +29,20 @@ it('keeps the public schedule, tab and cancelled calendar localized before resul
   expect(competitionPresentation(id, undefined, info, null, true).calendar.location).toMatch(/^上海.*Hall A & B$/);
   expect(competitionPresentation(id, undefined, info, meta, false).calendar)
     .toEqual({ title: 'Shanghai A & B 2027', location: 'Shanghai Hall A & B' });
+});
+
+it.each([
+  ['333mbf', 890360002, 10],
+  ['333mbf', 1, 1],
+  ['333mbo', 1881403600, 8],
+] as const)('formats %s thresholds from %i as points in both languages', (eventId, level, points) => {
+  const round: RoundInfo = {
+    id: eventId + '-r1', eventId, roundNumber: 1, totalRounds: 2, format: '1', timeLimit: null,
+    cutoff: { numberOfAttempts: 1, attemptResult: level },
+    advancementCondition: { type: 'attemptResult', level },
+  };
+  for (const format of [cutoffText, advancementText]) {
+    expect(format(round, true)).toContain(`> ${points}分`);
+    expect(format(round, false)).toContain(`> ${points} point`);
+  }
 });
