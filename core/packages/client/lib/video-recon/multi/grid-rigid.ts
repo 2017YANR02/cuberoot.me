@@ -1,6 +1,7 @@
 import { rigidOrientations } from './cube-geometry';
 import { applyTurn, type PuzzleGeometry, type Turn } from './geometry';
 import type { GridPoint } from './grid-continuation';
+import { gridHalf, halfTurnLabel } from './grid-actions';
 import { angleLoss } from './grid-fit';
 import { reframe, reorientTurns } from './grid-grip';
 import type { GridFrame } from './grid-observation';
@@ -27,9 +28,9 @@ export function rigidGridFlicks(puzzle: PuzzleGeometry, frames: GridFrame[], pat
       // observations of one half turn can use opposite grip names.
       // Keep both actions unless the jump disappears in the new frame.
       const loss = angleLoss(before.pose, after.pose);
-      if (loss < 1 || a.token.includes('2') || b.token.includes('2')) continue;
+      if (loss < 1 || gridHalf(a) || gridHalf(b)) continue;
       for (const turn of [a, b]) {
-        const half = puzzle.turns.find(t => t.token === turn.token.replace(/('?)$/, '2$1'));
+        const half = puzzle.turns.find(t => t.token === halfTurnLabel(turn));
         if (!half) continue;
         const aligned = rotations.find(r => r.token && r.to.every((dst, i) => b.to[a.to[i]] === half.to[dst]));
         if (!aligned || angleLoss(reframe(before.pose, aligned), after.pose) > .36) continue;

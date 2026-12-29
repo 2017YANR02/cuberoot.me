@@ -100,6 +100,7 @@ export function cubeGeometry(order: number): PuzzleGeometry {
       signed.set(key, token);
       turns.push({
         token, inverse: token.endsWith("'") ? token.slice(0, -1) : token + "'",
+        cube: { axis, mask, quarters, root },
         rotation, setupOnly: setupOnly || suffix === "2'",
         ...rotate(axis, mask, quarters),
       });

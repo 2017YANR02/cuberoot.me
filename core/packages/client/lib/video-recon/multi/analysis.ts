@@ -5,6 +5,7 @@ import { estimateFtoPose } from './fto-pose';
 import { createFtoTracker } from './fto-tracker';
 import { evidenceOf, fixedReadout, samplingCaps, spanEvidence, type SpanEvidence } from './evidence';
 import { playTurns, type PuzzleGeometry, type Turn } from './geometry';
+import { gridInverse } from './grid-actions';
 import { createGridTracker } from './grid-tracker';
 import { orientGridResult } from './grid-grip';
 import { locatePuzzle, type PuzzleLocation } from './locator-model';
@@ -262,7 +263,7 @@ export function createAnalyzer(
     if (flip && (!['x2', 'z2'].includes(decisions[0].turn?.token ?? '') || decisions[0].gain < 2)) {
       return result({ status: 'failed', issue: 'ambiguous' });
     }
-    const inverse = turns.map(turn => turn.inverse).reverse();
+    const inverse = turns.map(gridInverse).reverse();
     if (flip?.finalGrip) inverse.unshift(flip.finalGrip);
     const setup = opening ? scramble : flip ? normalizeSq1Setup(inverse) : inverse.join(' ');
     // Replay through the notation parser as an independent last gate. This

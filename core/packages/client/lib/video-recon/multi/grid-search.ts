@@ -1,5 +1,6 @@
 import { border, outerActions, reduced, rowSize, type GridEvidence } from './grid-readout';
 import type { Turn } from './geometry';
+import { sameGridLayers, gridHalf } from './grid-actions';
 import { turnPrior } from './turn-prior';
 
 export interface GridPath {
@@ -36,7 +37,7 @@ function windowScores(rows: GridEvidence[], index: number, duration: number, act
   }
   const variants = [];
   for (const action of actions) {
-    const double = action.token.includes('2');
+    const double = gridHalf(action);
     if (double && duration < 2) continue;
     const moving = action.spins[0].slots;
     const delta = new Float32Array(rowSize);
@@ -88,12 +89,12 @@ export function gridSearch(
           let gain = 0;
           for (const m of moving) gain += delta[6 * m + parent.state[m]];
           if (gain < -1.5 && d > 1) continue;
-          const next = future.action?.token;
+          const next = future.action;
           // A pose error of one grid pitch may appear as a flick followed
           // immediately by its inverse. Require stronger visual support for
           // such a pair, without ever cancelling a recorded reversal.
-          const repeated = next && action.token[0] === next[0]
-            ? (action.token[1] === next[1] ? 1.7 : 6.2) / (1 + .19 * (future.index - j)) : 0;
+          const repeated = next && sameGridLayers(action, next)
+            ? (action.cube!.quarters === next.cube!.quarters ? 1.7 : 6.2) / (1 + .19 * (future.index - j)) : 0;
           const bias = prior ? prior * turnPrior(action.token, parent.next, parent.following) : 0;
           proposals.push({ score: common + gain - penalty - cost - repeated + bias, parent, action, gain });
         }

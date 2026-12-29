@@ -6,7 +6,7 @@ import { gridFrame, locateGrid, type GridFrame } from './grid-observation';
 import { outerActionsFor } from './grid-readout';
 import { createGridOpening } from './grid-open-stream';
 import { observeGrid } from './grid-readout';
-import { rewindGrid } from './grid-rewind';
+import { inverseSetup, rewindGrid } from './grid-rewind';
 import { gridSearch } from './grid-search';
 import { gridTrajectory } from './grid-trajectory';
 import { disambiguateGridAliases, gridSupport, gridTerminal, reliableGridRange } from './grid-verify';
@@ -57,8 +57,7 @@ function solveOuterLayers(
   // Verify the physical NxN state. The reduced model cannot decide whether
   // a supplied setup contains a hidden centre or an unpaired edge.
   const solution = puzzle.parse(moves.map(m => m.token).join(' '));
-  const setup = steps.slice().reverse().map(({ token }) => token.endsWith('2') ? token
-    : token.endsWith("'") ? token.slice(0, -1) : token + "'").join(' ');
+  const setup = inverseSetup(puzzle, moves);
   const initial = playTurns(puzzle, puzzle.parse(setup));
   if (sameState(initial, puzzle.solved) || !sameState(playTurns(puzzle, solution, initial), puzzle.solved)) return;
   const complete = !first && !clipped;

@@ -2,6 +2,7 @@ import { camera, viewpoint } from './camera-fit';
 import { rigidOrientations } from './cube-geometry';
 import { evidenceOf, fixedReadout, samplingCaps } from './evidence';
 import { applyTurn, playTurns, type PuzzleGeometry } from './geometry';
+import { gridInverse } from './grid-actions';
 import { continueGrid, type GridPoint } from './grid-continuation';
 import { reframe } from './grid-grip';
 import { joinGrid } from './grid-join';
@@ -16,9 +17,9 @@ import type { MultiResult, VideoTurn } from './types';
 type Diagnostics = NonNullable<MultiResult['diagnostics']>;
 type Location = ReturnType<typeof locateGrid>;
 
-function inverseSetup(puzzle: PuzzleGeometry, moves: VideoTurn[]) {
+export function inverseSetup(puzzle: PuzzleGeometry, moves: VideoTurn[]) {
   const turns = new Map(puzzle.turns.map(t => [t.token, t]));
-  return moves.slice().reverse().map(m => turns.get(m.token)!.inverse.replace("2'", '2')).join(' ');
+  return moves.slice().reverse().map(m => gridInverse(turns.get(m.token)!)).join(' ');
 }
 
 /** The reduced search compares edge strips as units. A real wide turn

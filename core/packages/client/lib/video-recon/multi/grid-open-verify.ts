@@ -1,4 +1,5 @@
 import { evidenceOf } from './evidence';
+import { gridInverse, halfTurnLabel } from './grid-actions';
 import { rigidOrientations } from './cube-geometry';
 import type { Turn } from './geometry';
 import { reorientTurns } from './grid-grip';
@@ -51,7 +52,7 @@ export function gridBoundaries({ path, reads }: OpenSearch, model: OpeningModel,
   for (const [i, row] of path.entries()) {
     if (row.action) {
       const e = events[index++];
-      const inverse = row.action.turn.inverse.replace("2'", '2');
+      const inverse = gridInverse(row.action.turn);
       const id = model.actions.findIndex(m => m.turn.token === inverse);
       if (id < 0) return [];
       model.observe({ ...reads[i], values: future, counts })(row.state, deltas);
@@ -158,7 +159,7 @@ function timeSteps(steps: Steps, model: OpeningModel) {
     const a = steps[i], double = a.double && !!steps[i + 1];
     const token = a.action.turn.token;
     const last = double ? steps[++i] : a;
-    const label = double ? token.replace(/('?)$/, '2$1') : token;
+    const label = double ? halfTurnLabel(a.action.turn) : token;
     if (double && last.action.turn.token !== token) {
       // Opposite widths can describe the two halves of one flick after a
       // regrip. Require equality on every labelled sticker, including the

@@ -1,5 +1,6 @@
 import { border, gridAgreement, outerActions, outerActionsFor, reduced, rowSize, type GridEvidence } from './grid-readout';
 import type { PuzzleGeometry, Turn } from './geometry';
+import { gridAlias, sameGridLayers } from './grid-actions';
 import type { GridPath } from './grid-search';
 
 const canonical = (token: string) => token.replace("2'", '2');
@@ -33,6 +34,7 @@ export function gridTerminal(rows: GridEvidence[]) {
 }
 
 interface Support {
+  action: Turn;
   token: string;
   from: number;
   to: number;
@@ -77,18 +79,15 @@ export function disambiguateGridAliases<T extends { token: string; from: number;
   puzzle: PuzzleGeometry, rows: GridEvidence[], source: readonly T[],
 ): GridAliasResolution<T> {
   const selected = source.slice();
-  const reducedActions = outerActionsFor(Number(puzzle.id[0]));
+  const order = Number(puzzle.id[0]);
+  const reducedActions = outerActionsFor(order);
   let after = puzzle.solved.slice();
   let changed = 0, marginTotal = 0, marginCount = 0;
   for (let i = selected.length - 1; i >= 0; i--) {
     const step = selected[i];
     const reducedAction = reducedActions.find(t => t.token === step.token);
-    const face = step.token.match(/[URFDLB]/)?.[0];
-    const choices = reducedAction && face
-      ? puzzle.turns.filter(turn => !turn.rotation && !turn.setupOnly && turn.spins[0]
-        && turn.spins[0].axis.join(',') === reducedAction.spins[0].axis.join(',')
-        && Math.abs(turn.spins[0].radians - reducedAction.spins[0].radians) < 1e-6
-        && turn.token.toUpperCase().includes(face))
+    const choices = reducedAction
+      ? puzzle.turns.filter(turn => gridAlias(order, reducedAction, turn))
       : [];
     if (choices.length <= 1) {
       const turn = choices[0] ?? puzzle.turns.find(t => t.token === step.token);
@@ -143,7 +142,7 @@ export function gridSupport(rows: GridEvidence[], path: GridPath, actions: reado
       if (!candidate) before = delta;
       else margin = Math.min(margin, delta);
     }
-    steps.push({ token, from: index, to: parent.index, fit: ev.fit, margin, before, after: 0 });
+    steps.push({ action, token, from: index, to: parent.index, fit: ev.fit, margin, before, after: 0 });
     for (let i = 0; i < 54; i++) {
       const j = action.to[i];
       for (let c = 0; c < 6; c++) temp[6 * j + c] = prior[6 * i + c];
@@ -190,7 +189,7 @@ export function reliableGridRange(rows: GridEvidence[], primary: Evidence, alter
     if (!b || a.token !== b.token || Math.abs(a.to - b.to) > 3 || Math.abs(a.from - b.from) > 3) break;
     if (a.before < 1.1 || a.after < 1.1 || a.margin < .75 || a.before + a.after < 7.5) break;
     const next = steps[i + 1];
-    if (next && a.token[0] === next.token[0] && rows[next.from].frame.time - rows[a.to].frame.time < .24) break;
+    if (next && sameGridLayers(a.action, next.action) && rows[next.from].frame.time - rows[a.to].frame.time < .24) break;
     first = i;
   }
   for (; first + 4 <= steps.length; first++) {
@@ -199,7 +198,7 @@ export function reliableGridRange(rows: GridEvidence[], primary: Evidence, alter
     if (stats.fit < .71 || stats.coverage < .46 || stats.low < .46 || stats.center < .87 || stats.multi < .7) continue;
     // A pair of opposite flicks is real only if there are distinct,
     // persistent views. A small pose jump can duplicate a single edge.
-    if (first && steps[first - 1].token[0] === steps[first].token[0]) continue;
+    if (first && sameGridLayers(steps[first - 1].action, steps[first].action)) continue;
     if (first && steps[first].fit < .63) continue;
     return { first, stats };
   }

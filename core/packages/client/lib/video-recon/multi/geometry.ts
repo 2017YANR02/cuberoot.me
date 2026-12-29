@@ -18,6 +18,8 @@ export interface Spin {
 export interface Turn {
   token: string;
   inverse: string;
+  /** Preserve physical NxN layers when projecting a turn to reduced sticker slots. */
+  cube?: { axis: number; mask: number; quarters: number; root: string };
   /** Source to destination permutation. */
   to: Uint16Array;
   spins: readonly Spin[];
