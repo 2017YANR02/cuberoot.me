@@ -67,6 +67,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
   const assigned = new Set(entries.map(entry => entry.id));
   const [filter, setFilter] = useState<'all' | 'action' | 'ready'>('all');
   const [rulings, setRulings] = useState<Awaited<ReturnType<typeof getCompetitionSupervisionCameras>>['rulings']>({});
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [rulingRevision, setRulingRevision] = useState(0);
   const [seat, setSeat] = useState<{ matchId: string; side: 'a' | 'b' } | null>(null);
   const [focus, setFocus] = useState(false);
@@ -84,13 +85,18 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
       pending = true;
       try {
         const response = await getCompetitionSupervisionCameras(competitionId);
-        if (active) { setCameras(response.cameras); setParticipants(response.participants); setRulings(response.rulings ?? {}); }
-      } catch { if (active) { setCameras({}); setRulings({}); } }
+        if (active) { setRefreshFailed(false); setCameras(response.cameras); setParticipants(response.participants); setRulings(response.rulings ?? {}); }
+      } catch { if (active) setRefreshFailed(true); }
       finally { pending = false; }
     };
     void load();
     const timer = setInterval(() => void load(), 5000);
-    return () => { active = false; clearInterval(timer); };
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', load);
+    };
   }, [competitionId, rulingRevision]);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -173,7 +179,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
   const waitingSince = selected?.noShowDeadlineAt && now ? Date.parse(selected.noShowDeadlineAt) - now : null;
   const liveGame = !!selected?.gameNumber && !!selected.gameStartsAt && Date.parse(selected.gameStartsAt) <= now;
   const actionLabels = { remind: t('提醒未就绪选手', 'Remind entrant'), '+2': '+2', DNF: 'DNF',
-    replay: t('重赛本局', 'Replay this game'), absence: t('处理本桌缺席', 'Rule on this table’s absence') };
+    replay: t('重赛本局', 'Replay this game'), absence: t('处理本桌缺席', 'Rule on an absence at this table') };
   const chosen = selected && players(selected).find(person => person.side ===
     (seat?.matchId === selected.id ? seat?.side : players(selected).find(item => item.id && assigned.has(item.id))?.side));
   const scoring = selected && rulings[selected.id];
@@ -201,10 +207,15 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
       </section>;
     })}
   </div>;
+  const retry = refreshFailed && <div role="status" className="competition-judge-context">
+    <span>{t('机位与成绩刷新失败，信息可能已过期。', 'Camera and result updates failed. Information may be out of date.')}</span>
+    <button type="button" className="competition-secondary" onClick={() => setRulingRevision(value => value + 1)}>{t('重试', 'Retry')}</button>
+  </div>;
   const confirm = selected && confirmation?.id === selected.id && confirmation;
   return <div ref={workspace} className="competition-supervision competition-supervision-resizable competition-judge-desk" data-selected={!!selected || undefined}>
     <aside ref={queue} id={queueId} className="competition-supervision-queue" aria-label={t('按桌排队', 'Match queue')}>
       <h2>{t('按桌排队', 'Match queue')}</h2>
+      {!selected && retry}
       <LiquidGlassChips
         ariaLabel={t('筛选桌台状态', 'Filter tables by status')}
         items={[
@@ -242,6 +253,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
           onClick={() => setFocus(value => !value)}>{focus ? t('看两桌', 'View two tables') : t('聚焦本桌', 'Focus this table')}</button>}
         {waitingSince !== null && !(selected.readyA && selected.readyB) && <span>{t('自动判缺席', 'Automatic absence ruling')} <time className="competition-code">{clock(waitingSince)}</time></span>}
         </div>
+        {retry}
         <div className="competition-judge-workarea">
           <div className="competition-judge-feeds" data-multiview={visibleTables.length > 1 || undefined}>
             {visibleTables.map(match => <section key={match.id} className="competition-judge-feed">

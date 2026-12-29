@@ -49,12 +49,30 @@ it('keeps both tables visible and discards an unsubmitted ruling when switching 
   document.body.append(host);
   const root = createRoot(host);
   const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('button')];
+  vi.useFakeTimers();
   try {
     await act(async () => root.render(createElement(Desk)));
     expect(host.querySelectorAll('.competition-judge-camera-select')).toHaveLength(4);
     expect(host.querySelector('[data-listen=true]')?.getAttribute('data-table')).toBe('table-1');
     await act(async () => buttons().find(button => button.textContent === '罚 +2 秒')!.click());
     expect(host.querySelector('form')?.textContent).toContain('8.36 → 10.36');
+    const note = host.querySelector<HTMLTextAreaElement>('form textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, '复核录像');
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    api.cameras.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => vi.advanceTimersByTimeAsync(5000).then(() => {}));
+    expect(host.textContent).toContain('机位与成绩刷新失败');
+    expect(host.querySelector('form textarea')).toBe(note);
+    expect(host.querySelector('[data-table="table-1"]')?.textContent).toContain('u1');
+    await act(async () => buttons().find(button => button.textContent === '重试')!.click());
+    expect(host.textContent).not.toContain('机位与成绩刷新失败');
+    expect(note.value).toBe('复核录像');
+    expect(api.cameras).toHaveBeenCalledTimes(3);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(api.cameras).toHaveBeenCalledTimes(4);
+    expect(host.querySelector('form textarea')).toBe(note);
     await act(async () => buttons().find(button => button.getAttribute('aria-label')?.includes('选手 B2'))!.click());
     expect(host.querySelector('form')).toBeNull();
     expect(host.querySelector('[data-listen=true]')?.getAttribute('data-table')).toBe('table-2');
@@ -66,6 +84,7 @@ it('keeps both tables visible and discards an unsubmitted ruling when switching 
     }), expect.any(String));
   } finally {
     await act(async () => root.unmount());
+    vi.useRealTimers();
     host.remove();
   }
 });
