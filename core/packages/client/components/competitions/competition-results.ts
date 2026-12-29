@@ -24,14 +24,13 @@ export function competitionAo5(attempts: CompetitionResult['attempts'], project:
   const result = roundResult(solves, config);
   const value = (ms: number | null) => ms === null ? 0 : Number.isFinite(ms) ? ms / 10 : -1;
   const values = attempts.map(attemptValue);
-  const equal = values.length === 5 && values[0] > 0 && values.every(time => time === values[0]);
   const projection = roundProjection(solves, config);
   return {
     bpa: value(projection.bpa), wpa: value(projection.wpa),
     average: value(result.official), best: value(result.best),
     times: values.map((time, index) => {
       const label = formatWcaResult(time, project, 'single');
-      const trimmed = equal ? index === 0 || index === values.length - 1 : isAo5Bracketed(values, index);
+      const trimmed = isAo5Bracketed(values, index);
       return trimmed ? `(${label})` : label;
     }),
   };

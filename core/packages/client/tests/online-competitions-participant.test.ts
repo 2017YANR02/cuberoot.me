@@ -2845,6 +2845,9 @@ describe('online competition views', () => {
     expect(host.querySelector('th[scope="row"] .country-flag')).toBeTruthy();
     const replays = host.querySelectorAll<HTMLButtonElement>('.competition-result-attempts .competition-replay-button');
     expect(replays).toHaveLength(1);
+    const solves = replays[0].closest('ol')!;
+    expect(solves.querySelector('[data-best] strong')?.textContent).toBe('(11.00)');
+    expect(solves.querySelector('li:last-child .competition-scoreboard-attempt')?.textContent).toBe('(11.00)');
     await act(async () => replays[0].click());
     expect(api.getCompetitionAttemptReplay).toHaveBeenCalledWith('replay-entry', 2, true);
     const dialog = () => document.querySelector('.timer-solve-detail-modal--bounded[role="dialog"]');

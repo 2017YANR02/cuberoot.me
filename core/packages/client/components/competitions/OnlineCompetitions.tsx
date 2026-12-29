@@ -1751,7 +1751,7 @@ function CompetitionScoreboardRow({ row, rank, own, competition, finished }: {
         <ol className="competition-result-solves" aria-label={t('五次成绩', 'All attempts')}>
           {row.times.map((time, index) => {
             const best = index === bestAttempt;
-            const display = competitionResultLabel(best ? formatWcaResult(row.best, project, 'single') : time, t);
+            const display = competitionResultLabel(time, t);
             const canReplay = device === 'smart' && row.replayAttempts?.includes(index + 1) && (publicReplay || own);
             return <li key={index} data-best={best || undefined}>
               <span>#{index + 1}</span>
