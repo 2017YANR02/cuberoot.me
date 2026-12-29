@@ -308,7 +308,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   useEffect(() => { if (!canEditCaption) closeStyleEditor(); }, [canEditCaption, closeStyleEditor]);
   useEffect(() => { if (styleEditorVisible) stylePanel.current?.focus({ preventScroll: true }); }, [styleEditorVisible]);
   useEffect(closeStyleEditor, [file, closeStyleEditor]);
-  const ready = (!movie || !labels.watermark || !!labels.logo) && (!review || !!review.overlay) && framing?.file === file && fontReady === style.font && !loadingFont && (!enableCube || !!cube);
+  const ready = (!movie || !labels.watermark || labels.logo !== undefined) && (!review || !!review.overlay) && framing?.file === file && fontReady === style.font && !loadingFont && (!enableCube || !!cube);
   useEffect(() => {
     const url = workspace ? undefined : URL.createObjectURL(file);
     if (video.current && url) video.current.src = url;
@@ -745,7 +745,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       </>}
     </div>
     {labels.watermark && labels.logo === null && <small role="alert">
-      {t('水印加载失败，可关闭署名水印后导出。', 'The logo could not load. Turn off the watermark to export.')}
+      {t('水印加载失败，将导出无水印视频。', 'The watermark failed to load. The video will export without it.')}
     </small>}
     {output && <small role="status">{t('视频已生成', 'Video ready')}</small>}
     {customExport === file && <ReconExportEditor editing file={file} duration={duration} initial={{ range: solveRange, crop }}
