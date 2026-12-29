@@ -1,0 +1,197 @@
+/* All movement stays outside layout. The parent animation ends after its particles. */
+.comp-chat-reactions button { position: relative; }
+.comp-chat-reactions button .comp-chat-burst {
+  position: absolute;
+  left: 0;
+  bottom: 26px;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  line-height: 1;
+  pointer-events: none;
+  animation: var(--motion) var(--duration) ease-in-out both;
+}
+.comp-chat-burst::before { content: attr(data-emoji); }
+.comp-chat-burst i { position: absolute; font-style: normal; }
+.comp-chat-burst i:first-child { --side: -1; }
+.comp-chat-burst i:nth-child(2) { --side: 1; }
+.comp-chat-burst i:last-child { --side: 0; }
+
+/* Wind up at the wrist, then snap upright. */
+.comp-chat-burst[data-motion=thumb] {
+  --motion: chat-thumbs-up;
+  --duration: 680ms;
+  transform-origin: 30% 85%;
+}
+.comp-chat-burst[data-motion=thumb] i {
+  width: 3px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--signal-warning);
+  rotate: calc(38deg * var(--side));
+  animation: chat-rays 310ms 190ms ease-out both;
+}
+@keyframes chat-thumbs-up {
+  0% { transform: translateY(25px) scale(.4); opacity: 0; }
+  18% { transform: translateY(11px) rotate(32deg) scale(.85); opacity: 1; }
+  38% { transform: translateY(-6px) rotate(-13deg) scale(1.22); }
+  58% { transform: rotate(5deg) scale(1.05); }
+  76% { transform: rotate(0); opacity: 1; }
+  100% { transform: translateY(20px) scale(.4); opacity: 0; }
+}
+@keyframes chat-rays {
+  from { transform: translateY(-16px) scaleY(.2); opacity: 0; }
+  33% { opacity: 1; }
+  to { transform: translateY(-29px); opacity: 0; }
+}
+
+/* Double beat with smaller hearts drifting away. */
+.comp-chat-burst[data-motion=heart] { --motion: chat-heartbeat; --duration: 920ms; }
+.comp-chat-burst[data-motion=heart] i {
+  font-size: 12px;
+  animation: chat-hearts 570ms 160ms ease-out both;
+}
+.comp-chat-burst[data-motion=heart] i::before { content: '❤️'; }
+.comp-chat-burst[data-motion=heart] i:nth-child(2) { animation-delay: 245ms; }
+.comp-chat-burst[data-motion=heart] i:last-child { animation-delay: 315ms; }
+@keyframes chat-heartbeat {
+  0% { transform: translateY(20px) scale(.3); opacity: 0; }
+  24% { transform: scale(1.28); opacity: 1; }
+  39% { transform: scale(.88); }
+  55% { transform: scale(1.2); }
+  75% { transform: scale(.95); opacity: 1; }
+  100% { transform: translateY(-8px) scale(.4); opacity: 0; }
+}
+@keyframes chat-hearts {
+  from { transform: scale(.25); opacity: 0; }
+  35% { opacity: 1; }
+  to { transform: translate(calc(34px * var(--side)), -40px) rotate(calc(25deg * var(--side))); opacity: 0; }
+}
+
+/* Stretch from the base and flicker, with rising embers. */
+.comp-chat-burst[data-motion=fire] {
+  --motion: chat-flame;
+  --duration: 790ms;
+  transform-origin: 50% 100%;
+}
+.comp-chat-burst[data-motion=fire] i {
+  width: 4px;
+  height: 7px;
+  border-radius: 80% 15% 70% 30%;
+  background: var(--signal-warning);
+  animation: chat-ember 470ms 120ms ease-out both;
+}
+.comp-chat-burst[data-motion=fire] i:nth-child(2) { animation-delay: 225ms; }
+.comp-chat-burst[data-motion=fire] i:last-child { background: var(--signal-danger); animation-delay: 285ms; }
+@keyframes chat-flame {
+  0% { transform: translateY(20px) scale(.4,.1); opacity: 0; }
+  22% { transform: scale(.96,1.42) skewX(-8deg); opacity: 1; }
+  36% { transform: scale(1.07,.95) skewX(7deg); }
+  51% { transform: scale(.93,1.28) skewX(-5deg); }
+  66% { transform: scale(1.08,1.1) skewX(5deg); opacity: 1; }
+  100% { transform: translateY(-28px) scale(.2,.85); opacity: 0; }
+}
+@keyframes chat-ember {
+  from { transform: translate(calc(10px * var(--side)), 0); opacity: 0; }
+  35% { opacity: 1; }
+  to { transform: translate(calc(24px * var(--side)), -39px) scale(.28); opacity: 0; }
+}
+
+/* Two rocking laughs throw a tear to either side. */
+.comp-chat-burst[data-motion=laugh] { --motion: chat-laugh; --duration: 860ms; }
+.comp-chat-burst[data-motion=laugh] i:not(:last-child) {
+  width: 6px;
+  height: 9px;
+  border-radius: 80% 10% 70% 50%;
+  background: var(--signal-info);
+  animation: chat-tear 420ms 125ms ease-out both;
+}
+.comp-chat-burst[data-motion=laugh] i:nth-child(2) { animation-delay: 270ms; }
+@keyframes chat-laugh {
+  0% { transform: translateY(22px) scale(.3); opacity: 0; }
+  19%, 51% { transform: translate(-3px,-5px) rotate(-19deg) scale(1.1); opacity: 1; }
+  35%, 67% { transform: translate(3px,1px) rotate(18deg) scale(1.05,.92); }
+  81% { transform: translateY(-2px); opacity: 1; }
+  100% { transform: translateY(17px) scale(.4); opacity: 0; }
+}
+@keyframes chat-tear {
+  from { transform: translateX(calc(11px * var(--side))) scale(.35); opacity: 0; }
+  45% { transform: translate(calc(22px * var(--side)), -6px) rotate(50deg); opacity: 1; }
+  to { transform: translate(calc(33px * var(--side)), 14px) rotate(120deg) scale(.55); opacity: 0; }
+}
+
+/* A quick intake, a held beat and an expanding ripple. */
+.comp-chat-burst[data-motion=surprise] { --motion: chat-gasp; --duration: 760ms; }
+.comp-chat-burst[data-motion=surprise] i:first-child {
+  inset: 0;
+  border: 2px solid var(--signal-warning);
+  border-radius: 50%;
+  animation: chat-ripple 425ms 150ms ease-out both;
+}
+@keyframes chat-gasp {
+  0% { transform: translateY(22px) scale(.4); opacity: 0; }
+  16% { transform: translateY(8px) scale(.7,.52); opacity: 1; }
+  29% { transform: translateY(-8px) scale(1.38); }
+  47%, 72% { transform: translateY(-3px) scale(1.1); opacity: 1; }
+  100% { transform: translateY(10px) scale(.45); opacity: 0; }
+}
+@keyframes chat-ripple {
+  from { transform: scale(.7); opacity: .85; }
+  to { transform: scale(2.1); opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .comp-chat-emoji button { transition: transform .18s cubic-bezier(.2,1.6,.5,1); }
+  .comp-chat-emoji button:is(:hover,:focus-visible) { transform: translateY(-3px) scale(1.18); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .comp-chat-reactions button .comp-chat-burst, .comp-chat-burst i { display: none; animation: none; }
+}
+
+.comp-chat-reactions button {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.comp-chat-reactors {
+  position: fixed;
+  z-index: 1300;
+  visibility: hidden;
+  width: max-content;
+  min-width: 116px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 14px;
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: 0 3px 18px color-mix(in srgb, var(--foreground) 14%, transparent);
+  font-size: 13px;
+  outline: none;
+}
+.comp-chat-reactors > div {
+  padding: 5px;
+  max-height: min(260px, 50dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.comp-chat-reactor { display: flex; align-items: center; gap: 9px; padding: 5px 10px 5px 6px; }
+.comp-chat-reactor img {
+  border-radius: 50%;
+  background: var(--muted);
+  object-fit: cover;
+  flex: none;
+}
+.comp-chat-reactor span { max-width: 180px; overflow-wrap: anywhere; line-height: 1.4; }
+.comp-chat-reactors :is(small, button) {
+  display: block;
+  padding: 8px;
+  text-align: center;
+  width: 100%;
+  color: var(--muted-foreground);
+  font: inherit;
+}
+.comp-chat-reactors button { cursor: pointer; background: transparent; border: 0; }
+.comp-chat-reactors button:is(:hover, :focus-visible) { color: var(--accent); }

@@ -543,6 +543,12 @@ const ENDPOINTS: Ep[] = [
   // ---- comp ----
   { d: 'comp', m: 'GET', p: '/v1/comp/announced', g: 'public', zh: '今日公示比赛', en: "Today's announced comps" },
   { d: 'comp', m: 'GET', p: '/v1/cn-comp-names', g: 'public', c: 'cdn', zh: '中国比赛中文名', en: 'Chinese comp names' },
+  { d: 'comp', m: 'GET', p: '/v1/comp/chat/:compId', g: 'public', c: 'no-store', zh: '读取比赛聊天及纪录播报时间，可按轮次或发言人筛选', en: 'Read competition chat and record observation times, optionally filtered by round or sender' },
+  { d: 'comp', m: 'POST', p: '/v1/comp/chat/:compId', g: 'login', c: 'no-store', zh: '发送比赛消息，可回复同轮消息或引用成绩', en: 'Send a competition message, a same-round reply or a result quote' },
+  { d: 'comp', m: 'GET', p: '/v1/comp/chat/:compId/:id/reaction', g: 'public', c: 'no-store', zh: '按表情分页查看比赛消息或播报的回应者', en: 'List people who reacted to a competition message or broadcast, by emoji' },
+  { d: 'comp', m: 'POST', p: '/v1/comp/chat/:compId/:id/reaction', g: 'login', c: 'no-store', zh: '设置或移除消息及播报表情回应', en: 'Set or remove a message or broadcast reaction' },
+  { d: 'comp', m: 'POST', p: '/v1/comp/chat/:compId/:id/report', g: 'login', c: 'no-store', zh: '举报比赛消息', en: 'Report a competition message' },
+  { d: 'comp', m: 'DELETE', p: '/v1/comp/chat/:compId/:id', g: 'login', c: 'no-store', zh: '作者或管理员删除比赛消息', en: 'Delete as author or moderator' },
   { d: 'comp', m: 'GET', p: '/v1/comp/follows', g: 'login', zh: '我关注的比赛', en: 'My followed comps' },
   { d: 'comp', m: 'PUT', p: '/v1/comp/follows/:compId', g: 'login', zh: '关注比赛', en: 'Follow a comp' },
   { d: 'comp', m: 'DELETE', p: '/v1/comp/follows/:compId', g: 'login', zh: '取消关注', en: 'Unfollow' },

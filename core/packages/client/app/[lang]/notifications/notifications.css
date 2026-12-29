@@ -214,10 +214,10 @@
   font-weight: 500;
   line-height: 1.5;
 }
-.ntf-action:is([data-kind="recon_alt"], [data-kind="forum_thread"], [data-kind="forum_mention"], [data-kind="document_change"], [data-kind="wca_record"]) {
+.ntf-action:is([data-kind="recon_alt"], [data-kind="forum_thread"], [data-kind="forum_mention"], [data-kind="comp_chat_mention"], [data-kind="document_change"], [data-kind="wca_record"]) {
   --ntf-label-color: var(--accent);
 }
-.ntf-action:is([data-kind="recon_reply"], [data-kind="forum_reply"], [data-kind="forum_approved"], [data-kind="friend_accepted"], [data-kind="membership_payment"], [data-kind="membership_granted"], [data-kind="cal_rsvp"]) {
+.ntf-action:is([data-kind="recon_reply"], [data-kind="forum_reply"], [data-kind="comp_chat_reply"], [data-kind="forum_approved"], [data-kind="friend_accepted"], [data-kind="membership_payment"], [data-kind="membership_granted"], [data-kind="cal_rsvp"]) {
   --ntf-label-color: var(--signal-success);
 }
 .ntf-action:is([data-kind="assistant_alert"], [data-kind="forum_review"], [data-kind="cal_reminder"]) {

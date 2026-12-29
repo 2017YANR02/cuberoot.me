@@ -8,7 +8,7 @@
 // pages to bail to CSR during prerender.
 
 import { siteSettingEdited } from '@/lib/site-setting-change';
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { tr } from '@/i18n/tr';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { APPEARANCE_CHANGE_EVENT } from '@cuberoot/app-ui/appearance';
@@ -18,6 +18,7 @@ import { changeAppLanguage, normalizeAppLang, persistAppLanguage, syncLangToUrl,
 
 interface LangToggleProps {
   variant?: 'inline' | 'menu' | 'row' | 'segmented';
+  inlineIcon?: ReactNode;
   className?: string;
   /** Switch language in place without a route navigation, so a host overlay
    *  (e.g. an open modal) keeps its React state. The choice still persists via
@@ -39,7 +40,7 @@ function TranslateIcon({ size = 14 }: { size?: number }) {
   );
 }
 
-export default function LangToggle({ variant = 'inline', className, soft = false, showLabel = false }: LangToggleProps) {
+export default function LangToggle({ variant = 'inline', inlineIcon, className, soft = false, showLabel = false }: LangToggleProps) {
   const { i18n } = useTranslation();
   const router = useRouter();
   const pathname = usePathname();
@@ -122,7 +123,7 @@ export default function LangToggle({ variant = 'inline', className, soft = false
         title="Language / 语言"
         aria-label={next === 'zh' ? '切换到简体中文' : 'Switch to English'}
       >
-        {!row && <TranslateIcon size={14} />}
+        {!row && (inlineIcon ?? <TranslateIcon size={14} />)}
         {showLabel && <span className="toolbar-label">{tr({ zh: '语言', en: 'Language' })}</span>}
         {variant === 'row' && <span>{tr({ zh: '简体中文', en: 'English' })}</span>}
         {variant === 'menu' && <TranslateIcon size={14} />}

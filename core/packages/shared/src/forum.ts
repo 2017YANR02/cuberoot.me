@@ -5,6 +5,20 @@
 export const FORUM_VIDEO_MAX_DURATION_SECONDS = 20;
 export const FORUM_VIDEO_MAX_DURATION_MS = FORUM_VIDEO_MAX_DURATION_SECONDS * 1000;
 
+export const COMP_CHAT_REACTIONS = ['👍', '❤️', '🔥', '😂', '😮'] as const;
+export type CompChatReaction = (typeof COMP_CHAT_REACTIONS)[number];
+
+export type ChatMention = { start: number; name: string } & (
+  | { userId: string; person?: never }
+  | { person: string; userId?: never }
+);
+export const CHAT_MENTION_LIMIT = 5;
+
+// Reactions are scoped to a round or a specific result, never to its translated label.
+export type ChatBroadcast = [round: string, kind: 'progress'] |
+  [round: string, kind: 'single' | 'average', person: string, value: number];
+export const broadcastKey = (target: ChatBroadcast) => JSON.stringify(target);
+
 export const FORUM_MENTION_MAX_RECIPIENTS = 20;
 
 const FORUM_MENTION_RE = /:mention\[((?:\\.|[^\]\r\n]){1,80})\]\{id=([1-9]\d{0,17})\}/g;

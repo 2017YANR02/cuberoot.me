@@ -1,4 +1,6 @@
 'use client';
+import { makeQuote, type DraftQuote } from './chat-results';
+import { CompetitionChat, ChatButton } from './CompetitionChat';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useWcaTeams } from '@/hooks/useWcaTeams';
@@ -25,7 +27,7 @@ import { usePathname } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
 import { useTranslation } from 'react-i18next';
-import { X as XIcon, RefreshCw, Info, Copy, Radio, ArrowUp, ArrowDown, Ban, Download, Calculator, TrainFront, Ellipsis } from '@app-foundation/icons/lucide';
+import { X as XIcon, RefreshCw, Info, Copy, Languages, Quote, Radio, ArrowUp, ArrowDown, Ban, Download, Calculator, TrainFront, Ellipsis } from '@app-foundation/icons/lucide';
 import { Flag } from '@/components/Flag';
 import { RecordBadge } from '@/components/RecordBadge';
 import { RecentRecordsList } from '@/components/RecentRecords';
@@ -55,6 +57,7 @@ import {
   type User, type EventMeta, type RoundMeta, type LiveResult, type PodiumGroup,
 } from '@/lib/competition-podium';
 import { isAo5Bracketed, trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
+import { useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { hasAdminAccess, useAuthUser, authActions } from '@/lib/auth-store';
 import { fetchAccountBasicProfile } from '@/lib/account-api';
@@ -115,7 +118,7 @@ import { DisplayTimeZoneSelect } from '@/components/DisplayTimeZoneSelect';
 import { CompetitionCalendarButton } from '@/components/CompetitionCalendarButton';
 import { personRoundChangeKey, changeChainOldValues, attemptOldValues, effectiveAttemptPenalties, effectiveAttemptPenaltyNote, effectiveAttemptVideos, recordAttemptEdit, recordAttemptOriginal, recordAttemptPenalty, recordAttemptVideos } from '@/lib/result-watch-api';
 import { isWcaIdFormat } from '@cuberoot/shared/account';
-import { AttemptPopover, CompetitionAttempts } from '@/components/persons/sections/results/AttemptPopover';
+import { AttemptPopover, AttemptQuoteContext, CompetitionAttempts } from '@/components/persons/sections/results/AttemptPopover';
 import { SolveValue } from '@/components/persons/sections/results/SolveValue';
 import { listReconsByComp } from '@/lib/recon-api';
 import { buildReconPersonAttemptMap, findReconForPersonAttempt, buildReconSubmitHref } from '@/lib/recon-attempt-lookup';
@@ -437,6 +440,20 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
 }) {
   const { zone } = useDisplayTimeZone();
   const slug = rawSlug.replace(/-/g, '');
+  const preview = process.env.NODE_ENV === 'development' && slug === 'ChatPreview2026';
+  const communityDisabled = useInstalledCommunityDisabled();
+  const douyin = useDouyinToolSurface();
+  const chatEnabled = !communityDisabled && !douyin;
+  const [chatTarget, setChatTarget] = useQueryState('chat', parseAsString);
+  const [draftQuote, setDraftQuote] = useState<DraftQuote | null>(null);
+  const [chatUnread, setChatUnread] = useState(false);
+  const [chatVisible, setChatVisible] = useState<boolean | null>(null);
+  const chatOpen = chatEnabled && (chatVisible ?? (!!chatTarget ||
+    (preview && typeof window !== 'undefined' && window.matchMedia('(min-width: 1120px)').matches)));
+  const toggleChat = () => {
+    if (chatTarget) void setChatTarget(null);
+    setChatVisible(!chatOpen);
+  };
   const router = useRouter();
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
@@ -576,21 +593,22 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   // System Back/forward can close the pushed result entry without going through setModal.
   // Never let a stale flag make a later direct result entry close with history.back().
   useEffect(() => { if (!resultPath) openedResult.current = false; }, [resultPath]);
-  const setModal = (next: ModalState | null) => {
+  const sourceQuery = sourceParam ? 'source=' + encodeURIComponent(sourceParam) : '';
+  const setModal = (next: ModalState | null, stayOnResult = false) => {
     if (next?.kind === 'round') {
       setLocalModal(null);
       const person = data?.users[String(next.number)];
       if (!person) return;
-      const href = localizedCompetitionHref(compResultHref(slug, next, person));
+      const href = localizedCompetitionHref(compResultHref(slug, next, person)) + (sourceQuery ? '?' + sourceQuery : '');
       // Shallow history updates keep the sentinel route mounted without triggering
       // a Next.js RSC transition / loading.tsx flash.
       if (resultPath) {
         // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Avoid RSC transition / loading.tsx flash on result modal.
-        window.history.replaceState(window.history.state, '', href);
+        window.history.replaceState(null, '', href);
       } else {
         openedResult.current = true;
         // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Avoid RSC transition / loading.tsx flash on result modal.
-        window.history.pushState(window.history.state, '', href);
+        window.history.pushState(null, '', href);
       }
       onResultPathChange(parseCompResultPath(href));
     } else if (next) {
@@ -598,19 +616,17 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     } else {
       setLocalModal(null);
       if (resultPath) {
-        if (openedResult.current && window.history.length > 1) {
+        if (!stayOnResult && openedResult.current && window.history.length > 1) {
           openedResult.current = false;
-          onResultPathChange(null);
           window.history.back();
         } else {
           const roundNum = String(roundTypeIdToNum(data, resultPath.eventId, resultPath.roundId));
-          const href = localizedCompetitionHref(compHref(slug, { view: 'result', event: resultPath.eventId, round: roundNum }));
+          const href = localizedCompetitionHref(compHref(slug, { view: 'result', event: resultPath.eventId, round: roundNum }))
+            + (sourceQuery ? '&' + sourceQuery : '');
+          // Let Next update pathname and query together before syncResultPath removes
+          // the override. Otherwise the default podium view can overwrite the round.
           // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Exit result modal path without RSC navigation flash.
-          window.history.replaceState(window.history.state, '', href);
-          void setExplicitView('result', { history: 'replace' });
-          void setEventParam(resultPath.eventId, { history: 'replace' });
-          void setRoundUrlParam(roundNum, { history: 'replace' });
-          onResultPathChange(null);
+          window.history.replaceState(null, '', href);
         }
       }
     }
@@ -621,7 +637,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     if (target) {
       const href = localizedCompetitionHref(compResultHref(slug, target, data.users[String(target.number)]));
       // eslint-disable-next-line no-restricted-syntax, no-restricted-globals -- Canonicalize record deep link without RSC navigation flash.
-      window.history.replaceState(window.history.state, '', href);
+      window.history.replaceState(null, '', href);
       onResultPathChange(parseCompResultPath(href));
     }
   }, [recordParam, data, slug, fullLoaded, eventParam, isZh, onResultPathChange]);
@@ -810,6 +826,11 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
 
   const activeLoad = useRef<(() => void) | null>(null);
   const load = useCallback((opts?: { fresh?: boolean; only?: string; resume?: boolean }): Promise<void> => {
+    if (process.env.NODE_ENV === 'development' && slug === 'ChatPreview2026') {
+      return import('./chat-preview').then(({ previewCompetition }) => {
+        acceptSnapshot(previewCompetition(slug, tr({ zh: '上海冬季邀请赛（本地预览）', en: 'Shanghai Winter Invitational (Preview)' })));
+      });
+    }
     activeLoad.current?.();
     setBlocked(false);
     const fresh = opts?.fresh ?? false;
@@ -1647,12 +1668,22 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     </button>
   ) : null;
 
+  const quoteResult = (quote: DraftQuote) => {
+    setDraftQuote(quote);
+    setChatVisible(true);
+    if (resultPath) setModal(null, true);
+  };
+  const roundQuote = chatEnabled && modal?.kind === 'round' && makeQuote(data, modal);
   return (
+    <AttemptQuoteContext.Provider value={chatEnabled && viewParam === 'result' ? target => {
+      const quote = makeQuote(data, target, target.attempt);
+      return quote && (() => quoteResult(quote));
+    } : null}>
     <CompetitionAttempts key={slug} competition={{
       id: slug, name: decodeEntities(data.name), country_iso2: compIso2?.toUpperCase() ?? '',
       start_date: compInfo?.start_date?.slice(0, 10) ?? '',
     }}>
-    <div className="comp-detail-page">
+    <div className="comp-detail-page" data-chat-open={chatEnabled && viewParam === 'result' && currentRound ? chatOpen : undefined}>
       <div className="comp-table-section">
         <header className="comp-detail-header">
 
@@ -1687,7 +1718,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     </button>
                     {nameCopied && <CopySuccessIcon size={18} className="comp-title-name-check" />}
                   </span>
-                  <CompetitionActions key={slug}>
+                  {!preview && <CompetitionActions key={slug}>
                     {wcaLink}
                     {/* WCA Live 没有独立 logo(与 WCA 主站几乎一致),用 lucide Radio 表「实时成绩」。
                         中国比赛走 cubing.com 直播,没有 WCA Live 页面,故 CN 不显示此图标;
@@ -1723,7 +1754,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                       <RegistrationNumber key={`registration-${slug}`} number={myRegistrationNumber} cubingSlug={cubingSlug} />
                     )}
                     {!hasDetailMetaRow && refreshButton}
-                  </CompetitionActions>
+                  </CompetitionActions>}
                 </>
               );
             })()}
@@ -1969,6 +2000,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                   {tr({ zh: '我', en: 'Me' })}
                 </button>
               )}
+              {chatEnabled && currentRound && <ChatButton unread={chatUnread} open={chatOpen} onClick={toggleChat} />}
             </div>
 
             {showCombined && dualPair && currentRound ? (
@@ -2031,8 +2063,29 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         )}
       </div>
 
+      {chatEnabled && viewParam === 'result' && currentRound && (
+        <CompetitionChat key={slug + ':' + (user?.uid ?? user?.wcaId ?? '')} slug={slug} open={chatOpen} preview={preview} live={inProgress}
+          onUnread={setChatUnread} autoOpen={chatVisible === null} onOpen={() => setChatVisible(true)} onClose={toggleChat}
+          target={chatTarget} showMessage={id => void setChatTarget(id)}
+          clearTarget={() => { setChatVisible(true); void setChatTarget(null); }}
+          round={roundKey(currentRound.ev.i, currentRound.rd.i)} data={data} official={isWca}
+          draftQuote={draftQuote} clearQuote={() => setDraftQuote(null)}
+          modalOpen={!!modal} onRound={key => {
+            if (key !== roundKey(currentRound.ev.i, currentRound.rd.i)) onChangeRound(key);
+            if (window.matchMedia('(max-width: 1119px)').matches) toggleChat();
+            document.querySelector('.comp-result-controls')?.scrollIntoView({ block: 'start' });
+          }} onPerson={number => setModal({ kind: 'all', number })}
+          onShowResult={target => setModal({ kind: 'round', ...target })}
+          showNumbers={preview || hasCubingRoster} isZh={isZh} label={key => {
+            const [event, id] = key.split(':');
+            const rd = data.events.find(e => e.i === event)?.rs.find(r => r.i === id);
+            return [eventDisplayName(event, isZh), rd ? roundDisplayName(rd.name, isZh) : roundLabel(id)].join(' ');
+          }} />
+      )}
+
       {modal?.kind === 'round' && (
         <RoundResultModal
+          onQuote={roundQuote ? () => quoteResult(roundQuote) : undefined}
           number={modal.number}
           eventId={modal.eventId}
           roundId={modal.roundId}
@@ -2084,6 +2137,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       )}
     </div>
     </CompetitionAttempts>
+    </AttemptQuoteContext.Provider>
   );
 }
 
@@ -2842,6 +2896,7 @@ const ResultsTableRow = memo(function ResultsTableRow({
           {hasSlot && (
             // 选手页同款统一弹窗:复盘 / 判罚原因 / 编辑提议 / 管理员变更记录(全站一致)。
             <AttemptPopover
+              quoteTarget={av ? { number: r.n, eventId: r.e, roundId: r.r, attempt: i + 1 } : undefined}
               competitionAttempt={av !== 0 && wcaid && isWcaIdFormat(wcaid) ? {
                 personId: wcaid, round: r.r, attempt: i + 1,
               } : undefined}
@@ -3763,7 +3818,7 @@ export function CuberModal({ number, data, isZh, pbMap, changeMap, personal = fa
             />
           </div>
           <div className="comp-modal-header-actions">
-            <LangToggle soft variant="inline" />
+            <LangToggle soft inlineIcon={<Languages size={14} aria-hidden />} />
             <button
               type="button"
               className="comp-modal-copy-btn"
@@ -3859,6 +3914,7 @@ export function CuberModal({ number, data, isZh, pbMap, changeMap, personal = fa
 }
 
 interface RoundResultModalProps {
+  onQuote?: () => void;
   number: number;
   eventId: string;
   roundId: string;
@@ -3873,7 +3929,7 @@ interface RoundResultModalProps {
   onClose: () => void;
 }
 
-function RoundResultModal({ number, eventId, roundId, data, newsComp, compStartDate, isZh, pbMap, changeMap, onShowAll, onClose }: RoundResultModalProps) {
+function RoundResultModal({ onQuote, number, eventId, roundId, data, newsComp, compStartDate, isZh, pbMap, changeMap, onShowAll, onClose }: RoundResultModalProps) {
   const { zh: compNameZh, en: compNameEn, iso2: compIso2 } = newsComp;
   const compName = tr({ zh: compNameZh, en: compNameEn });
   const backdropProps = useModalBackdrop(onClose);
@@ -4251,7 +4307,11 @@ function RoundResultModal({ number, eventId, roundId, data, newsComp, compStartD
               {copied ? <CopySuccessIcon size={14} /> : <Copy size={14} />}
             </button>
           )}
-          <LangToggle soft variant="inline" />
+          <LangToggle soft inlineIcon={<Languages size={14} aria-hidden />} />
+          {onQuote && <button type="button" className="comp-modal-copy-btn comp-quote-action" onClick={onQuote}
+            title={tr({ zh: '引用成绩', en: 'Quote result' })} aria-label={tr({ zh: '引用成绩', en: 'Quote result' })}>
+            <Quote size={14} aria-hidden />
+          </button>}
           <button
             type="button"
             className="comp-modal-copy-btn comp-round-modal-download-btn"

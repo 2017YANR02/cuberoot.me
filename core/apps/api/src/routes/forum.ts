@@ -5,6 +5,7 @@
  * 表:forum_categories / forum_forums / forum_threads / forum_posts / forum_reactions / forum_reports(0066)
  * + forum_videos(0163)。
  */
+import { needsWordReview } from '../utils/forum_words.js';
 import { THUMBNAIL_WIDTHS } from '../utils/image_thumbnail.js';
 import { GALLERY_IS_PUBLIC } from '../utils/gallery.js';
 import { forumImageIds, forumImageUrls } from '@cuberoot/shared/forum-attachments';
@@ -237,16 +238,7 @@ const APPROVE_POST_COUNT = (() => {
   const n = Number(process.env.FORUM_APPROVE_POST_COUNT);
   return Number.isInteger(n) && n >= 0 ? n : 0;
 })();
-// 敏感词(Discourse watched words):命中则连可信用户也进队列。逗号分隔,大小写不敏感。
-const WATCH_WORDS = (process.env.FORUM_WATCH_WORDS ?? '')
-  .split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
-
 type ReviewStatus = 'approved' | 'pending' | 'rejected';
-
-function needsWordReview(text: string): boolean {
-  const lower = text.toLowerCase();
-  return WATCH_WORDS.some(word => lower.includes(word));
-}
 
 async function notifyEditReview(actor: WcaUser, title: string, excerpt: string) {
   await notifyBestEffort({

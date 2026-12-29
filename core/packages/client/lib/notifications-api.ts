@@ -10,6 +10,7 @@ import type { CompetitionNotificationPreferences } from '@cuberoot/shared/compet
 export type NotificationKind =
   | 'monitor_alert' | 'assistant_alert'
   | 'recon_alt' | 'recon_comment' | 'recon_reply'
+  | 'comp_chat_reply' | 'comp_chat_mention'
   | 'forum_thread' | 'forum_reply' | 'forum_mention' | 'forum_report'
   | 'forum_review' | 'forum_approved' | 'forum_rejected'
   | 'instructor_approved' | 'instructor_rejected'

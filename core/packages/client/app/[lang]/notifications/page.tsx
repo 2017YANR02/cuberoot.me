@@ -43,6 +43,8 @@ const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
   recon_comment: MessageSquare,
   recon_reply: Reply,
   forum_thread: MessagesSquare,
+  comp_chat_reply: Reply,
+  comp_chat_mention: AtSign,
   forum_reply: Reply,
   forum_mention: AtSign,
   forum_report: Flag,
@@ -91,7 +93,7 @@ const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
 type NotificationCategory = 'all' | 'interactions' | 'friends' | 'competitions' | 'teaching' | 'system';
 
 const CATEGORY_KINDS: Record<Exclude<NotificationCategory, 'all'>, readonly NotificationKind[]> = {
-  interactions: ['forum_mention', 'forum_reply', 'forum_thread', 'recon_reply', 'recon_comment', 'recon_alt'],
+  interactions: ['comp_chat_reply', 'comp_chat_mention', 'forum_mention', 'forum_reply', 'forum_thread', 'recon_reply', 'recon_comment', 'recon_alt'],
   friends: ['friend_request', 'friend_accepted', 'friend_message'],
   competitions: [
     'comp_reg', 'comp_announcement', 'comp_registration_open', 'comp_registration_close',
@@ -311,6 +313,8 @@ function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
     recon_comment: t('评论', 'Comment'),
     recon_reply: t('回复', 'Reply'),
     forum_thread: t('新主题', 'New thread'),
+    comp_chat_mention: t('在比赛聊天中提到了你', 'Mentioned you in competition chat'),
+    comp_chat_reply: t('比赛聊天回复', 'Competition chat reply'),
     forum_reply: t('回复', 'Reply'),
     forum_mention: t('提及了你', 'Mentioned you'),
     forum_report: t('举报', 'Report'),

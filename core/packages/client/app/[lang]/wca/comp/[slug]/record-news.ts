@@ -273,14 +273,14 @@ function recordTagRank(tag: string): number {
 // 扫所有轮次,收集本场产生的所有官方纪录 (单次 sr / 平均 ar)。同一 (项目, 选手, 单次|平均)
 // 只留最好一条 (跨轮多次破纪录时);项目按本场最高纪录等级 WR→大洲→NR 分组,
 // 同等级保持 comp.events 顺序;组内同样 WR→大洲→NR、单次先于平均。
-export function computeCompRecords(data: Pick<PodiumSnapshot, 'events' | 'resultsByRound'>): CompRecordGroup[] {
+export function computeCompRecords(data: Pick<PodiumSnapshot, 'events' | 'resultsByRound'>, options?: { perRound: boolean }): CompRecordGroup[] {
   const best = new Map<string, CompRecordEntry>();
   for (const ev of data.events) {
     for (const rd of ev.rs) {
       for (const res of data.resultsByRound[roundKey(ev.i, rd.i)] || []) {
         const push = (type: 'single' | 'average', tag: string, value: number) => {
           if (!tag || tag === 'PR' || value <= 0) return;
-          const key = `${ev.i}|${res.n}|${type}`;
+          const key = `${ev.i}|${res.n}|${type}|${options?.perRound ? rd.i : ''}`;
           const prev = best.get(key);
           if (!prev || value < prev.value) best.set(key, { ev, res, roundId: rd.i, type, tag, value });
         };

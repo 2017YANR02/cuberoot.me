@@ -23,7 +23,7 @@ import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib
 
 import { createContext, type ReactNode, useMemo, lazy, Suspense, useContext, useState, useRef, useEffect, useCallback, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Box, Check, ChevronRight, Clapperboard, History, SquarePen, Video, X } from '@app-foundation/icons/lucide';
+import { Box, Check, ChevronRight, Clapperboard, History, Quote, SquarePen, Video, X } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import { tr } from '@/i18n/tr';
 import { parseHumanResult, resultInputHint } from '@/lib/result-watch-api';
@@ -111,7 +111,11 @@ const InlineAttemptReview = lazy(() => import('../timing-review/InlineReview'));
 
 type CompetitionAttempt = Pick<ReviewAttempt, 'round' | 'attempt'> & { personId: string };
 
+type QuoteTarget = { number: number; eventId: string; roundId: string; attempt: number };
+export const AttemptQuoteContext = createContext<((target: QuoteTarget) => (() => void) | null) | null>(null);
+
 interface AttemptPopoverProps {
+  quoteTarget?: QuoteTarget;
   competitionAttempt?: CompetitionAttempt;
   reviewTarget?: Omit<ReviewAttempt, 'eventId' | 'value'> & { personId: string; marker?: ReviewMarker };
   value: number;
@@ -226,10 +230,13 @@ export function AttemptPopover({
 // ── 懒挂载层:承载复盘 / 编辑 / 视频 / 定位的全部重逻辑 ──────────────────
 // 仅在对应那把成绩被点开时挂载;卸载即清空全部编辑/复盘 state(无需手动 reset)。
 function AttemptPopoverBody({
-  onClose, reviewTarget,
+  onClose, reviewTarget, quoteTarget,
   value, format, eventId, penalty, penaltyNote, reconHref, hasRecon, reconId,
   canEdit, isAdmin, isOwner, onEdit, onSetOriginal, onSetPenalty, onEditRecord, video,
 }: BodyProps & { onClose: () => void }) {
+  const getQuoteAction = useContext(AttemptQuoteContext);
+  const quote = quoteTarget && getQuoteAction?.(quoteTarget);
+  const quoting = useRef(false);
   const review = useContext(ReviewContext);
   const marker = reviewTarget && review?.person === reviewTarget.personId
     ? review.markers.get(reviewKey({ ...reviewTarget, eventId })) : undefined;
@@ -244,6 +251,7 @@ function AttemptPopoverBody({
     if (reviewZoomRef.current) return;
     if (reviewDirtyRef.current && !window.confirm(tr({ zh: '放弃未保存的更改？', en: 'Discard unsaved changes?' }))) return;
     close();
+    return true;
   }, [close]);
   const backdrop = useModalDismiss(requestClose);
   const communityDisabled = useInstalledCommunityDisabled();
@@ -299,7 +307,7 @@ function AttemptPopoverBody({
   useEffect(() => {
     const previous = document.activeElement;
     motionRef.current?.querySelector<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
-    return () => { if (previous instanceof HTMLElement) previous.focus({ preventScroll: true }); };
+    return () => { if (!quoting.current && previous instanceof HTMLElement) previous.focus({ preventScroll: true }); };
   }, [motionRef]);
 
   const addVideo = async () => {
@@ -355,6 +363,15 @@ function AttemptPopoverBody({
           </button>
         </header>
         <div className="att-content">
+          {quote && <button type="button" className="att-action" onClick={() => {
+            if (!requestClose()) return;
+            quoting.current = true;
+            quote();
+          }}>
+            <Quote size={19} aria-hidden />
+            <span>{tr({ zh: '引用成绩', en: 'Quote result' })}</span>
+            <ChevronRight size={16} aria-hidden />
+          </button>}
           {/* ① 复盘 + 动画演示(内嵌播放器 + 解法);没复盘 → 去复盘 */}
           {showReconSection ? (
             <div className="att-recon" style={reconSectionStyle}>
