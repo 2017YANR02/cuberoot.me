@@ -20,7 +20,11 @@ export function parkSeeds(polygons: ShanghaiPolygon[], limit: number) {
       const a = at(i), b = at(i+1), c = at(i+2);
       if (b.clone().sub(a).cross(c.clone().sub(a)).length() < 50) continue;
       const center = a.add(b).add(c).multiplyScalar(1/3);
-      const id = westGroveSeedId(longShoreSeedId(p.id, center.x, -center.y), center.x, -center.y);
+      // The southern Houtan strip has individually placed tree crowns.
+      // Leave the rest of the same park polygon and its seed order intact.
+      const id = p.id==='relation/18069663' && center.x < -3410 && -center.y >= 8150
+        ? 'relation/18069663:houtan'
+        : westGroveSeedId(longShoreSeedId(p.id, center.x, -center.y), center.x, -center.y);
       seeds.push({id, index:seeds.length, position:[center.x,3,-center.y]});
     }
     geometry.dispose();
@@ -66,19 +70,57 @@ export function branchTexture() {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.flipY = false;
   texture.repeat.x = 1 / .445;
+  texture.anisotropy = 4;
   return texture;
 }
 
 export function plantMaterial(m: THREE.Material) {
   m.userData.spaceShaderKey = LEAF_KEY;
   m.side = THREE.DoubleSide; m.alphaTest = .43;
+  m.alphaToCoverage = true;
   return m;
+}
+
+/**
+ * Add a sparse understory beneath surveyed crown rows.
+ *
+ * The large Pudong river parks are represented by measured crowns and paths,
+ * while their low planting was previously left as bare ground. Keep this
+ * layer deliberately small and deterministic so it adds depth without
+ * swallowing a walking line. The role cycle gives each park a restrained
+ * spring, summer and autumn mix using the existing civic finish palette.
+ */
+export function crownUnderstory(
+  g: CityGeometry,
+  crowns: readonly (readonly [number, number, number, number, number, number, number, number, number, number?])[],
+  surface: (role: string) => THREE.Material,
+  salt = 0,
+) {
+  const roles = ['low-shrub', 'boxwood', 'golden-boxwood', 'pink-begonia', 'orange-begonia'];
+  crowns.forEach((row, index) => {
+    // One bed for every third crown leaves clear gaps between the planting
+    // islands and avoids creating a continuous hedge along the promenade.
+    if ((index + salt) % 3 !== 1) return;
+    const [x, y, z, clear, height, rx, rz, yaw] = row;
+    const radial = Math.max(.36, Math.min(.78, Math.min(rx, rz) * .22));
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const side = ((index + salt) & 1) ? 1 : -1;
+    const px = x + c * radial * .58 - s * radial * side;
+    const pz = z + s * radial * .58 + c * radial * side;
+    const size = Math.max(.24, Math.min(.52, radial * (.58 + (index % 4) * .07)));
+    const geo = new THREE.IcosahedronGeometry(size, 1);
+    geo.scale(1.15, .46 + (index % 3) * .07, .9);
+    geo.rotateY(yaw + index * .37);
+    const role = roles[(index + salt + Math.round(height + clear)) % roles.length];
+    g.add(geo, surface(role), [px, y + .12, pz]);
+  });
 }
 
 // The embedded tree atlas was photographed in shade. Recover a little
 // light through the blades on the reverse side of the double-sided cards.
 // Scope the response to the Pudong trees, preserving all older plantings.
 export function packedFoliage(m: THREE.Material) {
+  m.alphaToCoverage = true;
   const compile = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
     compile.call(m, shader, renderer);

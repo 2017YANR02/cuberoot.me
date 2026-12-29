@@ -170,6 +170,7 @@ export const decisions = {
     'admin /v1/admin/assistant/latency',
     'admin /v1/admin/dashboard',
     'admin /v1/admin/disk',
+    'admin /v1/admin/downloads',
     'admin /v1/auth/admin/users',
     'admin /v1/auth/admin/users/:userId',
     'admin /v1/recon-ground-truth/candidates',

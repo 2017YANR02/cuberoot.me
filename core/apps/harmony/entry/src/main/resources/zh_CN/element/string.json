@@ -2,11 +2,11 @@
   "string": [
     {
       "name": "bluetooth_reason",
-      "value": "用于连接 GAN 智能魔方"
+      "value": "用于搜索和连接智能魔方及蓝牙计时器"
     },
     {
       "name": "camera_reason",
-      "value": "用于你主动开启的联机对战视频"
+      "value": "用于录制复盘视频和开启联机对战视频"
     },
     {
       "name": "microphone_reason",

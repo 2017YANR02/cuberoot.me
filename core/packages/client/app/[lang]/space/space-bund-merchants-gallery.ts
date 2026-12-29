@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { offsetPoint, ribbon, type Point } from './space-shanghai-block';
+import { lampAxes, lampZ, loggiaLevels } from './space-bund-merchants-layout';
 import { pair, pi, steps, type MerchantsModel } from './space-bund-merchants-model';
 
 export function merchantsGallery(model: MerchantsModel) {
@@ -97,7 +98,7 @@ export function merchantsGallery(model: MerchantsModel) {
   }
 
   function pendant(x: number, ceiling: number) {
-    const z = -1.263;
+    const z = lampZ;
     const bowl: Point[] = [[.026, -.436], [.09, -.418], [.157, -.378], [.206, -.321], [.231, -.262]];
     turn(f, x, ceiling, z, [...bowl, [.002, -.259]], m.lamps, 12);
     turn(f, x, ceiling, z, [[.009, -.477], [.044, -.441], [.031, -.422], [.016, -.382], [.017, -.063],
@@ -114,10 +115,10 @@ export function merchantsGallery(model: MerchantsModel) {
   }
 
   for (const high of [false, true]) {
-    const floor = high ? 9.433 : 4.827, ceiling = high ? 12.612 : 8.739;
+    const floor = high ? 9.433 : 4.827, ceiling = loggiaLevels[high ? 1 : 0].ceiling;
     box(f, 0, ceiling - .019, -1.179, 20.46, .062, 2.332, m.light);
     box(f, 0, floor + .013, -1.163, 20.433, .035, 2.348, m.paving);
-    for (const x of [-8.001, -3.519, 0, 3.519, 8.001]) pendant(x, ceiling - .044);
+    for (const x of lampAxes) pendant(x, ceiling - .044);
     for (const s of pair) {
       for (const centre of [1.798, 4.929]) {
         for (const q of pair) shaft(s * (centre + .278 * q), high);

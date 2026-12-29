@@ -1,13 +1,14 @@
 import { applyMove, applySequence, formatMoves, INV_MOVE, MOVE_NAMES, type CubieCube } from '@cuberoot/puzzle-solvers/kociemba/cube';
 import {
-  alignment, atHome, complete, coordinate, cross, crossHome, filled, joined, relative,
+  alignment, atHome, complete, coordinate, cross, crossHome, filled, joined,
   type Slot, type Stage, type State,
 } from './geometry';
+import { skipping } from './consequence';
 import { triggerAt, type Detour } from './insertions';
 import type { Keyhole, Plan } from './planner';
 
 export type Aim = 'park' | 'insert' | 'restore' | 'split' | 'setup' | 'slot' | 'pair' | 'block' | 'shelter'
-  | 'align' | 'relative' | 'edge' | 'position';
+  | 'align' | 'relative' | 'edge' | 'bottom' | 'half' | 'position';
 export interface Beat {
   from: number;
   to: number;
@@ -46,10 +47,11 @@ function shelterAt(p: Plan, from: number): Beat['shelter'] {
   }
 }
 
-/** Cut the plan at something a learner can check. Never split a three-move
- * insertion, or hide a borrowed D layer and its restoration in one caption. */
-function boundaries(p: Plan) {
-  const cuts: number[] = [];
+/** A two-turn question must have one visible goal. If the first turn or
+ * the second alone achieves it, the child would have to guess the other.
+ * Score whole partitions, since a useful setup can straddle a greedy cut. */
+function partition(p: Plan) {
+  const n = p.moves.length;
   const special = new Map<number, number>();
   for (const k of p.keyholes) {
     special.set(k.from, 1);
@@ -61,34 +63,77 @@ function boundaries(p: Plan) {
     const at = link.from - 3;
     if (at >= 0 && ![at, at + 1, at + 2].some(i => special.has(i)) && shelterAt(p, at)) special.set(at, 3);
   }
-  let from = 0;
-  while (from < p.moves.length) {
-    const crossesBoundary = special.has(from + 1) || special.has(from + 2);
-    const unit = special.get(from) ?? (!crossesBoundary && triggerAt(p.moves, from) ? 3 : 0);
-    let end = from + unit;
-    if (!unit) {
-      const prev = p.states[from];
-      for (let i = from + 1; i <= p.moves.length; i++) {
-        end = i;
-        const next = p.states[i];
-        if (i - from === 2 || special.has(i) || triggerAt(p.moves, i)
-          || p.bonds.some(b => b.from === i)
-          || p.targets.some(x => !filled(prev, x) && filled(next, x))
-          || relative(next).edges.length > relative(prev).edges.length
-          || crossHome(next).length > crossHome(prev).length) break;
-      }
-      // If only one turn serves the stated goal, asking for both at once
-      // makes the other turn a guess. Give that turn its own purpose.
-      if (end === from + 2) {
-        const { focus } = identify(p, from, end);
-        const silent = (i: number) => focus.every(id => coordinate(p.states[i], id) === coordinate(p.states[i + 1], id));
-        if (silent(from) || silent(from + 1)) end--;
+  const costs = new Float64Array(n + 1);
+  const steps: Beat[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const rigid = special.get(i);
+    if (rigid) {
+      steps[i] = identify(p, i, i + rigid);
+      costs[i] = costs[i + rigid];
+      continue;
+    }
+    const one = identify(p, i, i + 1);
+    steps[i] = one;
+    costs[i] = costs[i + 1] + stepCost(one);
+    if (i + 2 > n || special.has(i + 1)) continue;
+    // A connection already visible in one turn deserves its own stop.
+    const canJoin = one.aim === 'pair' || one.aim === 'block' || one.aim === 'slot';
+    if (!canJoin) {
+      const two = identify(p, i, i + 2);
+      if (two.aim !== 'position' && needsBoth(p, two)) {
+        const cost = costs[i + 2] + stepCost(two);
+        if (cost < costs[i]) { steps[i] = two; costs[i] = cost; }
       }
     }
-    cuts.push(end);
-    from = end;
+    // Two independent setups, one per piece, can be read as a single
+    // meeting. Keep their common goal when the first setup alone would
+    // otherwise be an unexplained position change.
+    if (i + 3 <= n && !special.has(i + 2) && !canJoin && one.aim === 'position') {
+      const three = identify(p, i, i + 3);
+      if (separateSetups(p, three)) {
+        const cost = costs[i + 3] + 2.45;
+        if (cost < costs[i]) { steps[i] = three; costs[i] = cost; }
+      }
+    }
+    if (triggerAt(p.moves, i) && !special.has(i + 2)) {
+      const trigger = identify(p, i, i + 3);
+      // Do not swallow an easy connection and give the last two moves
+      // no purpose just because the three moves look like a trigger.
+      if (trigger.aim !== 'position' && trigger.focus.some(id =>
+        coordinate(p.states[i + 2], id) !== coordinate(p.states[i + 3], id))) {
+        const cost = costs[i + 3] + 0.63;
+        if (cost < costs[i]) { steps[i] = trigger; costs[i] = cost; }
+      }
+    }
   }
-  return cuts;
+  const parts: Beat[] = [];
+  for (let i = 0; i < n; i = steps[i].to) parts.push(steps[i]);
+  return parts;
+}
+
+export function separateSetups(p: Plan, beat: Beat) {
+  if (beat.moves.length !== 3 || (beat.aim !== 'block' && beat.aim !== 'pair')) return false;
+  const { from, moves, slot } = beat;
+  const [edge, corner] = beat.focus;
+  const movesAt = (i: number, id: number) => coordinate(p.states[i], id) !== coordinate(p.states[i + 1], id);
+  if (movesAt(from, edge) === movesAt(from, corner)
+    || movesAt(from, edge) !== movesAt(from + 1, corner)
+    || movesAt(from, corner) !== movesAt(from + 1, edge)) return false;
+  return !joined(p.states[from + 2], slot!, edge) && [0, 1].every(i =>
+    !joined(applySequence(p.states[from], [moves[i], moves[2]]), slot!, edge));
+}
+
+function stepCost(b: Beat) {
+  if (b.aim === 'position') return b.slot ? 2 : 5;
+  return (b.moves.length === 1 ? 0.5 : 1.1) + (b.aim === 'bottom' ? 0.46 : b.aim === 'half' ? 0.15 : 0);
+}
+
+function needsBoth(p: Plan, b: Beat) {
+  const start = p.states[b.from], goal = p.states[b.to];
+  const middle = p.states[b.from + 1];
+  if (b.focus.every(id => coordinate(start, id) === coordinate(middle, id))) return false;
+  const skip = applyMove(start, b.moves[1]);
+  return !meets(b, goal, middle) && !meets(b, goal, skip);
 }
 
 function identify(p: Plan, from: number, to: number): Beat {
@@ -97,7 +142,7 @@ function identify(p: Plan, from: number, to: number): Beat {
   const beat = (aim: Aim, focus: number[], slot?: Slot, key?: Keyhole): Beat =>
     ({ from, to, moves, aim, focus: [...new Set(focus)], slot, key });
   for (const k of p.keyholes) {
-    if (from === k.from && to === from + 1) return beat('park', [k.kept, k.added], k.slot, k);
+    if (from === k.from && to === from + 1) return beat('park', [k.kept, k.occupant, k.added], k.slot, k);
     if (from === k.from + 1 && to === from + 3) return beat('insert', [k.added, k.kept], k.slot, k);
     if (from === k.from + 4 && to === from + 1) return beat('restore', [k.kept, k.added], k.slot, k);
   }
@@ -111,17 +156,33 @@ function identify(p: Plan, from: number, to: number): Beat {
   const aligned = crossHome(next).filter(e => !atHome(prev, e));
   const finish = p.targets.find(slot => !filled(prev, slot) && filled(next, slot));
   if (finish) return beat('slot', [finish.edge, finish.corner, ...aligned], finish);
-  const link = p.bonds.find(b => b.from > from && b.from <= to);
+  const link = p.bonds.find(b => b.from > from && b.from <= to && !joined(prev, b.slot, b.edge));
   if (link) return beat(link.edge === link.slot.edge ? 'pair' : 'block', [link.edge, link.slot.corner], link.slot);
   if (aligned.length) {
     return beat(aligned.length > 1 && moves.length === 1 && Math.floor(moves[0] / 3) === 3 ? 'align' : 'edge', aligned);
   }
-  const group = relative(next);
-  const added = group.edges.filter(e => alignment(prev, e) === undefined || !group.edges.every(o => alignment(prev, e) === alignment(prev, o)));
-  if (group.edges.length > 1 && added.length && group.turn !== -1) {
-    const sorted = group.edges.slice().sort((a, b) => Number(coordinate(prev, b) !== coordinate(next, b)) - Number(coordinate(prev, a) !== coordinate(next, a)));
-    return beat('relative', sorted);
+  for (const slot of p.targets) {
+    for (const id of [slot.edge, slot.corner]) {
+      if (!atHome(prev, id) && atHome(next, id) && p.states.slice(to + 1).every(s => atHome(s, id))) {
+        return beat('half', [id, id === slot.edge ? slot.corner : slot.edge], slot);
+      }
+    }
   }
+  // Name the NEW edge, even when the reference edge turned on D first.
+  // Looking only at the largest group misses a second group of two.
+  for (const id of cross) {
+    const d = alignment(next, id);
+    if (d === undefined || d < 0 || alignment(prev, id) !== undefined) continue;
+    const others = cross.filter(e => e !== id && alignment(next, e) === d);
+    if (others.length) {
+      const ref = others.findIndex(e => alignment(prev, e) !== undefined);
+      if (ref > 0) [others[0], others[ref]] = [others[ref], others[0]];
+      return beat('relative', [id, ...others]);
+    }
+  }
+  const down = cross.find(e => alignment(prev, e) === undefined && alignment(next, e) !== undefined
+    && p.states.slice(to + 1).every(s => alignment(s, e) !== undefined));
+  if (down !== undefined) return beat('bottom', [down]);
   // Work back from the next genuine gain. Of the pieces being moved now,
   // follow the one used soonest, including a corner needed a turn later.
   const pieces = [...cross, ...p.targets.flatMap(x => [x.edge, x.corner])];
@@ -129,13 +190,9 @@ function identify(p: Plan, from: number, to: number): Beat {
   const involved = moved.length ? moved : pieces;
   const meeting = p.bonds.find(link => link.from === to + 1 && moved.includes(link.edge) && moved.includes(link.slot.corner));
   if (meeting) return beat('position', [meeting.edge, meeting.slot.corner], meeting.slot);
-  // A setup that parks a piece clear of the next face can be discovered
-  // by trying that next turn on the unprepared position.
-  if (to < p.moves.length) {
-    const skipped = applySequence(prev, [p.moves[to]]);
-    const sheltered = moved.find(id => coordinate(prev, id) !== coordinate(skipped, id)
-      && coordinate(next, id) === coordinate(p.states[to + 1], id));
-    if (sheltered !== undefined) return beat('position', [sheltered]);
+  if (moves.length === 1) {
+    const reason = skipping(p, from, to);
+    if (reason) return beat('position', reason.ids);
   }
   for (let i = to + 1; i < p.states.length; i++) {
     const affected = involved.find(id => atHome(p.states[i], id) || p.bonds.some(b => b.from === i && (b.edge === id || b.slot.corner === id)));
@@ -144,7 +201,8 @@ function identify(p: Plan, from: number, to: number): Beat {
   return beat('position', involved.slice(0, 1));
 }
 
-export function decisions(plan: Plan, cuts = boundaries(plan)) {
+export function decisions(plan: Plan, cuts?: number[]) {
+  if (!cuts) return partition(plan);
   return cuts.map((end, i) => identify(plan, cuts[i - 1] ?? 0, end));
 }
 
@@ -155,6 +213,8 @@ function meets(beat: Beat, target: State, actual: State) {
   if (aim === 'slot' || aim === 'restore') {
     return filled(actual, slot!) && crossHome(target).every(e => atHome(actual, e));
   }
+  if (aim === 'bottom') return alignment(actual, focus[0]) !== undefined;
+  if (aim === 'half') return atHome(actual, focus[0]);
   if (aim === 'relative') {
     const d = alignment(actual, focus[0]);
     return d !== undefined && focus.every(id => alignment(actual, id) === d);

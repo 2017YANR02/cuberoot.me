@@ -102,14 +102,21 @@ export function animate({
       const g = m.group,
         side = -m.side;
       const leaving = time > (release + pickup) / 2;
-      const opening = leaving
-        ? smooth((time - release + 0.012 + side * 0.003) / (stop - release + 0.013))
-        : 1 - smooth((time - start + 0.01 + side * 0.004) / (pickup - start + 0.02));
-      g.scale.setScalar(1 - 0.175 * opening);
-      const after = clamp((time - stop - 0.02) / 0.17);
-      const relax = smooth((time - stop - 0.18 + side * 0.022) / 0.42);
-      const bounce = Math.sin(after * Math.PI);
-      const arc = Math.sin(opening * Math.PI);
+      // Start with a small stagger. The last hand landing determines the stop.
+      const right = side === 1;
+      const rise = start - (right ? 0.042 : 0.008);
+      const slap = stop - (right ? 0.018 : 0);
+      const air = leaving
+        ? 1 - clamp((time - release + 0.012) / (slap - release + 0.012))
+        : clamp((time - rise) / (pickup + 0.008 - rise));
+      const opening = 1 - smooth(air);
+      const age = time - slap;
+      const relax = smooth((time - stop - 0.36 + (right ? 0.044 : 0)) / 0.44);
+      const bounce = Math.sin(Math.PI * clamp((age - 0.023) / 0.092));
+      const press = Math.sin(Math.PI * clamp((age + 0.005) / 0.042));
+      const arc = Math.sin(air * Math.PI) ** 2;
+      const settle = leaving ? smooth((age + 0.005) / 0.105) : 0;
+      g.scale.setScalar(1 - 0.235 * opening);
       if (opening === 0) {
         // Ease the free fingertips off extension without breaking any planted contact.
         g.updateMatrix();
@@ -142,9 +149,9 @@ export function animate({
       }
       if (opening > 0) {
         const target = V(
-          side * (10.15 + relax * 14 + side * 0.24 + (leaving ? 0.7 : 0)),
-          -15.85 - relax * 17 + (leaving ? 0.5 * side : side * 0.23),
-          3.1 + bounce * 0.85 + relax * 3 - 0.32 * Math.sin(clamp((time - stop + 0.01) / 0.05) * Math.PI),
+          side * ((right ? 10.75 : 10.06) + relax * 13),
+          -15.66 - relax * 18 + (right ? 0.53 : -0.18),
+          4.55 + bounce * 0.35 + relax * 2.5 - 0.22 * press,
         );
         const world = g.position
           .clone()
@@ -158,44 +165,73 @@ export function animate({
         }
         world
           .lerp(target, opening)
-          .add(V(side * (leaving ? 4.1 : 3.4) * arc, 0, arc * (leaving ? 0.96 : 3.1)));
+          .add(V(side * (leaving ? 2.4 : 1.55) * arc, 0, arc * (leaving ? 0.96 : 3.1)));
         const inv = model.quaternion.clone().invert();
         g.position.copy(world.sub(model.position).applyQuaternion(inv).divideScalar(model.scale.x));
+        // Angle the right palm inwards. The four fingers drape over the raised wings.
+        const yaw = right ? (leaving ? 0.345 : 0.382) : leaving ? 0.105 : 0.16;
         const q = Q()
           .setFromEuler(
             new T.Euler(
               0,
-              0.11,
-              Math.PI / 2 + side * (0.12 + 0.046 * arc) + 0.043 + (leaving ? 0.09 * side : 0),
+              0.088 + 0.03 * press,
+              Math.PI / 2 + side * (yaw + 0.048 * arc - 0.07 * relax),
               'ZXY',
             ),
           )
-          .multiply(Q().setFromAxisAngle(V(1, 0, 0), Math.PI - side * (0.087 + 0.19 * arc)));
-        g.quaternion.slerp(inv.multiply(q), opening);
-        Object.entries(m.fingers).forEach(([name, f], j) => {
+          .multiply(
+            Q().setFromAxisAngle(V(1, 0, 0), Math.PI - side * ((right ? 0.105 : 0.058) + 0.18 * arc)),
+          );
+        g.quaternion.slerp(inv.clone().multiply(q), opening);
+        Object.entries(m.fingers).forEach(([name, f]) => {
           const i = ['index', 'middle', 'ring', 'pinky'].indexOf(name),
             thumb = i < 0;
           const curl =
-            (thumb ? 0.145 : 0.108 + i * 0.022) +
-            0.13 * arc +
-            0.18 * relax +
-            0.06 * bounce +
-            0.012 * Math.sin(time * 8 + side + j);
+            (thumb ? (right ? 0.129 : 0.155) : [0.125, 0.156, 0.173, 0.153][i]) +
+            0.16 * arc +
+            0.22 * relax +
+            0.025 * bounce -
+            0.018 * press;
           const forward = V(1, 0, 0).applyQuaternion(f.rootBase);
+          const reach = right && !leaving ? smooth((time - start + 0.105) / 0.099) : 0;
+          const spread = leaving ? (right ? 0.061 : -0.044) : right ? -0.024 : -0.055;
           const splay = thumb
-            ? -0.433 + 0.17 * arc + 0.14 * relax + (leaving ? 0.16 : 0)
-            : (1.5 - i) * (-0.049 + 0.06 * arc + (leaving ? 0.064 : 0)) +
-              side * Math.atan2(forward.y, forward.x) * 0.85 +
-              0.02 * Math.sin(i + side);
-          const blend = clamp(opening * (1.12 + 0.08 * i) + 0.06 * arc);
+            ? (right ? -0.407 : -0.305) + 0.2 * arc + 0.12 * relax
+            : (1.5 - i) * (spread + 0.045 * arc - 0.025 * settle + 0.035 * reach) +
+              side * Math.atan2(forward.y, forward.x) * 0.9 +
+              0.012 * Math.sin(i + side) +
+              (i === 3 ? -0.035 : i === 0 && right ? -0.043 : 0);
+          const blend = clamp(opening * (1.14 + 0.067 * i) + 0.05 * arc);
           f.meta?.quaternion.slerp(Q(), blend);
           f.root.quaternion.slerp(
             f.rootBase.clone().multiply(Q().setFromEuler(new T.Euler(0, -curl, -side * splay))),
             blend,
           );
-          f.mid.quaternion.slerp(Q().setFromAxisAngle(V(0, 1, 0), -curl * 0.72), blend);
-          f.tip.quaternion.slerp(Q().setFromAxisAngle(V(0, 1, 0), -curl * 0.42), blend);
+          f.mid.quaternion.slerp(Q().setFromAxisAngle(V(0, 1, 0), -curl * (thumb ? 0.84 : 1.18)), blend);
+          f.tip.quaternion.slerp(Q().setFromAxisAngle(V(0, 1, 0), -curl * (thumb ? 0.31 : 0.7)), blend);
         });
+        // Swing the thumb to the angled front strip, preserving the bone lengths.
+        // The hand can roll a little on impact while the thumb pad stays seated.
+        const contact = smooth((opening - 0.91) / 0.09) * (1 - smooth(relax / 0.04));
+        if (contact > 0) {
+          const thumb = m.fingers.thumb;
+          thumb.tip.updateWorldMatrix(true, false);
+          const surface = thumb.tipOffset.clone().multiplyScalar(0.63).applyMatrix4(thumb.tip.matrixWorld);
+          const parent = thumb.root.parent.matrixWorld.clone().invert();
+          const from = surface.clone().applyMatrix4(parent).sub(thumb.root.position);
+          const pad = V(side * (right ? 4.25 : 4.18), right ? -12.75 : -12.65, 2.13).multiplyScalar(28);
+          const to = pad.clone().applyMatrix4(parent).sub(thumb.root.position);
+          const swing = Q().setFromUnitVectors(from.normalize(), to.normalize());
+          thumb.root.quaternion.premultiply(Q().slerp(swing, contact));
+          thumb.tip.updateWorldMatrix(true, false);
+          const actual = thumb.tipOffset.clone().multiplyScalar(0.63).applyMatrix4(thumb.tip.matrixWorld);
+          const delta = pad
+            .sub(actual)
+            .multiplyScalar(contact / 28)
+            .applyQuaternion(inv)
+            .divideScalar(model.scale.x);
+          g.position.add(delta);
+        }
         m.poseCorrective();
       }
       const arm = m.forearm;
@@ -210,6 +246,26 @@ export function animate({
       arm.bone.quaternion.premultiply(q.clone().invert().multiply(adjust).multiply(q));
     }
     scene.updateMatrixWorld(true);
+    // Check both wings in the same 1080 x 988 projection used by the plate.
+    // Only test planted poses, never the staggered touch or the return arc.
+    if (time < start - 0.06 || (time > stop + 0.13 && time < stop + 0.25)) {
+      for (const m of models) {
+        const { thumb, middle, ring } = m.fingers;
+        function onSensor(point, x, y, w, h) {
+          point.project(camera);
+          return Math.abs(540 * (1 + point.x) - x) < w && Math.abs(494 * (1 - point.y) - y) < h;
+        }
+        const tip = thumb.tipOffset.clone().multiplyScalar(0.63).applyMatrix4(thumb.tip.matrixWorld);
+        const onWing = [middle, ring].some((f) => {
+          const point = V()
+            .setFromMatrixPosition(f.root.matrixWorld)
+            .lerp(V().setFromMatrixPosition(f.mid.matrixWorld), 0.58);
+          return onSensor(point, 540 - 300 * m.side, 691, 86, 55);
+        });
+        if (!onWing || !onSensor(tip, 540 - 150 * m.side, 800, 35, 23))
+          throw Error('Missed a G5 sensor at ' + time);
+      }
+    }
     let j = 0;
     for (const m of models)
       for (const [name, f] of Object.entries(m.fingers)) {
@@ -237,19 +293,19 @@ export function animate({
     shade.fillStyle = '#0c0923';
     shade.fillRect(0, 0, 540, 494);
     const contact = Math.max(
-      1 - smooth((t - start + 0.01) / 0.09),
+      1 - smooth((t - start + 0.039) / 0.105),
       smooth((t - stop + 0.104) / 0.1) *
-        (1 - smooth((t - stop - 0.18) / 0.11)) *
-        (1 - 0.66 * Math.sin(clamp((t - stop - 0.02) / 0.17) * Math.PI)),
+        (1 - smooth((t - stop - 0.36) / 0.13)) *
+        (1 - 0.23 * Math.sin(clamp((t - stop - 0.023) / 0.092) * Math.PI)),
     );
     ctx.save();
     ctx.globalAlpha = 0.29 + contact * 0.15;
     ctx.filter = 'blur(' + (33 - 17 * contact) + 'px)';
     ctx.drawImage(shadow, 23 - contact * 16, 51 - contact * 33, 1080, 988);
     if (contact > 0) {
-      ctx.filter = 'blur(6px)';
-      ctx.globalAlpha = contact * 0.35;
-      ctx.drawImage(shadow, 4, 9, 1080, 988);
+      ctx.filter = 'blur(5px)';
+      ctx.globalAlpha = contact * 0.47;
+      ctx.drawImage(shadow, 5, 11, 1080, 988);
     }
     ctx.restore();
     ctx.drawImage(img, 0, 0);

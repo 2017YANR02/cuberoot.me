@@ -25,10 +25,15 @@ export function turnPlan(plan: Plan, pos: Position, yaw: number) {
 }
 
 export function turnLesson(source: Lesson, pos: Position, yaw: number): Lesson {
-  const turn = (p: Plan) => turnPlan(p, pos, yaw);
+  const visited = new Map<Plan, Plan>();
+  const turn = (p: Plan) => {
+    if (!visited.has(p)) visited.set(p, turnPlan(p, pos, yaw));
+    return visited.get(p)!;
+  };
   const guide = turn(source.guide);
   return {
     ...source, pos, guide, shortest: source.shortest === source.guide ? guide : turn(source.shortest),
+    openings: source.openings?.map(turn),
     alternative: source.alternative && turn(source.alternative),
     simpleCross: source.simpleCross && turn(source.simpleCross),
     fixed: source.fixed && turnSlots(source.fixed, yaw),

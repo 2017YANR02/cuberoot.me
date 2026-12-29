@@ -19,6 +19,18 @@ export const office = floor(51);
 export const ceiling = office + 3.12;
 export const both = [-1, 1] as const;
 
+// A shared grid keeps the entry trims and the authored tower aligned. The
+// OSM ring also includes the paved forecourt, so its centre is off-axis.
+export function magnoliaBearing(outline: Plan) {
+  const extreme = (axis: 0 | 1, s: number) => outline.reduce((a, b) => s * a[axis] > s * b[axis] ? a : b);
+  const sw = extreme(0, -1), se = extreme(1, 1), nw = extreme(1, -1), ne = extreme(0, 1);
+  return Math.atan2(se[1] - sw[1] + ne[1] - nw[1], se[0] - sw[0] + ne[0] - nw[0]);
+}
+
+export function magnoliaPortal(ring: Plan) {
+  return { half: -ring[6][0], z: ring[6][1] + .76, lintel: 3.73 };
+}
+
 export function magnoliaKit(site: ReturnType<typeof block>, font: Font) {
   const { g, finish } = site;
   const m = {

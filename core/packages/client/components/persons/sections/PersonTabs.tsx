@@ -2,7 +2,6 @@
 // 选手页主导航；成绩内部负责按项目 / 按比赛切换。
 // URL 通过 ?tab= 持久化.
 
-import { useReviewAccount } from './timing-review/ReviewAccess';
 import { useQueryState, parseAsStringEnum } from 'nuqs';
 import { Suspense, lazy, useState, useMemo, useEffect } from 'react';
 import type { WcaPersonProfile, WcaResultRow, WcaCompetition } from '@/lib/wca-person-api';
@@ -43,8 +42,6 @@ interface Props {
 
 export default function PersonTabs({ profile, results, comps, liveResults, liveComps, reconLookup, isZh, femaleRecordLookup }: Props) {
   const t = useT();
-  const user = useReviewAccount();
-  const privateKey = user ? [user.uid, user.wcaId, profile.person.wca_id].join('/') : null;
   const awards = useGroupAwards('persons', profile.person.wca_id);
   const hasAwards = !!awards.data?.rows.length;
   // tab 切换 push 进历史 → 后退能在选手页 tab 间返回(nuqs 自动同步,无需手写 popstate)
@@ -101,7 +98,7 @@ export default function PersonTabs({ profile, results, comps, liveResults, liveC
       <div className="wp-tab-body">
         <Suspense fallback={<ContentSkeleton variant="table" />}>
           {(reviewing || effectiveActive === 'results') &&
-            <PersonReviews key={privateKey ?? profile.person.wca_id} canEdit={!!privateKey}
+            <PersonReviews
               personName={profile.person.name} person={profile.person.wca_id} overview={reviewing} comps={comps} liveComps={liveComps}
               onResults={() => void setActive('results')}>{resultsPanel}</PersonReviews>}
           {!reviewing && <>

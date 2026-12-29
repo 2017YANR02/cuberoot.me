@@ -1,5 +1,6 @@
 import type { Vec3 } from './space-state';
 import { offset, ring, tau } from './space-xuhui-kit';
+import { tankMaintenanceAngle } from './space-xuhui-drum';
 import { deg, mix, polar, polar3, right, type Drum } from './space-xuhui-survey';
 import type { Plot } from './space-xuhui-plot';
 
@@ -13,6 +14,41 @@ function guard(p:Plot,x:number,z:number,r:number,y:number,count:number,h=1.09,gl
     p.pole('zinc',u,v,y,y+h,.039,5);
     p.box('seam',u,y+.024,v,.12,.048,.12);
   }
+}
+
+// A compact landing gives the wall ladder a believable destination. It is
+// separate from the public terraces on tanks 2 and 4 and is only used on the
+// three domed tanks, where the maintenance route otherwise stops in mid-air.
+function maintenanceLanding(p:Plot,d:Drum) {
+  const t=tankMaintenanceAngle(d), y=d.eave-.31;
+  const at=(u:number,v:number,h:number):Vec3=>{
+    const [x,z]=offset(d.x,d.z,-t,u,d.r+v);
+    return [x,h,z];
+  };
+  p.box('precast',...(() => {
+    const [x,h,z]=at(0,.62,y);
+    return [x,h,z,1.56,.14,1.24,-t] as const;
+  })());
+  // Two shoe brackets sit under the deck and disappear into the shell seam.
+  for(const side of [-.56,.56])
+    p.beam('steel',at(side,.12,y-.08),at(side,.62,y-.08),.052,5,.052);
+  const railY=y+.1, railTop=y+1.04;
+  for(const side of [-.73,.73])
+    p.beam('zinc',at(side,1.16,railY),at(side,1.16,railTop),.045,6,.045);
+  p.beam('zinc',at(-.73,1.16,railTop),at(.73,1.16,railTop),.045,6,.045);
+  for(const side of [-.73,.73])
+    p.beam('zinc',at(side,.12,railTop),at(side,1.16,railTop),.039,5,.039);
+  for(const side of [-.73,.73])
+    p.beam('steel',at(side,.12,railY),at(side,.12,railTop),.035,5,.035);
+  // A shallow hatch and two drain slots keep the landing from reading as a
+  // floating slab when viewed from above.
+  const [hx,hz]=offset(d.x,d.z,-t,0,.26);
+  p.box('lid',hx,y+.105,hz,.62,.035,.52,-t);
+  for(const side of [-.27,.27])
+    p.box('seam',...(() => {
+      const [x,h,z]=at(side,.86,y+.075);
+      return [x,h,z,.035,.018,.46,-t] as const;
+    })());
 }
 
 // Old welded dome roofs. Each repair gangway follows the spherical rise,
@@ -50,6 +86,7 @@ function dome(p:Plot,d:Drum) {
     }
     for(let l=lim+.05;l<r-.43;l+=.34)p.beam('chalk',edge(l,-.31,.16),edge(l,.31,.16),.048,4,.043);
   }
+  maintenanceLanding(p,d);
   if(d.n===3){
     // A single central opening, plus the offset parked sliding shutter. The
     // two raised rails sit tangent to the opening and have separate shoes.

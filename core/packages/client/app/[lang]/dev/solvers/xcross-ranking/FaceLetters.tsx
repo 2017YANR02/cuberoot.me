@@ -69,7 +69,20 @@ export function FaceLetters({ player, pos }: { player: RefObject<AlgPlayerHandle
       });
     };
     update();
-    return player.current?.subscribeRenderedView?.(update);
+    const unsubscribe = player.current?.subscribeRenderedView?.(update);
+    // The renderer resizes its camera after layout. Changing the length
+    // of a question can resize the pane without moving the camera at all.
+    let frame = 0;
+    const resize = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { last = ''; update(); });
+    });
+    resize.observe(layer);
+    return () => {
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+      unsubscribe?.();
+    };
   });
   if (!visible) return null;
   return <div ref={overlay} aria-hidden className="xc-letters">

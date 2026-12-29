@@ -13,7 +13,7 @@ const gardenTop = 24.21;
 
 // SOM's hive-shaped pavilion has a wide shoulder, a tapering crown, and
 // an open plant well. The remodel architect records an overall height of 47 m.
-function pavilion({ g, m }: Mall) {
+export function magnoliaPavilionGrid() {
   const centre = local([-618.8, 238.8]);
   const profile = counterclockwise(trace([
     [-611.1, 257], [-627.5, 256.5], [-640, 248], [-645.1, 237.3], [-642, 231.2],
@@ -25,8 +25,17 @@ function pavilion({ g, m }: Mall) {
     return closed(scaled(profile, radius + margin, centre));
   };
   const elevation = (t: number) => roof + t * (47.21 - roof);
-  for (let level = 0; level < 6; level++) {
-    const a = level / 6, b = (level + 1) / 6;
+  const badge = {
+    face: localFace(...local([-611.23, 258.09]), -.35), y: 29.66,
+    field: 1.425, inner: 1.901, outer: 2.03,
+  };
+  return { centre, profile, section, elevation, glassCourses: 6, shadeIntervals: 13, badge };
+}
+
+function pavilion({ g, m }: Mall) {
+  const { centre, profile, section, elevation, glassCourses, shadeIntervals, badge } = magnoliaPavilionGrid();
+  for (let level = 0; level < glassCourses; level++) {
+    const a = level / glassCourses, b = (level + 1) / glassCourses;
     const line = section(a), next = section(b);
     ribbon(g, line.map(p => xyz(p, elevation(a))), next.map(p => xyz(p, elevation(b))), m.pavilion,
       (u, t) => [u / 2.13, t + level]);
@@ -36,8 +45,8 @@ function pavilion({ g, m }: Mall) {
   }
   // The slender aluminium shades float out on brackets following each
   // elliptical course. Their exposed noses shade the glazing below.
-  for (let i = 0; i <= 13; i++) {
-    const t = i / 13, y = elevation(t);
+  for (let i = 0; i <= shadeIntervals; i++) {
+    const t = i / shadeIntervals, y = elevation(t);
     const inner = section(t, -.006), outer = section(t, .04);
     const a = inner.map(p => xyz(p, y - .104)), b = outer.map(p => xyz(p, y - .457));
     const c = outer.map(p => xyz(p, y - .092)), d = inner.map(p => xyz(p, y));
@@ -66,13 +75,13 @@ function pavilion({ g, m }: Mall) {
       panel(g, blade, [1.4, .084, .558], [1.145, 46.24, .257], m.steel);
     }
   }
-  const face = localFace(...local([-611.23, 258.09]), -.35);
-  onFace(g, face, new THREE.CircleGeometry(2.006, 24).translate(0, 29.66, .31), m.frame);
+  const { face, y } = badge;
+  onFace(g, face, new THREE.CircleGeometry(2.006, 24).translate(0, y, .31), m.frame);
   for (let i = 0; i < 4; i++) {
-    onFace(g, face, new THREE.CircleGeometry(1.425, 8, i * Math.PI / 2, Math.PI / 2)
-      .translate(0, 29.66, .374), i % 2 ? m.white : m.indigo);
+    onFace(g, face, new THREE.CircleGeometry(badge.field, 8, i * Math.PI / 2, Math.PI / 2)
+      .translate(0, y, .374), i % 2 ? m.white : m.indigo);
   }
-  onFace(g, face, new THREE.RingGeometry(1.901, 2.03, 32).translate(0, 29.66, .37), m.white);
+  onFace(g, face, new THREE.RingGeometry(badge.inner, badge.outer, 32).translate(0, y, .37), m.white);
 }
 
 // The open-air shopping street below the smaller lantern faces East

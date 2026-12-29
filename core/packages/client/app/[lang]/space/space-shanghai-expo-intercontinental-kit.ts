@@ -42,7 +42,7 @@ export function polygon(f: Face,p: Plan): Plan {
   return p.map(([x,z])=>planPoint(f,x,z));
 }
 
-export function hotelKit(lots: Lot,material: MaterialFactory,font: Font) {
+function hotelShell(lots: Lot,material: MaterialFactory) {
   const site=block('InterContinental Shanghai Expo',[134.1,5828.65],lots,material);
   const {g,finish}=site;
   const p=site.outline(204303344);
@@ -54,29 +54,66 @@ export function hotelKit(lots: Lot,material: MaterialFactory,font: Font) {
   // ECADI, Architectural Design Data vol. 5, hotel study 53, p.119.
   // The drawing uses a different north arrow from the riverfront grid.
   // Xueye drop-off and the ten-bay north face have independent baselines.
-  const L=localFace(0,0,bearing(p[11],p[0]));
   const N=localFace(...p[9],bearing(p[9],p[8]));
   const W=frame(N,0,elbow,Math.PI-wingAngle);
-  const R=frame(W,(guestBay+.5)*width,0,0,guest);
-  const A=frame(L,0,0,0,pavement);
   const n=length(p[8],p[9]);
   const hit=(northDepth-elbow-wingDepth*Math.cos(wingAngle))/Math.sin(wingAngle);
   const west=7*width;
   const tower:Plan=[p[9],p[8],planPoint(N,n,northDepth),planPoint(W,hit,-wingDepth),
     planPoint(W,west,-wingDepth),planPoint(W,west),planPoint(W,0)];
+  const surfaces={
+    skin:()=>curtain(finish('river guest glass',0x445968,.31,.214,.019),'room'),
+    night:()=>finish('blackened steel',0x242225,.35,.312,.119),
+    stone:()=>heritageFinish(finish('ivory limestone',0xd9cfc1,.082,.63,.069),'ashlar'),
+  };
+  const batches=new Map<Mat,Members>();
+  const batch=(mat:Mat)=>{
+    let builder=batches.get(mat);
+    if(!builder) batches.set(mat,builder=new Members(g,mat));
+    return builder;
+  };
+  // Unit UV coordinates describe one glazing bay. Integer offsets keep
+  // the room numbers stable on each side of a real window or open door.
+  function pane(f:Face,a:number,b:number,bottom:number,top:number,z:number,mat:Mat,u=0,v=0,w=1,h=1) {
+    batch(mat).quad(f(a,top,z),f(a,bottom,z),f(b,bottom,z),f(b,top,z),u,v+h,u+w,v);
+  }
+  function deck(f:Face,x0:number,x1:number,z0:number,z1:number,y:number,mat:Mat) {
+    batch(mat).quad(f(x0,y,z0),f(x0,y,z1),f(x1,y,z1),f(x1,y,z0));
+  }
+  function assemble(){
+    batches.forEach(builder=>builder.flush());
+    return site.group();
+  }
+  return {site,p,N,W,n,hit,west,tower,surfaces,batch,pane,deck,assemble};
+}
+
+// The progressive tower layer uses the survey without creating the
+// lobby, room, furniture or fountain materials a second time.
+export function hotelTowerKit(lots: Lot,material: MaterialFactory) {
+  const {tower,surfaces,batch,pane,deck,assemble}=hotelShell(lots,material);
+  const m={skin:surfaces.skin(),night:surfaces.night(),stone:surfaces.stone()};
+  return {tower,m,batch,pane,deck,complete:assemble};
+}
+
+export function hotelKit(lots: Lot,material: MaterialFactory,font: Font) {
+  const {site,p,N,W,n,hit,west,tower,surfaces,batch,pane,deck,assemble}=hotelShell(lots,material);
+  const {g,finish}=site;
+  const L=localFace(0,0,bearing(p[11],p[0]));
+  const R=frame(W,(guestBay+.5)*width,0,0,guest);
+  const A=frame(L,0,0,0,pavement);
   // The mapped notch omits the banquet wing. Its far edge follows the
   // eastern lift/stair core in the ground and upper banquet plans.
   const podium:Plan=[p[9],p[8],...polygon(N,[[n,74.2],[8.08,74.2],[8.08,67.55]]),
     ...polygon(L,[[20.32,portico],[-22.24,portico],[-22.24,-43.8]]),tower[6]];
 
   const m={
-    skin:curtain(finish('river guest glass',0x445968,.31,.214,.019),'room'),
+    skin:surfaces.skin(),
     bay:curtain(finish('garden and meeting glass',0x364857,.333,.223,.023),'guestbay'),
     clear:regentGlass(finish('clear viewing panes',0xa9c1c7,.217,.15,.008)),
     storm:finish('enamel spandrels',0x33424e,.41,.31,.067),
     zinc:finish('extruded mullions',0x747f87,.58,.321,.124),
-    night:finish('blackened steel',0x242225,.35,.312,.119),
-    stone:heritageFinish(finish('ivory limestone',0xd9cfc1,.082,.63,.069),'ashlar'),
+    night:surfaces.night(),
+    stone:surfaces.stone(),
     granite:heritageFinish(finish('court paving',0xb7ada1,.062,.649,.108),'paving'),
     leaf:finish('clipped evergreen',0x446536,.027,.814,.14),
     brass:heritageFinish(finish('champagne trim',0xc29b62,.497,.325,.223),'bronze'),
@@ -100,26 +137,12 @@ export function hotelKit(lots: Lot,material: MaterialFactory,font: Font) {
 
   m.chrome.side=THREE.DoubleSide;
   m.leaf.side=THREE.DoubleSide;
-  const batches=new Map<Mat,Members>();
-  const batch=(mat:Mat)=>{
-    let builder=batches.get(mat);
-    if(!builder) batches.set(mat,builder=new Members(g,mat));
-    return builder;
-  };
   const lamps: Array<[Vec3,number]>=[];
   const bounce=(at:Vec3,power=.12)=>lamps.push([at,power]);
   function bar(a:Vec3,b:Vec3,d:number,mat:Mat,count=4) {
     batch(mat).strut(a,b,d,count);
   }
 
-  // Unit UV coordinates describe one glazing bay. Integer offsets keep
-  // the room numbers stable on each side of a real window or open door.
-  function pane(f:Face,a:number,b:number,bottom:number,top:number,z:number,mat:Mat,u=0,v=0,w=1,h=1) {
-    batch(mat).quad(f(a,top,z),f(a,bottom,z),f(b,bottom,z),f(b,top,z),u,v+h,u+w,v);
-  }
-  function deck(f:Face,x0:number,x1:number,z0:number,z1:number,y:number,mat:Mat) {
-    batch(mat).quad(f(x0,y,z0),f(x0,y,z1),f(x1,y,z1),f(x1,y,z0));
-  }
   function box(f:Face,x:number,y:number,z:number,w:number,h:number,d:number,mat:Mat,open?:'x'|'y'|'z') {
     const a=x-w/2,b=x+w/2,c=z-d/2,e=z+d/2,t=y+h/2,s=y-h/2;
     if(open!=='z'){
@@ -190,8 +213,7 @@ export function hotelKit(lots: Lot,material: MaterialFactory,font: Font) {
   }
 
   function complete() {
-    batches.forEach(builder=>builder.flush());
-    const result=site.group();
+    const result=assemble();
     // The existing room shader reads diffuse visibility and local light
     // from UV. Shade just the two public spaces, without a city lightmap.
     for(const mesh of result.children as THREE.Mesh<THREE.BufferGeometry,Mat>[]) {

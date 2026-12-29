@@ -5,6 +5,28 @@ For local Blender training images and time-aligned synthetic solves, see the
 It uses a separately pinned Magic Stew training pipeline and leaves the browser
 model and search tables unchanged.
 
+## Multi-event video review
+
+The checked-in `multi/` engine accepts `222`, `333`, `444`, `555`, `666`, `777`,
+`minx`, `pyram`, `skewb`, `sq1` and `fto`. Clock is intentionally excluded from
+this video-review path. It supports a supplied scramble and video-only recovery
+as separate modes. The latter must keep uncertain intervals and partial suffixes
+visible instead of inventing moves. Square-1 has a dedicated slice state and
+FTO has its own pose, silhouette and motion stages.
+
+For 4x4 through 7x7, the grid search projects every legal outer, wide and inner
+layer candidate onto the reduced boundary model. The selected sequence is then
+replayed on the full NxN sticker state before it can be reported as a completed
+review. This keeps wide-layer notation available during search while rejecting a
+boundary-only path that cannot restore the complete puzzle.
+
+The reviewed exports are pinned by
+`packages/client/scripts/video-recon-data/freeze-models.mts`. Run it with
+`--check` before changing a model. The multi worker is rebuilt with
+`core/scripts/build-video-recon-workers.mjs`. Offline evidence and conservative
+per-event results are kept under the repository-root
+`.local-data/recon-multievent/20261228/` directory.
+
 The engine is imported from Magic Stew at
 [04cf401](https://github.com/joongpa/magic-stew/tree/04cf40174a9f8c7f5dc26e5785b48cb883ab9f1d).
 The trim strip also uses the ordered timestamp decoding approach from

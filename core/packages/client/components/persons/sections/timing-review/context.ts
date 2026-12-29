@@ -17,7 +17,7 @@ export const ReviewContext = createContext<{
   competitionFor: (compId: string) => Pick<WcaCompetition, 'name' | 'country_iso2' | 'start_date'> | undefined;
   resolveAttempt: (attempt: ReviewAttempt, signal: AbortSignal) => Promise<ResolvedAttempt>;
   update: (row: TimingReview, deleted?: boolean) => void;
-  startFrameCount: (row: TimingReview) => void;
+  startFrameCount: (row: TimingReview, closePopover: () => void) => void;
 } | null>(null);
 
 export const states = {

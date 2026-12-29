@@ -39,7 +39,14 @@ export const xy = localFace(0, 0, 0);
 export const at = ([x,z]: Point, y: number): Vec3 => [x, y, z];
 
 export function westBasin(lots: Lot, material: MaterialFactory, font: Font) {
-  const site = block('North Bund West Basin', origin, lots, material);
+  return marinaKit(lots, material, font, 'North Bund West Basin', origin, angle);
+}
+
+// Both basins share the same deck details, finishes and mooring fittings.
+// Their local frames and water openings belong to separate surveys.
+export function marinaKit(lots: Lot, material: MaterialFactory, font: Font,
+  label: string, centre: Point, bearing = 0) {
+  const site = block(label, centre, lots, material);
   const { g, finish } = site;
   const m = {
     stone: new Members(g, exteriorFinish(finish('granite quay',0xb9b5a9,.041,.78,.094),'promenade')),
@@ -72,7 +79,7 @@ export function westBasin(lots: Lot, material: MaterialFactory, font: Font) {
   function complete() {
     for (const batch of Object.values(m)) batch.flush();
     const group = site.group();
-    for (const part of group.children as Mesh[]) part.geometry.rotateY(-angle);
+    if (bearing) for (const part of group.children as Mesh[]) part.geometry.rotateY(-bearing);
     return group;
   }
   return {g, m, font, complete};

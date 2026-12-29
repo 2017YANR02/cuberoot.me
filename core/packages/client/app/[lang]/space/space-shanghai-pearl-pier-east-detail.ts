@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import type { Vec3 } from './space-state';
-import { front, length, onFace, panel, type Face, type Lot, type Plan } from './space-shanghai-block';
+import { block, front, length, onFace, panel, ribbon, type Face, type Lot, type Plan } from './space-shanghai-block';
 import { CityGeometry, type MaterialFactory } from './space-shanghai-geometry';
+import type { ShanghaiSite } from './space-shanghai-lujiazui';
+import { pavilion, rectangle } from './space-shanghai-pier-lounge';
+import { shipDoor } from './space-shanghai-star';
+import { Members } from './space-shanghai-tower-members';
 import { lift, member, spanDeck } from './space-shanghai-walkway';
 import plan from './space-shanghai-pearl-pier-plan.json';
 
@@ -197,3 +201,170 @@ export function pearlPierEastDetail(_lots: Lot, material: MaterialFactory): THRE
   }
   return result;
 }
+
+const membraneId = 'lujiazui-20261219/authored/pudong/pearlPier/Oriental Pearl Cruise Terminal lit membrane';
+const treated = new WeakSet<THREE.Material>();
+
+// The lighting designer describes a water pattern projected onto the
+// fabric, separately from its illuminated edge and the acrylic guides.
+// https://sdj.alighting.com/Design/show/3855.html
+// Only this mesh uses the matching finish in both Blender packages.
+// Keep it on the original surface as the stream swaps in the close mesh.
+export function applyPearlMembrane(mesh: THREE.Mesh, night: { value: number }, finishes: (() => void)[]) {
+  if (mesh.userData.spaceId !== membraneId) return;
+  const m = mesh.material;
+  if (!(m instanceof THREE.MeshStandardMaterial) || m.userData.spaceMaterialId !== membraneId ||
+    m.userData.spaceShaderKey !== 'shanghai-illumination-uniform-v1' ||
+    !(m.userData.spaceIllumination>0) || treated.has(m)) return;
+  treated.add(m);
+  finishes.push(() => {
+    const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
+    m.onBeforeCompile = (shader,renderer) => {
+      compile.call(m,shader,renderer);
+      shader.uniforms.cityNight = night;
+      const varying = 'varying vec3 pierWash;\n';
+      shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        pierWash = vec3(dot(position.xz,vec2(.7388,-.674))*.177,
+          dot(position.xz-vec2(-74.2479,12.7002),vec2(.674,.7388))/7.21,-normal.y);`);
+      // Match lightGuide's phase. Blend unresolved ripples towards their
+      // mean. Retain the original daylight, upper surface and edge strips.
+      shader.fragmentShader = varying + shader.fragmentShader.replace('#include <lights_fragment_begin>', `
+        float s = pierWash.x;
+        float phase = 2.731*s+.83*sin(4.1*s)-pierWash.y*5.21;
+        float wave = mix(pow(.5+.5*cos(phase),3.),.3125,smoothstep(.34,1.2,fwidth(phase)));
+        vec3 guide = mix(vec3(.072,.104,.538),vec3(.044,.641,.775),.5+.5*sin(s));
+        vec3 water = mix(diffuse,guide,.74)+vec3(.15,.29,.34)*wave;
+        totalEmissiveRadiance += cityNight*cityIllumination*smoothstep(.3,.9,pierWash.z)*(water-diffuse);
+        #include <lights_fragment_begin>`);
+    };
+    m.customProgramCacheKey = () => key+'-pearl-pier-wash-v1';
+    m.needsUpdate = true;
+  });
+}
+
+// The panel sections, clips, wash strength and recess depths are estimates.
+function guideChannels(g: CityGeometry, trim: Members, gasket: Members) {
+  function line(a: Vec3, b: Vec3, h: number) {
+    // Retain the existing handrail, acrylic and 1.813 m post schedule.
+    // Both shoes meet the edge of the original sheet, even on a sloping ramp.
+    const slot = (m: Members, y: number, width: number, depth: number) =>
+      m.strut(lift(a,y),lift(b,y),width,4,depth);
+    slot(trim,.166,.072,.036);
+    slot(gasket,.19,.045,.016);
+    slot(trim,h-.086,.069,.043);
+    const run = Math.hypot(b[0]-a[0],b[2]-a[2]);
+    const count = Math.ceil(run/1.813);
+    const at = (t: number) => lift(mix(a,b,t),h*.65);
+    for (let i=1; i<count; ++i) {
+      const t = i/count;
+      member(g,trim.material,at(t-.087/run),at(t+.087/run),.107,.074);
+    }
+  }
+  for (const sides of plan.gangways as Vec3[][][])
+    for (const [a,b] of sides) line(a,b,1.122);
+  for (const [i,[a,b]] of (plan.railLines as Plan[]).entries()) {
+    const start: Vec3 = [a[0],deck,a[1]], end: Vec3 = [b[0],deck,b[1]];
+    if (i===4) {
+      // Keep the existing 2.154 m opening to Shanghai Star.
+      const landing = (s: number) => pavilion(s,deck,-43.556+.00159*s);
+      line(start,landing(shipDoor+1.077),1.1);
+      line(landing(shipDoor-1.077),end,1.1);
+    } else line(start,end,1.1);
+  }
+}
+
+function canopyEdges(g: CityGeometry, trim: Members, gasket: Members) {
+  const spans = plan.span as Vec3[][][];
+  for (const [i,[left,right]] of spans.entries()) {
+    const [edge,centre] = i===0 ? [left,right] : [right,left];
+    const width = Math.hypot(edge[0][0]-centre[0][0],edge[0][2]-centre[0][2]);
+    const fold = (inset: number, drop: number) =>
+      edge.map((p,j) => lift(mix(p,centre[j],inset/width),-drop));
+    // Fold the lower lip of the original 76 mm light housing back to the
+    // membrane. The existing exposed diffuser is above this dark gasket.
+    const lip = fold(-.034,.111), back = fold(.134,.111);
+    const face = (a: Vec3[], b: Vec3[], m: Members) =>
+      i===0 ? ribbon(g,a,b,m.material) : ribbon(g,b,a,m.material);
+    face(lip,fold(-.034,.056),gasket);
+    face(back,lip,trim);
+    face(fold(.134,.031),back,trim);
+    face(fold(width-.069,.08),fold(width,.145),trim);
+  }
+}
+
+// The waiting lounge has a thin steel roof with six tension rods at its
+// corners and long-side midpoints. Keep the three folded walls, glass,
+// recessed entrance, lettering, ceiling lights and service island intact.
+// https://and-structure.com/ch/project-86
+// https://www.gooood.cn/waiting-lounge-of-oriental-pearl-cruise-dock-by-atelier-z.htm
+function loungeEdges(trim: Members, gasket: Members, zinc: Members) {
+  const floor = 2.31, ceiling = 5.33;
+  const roof = rectangle(0,18,3,12);
+  for (const [j,a] of roof.entries()) {
+    const b = roof[(j+1)%roof.length], w = length(a,b)/2;
+    const f = front(a,b);
+    const strip = (m: Members, h: number, d: number, k: number, e: number) =>
+      m.quad(f(-w,ceiling+h,d),f(w,ceiling+h,d),f(w,ceiling+k,e),f(-w,ceiling+k,e));
+    strip(zinc,-.009,.012,.047,.012);
+    strip(zinc,.047,.012,.058,-.006);
+    strip(trim,-.008,-.032,-.009,.012);
+    strip(gasket,-.007,-.068,-.008,-.032);
+  }
+  for (const u of [.47,9,17.53]) for (const d of [3.468,11.532]) {
+    // The last pair has only 33 mm to the glass. Split the middle pair
+    // either side of the jamb on u=9, leaving its existing seals clear.
+    const split = u===9, radius = u===17.53 ? .03 : split ? .053 : .087;
+    const neck = Math.min(.04,radius-.003);
+    for (const sign of [-1,1]) {
+      const y = sign>0 ? floor : ceiling;
+      for (const side of split ? [0,Math.PI] : [0]) {
+        const n = split ? 4 : 8;
+        const section = (i: number) => {
+          const point = (r: number,h: number) => {
+            const a = split ? side+(2*i/n-1)*Math.acos(.014/r) : i*2*Math.PI/n;
+            return pavilion(u+r*Math.cos(a),y+sign*h,d+r*Math.sin(a));
+          };
+          return [point(radius,-.002),point(radius,.019),point(neck,.047),point(neck,.109),point(.021,.12)];
+        };
+        // Close each half against the jamb. The cut is visible from the entry.
+        const first = section(0), end = split ? n+1 : n;
+        let prev = first;
+        for (let i=1; i<=end; ++i) {
+          const next = i===end ? first : section(i);
+          const [a,b] = sign>0 ? [prev,next] : [next,prev];
+          for (const [k,m] of [gasket,trim,zinc,trim].entries()) m.quad(a[k],a[k+1],b[k+1],b[k]);
+          prev = next;
+        }
+      }
+    }
+  }
+}
+
+// Both the terminal and the old berth fittings are already in the city.
+// Use the berth plan's local coordinates throughout, including the lights.
+export const pearlBerthDetail: ShanghaiSite = {
+  key: 'pearlBerthDetail',
+  ways: [],
+  requires: plan.ways,
+  build(lots, material) {
+    const { g,finish,group } = block('Pearl pier channels and roof fittings',
+      [plan.anchor[0],plan.anchor[1]],lots,material);
+    const trim = new Members(g,finish('Brushed steel',0xbac4c7,.62,.32,.147));
+    const gasket = new Members(g,finish('Glazing seals',0x414c55,.21,.54,.046));
+    const zinc = new Members(g,finish('White metal',0xe2e3de,.29,.4,.174));
+    guideChannels(g,trim,gasket);
+    canopyEdges(g,trim,gasket);
+    loungeEdges(trim,gasket,zinc);
+    trim.flush();
+    gasket.flush();
+    zinc.flush();
+    const result = group();
+    // At waterline near planes, opposite ends of the berth can share a
+    // depth value with their own roof and rail trims. Keep depth writes on.
+    for (const part of result.children) {
+      part.castShadow = false;
+      part.renderOrder = 1;
+    }
+    return result;
+  },
+};

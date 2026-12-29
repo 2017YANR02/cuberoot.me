@@ -4,9 +4,19 @@ import type { Plot } from './space-xuhui-plot';
 import { offset } from './space-xuhui-kit';
 import { heading, mix, polar3 } from './space-xuhui-survey';
 
+// The shared Plot palette keeps these small exterior details in one batch.
+// Attach the West Bund shader once, so rails and oxidised service pieces use
+// the same metre-scale grain as the larger authored surfaces.
+function bindExteriorShader(p:Plot,role:'steel'|'rust') {
+  const material=p.finishMaterial(role);
+  if(!material.userData.spaceShaderKey) material.userData.spaceShaderKey=`xuhui-${role}-v1`;
+}
+
 // Small exterior assemblies share a local frame. u is along the facade,
 // v is positive out into the street and y is always an absolute elevation.
 export function facade(p:Plot,cx:number,cz:number,yaw=0) {
+  bindExteriorShader(p,'steel');
+  bindExteriorShader(p,'rust');
   const at=(u:number,h:number,v:number):Vec3=>{
     const [x,z]=offset(cx,cz,yaw,u,v);
     return [x,h,z];
@@ -27,6 +37,44 @@ export function facade(p:Plot,cx:number,cz:number,yaw=0) {
   return {at,box,beam,pole,label};
 }
 export type Facade=ReturnType<typeof facade>;
+
+// Compact wayfinding boards share the West Bund street-furniture frame. The
+// Chinese line is larger, while the English line stays legible at a distance.
+// Keep these as geometry-only details so callers can place them in a local
+// parcel without adding UI labels or a texture dependency.
+export function wayfindingSign(
+  p:Plot,x:number,z:number,y:number,yaw:number,zh:string,en:string,
+  width=2.86,height=1.04,
+) {
+  const f=facade(p,x,z,yaw);
+  f.box('steel',0,y+height*.5,-.014,width+.16,height+.14,.116);
+  f.box('azure',0,y+height*.5,.052,width,height,.032);
+  f.label('chalk',zh,0,y+height*.63,.075,width*.86,height*.255,.018);
+  f.label('chalk',en,0,y+height*.245,.075,width*.84,height*.155,.014);
+  f.pole('steel',-.49,0,y-.01,y+.05,.044,6);
+  f.pole('steel',.49,0,y-.01,y+.05,.044,6);
+}
+
+export function warningPlacard(
+  p:Plot,x:number,z:number,y:number,yaw:number,zh:string,en:string,
+  width=2.42,height=.78,
+) {
+  const f=facade(p,x,z,yaw);
+  f.box('steel',0,y+height*.5,-.014,width+.13,height+.12,.106);
+  f.box('signal',0,y+height*.5,.051,width,height,.031);
+  f.label('chalk',zh,0,y+height*.62,.073,width*.87,height*.23,.017);
+  f.label('chalk',en,0,y+height*.22,.073,width*.84,height*.14,.013);
+}
+
+export function numberPlate(
+  p:Plot,x:number,z:number,y:number,yaw:number,number:string,
+  width=.64,height=.49,
+) {
+  const f=facade(p,x,z,yaw);
+  f.box('steel',0,y+height*.5,-.012,width+.1,height+.1,.094);
+  f.box('chalk',0,y+height*.5,.047,width,height,.026);
+  f.label('ink',number,0,y+height*.265,.066,width*.76,height*.39,.014);
+}
 
 export function steps(p:Plot,start:Point,end:Point,bottom:number,top:number,w:number,n:number,rails=true) {
   const {box,beam}=facade(p,...start,heading(start,end));
@@ -81,8 +129,18 @@ export function pathLight(p:Plot,x:number,y:number,z:number,h:number,a=0) {
   box('zinc',0,y+.48,0,.142,.041,.141);
 }
 export function utilityCover(p:Plot,x:number,y:number,z:number,r=.34) {
+  bindExteriorShader(p,'steel');
+  bindExteriorShader(p,'rust');
   p.band('ink',x,z,r,y+.011,.029,.037,32);
   p.band('steel',x,z,r-.037,y+.006,.04,.019,32);
+  // Galvanised covers collect a pair of rusty arcs and eight barely raised
+  // fasteners. Both details remain below the silhouette at walking distance.
+  for(const [a,b] of [[-.47,.23],[2.67,3.37]] as const)
+    p.band('rust',x,z,r-.059,y+.026,.016,.012,16,a,b);
+  for(let i=0;i<8;i++) {
+    const t=i*Math.PI/4;
+    p.oval('steel',x+Math.cos(t)*(r-.109),y+.027,z+Math.sin(t)*(r-.109),.021,.011,.021,8);
+  }
   for(let i=0;i<32;i++)p.tri('liner',[x,y+.01,z],polar3(x,z,r-.069,i*Math.PI/16,y+.01),polar3(x,z,r-.069,(i+1)*Math.PI/16,y+.01));
   for(let i=-2;i<=2;i++)p.box('seam',x,y+.017,z+i*.062,r,.012,.028);
 }

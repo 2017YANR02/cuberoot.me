@@ -1,16 +1,26 @@
 'use client';
 
+import { spaceHidden, watchSpaceWindow } from './space-window';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { GlassButton, GlassSlider } from '@cuberoot/app-ui/appearance';
 import { MoreTools, Shortcut, SpaceCorners, SpaceHeader, SpacePanel, useSpacePanels, type Panel, type Photo } from './SpaceChrome';
-import { SettingSwitch, SpaceWeather } from './SpaceWeather';
-import { ShanghaiExploreMap } from './ShanghaiExploreMap';
-import { CybercabWorkshop } from './cybercab/CybercabWorkshop';
+import { PlaybackSettings, SettingSwitch, SpaceWeather } from './SpaceWeather';
+import { ShanghaiExploreMap, ShanghaiMiniMap, type MapPinLocation } from './ShanghaiExploreMap';
+import { VesselInspector } from './VesselInspector';
+import { ShipHelp, VesselControls } from './VesselControls';
+import { vesselSpecs, type VesselKind } from './vessels/specs';
+import type { SwimStatus } from './space-swim';
+import type { VesselInfo } from './space-vessel-ride';
+import { CarWorkshop } from './road-fleet/CarWorkshop';
+import { Garage, carNames } from './road-fleet/Garage';
+import type { CarModel, FleetModel } from './road-fleet/kit';
 import MoreToggle from '@/components/MoreToggle';
-import { useQueryState, parseAsStringEnum } from 'nuqs';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryStates, parseAsStringEnum } from 'nuqs';
+import { ClientLoadStatus } from '@/components/StartupStatus';
+import { SpaceRecoveryBoundary } from './SpaceRecoveryBoundary';
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, Bike, Box, CarFront, ChevronRight,
+  ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, Bike, Motorbike, Box, CarFront, ChevronRight,
   Compass, Copy, Crosshair, Drone, Expand, Footprints, House, MapPin, Minus, Move, Pause, Play, Plus, Redo2,
   RotateCcw, RotateCw, Ship, Trash2, Undo2, Waves,
 } from '@app-foundation/icons/lucide';
@@ -20,26 +30,36 @@ import { CompactSelect } from '@/components/CompactSelect';
 import { ClearButton } from '@/components/ClearButton';
 import NumberCommitInput from '@/components/NumberCommitInput';
 import { Tooltip } from '@/components/Tooltip';
-import { persistItem } from '@/lib/safe-storage';
+import { persistItem, readPersistedItem } from '@/lib/safe-storage';
 import { tr, useLang } from '@/i18n/tr';
-import { DRONE_MAX_HEIGHT, DRONE_MIN_SPEED, DRONE_MAX_SPEED, DRONE_DEFAULT_SPEED, DRONE_SPEEDS, SpaceScene, type Mode, type Navigation, type View } from './space-scene';
+import { checkedControls, defaultControls, loadControls, nextSpeed, TRAVEL_DIRECTIONS, TRAVEL_KEY, type TravelSettings, type ControlMode } from './space-travel-settings';
+import { SpeedControl, TravelSpeed } from './TravelSpeed';
+import { DRONE_MAX_HEIGHT, SpaceScene, type Mode, type Navigation, type View } from './space-scene';
 import {
   commitLayout, DESTINATIONS, ENVIRONMENTS, type Environment, INITIAL_LAYOUT, isPuzzleKind, layoutTime, validSceneTime,
   MAX_OBJECTS, MAX_OBJECT_MOVES, MAX_LAYOUT_BYTES, movePosition, parseLayout, PUZZLES, ROOMS, SPACE_KEY, travelHistory,
   type Destination, type History, type PuzzleKind, type RoomStyle, type SpaceObject,
 } from './space-state';
+import { CompanyTourControls } from './CompanyTourControls';
+import type { CompanyTour } from './space-company-tour';
+import { companyLayout, companyPlaces, companyViews, restoreRoom, type CompanyPlace } from './space-company';
 import { turnButtons } from './space-turn';
 import { saveSpaceFile } from './space-photo';
 import { loadOutfit, OUTFIT_KEY, type Outfit } from './space-bund-outfit';
 import { loadSound, SOUND_KEY, type SoundSettings } from './space-travel-audio';
+import {
+  SPACE_QUALITY_KEY, flushSpaceSessionSave, loadSpaceQuality, loadSpaceSession, loadSpaceTab, saveSpaceTab, saveSpaceQuality, scheduleSpaceSessionSave,
+  type SpaceEditorMode, type SpaceQuality, type SpacePlayerSnapshot,
+} from './space-save';
 import type { FlightPlan } from './space-bund-drone';
 import { isTourStart, type TourStart } from './space-bund-trails';
 import { CruiseChoices, FlightControls, MouseLookButton, RideControls, RideHelp, TravelChoices, WalkTours, travelModes, walkStarts, type TravelMode } from './ShanghaiTravel';
 import type { CruiseView } from './space-shanghai-sailing';
-import { stops, type RideInfo } from './space-bund-journey';
+import { rideSpeedDigits, stops, type RideInfo, type Vehicle } from './space-bund-journey';
 import { ShanghaiPoster } from './ShanghaiLoading';
 import { useIsMobile, useMediaQuery } from '@/hooks/useIsMobile';
 import ShanghaiViews, { BundTour, inTour } from './ShanghaiViews';
+import { useShanghaiJournal } from './space-shanghai-landmarks-journal';
 import { SHANGHAI_VIEWS, type ShanghaiView } from './space-shanghai';
 import { visitForView, walkEntrance } from './space-shanghai-visits';
 import CREDITS from '../credits/credits_data.json';
@@ -64,43 +84,56 @@ const SpaceSources = memo(function SpaceSources() {
   </details>;
 });
 
-const DIRECTION_BUTTONS = [
-  { move: 'forward', look: 'look-up', key: 'W', arrow: '↑', icon: ArrowUp, label: { zh: '向前', en: 'Move forward' }, lookLabel: { zh: '镜头上仰', en: 'Tilt camera up' } },
-  { move: 'left', look: 'look-left', key: 'A', arrow: '←', icon: ArrowLeft, label: { zh: '向左', en: 'Move left' }, lookLabel: { zh: '镜头左转', en: 'Turn camera left' } },
-  { move: 'back', look: 'look-down', key: 'S', arrow: '↓', icon: ArrowDown, label: { zh: '向后', en: 'Move backward' }, lookLabel: { zh: '镜头下俯', en: 'Tilt camera down' } },
-  { move: 'right', look: 'look-right', key: 'D', arrow: '→', icon: ArrowRight, label: { zh: '向右', en: 'Move right' }, lookLabel: { zh: '镜头右转', en: 'Turn camera right' } },
-];
+const DIRECTION_LABELS = {
+  forward: { glyph: '↑', icon: ArrowUp, label: { zh: '向前', en: 'Move forward' }, lookLabel: { zh: '镜头上仰', en: 'Tilt camera up' } },
+  left: { glyph: '←', icon: ArrowLeft, label: { zh: '向左', en: 'Move left' }, lookLabel: { zh: '镜头左转', en: 'Turn camera left' } },
+  back: { glyph: '↓', icon: ArrowDown, label: { zh: '向后', en: 'Move backward' }, lookLabel: { zh: '镜头下俯', en: 'Tilt camera down' } },
+  right: { glyph: '→', icon: ArrowRight, label: { zh: '向右', en: 'Move right' }, lookLabel: { zh: '镜头右转', en: 'Turn camera right' } },
+};
+const DIRECTION_BUTTONS = TRAVEL_DIRECTIONS.map(binding => ({ ...binding, ...DIRECTION_LABELS[binding.move] }));
 
-type TravelStart = TravelMode | 'flyby' | 'visit';
-const travelViews = parseAsStringEnum<TravelStart>([...travelModes,'flyby','visit']);
+type TravelStart = TravelMode | FleetModel | 'flyby' | 'visit' | 'antonis';
+const travelViews = parseAsStringEnum<TravelStart>([...travelModes,'flyby','visit','antonis','u9x','tractor']);
+const CityAtlas = lazy(() => import('./atlas/CityAtlas'));
 const cityViews = parseAsStringEnum(Object.keys(SHANGHAI_VIEWS) as ShanghaiView[]);
 
 // A local review link opens a city camera without replacing the saved room
 // or objects. The environment selector still controls the stored layout.
-type WorkshopProps={workshop:boolean;setWorkshop:(open:boolean)=>void};
+type WorkshopProps={workshop:CarModel|null;setWorkshop:(model:CarModel|null)=>void};
 export function LinkedSpacePage(props:WorkshopProps) {
-  const [camera, setCamera] = useQueryState('shanghai', cityViews);
-  const [motion, setMotion] = useQueryState('travel', travelViews);
-  return <SpacePage {...props} camera={camera} motion={motion} selectCamera={(key, mode) => {
-    void setCamera(key);
-    void setMotion(mode ?? null);
-  }} />;
+  const [link, setLink] = useQueryStates({
+    shanghai: cityViews, travel: travelViews, company: parseAsStringEnum(companyPlaces),
+  });
+  // A destination switch must clear the old travel mode in the same update.
+  return <SpacePage {...props} camera={link.company ? null : link.shanghai}
+    motion={link.company ? null : link.travel} companyPlace={link.company}
+    selectCamera={(key, mode) => void setLink({ shanghai: key, travel: mode ?? null, company: null })}
+    selectCompany={company => void setLink({ company, shanghai: null, travel: null })} />;
 }
 
 type SpacePageProps = WorkshopProps & {
   camera?: ShanghaiView | null; motion?: TravelStart | null;
+  companyPlace?: CompanyPlace | null;
+  selectCompany?: (key: CompanyPlace) => void;
   selectCamera?: (key: ShanghaiView | null, mode?:TravelStart) => void;
 };
-export default function SpacePage({ camera, motion, selectCamera, workshop, setWorkshop }: SpacePageProps) {
+export default function SpacePage({ camera, motion, selectCamera, companyPlace, selectCompany, workshop, setWorkshop }: SpacePageProps) {
   const host = useRef<HTMLDivElement>(null);
   const landing = useRef(camera);
   const firstView = useRef(true);
+  const garageChoice=useRef<{camera:ShanghaiView;model:CarModel}|null>(null);
+  const updatedTrip=useRef<{camera:ShanghaiView;motion:TravelStart}|null>(null);
   useEffect(() => { landing.current = camera; }, [camera, motion]);
   const { panel, toggle, setPanel, dismiss } = useSpacePanels();
+  const [worldMap, setWorldMap] = useState(false);
+  const gamePaused = panel==='pause' || worldMap;
   const [localView, setLocalView] = useState<View | null>(null);
   const scene = useRef<SpaceScene | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const pending = useRef<PuzzleKind | null>(null);
+  const restoredSession = useRef<SpacePlayerSnapshot | null>(null);
+  const [rendererGeneration, setRendererGeneration]=useState(0);
+  const [streamIssue,setStreamIssue]=useState<'detail'|'base'|null>(null);
   const [history, setHistory] = useState<History>({ past: [], current: INITIAL_LAYOUT, future: [] });
   const [selected, setSelected] = useState<string | null>(null);
   const [kind, setKind] = useState<PuzzleKind>('333');
@@ -110,13 +143,33 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
   const [inverse, setInverse] = useState(false);
   const [turnBlocked, setTurnBlocked] = useState(false);
   const [ready, setReady] = useState(false);
+  const [officeTour, setOfficeTour] = useState<CompanyTour | null>(null);
   const [navigation, setNavigation] = useState<Navigation>('orbit');
-  const inspectCab = () => {
+  const [vessel,setVessel] = useState<VesselInfo|null>(null);
+  const [shipState,setShipState] = useState<'loading'|'error'|'noShore'|'obstructed'|'stopping'|null>(null);
+  const [inspectedShip,inspectShip] = useState<VesselKind|null>(null);
+  const inspecting=!!workshop || inspectedShip!==null;
+  function openShip() {
     setPanel(null);
-    setWorkshop(true);
-  };
+    if (vessel) inspectShip(vessel.kind);
+  }
+  function inspectCab(model:CarModel) {
+    // The workshop pushes a history entry. Capture the exact departure
+    // pose on the previous entry before it loses its navigation key.
+    saveSession(true);
+    setPanel(null);
+    setWorkshop(model);
+  }
+  function chooseCar(model:CarModel) {
+    setPanel(null);
+    pending.current=null;
+    setPlacing(false);
+    setSelected(null);
+    garageChoice.current=camera ? {camera,model} : null;
+    scene.current?.chooseCar(model);
+  }
   useEffect(()=>{
-    if (!workshop) return;
+    if (!inspecting) return;
     const active=scene.current;
     active?.inspectVehicle(true);
     return ()=>{
@@ -124,7 +177,7 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
       const canvas=host.current?.querySelector('canvas');
       requestAnimationFrame(()=>canvas?.focus({preventScroll:true}));
     };
-  },[workshop,ready]);
+  },[inspecting,ready]);
   const [outfit, setOutfit] = useState(loadOutfit);
   const [sound, setSound] = useState(loadSound);
   const [crossing, setCrossing] = useState(false);
@@ -133,13 +186,31 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
   const [hiddenControls, setHiddenControls] = useState(false);
   const [photo, setPhoto] = useState<Photo>(null);
   const [ride, setRide] = useState<RideInfo | null>(null);
+  const [nearbyVehicle,setNearbyVehicle]=useState<Vehicle | 'ship'>();
+  const [streetWalk,setStreetWalk]=useState(false);
+  const [waypoint,setWaypoint]=useState<MapPinLocation>();
+  const [swim,setSwim]=useState<SwimStatus|null>(null);
+  const [walkBlocked,setWalkBlocked]=useState(false);
   const [flightPlan, setFlightPlan] = useState<FlightPlan>(null);
   const [immersive, setImmersive] = useState(false);
-  const [customSpeed, setDroneSpeed] = useState<number | null>(null);
+  const [controls, setControls] = useState(loadControls);
+  const [quality, setQuality] = useState<SpaceQuality>(loadSpaceQuality);
   const navigating = navigation !== 'orbit';
   const [zoom, setZoom] = useState(50);
   const [walkState, setWalkState] = useState<'loading' | 'error' | null>(null);
-  const [cabState, setCabState] = useState<'loading' | 'error' | null>(null);
+  const [cabState, setCabState] = useState<'loading' | 'error' | 'occupied' | null>(null);
+  // Commit the share link only after the garage actually hands us the car.
+  // Following our own update as a fresh landing would teleport the player.
+  useEffect(()=>{
+    const choice=garageChoice.current;
+    if (!choice || !camera || !selectCamera || !ride || navigation!=='car' || cabState ||
+        camera!==choice.camera || (ride.model??'cybercab')!==choice.model) return;
+    garageChoice.current=null;
+    const next=choice.model==='cybercab'?'car':choice.model;
+    if (motion===next) return;
+    updatedTrip.current={camera,motion:next};
+    selectCamera(camera,next);
+  },[navigation,ride,cabState,camera,motion,selectCamera]);
   const [cityState, setCityState] = useState<'loading' | 'ready' | 'error' | null>(null);
   const [roomState, setRoomState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [assetProgress, setAssetProgress] = useState<{ room: SpaceAssetProgress | null; city: SpaceAssetProgress | null }>({ room: null, city: null });
@@ -149,17 +220,63 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
   const [message, setMessage] = useState<'import' | 'size' | 'time' | 'limit' | 'weather' | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const objects = history.current.objects;
-  const room = history.current.room ?? 'minimal';
   const previewCity = !!camera && history.current.environment !== 'shanghai';
-  const displayLayout = useMemo(() => previewCity ? { ...history.current, environment: 'shanghai' as const }
-    : history.current, [previewCity, history.current]);
+  const displayLayout = useMemo(() => companyPlace ? companyLayout(history.current)
+    : previewCity ? { ...history.current, environment: 'shanghai' as const }
+    : history.current, [companyPlace, previewCity, history.current]);
+  const room = displayLayout.room ?? 'minimal';
   const environment = displayLayout.environment ?? 'original';
   const weather = history.current.weather ?? 'sunny';
-  const droneSpeed = customSpeed ?? (environment === 'shanghai' ? 10 : DRONE_DEFAULT_SPEED);
   const city = environment === 'shanghai';
+  const company = room === 'company' && environment === 'original';
+  const canFilm = city || company;
+  const atlasMode=navigation==='car'&&ride?.model&&ride.model!=='cybercab'?ride.model:navigation;
+  const droneMode = city ? 'drone' : 'indoorDrone';
+  const droneSpeed = (controls[droneMode] ?? defaultControls(droneMode)).speed;
+  const controlMode:ControlMode = navigation==='drone' ? droneMode : navigation==='orbit' ? 'cruise' : navigation;
+  const settings = controls[controlMode] ?? defaultControls(controlMode);
+  const limit = navigation==='drone' && flightPlan ? scene.current?.flightLimit : undefined;
+  const speedProps = {mode:controlMode, settings, change:changeSettings, limit};
+
+  function sessionInput(paused = false) {
+    if (companyPlace && displayLayout !== history.current) return null;
+    const player = scene.current?.getPlayerSnapshot?.();
+    if (!player || scene.current?.saveSuspended) return null;
+    return {
+      ...player,
+      environment,
+      room,
+      weather,
+      weatherMotion: history.current.weatherMotion,
+      timeOfDay: layoutTime(history.current),
+      riverColor: history.current.riverColor,
+      bridgeLight: history.current.bridgeLight,
+      editorMode: mode as SpaceEditorMode,
+      controlMode,
+      controls,
+      sound,
+      quality,
+      paused: gamePaused || paused,
+      discovered: journal.discovered,
+    };
+  }
+  function saveSession(flush = false, paused = false) {
+    const input = sessionInput(paused);
+    if (!input) return;
+    if (camera || motion) saveSpaceTab(input);
+    // Failed layout recovery leaves a temporary default room on screen.
+    // Preserve its owner's last valid journey as well as their layout.
+    if (previewCity || storage==='blocked') return;
+    if (flush) flushSpaceSessionSave(input);
+    else scheduleSpaceSessionSave(input);
+  }
   const active = objects.find(o => o.id === selected);
   const assetError = roomState === 'error' || (environment === 'shanghai' && cityState === 'error');
   const sceneReady = ready && roomState === 'ready' && (environment !== 'shanghai' || cityState === 'ready') && !unavailable;
+  const atlasHref=city && sceneReady && selectCamera ? '/space/atlas?region=shanghai&view='+atlasMode : '/space/atlas';
+  const journal = useShanghaiJournal({ scene, camera, navigation, cityReady: sceneReady && city,
+    active: sceneReady && city && !gamePaused && !inspecting && !cruising && !walkState && !cabState && !shipState &&
+      (!localView || localView === 'huangpu') });
   const turnLimitReached = (active?.moves?.length ?? 0) >= MAX_OBJECT_MOVES;
   const pendingCity = environment === 'shanghai' && cityState !== 'ready';
   const downloadingCity = pendingCity && assetProgress.city?.phase === 'download';
@@ -170,9 +287,10 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
     ? tr(localModel ? { zh: '正在加载本地城市模型', en: 'Loading local city model' } : { zh: '正在下载城市模型', en: 'Downloading city model' })
     : tr(localModel ? { zh: '正在加载本地房间模型', en: 'Loading local room model' } : { zh: '正在下载房间模型', en: 'Downloading room model' });
 
-  function changeDroneSpeed(speed: number) {
-    setDroneSpeed(speed);
-    scene.current?.setDroneSpeed(speed);
+  function changeSettings(update:Partial<TravelSettings>) {
+    setControls(previous=>({...previous,[controlMode]:checkedControls(controlMode,{
+      ...previous[controlMode]??defaultControls(controlMode),...update,
+    })}));
   }
 
   function change(object: SpaceObject) {
@@ -189,6 +307,10 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
     if (next !== 'orbit') { pending.current = null; setPlacing(false); setSelected(null); }
     scene.current?.setDroneSpeed(droneSpeed);
     scene.current?.setNavigation(next);
+  }
+  function openMap() {
+    scene.current?.openMap();
+    toggle('map');
   }
   function walkAt(key:ShanghaiView, guide=false) {
     setPanel(null);
@@ -232,13 +354,16 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
     host.current?.querySelector('canvas')?.focus({preventScroll:true});
   }
   async function capturePhoto() {
-    if (photo==='saving' || !sceneReady || !scene.current || environment!=='shanghai') return;
+    if (photo==='saving' || !sceneReady || !scene.current || !canFilm) return;
     host.current?.querySelector('canvas')?.focus({preventScroll:true});
     setPanel(null);
     setPhoto('saving');
     try {
+      const createdAt = Date.now();
+      const frame = city ? journal.photoFrame() : undefined;
       const image = await scene.current.captureCity();
-      saveSpaceFile(image, 'shanghai-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png');
+      saveSpaceFile(image, (company ? 'company-406-' : 'shanghai-')+new Date(createdAt).toISOString().replace(/[:.]/g,'-')+'.png');
+      if (frame) await journal.rememberPhoto(image, createdAt, frame.view);
       setPhoto('ready');
     } catch { setPhoto('error'); }
   }
@@ -261,7 +386,16 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
   }
   function travel(direction: 'undo' | 'redo') {
     cancel();
+    if (companyPlace) selectCamera?.(null);
     setHistory(h => travelHistory(h, direction));
+  }
+  function startCompanyTour() {
+    if (!company || !sceneReady) return;
+    setPanel(null);
+    cancel();
+    setSelected(null);
+    setLocalView(null);
+    scene.current?.startCompanyTour();
   }
   function goToView(view: View) {
     setPanel(null);
@@ -271,7 +405,31 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
     landing.current=inCity ? view as ShanghaiView : null;
     setLocalView(inCity ? null : view);
     cancel();
-    scene.current?.view(view);
+    if (company && companyPlace && selectCompany) {
+      const place = companyPlaces.find(key => companyViews[key] === view);
+      if (place && place !== companyPlace) { selectCompany(place); return; }
+    }
+    scene.current?.view(view, company);
+  }
+  function chooseRoom(key: RoomStyle) {
+    cancel();
+    setPanel(null);
+    setSelected(null);
+    restoredSession.current = null;
+    landing.current = null;
+    if (camera || motion || companyPlace) selectCamera?.(null);
+    const view = key === 'company' ? 'interior' : 'home';
+    setLocalView(view);
+    // Don't call view() on a deferred Shanghai room we are retiring. The new
+    // room chooses its initial camera in sync(), including on a cold start.
+    if (key === 'company' && company) {
+      if (roomState === 'error') retryAssets();
+      else scene.current?.view('interior', true);
+    } else if (key !== 'company' && !companyPlace) scene.current?.view(view);
+    setHistory(h => {
+      const next = { ...h.current, timeOfDay: layoutTime(h.current), room: key };
+      return commitLayout(h, key === 'company' ? companyLayout(next) : next);
+    });
   }
   function chooseCityCamera(key: ShanghaiView) {
     landing.current=key;
@@ -283,14 +441,22 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
   }
   function resetView() {
     if (city) chooseCityCamera('huangpu');
-    else goToView(environment === 'island' ? 'island' : 'home');
+    else goToView(company ? 'interior' : environment === 'island' ? 'island' : 'home');
   }
   function switchScene(next: Environment) {
     cancel();
     setPanel(null);
     setLocalView(null);
-    if (camera) selectCamera?.(null);
-    setHistory(h => commitLayout(h, { ...h.current, environment:next }));
+    restoredSession.current = null;
+    landing.current = null;
+    if (camera || motion || companyPlace) selectCamera?.(null);
+    setHistory(h => {
+      // Returning outside reinstates the previous residence, without touching
+      // objects, weather or the stored company tour in undo history.
+      const prior = h.past.findLast(item => item.room !== 'company');
+      const room = next === 'shanghai' && h.current.room === 'company' ? prior?.room ?? 'minimal' : h.current.room;
+      return commitLayout(h, { ...h.current, room, environment: next });
+    });
   }
   function showEditor(id:string|null) {
     setSelected(id);
@@ -303,7 +469,22 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
     scene.current?.cruise(!cruising);
     if (!cruising) scene.current?.setCruiseView(cruiseView);
   }
+  function restartGraphics() {
+    setPanel(null);
+    setRoomState('loading');
+    setCityState(null);
+    setStreamIssue(null);
+    setAssetProgress({room:null,city:null});
+    setNavigation('orbit');
+    setRide(null);setVessel(null);setSwim(null);setNearbyVehicle(undefined);
+    setShipState(null);setWalkState(null);setCabState(null);
+    setWalkBlocked(false);setFlightPlan(null);setVisiting(false);setCruising(false);
+    setUnavailable(false);
+    firstView.current=true;
+    setRendererGeneration(previous=>previous+1);
+  }
   function retryAssets() {
+    if (sceneReady) restoredSession.current=scene.current?.getPlayerSnapshot() ?? null;
     pending.current = null;
     setPlacing(false);
     scene.current?.retryAssets(displayLayout);
@@ -315,8 +496,10 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
     if (!upload) return;
     try {
       if (upload.size > MAX_LAYOUT_BYTES) throw new Error('size');
-      const next = parseLayout(await upload.text());
-      if (camera) selectCamera?.(null);
+      const next = restoreRoom(parseLayout(await upload.text()));
+      restoredSession.current = null;
+      landing.current = null;
+      if (camera || motion || companyPlace) selectCamera?.(null);
       cancel();
       setHistory(h => commitLayout(h, next));
       setSelected(null);
@@ -326,9 +509,41 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
   }
 
   useEffect(() => {
+    const tab = camera && !companyPlace ? loadSpaceTab() : null;
+    const session = tab ?? loadSpaceSession();
+    restoredSession.current = session;
+    journal.restore(session);
+    if (session) {
+      // Preferences apply to every journey. A linked trip may have newer
+      // preferences than the checkpoint of a different, previously saved room.
+      if (!readPersistedItem(TRAVEL_KEY)) setControls(session.controls ?? {});
+      if (!readPersistedItem(SOUND_KEY)) setSound(session.sound ?? loadSound());
+      if (!readPersistedItem(SPACE_QUALITY_KEY)) setQuality(session.quality ?? 'auto');
+      if (session.editorMode) setMode(session.editorMode);
+    }
     try {
       const saved = localStorage.getItem(SPACE_KEY);
-      if (saved) setHistory({ past: [], current: parseLayout(saved), future: [] });
+      const current = saved ? restoreRoom(parseLayout(saved)) : INITIAL_LAYOUT;
+      // Layout writes are synchronous. A debounced snapshot may still belong
+      // to the previous space when the tab was closed mid-transition.
+      const sameSpace = !saved || !session || ((!session.room || session.room === (current.room ?? 'minimal'))
+        && (!session.environment || session.environment === (current.environment ?? 'original')));
+      if ((!sameSpace || camera || motion || companyPlace) && !tab) restoredSession.current = null;
+      if (session && sameSpace && !tab) {
+        const restored = { ...current };
+        if (session.environment) restored.environment = session.environment;
+        if (session.room) restored.room = session.room;
+        if (session.weather) restored.weather = session.weather;
+        if (session.weatherMotion !== undefined) restored.weatherMotion = session.weatherMotion;
+        if (session.timeOfDay) restored.timeOfDay = session.timeOfDay;
+        if (session.riverColor) restored.riverColor = session.riverColor;
+        if (session.bridgeLight) restored.bridgeLight = session.bridgeLight;
+        setHistory({ past: [], current: restoreRoom(restored), future: [] });
+      } else if (tab?.environment==='shanghai') {
+        // Keep the linked visit's sky without moving the user's saved room.
+        const {weather,weatherMotion,timeOfDay,riverColor,bridgeLight}=tab;
+        setHistory({past:[],current:{...current,weather,weatherMotion,timeOfDay,riverColor,bridgeLight},future:[]});
+      } else if (saved) setHistory({ past: [], current, future: [] });
     } catch { setStorage('blocked'); }
     setReady(true);
   }, []);
@@ -352,17 +567,35 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
           pending.current = null;
           setPlacing(false);
         },
-        unavailable: () => setUnavailable(true),
-        navigation: next => {
+        unavailable: () => {
+          if (scene.current!==world) return;
+          restoredSession.current=world.getPlayerSnapshot();
+          setUnavailable(true);
+        },
+        contextRestored: () => { if (scene.current===world) restartGraphics(); },
+        streamIssue:setStreamIssue,
+        pause: () => {
+          // The atlas suspends the scene independently of the pause menu.
+          if (host.current?.closest('.cube-space[inert]')) return;
+          setPanel(previous=>previous==='pause' ? null : previous ?? 'pause');
+        },
+        navigation: (next,street) => {
           setNavigation(next);
-          if (next==='orbit') setPanel(p=>p==='travel'||p==='walkStart'?null:p);
+          setStreetWalk(street);
+          if (next==='orbit') setPanel(p=>p==='travel'||p==='walkStart'||p==='pace'?null:p);
         },
         ride: setRide,
+        vessel:setVessel,
+        shipState:setShipState,
+        nearbyVehicle:setNearbyVehicle,
         visiting: setVisiting,
+        officeTour: setOfficeTour,
         flightPlan: setFlightPlan,
         altitude: setAltitude,
         weatherError: () => setMessage('weather'),
         walkState: setWalkState,
+        walkBlocked:setWalkBlocked,
+        swimming:setSwim,
         cabState: setCabState,
         landing: () => landing.current,
         cityState: setCityState,
@@ -372,43 +605,203 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
         zoom: setZoom,
       });
       scene.current = world;
-      world.audio.settings(loadSound());
+      world.audio?.settings(sound);
+      world.setQuality?.(quality);
     } catch { setUnavailable(true); return; }
-    return () => { scene.current = null; world.dispose(); };
-  }, [ready]);
+    const release=(event:PageTransitionEvent)=>{
+      // BFCache keeps this document live. Ordinary reloads must relinquish
+      // the GPU and outstanding tile work before the next city is built.
+      if (!event.persisted) {
+        // Chromium dispatches visibilitychange again after pagehide. Never let
+        // that late checkpoint overwrite a live vehicle with its disposed state.
+        if (scene.current===world) scene.current=null;
+        world.dispose();
+      }
+    };
+    window.addEventListener('pagehide',release);
+    return () => {
+      window.removeEventListener('pagehide',release);
+      scene.current = null;
+      world.dispose();
+    };
+  }, [ready, rendererGeneration]);
   useEffect(() => {
     scene.current?.sync(displayLayout, active?.id ?? null, mode, snap, placing);
-  }, [displayLayout, active?.id, mode, snap, placing, ready]);
-  useEffect(() => { scene.current?.setDroneSpeed(droneSpeed); }, [droneSpeed, ready]);
-  useEffect(() => { scene.current?.dress(outfit); }, [outfit, ready]);
-  useEffect(() => { if (sceneReady) scene.current?.allowCrossing(crossing); }, [crossing, sceneReady, environment]);
+  }, [displayLayout, active?.id, mode, snap, placing, ready, rendererGeneration]);
+  useEffect(() => {
+    if (!ready) return;
+    scene.current?.setTravelControls?.(controls);
+    scene.current?.setDroneSpeed(droneSpeed);
+    persistItem(TRAVEL_KEY,JSON.stringify(controls));
+  }, [controls, droneSpeed, ready, cityState, rendererGeneration]);
+  useEffect(() => {
+    if (!ready) return;
+    scene.current?.setQuality?.(quality);
+    // The quality preference is tiny and safe to write synchronously. Camera
+    // and layout saves remain idle-scheduled below.
+    saveSpaceQuality(quality);
+  }, [quality, ready]);
+  useEffect(() => {
+    if (gamePaused && (!sceneReady || !city)) { setPanel(null); setWorldMap(false); }
+    scene.current?.setPaused?.(gamePaused && sceneReady && city);
+  }, [gamePaused, sceneReady, city, setPanel]);
+  useEffect(() => { scene.current?.dress(outfit); }, [outfit, ready, rendererGeneration]);
+  useEffect(() => { if (sceneReady) scene.current?.allowCrossing?.(crossing); }, [crossing, sceneReady, environment]);
   useEffect(() => {
     if (!sceneReady) { firstView.current = true; return; }
     const instant=firstView.current;
     firstView.current=false;
+    const trip=updatedTrip.current;
+    updatedTrip.current=null;
+    garageChoice.current=null;
+    if (!instant && trip && trip.camera===camera && trip.motion===motion) return;
+    if (instant && restoredSession.current) {
+      const session=restoredSession.current;
+      restoredSession.current=null;
+      if (scene.current?.restorePlayerSnapshot?.(session)) return;
+    }
+    if (company && companyPlace) {
+      if (companyPlace === 'tour') {
+        setLocalView(null);
+        scene.current?.startCompanyTour(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        return;
+      }
+      const view = companyViews[companyPlace];
+      setLocalView(view);
+      scene.current?.view(view, true);
+      return;
+    }
     if (!camera || !landing.current) return;
     setLocalView(null);
+    landCamera(camera, motion, instant);
+  }, [camera, motion, company, companyPlace, sceneReady]);
+  function landCamera(camera: ShanghaiView, motion: TravelStart | null | undefined, instant: boolean) {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const start = motion==='visit' && !isTourStart(camera) ? 'regentDoor'
       : motion==='walk' ? walkEntrance(camera) : camera;
-    scene.current?.view(still && motion==='visit' && start==='regentDoor' ? 'regentLobby' : start, instant || motion==='walk');
-    if (motion==='flyby') {
+    // Free travel starts from the destination. A 450 ms camera tween would
+    // otherwise put a vehicle on the street nearest the *previous* view.
+    scene.current?.view(still && motion==='visit' && start==='regentDoor' ? 'regentLobby' : start, instant || !!motion);
+    if (motion==='u9x' || motion==='tractor') scene.current?.chooseCar(motion);
+    else if (motion==='car') scene.current?.chooseCar('cybercab');
+    else if (motion==='ship'||motion==='antonis') {
+      scene.current?.chooseVessel(motion==='antonis'?'antonis':'star');
+      scene.current?.setNavigation('ship');
+    } else if (motion==='flyby') {
       scene.current?.setNavigation('drone');
       if (!still) scene.current?.flightAction('flyby');
     } else if (motion==='visit') {
       scene.current?.setNavigation('walk');
       if (!still) scene.current?.startVisit();
     } else if (motion) scene.current?.setNavigation(motion);
-  }, [camera, motion, sceneReady]);
-  useEffect(() => { if (!sceneReady || environment !== 'shanghai') setImmersive(false); }, [environment, sceneReady]);
+  }
+  function showAtlas() {
+    setPanel(null);
+    setWorldMap(true);
+  }
+  function closeAtlas() {
+    setWorldMap(false);
+    requestAnimationFrame(() => host.current?.querySelector('canvas')?.focus({ preventScroll: true }));
+  }
+  function visitCity(key: ShanghaiView, mode: Navigation|FleetModel) {
+    const target = mode === 'orbit' ? null : mode;
+    closeAtlas();
+    setPanel(null);
+    setSelected(null);
+    setLocalView(null);
+    cancel();
+    landing.current = key;
+    // The query can already point at this destination even if the player
+    // has since driven away. In that case no URL effect will be triggered.
+    if (key === camera && target === (motion ?? null)) landCamera(key, target, true);
+    else selectCamera?.(key, target ?? undefined);
+  }
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_SPACE_OFFLINE !== '1' || !city || !sceneReady || inspecting || !selectCamera) return;
+    // The host loads a document only if no mounted city can accept the link.
+    const visit = (event: Event) => {
+      const query = (event as CustomEvent<string>).detail;
+      if (query === '/atlas' || (query === '' && worldMap)) {
+        event.preventDefault();
+        if (query) showAtlas(); else closeAtlas();
+        return;
+      }
+      const params = new URLSearchParams(query);
+      const key = cityViews.parse(params.get('shanghai') ?? '');
+      const travel = params.get('travel');
+      const mode = travel==='u9x'||travel==='tractor' ? travel : travelModes.find(value => value === travel);
+      if (!key || (travel !== null && !mode)) return;
+      event.preventDefault();
+      visitCity(key, mode ?? 'orbit');
+    };
+    window.addEventListener('space:visit', visit);
+    return () => window.removeEventListener('space:visit', visit);
+  }, [city, sceneReady, inspecting, selectCamera, camera, motion, setPanel, worldMap]);
+  useEffect(() => {
+    if (!ready || !sceneReady) return;
+    const onPageHide = () => saveSession(true, true);
+    const onVisibility = () => {
+      if (spaceHidden()) onPageHide();
+    };
+    // Capture the live vehicle/boat before the pagehide disposal listener.
+    window.addEventListener('pagehide', onPageHide, true);
+    const stopWatchingWindow = watchSpaceWindow(onVisibility);
+    // Coordinates change without a React state change. Sample only while
+    // travelling and avoid idle writes while the camera is parked.
+    let last='';
+    const checkpoint=()=>{
+      const player=scene.current?.getPlayerSnapshot?.();
+      if (!player || spaceHidden()) return;
+      const stamp=JSON.stringify(player);
+      if (last===stamp) return;
+      last=stamp;
+      saveSession();
+    };
+    checkpoint();
+    const timer=(navigating || cruising || camera) && !gamePaused ? window.setInterval(checkpoint,3500) : 0;
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', onPageHide, true);
+      stopWatchingWindow();
+    };
+  }, [ready, sceneReady, storage, camera, motion, companyPlace, cruising, environment, room, weather, history.current.weatherMotion, history.current.timeOfDay,
+    history.current.riverColor, history.current.bridgeLight, controls, sound, quality, mode, navigation, ride?.model, workshop, gamePaused, journal.discovered]);
+  useEffect(() => { if (!sceneReady || !canFilm) setImmersive(false); }, [canFilm, sceneReady]);
   useEffect(() => { setTurnBlocked(false); }, [active?.id, mode]);
   useEffect(() => {
+    if (!swim) scene.current?.navigationInput('run', false, 'button:run');
+  }, [swim]);
+  useEffect(() => {
+    if (worldMap || inspecting) return;
     function key(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || !(event.target instanceof HTMLElement)) return;
       const element = event.target;
-      if (!host.current?.closest('.cube-space')?.contains(element)) return;
-      if (element.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"], [role="listbox"]')) return;
+      if (element!==document.body && !host.current?.closest('.cube-space')?.contains(element)) return;
+      if ((event.code==='KeyK' || event.code==='Pause') && sceneReady && city && !inspecting && (!panel || gamePaused) &&
+          !event.metaKey && !event.ctrlKey && !event.altKey &&
+          !element.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role=menu],[role=listbox]')) {
+        event.preventDefault();
+        if (!event.repeat) { if (gamePaused) dismiss(); else toggle('pause'); }
+        return;
+      }
+      if (gamePaused) return;
+      if ((navigating||cruising) && !inspecting && !panel && !event.metaKey && !event.altKey && !event.ctrlKey &&
+          (event.code==='BracketLeft' || event.code==='BracketRight') &&
+          !element.closest('input,textarea,select,[contenteditable=true],[role=dialog],[role=slider],[role=menu]')) {
+        event.preventDefault();
+        const above=event.code==='BracketRight';
+        const current=Math.min(settings.speed,limit??Infinity);
+        if (!above || current<(limit??Infinity)) changeSettings({speed:nextSpeed(controlMode,current,above?1:-1)});
+        return;
+      }
+      const mapShortcut = event.code==='KeyG' && !event.metaKey && !event.ctrlKey && !event.altKey
+        && city && !inspecting && sceneReady && (!panel || panel==='map');
+      if (element===document.body && !mapShortcut && !(canFilm && !panel && ['KeyI','KeyU','KeyP'].includes(event.code))
+          && (event.key!=='Escape' || inspecting || !scene.current?.navigating)) return;
+      if (element.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') ||
+        (element.closest('[role="dialog"], [role="menu"], [role="listbox"]') && !(mapShortcut && panel==='map'))) return;
       if (event.key === 'Escape') {
+        if (event.repeat) return;
         if (document.pointerLockElement && document.pointerLockElement === host.current?.querySelector('canvas')) {
           document.exitPointerLock(); return;
         }
@@ -418,7 +811,13 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
         else cancel();
         return;
       }
-      if (!event.metaKey && !event.ctrlKey && !event.altKey && environment==='shanghai' && !event.repeat) {
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && canFilm && !event.repeat) {
+        if (mapShortcut) {
+          event.preventDefault();
+          if (panel==='map') dismiss();
+          else openMap();
+          return;
+        }
         if (event.code==='KeyI') { toggleImmersive(); return; }
         if (event.code==='KeyU' && immersive) { toggleControls(); return; }
         if (event.code==='KeyP') { void capturePhoto(); return; }
@@ -454,8 +853,11 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
   const destinations = room === 'company'
     ? [
       { value: 'interior' as const, label: tr({ zh: '办公室 406', en: 'Office 406' }) },
+      { value: 'workstation' as const, label: tr({ zh: '窗边工位', en: 'Window desk' }) },
       { value: 'study' as const, label: tr({ zh: '公共休息区', en: 'Shared lounge' }) },
       { value: 'courtyard' as const, label: tr({ zh: '电话亭', en: 'Phone booths' }) },
+      { value: 'pantry' as const, label: tr({ zh: '茶水间', en: 'Pantry' }) },
+      { value: 'salon' as const, label: tr({ zh: '沙发区', en: 'Sofa lounge' }) },
     ]
     : (Object.keys(DESTINATIONS) as Destination[]).map(value => ({ value, label: tr(DESTINATIONS[value]) }));
 
@@ -463,27 +865,35 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
   const touch = useMediaQuery('(pointer: coarse)');
   const travelPanel = navigation==='walk' ? 'walkStart' : 'travel';
   const label = tr({zh:'前往地点',en:'Places'});
-  const current = localView ? null : camera;
-  const walkTitle = current && (visitForView(current)?.levels.length ?? 0) > 1
+  const current = localView || streetWalk ? null : camera;
+  const walkHint = city && !navigating && !cruising && !active && !placing && (!localView || Object.hasOwn(SHANGHAI_VIEWS, localView))
+    ? tr({zh:'按 WASD 或推动手柄左摇杆开始步行。',en:'Use WASD or move the left stick to start walking.'}) : undefined;
+  const recoveryLabel = swim ? tr({zh:'回到入水处',en:'Return to entry point'})
+    : vessel ? tr({zh:'回到航道',en:'Return to channel'}) : tr({zh:'回到路面',en:'Return to road'});
+  const jumpLabel=swim ? swim.shore || swim.climbing ? tr({zh:'上岸',en:'Climb out'}) : tr({zh:'冲刺',en:'Sprint'}) : tr({zh:'跳跃',en:'Jump'});
+  const walkTitle = swim ? tr({zh:'游泳',en:'Swimming'}) : current && (visitForView(current)?.levels.length ?? 0) > 1
     ? tr({zh:'楼层与起点',en:'Floors and stops'}) : tr({zh:'步行起点',en:'Start walking at'});
-  const selectedPlace = localView ? [...destinations,...views].find(v=>v.value===localView)?.label : undefined;
-  const freeTitle = navigation==='bike' ? tr({zh:'自由骑行',en:'Free cycling'}) : tr({zh:'自由驾驶',en:'Free driving'});
-  const place = ride ? ride.free ? freeTitle : tr(stops[ride.stop]) : current && SHANGHAI_VIEWS[current] ? tr(SHANGHAI_VIEWS[current]) : selectedPlace ?? label;
+  const selectedPlace = localView ? [...destinations,...views].find(v=>v.value===localView)?.label
+    : company ? destinations[0].label : undefined;
+  const freeTitle = navigation==='motorcycle' ? tr({zh:'摩托车骑行',en:'Motorcycle ride'}) : navigation==='bike' ? tr({zh:'自由骑行',en:'Free cycling'}) : tr({zh:'自由驾驶',en:'Free driving'});
+  const place = company && officeTour ? tr({ zh: '实拍路线', en: 'Office tour' }) : swim ? walkTitle : vessel ? tr(vesselSpecs[vessel.kind].name) : ride ? ride.free ? freeTitle : tr(stops[ride.stop]) : streetWalk ? tr({zh:'自由步行',en:'Free walk'}) :
+    current && SHANGHAI_VIEWS[current] ? tr(SHANGHAI_VIEWS[current]) : selectedPlace ?? label;
   const title = {
     space:tr({zh:'切换空间',en:'Change space'}), places:label, map:tr({zh:'地图选点',en:'Pick on map'}),
-    walkStart:walkTitle,
+    garage:tr({zh:'车库',en:'Garage'}), walkStart:walkTitle, pause:tr({zh:'已暂停',en:'Paused'}),
+    pace:tr({zh:'速度与操控',en:'Speed and controls'}),
     weather:tr({zh:'场景设置',en:'Scene settings'}), more:tr({zh:'更多操作',en:'More options'}),
     editor:tr({zh:'摆放魔方',en:'Edit cubes'}), guide:tr({zh:'导览',en:'Tours'}),
     lens:tr({zh:'视角',en:'View'}), help:tr({zh:'操作与快捷键',en:'Controls and shortcuts'}),
     sources:tr({zh:'建模说明与来源',en:'Modeling notes and credits'}),
-    travel:ride ? (navigation==='bike'?tr({zh:'骑车',en:'Bike'}):tr({zh:'乘车',en:'Ride'})) :
+    travel:vessel ? tr({zh:'轮船与航行',en:'Vessel and sailing'}) : ride ? (navigation==='motorcycle'?tr({zh:'摩托车',en:'Motorcycle'}):navigation==='bike'?tr({zh:'骑车',en:'Bike'}):tr({zh:'乘车',en:'Ride'})) :
       navigation==='walk' ? tr({zh:'步行',en:'Walk'}) : tr({zh:'无人机',en:'Drone'}),
   } satisfies Record<Panel,string>;
   const tour = city && current && inTour(current) && !navigating && !immersive && (
     <BundTour current={current} disabled={!sceneReady} onChange={key=>chooseCityCamera(key)}
       search={compact?undefined:()=>toggle('places')} expanded={compact?undefined:panel==='places'}/>
   );
-  const header = <SpaceHeader tour={!compact && tour} panel={panel} toggle={toggle} ready={sceneReady} city={city}
+  const header = <SpaceHeader company={company} tour={!compact && tour} panel={panel} toggle={toggle} ready={sceneReady} city={city}
     scene={environment==='original'?tr(ROOMS[room]):tr(ENVIRONMENTS[environment])} place={place}
     time={layoutTime(history.current)} weather={weather} photo={photo} capture={()=>void capturePhoto()}
     immersive={immersive} toggleImmersive={toggleImmersive} hidden={immersive && hiddenControls} toggleControls={toggleControls}/>;
@@ -492,8 +902,27 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
     <h3>{tr({zh:'前往房间',en:'Go to a room'})}</h3>
     <div className="space-room-list">{destinations.map(item=><Shortcut key={item.value} label={item.label}
       onClick={()=>goToView(item.value)} disabled={!sceneReady}/>)}</div>
+    {company && <Shortcut icon={<Play/>} label={tr({zh:'按实拍路线参观',en:'Follow the filmed route'})}
+      onClick={startCompanyTour} disabled={!sceneReady}/>}
   </section>;
-  const shortcuts = <span id="space-instructions">{ride ? <RideHelp bike={navigation==='bike'} /> : navigation === 'drone' ? <>{environment==='shanghai' && tr({zh:'空格开始低空航拍或悬停。',en:'Space starts the flyby or hovers. '})}{tr({ zh: 'WASD 平移，E 上升，Q 下降。拖动或用方向键转镜头，滚轮缩放。V 俯瞰，C 平视，H 返航，Esc 退出。', en: 'WASD moves, E ascends and Q descends. Drag or use arrow keys to look, scroll to zoom. V looks down, C levels the camera, H returns to launch and Esc exits.' })}</> : navigation === 'walk' ? tr({ zh: 'WASD、方向键或按住箭头行走；拖动画面环顾、滚轮缩放，Esc 退出漫游。', en: 'Walk with WASD, arrow keys or hold the arrows. Drag to look, scroll to zoom; Esc exits walking.' }) : mode === 'twist' ? tr({ zh: '拖动魔方表面转层，也可点击转动按钮；拖动空白处环绕，双指或滚轮缩放。', en: 'Drag a puzzle face or use the move buttons to turn a layer. Drag empty space to orbit; pinch or scroll to zoom.' }) : tr({ zh: '选中后拖动魔方；拖动空白处环绕，双指或滚轮缩放。方向键也可移动。', en: 'Select, then drag a cube. Drag empty space to orbit; pinch or scroll to zoom. Arrow keys move the selected cube.' })}</span>;
+  const shortcuts = <span id="space-instructions">{vessel ? <ShipHelp/> : ride ? <RideHelp bike={navigation==='bike'} motorcycle={navigation==='motorcycle'} /> : navigation === 'drone' ? <>
+    {city && tr({zh:'空格开始低空航拍或悬停。',en:'Space starts the flyby or hovers. '})}
+    {tr({zh:'WASD 平移，E 或 R 上升，Q 或 F 下降。方向键或拖动画面调整视角，双指捏合或张开缩放。V 俯瞰，C 平视，H 返航，Esc 退出。',en:'WASD moves, E or R ascends and Q or F descends. Use the arrow keys or drag to look, pinch to zoom. V looks down, C levels the camera, H returns to launch and Esc exits.'})}
+  </> : navigation === 'walk' ? <>
+    {swim ? tr(touch
+      ? {zh:'WASD 游动，松开后踩水。按住加速按钮或空格冲刺。面向近岸按空格上岸，R 回到入水处。',en:'Swim with WASD. Release to tread water. Hold Boost or press Space to sprint. Face a nearby bank and press Space to climb out. R returns to your entry point. '}
+      : {zh:'WASD 游动，松开后踩水。按住 Shift 加速，空格冲刺。面向近岸按空格上岸，R 回到入水处。',en:'Swim with WASD. Release to tread water. Hold Shift for speed or press Space to sprint. Face a nearby bank and press Space to climb out. R returns to your entry point. '}) :
+      tr({zh:'WASD 移动，按住 Shift 快跑。空格跳跃，按住 W 再跳可越过矮栏。走下边缘会自然下落，入水后自动游泳。方向键或拖动画面调整视角，C 恢复平视。',en:'Move with WASD and hold Shift to run. Press Space to jump. Hold W and jump to clear a low railing. Walk off a ledge to drop or enter the water to swim. Use the arrow keys or drag to look around. C levels the camera. '})}
+    {city && !swim && tr({zh:'靠近车辆或船只时按 E 上车或登船，按 R 回到路面。',en:'Press E near a parked vehicle or moored ship to board. R returns to the road. '})}
+    {tr({zh:'双指捏合或张开缩放，Esc 退出漫游。',en:'Pinch to zoom. Esc exits free roam.'})}
+  </> : <>
+    {city && !active ? walkHint && <>{walkHint}{' '}</> : mode === 'twist'
+      ? tr({zh:'拖动魔方表面转层，也可点击转动按钮。',en:'Drag a puzzle face or use the move buttons to turn a layer. '})
+      : tr({zh:'选中后可拖动魔方。',en:'Select a cube and drag to move it. '})}
+    {active ? tr({zh:'方向键移动选中的魔方，鼠标拖动空白处环绕。',en:'Arrow keys move the selected cube. Drag empty space with the mouse to orbit. '})
+      : tr({zh:'用方向键或鼠标拖动空白处环绕。',en:'Use the arrow keys or drag empty space with the mouse to orbit. '})}
+    {tr({zh:'滑动平移，双指捏合或张开缩放。',en:'Swipe to pan and pinch to zoom.'})}
+  </>}</span>;
   const panelContent = () => {
     switch(panel) {
       case 'space':return <>
@@ -506,21 +935,35 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
         <section className="space-group">
           <h3>{tr({zh:'选择房间风格',en:'Choose room style'})}</h3>
           <div className="space-room-list">{(Object.keys(ROOMS) as RoomStyle[]).map(key=>
-            <Shortcut key={key} label={tr(ROOMS[key])} selected={room===key} onClick={()=>{
-              goToView(key==='company' ? 'interior' : 'home');
-              setHistory(h=>commitLayout(h,{...h.current,timeOfDay:layoutTime(h.current),room:key}));
-            }}/>)}</div>
+            <Shortcut key={key} label={tr(ROOMS[key])} selected={room===key && !(city && key==='company')}
+              onClick={()=>chooseRoom(key)}/>)}</div>
         </section>
-        {city && rooms}
+        {(city || company) && rooms}
       </>;
-      case 'map':return <ShanghaiExploreMap scene={scene} mode={navigation} go={(x,z)=>{
+      case 'map':return <ShanghaiExploreMap scene={scene} mode={navigation} pin={waypoint} mark={p=>{
+        setWaypoint(p);
+        setPanel(null);
+        host.current?.querySelector('canvas')?.focus({preventScroll:true});
+      }} go={(x,z)=>{
         landing.current=null;
         setLocalView('huangpu');
         setPanel(null);
         scene.current?.exploreAt(x,z);
       }}/>;
-      case 'walkStart':return <ShanghaiViews current={current} choose={walkAt} starts={walkStarts}/>;
-      case 'places':return city ? <ShanghaiViews current={current} choose={key=>chooseCityCamera(key)}/> : <>
+      case 'walkStart':return <>
+        <Shortcut icon={<RotateCcw/>} label={recoveryLabel} hint={<kbd>R</kbd>}
+          onClick={()=>{setPanel(null);scene.current?.recoverTravel();}}/>
+        {swim && <p>{tr({zh:'松开移动键或让左摇杆回中即可踩水。朝岸边游，看到“上岸”时点按或按空格。',en:'Release the movement keys or centre the left stick to tread water. Swim toward the bank. Tap Climb out or press Space when in reach.'})}</p>}
+        <ShanghaiViews current={current} choose={walkAt} starts={walkStarts}/>
+      </>;
+      case 'places':return city ? <ShanghaiViews current={current} choose={chooseCityCamera} journal={{
+        data: journal, starts: walkStarts, walk: walkAt, guide: guidedWalk, capture: () => void capturePhoto(),
+        mark: navigating ? (x,z) => {
+          setWaypoint({x,z});
+          setPanel(null);
+          host.current?.querySelector('canvas')?.focus({preventScroll:true});
+        } : undefined,
+      }}/> : <>
         {environment==='island' && <section className="space-group">
           <h3>{tr({zh:'海岛视角',en:'Island views'})}</h3>
           <Shortcut label={tr({zh:'全岛鸟瞰',en:'Island overview'})} icon={<Compass/>} onClick={()=>goToView('island')}/>
@@ -529,16 +972,18 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
         {rooms}
       </>;
       case 'weather':return <SpaceWeather layout={displayLayout} outfit={outfit} dress={dress} setTime={setSceneTime}
-        sound={sound} changeSound={changeSound} crossing={crossing} setCrossing={setCrossing}
+        sound={sound} changeSound={changeSound} quality={quality} changeQuality={setQuality} crossing={crossing} setCrossing={setCrossing}
         update={patch=>{
           if(placing) cancel();
           setHistory(h=>commitLayout(h,{...h.current,...patch}));
         }}/>;
+      case 'garage':return <Garage current={navigation==='car' ? ride?.model??'cybercab' : undefined}
+        choose={chooseCar} inspect={inspectCab}/>;
       case 'guide':return <>
         <section className="space-group">
           <Shortcut icon={cruising?<Pause/>:<Ship/>} label={cruising ? tr({zh:'暂停巡游',en:'Pause cruise'}) :
             tr({zh:'沿江巡游',en:'Cruise the river'})} onClick={startCruise}/>
-          <Shortcut icon={<Box/>} label={tr({zh:'拆解 Cybercab',en:'Explore Cybercab'})} onClick={inspectCab}/>
+          <Shortcut icon={<CarFront/>} label={tr({zh:'车库',en:'Garage'})} onClick={()=>setPanel('garage')}/>
         </section>
         <WalkTours current={current} select={guidedWalk} disabled={!sceneReady}/>
       </>;
@@ -556,24 +1001,50 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
           onClick={()=>chooseCityCamera(current)}/>}
         <section className="space-group">
           <h3>{tr({zh:'房间视角',en:'Room views'})}</h3>
-          <div className="space-room-list">{views.map(({value,label})=>
+          <div className="space-room-list">{(company ? destinations : views).map(({value,label})=>
             <Shortcut key={value} label={label} onClick={()=>goToView(value)}/>)}</div>
         </section>
       </>;
+      case 'pause':return <>
+        <button type="button" className="btn-primary space-resume" aria-keyshortcuts="K" onClick={dismiss}>
+          <Play size={16}/>{tr({zh:'继续探索',en:'Resume'})}
+        </button>
+        <PlaybackSettings sound={sound} changeSound={changeSound} quality={quality} changeQuality={setQuality}/>
+        <details className="space-pause-controls">
+          <summary>{title.pace}</summary>
+          <TravelSpeed {...speedProps} done={dismiss} resetLens={()=>scene.current?.resetLens()}
+            zoom={zoom} setZoom={value=>scene.current?.setZoom(value)}/>
+        </details>
+        {navigating && navigation!=='drone' &&
+          <Shortcut icon={<RotateCcw/>} label={recoveryLabel} onClick={()=>{scene.current?.recoverTravel();dismiss();}}/>}
+        <p className="space-note">{tr({zh:'按 K 或手柄菜单键继续。',en:'Press K or the controller menu button to resume.'})}</p>
+      </>;
       case 'more':return <>
-        <MoreTools toggle={toggle} ready={ready} canEdit={sceneReady} city={city} immerse={toggleImmersive} takePhoto={()=>void capturePhoto()}
+        {city && <Shortcut icon={<Pause/>} label={tr({zh:'暂停探索',en:'Pause exploration'})}
+          hint={<kbd>K</kbd>} disabled={!sceneReady} onClick={()=>toggle('pause')}/>}
+
+        <MoreTools atlasHref={atlasHref} atlas={city && sceneReady && selectCamera ? showAtlas : undefined} company={company} toggle={toggle} ready={ready} canEdit={sceneReady} city={city} immerse={toggleImmersive} takePhoto={()=>void capturePhoto()}
           undo={history.past.length?()=>travel('undo'):undefined} redo={history.future.length?()=>travel('redo'):undefined}
           save={exportLayout} load={()=>{setPanel(null);file.current?.click();}}/>
         <p className="space-note">{saveStatus}</p>
       </>;
       case 'help':return <div className="space-help">
         <p>{shortcuts}</p>
-        {city && <dl>{[
+        {city && <p>
+          {tr({zh:'手柄左摇杆移动，右摇杆或十字键环顾。菜单键暂停或继续。',en:'Move with the left stick and look around with the right stick or D-pad. Press Menu to pause or resume. '})}
+          {navigation==='walk' && tr(swim
+            ? {zh:'按住 LB 加速游泳。按 A 冲刺，靠岸时按 A 上岸。B 退出漫游。',en:'Hold LB to swim faster. Press A to sprint or climb out near shore. B exits free roam.'}
+            : {zh:'按住 LB 快跑，A 跳跃，X 上车或登船，B 退出步行。',en:'Hold LB to run. A jumps, X boards a nearby vehicle or ship and B exits walking.'})}
+          {navigation==='drone' && tr({zh:'A 上升，B 下降，Y 恢复平视，X 切换到步行。',en:'A ascends, B descends, Y levels the camera and X switches to walking.'})}
+        </p>}
+        {canFilm && <dl>{[
           ['I',tr({zh:'切换沉浸模式',en:'Toggle immersive view'})],
           ['U',tr({zh:'沉浸时隐藏或显示操作',en:'Hide or show immersive controls'})],
           ['P',tr({zh:'保存当前画面',en:'Save the current view'})],
+          ['K',tr({zh:'暂停或继续探索',en:'Pause or resume'})],
+          ['G',tr({zh:'打开或关闭地图',en:'Open or close the map'})],
           ['M',tr({zh:'沉浸漫游时用鼠标环顾',en:'Mouse look in immersive travel'})],
-        ].map(([key,hint])=><div key={key}><dt>{hint}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>}
+        ].filter(([key])=>city || key!=='G' && key!=='M' && key!=='K').map(([key,hint])=><div key={key}><dt>{hint}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>}
       </div>;
       case 'sources':return <>
         {city && <p className="space-note">{tr({zh:'部分建筑和桥梁已单独重建，尺寸含估算值。其余区域多为简化模型。',en:'Selected buildings and bridges have individual reconstructions with estimated dimensions. Much of the city remains simplified.'})}</p>}
@@ -619,35 +1090,79 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
           <SettingSwitch value={snap} onChange={setSnap} label={tr({ zh: '网格吸附', en: 'Snap to grid' })} />
         </aside>
       </>;
+      case 'pace':return <TravelSpeed {...speedProps} done={()=>{
+        setPanel(null);
+        host.current?.querySelector('canvas')?.focus({preventScroll:true});
+      }} resetLens={()=>scene.current?.resetLens()} zoom={zoom} setZoom={value=>scene.current?.setZoom(value)}/>;
       case 'travel':return <>
-          {navigation==='car' && <Shortcut icon={<Box/>} label={tr({zh:'拆解 Cybercab',en:'Explore Cybercab'})} onClick={inspectCab}/>}
-          {ride && <RideControls ride={ride} bike={navigation==='bike'} action={value=>scene.current?.rideAction(value)} dismount={()=>navigate('walk')} />}
+          <Shortcut icon={<Move/>} label={title.pace} onClick={()=>setPanel('pace')}/>
+          {vessel && <VesselControls vessel={vessel} select={kind=>scene.current?.chooseVessel(kind)}
+            action={action=>{
+              scene.current?.vesselAction(action);
+              if (action==='recover') setPanel(null);
+            }} inspect={openShip} land={()=>navigate('walk')}/>}
+          {navigation==='car' && <Shortcut icon={<CarFront/>} label={tr({zh:'车库',en:'Garage'})} onClick={()=>setPanel('garage')}/>}
+          {navigation==='car' && ride?.model==='tractor' && <Shortcut icon={ride.lift?<ArrowDown/>:<ArrowUp/>}
+            label={ride.lift?tr({zh:'放下后悬挂 H',en:'Lower rear hitch H'}):tr({zh:'升起后悬挂 H',en:'Raise rear hitch H'})}
+            onClick={()=>{setPanel(null);scene.current?.rideAction('lift');}}/>}
+          {ride && <RideControls ride={ride} bike={navigation==='bike'} motorcycle={navigation==='motorcycle'} action={value=>{
+            if (value==='recover' || value==='camera') setPanel(null);
+            scene.current?.rideAction(value);
+          }} dismount={()=>navigate('walk')}/>}
           {navigation === 'drone' && <div className="space-flight-settings space-row">
             <FlightControls city={environment==='shanghai'} plan={flightPlan} action={value=>scene.current?.flightAction(value)} />
             <label className="space-altitude">{tr({ zh: '高度', en: 'Height' })}<NumberCommitInput className="space-flight-input" value={altitude} min={scene.current?.droneMinHeight ?? 1} max={DRONE_MAX_HEIGHT} step={1} aria-label={tr({ zh: '无人机高度（米）', en: 'Drone height in metres' })} title={tr({ zh: '相对场景基准面，输入后按回车确认', en: 'Relative to the scene datum. Press Enter to apply.' })} onFocus={() => scene.current?.cancel()} onCommit={height => scene.current?.setDroneHeight(height)} /><span>m</span></label>
-            <div className="space-flight-speed">
-              <NumberCommitInput className="space-flight-input" value={droneSpeed} min={DRONE_MIN_SPEED} max={DRONE_MAX_SPEED} allowDecimal step="any" inputMode="decimal" aria-label={tr({ zh: '飞行速度（米/秒）', en: 'Flight speed in metres per second' })} title={tr({ zh: `自定义速度 ${DRONE_MIN_SPEED}–${DRONE_MAX_SPEED} m/s，按回车确认`, en: `Custom speed ${DRONE_MIN_SPEED}–${DRONE_MAX_SPEED} m/s. Press Enter to apply.` })} onFocus={() => scene.current?.cancel()} onCommit={changeDroneSpeed} />
-              <CompactSelect variant="plain" label="m/s" value={droneSpeed} valueText={`${droneSpeed} m/s`} ariaLabel={tr({ zh: '快捷飞行速度', en: 'Preset flight speed' })} items={DRONE_SPEEDS.map(value => ({ value, label: `${value} m/s` }))} onChange={changeDroneSpeed} />
-            </div>
           </div>}
       </>;
     }
   };
 
   return (
-    <main className="cube-space" data-immersive={immersive || undefined} data-hide-controls={immersive && hiddenControls || undefined}
+    <>
+    <main inert={worldMap} className="cube-space" data-immersive={immersive || undefined} data-hide-controls={immersive && hiddenControls || undefined}
+      data-cockpit={city && navigation==='car' && ride && !ride.chase ? ride.model : undefined}
       data-navigating={navigating||undefined} data-open={panel??undefined} data-glisse-refraction="off">
-      {workshop && <CybercabWorkshop onClose={()=>setWorkshop(false)}/>}
+      {inspectedShip && <VesselInspector kind={inspectedShip} onKindChange={inspectShip} onClose={()=>inspectShip(null)}/>}
+      {workshop && <CarWorkshop model={workshop} initialSound={sound} onSound={changeSound} onClose={()=>setWorkshop(null)}/>}
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={e=>void importLayout(e.target.files?.[0])}/>
-      {header}
-      <div className="space-feedback">
+      {!gamePaused && header}
+      <div className="space-feedback" inert={gamePaused}>
+      {sceneReady && city && streamIssue && !shipState && !walkState && !cabState && !panel && !photo && !journal.arrival &&
+        <div className="space-load-status" role="status">
+          <span>{streamIssue==='base' ? tr({zh:'暂时显示简化城市',en:'Showing the simplified city'})
+            : tr({zh:'部分建筑细节暂未加载',en:'Some building details are unavailable'})}</span>
+          <button type="button" className="space-control" onClick={()=>streamIssue==='base'?retryAssets():scene.current?.retryDetails()}>
+            <RotateCw size={16}/>{tr({zh:'重新加载',en:'Retry'})}</button>
+          <ClearButton variant="standalone" onClick={()=>setStreamIssue(null)} ariaLabel={tr({zh:'关闭提示',en:'Dismiss message'})}/>
+        </div>}
+      {sceneReady && shipState && <div className="space-load-status" role={shipState==='loading'?'status':'alert'}>
+        {shipState==='loading'?<LoadingIndicator>{tr({zh:'正在准备轮船…',en:'Preparing vessel…'})}</LoadingIndicator>
+          :shipState==='noShore'?<>{tr({zh:'附近没有可停靠的岸线。',en:'No safe berth nearby.'})}
+            <button className="space-control" onClick={()=>{scene.current?.vesselAction('recover'); setShipState(null);}}><RotateCcw size={16}/>{tr({zh:'回到航道',en:'Return to channel'})}</button></>
+          :shipState==='stopping'?tr({zh:'正在减速，停稳后自动上岸。',en:'Slowing down. You’ll go ashore once the boat stops.'})
+          :shipState==='obstructed'?tr({zh:'岸边没有安全落脚处，请沿岸开一段再上岸。',en:'No clear landing here. Sail along the bank and try again.'})
+          :tr({zh:'无法在此处登船，请换个位置再试。',en:'Unable to board. Try another location.'})}
+        {shipState==='error' && <button type="button" className="space-control" onClick={()=>navigate('ship')}>
+          <RotateCw size={16}/>{tr({zh:'重试登船',en:'Retry boarding'})}</button>}
+        <ClearButton variant="standalone" onClick={()=>shipState==='loading'?navigate(navigation):shipState==='stopping'?scene.current?.cancelLanding():setShipState(null)}
+          ariaLabel={tr({zh:'取消登船提示',en:'Dismiss boarding request'})}/>
+      </div>}
       {sceneReady && cabState && <div className="space-load-status" role={cabState==='error'?'alert':'status'}>
-        {cabState==='loading'?<LoadingIndicator>{tr({zh:'正在加载 Cybercab…',en:'Loading Cybercab…'})}</LoadingIndicator>
-          :tr({zh:'车辆加载失败，请重新选择乘车。',en:'Could not load Cybercab. Select Ride to try again.'})}
+        {cabState==='loading'?<LoadingIndicator>{tr({zh:'正在加载车辆…',en:'Loading vehicle…'})}</LoadingIndicator>
+          :cabState==='occupied'?<span>{tr({zh:'附近有车经过，请等车道空出来再试。',en:'Traffic is passing. Try again when the lane is clear.'})}</span>
+          :<><span>{tr({zh:'车辆加载失败',en:'Could not load vehicle'})}</span>
+            <button type="button" className="space-control" onClick={()=>scene.current?.retryCar()}>
+              <RotateCw size={16}/>{tr({zh:'重试乘车',en:'Retry ride'})}</button></>}
+        <ClearButton variant="standalone" onClick={()=>{ garageChoice.current=null;scene.current?.cancelCar(); }}
+          ariaLabel={tr({zh:'取消乘车提示',en:'Dismiss ride request'})}/>
       </div>}
       {sceneReady && walkState && <div className="space-load-status" role={walkState === 'error' ? 'alert' : 'status'}>
         {walkState === 'loading' ? <LoadingIndicator>{tr({zh:'正在加载步行区域…',en:'Loading the walking area…'})}</LoadingIndicator>
-          : tr({zh:'步行区域加载失败，请重新选择步行起点。',en:'The walking area failed to load. Select a starting point to retry.'})}
+          : <><span>{tr({zh:'步行区域加载失败',en:'Walking area unavailable'})}</span>
+            <button type="button" className="space-control" onClick={()=>navigate('walk')}>
+              <RotateCw size={16}/>{tr({zh:'重试步行',en:'Retry walk'})}</button></>}
+        <ClearButton variant="standalone" onClick={()=>walkState==='loading'?navigate(navigation):setWalkState(null)}
+          ariaLabel={tr({zh:'取消步行提示',en:'Dismiss walking request'})}/>
       </div>}
       {!unavailable && !sceneReady && <div className="space-load-status" role={assetError ? 'alert' : 'status'}>
         {assetError ? <>
@@ -658,80 +1173,173 @@ export default function SpacePage({ camera, motion, selectCamera, workshop, setW
       {message && <p className="space-message" role="alert">{message === 'weather' ? tr({ zh: '天气加载失败，请刷新重试。已保存的空间布局仍然保留。', en: 'Weather failed to load. Refresh to retry. Your saved layout is preserved.' }) : message === 'time' ? tr({ zh: '无法导入：时间必须为 00:00 至 23:59，格式为 HH:mm。当前布局未更改。', en: 'Import failed. Time must be HH:mm from 00:00 to 23:59. Your layout has not changed.' }) : message === 'size' ? tr({ zh: `文件超过 ${MAX_LAYOUT_BYTES / 1_000_000} MB，当前布局未更改。`, en: `The file exceeds ${MAX_LAYOUT_BYTES / 1_000_000} MB. Your layout has not changed.` }) : message === 'import' ? tr({ zh: '无法导入：请使用有效的魔方空间 JSON，最多 64 个物件。当前布局未更改。', en: 'Import failed. Use a valid Cube space JSON with up to 64 objects. Your layout has not changed.' }) : tr({ zh: '空间最多容纳 64 个魔方。', en: 'The space holds up to 64 cubes.' })}<ClearButton variant="standalone" onClick={() => setMessage(null)} ariaLabel={tr({ zh: '关闭提示', en: 'Dismiss message' })} /></p>}
 
         {storage!=='saved' && panel!=='more' && <div className="space-message" role="alert">{saveStatus}</div>}
+        {!photo && !panel && !immersive && journal.arrival && <div className="space-load-status space-message" role="status">
+          <Footprints size={16} aria-hidden="true"/>
+          <span>{tr({ zh: '已发现', en: 'Discovered' })}</span><span>{tr(journal.arrival.label)}</span>
+        </div>}
         {photo && <div className="space-load-status" role="status">{photo==='saving'?tr({zh:'正在保存…',en:'Saving…'}):
+          photo==='ready' && city && journal.previewBlocked ? tr({zh:'已下载原图，无法保存相册预览',en:'Original downloaded. Could not save a preview.'}):
           photo==='ready'?tr({zh:'已拍照',en:'Captured'}):tr({zh:'拍照失败，请重试',en:'Could not save photo. Try again.'})}</div>}
       </div>
-      <div className="space-workspace">
+      <div className="space-workspace" inert={gamePaused}>
         <div ref={host} data-glisse-backdrop="" className="space-canvas" onPointerDownCapture={()=>{
           if (panel!=='editor'||!active) setPanel(null);
         }} role="region" aria-label={tr({zh:'三维魔方空间',en:'3D cube space'})}/>
         {city && !localView && !sceneReady && !assetError && !unavailable && <ShanghaiPoster camera={camera??'northBund'}/>}
         {sceneReady && !placing && <>
-          {!immersive && <SpaceCorners panel={panel} toggle={toggle} city={city} disabled={!sceneReady} zoom={zoom}
+          {!immersive && !officeTour && <SpaceCorners panel={panel} toggle={toggle} city={city} disabled={!sceneReady} zoom={zoom}
             setZoom={value=>scene.current?.setZoom(value)} reset={resetView} cruising={cruising} stopCruise={startCruise}/>}
-          {city && cruising ? <CruiseChoices view={cruiseView} select={view=>{
+          {company && officeTour ? <CompanyTourControls tour={officeTour} sound={sound} changeSound={changeSound} exit={walk => {
+            navigate(walk ? 'walk' : 'orbit');
+            host.current?.querySelector('canvas')?.focus({preventScroll:true});
+          }}/> : city && cruising ? <CruiseChoices view={cruiseView} select={view=>{
             setCruiseView(view);
             scene.current?.setCruiseView(view);
-          }}/> : <TravelChoices mode={navigation} city={city} select={navigate}/>}
-          {navigating && <div className="space-travel-status">
-            {navigation==='car' && <GlassButton icon={<Box/>} size="lg" className="touch-target"
-              onClick={inspectCab} aria-haspopup="dialog" title={tr({zh:'拆解 Cybercab',en:'Explore Cybercab'})}>Cybercab</GlassButton>}
+          }}/> : <TravelChoices mode={navigation} city={city} select={navigate} host={host}
+            walkHint={!compact && !touch ? walkHint : undefined} tour={company ? startCompanyTour : undefined}/>}
+          {city && navigating && sceneReady && !panel && !inspecting && (!ride || navigation!=='car' || (ride.model && ride.model!=='cybercab') || ride.chase || waypoint) &&
+            <ShanghaiMiniMap scene={scene} mode={navigation} pin={waypoint} open={openMap}/>}
+          {navigating && city && (ride?.blocked || walkBlocked || vessel?.blocked) && <div className="space-road-notice">
+            <span role="status">{vessel?.blocked ? tr({zh:'前方水域受限，减速转舵或倒航',en:'Limited clearance. Turn or go astern.'}) : walkBlocked ? tr({zh:'前方受阻，遇到矮栏可向前跳',en:'Path blocked. Jump forward to clear low rails.'}) :
+              ride?.blocked==='exit' ? tr({zh:'请在空旷处停稳后再下车',en:'Stop in a clear spot before getting off.'}) :
+              ride?.blocked==='rear' ? tr({zh:'后方有障碍，向前开',en:'Blocked behind. Move forward.'}) :
+              tr({zh:'前方有障碍，尝试倒车',en:'Path blocked. Try reversing.'})}
+              {!touch && (ride?.blocked==='rear' || ride?.blocked==='front') && <kbd>{ride.blocked==='rear'?'W':'S'}</kbd>}</span>
+            <button type="button" className="btn-primary" aria-keyshortcuts="R" onClick={()=>scene.current?.recoverTravel()}>
+              {recoveryLabel} {!touch && <kbd>R</kbd>}
+            </button>
+          </div>}
+          {(navigating || cruising) && <div className="space-travel-status" data-mode={navigation}>
+            <SpeedControl {...speedProps} open={()=>toggle('pace')} expanded={panel==='pace'}/>
+            {navigation==='walk' && nearbyVehicle && <GlassButton icon={nearbyVehicle==='ship'?<Ship/>:nearbyVehicle==='car'?<CarFront/>:nearbyVehicle==='motorcycle'?<Motorbike/>:<Bike/>}
+              size="lg" className="touch-target" aria-keyshortcuts="E" onClick={()=>navigate(nearbyVehicle)}>
+              {nearbyVehicle==='ship'?tr({zh:'登船',en:'Board'}):nearbyVehicle==='motorcycle'?tr({zh:'骑上摩托车',en:'Mount motorcycle'}):nearbyVehicle==='car'?tr({zh:'上车',en:'Get in'}):tr({zh:'骑上车',en:'Get on'})} {!touch && <kbd>E</kbd>}
+            </GlassButton>}
+            {navigation==='car' && <GlassButton icon={<CarFront/>} size="lg" className="touch-target"
+              onClick={()=>toggle('garage')} aria-expanded={panel==='garage'} title={tr({zh:'换车或拆解',en:'Switch or inspect car'})}>
+              {carNames[ride?.model??'cybercab']} <ChevronRight size={15}/>
+            </GlassButton>}
             {visiting && <GlassButton icon={<Footprints/>} size="lg" className="touch-target"
               onClick={()=>{scene.current?.takeOver();host.current?.querySelector('canvas')?.focus({preventScroll:true});}}>
               {tr({zh:'自己走',en:'Walk freely'})}
             </GlassButton>}
+            {vessel && <>
+              <GlassButton size="lg" icon={<Box/>} className="touch-target space-vessel-parts" onClick={openShip}
+                aria-haspopup="dialog" aria-label={tr({zh:'拆解轮船',en:'Explore ship parts'})}>
+                <span className="space-parts-text">{tr({zh:'拆解',en:'Parts'})}</span>
+              </GlassButton>
+              <GlassButton size="lg" className="touch-target" icon={vessel.order?<Pause/>:<Play/>}
+                aria-label={vessel.order?tr({zh:'停车',en:'Stop'}):tr({zh:'启航',en:'Set sail'})}
+                onClick={()=>scene.current?.vesselAction(vessel.order?'stop':'ahead')}/>
+            </>}
             {ride && <GlassButton size="lg" className="touch-target" icon={ride.auto||ride.speed>0?<Pause/>:<Play/>}
               onClick={()=>scene.current?.rideAction(ride.auto||ride.speed>0?'pause':'auto')}
               aria-label={ride.auto||ride.speed>0?tr({zh:'停车',en:'Stop'}):tr({zh:'出发',en:'Go'})}/>}
-            {(city || navigation==='drone') && <GlassButton size="lg" icon={navigation==='bike'?<Bike/>:ride?<CarFront/>:navigation==='drone'?<Drone/>:<Footprints/>}
+            {navigating && (city || navigation==='drone') && <GlassButton size="lg" icon={swim?<Waves/>:vessel?<Ship/>:navigation==='bike'?<Bike/>:navigation==='motorcycle'?<Motorbike/>:ride?<CarFront/>:navigation==='drone'?<Drone/>:<Footprints/>}
               className="touch-target" aria-expanded={panel===travelPanel} onClick={()=>toggle(travelPanel)} data-space-panel={travelPanel}>
-              {ride ? ride.speed+' km/h' : navigation==='drone' ? altitude+' m' : walkTitle}
+              {swim ? <span className="space-swim-speed">{swim.speed.toFixed(1)} m/s
+                <span role="meter" aria-label={tr({zh:'体力',en:'Stamina'})} aria-valuenow={swim.stamina} aria-valuemin={0} aria-valuemax={100}>
+                  <span style={{width:swim.stamina+'%'}}/>
+                </span>
+              </span> : vessel ? <><span className="space-ship-name">{tr(vesselSpecs[vessel.kind].name)}</span>{vessel.knots.toFixed(1)+' '+tr({zh:'节',en:'kn'})}</> : ride ? rideSpeedDigits(ride)+' km/h' : navigation==='drone' ? altitude+' m' : walkTitle}
               <ChevronRight/>
             </GlassButton>}
             {immersive && <MouseLookButton host={host}/>}
           </div>}
           {compact && tour}
         </>}
-        {navigating && !unavailable && <div className="space-navigation" aria-label={tr({ zh:'镜头操作',en:'Camera navigation'})}>
+        {navigating && !unavailable && <div className="space-navigation" aria-label={tr({ zh:'移动与视角',en:'Movement and camera'})}>
+          {vessel && !touch && !vessel.order && !vessel.knots && !vessel.blocked &&
+            <div className="space-drive-keys">
+              <span>W S {tr({zh:'调速',en:'Throttle'})}</span>
+              <span>A D {tr({zh:'转舵',en:'Steer'})}</span>
+              <span>V {tr({zh:'换视角',en:'Camera'})}</span>
+            </div>}
+          {ride?.free && !ride.blocked && !ride.speed && !ride.metres && !touch &&
+            <div className="space-drive-keys">
+              <span>W {tr({zh:'前进',en:'Go'})}</span><span>S {tr({zh:'刹车或倒车',en:'Brake or reverse'})}</span>
+              <span>A D {tr({zh:'转向',en:'Steer'})}</span><span>E {tr({zh:'下车',en:'Dismount'})}</span>
+              {navigation==='motorcycle' && <span>V {ride.chase ? tr({zh:'骑手',en:'Rider'}) : tr({zh:'跟车',en:'Chase'})}</span>}
+              {navigation==='car' && <span>V {ride.chase ? tr({zh:'座舱',en:'Cabin'}) : tr({zh:'跟车',en:'Chase'})}</span>}
+            </div>}
           <div className="space-direction-pad" data-navigation={navigation}>
+            {swim && touch && <button type="button" className="space-control space-direction space-swim-boost" data-direction="run"
+              aria-label={tr({zh:'加速游泳',en:'Boost swimming speed'})}
+              onPointerDown={e=>{e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); scene.current?.navigationInput('run',true,'button:run');}}
+              onPointerUp={()=>scene.current?.navigationInput('run',false,'button:run')}
+              onPointerCancel={()=>scene.current?.navigationInput('run',false,'button:run')}
+              onLostPointerCapture={()=>scene.current?.navigationInput('run',false,'button:run')}
+              onKeyDown={e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();scene.current?.navigationInput('run',true,'button:run');}}}
+              onKeyUp={e=>{if(e.key===' '||e.key==='Enter')scene.current?.navigationInput('run',false,'button:run');}}
+              onBlur={()=>scene.current?.navigationInput('run',false,'button:run')}
+            >{tr({zh:'加速',en:'Boost'})}</button>}
+            {navigation==='walk' && <button type="button" className="space-control space-direction space-jump" data-direction="jump"
+              aria-keyshortcuts="Space" aria-label={jumpLabel} disabled={!!swim && (swim.climbing || (!swim.shore && swim.stamina<20))}
+              title={swim ? tr({zh:'空格冲刺，靠岸时按空格上岸',en:'Press Space to sprint or climb out near shore.'}) : tr({zh:'空格跳跃，按住 W 向前跳',en:'Press Space to jump. Hold W to jump forward.'})}
+              onPointerDown={e=>{if (e.button===0) { e.preventDefault(); scene.current?.jump(); }}}
+              onClick={e=>{if (e.detail===0) scene.current?.jump();}}>
+              {jumpLabel}{!touch && <kbd>{tr({zh:'空格',en:'Space'})}</kbd>}
+            </button>}
             {[
-              ...(navigation==='drone' && touch ? [] : DIRECTION_BUTTONS).map(direction => ({
-                id: navigation === 'drone' ? direction.look : direction.move,
-                icon: direction.icon,
-                label: navigation === 'drone' ? direction.lookLabel : ride
-                  ? direction.move === 'forward' ? (navigation==='bike' ? {zh:'蹬车',en:'Pedal'} : {zh:'加速',en:'Accelerate'})
+              ...DIRECTION_BUTTONS.map(direction => ({
+                id: direction.move,
+                icon: touch ? direction.icon : null,
+                label: swim ?
+                  direction.move==='forward' ? {zh:'向前游',en:'Swim forward'} :
+                  direction.move==='back' ? {zh:'向后游',en:'Swim backward'} :
+                  direction.move==='left' ? {zh:'向左游',en:'Swim left'} : {zh:'向右游',en:'Swim right'}
+                  : vessel ?
+                  direction.move==='forward' ? {zh:'加车',en:'Increase thrust'} :
+                  direction.move==='back' ? {zh:'减车或倒航',en:'Reduce thrust or reverse'} :
+                  direction.move==='left' ? {zh:'左舵',en:'Port'} : {zh:'右舵',en:'Starboard'}
+                  : ride
+                  ? direction.move === 'forward' ? (navigation==='motorcycle' ? {zh:'加油',en:'Throttle'} : navigation==='bike' ? {zh:'蹬车',en:'Pedal'} : {zh:'加速',en:'Accelerate'})
                   : direction.move === 'back' ? {zh:'刹车或倒退',en:'Brake or reverse'}
                   : direction.move === 'left' ? {zh:'向左转',en:'Steer left'} : {zh:'向右转',en:'Steer right'}
                   : direction.label,
-                shortcut: navigation === 'drone' ? direction.arrow : `${direction.key} / ${direction.arrow}`,
+                shortcut: direction.key, binding: direction.key,
               })),
+              ...(ride ? [{ id:'brake', icon:null, label:{zh:'制动',en:'Brake'}, shortcut:tr({zh:'空格',en:'Space'}), binding:'Space' }] : []),
               ...(navigation === 'drone' ? [
-                { id: 'up', icon: ArrowUpFromLine, label: { zh: '上升', en: 'Ascend' }, shortcut: 'R / E' },
-                { id: 'down', icon: ArrowDownToLine, label: { zh: '下降', en: 'Descend' }, shortcut: 'F / Q' },
-                ...DIRECTION_BUTTONS.map(direction => ({ id: direction.move, icon: touch ? direction.icon : null, label: direction.label, shortcut: direction.key })),
+                { id: 'up', icon: ArrowUpFromLine, label: { zh: '上升', en: 'Ascend' }, shortcut: 'R / E', binding: 'R E' },
+                { id: 'down', icon: ArrowDownToLine, label: { zh: '下降', en: 'Descend' }, shortcut: 'F / Q', binding: 'F Q' },
               ] : []),
-            ].map(({ id, icon: Icon, label, shortcut }) => <button className="space-control space-direction" data-direction={id} key={id} aria-label={tr(label)} title={`${tr(label)} (${shortcut})`}
+              ...(!touch ? DIRECTION_BUTTONS.map(direction => ({
+                id: direction.look, icon: direction.icon, label: direction.lookLabel, shortcut: direction.glyph, binding: direction.arrow,
+              })) : []),
+            ].map(({ id, icon: Icon, label, shortcut, binding }) => <button className={id==='brake'?'space-control space-direction space-jump':'space-control space-direction'} data-direction={id} key={id} aria-label={tr(label)} aria-keyshortcuts={binding} title={`${tr(label)} (${shortcut})`}
               onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); scene.current?.navigationInput(id, true, `pointer:${e.pointerId}`); }}
               onPointerUp={e => scene.current?.navigationInput(id, false, `pointer:${e.pointerId}`)}
               onPointerCancel={e => scene.current?.navigationInput(id, false, `pointer:${e.pointerId}`)}
               onLostPointerCapture={e => scene.current?.navigationInput(id, false, `pointer:${e.pointerId}`)}
               onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); scene.current?.navigationInput(id, true, `button:${id}`); } }}
-              onKeyUp={() => scene.current?.navigationInput(id, false, `button:${id}`)}
+              onKeyUp={e => { if (e.key === ' ' || e.key === 'Enter') scene.current?.navigationInput(id, false, `button:${id}`); }}
               onBlur={() => scene.current?.navigationInput(id, false, `button:${id}`)}
-            >{Icon ? <Icon size={18} /> : shortcut}{(id === 'up' || id === 'down') && <span>{tr(label)}</span>}</button>)}
+            >{id==='brake'?<>{tr(label)}{!touch&&<kbd>{shortcut}</kbd>}</>:Icon ? <Icon size={18} /> : shortcut}{(id === 'up' || id === 'down') && <span>{tr(label)}</span>}</button>)}
           </div>
         </div>}
         {placing && <div className="space-placement" role="status"><span>{tr({ zh: '点击地面、展台或桌面；桌上自动使用手持大小', en: 'Click a floor, plinth or tabletop. Tables use a handheld cube size.' })}</span><ClearButton variant="standalone" onClick={cancel} ariaLabel={tr({ zh: '取消摆放', en: 'Cancel placement' })} /></div>}
-        {unavailable && <div className="space-unavailable" role="alert"><p>{tr({ zh: '3D 画面暂时不可用。可先导出布局，再刷新页面重试。', en: 'The 3D view is unavailable. Export your layout, then reload the page to retry.' })}</p><button className="space-control" onClick={exportLayout}><ArrowDownToLine size={16} />{tr({ zh: '导出布局', en: 'Export layout' })}</button><button className="space-control" onClick={() => window.location.reload()}><RotateCw size={16} />{tr({ zh: '刷新页面', en: 'Reload page' })}</button></div>}
+        {unavailable && <div className="space-unavailable" role="alert">
+          <p>{tr({ zh: '3D 画面暂时不可用，布局已保留。', en: 'The 3D view is unavailable. Your layout is preserved.' })}</p>
+          <button className="space-control" onClick={restartGraphics}><RotateCcw size={16}/>{tr({zh:'恢复画面',en:'Restore view'})}</button>
+          <button className="space-control" onClick={exportLayout}><ArrowDownToLine size={16} />{tr({ zh: '导出布局', en: 'Export layout' })}</button>
+          <button className="space-control" onClick={() => window.location.reload()}><RotateCw size={16} />{tr({ zh: '刷新页面', en: 'Reload page' })}</button>
+        </div>}
       </div>
 
       {panel && <SpacePanel key={panel} name={panel} title={title[panel]} close={dismiss}>
         {city && (panel==='places' || panel==='walkStart' || panel==='travel') &&
-          <Shortcut icon={<MapPin/>} label={title.map} hint={<ChevronRight/>} disabled={!sceneReady} onClick={()=>toggle('map')}/>}
+          <Shortcut icon={<MapPin/>} label={title.map} hint={<kbd>G</kbd>} disabled={!sceneReady} onClick={openMap}/>}
         {panelContent()}
       </SpacePanel>}
       {panel!=='help' && <div className="sr-only">{shortcuts}</div>}
       {city && <a className="space-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>}
     </main>
+    {worldMap && <SpaceRecoveryBoundary onError={closeAtlas}>
+      <Suspense fallback={<ClientLoadStatus/>}>
+        <CityAtlas initialMode={atlasMode} onClose={closeAtlas} visit={visitCity} />
+      </Suspense>
+    </SpaceRecoveryBoundary>}
+    </>
   );
 }

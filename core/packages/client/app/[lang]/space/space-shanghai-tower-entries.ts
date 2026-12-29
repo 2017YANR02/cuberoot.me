@@ -84,25 +84,76 @@ function office(k:PodiumKit) {
   doorway(k,entry.line,[-1,-.05],5.31,3.09,1.55,entry.rotors);
 }
 
-function hotel(k:PodiumKit) {
-  const {g,steel,lamps}=k;
+// TOTO, J Hotel Shanghai Tower, p. 17 (entrance photograph). Keep the
+// surveyed fan and lamp centres. Flange widths and reveals are estimates.
+function hotelCanopy({g,posts,steel,glass}:PodiumKit) {
   const entry=entrances.hotel;
+  const ribs=entry.ribs as Vec3[][], beam=entry.beam as Vec3[];
+  const glazing=ribs[0][0][1]+.019, thickness=.024;
+  const outline=entry.glass as Plan, plan=corners(outline);
+  g.extrude({points:plan},glazing,thickness,glass);
+
+  // Recess the web behind two broad flanges, with a folded lower edge.
+  // Seat the glass 2 mm into the top flange to avoid coincident faces.
+  const y=glazing-.219;
+  const section:Plan=[
+    [-.103,y],[.103,y],[.124,y+.018],[.124,y+.046],[.034,y+.046],
+    [.034,glazing-.046],[.139,glazing-.046],[.139,glazing+.002],
+    [-.139,glazing+.002],[-.139,glazing-.046],[-.034,glazing-.046],
+    [-.034,y+.046],[-.124,y+.046],[-.124,y+.018],
+  ];
+
+  // The four columns stop short of the last bays. A continuous saddle over
+  // the curved bearer picks up the outboard ribs as well as the middle ones.
+  posts.chain(beam,.41,10);
+  const saddle:Vec3[]=[];
+  for(const [bay,[a,b]] of ribs.entries()) {
+    const root:Point=[a[0],a[2]], tip:Point=[b[0],b[2]];
+    const span=length(root,tip), f=front(tip,root);
+    saddle.push(up(between(root,tip,.19),beam[0][1]+.211));
+
+    // Close both cut ends explicitly since these ribs face the drive.
+    const cut=(u:number)=>section.map(([d,h])=>f(u,h,d));
+    const start=cut(-span/2), end=cut(span/2);
+    for(let i=0;i<section.length;i++){
+      const j=(i+1)%section.length;
+      const finish=i===1||j===0?steel:posts;
+      finish.quad(start[i],end[i],end[j],start[j]);
+    }
+    for(const [i,j,l,m] of [[0,1,2,13],[13,2,3,12],[11,4,5,10],[9,6,7,8]]){
+      posts.quad(start[i],start[j],start[l],start[m]);
+      posts.quad(end[m],end[l],end[j],end[i]);
+    }
+    // The outline comes back along the overhanging edge in reverse bay
+    // order. Its two end rails already serve as the outermost glazing bars.
+    if(bay>0 && bay<ribs.length-1) {
+      const cap=glazing+thickness+.009;
+      steel.strut(up(root,cap),up(outline[outline.length-1-bay],cap),.082,4,.02);
+    }
+  }
+  posts.chain(saddle,.326,4,false,.102);
+  for(const line of entry.ties as Vec3[][]) {
+    posts.chain(line.map(p=>lift(p,-.025)),.088,4,false,.087);
+  }
+  // Slim return wrapping the actual glass outline, including its overhang
+  // beyond the shorter rib tips. The upper lip catches light from the drive.
+  posts.chain(plan.map(p=>up(p,glazing-.019)),.085,4,true,.091);
+  steel.chain(plan.map(p=>up(p,glazing+thickness+.012)),.109,4,true,.022);
+}
+
+function hotel(k:PodiumKit) {
+  const {g,lamps}=k;
+  const entry=entrances.hotel;
+  hotelCanopy(k);
   for(const [x,z,angle] of entry.posts){
     const f=localFace(x,z,angle*Math.PI/180);
     panel(g,f,[.51,5.13,.46],[0,2.584,0],k.trim);
     for(const y of [.178,5.02])panel(g,f,[.527,.112,.472],[0,y,0],k.bronze);
   }
-  steel.chain(entry.beam as Vec3[],.41,10);
-  for(const [a,b] of entry.ribs as Vec3[][]){
-    steel.strut(a,b,.23,4,.37);
-    for(const p of [a,b])g.box([.27,.39,.24],p,k.seal);
-  }
-  for(const line of entry.ties as Vec3[][]) steel.chain(line,.087,6);
   for (const p of entry.lamps as Vec3[]) {
     g.add(new THREE.CylinderGeometry(.108,.089,.099,8),k.seal,lift(p,.015));
     g.add(new THREE.CylinderGeometry(.064,.072,.046,8),k.light,lift(p,-.05));
   }
-  g.extrude({points:corners(entry.glass as Plan)},5.539,.024,k.glass);
   g.extrude({points:corners(entry.end as Plan)},4.78,.49,k.bronze);
   lamps.chain(entry.end.map(q=>up(q,4.736)),.083,4,true);
   doorway(k,entry.line,[.966,-.259],4.878,3.02,1.57,[entry.rotor]);

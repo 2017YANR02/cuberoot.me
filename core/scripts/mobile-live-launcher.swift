@@ -44,7 +44,7 @@ private let prefersChinese = (Locale.preferredLanguages.first ?? "en").hasPrefix
 func localized(_ zh: String, _ en: String) -> String { prefersChinese ? zh : en }
 
 private enum WorkbenchPage: String, CaseIterable, Identifiable {
-    case dashboard, workspace, localServer, communication, overview, desktopDevices, videoTools, shortcuts, scrambleStats, authTests, ci, links
+    case dashboard, workspace, localServer, communication, office, overview, desktopDevices, videoTools, shortcuts, scrambleStats, authTests, ci, links
     var id: Self { self }
     var name: String {
         switch self {
@@ -52,6 +52,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .workspace: localized("控制台", "Console")
         case .localServer: localized("本地服务器", "Local Server")
         case .communication: localized("协作", "Collaboration")
+        case .office: localized("AI 办公室", "AI Office")
         case .scrambleStats: localized("打乱统计", "Scramble Statistics")
         case .shortcuts: localized("快捷指令", "Shortcuts")
         case .videoTools: localized("视频工具", "Video Tools")
@@ -68,6 +69,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .workspace: "square.grid.2x2"
         case .localServer: "server.rack"
         case .communication: "text.bubble"
+        case .office: "building.2"
         case .scrambleStats: "chart.bar.xaxis"
         case .shortcuts: "square.2.layers.3d"
         case .videoTools: "film"
@@ -381,7 +383,9 @@ private struct WorkbenchSidebar: View {
     @AppStorage("CubeRootDevSidebarToolsExpanded") private var toolsExpanded = false
 
     private var pages: [WorkbenchPage] {
-        WorkbenchPage.allCases.filter { $0 != .scrambleStats || ScrambleStatsPanel.available }
+        WorkbenchPage.allCases.filter {
+            ($0 != .scrambleStats || ScrambleStatsPanel.available) && ($0 != .office || WorkspaceOffice.available)
+        }
     }
 
     var body: some View {
@@ -473,6 +477,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
     private var appearanceRequest = 0
     private var appearanceOverlay: NSImageView?
     private var nativePanel: NSView?
+    private let office = WorkspaceOffice(project: "cuberoot.me", configure: DevLiveUpdate.trackEdits)
     private let localPages = NativeWorkbench()
     private lazy var localPageView = localPages.host()
     private func showLocalPage(_ page: WorkbenchPage) {
@@ -814,7 +819,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                     }, views: { [weak self] in
                         guard let self else { return [] }
                         return [self.workbenchView, self.employeeWorkspaceView, self.communicationView,
-                                self.cachedCommunication?.view, self.hoursView]
+                                self.cachedCommunication?.view, self.hoursView, self.office.updateView]
                     }) { [weak self] in
                         guard let self, [.dashboard, .localServer, .workspace].contains(self.selection.page),
                               !self.serverTerminal.running, !self.serverTerminal.busy, !self.statsTerminal.running, !self.authTests.running,
@@ -1324,11 +1329,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             }
             workspaceSourceControl = arranged.last as? NSSegmentedControl
             bar.isHidden = true
-            for constraint in panel.constraints where (constraint.firstItem === web && constraint.firstAttribute == .top)
-                || (constraint.secondItem === web && constraint.secondAttribute == .top) {
-                constraint.isActive = false
-            }
-            web.topAnchor.constraint(equalTo: panel.topAnchor).isActive = true
+            employeeWorkspace.useWindowToolbar()
             if let backButton = workspaceBackButton {
                 workspaceBackObservation = backButton.observe(\.isEnabled, options: [.initial, .new]) { [weak self] button, _ in
                     DispatchQueue.main.async { self?.workspaceBackItem?.isEnabled = button.isEnabled }
@@ -1432,6 +1433,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         }
         nativePanel?.removeFromSuperview()
         nativePanel = nil
+        if page != .office, office.isViewLoaded { office.view.isHidden = true }
         if page != .workspace {
             if employeeWorkspace.isViewLoaded { employeeWorkspace.view.isHidden = true }
             clearWorkspaceLoading()
@@ -1442,6 +1444,18 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 if communicationReady { communicationView.isHidden = true }
             }
             clearCommunicationStatus()
+            if page == .office {
+                let panel = office.view
+                if panel.superview == nil {
+                    panel.frame = container.bounds
+                    panel.autoresizingMask = [.width, .height]
+                    container.addSubview(panel, positioned: .above, relativeTo: nil)
+                }
+                workbenchView.isHidden = true
+                panel.isHidden = false
+                office.reveal()
+                return
+            }
             if [.desktopDevices, .videoTools, .shortcuts, .scrambleStats, .localServer, .authTests].contains(page) {
                 // A preloading WebKit document can still be visible behind a transparent hosting view.
                 func nativePage<Content: View>(_ content: Content) -> NSView {
@@ -1774,8 +1788,8 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             }
         } else if message.webView === workbenchView, let origin, sameOrigin(url, origin) {
             if message.name == "workbenchPage", let raw = message.body as? String {
-                if selection.page != .communication, selection.page != .workspace, nativePanel == nil,
-                   let page = WorkbenchPage(rawValue: raw), page != .desktopDevices, page != .videoTools, page != .shortcuts, page != .authTests {
+                if selection.page != .communication, selection.page != .workspace, selection.page != .office, nativePanel == nil,
+                   let page = WorkbenchPage(rawValue: raw), page != .office, page != .desktopDevices, page != .videoTools, page != .shortcuts, page != .authTests {
                     selection.page = page
                     if [.dashboard, .overview, .ci, .links].contains(page) { showLocalPage(page) }
                     updateCommunicationToolbar()
@@ -2027,6 +2041,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        office.detach()
         WorkspaceRouter.shared.stop()
         authTests.stop()
         statsTerminal.stop()

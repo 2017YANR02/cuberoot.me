@@ -5,6 +5,7 @@ import { buildDoors } from './doors';
 import { buildInterior } from './interior';
 import { buildSeats } from './seats';
 import { addScreen } from './screen';
+import { streetWheels } from './street-wheels';
 import { axles, type CabKit, type Motion, type PartId, type XYZ } from './kit';
 
 type Joint = {
@@ -53,15 +54,25 @@ export class Cybercab implements CabKit {
   readonly alloy=new THREE.MeshStandardMaterial({color:0xbcc3ca,metalness:.74,roughness:.32});
   readonly rubber=new THREE.MeshStandardMaterial({color:0x202327,metalness:.025,roughness:.78});
   readonly screen:ReturnType<typeof addScreen>;
+  private readonly brakeLight:THREE.MeshStandardMaterial;
 
   constructor(readonly ride:boolean) {
     this.root.name='Cybercab';
     if (ride) this.glass.opacity=.075;
-    buildShell(this);
+    this.brakeLight=buildShell(this);
+    if (ride) streetWheels(this);
     buildDoors(this);
     buildInterior(this);
     buildSeats(this);
     this.screen=addScreen(this);
+  }
+
+  street(exterior:boolean, brake:boolean, metres:number, steer:number) {
+    if (!this.ride) return;
+    this.part('glass').visible=this.part('tires').visible=this.part('tail').visible=exterior;
+    this.glass.opacity=exterior ? .79 : .075;
+    this.brakeLight.emissiveIntensity=brake ? 3.2 : .42;
+    if (exterior) this.pose(-metres/axles[0].radius,steer,0);
   }
 
   part(id:PartId) {

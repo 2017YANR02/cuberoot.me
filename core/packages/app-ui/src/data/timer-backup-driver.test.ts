@@ -19,6 +19,30 @@ it('reads each IndexedDB result array once regardless of the number of records',
   }
 });
 
+it('reopens durable rows after a failed launch without replacing existing solves', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  const backend = indexedTimerRows('launch');
+  const read = vi.fn(backend.read);
+  const commit = vi.fn(backend.commit);
+  configureTimerStorage({ read, commit });
+  const original = await new TimerRepository(new IndexedDbTimerStoreDriver()).addSolve({
+    event: '333', scramble: 'R', timeMs: 12340, penalty: 'ok',
+  });
+  const repo = new TimerRepository(new IndexedDbTimerStoreDriver());
+  commit.mockClear();
+  read.mockRejectedValueOnce(new Error('storage busy'));
+  await expect(repo.open()).rejects.toThrow('storage busy');
+  // A readable but invalid header is cached by the row decoder. Retry must
+  // discard that in-memory snapshot and read the actual database again.
+  const rows = await backend.read();
+  const header = JSON.parse(new Map(rows).get('header')!);
+  header.envelope.schemaVersion = 999;
+  read.mockResolvedValueOnce(rows.map(([k, v]) => [k, k === 'header' ? JSON.stringify(header) : v]));
+  await expect(repo.open()).rejects.toBeInstanceOf(CorruptTimerStoreError);
+  expect((await repo.open()).database).toEqual(original.database);
+  expect(commit).not.toHaveBeenCalled();
+});
+
 it('reloads a competing write before retrying an append and preserves its target session', async () => {
   vi.stubGlobal('indexedDB', new IDBFactory());
   const open = () => new TimerRepository(new IndexedDbTimerStoreDriver());

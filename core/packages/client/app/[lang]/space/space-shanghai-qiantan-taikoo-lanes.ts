@@ -1,7 +1,9 @@
 import { between, length, planPoint, roundedPlan, type Plan } from './space-shanghai-block';
+import type { ShanghaiSite } from './space-shanghai-lujiazui';
 import {
-  expand, face, fillet, pitch, plot, point, rect, retail, roof, service, signs, stretch, type Site,
+  expand, face, fillet, pitch, plot, point, rect, retail, roof, service, signs, stretch, taikooSite, type Site,
 } from './space-shanghai-qiantan-taikoo-kit';
+import { Members } from './space-shanghai-tower-members';
 
 // The dashed division on the L01 plan crosses the park. A single shared
 // breakline keeps both pavement batches flush and clear of the existing
@@ -55,6 +57,13 @@ function outerStreet(k:Site) {
   }
 }
 
+const westFace = stretch(point(375,545),point(404,479));
+const garden = { span: 28.64, centre: -.267, depth: .345 };
+const slot = { span: 29.12, centre: -.57, depth: .179, y: 5.123, height: .06 };
+const streetTrees = [-12.42, -6, 0, 6, 12.42].map(x => ({
+  x, root: planPoint(westFace, x, -3.455), height: 4.43 + .18 * Math.sin(x),
+}));
+
 function west(k:Site) {
   const {m,planting,beam}=k;
   const westCorner:Plan=[[427,459],[464,413],[506,431],[479,483]];
@@ -65,10 +74,10 @@ function west(k:Site) {
   service(k,face(413,540,-1.082),roof+.129,20.83,8.67,2.48);
   // On the western approach the low window band gives way to a continuous
   // planted plane, with strip lighting under the white rainscreen.
-  const f=stretch(point(375,545),point(404,479));
-  beam(f,0,2.603,-.267,28.64,5.08,.345,m.bush);
-  beam(f,0,5.123,-.57,29.12,.06,.179,m.night);
-  for(const x of [-12.42,-6,0,6,12.42])k.tree(planPoint(f,x,-3.455),0,4.43+.18*Math.sin(x),x);
+  const f=westFace;
+  beam(f,0,2.603,garden.centre,garden.span,5.08,garden.depth,m.bush);
+  beam(f,0,slot.y,slot.centre,slot.span,slot.height,slot.depth,m.night);
+  for (const { x, root, height } of streetTrees) k.tree(root, 0, height, x);
   planting(plot([[386,571],[398,541],[421,497]]),roof+.106,1.86,.757,16,3.1);
   planting(plot([[451,465],[464,467],[479,472]]),roof+.098,1.134,.769,10,1.23,true);
   const deck=fillet(plot([[470,467],[496,467],[507,478],[535,485],[535,496],[499,490],[479,484]]),1.77,4);
@@ -169,3 +178,109 @@ export function rainGarden(k:Site) {
     tree(point(x,z),0,5.96+.6*Math.sin(z),x*.15);
   }
 }
+
+// The modular planting follows the horizontal movement of the stonework.
+// Leave dark pockets of the original hedge visible between the higher runs.
+// https://sghexport.shobserver.com/html/baijiahao/2023/11/04/1168685.html
+function westPlanting({ g, m }: Site) {
+  const leaf = new Members(g, m.turf), shade = new Members(g, m.bush);
+  const back = garden.centre - garden.depth / 2;
+  const end = garden.span / 2 - .092;
+  // Bend all courses in the same frame. The falloff keeps both edges
+  // clear of the footway and the existing warm light under the eave.
+  function height(x: number, h: number) {
+    const ripple = .32 * Math.sin(.334 * x + .37 * h) + .16 * Math.cos(.72 * x - .29 * h);
+    return h + ripple * Math.sin(.616 * h);
+  }
+  // Short, staggered clumps grow from the existing bed. A few broad
+  // hanging leaves curl over its shaded lower edges at walking height.
+  for (let row = 0; row < 7; row++) {
+    const count = [24, 19, 22, 25, 21, 23, 18][row];
+    const join = (i: number) => end * (2 * i / count - 1)
+      + (i === 0 || i === count ? 0 : .188 * Math.sin(i * 2.39 + row * 3.72));
+    for (let i = 0; i < count; i++) {
+      const start = join(i), width = join(i + 1) - start;
+      const phase = i * 2.4 + row * 3.79;
+      const c = Math.cos(phase), s = Math.sin(phase), d = .092 + .037 * Math.cos(phase * 1.61);
+      function pointAt(t: number, h: number, out = 0) {
+        const x = start + t * width;
+        return westFace(x, height(x, .146 + .689 * (row + h)), back - out);
+      }
+      const leftHeight = .56 + .116 * s, rightHeight = .53 - .13 * c;
+      const a = pointAt(.31, leftHeight, d), b = pointAt(.69, rightHeight, d * .89);
+      const rim = [
+        pointAt(.024, .55 - .22 * c), pointAt(.18 + .1 * s, .82 + .14 * c),
+        pointAt(.49 + .087 * c, .94 - .035 * s), pointAt(.85 - .069 * s, .81 + .11 * c),
+        pointAt(.97, .4 - .17 * s), pointAt(.84 - .12 * s, .121 + .095 * c),
+        pointAt(.36 + .079 * s, .068 - .057 * c), pointAt(.12, .166 + .108 * s),
+      ];
+      shade.quad(a, rim[0], rim[1], rim[2]);
+      shade.quad(rim[2], rim[3], b, a);
+      shade.quad(b, rim[3], rim[4], rim[5]);
+      shade.quad(a, b, rim[5], rim[6]);
+      shade.quad(a, rim[6], rim[7], rim[0]);
+      for (const side of signs) {
+        const twist = Math.sin(3.057 * phase + side * 1.515);
+        if (twist < -.54) continue;
+        const stem = side < 0 ? a : b;
+        const u = .5 + side * .19, lean = .204 * s - .044 * c * side;
+        const v = .033 + .095 * c * side;
+        const h = (v + (side < 0 ? leftHeight : rightHeight)) * .5;
+        const w = .084 + .042 * twist, x = u + lean * .5;
+        const blade = s * side > -.12 ? leaf : shade;
+        const tip = pointAt(u + lean, v, d + .06 + .032 * s);
+        const right = pointAt(x + w, h + .022, d + .035);
+        const mid = pointAt(x, h, d + .086 + .026 * twist);
+        const left = pointAt(x - w, h - .022, d + .041);
+        blade.quad(mid, stem, right, tip);
+        blade.quad(mid, tip, left, stem);
+      }
+    }
+  }
+  shade.flush();
+  leaf.flush();
+}
+
+// The strip is already present in the baked model. Only close the gap
+// from the top of its lens to the underside of the projecting slab.
+// https://www.toto.com/en/project/pdf/Shangri-La_Qiantan.pdf
+function westSoffit({ g, m }: Site) {
+  const metal = new Members(g, m.bronze);
+  const low = slot.y + slot.height / 2, high = pitch[1] - .71;
+  const front = slot.centre - slot.depth / 2, rear = slot.centre + slot.depth / 2;
+  const end = (u: number) => [
+    westFace(u, low, front), westFace(u, high, front - .083),
+    westFace(u, high, rear + .058), westFace(u, low, rear),
+  ] as const;
+  const a = end(-slot.span / 2), b = end(slot.span / 2);
+  metal.quad(a[0], a[1], b[1], b[0]);
+  metal.quad(b[3], b[2], a[2], a[3]);
+  metal.quad(...b);
+  metal.quad(a[3], a[2], a[1], a[0]);
+  metal.flush();
+}
+
+export const qiantanTaikooWestDetails: ShanghaiSite = {
+  key: 'qiantanTaikooWestDetails',
+  ways: [],
+  requires: [1206370537, 1206370536, 1206364719],
+  build(lots, material, font) {
+    const site = taikooSite(lots, material, font);
+    const { g, m } = site;
+    g.group.name = 'Taikoo Li Qiantan west frontage';
+    m.turf.name = g.group.name + ' foliage';
+    m.bush.name = g.group.name + ' shaded leaves';
+    m.bronze.name = g.group.name + ' bronze and trunks';
+    westPlanting(site);
+    westSoffit(site);
+    // The pavement stops before the trees. Extend their open hexagonal
+    // trunks to the baked street at -0.9985 m and the last kerb at -0.64 m.
+    for (const { root, x, height } of streetTrees) {
+      const drop = x === 12.42 ? .20 : .5585;
+      site.pillar(root, -drop, drop, .023 * height, m.bronze);
+    }
+    const p = g.group.position;
+    p.set(Math.fround(p.x), Math.fround(p.y), Math.fround(p.z));
+    return site.group();
+  },
+};

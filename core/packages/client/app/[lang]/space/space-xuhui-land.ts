@@ -146,9 +146,30 @@ function beds(p:Plot) {
   for(const [x,z,w,depth] of [[45,-13.55,2.75,4.22],[108.4,-8.59,3.07,3.24],[111.92,74.05,2.65,11.94]]){
     p.box('granite-pavers',x,parkGrade(x,z)-.15,z,w,.341,depth);
   }
+
+  // The three roof flights meet the lower plaza at a hard edge. Keep a
+  // shallow landing on each side of the run so the walk index has a
+  // horizontal contact before the first riser and after the last tread.
+  // The upper platforms extend into the roof, while the outer ends stop at
+  // the edge so they do not create a bridge over the lawn.
+  const landing=(start:Point,end:Point,lower:number,upper:number,width:number,run:number)=>{
+    const a=heading(start,end);
+    const platform=(centre:Point,sign:number,level:number)=>{
+      const p0=offset(centre[0],centre[1],a,0,-width/2);
+      const p1=offset(centre[0],centre[1],a,0,width/2);
+      const p2=offset(centre[0],centre[1],a,sign*run,width/2);
+      const p3=offset(centre[0],centre[1],a,sign*run,-width/2);
+      p.slab('granite-pavers',[p0,p1,p2,p3],level-.04,level);
+    };
+    platform(start,-1,lower);
+    platform(end,1,upper);
+  };
   steps(p,[45,-21.61],[45,-15.66],plaza,apron,2.73,19);
+  landing([45,-21.61],[45,-15.66],plaza,apron,2.73,.86);
   steps(p,[108.4,-18.29],[108.4,-10.21],plaza,apron+1.08,3.04,26);
+  landing([108.4,-18.29],[108.4,-10.21],plaza,apron+1.08,3.04,.86);
   steps(p,[111.92,86.03],[111.92,80.02],plaza,apron,2.63,19);
+  landing([111.92,86.03],[111.92,80.02],plaza,apron,2.63,.86);
 }
 
 export function railCord(p:Plot,path:Plan,grade:Grade,level=.62,spacing=2.64){

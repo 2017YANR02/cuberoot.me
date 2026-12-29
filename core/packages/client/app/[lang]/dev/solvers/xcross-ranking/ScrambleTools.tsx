@@ -171,7 +171,7 @@ export function ScrambleEditor({ initial, baseline, bottom, stage, slot, apply, 
 }
 
 export function ScrambleInfo({ lesson, edit, leadIn }: {
-  lesson: Pick<Lesson, 'pos' | 'stage'>; edit: () => void; leadIn?: string;
+  lesson: Pick<Lesson, 'pos' | 'stage'>; edit?: () => void; leadIn?: string;
 }) {
   const t = useT();
   const { pos, stage } = lesson;
@@ -198,8 +198,10 @@ export function ScrambleInfo({ lesson, edit, leadIn }: {
       <div className="xc-inline">
         {leadIn !== undefined && pos.scramble !== setup && copyButton(setup, 'setup', t('复制完整准备步骤', 'Copy full setup'))}
         {copyButton(pos.scramble, 'scramble', t('复制打乱', 'Copy scramble'))}
-        <button data-xc-control type="button" className="xc-quiet" onClick={edit}>{t('编辑打乱', 'Edit scramble')}</button>
-        <Link href={`/timer?${query}`} prefetch={false} className="xc-quiet">{t('在计时器中打开', 'Open in timer')}<ExternalLink size={14} /></Link>
+        {edit && <>
+          <button data-xc-control type="button" className="xc-quiet" onClick={edit}>{t('编辑打乱', 'Edit scramble')}</button>
+          <Link href={`/timer?${query}`} prefetch={false} className="xc-quiet">{t('在计时器中打开', 'Open in timer')}<ExternalLink size={14} /></Link>
+        </>}
         {pos.scramble === blueScramble && <Link href="/recon/3078" prefetch={false} className="xc-quiet">{t('看选手复盘', 'View reconstruction')}<ExternalLink size={14} /></Link>}
       </div>
     </div>
@@ -215,11 +217,11 @@ export function MethodInfo({ lesson }: { lesson: Lesson }) {
       {lesson.count > 0 ? <p>{t(`这次保留了 ${lesson.count} 条通过复核的不同路线。最短解是 ${lesson.min} 步。每转一个外层算一步，半圈也算一步，起始转体不算。`,
         `${lesson.count} distinct routes passed replay for this scramble. The minimum is ${lesson.min} moves. Each outer turn counts once, including half turns. Initial rotations do not count.`)}</p>
         : <p>{t('例题按要练的技巧编排。短解对照以同一底色、任意目标槽为准，所以有时会换一对。', 'Each exercise illustrates a specific idea. The shortest comparison keeps the same bottom colour but can use different slots.')}</p>}
-      <p>{t('先看十字棱之间的相对位置，再看有没有连着的角棱、一步能搭成的柱块，或能借位的半槽。能保留的连接越多，要同时追的块就越少。', 'Check the spacing of cross edges. Look for ready pairs, blocks that can form in one turn and half-filled slots. Keeping connections reduces the number of pieces to track.')}</p>
-      <p>{t('自定义题会比较最短和稍长的走法，也会尝试在简单的十字路线中插入配对动作。每条推荐都按块重放。搜索有范围限制，可能还有更适合你的路线。', 'For custom scrambles we compare short routes and try inserting familiar moves into simpler plans. Each recommendation is replayed piece by piece. The search is bounded. You may find another route you prefer.')}</p>
+      <p>{t('选一个带底色的角，用手指遮住一种颜色。剩下两色就指向一个搭档，可能是中层棱，也可能是十字棱。两块已连上时，避开被遮贴纸朝向的面，就能带着它们一起走。', 'Cover one sticker on a bottom-colour corner. The other two colours name its partner, a middle or cross edge. Once joined, avoid the face of the covered sticker to keep them together.')}</p>
+      <p>{t('自定义题会从眼前的连接出发，试着保住它做十字，也会尝试在十字里插入配对动作。每条推荐都逐步复核，再和短解比较。搜索范围有限，欢迎试出自己的走法。', 'We try building the cross around a visible connection or adding a pairing move to a cross plan. Each route is replayed and compared with short solutions. The search is bounded. You might find a route you like better.')}</p>
       <p>{t('做十字的同时完成一对叫 XCross。先做完十字再接一对，叫 Cross+1。先后顺序不同，练习时只要达到十字和指定的整槽数量就算成功。', 'An XCross builds a pair along with the cross. Cross+1 finishes the cross before adding the pair. In free practice, either route counts if the cross and the required number of slots are solved.')}</p>
       <div className="xc-inline">
-        <a href="https://jperm.net/3x3/cfop/cross" target="_blank" rel="noreferrer">J Perm {t('十字观察', 'Cross inspection')}</a>
+        <a href="https://www.jperm.net/tutorials/3x3/cfop/cross.php" target="_blank" rel="noreferrer">J Perm {t('十字观察', 'Cross inspection')}</a>
         <a href="https://yukirubik333.wordpress.com/2024/11/23/x-cross/" target="_blank" rel="noreferrer">{t('高手的 XCross 实例', 'XCross examples')}</a>
         <a href="https://www.speedsolving.com/wiki/index.php/Keyhole_First_Two_Layers" target="_blank" rel="noreferrer">{t('钥匙孔 F2L', 'Keyhole F2L')}</a>
       </div>

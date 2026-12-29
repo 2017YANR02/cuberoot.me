@@ -164,6 +164,34 @@ it.each(['exhausted', 'state_limit', 'solved'])('retains the forward %s status w
   expect(errors).not.toHaveBeenCalled();
 });
 
+it.each(['solved', 'already_solved'])('publishes a complete forward %s path while the reverse batch is still running', async status => {
+  const { ParallelSearch } = await import('@/lib/video-recon/pose-fitter/runtime/parallel-search.mjs');
+  const reverse = Promise.withResolvers<never>();
+  const report = vi.fn(), error = vi.fn(), disposed = [vi.fn(), vi.fn()];
+  const driver = new ParallelSearch({
+    report, error,
+    spawn: direction => ({
+      dispose() {
+        disposed[direction]();
+        if (direction) reverse.reject(Error('Search disposed'));
+      },
+      async request(request) {
+        if (request.type !== 'advance_side') return { stats: { evaluated_states: 0 } };
+        if (direction) return reverse.promise;
+        return { status, stats: { evaluated_states: 7 }, steps: [] };
+      },
+    }),
+  });
+  driver.request({ type: 'init', config: { state_limit: 100 } });
+  driver.request({ type: 'end' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(report.mock.calls.at(-1)?.[0].result).toMatchObject({
+    status, join_frame_index: null, stats: { forward_expanded: 7, backward_expanded: 0 },
+  });
+  disposed.forEach(dispose => expect(dispose).toHaveBeenCalledOnce());
+  expect(error).not.toHaveBeenCalled();
+});
+
 it('keeps live recovery ticks ordered and dense across duplicate milliseconds and failed fits', async () => {
   const postMessage = vi.fn();
   vi.stubGlobal('Worker', class { postMessage = postMessage; terminate() {} });

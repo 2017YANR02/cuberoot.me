@@ -12,6 +12,7 @@ import PageBackLink from '@/components/PageBackLink';
 import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
 import { T } from '@/i18n/tr';
+import { VIDEO_EVENTS, type VideoEvent } from '@/lib/video-recon/multi/types';
 import type { VideoReconHandoff } from '../video-recon/VideoReconClient';
 import { SendToFilm, type FilmHandoff } from './film/handoff';
 import FrameCountPage from './FrameCountPage';
@@ -37,6 +38,7 @@ function VideoToolsLoading() {
 export default function VideoToolsPage({ title }: { title: string }) {
   const t = useT();
   const [requestedMode, setMode] = useQueryState('mode', parseAsStringEnum<Mode>([...MODES]).withDefault('frames').withOptions({ history: 'push' }));
+  const [reviewEvent, setReviewEvent] = useQueryState('event', parseAsStringEnum<VideoEvent>([...VIDEO_EVENTS]).withDefault('333'));
   // The prerendered shell is the same for every query. Read the mode after hydration.
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const mode = hydrated ? requestedMode : 'frames';
@@ -105,15 +107,16 @@ export default function VideoToolsPage({ title }: { title: string }) {
     <div className="fc-review" data-mode={mode} hidden={editing || film}>
       <SendToFilm.Provider value={solve => { setIncoming(solve); void setMode('film'); }}>
         {((!editing && !film) || hasOpenedRecon) && <VideoReconWorkspace mode={editing || film ? null : mode}
-          handoff={handoff} onModeChange={setMode} onTimerBusyChange={setTimerBusy} />}
+          handoff={handoff} onModeChange={setMode} onTimerBusyChange={setTimerBusy}
+          reviewEvent={reviewEvent} onEventChange={setReviewEvent} />}
       </SendToFilm.Provider>
       <aside className="fc-panel fc-review-guide" data-site-surface="panel">
         <div className="fc-marks-empty">
           <h2 className="fc-marks-empty-heading">{t('怎么复盘', 'How to reconstruct a solve')}</h2>
           <ol className="fc-marks-empty-steps">
-            <li>{t('选择一段三阶还原视频。', 'Choose a 3×3 solve video.')}</li>
+            <li>{t('选择项目，导入视频或用摄像头录制。', 'Choose an event and import or record a video.')}</li>
             <li>{t('选取还原区间，有打乱就填入。', 'Select the solve and enter the scramble if you have it.')}</li>
-            <li>{t('开始复盘，核对解法后可制作视频。', 'Start reconstruction, check the moves, then make a video.')}</li>
+            <li>{t('开始复盘，点击每一步回看原片。', 'Start reconstruction and select a move to check it in the video.')}</li>
           </ol>
         </div>
       </aside>

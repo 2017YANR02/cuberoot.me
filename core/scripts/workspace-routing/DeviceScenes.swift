@@ -28,7 +28,8 @@ struct SceneLayout: Codable, Equatable {
         guard Set(ids.keys) == Set(origins.keys), !ids.isEmpty,
               origins.values.filter({ $0 == .zero }).count == 1,
               origins.values.allSatisfy({ abs($0.x)<100000 && abs($0.y)<100000 }) else { return false }
-        if origins == ids.mapValues({ CGDisplayBounds($0).origin }) { return true }
+        // Done must persist even when a session preview already moved the displays.
+        if scope != .permanently && origins == ids.mapValues({ CGDisplayBounds($0).origin }) { return true }
         var config: CGDisplayConfigRef?
         guard CGBeginDisplayConfiguration(&config) == .success else { return false }
         for (key,id) in ids {
@@ -156,6 +157,7 @@ struct SceneBar: View {
             .sheet(isPresented:$arranging) {
                 DisplayArrangement(independentWindows:independentWindows, blocked:applying || arrangingBlocked)
             }
+            NearbyPointerButton().disabled(applying)
             if applying {
                 ProgressView().controlSize(.small)
                 Button(action:cancel) { Image(systemName:"xmark.circle.fill") }.buttonStyle(.plain)

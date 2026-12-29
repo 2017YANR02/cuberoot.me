@@ -6,7 +6,7 @@ import { levels, turn, type Atelier } from './space-shanghai-aurora-museum-kit';
 // Fit the portal to the drop-off rather than the slightly oblique museum
 // grid. Hold the two leaves of the drum parallel, leaving both aisles clear.
 export function vestibule(k: Atelier) {
-  const {g,m,box,slab,post,solid,text} = k;
+  const {g,m,box,slab,post,solid,text,profile} = k;
   const a=1.16-turn, c=Math.cos(turn), s=Math.sin(turn);
   const f=localFace(-9.35*c+23.11*s,9.35*s+23.11*c,a);
   const at=f(-2.008,0,.29), [x,,z]=at;
@@ -28,16 +28,30 @@ export function vestibule(k: Atelier) {
       for(let i=1;i<p.length;i++)g.beam(p[i-1],p[i],.029,m.bronze,y===5.03?.023:.065);
     }
     for(const j of [0,6,12,18]) post(sweep[j][0],5.431,sweep[j][2],.023,2.818,m.bronze,8);
-    const swing=(w:number,h:number)=>f(-2.008+sign*.064,h,.29+sign*w);
+    const swing=(w:number,h:number,offset=0)=>f(-2.008+sign*(.064-offset),h,.29+sign*w);
     const p=swing(.826,5.405);
     k.panel(p,1.64,2.73,a+Math.PI/2,m.pane);
     for(const h of [4.09,5.08,6.724])g.beam(swing(.04,h),swing(1.64,h),.038,m.bronze);
     g.beam(swing(1.623,4.051),swing(1.623,6.762),.043,m.bronze);
-    g.beam(swing(1.295,4.834),swing(1.295,5.463),.026,m.steel);
+    // Return each pull to the glass, clear of the rail passing behind it.
+    for(const h of [4.865,5.432]){
+      g.beam(swing(1.295,h,-.014),swing(1.295,h,.018),.066,m.bronze,.066,true);
+      g.beam(swing(1.295,h,.018),swing(1.295,h,.094),.026,m.steel,.026,true);
+    }
+    g.beam(swing(1.295,4.834,.094),swing(1.295,5.463,.094),.034,m.steel,.034,true);
   }
+  // Fit the threshold to the existing drum, bridging the small difference
+  // between the granite apron and vestibule. Profiles are visual estimates.
+  post(x,3.993,z,1.681,.056,m.slate,40);
+  profile(x,0,z,[[1.823,3.958],[1.823,3.99],[1.774,4.021],[1.681,4.021]],m.steel,40);
   post(x,5.423,z,.064,2.816,m.bronze,14);
-  post(x,6.82,z,1.864,.142,m.bronze,40);
-  post(x,6.742,z,1.72,.017,m.track,40);
+  // A stepped brass fascia cups the recessed ceiling of the revolving
+  // door. Keep the underside above the moving leaves and below the dome.
+  post(x,6.855,z,1.864,.072,m.bronze,40);
+  profile(x,0,z,[[1.542,6.825],[1.542,6.793],[1.564,6.774],[1.705,6.774],
+    [1.705,6.798],[1.8,6.798],[1.8,6.744],[1.839,6.744],[1.864,6.769],[1.864,6.819]],m.bronze,40);
+  post(x,6.811,z,1.544,.017,m.track,40);
+  profile(x,0,z,[[.064,6.65],[.121,6.673],[.121,6.743],[.231,6.776],[.231,6.81]],m.steel,20);
   g.add(new THREE.SphereGeometry(1,32,8,0,Math.PI*2,0,Math.PI/2).scale(1.81,.41,1.81),m.bronze,[x,6.876,z]);
   panel(g,f,[4.11,.094,.36],[-2.008,7.253,.11],m.bronze);
   panel(g,f,[.76,3.117,.198],[-4.39,5.618,.012],m.ink);

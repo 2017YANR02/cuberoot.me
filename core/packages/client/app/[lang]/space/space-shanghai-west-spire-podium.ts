@@ -80,6 +80,65 @@ function stair(k: Cmg) {
   }
 }
 
+// Street-facing shop bays share a small glazed vestibule module. It stays
+// separate from the long curtain-wall runs so the door, hood, columns and
+// threshold can be tuned without shifting the authored podium outline.
+function shopEntry(k: Cmg, p: Point, q: Point, y0: number, y1: number) {
+  const { m, box } = k;
+  const width = length(p, q);
+  if (width < 4.4) return;
+  const centre = between(p, q, .5);
+  const angle = Math.atan2(q[1] - p[1], q[0] - p[0]);
+  let nx = -Math.sin(angle), nz = Math.cos(angle);
+  // Choose the side away from the F1 footprint centre. This keeps the hood
+  // and treads on the public side even where a return reverses its winding.
+  if (nx * centre[0] + nz * centre[1] < 0) {
+    nx = -nx;
+    nz = -nz;
+  }
+  const doorWidth = Math.min(2.48, width * .34);
+  const doorBottom = y0 + .048;
+  const doorTop = Math.min(y1 - .115, y0 + 3.34);
+  const cx = centre[0] + nx * .055, cz = centre[1] + nz * .055;
+
+  // Recessed clear doors sit just behind the retail glazing. The dark frame
+  // and two stainless jambs keep the opening legible in both day and night.
+  box(m.clear, cx, (doorBottom + doorTop) / 2, cz,
+    doorWidth, doorTop - doorBottom, .041, angle);
+  for (const side of [-1, 1]) {
+    const u = side * doorWidth / 2;
+    box(m.ink, cx + Math.cos(angle) * u, (doorBottom + doorTop) / 2,
+      cz + Math.sin(angle) * u, .11, doorTop - doorBottom, .23, angle);
+    box(m.steel, cx + Math.cos(angle) * (u - side * .066),
+      (doorBottom + doorTop) / 2, cz + Math.sin(angle) * (u - side * .066),
+      .042, doorTop - doorBottom + .08, .27, angle);
+  }
+  box(m.steel, cx, doorTop - .048, cz, doorWidth + .22, .096, .28, angle);
+  box(m.edge, cx, doorTop + .027, cz + nz * .025, doorWidth + .38, .055, .35, angle);
+
+  // A shallow folded rain hood projects over the threshold. The opal strip
+  // is deliberately narrow so it reads as a fitting rather than a second
+  // illuminated facade band.
+  const hoodY = doorTop + .25;
+  const hoodDepth = .86;
+  box(m.alu, centre[0] + nx * .45, hoodY, centre[1] + nz * .45,
+    doorWidth + .78, .12, hoodDepth, angle);
+  box(m.cool, centre[0] + nx * .44, hoodY - .071,
+    centre[1] + nz * .44, doorWidth + .52, .038, .63, angle);
+  for (const side of [-1, 1]) {
+    const u = side * (doorWidth / 2 + .31);
+    box(m.steel, centre[0] + Math.cos(angle) * u + nx * .05, y0 + 1.72,
+      centre[1] + Math.sin(angle) * u + nz * .05, .071, 3.42, .12, angle);
+  }
+
+  // Three low granite treads settle the door onto the existing street slab.
+  for (let i = 0; i < 3; i++) {
+    const d = .99 - i * .29;
+    box(m.paving, centre[0] + nx * d, y0 + .06 + i * .055,
+      centre[1] + nz * d, doorWidth + .3, .12 + i * .022, .27, angle);
+  }
+}
+
 function podiumGlass(k:Cmg,path:Plan,y0:number,y1:number,cap:boolean) {
   const { m, box, sheet } = k;
   for (let j=1;j<path.length;j++) {
@@ -93,6 +152,9 @@ function podiumGlass(k:Cmg,path:Plan,y0:number,y1:number,cap:boolean) {
     for (const y of [y0+.215,y1-.229,(y1+y0)/2]) {
       box(m.steel,centre[0],y,centre[1],w+.012,.142,.193,a);
     }
+    // Add one vestibule every few bays on the public-facing lower runs.
+    // Upper pavilion and service returns stay continuous.
+    if (!cap && (j === 1 || j % 3 === 0)) shopEntry(k,p,q,y0,y1);
     if (cap) {
       for(let i=0;i<5;i++) {
         const d=.283, y=y1-.4-i*.299;

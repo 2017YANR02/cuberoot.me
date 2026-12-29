@@ -12,7 +12,7 @@ import type { Vec3 } from './space-state';
 // are [edge, cut from first end, cut from second end], in metres. Leave the
 // party joints between leaning wings alone. Zero cuts share a mitred return.
 type Wing=[corners:Plan,floors:number,lean:Point,runs:[number,number,number][]];
-const artWings:Wing[]=[
+export const artWings:Wing[]=[
   [[[-28,-38],[2,-41],[5,-14],[-16,-11]],14,[3,-3],[[0,0,3.1],[2,5.4,.48],[3,8.6,0]]],
   [[[4,-46],[36,-46],[29,-16],[6,-17]],12,[-3,4],[[0,4.2,0],[1,0,13.3],[2,.71,1.93]]],
   [[[34,-34],[50,-29],[48,-8],[29,-16]],10,[2,-4],[[0,.48,0],[1,0,0],[2,0,.56]]],
@@ -106,7 +106,28 @@ export function alibabaXBlades(lots:Lot, material:MaterialFactory, _font:Font) {
 // Four broad portals already have original door leaves, closers and handles.
 // Continue their reveals to the face of the sunshades without adding glazing
 // or a threshold across the open centre. The linear source faces downwards.
-function entrance(at:Face, metal:Members, seal:Members, strip:Members) {
+function entrance(at:Face, metal:Members, seal:Members, strip:Members, glass?:Members,
+  room?:Members, roomGlow?:Members) {
+  // The portal has a recessed low-iron door plane behind the metal reveal.
+  // Keeping the glass shallow leaves the original opening and its walkable
+  // centre unobstructed while giving the close camera a second depth layer.
+  if(glass){
+    // Keep the door plane transparent enough to read a shallow lobby beyond
+    // it. The dark backing is set behind the glass and the two warm strips
+    // stand back from the reveal, so the entrance does not become a flat
+    // luminous rectangle at night.
+    if(room){
+      solid(room,at,[0,2.08,-.028],[3.12,2.78,.045]);
+      for(const u of [-.92,.92])solid(room,at,[u,2.08,.004],[.032,2.64,.018]);
+    }
+    if(roomGlow){
+      for(const u of [-1.22,0,1.22])solid(roomGlow,at,[u,2.17,.026],[.026,1.88,.014]);
+      solid(roomGlow,at,[0,3.27,.026],[2.36,.022,.014]);
+    }
+    solid(glass,at,[0,2.08,.041],[3.42,3.04,.035]);
+    for(const u of [-.86,.86])solid(seal,at,[u,2.08,.078],[.037,2.96,.065]);
+    solid(seal,at,[0,3.57,.078],[3.42,.045,.065]);
+  }
   for(const s of [-1,1]){
     solid(seal,at,[s*1.827,1.725,-.211],[.073,3.438,.525]);
     solid(metal,at,[s*1.856,1.739,.062],[.118,3.452,.456]);
@@ -123,6 +144,35 @@ function entrance(at:Face, metal:Members, seal:Members, strip:Members) {
     fold(metal,at,-1.902,1.902,[[h,.133],[h-.026,.268],[h-.015,.278],[h+.017,.15]]);
   }
   solid(metal,at,[0,3.938,-.044],[3.852,.094,.75]);
+  // A thin rain canopy and sill make the entrance legible from the courtyard
+  // without introducing a slab across the doorway or its collision opening.
+  solid(metal,at,[0,4.105,.48],[4.32,.14,1.18]);
+  solid(seal,at,[0,4.025,1.06],[4.18,.045,.055]);
+  solid(metal,at,[0,.16,.18],[4.16,.12,.56]);
+  for(const u of [-1.35,0,1.35])solid(strip,at,[u,4.015,.32],[.09,.045,.09]);
+}
+
+function entryPlanter(garden:ReturnType<typeof gardenMaterials>, at:Face, offset:number, seed:number) {
+  const shifted:Face=(u,y,out=0)=>at(u+offset,y,out);
+  plantedEdge(garden,shifted,.18,1.62,seed);
+}
+
+function roofBalustrade(at:Face, rail:Members, glass:Members, cap:Members, floor:number, out:number, span:number) {
+  const edge:Face=(u,y,depth=0)=>at(u,y,depth+out);
+  solid(cap,edge,[0,floor+.08,0],[span,.12,.1]);
+  solid(glass,edge,[0,floor+.58,0],[span-.16,.82,.026]);
+  solid(cap,edge,[0,floor+1.04,0],[span,.08,.08]);
+  for(const u of [-4.8,-2.4,0,2.4,4.8]){
+    if(Math.abs(u)>span/2-.1)continue;
+    solid(rail,edge,[u,floor+.57,0],[.055,1.05,.11]);
+  }
+}
+
+function skyGardenRail(at:Face, rail:Members, cap:Members, floor:number, length:number, out=.56) {
+  const edge:Face=(u,y,depth=0)=>at(u,y,depth+out);
+  solid(cap,edge,[0,floor+.08,0],[length,.12,.08]);
+  solid(rail,edge,[0,floor+.94,0],[length,.08,.08]);
+  for(let u=-length/2+1;u<length/2-.2;u+=1.8)solid(rail,edge,[u,floor+.51,0],[.055,.98,.08]);
 }
 
 // The installation contractor identifies solar hot-water collectors on
@@ -168,11 +218,29 @@ export function alibabaYTerraces(lots:Lot, material:MaterialFactory, _font:Font)
   const plate=finish('collector glass',0x234457,.38,.19,.009);
   const pipe=finish('insulated headers',0x55616a,.37,.42);
   const lawn=finish('roof lawn',0x709043,.02,.94,.008,'turf');
+  const door=finish('portal low iron glass',0x5a7d83,.12,.2,.004,'clear',true);
+  door.material.transparent=true;
+  door.material.opacity=.52;
+  door.material.depthWrite=false;
+  const room=finish('portal interior shadow',0x111a1d,.02,.74,.008);
+  const roomGlow=finish('portal interior warm line',0xffc98e,.05,.31,.44);
+  const corridorRail=finish('roof corridor rail',0x56656a,.54,.37,.006);
+  const corridorGlass=finish('roof corridor glass',0x7d9fa4,.12,.22,.003,'clear',true);
+  corridorGlass.material.transparent=true;
+  corridorGlass.material.opacity=.26;
+  corridorGlass.material.depthWrite=false;
+  const corridorCap=finish('roof corridor coping',0xc7ceca,.57,.34,.012);
   const garden=gardenMaterials(finish);
   // The entrance pair on each side is at the original 13.5 x 10.5 grid.
   for(const side of [-1,1]){
-    entrance(localFace(side*20.25,42,0),silver,seal,lamp);
-    entrance(localFace(side*13.5,26.25,side*Math.PI/2),silver,seal,lamp);
+    const south=localFace(side*20.25,42,0);
+    entrance(south,silver,seal,lamp,door,room,roomGlow);
+    entryPlanter(garden,south,-2.72,side>0?21:31);
+    entryPlanter(garden,south,2.72,side>0?22:32);
+    const east=localFace(side*13.5,26.25,side*Math.PI/2);
+    entrance(east,silver,seal,lamp,door,room,roomGlow);
+    entryPlanter(garden,east,-2.72,side>0?23:33);
+    entryPlanter(garden,east,2.72,side>0?24:34);
   }
   for(const [i,j] of [[1,3],[2,3],[0,7],[1,7]]){
     for(const d of [-1.95,1.95])thermalRack((i-3.5)*13.5,(3.5-j)*10.5+d,plate,silver,seal,pipe);
@@ -198,6 +266,14 @@ export function alibabaYTerraces(lots:Lot, material:MaterialFactory, _font:Font)
   }
   solid(seal,roof,[0,47.07,9.487],[10.912,.158,.168]);
   for(let n=0;n<3;n++)solid(silver,roof,[0,47.159,9.43+n*.056],[10.876,.032,.022]);
+  // The river edge is a walkable roof corridor. A low glass balustrade keeps
+  // the sight line open while its coping and posts provide readable scale.
+  roofBalustrade(roof,corridorRail,corridorGlass,corridorCap,47.22,9.02,10.76);
+  roofBalustrade(roof,corridorRail,corridorGlass,corridorCap,47.22,-9.02,10.76);
+  // Two planted returns layer the lawn edge without covering the existing
+  // collector racks or the timber meeting platform.
+  plantedEdge(garden,(u,y,out=0)=>roof(u,y,out-9.30),47.22,8.4,41);
+  plantedEdge(garden,(u,y,out=0)=>roof(u,y,out+9.30),47.22,8.4,42);
   // The fourth occupied tier ends at +20.0 m. Reserve the sight line at
   // the axis of the river entrance and keep clear of the ground landscape.
   for(const j of [1,2,3,4,5,6]){
@@ -228,6 +304,8 @@ export function alibabaZIntakes(lots:Lot, material:MaterialFactory, _font:Font) 
   const slot=finish('perimeter air gap',0x233137,.19,.62,.006);
   const vane=finish('vent louvres',0x63757b,.48,.341,.015);
   const fascia=finish('soffit nosing',0xb77c50,.085,.465,.036,'wood');
+  const gardenRail=finish('sky garden rail',0x59696b,.5,.39,.005);
+  const gardenCap=finish('sky garden coping',0xbfc7c2,.56,.35,.01);
   const garden=gardenMaterials(finish);
 
   // SOM describes a continuous facade ventilator at the foot of each floor.
@@ -266,12 +344,16 @@ export function alibabaZIntakes(lots:Lot, material:MaterialFactory, _font:Font) 
   // Planting stays on exposed terraces, away from the photovoltaic fields,
   // the public court at grade, its pergola and the existing specimen trees.
   for(const i of [3,4,5,6]){
-    plantedEdge(garden,localFace((i-4.5)*12.8,-14.18,0),24.6,7.24,i*3);
+    const terrace=localFace((i-4.5)*12.8,-14.18,0);
+    plantedEdge(garden,terrace,24.6,7.24,i*3);
+    skyGardenRail(terrace,gardenRail,gardenCap,24.6,7.24);
   }
   for(const s of [-1,1]){
     for(const z of [-6.5,6.5]){
       if(s>0&&z<0)continue;
-      plantedEdge(garden,localFace(s*26.86,z,s*Math.PI/2),14.8,8.36,7+s+z);
+      const terrace=localFace(s*26.86,z,s*Math.PI/2);
+      plantedEdge(garden,terrace,14.8,8.36,7+s+z);
+      skyGardenRail(terrace,gardenRail,gardenCap,14.8,8.36);
     }
   }
   return complete();

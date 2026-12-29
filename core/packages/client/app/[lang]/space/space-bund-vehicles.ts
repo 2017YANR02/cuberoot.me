@@ -16,6 +16,19 @@ export function bicycle(k:TravelKit) {
   k.bar(bar,k.metal,[0,.031,.102],[0,.034,.102],.021);
   k.bar(bar,k.rubber,[0,.034,.102],[0,.036,.102],.008,.008,6);
   k.pipe(bar,k.graphite,[[-.343,.026,.084],[-.2,.022,.025],[-.112,0,0],[.112,0,0],[.2,.022,.025],[.343,.026,.084]],.016);
+  // The frame remains on its stand when the rider gets off.
+  const riders:THREE.Object3D[]=[];
+  const stand=k.joint(root,-.04,.28,.14);
+  k.bar(stand,k.graphite,[0,0,0],[-.205,-.268,.114],.011);
+  k.box(stand,k.rubber,[-.205,-.268,.114],[.043,.022,.052],.008);
+  k.bar(root,k.metal,[0,.814,.101],[0,.878,.117],.017);
+  k.oval(root,k.rubber,[0,.884,.137],[.105,.034,.127]);
+  k.oval(root,k.rubber,[0,.89,.028],[.045,.026,.126]);
+  k.bar(root,k.graphite,[0,.346,.937],[0,.65,.099],.013);
+  for (const side of [-1,1]) k.bar(root,k.enamel,[0,.306,-.052],[side*.054,.35,.937],.015);
+  k.ring(root,k.graphite,[.06,.327,-.106],.102,.011).rotation.y=Math.PI/2;
+  k.ring(root,k.metal,[.06,.35,.937],.039,.009).rotation.y=Math.PI/2;
+  for (const edge of [-1,1]) k.bar(root,k.graphite,[.06,.327+edge*.102,-.106],[.06,.35+edge*.039,.937],.004);
   const wheels:THREE.Group[]=[];
   for(const z of [-.086,.937]) {
     const parent=z<0 ? fork:root;
@@ -43,28 +56,30 @@ export function bicycle(k:TravelKit) {
     k.bar(grip,k.graphite,[-s*.079,0,0],[-s*.092,0,0],.028);
     k.box(grip,k.graphite,[-s*.075,0,-.026],[.033,.035,.072],.01);
     k.pipe(grip,k.metal,[[-s*.081,0,-.044],[-s*.052,-.017,-.069],[s*.043,-.021,-.084],[s*.081,-.024,-.074]],.006);
+    const hand=k.joint(grip), sleeve=k.joint(bar);
+    riders.push(hand,sleeve);
     // Soft rolled jacket cuffs, tapered hands, thumbs and four curled fingers.
-    k.oval(grip,k.skin,[s*.009,.027,.013],[.054,.032,.055]);
+    k.oval(hand,k.skin,[s*.009,.027,.013],[.054,.032,.055]);
     for(let j=0;j<4;j++){
       const x=s*(.021*j-.025);
       const a=.034-Math.abs(j-1)*.003;
-      k.pipe(grip,k.skin,[[x,.04,.004],[x,.03,-.022],[x,.004,-a],[x,-.014,-.024],[x,-.023,-.006]],.0101);
+      k.pipe(hand,k.skin,[[x,.04,.004],[x,.03,-.022],[x,.004,-a],[x,-.014,-.024],[x,-.023,-.006]],.0101);
     }
-    k.pipe(grip,k.skin,[[-s*.017,.024,.032],[-s*.04,.004,.035],[-s*.042,-.021,.017],[-s*.035,-.021,-.002]],.014);
-    k.bar(bar,k.skin,[s*.278,.054,.072],[s*.278,.094,.172],.035,.041);
-    k.bar(bar,k.jacket,[s*.269,.094,.17],[s*.216,.224,.565],.054,.093);
-    k.oval(bar,k.jacket,[s*.216,.224,.565],[.095,.099,.1]);
-    k.bar(bar,k.jacket,[s*.216,.224,.565],[s*.192,.293,.855],.094,.1);
-    k.bar(bar,k.cuff,[s*.276,.076,.134],[s*.27,.093,.174],.047,.055);
-    k.bar(bar,k.white,[s*.275,.085,.15],[s*.275,.088,.155],.052);
+    k.pipe(hand,k.skin,[[-s*.017,.024,.032],[-s*.04,.004,.035],[-s*.042,-.021,.017],[-s*.035,-.021,-.002]],.014);
+    k.bar(sleeve,k.skin,[s*.278,.054,.072],[s*.278,.094,.172],.035,.041);
+    k.bar(sleeve,k.jacket,[s*.269,.094,.17],[s*.216,.224,.565],.054,.093);
+    k.oval(sleeve,k.jacket,[s*.216,.224,.565],[.095,.099,.1]);
+    k.bar(sleeve,k.jacket,[s*.216,.224,.565],[s*.192,.293,.855],.094,.1);
+    k.bar(sleeve,k.cuff,[s*.276,.076,.134],[s*.27,.093,.174],.047,.055);
+    k.bar(sleeve,k.white,[s*.275,.085,.15],[s*.275,.088,.155],.052);
     if(s===-1){
-      k.bar(bar,k.graphite,[-.256,.084,.11],[-.268,.134,.117],.024);
-      k.bar(bar,k.metal,[-.268,.125,.117],[-.269,.133,.118],.026);
-      k.bar(bar,k.dial,[-.269,.133,.118],[-.269,.135,.118],.022);
-      k.bar(bar,k.led,[-.269,.136,.118],[-.257,.136,.111],.0015);
-      k.bar(bar,k.led,[-.269,.136,.118],[-.274,.136,.11],.001);
-      k.oval(bar,k.metal,[-.147,.051,-.001],[.036,.025,.036]);
-      k.bar(bar,k.rubber,[-.147,.053,.025],[-.155,.059,.058],.006);
+      k.bar(sleeve,k.graphite,[-.256,.084,.11],[-.268,.134,.117],.024);
+      k.bar(sleeve,k.metal,[-.268,.125,.117],[-.269,.133,.118],.026);
+      k.bar(sleeve,k.dial,[-.269,.133,.118],[-.269,.135,.118],.022);
+      k.bar(sleeve,k.led,[-.269,.136,.118],[-.257,.136,.111],.0015);
+      k.bar(sleeve,k.led,[-.269,.136,.118],[-.274,.136,.11],.001);
+      k.oval(sleeve,k.metal,[-.147,.051,-.001],[.036,.025,.036]);
+      k.bar(sleeve,k.rubber,[-.147,.053,.025],[-.155,.059,.058],.006);
     }
     const leg=k.joint(root,s*.131,.448,-.109);
     k.bar(leg,k.graphite,[-.059,-.121,0],[.059,-.121,0],.018);
@@ -72,7 +87,9 @@ export function bicycle(k:TravelKit) {
     k.box(leg,k.rubber,[0,-.094,-.032],[.116,.028,.268],.012);
     k.bar(leg,k.trouser,[0,-.043,.025],[0,.335,-.098],.055,.081);
     k.oval(leg,k.trouser,[0,.34,-.099],[.081,.084,.085]);
-    const thigh=k.bar(root,k.trouser,[0,-.5,0],[0,.5,0],.083,.109);
+    const upper=k.joint(root);
+    riders.push(leg,upper);
+    const thigh=k.bar(upper,k.trouser,[0,-.5,0],[0,.5,0],.083,.109);
     return {s,leg,thigh};
   });
   // Stem-mounted trip computer and quick release.
@@ -80,7 +97,9 @@ export function bicycle(k:TravelKit) {
   k.box(bar,k.dial,[0,.054,-.044],[.064,.006,.094],.003).rotation.x=-.235;
   k.pipe(bar,k.led,[[-.011,.051,-.015],[.006,.055,-.034],[.005,.058,-.047],[-.016,.066,-.074]],.002);
   k.oval(bar,amber,[.004,.061,-.043],[.005,.004,.005]);
-  return (pedal:number,steer:number)=>{
+  return (pedal:number,steer:number,parked=false)=>{
+    for (const part of riders) part.visible=!parked;
+    stand.visible=parked;
     fork.rotation.y=steer*.65;
     for(const wheel of wheels)wheel.rotation.x=-pedal/(1.53*.35);
     for(const {s,leg,thigh} of legs) {

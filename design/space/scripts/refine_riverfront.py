@@ -155,6 +155,9 @@ def main():
         for item in report['sites']:
             additions[item['site']] = (item['meshes'], item['triangles'])
         print('RIVERFRONT_ADDED', report, flush=True)
+    if 'jinganTemple' in additions:
+        from refine_jingan import replace_placeholder
+        replace_placeholder(scene, scene.collection.children['ARCHIVE | Bund district batches (not exported)'])
     validate_hongkou(scene)
     validate_riverfront(scene, additions)
     if scene.get(mandarin.KEY):

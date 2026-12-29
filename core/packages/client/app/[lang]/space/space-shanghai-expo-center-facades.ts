@@ -1,6 +1,20 @@
+import { Mesh } from 'three';
 import { localFace, type Face } from './space-shanghai-block';
-import { east, grade, lobby, north, roof, sides, south, terrace, west, type Expo } from './space-shanghai-expo-center-kit';
+import { east, expoKit, grade, lobby, north, roof, sides, south, terrace, west, type Expo } from './space-shanghai-expo-center-kit';
+import type { ShanghaiSite } from './space-shanghai-lujiazui';
+import { Members } from './space-shanghai-tower-members';
 import type { Vec3 } from './space-state';
+
+// Both sets of fittings use the exact pitch and cut lines of the base skin.
+const foldedWalls = [
+  [-121,52,42.156,54,30.305,roof-.15,3],
+  [52,173.29,42.914,38,14.445,roof-.15,7],
+] as const;
+const crest = (x:number,d:number) => x+d-d*.204;
+const shadeFaces = [
+  [south,-171,-7,45.1,80],[west,-49,45,171,46],
+] as const;
+const shadeHeight = (i:number) => 10.462+(28.126-10.462)*i/8;
 
 // South: a pleated upper block bridges over the glazed entrance and
 // steps down above the eastern entrance hall. Each return is woven metal
@@ -8,7 +22,7 @@ import type { Vec3 } from './space-state';
 function pleats(k: Expo, a: number, b: number, z: number, count: number, base: number, top: number, rows: number) {
   const {m, box} = k, d = (b-a)/count;
   for (let j=0; j<count; j++) {
-    const x = a+j*d, end=x+d, fold=end-d*.204;
+    const x = a+j*d, end=x+d, fold=crest(x,d);
     const at = (u:number,y:number): Vec3 => [u,y,z + (u===fold ? .802 : 0)];
     m.folded.quad(at(fold,base),at(fold,top),at(x,top),at(x,base), j*2+1.995,.01,j*2+.005,rows-.01);
     m.mesh.quad(at(end,base),at(end,top),at(fold,top),at(fold,base));
@@ -77,17 +91,15 @@ function westWing(k: Expo) {
   plinth(k,-171,-7,45,10.26,[-135.5,-108.5,-81.5,-54.5,-27.5]);
   // Horizontal sunshades wrap the low, west end. The upper strip is
   // detached visually from this block by its setback and a dark clerestory.
-  for (const [f,l,r,d,n] of [
-    [south,-171,-7,45.1,80],[west,-49,45,171,46],
-  ] as const) {
-    const y0=10.462, y1=28.126;
+  for (const [f,l,r,d,n] of shadeFaces) {
+    const y0=shadeHeight(0), y1=shadeHeight(8);
     pane(m.windows,f,l,r,y0,y1,d-.588,n,6,13,0);
     for (let j=0;j<=n;j++) {
       const u=l+(r-l)*j/n;
       m.silver.strut(f(u,y0,d-.508),f(u,y1,d-.508),j%4?.083:.193);
     }
     for (let j=0; j<=8;j++) {
-      const y=y0+(y1-y0)*j/8;
+      const y=shadeHeight(j);
       m.mesh.strut(f(l,y,d-.132), f(r,y,d-.132), 1.046,4,.43);
       m.silver.strut(f(l,y+.214,d+.385), f(r,y+.214,d+.385), .166,4,.097);
       if (j%2===0) m.warm.strut(f(l,y-.197,d-.417), f(r,y-.197,d-.417),.045);
@@ -357,8 +369,7 @@ export function expoFacades(k:Expo) {
   eastWing(k);
   gate(k);
   riverWall(k);
-  pleats(k,-121,52,42.156,54,30.305,roof-.15,3);
-  pleats(k,52,173.29,42.914,38,14.445,roof-.15,7);
+  for (const [a,b,z,n,base,top,rows] of foldedWalls) pleats(k,a,b,z,n,base,top,rows);
   const {m,slab,box,pane}=k;
   slab(m.lining,-7,52,30.541,42.934,30.41,.521);
   box(m.metal,52.003,22.304,40.679,.226,15.788,5.146);
@@ -369,3 +380,101 @@ export function expoFacades(k:Expo) {
   box(m.metal,52.003,34.948,42.619,.234,9.217,.921);
   box(m.stone,-7.214,5.196,41.231,.421,10.254,7.522);
 }
+
+// The static scheme lights the returns of the vertical pleats and the
+// horizontal sunshades in two shades of white. These are reflecting folds
+// under metal lips, not a second curtain wall or a grid of point lights.
+// https://mixinfo.id-china.com.cn/a-2449-1.html
+// https://mixinfo.id-china.com.cn/a-2449-2.html
+// https://www.eepw.com.cn/article/169210.htm
+function pleatReveals({m}:Expo,cool:Members) {
+  for (const [a,b,z,count,base,top,rows] of foldedWalls) {
+    const d=(b-a)/count;
+    for (let j=0;j<count;j++) {
+      const x=crest(a+j*d,d);
+      const at=(u:number,v:number)=>(h:number):Vec3=>[x+u,h,z+v];
+      // Meet the two outside corners of the existing 144 x 105 mm cap.
+      // Spreading the reflected light over both flanks of the fold keeps
+      // it legible from either end of Shibo Avenue at a gentler intensity.
+      const a0=at(-.072,.8725),b0=at(.072,.8725);
+      const left=at(-.184,.898),right=at(.184,.898),tip=at(-.07,1.102);
+      const low=base+.074,high=top-.101;
+      m.silver.quad(a0(low),a0(high),left(high),left(low));
+      m.silver.quad(right(low),right(high),b0(high),b0(low));
+      m.metal.quad(right(low),right(high),left(high),left(low));
+      m.silver.triangle(left(high),tip(high),right(high));
+      m.silver.triangle(right(low),tip(low),left(low));
+      for (let row=0;row<rows;row++) {
+        // Break the wash over each transom to expose the dark channel.
+        const y0=Math.max(low,base+(top-base)*row/rows+.052);
+        const y1=Math.min(high,base+(top-base)*(row+1)/rows-.052);
+        cool.quad(right(y0),right(y1),tip(y1),tip(y0));
+        cool.quad(tip(y0),tip(y1),left(y1),left(y0));
+      }
+    }
+  }
+}
+
+function shadeReveals({m}:Expo) {
+  for (const [f,l,r,d] of shadeFaces) {
+    // Eight open tiers. The ninth blade backs onto the solid parapet.
+    for (let i=0;i<8;i++) {
+      const y=shadeHeight(i);
+      const upper=(u:number)=>f(u,y+.1655,d+.449);
+      const lip=(u:number)=>f(u,y-.105,d+.405);
+      const back=(u:number)=>f(u,y-.146,d+.391);
+      m.silver.quad(lip(l),lip(r),back(r),back(l));
+      const spans=Math.round((r-l)/20);
+      for (let j=0;j<spans;j++) {
+        const left=l+(r-l)*j/spans+.026,right=l+(r-l)*(j+1)/spans-.026;
+        m.white.quad(upper(left),lip(left),lip(right),upper(right));
+      }
+    }
+  }
+}
+
+function eastDrip({m}:Expo,cool:Members) {
+  // The underside projects only as far as the upper end trim. Pick up
+  // the 34 structural bays behind the 15 m deep sheltered terrace.
+  const edge=(x:number,y:number)=>(z:number):Vec3=>[x,y,z];
+  const start=-44.273,end=start+34*2.555;
+  const cap=edge(173.319,13.97),top=edge(173.444,13.902);
+  const foot=edge(173.392,13.65),back=edge(173.3,13.813);
+  m.silver.quad(cap(start),cap(end),top(end),top(start));
+  m.metal.quad(foot(start),foot(end),back(end),back(start));
+  for(let i=0;i<34;i++) {
+    const z=start+i*2.555;
+    cool.quad(top(z+.072),top(z+2.483),foot(z+2.483),foot(z+.072));
+  }
+}
+
+export const expoCenterFacadeDetails:ShanghaiSite = {
+  key:'expoCenterFacadeDetails',
+  ways:[],
+  requires:[301872135],
+  build(lots,material,font) {
+    const k=expoKit(lots,material,font);
+    const {g,m}=k;
+    // Match the translated Float32 anchor of the baked facade even
+    // where the local metal edges meet at sub-millimetre tolerances.
+    const p=g.group.position;
+    p.set(Math.fround(p.x),Math.fround(p.y),Math.fround(p.z));
+    g.group.name='Shanghai Expo Center facade fittings';
+    const cool=new Members(g,material(0xd7e7f7,.14,.34,.82));
+    cool.material.name='Expo Center cool pleat and terrace returns';
+    cool.material.side=m.white.material.side;
+    m.silver.material.name='Expo Center anodised lighting hoods';
+    m.metal.material.name='Expo Center shadow channels';
+    m.white.material.name='Expo Center west louvre reflectors';
+    pleatReveals(k,cool);
+    shadeReveals(k);
+    eastDrip(k,cool);
+    cool.flush();
+    const group=k.group();
+    // The original blades already cast the full shade behind these insets.
+    for (const part of group.children) {
+      if (part instanceof Mesh && part.material===m.white.material) part.castShadow=false;
+    }
+    return group;
+  },
+};

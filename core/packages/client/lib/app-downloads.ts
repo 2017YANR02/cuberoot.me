@@ -1,4 +1,5 @@
 /** @module Official distribution links. Enable APK only after signing and hosting checks. */
+import type { DownloadChannel } from '@cuberoot/shared/product-analytics';
 import { appleStoreUrl, MAC_STORE_NATIVE_URL } from '@cuberoot/shared/apple-release';
 import { apiUrl } from './api-base';
 import { GOOGLE_PLAY_APP_URL } from '@cuberoot/shared/android-release';
@@ -33,7 +34,7 @@ export async function fetchMacRelease(signal: AbortSignal): Promise<MacRelease |
 }
 
 /** Best-effort click counts; the ordinary link remains independent of this request. */
-export function trackDownload(channel: 'play' | 'apk' | 'windows-installer' | 'windows-portable', language: 'en' | 'zh'): void {
+export function trackDownload(channel: DownloadChannel, language: 'en' | 'zh'): void {
   try {
     void fetch(apiUrl('/v1/downloads/events'), {
       method: 'POST',

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { RoadLights } from './road-fleet/road-lights';
 import { CityGeometry, type MaterialFactory, type ShanghaiPolygon } from './space-shanghai-geometry';
 import type { ShanghaiRoad } from './space-shanghai-bridges';
 import type { Vec3 } from './space-state';
@@ -111,7 +112,7 @@ export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: Mater
   return g.finish();
 }
 
-export function createBundStreets(roads: ShanghaiRoad[], polygons: ShanghaiPolygon[], material: MaterialFactory) {
+export function createBundStreets(roads: ShanghaiRoad[], polygons: ShanghaiPolygon[], material: MaterialFactory, roadLights?: RoadLights) {
   const g = new CityGeometry(); g.group.name = 'Bund streetscape';
   g.group.userData.reconstruction = 'OSM road and footway positions; four surface lanes from Shanghai 2010 project report. Lane widths, paving, curb heights and lighting furniture are estimates, not a current street survey.';
   // No roads, invalid/zero-length segments, bridges and out-of-area paths must not
@@ -133,13 +134,17 @@ export function createBundStreets(roads: ShanghaiRoad[], polygons: ShanghaiPolyg
     return inside;
   });
   const paving = shanghaiStreetMaterial(material, true, true);
+  roadLights?.receive(paving);
   const curb = material(0xc2c1b5, .015, .85), paint = material(0xdad8c6, .01, .87), yellow = material(0xb8a55f, .01, .87);
   // Road markings are decals. Depth bias keeps a shallow camera from resolving
   // the asphalt and paint as the same depth; retain depth testing for occlusion.
   for (const m of [paint, yellow]) {
     applyShanghaiMarking(m);
+    roadLights?.receive(m);
   }
   const metal = material(0x535c58, .6, .48), lamp = material(0xffecd0, .1, .55, 18);
+  const rail = material(0x69716d, .68, .42), pitEdge = material(0x77756b, .08, .72);
+  const pitSoil = material(0x4f4737, .01, .96), tactile = material(0xbcae82, .02, .88);
   const walks: number[] = [], whiteLines: number[] = [], yellowLines: number[] = [];
   const whiteUV: number[] = [], yellowUV: number[] = [], walkUV: number[] = [];
   const quad = (out: number[], a: Point, b: Point, c: Point, d: Point, y: number) => out.push(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1], a[0], y, a[1], c[0], y, c[1], d[0], y, d[1]);
@@ -153,6 +158,7 @@ export function createBundStreets(roads: ShanghaiRoad[], polygons: ShanghaiPolyg
     (out === whiteLines ? whiteUV : yellowUV).push(-half, width / 2, half, width / 2, half, width / 2, -half, width / 2, half, width / 2, -half, width / 2);
   };
   let pavingSections = 0, lamps = 0, crossingStripes = 0;
+  let roadCurbs = 0, guardrailSpans = 0, guardrailPosts = 0, treePits = 0, crossingRamps = 0, stopBars = 0;
   const addLamp = (p: Point, nx: number, nz: number) => {
     lamps++;
     g.add(new THREE.CylinderGeometry(.15, .23, .8, 10), metal, [p[0], -.04, p[1]]);
@@ -202,6 +208,41 @@ export function createBundStreets(roads: ShanghaiRoad[], polygons: ShanghaiPolyg
       line(side * 3.25, adjacent ? yellowLines : whiteLines);
     }
   });
+
+  // The OSM carriageway is deliberately kept as a flat, drivable surface in
+  // createShanghaiRoads. Add the low granite edge here so the road reads as a
+  // raised Bund carriageway without narrowing the walkable graph. Quantizing
+  // the station avoids duplicate curbs where OSM split one way into lane pieces.
+  const curbStations = new Set<string>();
+  for (const r of main) {
+    for (let i = 1; i < r.points.length; i++) {
+      const a = r.points[i - 1], b = r.points[i], dx = b[0] - a[0], dz = b[1] - a[1];
+      const length = Math.hypot(dx, dz);
+      if (length < .01) continue;
+      const steps = Math.ceil(length / 4);
+      for (let j = 0; j < steps; j++) {
+        const t0 = j / steps, t1 = (j + 1) / steps;
+        const p: Point = [a[0] + dx * (t0 + t1) / 2, a[1] + dz * (t0 + t1) / 2];
+        if (!inBund(p) || atCrossing(p)) continue;
+        const nx = -dz / length, nz = dx / length, half = shanghaiRoadWidth(r) / 2;
+        const keyBase = `${Math.round(p[0] * .5)},${Math.round(p[1] * .5)}`;
+        const start: Point = [a[0] + dx * t0, a[1] + dz * t0];
+        const end: Point = [a[0] + dx * t1, a[1] + dz * t1];
+        const span = Math.hypot(end[0] - start[0], end[1] - start[1]);
+        const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dx, dz));
+        for (const side of [-1, 1]) {
+          const key = `${keyBase}:${side}`;
+          if (curbStations.has(key)) continue;
+          const edge: Point = [p[0] + nx * side * half, p[1] + nz * side * half];
+          if (onBarrier(edge, .25)) continue;
+          curbStations.add(key);
+          g.add(new THREE.BoxGeometry(.24, .16, span), curb,
+            [edge[0], -.55, edge[1]], rotation);
+          roadCurbs++;
+        }
+      }
+    }
+  }
   for (const r of roads.filter(r => r.id === WEST_WALK && !r.bridge)) {
     let lastLamp = -Infinity;
     walkSegments(r, (a, b, nx, nz, distance) => {
@@ -237,7 +278,7 @@ export function createBundStreets(roads: ShanghaiRoad[], polygons: ShanghaiPolyg
   let promenadeSections = 0, benches = 0;
   for (const r of roads.filter(r => r.id === BUND_PROMENADE && !r.bridge)) {
     const wood = material(0x65523d,.02,.83,.12);
-    let lastLamp = -32, lastBench = -46;
+    let lastLamp = -32, lastBench = -46, lastRailPost = -32, lastTreePit = -54;
     walkSegments(r, (a,b,nx,nz,distance) => {
       const at = (p:Point, offset:number):Point => [p[0]+nx*offset,p[1]+nz*offset];
       const center:Point = [(a[0]+b[0])/2,(a[1]+b[1])/2];
@@ -268,8 +309,45 @@ export function createBundStreets(roads: ShanghaiRoad[], polygons: ShanghaiPolyg
         walkUV.push(u,offset/6,u,endA/6,v,endB/6,u,offset/6,v,endB/6,v,offset/6); promenadeSections++;
         if(reachesRoad) break;
       }
+      // A slim two-rail guard follows the open edge of the promenade. Try the
+      // outer side first, then the opposite side when the river polygon or a
+      // mapped frontage occupies that edge. Rails stay beyond the 4.6 m paving
+      // envelope and are skipped at crossings, keeping WASD movement clear.
+      const railOffset = [-4.45, -5.65].find(offset => {
+        const p = at(center, offset), q = at(a, offset), s = at(b, offset);
+        return !atCrossing(p) && !onRoad(p, .35) && !onBarrier(p, .35) &&
+          !onBarrier(q, .35) && !onBarrier(s, .35);
+      });
+      if (railOffset !== undefined) {
+        const railA = at(a, railOffset), railB = at(b, railOffset);
+        g.beam([railA[0], -.33, railA[1]], [railB[0], -.33, railB[1]], .055, rail, .055, true);
+        g.beam([railA[0], .65, railA[1]], [railB[0], .65, railB[1]], .065, rail, .065, true);
+        if (distance - lastRailPost >= 8) {
+          g.beam([railA[0], -.38, railA[1]], [railA[0], .72, railA[1]], .075, rail, .075, true);
+          lastRailPost = distance; guardrailPosts++;
+        }
+        guardrailSpans++;
+      }
       const lampPoint=at(a,1.5);
       if (distance-lastLamp>=32 && !onRoad(lampPoint,1.5) && !onBarrier(lampPoint,1.5)) { addLamp(lampPoint,nx,nz); lastLamp=distance; }
+      // Tree pits sit outside both the 9.2 m walk slab and the carriageway.
+      // The actual crowns are supplied by the shared planting pass, so these
+      // low soil-and-stone rings never become a collision obstacle by themselves.
+      if (distance-lastTreePit>=54) {
+        const pitOffset = [-5.05, -6.8].find(offset => {
+          const p = at(a, offset), q = at(a, offset + .95), s = at(a, offset - .95);
+          return !atCrossing(p) && !onRoad(p, 1.05) && !onBarrier(p, 1.05) &&
+            !onBarrier(q, .45) && !onBarrier(s, .45);
+        });
+        if (pitOffset !== undefined) {
+          const p = at(a, pitOffset);
+          const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(b[0] - a[0], b[1] - a[1]));
+          g.add(new THREE.BoxGeometry(1.7, .07, 1.7), pitSoil, [p[0], -.49, p[1]], rotation);
+          for (const [dx, dz, width, depth] of [[-.85, 0, .1, 1.85], [.85, 0, .1, 1.85], [0, -.85, 1.85, .1], [0, .85, 1.85, .1]] as const)
+            g.add(new THREE.BoxGeometry(width, .1, depth), pitEdge, [p[0] + dx, -.44, p[1] + dz], rotation);
+          lastTreePit = distance; treePits++;
+        }
+      }
       if (distance-lastBench<46) return;
       const p=at(a,4.5), rotation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.atan2(nx,nz));
       if(onRoad(p,2)||onBarrier(p,2)) return;
@@ -278,19 +356,47 @@ export function createBundStreets(roads: ShanghaiRoad[], polygons: ShanghaiPolyg
       for(let slat=0;slat<5;slat++) g.add(new THREE.BoxGeometry(2,.055,.095),wood,[p[0]+nx*(slat-2)*.11,.01,p[1]+nz*(slat-2)*.11],rotation);
     });
   }
+  const rampStations = new Set<string>(), stopBarStations = new Set<string>();
   for (const r of crossings) walkSegments(r, (a, b, nx, nz, distance) => {
     if (distance % 2 >= 1) return;
     const p: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     if (!onRoad(p, -.7) || onBarrier(p, .2)) return;
     stripe([p[0] - nx * 1.35, p[1] - nz * 1.35], [p[0] + nx * 1.35, p[1] + nz * 1.35], .48, whiteLines);
     crossingStripes++;
+    // Add a short stop bar on each approach. The crossing's tangent is the
+    // across-road direction, so the bar stays perpendicular to traffic and
+    // remains outside the crossing's tactile ramp footprint.
+    const tx = b[0] - a[0], tz = b[1] - a[1], crossingLength = Math.hypot(tx, tz);
+    if (crossingLength < .01) return;
+    const tangent: Point = [tx / crossingLength, tz / crossingLength];
+    for (const side of [-1, 1]) {
+      const bar: Point = [p[0] + nx * side * 2.25, p[1] + nz * side * 2.25];
+      const barKey = `${Math.round(bar[0] * .5)},${Math.round(bar[1] * .5)}`;
+      if (stopBarStations.has(barKey) || onBarrier(bar, .2)) continue;
+      stopBarStations.add(barKey);
+      stripe([bar[0] - tangent[0] * 3.15, bar[1] - tangent[1] * 3.15],
+        [bar[0] + tangent[0] * 3.15, bar[1] + tangent[1] * 3.15], .16, whiteLines);
+      stopBars++;
+    }
+    // A pair of shallow tactile ramps gives each crossing a readable curb cut.
+    // They are outside the carriageway and only use the crossing's own width.
+    const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(b[0] - a[0], b[1] - a[1]));
+    for (const side of [-1, 1]) {
+      const ramp: Point = [p[0] + tx / crossingLength * side * 4.8, p[1] + tz / crossingLength * side * 4.8];
+      const key = `${Math.round(ramp[0])},${Math.round(ramp[1])}`;
+      if (rampStations.has(key) || onRoad(ramp, .35) || onBarrier(ramp, .45)) continue;
+      rampStations.add(key);
+      g.add(new THREE.BoxGeometry(2.2, .06, 1.15), tactile, [ramp[0], -.5, ramp[1]], rotation);
+      crossingRamps++;
+    }
   });
   for (const [vertices, m] of [[whiteLines, paint], [yellowLines, yellow], [walks, paving]] as const) if (vertices.length) {
     const geom = new THREE.BufferGeometry(); geom.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3)); geom.computeVertexNormals();
     const uv = vertices === whiteLines ? whiteUV : vertices === yellowLines ? yellowUV : walkUV;
     geom.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.add(geom, m);
   }
-  Object.assign(g.group.userData, { pavingSections, promenadeSections, benches, lamps, crossingStripes });
+  Object.assign(g.group.userData, { pavingSections, promenadeSections, benches, lamps, crossingStripes,
+    roadCurbs, guardrailSpans, guardrailPosts, treePits, crossingRamps, stopBars });
   const root = g.finish();
   root.traverse(o => { if (o instanceof THREE.Mesh && (o.material === paint || o.material === yellow || o.material === paving)) o.castShadow = false; });
   return root;

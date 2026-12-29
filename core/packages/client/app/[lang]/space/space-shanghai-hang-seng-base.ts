@@ -16,24 +16,63 @@ const perimeter: Plan = [
 
 function porthole(k:Studio, f:Frame, x:number, width:number) {
   const {m}=k;
-  const y=7.63,r=1.678;
+  const y=7.63,r=1.678,segments=28;
   const outline = new THREE.Shape();
   outline.moveTo(-width/2,3.94);outline.lineTo(width/2,3.94);
   outline.lineTo(width/2,roof-.16);outline.lineTo(-width/2,roof-.16);outline.closePath();
   const hole=new THREE.Path();hole.absarc(0,y,r,0,2*halfTurn,true);outline.holes.push(hole);
-  f.add(m.stone,new THREE.ExtrudeGeometry(outline,{depth:.48,bevelEnabled:false,curveSegments:14}),x,0,-.48);
-  f.add(m.metal,new THREE.RingGeometry(r-.078,r+.024,28),x,y,.018);
-  f.add(m.glass,new THREE.CircleGeometry(r,28),x,y,-.235);
-  f.bar(m.metal,[x-r,y,-.206],[x+r,y,-.206],.073);
-  f.bar(m.metal,[x,y-r,-.206],[x,y+r,-.206],.073);
+  f.add(m.stone,new THREE.ExtrudeGeometry(outline,{depth:.48,bevelEnabled:false,curveSegments:segments/2}),x,0,-.48);
+  // Match the opening's subdivision through the full wall depth. The rolled
+  // lip steps back to the glazing bead, then flares out towards the hall.
+  const rim=(mat:THREE.Material,profile:[number,number][])=>{
+    const path=profile.map(([inset,z])=>new THREE.Vector2(r-inset,z));
+    f.add(mat,new THREE.LatheGeometry(path,segments).rotateX(quarter),x,y,0);
+  };
+  rim(m.metal,[[-.024,0],[-.024,.026],[.002,.044],[.048,.044],[.078,.012],[.078,-.048]]);
+  rim(m.frame,[[.078,-.048],[.078,-.161],[.106,-.181],[.106,-.273]]);
+  rim(m.metal,[[.106,-.273],[.078,-.294],[.028,-.466],[0,-.48]]);
+  const radius=r-.094;
+  f.add(m.glass,new THREE.CircleGeometry(radius,segments),x,y,-.235);
+  f.bar(m.metal,[x-radius,y,-.206],[x+radius,y,-.206],.073);
+  f.bar(m.metal,[x,y-radius,-.206],[x,y+radius,-.206],.073);
   f.box(m.coping,x,roof-.058,0,width,.237,.338);
+}
+
+// The V in front of the entrance glazing seats in the curved soffit.
+// Its folded steel edges and recessed web share a single mitred profile.
+function canopyBrace(k:Studio, f:Frame, arch:(x:number)=>number) {
+  const {m}=k;
+  const profile=[
+    [-.124,.139],[-.124,.322],[-.093,.357],[-.058,.357],[-.058,.316],
+    [.058,.316],[.058,.357],[.093,.357],[.124,.322],[.124,.139],
+  ];
+  for(const s of signs) {
+    for(let i=0;i<profile.length;i++){
+      const [a,z]=profile[i], [b,d]=profile[(i+1)%profile.length];
+      const l=s*3.598+a, r=s*3.598+b;
+      f.quad(i===4?m.frame:m.metal,
+        [s*.366+a,6.2,z],[s*.366+b,6.2,d],
+        [r,arch(r)-.27,d],[l,arch(l)-.27,z]);
+    }
+  }
+  // Hide the cut ends inside the junction plate at the first transom.
+  const plate=new THREE.Shape();
+  plate.moveTo(-.064,5.12);
+  plate.lineTo(.064,5.12);
+  plate.lineTo(.616,6.44);
+  plate.lineTo(-.616,6.44);
+  plate.closePath();
+  f.add(m.metal,new THREE.ExtrudeGeometry(plate,{
+    depth:.26,bevelThickness:.018,bevelSize:.018,bevelSegments:1,
+  }),0,0,.116);
 }
 
 // The canopy has a shallow vaulted roof projecting ahead of the glass.
 // Six individual door machines share a lintel, two open onto the foyer.
 function portico(k: Studio) {
   const {m,root}=k;
-  const f=root.sub(0,33.18), arch=(x:number)=>15.87-2.543*(x/9.27)**2;
+  const f=root.sub(0,33.18);
+  const spring=9.27, rise=2.543, arch=(x:number)=>15.87-rise*(x/spring)**2;
   const top=13.34;
   f.face(m.glass,-8.47,8.47,4.165,top,0);
   for(const s of signs) {
@@ -50,21 +89,22 @@ function portico(k: Studio) {
     f.box(m.metal,6.45*s,2.18,0,.063,3.957,.094);
     for(const x of [5.546,6.54,7.508,8.47])f.box(m.metal,s*x,8.817,.01,.104,9.283,.216);
     for(const x of [2.673,5.37]) f.box(m.metal,x*s,(arch(x)+4.19)/2,.02,.083,arch(x)-4.19,.186);
-    f.bar(m.metal,[0,5.121,.216],[s*3.598,arch(3.598),.216],.187,4,.251);
-    f.quad(m.metal,[0,5.118,.319],[.49*s,6.43,.319],[.49*s,6.43,.373],[0,5.118,.373]);
     f.box(m.metal,6.368*s,2.14,-.126,.136,3.95,.31);
     k.shadow(s*5.228,31.618,.938,.938,ground);
   }
-  k.batch(m.metal).triangle(f.f(0,5.12,.38), f.f(.544,6.44,.38),f.f(-.544,6.44,.38));
+  canopyBrace(k,f,arch);
   f.box(m.metal,0,10,.02,.078,11.72,.153);
   for(let j=0;j<=6;j++) {
     const y=4.165+1.522*j;
     f.box(m.metal,0,y,.028,16.96,.111,.237);
     for(const s of signs)f.box(m.metal,s*6.916,y,.106,3.092,.156,.21);
   }
-  f.box(m.metal,0,14.759,0,11.92,.102,.171);
+  // Trim the upper transom to the underside of the vault.
+  const head=14.759;
+  const halfSpan=spring*Math.sqrt((arch(0)-.28-(head-.051))/rise);
+  f.box(m.metal,0,head,0,2*halfSpan,.102,.171);
   for(let i=0;i<24;i++) {
-    const a=-9.27+i*18.54/24,b=a+18.54/24,ya=arch(a),yb=arch(b);
+    const a=-spring+i*spring/12,b=a+spring/12,ya=arch(a),yb=arch(b);
     f.quad(m.slab,[a,ya,2.18],[b,yb,2.18],[b,yb,-9.45],[a,ya,-9.45]);
     f.quad(m.metal,[a,ya-.28,-9.45],[b,yb-.28,-9.45],[b,yb-.28,2.18],[a,ya-.28,2.18]);
     f.quad(m.coping,[a,ya-.28,2.18],[b,yb-.28,2.18],[b,yb,2.18],[a,ya,2.18]);
@@ -153,11 +193,26 @@ function streetWing(k:Studio) {
     f.box(m.metal,c,7.071,-.245,.083,5.302,.21);
     f.box(m.coping,c,4.453,.116,2.153,.114,.367);
   }
-  for(const u of [13.35,20.669,27.98,35.31,42.636]) {
+  // Phase the shader's pane joints and the metal pressure caps together
+  // between surveyed piers. Keep the glass behind the open colonnade.
+  const piers=[13.35,20.669,27.98,35.31,42.636];
+  const left=12.862,right=43.141,glassZ=-1.12;
+  f.quad(m.reveal,[left,3.8,glassZ],[right,3.8,glassZ],[right,3.8,-.4135],[left,3.8,-.4135]);
+  for(const [i,u] of piers.entries()) {
     f.box(m.stone,u,1.986,-.616,.927,3.971,1.158);
     f.box(m.reveal,u,.337,-.616,1.045,.437,1.261);
+    if(i===piers.length-1)continue;
+    const v=piers[i+1], pitch=(v-u)/5;
+    const a=i===0?left:u, b=i===piers.length-2?right:v;
+    f.face(m.shop,a,b,ground,3.8,glassZ,23+5*i+(a-u)/pitch,1,(b-a)/pitch,1);
+    for(let j=1;j<5;j++){
+      const x=u+j*pitch;
+      f.bar(m.frame,[x,ground,glassZ],[x,3.8,glassZ],.105,4,.139);
+      f.bar(m.metal,[x,ground,glassZ+.082],[x,3.8,glassZ+.082],.066,4,.073);
+    }
+    f.bar(m.metal,[u,3.117,glassZ+.035],[v,3.117,glassZ+.035],.127,4,.079);
+    f.bar(m.frame,[u,.263,glassZ+.038],[v,.263,glassZ+.038],.176,4,.152);
   }
-  f.face(m.shop,12.862,43.141,ground,3.86,-1.12,23,1,21,1);
   f.badge(18.1,13.435,-.39,1.12);
   f.title(m.ink,'恒生',22.069,13.44,-.438,4.886,2.013,.106);
   for(const x of [17.74,20.936,23.38]){

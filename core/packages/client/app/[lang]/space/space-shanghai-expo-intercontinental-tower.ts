@@ -1,9 +1,23 @@
+import { Mesh } from 'three';
 import { length, localFace, planPoint, type Face } from './space-shanghai-block';
-import { bearing, both, frame, guestBase, guestBay, head, pitch, seq, TAU, type Hotel } from './space-shanghai-expo-intercontinental-kit';
+import { bearing, both, frame, guestBase, guestBay, head, hotelTowerKit, pitch, seq, TAU, type Hotel } from './space-shanghai-expo-intercontinental-kit';
+import type { ShanghaiSite } from './space-shanghai-lujiazui';
 
 const roof=guestBase+21*pitch;
 const channel=102.06;
 const wingLip=103.22;
+const riverBays=[10,5,0,0,4,7,2];
+const glazingBar={width:.058,out:.042,depth:.121};
+const floorBand={drop:.042,height:.115};
+const gardenSlots=(north:boolean,span:number)=>north
+  ? [[1.4,3.33,2],[6.7,span-3.65,5]]
+  : [[2.48,5.08,2],[23.08,25.62,2]];
+function gardenOpening(a:number,b:number,count:number,i:number) {
+  const step=(b-a)/count,trim=step>2?.59:.19,x=a+i*step;
+  return {x,end:i===count-1?x+step:x+step-trim,next:x+step,wide:step>2};
+}
+const viewingPane=(edge:number,i:number,j:number)=>edge===5&&i===guestBay&&j===12;
+const leftHung=(i:number,j:number)=>(j+i)%2===0;
 
 // The enamel wind screen stands above the occupied roof. Two heights
 // follow the north elevation and the arrival view, not extra room floors.
@@ -17,7 +31,7 @@ export function expoTower(h:Hotel) {
     if(edge===2||edge===3){
       gardenSide(h,f,span,edge===2);
     } else {
-      riverSide(h,f,span,edge,[10,5,0,0,4,7,2][edge]);
+      riverSide(h,f,span,edge,riverBays[edge]);
     }
     const high=edge<3||edge===6?head:wingLip;
     const count=Math.ceil(span/2.1);
@@ -60,12 +74,11 @@ export function expoTower(h:Hotel) {
 function riverSide(h:Hotel,f:Face,span:number,edge:number,bays:number) {
   const {m,pane,box}=h;
   const w=span/bays;
-  const west=edge===5;
   for(let j=0;j<21;j++){
     const y=guestBase+j*pitch;
     for(let i=0;i<bays;i++){
       const x=i*w;
-      if(west && i===guestBay && j===12) {
+      if(viewingPane(edge,i,j)) {
         pane(f,x,x+w,y+.052,y+2.879,.004,m.clear);
         pane(f,x,x+w,y-.02,y+.052,0,m.storm);
         pane(f,x,x+w,y+2.879,y+pitch-.09,0,m.storm);
@@ -75,7 +88,7 @@ function riverSide(h:Hotel,f:Face,span:number,edge:number,bays:number) {
       }
       // Alternating side hung lights make the staggered narrow lines in
       // the end elevation. Keep the projecting sill off the real aperture.
-      const left=(j+i)%2===0;
+      const left=leftHung(i,j);
       const a=left?x+.087:x+w*.752, b=left?x+w*.248:x+w-.087;
       const tilt=.047+.048*((11*i+7*j+edge)%5===1?1:0);
       pane(f,a,b,y+1.034,y+1.107,tilt,m.night);
@@ -83,14 +96,14 @@ function riverSide(h:Hotel,f:Face,span:number,edge:number,bays:number) {
         h.batch(m.zinc).quad(f(a,y+1.105,tilt),f(b,y+1.105,tilt),f(b,y+1.179,.004),f(a,y+1.179,.004));
       }
     }
-    const yBand=y+pitch-.042;
-    box(f,span/2,yBand,.014,span,.115,.159,m.zinc,'x');
+    const yBand=y+pitch-floorBand.drop;
+    box(f,span/2,yBand,.014,span,floorBand.height,.159,m.zinc,'x');
     pane(f,0,span,y+2.77,y+2.866,.013,m.zinc);
   }
   for(let i=0;i<=4*bays;i++){
     const thick=i%4===0;
     const u=i*w/4;
-    box(f,u,(roof+guestBase)/2,.042,thick?.136:.058,roof-guestBase,.121,thick?m.storm:m.zinc,'y');
+    box(f,u,(roof+guestBase)/2,glazingBar.out,thick?.136:glazingBar.width,roof-guestBase,glazingBar.depth,thick?m.storm:m.zinc,'y');
     if(thick && i && i<4*bays){
       pane(f,u-.04,u+.04,guestBase+.05,roof,.108,m.zinc);
     }
@@ -150,15 +163,13 @@ function gardenSide(h:Hotel,f:Face,span:number,north:boolean) {
   };
   // Five deeply inset guest-room strips in a pale stone frame above
   // the banquet podium. The rear of the oblique wing contains services.
-  const slots=north?[[1.4,3.33,2],[6.7,span-3.65,5]]:[[2.48,5.08,2],[23.08,25.62,2]];
+  const slots=gardenSlots(north,span);
   let last=0;
   for(const [a,b,count] of slots){
     pier(last,a);
-    const step=(b-a)/count,trim=step>2?.59:.19;
     for(const i of seq(count)){
-      const x=a+i*step;
-      const end=i===count-1?x+step:x+step-trim;
-      if(i<count-1) pier(end,x+step,.93);
+      const {x,end,next,wide}=gardenOpening(a,b,count,i);
+      if(i<count-1) pier(end,next,.93);
       for(const j of seq(21)) {
         const y=guestBase+j*pitch;
         pane(f,x,end,y,y+2.812,-.392,m.skin,47+i,j+2);
@@ -166,7 +177,7 @@ function gardenSide(h:Hotel,f:Face,span:number,north:boolean) {
         pane(f,x,end,y+2.733,y+2.818,-.335,m.zinc);
       }
       box(f,(x+end)*.5,(top+guestBase)*.5,-.322,.075,top-guestBase,.145,m.night,'y');
-      if(step>2) {
+      if(wide) {
         for(const r of [.225,.775]) box(f,x+r*(end-x),(top+guestBase)/2,-.31,.067,top-guestBase,.168,m.zinc,'y');
       }
       pane(f,x,end,roof,channel-.65,-.441,m.storm);
@@ -193,3 +204,109 @@ function signature(h:Hotel,f:Face,span:number) {
   }
   label(f,'I',[x,y,.2],1.23,2.04,m.glow,.15);
 }
+
+// The west end has a staggered black profile at the hinged lights. Over
+// the garden the narrow windows sit in pairs, with a limestone band at
+// every other slab. Use the same room address as the glass on each return.
+// https://digital.ihg.com/is/image/ihg/intercontinental-shanghai-4070551615-4x3
+type TowerShell=ReturnType<typeof hotelTowerKit>;
+function gardenReturns(h:TowerShell,f:Face,span:number,north:boolean) {
+  const {m,batch,pane,deck}=h;
+  for(const [a,b,count] of gardenSlots(north,span)) {
+    for(const i of seq(count)){
+      const {x,end,wide}=gardenOpening(a,b,count,i);
+      for(let j=0;j<21;j++){
+        const y=guestBase+j*pitch;
+        if(!wide) {
+          if(j%2||j===20) continue;
+          const low=y+2.84,high=y+pitch-.023;
+          // Recess the stone slightly from the piers. The middle bar
+          // of the window passes behind the two folded edges.
+          deck(f,x,end,-.033,-.228,low,m.stone);
+          pane(f,x,end,low,high,-.033,m.stone);
+          deck(f,x,end,-.228,-.033,high,m.stone);
+          continue;
+        }
+        const low=y+.021,high=y+2.726,u=47+i,v=j+2;
+        const glass=batch(m.skin);
+        // Splayed glass at the two sides reflects the same open or
+        // drawn curtains as the adjacent pane, even at night.
+        glass.quad(f(x,high,-.152),f(x,low,-.152),f(x+.148,low,-.392),
+          f(x+.148,high,-.392),u+.17,v+.97,u+.039,v+.008);
+        glass.quad(f(end-.148,high,-.392),f(end-.148,low,-.392),f(end,low,-.152),
+          f(end,high,-.152),u+.961,v+.97,u+.83,v+.008);
+        // Fold the head into the reveal, clear of all three mullions.
+        batch(m.night).quad(f(x,y+2.814,-.215),f(end,y+2.814,-.215),
+          f(end,y+2.934,-.084),f(x,y+2.934,-.084));
+      }
+    }
+  }
+}
+
+function sashReturns(h:TowerShell,f:Face,span:number,edge:number) {
+  const bays=riverBays[edge],w=span/bays,steel=h.batch(h.m.night);
+  const front=glazingBar.out+glazingBar.depth/2;
+  for(let i=0;i<bays;i++) for(let j=0;j<21;j++){
+    if(viewingPane(edge,i,j)) continue;
+    const side=leftHung(i,j)?1:-1;
+    const bottom=guestBase+j*pitch-floorBand.drop+floorBand.height/2,top=bottom+2.75;
+    // Fold around the exposed corner of the 58 mm glazing bar. Its
+    // nearest neighbour is a tilted vent projecting up to 95 mm.
+    const x=(i+(side>0?.25:.75))*w-side*glazingBar.width/2;
+    const a=side>0?bottom:top,b=side>0?top:bottom;
+    const nose=(y:number)=>f(x-side*.076,y,.169);
+    steel.quad(f(x,a,front),f(x,b,front),nose(b),nose(a));
+    steel.quad(nose(a),nose(b),f(x-side*.11,b,.107),f(x-side*.11,a,.107));
+  }
+}
+
+// The river elevation has ten deep openings below the roof sign.
+// https://www.skyscrapercenter.com/building/id/21946
+function riverRecesses(h:TowerShell,f:Face,span:number) {
+  const bays=riverBays[0],w=span/bays;
+  const sill=roof+.184,lintel=channel-.67;
+  const stone=h.batch(h.m.stone),steel=h.batch(h.m.night);
+  for(let i=0;i<bays;i++){
+    const x=i*w+.45,r=(i+1)*w-(i===bays-1?.45:0);
+    // The last pier turns the corner. Its inner edge is 450 mm in
+    // from the end. Leave the existing uplights on the stone face.
+    stone.quad(f(x,lintel,.104),f(x,sill,.104),f(x+.162,sill,-.347),f(x+.162,lintel,-.347));
+    stone.quad(f(r-.162,lintel,-.347),f(r-.162,sill,-.347),f(r,sill,.104),f(r,lintel,.104));
+    // Scribe the sill and soffit to the splayed jamb, allowing an
+    // eight-millimetre movement joint where metal meets stone.
+    const fold=(d:number)=>{
+      const cut=.008+.162*Math.min(1,(d+.104)/(.347+.104));
+      const low=sill+.172*d/1.39,high=lintel-.174*d/1.39;
+      return {a:f(x+cut,low,-d),b:f(r-cut,low,-d),c:f(r-cut,high,-d),d:f(x+cut,high,-d)};
+    };
+    const front=fold(0),seat=fold(.347),back=fold(1.39);
+    steel.quad(front.a,front.b,seat.b,seat.a);
+    steel.quad(seat.a,seat.b,back.b,back.a);
+    steel.quad(back.d,back.c,seat.c,seat.d);
+    steel.quad(seat.d,seat.c,front.c,front.d);
+  }
+}
+
+export const expoIntercontinentalTowerDetails:ShanghaiSite={
+  key:'expoIntercontinentalTowerDetails',
+  ways:[],
+  requires:[204303344],
+  build(lots,material){
+    const h=hotelTowerKit(lots,material),{tower}=h;
+    for(let edge=0;edge<6;edge++){
+      const a=tower[edge+1],b=tower[edge],span=length(a,b);
+      const f=localFace(...a,bearing(a,b));
+      if(edge===2||edge===3) gardenReturns(h,f,span,edge===2);
+      else sashReturns(h,f,span,edge);
+      if(edge===0) riverRecesses(h,f,span);
+    }
+    const group=h.complete();
+    group.name+=' tower reveals';
+    for(const mesh of group.children){
+      mesh.name+=' tower reveals';
+      // The opaque room pane and stone piers already shade this return.
+      if(mesh instanceof Mesh && mesh.material===h.m.skin) mesh.castShadow=false;
+    }
+    return group;
+  },
+};

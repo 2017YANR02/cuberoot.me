@@ -113,7 +113,8 @@ import { useDisplayTimeZone } from '@/lib/display-time-zone';
 import { DisplayTimeZoneSelect } from '@/components/DisplayTimeZoneSelect';
 import { CompetitionCalendarButton } from '@/components/CompetitionCalendarButton';
 import { personRoundChangeKey, changeChainOldValues, attemptOldValues, effectiveAttemptPenalties, effectiveAttemptPenaltyNote, effectiveAttemptVideos, recordAttemptEdit, recordAttemptOriginal, recordAttemptPenalty, recordAttemptVideos } from '@/lib/result-watch-api';
-import { AttemptPopover } from '@/components/persons/sections/results/AttemptPopover';
+import { isWcaIdFormat } from '@cuberoot/shared/account';
+import { AttemptPopover, CompetitionAttempts } from '@/components/persons/sections/results/AttemptPopover';
 import { SolveValue } from '@/components/persons/sections/results/SolveValue';
 import { listReconsByComp } from '@/lib/recon-api';
 import { buildReconPersonAttemptMap, findReconForPersonAttempt, buildReconSubmitHref } from '@/lib/recon-attempt-lookup';
@@ -555,6 +556,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryTime, setRetryTime] = useState('');
   const [progress, setProgress] = useState<{ step: string; filter?: string; done: number; total: number } | null>(null);
   const [, setFlagDataVer] = useState(0);
   // persons: false —— 本页国旗全部走 countryToIso2(user.region)(payload 自带 region)
@@ -812,6 +814,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     const fresh = opts?.fresh ?? false;
     const only = opts?.only;
     setError(null);
+    setRetryTime('');
     setProgress(null);
     let done = false;
     let es: EventSource | null = null;
@@ -841,21 +844,35 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       setProgress(null);
       cancel();
     };
-    const deadline = setTimeout(() => failWith(tr({
+    const timeOut = () => failWith(tr({
       zh: '比赛数据加载超时，请重试。',
       en: 'Loading competition data timed out. Please try again.',
-    })), 75_000);
+    }));
+    let deadline = setTimeout(timeOut, 75_000);
 
     let retried = !!opts?.resume;
-    const retryBusy = (retryAfter: number, retry: () => void) => {
+    const retryBusy = (retryAfter: number, retry: () => void, rateLimited = false) => {
       if (done) return;
-      if (retried || retryAfter > 30) {
-        failWith(tr({ zh: '成绩服务繁忙，请稍后重试。', en: 'Competition results are busy. Please try again shortly.' }));
+      if (retried || retryAfter > (rateLimited ? 300 : 30)) {
+        failWith(rateLimited
+          ? tr({ zh: '访问暂时受限，请稍后重试。', en: 'Requests are temporarily limited. Please try again later.' })
+          : tr({ zh: '成绩服务繁忙，请稍后重试。', en: 'Competition results are busy. Please try again shortly.' }));
         return;
       }
       retried = true;
-      const timer = setTimeout(retry, Math.max(1, retryAfter || 5) * 1000);
-      apiAbort.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+      const delay = Math.max(1, retryAfter || 5) * 1000;
+      if (rateLimited) {
+        setRetryTime(new Date(Date.now() + delay).toLocaleTimeString([], { hour12: false }));
+      }
+      // A gateway cooldown can outlast the request timeout. Keep one cancellable
+      // timer and give the single retry its own network deadline.
+      clearTimeout(deadline);
+      deadline = setTimeout(() => {
+        if (done) return;
+        setRetryTime('');
+        deadline = setTimeout(timeOut, 75_000);
+        retry();
+      }, delay);
     };
 
     const handleLimit = async (response: Response, retry: () => void) => {
@@ -878,7 +895,9 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         failWith(tr({ zh: '验证暂时不可用，请稍后重试。', en: 'Verification is temporarily unavailable. Please try again later.' }));
         return;
       }
-      retryBusy(seconds, retry);
+      // The gateway returns an empty or HTML 429, unlike the API's JSON
+      // session, rebuild and upstream limits. Never switch transports here.
+      retryBusy(seconds, retry, response.status === 429 && !reason?.code);
     };
 
     const failUpdate = () => failWith(tr({ zh: '暂时无法更新，请稍后重试。', en: 'Unable to update right now. Please try again later.' }));
@@ -1484,6 +1503,10 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     );
     const pct = progress && progress.total > 0 ? Math.round(100 * progress.done / progress.total) : 0;
     const stepLabel = (() => {
+      if (retryTime) return tr({
+        zh: `访问暂时受限，将于本地时间 ${retryTime} 自动重试。`,
+        en: `Requests are temporarily limited. Retrying at ${retryTime} local time.`,
+      });
       if (!progress) return tr({ zh: '加载中…', en: 'Loading…'
     });
       const f = progress.filter ? ` ${progress.filter}` : '';
@@ -1623,6 +1646,10 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   ) : null;
 
   return (
+    <CompetitionAttempts key={slug} competition={{
+      id: slug, name: decodeEntities(data.name), country_iso2: compIso2?.toUpperCase() ?? '',
+      start_date: compInfo?.start_date?.slice(0, 10) ?? '',
+    }}>
     <div className="comp-detail-page">
       <div className="comp-table-section">
         <header className="comp-detail-header">
@@ -2054,6 +2081,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
         />
       )}
     </div>
+    </CompetitionAttempts>
   );
 }
 
@@ -2810,6 +2838,9 @@ const ResultsTableRow = memo(function ResultsTableRow({
           {hasSlot && (
             // 选手页同款统一弹窗:复盘 / 判罚原因 / 编辑提议 / 管理员变更记录(全站一致)。
             <AttemptPopover
+              competitionAttempt={av !== 0 && wcaid && isWcaIdFormat(wcaid) ? {
+                personId: wcaid, round: r.r, attempt: i + 1,
+              } : undefined}
               value={av}
               eventId={r.e}
               penalty={pen}

@@ -19,8 +19,8 @@ window.prepare = async (take) => {
     throw Error('Missing start and stop times');
   const { start, stop } = sync;
   window.getFrame = (t) => {
-    const moving = t > start - 0.026 && t < stop + 0.17,
-      n = moving ? 9 : t >= stop + 0.17 && t <= stop + 0.63 ? 3 : 1;
+    const moving = t > start - 0.046 && t < stop + 0.17,
+      n = moving ? 9 : t >= stop + 0.17 && t <= stop + 0.81 ? 3 : 1;
     const shutter = t < start + 0.194 || t > stop - 0.13 ? 0.0065 : 0.0072;
     for (let i = 0; i < n; i++) {
       const ts = n === 1 ? t : t + (i / (n - 1) - 0.5) * shutter;

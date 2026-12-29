@@ -14,7 +14,7 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from archive_geometry import check_export_tree
-from pack_gltf import atomic_write, pack
+from pack_gltf import atomic_write, blend_receipt, pack
 from refine_peace_crown import ROOT, SOURCE, assert_source_unchanged, source_fingerprint
 from refine_shipyard import check_source
 
@@ -73,6 +73,8 @@ def export_increment(sites):
                    **pack(raw, output / 'shanghai.glb')}
     if summary['textures']:
         raise RuntimeError('External textures require a full export')
+    # The selection cannot attest to the unchanged geometry in the older base.
+    summary.update(blend_receipt(SOURCE))
     assert_source_unchanged(token)
     atomic_write(output / 'shanghai.json', (json.dumps(summary, indent=2) + '\n').encode())
     print('SPACE_INCREMENT ' + json.dumps(summary), flush=True)

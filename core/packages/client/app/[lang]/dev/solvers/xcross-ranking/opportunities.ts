@@ -1,6 +1,8 @@
 import { applyMove, MOVE_NAMES } from '@cuberoot/puzzle-solvers/kociemba/cube';
 import { atHome, complete, coordinate, cross, crossHome, joined, location, relative, slots, type Position, type Slot, type Stage, type State } from './geometry';
 import { colorName, direction, pieceName, place, type Translate } from './explain';
+import { contact } from './contacts';
+import { contactText, joinHint } from './contactText';
 import type { Bond, Plan } from './planner';
 
 type Aim = 'edge' | 'pair' | 'pillar';
@@ -32,6 +34,13 @@ function choices(s: State, after: State[], aim: Aim, guard?: Bond): Pick[] {
     });
     return { piece: slot.corner, slot, moves, partners, breaksGuard };
   });
+}
+
+/** Standalone eye training starts at an unrelated scramble, before a
+ * lesson plan exists. Accept every partner that can be reached in one. */
+export function spotFrom(s: State, aim: Aim): Opportunity {
+  const after = MOVE_NAMES.map((_, m) => applyMove(s, m));
+  return { at: 0, aim, picks: choices(s, after, aim) };
 }
 
 const fingerprint = (q: Opportunity) => q.aim + '/' + q.picks.filter(p => p.moves.length)
@@ -89,12 +98,12 @@ export function compareTurns(s: State, q: Opportunity, picked: Pick, move: numbe
   if (second) return [first, second];
 }
 
-export function compareClue(plan: Plan, q: Opportunity, state: State, fixed: Slot[] | undefined, t: Translate) {
-  const stage = plan.targets.length as Stage;
-  const next = plan.moves[q.at + 1];
+export function compareClue(plan: Plan | undefined, q: Opportunity, state: State, fixed: Slot[] | undefined, t: Translate) {
+  const stage = plan?.targets.length as Stage | undefined;
+  const next = plan?.moves[q.at + 1];
   const group = relative(state);
-  if (complete(state, stage, fixed)) return t('这一转已经完成整题。点小图比较另一种。', 'This turn solves the whole exercise. Tap to compare.');
-  if (q.at + 2 === plan.moves.length && complete(applyMove(state, next), stage, fixed)) {
+  if (stage !== undefined && complete(state, stage, fixed)) return t('这一转已经完成整题。点小图比较另一种。', 'This turn solves the whole exercise. Tap to compare.');
+  if (plan && stage !== undefined && next !== undefined && q.at + 2 === plan.moves.length && complete(applyMove(state, next), stage, fixed)) {
     return t(`再转 ${MOVE_NAMES[next]} 就能完成整题。点另一张图比较。`,
       `One more ${MOVE_NAMES[next]} finishes the exercise. Tap the other diagram to compare.`);
   }
@@ -109,10 +118,12 @@ export function wrongPick(pos: Position, start: State, pick: Pick, t: Translate)
   const name = pieceName(pos, pick.piece, t);
   if (pick.breaksGuard) return t('能接上，可是会拆掉描边的那组。找一个能让它们继续相连的角。',
     'You can make that connection, but it breaks the outlined one. Find a corner that can keep it together.');
-  if (pick.slot) return !pick.partners.length
-    ? t('这组已经连好了。找一组还差一转的。', 'Already connected. Find a new connection one turn away.')
-    : t(`${name}只转一次还接不上。找能让角或棱留在原地，只转动另一块的组合。`,
-      `The ${name} needs more than one turn. Look for a pair where you can move just one piece to meet the other.`);
+  if (pick.slot) {
+    if (!pick.partners.length) return t('这组已经连好了。找一组还差一转的。', 'Already connected. Find a new connection one turn away.');
+    const edge = pick.partners[0];
+    return t(`试着配${pieceName(pos, edge, t)}。`, `For the ${pieceName(pos, edge, t)}, check the corner. `)
+      + contactText(pos, contact(start, { slot: pick.slot, edge }), t);
+  }
   if (atHome(start, pick.piece)) return t(`${name}已经到家了。找一条还差一转的。`,
     `The ${name} is already home. Look for one that still needs a turn.`);
   const bottom = colorName(pos, 'D', t);
@@ -126,9 +137,7 @@ export function turningHint(pos: Position, s: State, pick: Pick, t: Translate) {
   const name = pieceName(pos, pick.piece, t);
   if (partner === undefined) return t(`只转${face}面。让${name}的${colorName(pos, 'D', t)}色朝下，另一面也要对准中心。`,
     `Turn the ${face} face. Point the ${colorName(pos, 'D', t)} sticker of the ${name} down and match the side centre.`);
-  const still = coordinate(s, pick.piece) === coordinate(applyMove(s, turn), pick.piece) ? pick.piece : partner;
-  return t(`让${pieceName(pos, still, t)}不动，试着只转${face}面。两面都要同色相接。`,
-    `Keep the ${pieceName(pos, still, t)} still. Turn the ${face} face to match both colours.`);
+  return joinHint(pos, s, { slot: pick.slot!, edge: partner }, t);
 }
 
 export function afterTurn(pos: Position, q: Opportunity, pick: Pick, turn: number, before: State, after: State, t: Translate) {
@@ -158,9 +167,10 @@ export function afterTurn(pos: Position, q: Opportunity, pick: Pick, turn: numbe
       `The ${name(id)} went to the ${place(after, id, t)}. Check the bottom sticker and the side centre.`);
   if (pick.partners.every(e => moved(e) === moved(id))) {
     return moved(id)
-      ? t('角和棱一起转了，它们的相对位置没变。试试只动其中一块。', 'Both pieces moved together. Their spacing stayed the same. Try moving only one.')
-      : t('角和棱都没有动。找一面，只带走其中一块。', 'Neither piece moved. Choose a face that moves just one of them.');
+      ? t('角和棱一起转了，它们的相对位置没变。试着只带走角。', 'Both pieces moved together. Their spacing stayed the same. Try moving only the corner.')
+      : t('角和棱都没有动。转角上多出的那种颜色朝着的面。', 'Neither piece moved. Turn the face of the extra sticker on the corner.');
   }
+  if (!moved(id)) return t('棱转走了，角还在原地。回去试试让棱等着，转角过来。', 'The edge moved and the corner stayed still. Retry with the edge waiting for the corner.');
   if (pick.partners.some(e => location(after, e).every(f => location(after, id).includes(f)))) {
     return t('两块挨得很近。还要让两个面上的颜色同时接上。', 'The pieces are touching. Their colours still need to match on both faces.');
   }

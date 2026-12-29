@@ -59,6 +59,50 @@ function coffer(k: LowerKit) {
   band(m.stone,[[outside,98],[inside,98]],3,b,end);
 }
 
+// Red rail and wire screen: https://www.thechinajourney.com/oriental-pearl-tower/
+// The channels and saddle sections are estimates fitted to the existing
+// posts. Mirror the sill at the head, reversing the sweep for the soffit.
+function balconyGuard({m}: LowerKit) {
+  const meshR = 24.45;
+  band(m.net,[[meshR,deck+.17],[meshR,roof-.17]],72);
+  for (const bottom of [true,false]) {
+    const y = (h: number) => bottom ? deck+h : roof-h;
+    const channel: [number,number][] = [
+      [meshR+.052,y(0)],[meshR+.052,y(.138)],[meshR+.036,y(.16)],
+      [24.279,y(.16)],[24.25,y(.136)],[24.25,y(0)],
+    ];
+    const gasket: [number,number][] = [
+      [meshR+.026,y(.16)],[meshR+.018,y(.191)],[meshR-.018,y(.191)],[meshR-.026,y(.16)],
+    ];
+    band(bottom ? m.nickel : m.silver,bottom ? channel : channel.reverse(),72);
+    band(m.seam,bottom ? gasket : gasket.reverse(),72);
+  }
+  band(m.red,[[24.173,deck+1.024],[24.224,deck+1.019],[24.262,deck+1.044],
+    [24.262,deck+1.094],[24.226,deck+1.123],[24.174,deck+1.116],
+    [24.152,deck+1.082],[24.152,deck+1.052],[24.173,deck+1.024]],72);
+  // Drop the grip support inside the luminous rim (r >= 24.28, h >= .8725)
+  // before turning out to the post. Both ends terminate inside solid metal.
+  for (let i=0; i<72; ++i) {
+    const f = localFace(0,0,i*station);
+    const section = (r0: number, h0: number, r1: number, h1: number, half: number) => [
+      f(r0,deck+h0,half), f(r1,deck+h1,half), f(r1,deck+h1,-half), f(r0,deck+h0,-half),
+    ];
+    const saddle = [
+      section(24.183,1.042,24.239,1.042,.076),
+      section(24.197,.844,24.245,.861,.029),
+      section(24.273,.753,24.295,.81,.029),
+      section(meshR,.753,meshR,.81,.046),
+    ];
+    for (let j=1; j<saddle.length; ++j) {
+      const p = saddle[j-1], q = saddle[j];
+      for (let side=0; side<4; ++side) {
+        const next = (side+1)%4;
+        m.nickel.quad(p[side],q[side],q[next],p[next]);
+      }
+    }
+  }
+}
+
 export function balconyShell(k: LowerKit) {
   const {m,box} = k;
   // The separate exterior always supplies the threshold and reveals, even
@@ -66,17 +110,9 @@ export function balconyShell(k: LowerKit) {
   const lip = 24.88-2.85;
   band(m.stone,[[lip,deck],[3.18,deck]],72);
   coffer(k);
-  band(m.net,[[24.45,deck],[24.45,roof]],72);
-  band(m.nickel,[[24.415,deck],[24.415,deck+.178],[24.24,deck+.178],[24.24,deck]],72);
-  band(m.silver,[[24.445,roof-.173],[24.273,roof-.173],[24.273,roof]],72);
-  // Accessible red handrail inside the existing illuminated rim. Use one
-  // mitred section instead of putting a capped cylinder in every bay.
-  band(m.red,[[24.173,deck+1.024],[24.224,deck+1.019],[24.262,deck+1.044],
-    [24.262,deck+1.094],[24.226,deck+1.123],[24.174,deck+1.116],
-    [24.152,deck+1.082],[24.152,deck+1.052],[24.173,deck+1.024]],72);
+  balconyGuard(k);
   for (let i = 0; i < 72; ++i) {
     const a=i*station, door = i%24===10;
-    m.nickel.strut(polar(a,24.213,deck+1.028),polar(a,24.414,deck+.855),.049);
     m.gunmetal.strut(polar(a,22.25,deck),polar(a,22.25,roof),.092);
     if (door) slidingDoor(k,i);
     else {
@@ -92,10 +128,16 @@ export function balconyShell(k: LowerKit) {
     trim(m.panel,22.157,22.348,deck-.008,deck+.467,23,a,b);
     trim(m.nickel,22.121,22.378,deck+.466,deck+.518,23,a,b);
     band(m.gunmetal,[[22.358,deck+.062],[22.358,deck+.126]],23,a,b);
+    // Seat each run of fixed glass in tapered beads. Both ends die into
+    // the jambs, clear of the sliding leaves on the outer track.
+    band(m.seam,[[22.292,deck+.518],[22.268,deck+.562],
+      [22.232,deck+.562],[22.208,deck+.518]],23,a,b);
+    band(m.seam,[[22.208,deck+2.502],[22.232,deck+2.458],
+      [22.268,deck+2.458],[22.292,deck+2.502]],23,a,b);
   }
   trim(m.panel,22.13,22.38,deck+2.527,roof+.012);
-  band(m.gunmetal,[[22.38,deck+2.502],[22.137,deck+2.502],[22.137,deck+2.531]],72);
-  band(m.nickel,[[22.39,deck+2.499],[22.39,deck+2.59]],72);
+  band(m.gunmetal,[[22.137,deck+2.531],[22.137,deck+2.502],[22.39,deck+2.502]],72);
+  band(m.nickel,[[22.39,deck+2.502],[22.39,deck+2.59],[22.374,deck+2.602]],72);
 }
 
 // Curved backs and slatted seats follow the cores. Leave all three radial

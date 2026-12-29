@@ -78,9 +78,17 @@ function canReusePreviewCache(derivedData) {
   });
 }
 
-export function devicePreviewDerivedData(mobileDirectory, root = join(homedir(), 'Library/Developer/Xcode/DerivedData')) {
+export function devicePreviewDerivedData(mobileDirectory, root) {
+  return previewDerivedData(mobileDirectory, 'Device', root);
+}
+
+export function simulatorSourcePackages(mobileDirectory, root) {
+  return join(previewDerivedData(mobileDirectory, 'Simulator', root), 'SourcePackages');
+}
+
+function previewDerivedData(mobileDirectory, kind, root = join(homedir(), 'Library/Developer/Xcode/DerivedData')) {
   mkdirSync(root, { recursive: true });
-  const prefix = join(realpathSync(root), `CubeRoot-Device-Preview-${createHash('sha256').update(realpathSync(mobileDirectory)).digest('hex').slice(0, 16)}`);
+  const prefix = join(realpathSync(root), `CubeRoot-${kind}-Preview-${createHash('sha256').update(realpathSync(mobileDirectory)).digest('hex').slice(0, 16)}`);
   for (let generation = 1; ; generation++) {
     const derivedData = `${prefix}-${generation}`;
     try {

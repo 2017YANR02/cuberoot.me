@@ -293,10 +293,47 @@ function rear(k:Yard) {
   }
 }
 
+// A light service landing is fixed to the north elevation. It carries two
+// broad loading doors, a clerestory strip and a simple safety cage, leaving
+// the archaeology bridge and the public apron below unobstructed.
+function serviceLanding(k: Yard) {
+  const { m } = k;
+  const f = back(a, surveyNorth);
+  const left = -6.34, right = 6.34, depth = 2.16, y = terrace + .06;
+  section(m.slab, f, left, right, y - .11, y, 0, depth);
+  for (const x of [left, 0, right]) {
+    rod(m.steel, f, [x, y - .02, .08], [x, y - .02, depth], .082, .069);
+    rod(m.steel, f, [x, y - .02, depth], [x, y + 1.11, depth], .066, .052);
+  }
+  rod(m.steel, f, [left, y + 1.11, depth], [right, y + 1.11, depth], .071, .057);
+  rail(m.iron, f, left, right, y, depth, true, 1.12);
+  for (const x of [left + 2.11, left + 4.22, left + 6.33, left + 8.44, left + 10.55])
+    rod(m.steel, f, [x, y + .04, depth], [x, y + 1.06, depth], .026, .022);
+
+  for (const x of [-2.17, 2.17]) {
+    const w = 2.24;
+    m.clear.quad(f(x - w / 2, .13, -.221), f(x - w / 2, 2.69, -.221),
+      f(x + w / 2, 2.69, -.221), f(x + w / 2, .13, -.221));
+    for (const u of [-w / 2, 0, w / 2])
+      rod(m.steel, f, [x + u, .16, -.238], [x + u, 2.68, -.238], .037, .032);
+    rod(m.steel, f, [x - w / 2, 2.68, -.238], [x + w / 2, 2.68, -.238], .043, .037);
+    rod(m.steel, f, [x - w / 2, .16, -.238], [x + w / 2, .16, -.238], .043, .037);
+  }
+  m.clear.quad(f(left + .18, 3.02, -.223), f(left + .18, 3.43, -.223),
+    f(right - .18, 3.43, -.223), f(right - .18, 3.02, -.223));
+  for (let i = 0; i <= 12; i++) {
+    const x = left + .18 + (right - left - .36) * i / 12;
+    rod(m.steel, f, [x, 3.01, -.241], [x, 3.44, -.241], .024, .021);
+  }
+  section(m.light, f, left + .14, right - .14, 2.88, 2.94, -.258, -.224);
+  section(m.light, f, left + .14, right - .14, y + .042, y + .084, depth + .02, depth + .058);
+}
+
 export function station(k:Yard) {
   southFace(k);
   for(const e of signs)longElevation(k,e);
   rear(k);
+  serviceLanding(k);
   transverseBridge(k);
   viewingBay(k);
 }

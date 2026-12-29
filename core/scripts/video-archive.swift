@@ -12,6 +12,8 @@ private struct ArchiveEvent: Decodable {
 // Owned by the app delegate so navigating away never disconnects the log reader.
 @MainActor
 final class VideoArchive: ObservableObject {
+    enum Details { case competition, competitor }
+    @Published var details: Details?
     @Published private(set) var running = false
     @Published fileprivate var stopping = false
     @Published fileprivate var folder: URL?
@@ -175,12 +177,54 @@ struct VideoArchivePanel: View {
     let uploading: Bool
     @State private var confirmStop = false
 
+    private var visibleDetails: VideoArchive.Details? {
+        if archive.running { return .competition }
+        if sort.running || sort.review != nil { return .competitor }
+        return archive.details
+    }
+
+    private var organizer: some View {
+        Menu {
+            Button {
+                archive.choose(sort)
+                if archive.running || archive.report != nil || !archive.error.isEmpty {
+                    archive.details = .competition
+                }
+            } label: {
+                Label(localized("一键整理比赛", "Organize Competition"), systemImage: "folder.badge.gearshape")
+            }
+            .disabled(uploading || sort.timer != nil || sort.review != nil)
+            Button {
+                if sort.review != nil { sort.openReview() } else { sort.choose() }
+                if sort.source != nil { archive.details = .competitor }
+            } label: {
+                Label(localized("按选手分类", "Sort by Competitor"), systemImage: "person.crop.rectangle.stack")
+            }
+            .disabled(sort.timer != nil)
+            Button {
+                sort.openTimer()
+                if sort.timer != nil { archive.details = nil }
+            } label: {
+                Label(localized("按成绩改名", "Rename by Time"), systemImage: "stopwatch")
+            }
+            .disabled(sort.review != nil)
+        } label: {
+            Label(localized("一键整理比赛", "Organize Competition"), systemImage: "folder.badge.gearshape")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.visible)
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .fixedSize()
+        .disabled(archive.running || sort.running)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Label(localized("比赛归档", "Competition Archive"), systemImage: "folder.badge.gearshape").font(.headline)
+                organizer
                 Spacer()
-                if archive.report != nil {
+                if visibleDetails == .competition, archive.report != nil {
                     Button(localized("查看报告", "View Report")) { archive.openReport() }
                 }
                 if archive.running {
@@ -191,42 +235,56 @@ struct VideoArchivePanel: View {
                                             isPresented: $confirmStop, titleVisibility: .visible) {
                             Button(localized("停止整理", "Stop Organizing"), role: .destructive) { archive.stop() }
                         }
-                } else {
-                    Button(localized("一键整理比赛", "Organize Competition")) { archive.choose(sort) }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(uploading || sort.running || sort.timer != nil || sort.review != nil)
+                } else if visibleDetails != nil, !sort.running, sort.review == nil {
+                    Button { archive.details = nil } label: {
+                        Label(localized("收起详情", "Hide Details"), systemImage: "chevron.up")
+                            .labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.plain)
+                    .help(localized("收起详情", "Hide Details"))
                 }
             }
-            if let folder = archive.folder {
-                Text(folder.path).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                HStack {
-                    Text(archive.stage).lineLimit(1).help(archive.stage)
-                    Spacer()
-                    if archive.total > 0 {
-                        Text("\(archive.processed) / \(archive.total)")
-                    } else if archive.running {
-                        ProgressView().controlSize(.small)
-                    }
-                    if archive.running, !archive.stopping, let eta = archive.eta, eta > 0 {
-                        let seconds = Int(min(eta.rounded(.up), 86_400_000))
-                        Text(localized("预计剩余", "Remaining") + String(format: " %d:%02d", seconds / 60, seconds % 60))
-                    }
-                }.monospacedDigit()
+            switch visibleDetails {
+            case .competition: competitionDetails
+            case .competitor: VideoSortPanel(sort: sort)
+            case nil: EmptyView()
+            }
+        }
+        .task {
+            // 分类进程可独立运行，详情收起时也要检测并恢复进度。
+            while !Task.isCancelled {
+                sort.refresh()
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
+    @ViewBuilder private var competitionDetails: some View {
+        if let folder = archive.folder {
+            Text(folder.path).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+            HStack {
+                Text(archive.stage).lineLimit(1).help(archive.stage)
+                Spacer()
                 if archive.total > 0 {
-                    ProgressView(value: Double(max(0, min(archive.processed, archive.total))), total: Double(archive.total))
-                    HStack(spacing: 16) {
-                        Text(localized("已移动", "Moved") + " \(archive.moved)")
-                        Text(localized("待复核", "To review") + " \(archive.review)")
-                    }.foregroundStyle(.secondary).monospacedDigit()
+                    Text("\(archive.processed) / \(archive.total)")
+                } else if archive.running {
+                    ProgressView().controlSize(.small)
                 }
-            } else {
-                Text(localized("选择已传完的比赛文件夹，按选手、项目和轮次归档，用把次和成绩改名。",
-                               "Select a fully transferred folder. Sort by competitor, event and round, then name videos by attempt and time."))
-                    .foregroundStyle(.secondary)
+                if archive.running, !archive.stopping, let eta = archive.eta, eta > 0 {
+                    let seconds = Int(min(eta.rounded(.up), 86_400_000))
+                    Text(localized("预计剩余", "Remaining") + String(format: " %d:%02d", seconds / 60, seconds % 60))
+                }
+            }.monospacedDigit()
+            if archive.total > 0 {
+                ProgressView(value: Double(max(0, min(archive.processed, archive.total))), total: Double(archive.total))
+                HStack(spacing: 16) {
+                    Text(localized("已移动", "Moved") + " \(archive.moved)")
+                    Text(localized("待复核", "To review") + " \(archive.review)")
+                }.foregroundStyle(.secondary).monospacedDigit()
             }
-            if !archive.error.isEmpty {
-                Text(archive.error).font(.callout).foregroundStyle(.red).textSelection(.enabled)
-            }
+        }
+        if !archive.error.isEmpty {
+            Text(archive.error).font(.callout).foregroundStyle(.red).textSelection(.enabled)
         }
     }
 }

@@ -1,7 +1,9 @@
 import { preload } from 'react-dom';
 import { useEffect, useState } from 'react';
+import { companyPlaces } from './space-company';
 import { opensInShanghai } from './space-storage';
 import { silhouetteFile } from './space-shanghai-silhouettes';
+import { cityMapPath, cityStreamPath, useCityStream } from './space-shanghai-policy';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { posters } from './space-shanghai-photos';
 
@@ -18,13 +20,17 @@ export function ShanghaiPoster({camera}:{camera:string}) {
 export function SpaceLoading() {
   const [camera,setCamera]=useState<string|null>(null);
   useEffect(()=>{
-    const requested = new URLSearchParams(location.search).get('shanghai');
+    const params = new URLSearchParams(location.search);
+    if (companyPlaces.some(place => params.get('company') === place)) return;
+    const requested = params.get('shanghai');
     setCamera(requested ?? (opensInShanghai() ? 'northBund' : null));
   },[]);
-  if (camera && posters.has(camera)) {
+  if (camera) {
     const options={as:'fetch',crossOrigin:'anonymous'} as const;
-    preload('/assets/space/shanghai-v1/huangpu.json?v=20260908-traffic',options);
-    if (process.env.NODE_ENV==='production' && process.env.NEXT_PUBLIC_SPACE_BLENDER!=='1' && process.env.NEXT_PUBLIC_SPACE_STREAMING!=='1') {
+    preload(cityMapPath,options);
+    if (useCityStream) {
+      preload(cityStreamPath+'index.json',options);
+    } else if (process.env.NODE_ENV==='production' && process.env.NEXT_PUBLIC_SPACE_BLENDER!=='1') {
       preload('/assets/space/shanghai-v1/skyline-261218.json.gz',options);
       preload('/assets/space/shanghai-v1/'+silhouetteFile,options);
     }

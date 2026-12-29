@@ -1,0 +1,17 @@
+{
+  "desktop": {
+    "readyMs": 7500, "fps": 30, "frameMs": 50,
+    "baseBytes": 157286400, "textureBytes": 12582912, "residentBytes": 402653184,
+    "loadingBytes": 201326592, "pinBytes": 201326592, "triangles": 5200000, "heapBytes": 2684354560
+  },
+  "touch": {
+    "readyMs": 8500, "fps": 30, "frameMs": 50,
+    "baseBytes": 157286400, "textureBytes": 12582912, "residentBytes": 268435456,
+    "loadingBytes": 134217728, "pinBytes": 167772160, "triangles": 3600000, "heapBytes": 2147483648
+  },
+  "mobile": {
+    "readyMs": 10000, "fps": 30, "frameMs": 50,
+    "baseBytes": 157286400, "textureBytes": 12582912, "residentBytes": 201326592,
+    "loadingBytes": 134217728, "pinBytes": 134217728, "triangles": 2800000, "heapBytes": 1879048192
+  }
+}

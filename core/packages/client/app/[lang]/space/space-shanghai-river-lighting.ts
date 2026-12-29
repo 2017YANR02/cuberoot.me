@@ -113,6 +113,24 @@ float riverNightGrid(vec2 p, vec2 scale) {
   vec2 q=abs(fract(p/scale+.5)-.5)*2.;
   return 1.-smoothstep(.61,.94,max(q.x,q.y));
 }
+// Keep the breakup deterministic in world space so a moving camera does not
+// make individual lamps pop. The hash is intentionally local to this shader
+// and does not alter any city or reflection texture data.
+float riverNightHash(vec2 p) {
+  return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);
+}
+float riverNightPatch(vec2 p,vec2 scale) {
+  vec2 cell=floor(p/scale), local=fract(p/scale);
+  vec2 centre=vec2(.18+.64*riverNightHash(cell+vec2(2.3,7.1)),
+                  .18+.64*riverNightHash(cell+vec2(9.4,1.8)));
+  float radius=mix(.17,.33,riverNightHash(cell+vec2(4.2,8.7)));
+  float patch=1.-smoothstep(radius,radius+.12,length((local-centre)*vec2(1.,.82)));
+  return patch*step(.30,riverNightHash(cell+vec2(6.6,3.5)));
+}
+float riverNightWindowBreakup(vec2 p,vec2 scale) {
+  vec2 cell=floor(p/scale);
+  return mix(.24,1.,step(.56,riverNightHash(cell+vec2(5.8,2.4))));
+}
 float riverNightBand(float p,float centre,float width) {
   return 1.-smoothstep(width,width*1.72,abs(p-centre));
 }
@@ -128,21 +146,36 @@ void riverNightEmission(inout vec3 emission) {
   float layer=0.;
   if (riverNightRole==0) {
     // Low bollards and canopy pools. A broad falloff keeps the pavement from
-    // reading as a continuous emissive strip in a walking shot.
-    layer=riverNightPool(riverNightWorld.xz*.12)*smoothstep(-.4,1.8,riverNightWorld.y);
+    // reading as a continuous emissive strip in a walking shot. Patches are
+    // world-anchored and leave dark gaps between real fixture groups.
+    float pools=riverNightPatch(riverNightWorld.xz,vec2(18.,10.));
+    layer=riverNightPool(riverNightWorld.xz*.12)*(.25+.75*pools)*smoothstep(-.4,1.8,riverNightWorld.y);
   } else if (riverNightRole==1) {
     float windows=riverNightGrid(riverNightWorld.xz,vec2(4.8,3.15));
     float height=smoothstep(2.,12.,riverNightWorld.y);
-    layer=side*windows*height;
+    layer=side*windows*riverNightWindowBreakup(riverNightWorld.xz,vec2(4.8,3.15))*height;
   } else if (riverNightRole==2) {
     float ribbon=riverNightBand(mod(riverNightWorld.y,8.),0.,.16);
-    layer=side*(.18+.82*ribbon)*smoothstep(8.,34.,riverNightWorld.y);
+    float crownPatches=riverNightPatch(riverNightWorld.xz,vec2(24.,12.));
+    layer=side*(.08+.92*ribbon*(.28+.72*crownPatches))*smoothstep(8.,34.,riverNightWorld.y);
   } else if (riverNightRole==3) {
     float sparse=riverNightGrid(riverNightWorld.xz,vec2(12.5,8.4));
-    layer=side*sparse*smoothstep(24.,78.,riverNightWorld.y);
+    layer=side*sparse*riverNightWindowBreakup(riverNightWorld.xz,vec2(12.5,8.4))*smoothstep(24.,78.,riverNightWorld.y);
   }
   emission+=riverNight*riverNightDistance*riverNightGain*riverNightTint*layer;
 }
+`;
+
+const WATER_HELPERS = /* glsl */ `
+  float riverReflectionHash(vec2 p) {
+    return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);
+  }
+  float riverLampGroup(float x,float seed) {
+    float cell=floor(x), t=fract(x);
+    t=t*t*(3.-2.*t);
+    float a=riverReflectionHash(vec2(cell,seed)), b=riverReflectionHash(vec2(cell+1.,seed));
+    return mix(a,b,t);
+  }
 `;
 
 const WATER_GLSL = /* glsl */ `
@@ -151,11 +184,21 @@ const WATER_GLSL = /* glsl */ `
   float riverAcross=dot(riverRel,vec2(-riverReflectionAxis.y,riverReflectionAxis.x));
   float riverWave=sin(riverAlong*.031+sin(riverAcross*.073+riverReflectionTime*.21)*.58+riverReflectionTime*.13);
   float riverStreak=exp(-abs(riverAcross+riverWave*riverReflectionDistortion)*.016);
-  float riverBreakup=.56+.44*sin(riverAlong*.139+riverWave*2.7+sin(riverAcross*.11));
+  // Interpolate the light density through adjacent groups. A step at each
+  // cell boundary made the reflection switch abruptly along the river.
+  float riverCoord=riverAlong*.022+
+    .12*sin(riverAcross*.019+riverReflectionTime*.043)+
+    .055*sin(riverAlong*.0047+riverAcross*.031);
+  float riverSegment=smoothstep(.18,.84,riverLampGroup(riverCoord,9.7));
+  float detailCoord=riverCoord*4.61+riverAcross*.056+riverWave*.51;
+  float riverBreakup=mix(.24+.68*riverLampGroup(detailCoord,3.6),.58,
+    smoothstep(.34,.95,fwidth(detailCoord)));
   float riverFade=smoothstep(-36.,36.,riverAlong)*(1.-smoothstep(680.,1780.,abs(riverAlong)));
   vec3 riverCool=vec3(.095,.19,.42);
   vec3 riverWarm=vec3(1.0,.36,.095);
-  vec3 riverReflection=mix(riverCool,riverWarm,riverReflectionWarmth)*riverStreak*riverBreakup*riverFade;
+  vec3 riverReflection=mix(riverCool,riverWarm,riverReflectionWarmth)*riverStreak*riverBreakup*(.22+.78*riverSegment)*riverFade;
+  float reflectionLuma=dot(riverReflection,vec3(.2126,.7152,.0722));
+  riverReflection*=1./(1.+max(reflectionLuma-.34,0.)*.68);
   outgoingLight+=riverNight*riverReflectionVisibility*riverReflectionGain*riverReflection;
 `;
 
@@ -278,7 +321,7 @@ export function attachRiverReflection(material: THREE.Material, state: RiverNigh
     shader.uniforms.riverReflectionCenter = handle.uniforms.center;
     shader.uniforms.riverReflectionAxis = handle.uniforms.axis;
     const declarations = /uniform\s+float\s+[^;]*\briverNight\b/.test(shader.fragmentShader) ? '' : 'uniform float riverNight;\n';
-    shader.fragmentShader = `${declarations}uniform float riverReflectionTime,riverReflectionVisibility,riverReflectionGain,riverReflectionWarmth,riverReflectionDistortion;\nuniform vec2 riverReflectionCenter,riverReflectionAxis;\n` + shader.fragmentShader;
+    shader.fragmentShader = `${declarations}uniform float riverReflectionTime,riverReflectionVisibility,riverReflectionGain,riverReflectionWarmth,riverReflectionDistortion;\nuniform vec2 riverReflectionCenter,riverReflectionAxis;\n${WATER_HELPERS}` + shader.fragmentShader;
     const hook = 'vec3 outgoingLight = albedo;';
     if (!shader.fragmentShader.includes(hook)) throw new Error(`River reflection material ${material.name || '(unnamed)'} has no Water outgoingLight hook`);
     shader.fragmentShader = shader.fragmentShader.replace(hook, `${hook}\n${WATER_GLSL}`);

@@ -15,10 +15,18 @@ export function shanghaiWindowTexture(office: boolean) {
     for (let column = 0; column < 32; column++) {
       if (!office || column % 2 === 0) brightness = occupied && random() > (office ? .48 : .7) ? Math.round(100 + random() * 155) : 0;
       const blind = random() > .75 ? 3 : 1;
+      // Preserve the existing light channel and its exact sequence for
+      // landmark shaders. The unused channels carry daytime curtains and
+      // room colour without a second sampler or a per-pixel random function.
+      const tone = (seed >>> 8) & 255;
+      const curtain = (seed >>> 4) & 7;
+      const edge = seed & 1;
       for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
         const offset = ((row * 8 + y) * width + column * 8 + x) * 4;
         const light = x >= 1 && x <= 6 && y >= blind && y <= 6 ? brightness : 0;
-        data.set([light, light, light, 255], offset);
+        const shade = y >= 8-blind || (curtain < 4 && (edge ? x : 7-x) < curtain);
+        const room = shade ? 182+(tone>>2) : 28+(tone>>2)+(y<=1 ? 12 : 0);
+        data.set([light, room, tone, 255], offset);
       }
     }
   }
@@ -28,6 +36,69 @@ export function shanghaiWindowTexture(office: boolean) {
   texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true; texture.anisotropy = 8; texture.needsUpdate = true;
   return texture;
+}
+
+// Snapshot geometry fixes the silhouette. Use its real base and roof to
+// terminate whole storeys, and the facade tangent for rotated street grids.
+// Each room is mipmapped with its own blinds and lamp temperature.
+export function districtWindows(glass:boolean, tower:boolean) {
+  return `
+    float seed=floor(cityBuilding.x+.5);
+    vec3 variant=fract(seed*vec3(.1271,.01379,.2273));
+    float localHeight=max(0.,cityPosition.y-cityBuilding.z);
+    float office=step(65.,cityBuilding.y);
+    float wall=1.-smoothstep(.5,.85,abs(cityNormal.y));
+    float skylineHeight=max(cityBuilding.y,.5);
+    float parapet=mix(.38,1.05,variant.z);
+    float floors=max(1.,floor((skylineHeight-parapet)/${glass?'3.92':'3.13'}+.5));
+    float floorHeight=max(1.,(skylineHeight-parapet)/floors);
+    float bay=mix(${glass?'2.3,3.45':'2.75,4.0'},variant.y);
+    vec2 tangent=vec2(-cityNormal.z,cityNormal.x);
+    vec2 facadeUV=${tower?'cityUV/vec2(bay,floorHeight)':'vec2(dot(tangent,cityPosition.xz)/bay+variant.x,localHeight/floorHeight)'};
+    vec2 posInBay=fract(facadeUV);
+    vec2 footprint=fwidth(facadeUV);
+    float resolution=1.-smoothstep(.2,.5,max(footprint.x,footprint.y));
+    float floorIndex=floor(max(0.,localHeight)/floorHeight);
+    float floorHash=fract(sin(dot(vec2(seed+floorIndex*1.73,floorIndex+seed*.17),vec2(12.9898,78.233)))*43758.5453);
+    float bayHash=fract(sin(dot(vec2(seed+floor(facadeUV.x)*2.11,floorIndex*1.37+seed),vec2(12.9898,78.233)))*43758.5453);
+    // Three patterns cover recessed punched openings, ribbons and glazing.
+    vec2 pane=${glass?'vec2(.465,.378)':'mix(vec2(.278,.281),vec2(.425,.347),variant.x)'};
+    pane.x*=mix(.86,1.06,bayHash);
+    pane.y*=mix(.88,1.04,floorHash);
+    vec2 opening=vec2(gridCoverage(facadeUV.x-.5,2.*pane.x,footprint.x),
+                      gridCoverage(facadeUV.y-.5,2.*pane.y,footprint.y));
+    float topDistance=skylineHeight-localHeight;
+    float verticalAA=max(fwidth(localHeight)*.56,.025);
+    float glazing=wall*smoothstep(parapet-verticalAA,parapet+verticalAA,topDistance);
+    float windowMask=glazing*opening.x*opening.y;
+    vec3 room=texture2D(cityWindows,(facadeUV+vec2(mod(seed,32.),floor(seed/32.)))/vec2(32.,64.)).rgb;
+    float mullion=gridCoverage(facadeUV.x-.5,.018,footprint.x);
+    float transom=gridCoverage(facadeUV.y-.658,.026,footprint.y);
+    float frames=max(mullion,transom*step(.44,variant.y));
+    float storeySeam=gridCoverage(facadeUV.y,.035+.012*floorHash,footprint.y);
+    float recess=smoothstep(.56,.86,posInBay.y)*resolution;
+    float lintel=gridCoverage(facadeUV.y-.085,.064,footprint.y);
+    float trim=wall*(.19*lintel+.12*gridCoverage(facadeUV.x,.04,footprint.x)*step(.45,variant.z));
+    vec3 plaster=mix(vec3(.78,.825,.87),vec3(1.055,1.005,.935),variant.z);
+    plaster=mix(plaster,vec3(.80,.61,.51),.72*step(.85,variant.y)*(1.-office));
+    vec3 facing=normalize(vec3(cityNormal.x,0.,cityNormal.z)+vec3(.0001));
+    float facadeTone=mix(.86,1.08,clamp(.5+.5*dot(facing,normalize(vec3(.34,0.,.94))),0.,1.));
+    float floorTone=mix(.86,1.04,floorHash);
+    vec3 stone=diffuseColor.rgb*plaster*facadeTone*(1.-trim-.07*storeySeam);
+    vec3 paneTint=mix(vec3(.115,.191,.238),vec3(.191,.259,.295),variant.y);
+    vec3 skyTint=mix(paneTint,vec3(.49,.573,.61),smoothstep(0.,1.,localHeight/skylineHeight)*.67);
+    vec3 glazingTint=mix(skyTint,vec3(.65,.62,.551),room.g*.64);
+    vec3 glassColor=diffuseColor.rgb*glazingTint*${glass?'1.64':'1.06'}*facadeTone*floorTone*(1.-.31*recess);
+    glassColor=mix(glassColor,stone*.67,frames*.83);
+    diffuseColor.rgb=mix(stone,glassColor,windowMask);
+    diffuseColor.rgb*=1.-wall*.32*exp(-localHeight*.26);
+    float lit=room.r*mix(glazing,windowMask,resolution)*(1.-.87*frames)*mix(.72,1.08,floorHash);
+    float cool=mix(.21,.71,office);
+    vec3 lampColor=mix(vec3(1.,.605,.294),vec3(.757,.871,1.),smoothstep(.84-cool,1.26-cool,room.b));
+    float crownDistance=abs(topDistance-1.2);
+    float crownAA=max(fwidth(localHeight),.2);
+    float crown=(1.-smoothstep(.35,.35+crownAA,crownDistance))*min(1.,1.4/crownAA)*office*step(.72,fract(seed*.031));
+  `;
 }
 
 export function centre(p: ShanghaiPolygon): [number, number] {

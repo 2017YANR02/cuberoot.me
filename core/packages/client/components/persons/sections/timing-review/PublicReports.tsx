@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { CaptureGroup, CountedAttempt, PublicReport, ScreenshotSlot } from '@cuberoot/shared/timing-review';
+import { Film } from '@app-foundation/icons/lucide';
+import MoreToggle from '@/components/MoreToggle';
 import AppLink from '@/components/AppLink';
 import { apiUrl } from '@/lib/api-base';
 import { getRolePreview, useAuthUser } from '@/lib/auth-store';
@@ -35,10 +37,19 @@ function ReportScreenshots({ id, slots }: { id: string; slots: ScreenshotSlot[] 
 }
 
 export default function PublicReports({ path }: { path: string }) {
+  const t = useT();
   const user = useReviewAccount();
   return <>
     <SharedReports key={path} path={path} />
-    {!user && <ReviewAccess compact />}
+    {!user && (
+      <details name="attempt-actions">
+        <MoreToggle as="summary" className="att-action">
+          <Film size={19} aria-hidden />
+          <span>{t('数帧', 'Frame count')}</span>
+        </MoreToggle>
+        <ReviewAccess compact />
+      </details>
+    )}
   </>;
 }
 

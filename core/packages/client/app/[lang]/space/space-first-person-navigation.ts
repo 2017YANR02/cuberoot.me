@@ -3,6 +3,7 @@ import { BundVisit } from './space-bund-visit';
 import { BundWalk, hotelAtView } from './space-bund-walk';
 import { isTourStart, walkTours, type TourStart } from './space-bund-trails';
 import {
+  companyWalkStart,
   walkFloor,
   walkStep,
   type RoomStyle,
@@ -140,7 +141,6 @@ export class CityFirstPersonNavigator {
     this.floor = new BundWalk(root, site, eyeHeight);
     this.heading = horizontalDirection(camera);
     this.foot = [camera.position.x, camera.position.y - PERSON_HEIGHT, camera.position.z];
-    this.syncCamera();
   }
 
   get guidedActive() {
@@ -148,14 +148,16 @@ export class CityFirstPersonNavigator {
   }
 
   get pose(): FirstPersonPose {
-    return poseFromFoot(this.foot, this.heading);
+    const pose = poseFromFoot(this.foot, this.heading);
+    if (this.guided) pose.eye[1] = this.camera.position.y;
+    return pose;
   }
 
   /**
    * Snap a view onto the nearest real floor while retaining the requested
    * horizontal heading. This rejects furniture, water, and blocked starts.
    */
-  standAt(eye: THREE.Vector3, heading = horizontalDirection(this.camera)): boolean {
+  standAt(eye: THREE.Vector3, heading = this.camera.getWorldDirection(new THREE.Vector3())): boolean {
     const flat = heading.clone().setY(0);
     if (flat.lengthSq() < 1e-8) flat.set(0, 0, -1);
     const standing = this.floor.stand(eye, flat.normalize());
@@ -164,6 +166,8 @@ export class CityFirstPersonNavigator {
     this.heading.copy(flat);
     this.guided = undefined;
     this.syncCamera();
+    this.target.copy(this.camera.position).add(heading.lengthSq() > 1e-8 ? heading : flat);
+    this.camera.lookAt(this.target);
     return true;
   }
 
@@ -217,15 +221,18 @@ export class CityFirstPersonNavigator {
   }
 
   stopGuided(): void {
+    if (!this.guided) return;
     this.guided = undefined;
+    this.syncCamera();
   }
 
   tickGuided(dt = 1 / 60): NavigationTick {
     if (!this.guided) return this.step({}, dt);
     const before = this.foot;
     const result = this.guided.tick(Math.min(Math.max(dt, 0), MAX_DT), this.camera, this.target);
-    this.foot = [this.camera.position.x, this.camera.position.y - PERSON_HEIGHT, this.camera.position.z];
+    this.foot = this.guided.standingFoot;
     this.heading.copy(horizontalDirection(this.camera, this.heading));
+    if (result.done) this.stopGuided();
     const moved = Math.hypot(this.foot[0] - before[0], this.foot[2] - before[2]) > .0001;
     return {
       pose: this.pose,
@@ -238,9 +245,8 @@ export class CityFirstPersonNavigator {
   }
 
   private syncCamera() {
+    // Horizontal movement must keep the caller's pitch, including on stairs.
     this.camera.position.set(this.foot[0], this.foot[1] + PERSON_HEIGHT, this.foot[2]);
-    this.target.copy(this.camera.position).addScaledVector(this.heading, TARGET_DISTANCE);
-    this.camera.lookAt(this.target);
   }
 }
 
@@ -259,9 +265,12 @@ export class RoomFirstPersonNavigator {
 
   constructor(private readonly options: RoomFirstPersonOptions) {
     this.eyeHeight = options.eyeHeight ?? PERSON_HEIGHT;
-    const floor = walkFloor(options.foot[0], options.foot[2], options.foot[1], options.style);
-    if (floor === null) throw new Error('Room start is not walkable');
-    this.foot = [options.foot[0], floor, options.foot[2]];
+    const [x, y, z] = options.foot;
+    const floor = walkFloor(x, z, y, options.style);
+    const standing: Vec3 | null = floor === null ? null : options.style === 'company'
+      ? companyWalkStart(x, z, options.obstacles) : [x, floor, z];
+    if (!standing) throw new Error('Room start is not walkable');
+    this.foot = standing;
   }
 
   get pose(): FirstPersonPose {

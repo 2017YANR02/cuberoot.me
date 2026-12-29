@@ -95,14 +95,46 @@ if (bcRole == bc_glass) {
   vec3 bounced = vec3(.014,.012,.011)+bcAmber*(.119*head+.048*blind+.051*curtain);
   vec3 roomLight = mix(vec3(.519,.409,.289),vec3(.704,.742,.813),row);
   bcGlow = bcNight*clearPane*(bounced+roomLight*max(inUse,row)*(.53+.61*sky-.36*curtain));
+  if (bcP.z > -1. && bcX < 4.5 && bcY > 13. && bcY < 55.) {
+    // Each pair of lower leaves reflects the opposite window head below
+    // the actual meeting rail. Leave the narrow transom above it clear.
+    float leaf = smoothstep(.48,.52,bcUV.x);
+    float height = .52+.18*room+.027*leaf;
+    float canopy = smoothstep(height-.028,height+.028,bcUV.y)*(1.-smoothstep(.73,.77,bcUV.y));
+    float lintel = bcLine(bcUV.y-.812,.009,bcPixel.y)*(.18+.82*room);
+    float openPane = (.54+.61*room+.14*leaf)*(1.-.47*curtain);
+    bcReflect *= openPane*(1.-.43*canopy);
+    bcGlow *= openPane*(1.-.47*canopy);
+    bcGlow += clearPane*(bcAmber*bcNight*canopy*(.05+.085*room)
+      +mix(vec3(.27,.32,.35),bcAmber*.26,bcNight)*lintel);
+  }
 } else if (bcRole == bc_sill) {
-  float flute = .5+.5*cos(bcUV.x*87.965);
+  // The east apron has a fluted centre and broad, discoloured cheeks.
+  // Keep the brass-toned streaks stable on the pressed folds and on the
+  // distant flat panel. See the May 2025 photographs in bund-26-boc.
+  bool eastApron = bcP.z > -1. && bcX < 2.6 && bcY > 18.5 && bcNormal.z > .1;
+  float rib = abs(bcUV.x-.5);
+  float span = eastApron ? 1.-smoothstep(.105,.145,rib) : 1.;
+  float filterWidth = (eastApron ? 10.8 : 14.)*bcPixel.x;
+  float detail = 1.-smoothstep(.24,.64,filterWidth);
+  float flute = .5+.5*cos(6.283185*(eastApron ? 10.8 : 14.)*rib)*detail*span;
   float hem = bcLine(min(bcUV.y,1.-bcUV.y)-.033,.013,bcPixel.y);
   float fade = .61+.41*bcBell((bcUV.y-.63)*1.92);
   float patina = bcNoise(bcPlan*vec2(4.17,.45));
   diffuseColor.rgb *= (.94+flute*.34*bcDetail+patina*.18-.61*hem)*fade;
   bcGlow = vec3(.081,.054,.029)*bcNight*fade*(.58+.29*flute+.14*patina);
   bcRough = .11*flute;
+  if (eastApron) {
+    vec2 panel = floor(vec2(bcP.x/1.932, (bcY-19.335)/3.31)+.5);
+    float streak = (bcNoise(bcPlan*vec2(28.,2.3))-.5)*(1.-smoothstep(.014,.044,bcFoot.x));
+    float aged = smoothstep(.42,1.12,bcHash(panel)*.67+patina*.55+.13*panel.x+.48*streak);
+    vec3 oxide = mix(vec3(.76,.85,.94),vec3(2.15,1.68,.97),aged)*(1.+.46*streak);
+    float edge = bcLine(rib-.474,.018,bcPixel.x);
+    float crest = bcBell((bcUV.y-.07)*14.);
+    diffuseColor.rgb *= oxide*(1.-.43*edge);
+    bcGlow = bcGlow*mix(vec3(1.),oxide,.55)*(.68+.36*bcNormal.z)+bcAmber*bcNight*.14*crest;
+    bcRough += .14*aged;
+  }
 } else if (bcRole == bc_coin) {
   // These perforations are back-lit at night. The solid surrounds and
   // reveals occlude the light at a grazing angle.
@@ -162,7 +194,31 @@ if (bcRole == bc_glass) {
     float streak = max(0.,bcNoise(bcPlan*vec2(5.41,.367))-.417);
     float water = streak*(.064+.147*sill+.109*(1.-smoothstep(9.,14.,bcY)));
     diffuseColor.rgb *= .963+variation-.548*joint+.111*rim+drip-water;
+    if (bcX < 9.67 && bcY < 12.36 && bcP.z > -.44) {
+      // The projecting cheeks shed rain from their own cap, below the
+      // setback above the inscription.
+      float ledge = bcX > 4.752 && bcY < 10.596 ? 10.49 : 12.36;
+      float overhang = max(0.,ledge-bcY);
+      float stain = 1.-smoothstep(.02,2.28,overhang);
+      float trail = smoothstep(.32,.84,bcNoise(vec2(bcP.x*5.74,bcY*.43)));
+      float inset = 1.-smoothstep(.995,1.04,abs(bcX-7.181));
+      float groove = bcBell((abs(bcX-7.181)-.981)*18.)*step(1.56,bcY)*step(bcY,9.596);
+      diffuseColor.rgb *= 1.-stain*(.089+.21*trail)-.15*groove-.16*joint
+        -.21*inset*bcBell((bcY-9.596)*8.);
+    }
     bcRough += .12*joint;
+  }
+  // Nine courses of granite. The alternating vertical joints continue
+  // over each projecting nosing and onto the tread behind it.
+  if (bcRole == bc_carved && bcY <= 1.297 && bcX < (bcY > .721 ? 4.754 : 6.15)
+      && bcP.z > -4.04) {
+    float level = clamp(ceil((bcY-.001)/.144),1.,9.);
+    float at = bcP.x/2.376 + .5*mod(level,2.);
+    float joint = bcLine(abs(fract(at+.5)-.5),.0038,bcFoot.x/2.376);
+    float toe = 1.-smoothstep(0.,.055,bcY-.144*(level-1.));
+    float tread = max(0.,bcNormal.y);
+    float piece = bcHash(vec2(floor(at),level))-.5;
+    diffuseColor.rgb *= (.86+.11*piece+.12*tread-.23*toe)*(1.-.64*joint);
   }
   if (bcRole == bc_frieze) {
     // Continuous paired curls set under the parapet coping.
@@ -175,6 +231,7 @@ if (bcRole == bc_glass) {
     float net = max(bcLine(loop,.051,aa),bcLine(strand,.048,aa));
     diffuseColor.rgb *= .43+.62*net+.211*bcLine(tip,.114,aa);
   }
+  float returnLight = 0.;
   if (bcRole == bc_carved && bcP.z>-.446 && bcX<4.78 && bcY>1.36 && bcY<12.19) {
     // Broad lintel joints stop below the relief. At low sun the returns
     // on the raised inscription and scrolls keep the incised edges legible.
@@ -183,7 +240,16 @@ if (bcRole == bc_glass) {
     float depth = smoothstep(-.404,-.351,bcP.z);
     float face = mix(1.,(.732+.334*depth)*(.54+.53*rim),key);
     if (bcY>10.65) face *= .532+.608*rim;
-    if (bcY<8.36 && bcP.z>-.315) face *= .761+.301*rim;
+    if (bcY<8.36 && bcP.z>-.315) {
+      float post = abs(bcX-2.994);
+      float course = abs(fract((bcY-2.218)/1.0905+.5)-.5);
+      float seam = bcLine(course,.006,bcFoot.y/1.0905);
+      float channel = bcLine(post-.306,.009,bcFoot.x);
+      face *= (.81+.2*rim)*(1.-.45*seam-.39*channel);
+      // The shallow edges of each carving catch reflected daylight
+      // from the pale stone immediately behind them.
+      returnLight = .28*(1.-rim)*smoothstep(-.276,-.264,bcP.z);
+    }
     if (bcY>8.372 && bcY<9.369) {
       float edge = abs(fract((bcP.x+.852)/1.704+.5)-.5);
       face *= 1.-.408*bcLine(edge,.003,bcFoot.x/1.704);
@@ -191,8 +257,21 @@ if (bcRole == bc_glass) {
     diffuseColor.rgb *= face;
   }
   float sand = bcRole==bc_carved ? .41 : .93;
+  if (bcY < 8.4 && bcX < 4.76 && bcP.z < -.42 && bcP.z > -4.42) {
+    // Sheltered landing and back wall receive less daylight. Keep the
+    // night spill from the existing fixtures on the soffit and doors.
+    float cover = smoothstep(.42,3.72,-bcP.z);
+    occlusion *= 1.-bcDay*cover*(.28+.28*smoothstep(1.35,5.3,bcY));
+  }
   diffuseColor.rgb *= (.971+.138*cloud+(.174*grain+.366*fleck)*sand)*occlusion;
   bcRough += .078*cloud+.2*fleck;
+  // The pale, polished listing plaque on the north cheek shares its
+  // original material with the lintel. Retain the lettering and emblem.
+  if (bcRole == bc_carved && bcP.z > -.192 && abs(bcP.x-5.383) < .415 && abs(bcY-1.88) < .28) {
+    float edge = bcLine(min(bcUV.x,1.-bcUV.x)-.014,.0025,bcPixel.x);
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.876,.858,.803),.85)+.093*edge;
+    bcRough -= .451;
+  }
   float river = smoothstep(-2.,-.52,bcP.z);
   float tower = smoothstep(-24.,-19.8,bcP.z);
   float post = min(abs(bcX-3.12),abs(bcX-.988));
@@ -216,7 +295,7 @@ if (bcRole == bc_glass) {
     wash += below*header*river*step(6.51,bcY)*4.1;
     wash += .174*(1.-river)*step(-5.,bcP.z)*step(bcX,4.8)*step(bcY,8.36);
   }
-  bcGlow = diffuseColor.rgb*(bcDay*vec3(.108,.097,.088)
+  bcGlow = diffuseColor.rgb*(bcDay*(vec3(.108,.097,.088)+returnLight)
      +bcAmber*bcNight*wash*(1.-.32*below));
 }
 `;

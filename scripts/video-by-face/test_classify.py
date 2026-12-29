@@ -37,6 +37,31 @@ class SamplingTest(unittest.TestCase):
             score.assert_called_once()
 
 
+class CompetitionLookupTest(unittest.TestCase):
+    name = "261226 Zhengzhou Open 2026"
+    comp = dict(id="ZhengzhouOpen2026", name="Zhengzhou Open 2026", start_date="2026-12-26")
+    other = dict(comp, id="FMCZhengzhou2026", name="FMC Zhengzhou 2026")
+
+    def test_recent_competition_missing_from_local_calendar(self):
+        from archive_results import resolve_comp
+        local = dict(past=[self.other], upcoming=[])
+        online = dict(past=[], upcoming=[self.comp])
+        with patch("archive_results.cached", side_effect=[local, online]), \
+             patch("archive_results.read") as wca:
+            self.assertEqual(resolve_comp(self.name), self.comp)
+            wca.assert_not_called()
+
+    def test_wca_fallback_checks_name_and_first_day(self):
+        from archive_results import resolve_comp
+        with patch("archive_results.cached", side_effect=OSError), \
+             patch("archive_results.read", return_value=[self.other, self.comp]):
+            self.assertEqual(resolve_comp(self.name), self.comp)
+            with self.assertRaisesRegex(ValueError, "261226 Zhengzhou Open 2026"):
+                resolve_comp("261227 Zhengzhou Open 2026")
+            with self.assertRaisesRegex(ValueError, "未找到"):
+                resolve_comp("261226 Zhengzhou")
+
+
 class CompetitionFaceTest(unittest.TestCase):
     def test_center_crop_maps_box_and_landmarks_back_without_resizing_height(self):
         import numpy as np

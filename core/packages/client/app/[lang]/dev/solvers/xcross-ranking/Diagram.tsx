@@ -1,10 +1,11 @@
+import { FACE_NAMES } from '@cuberoot/puzzle-solvers/kociemba/cube';
 import { Axis } from '@cuberoot/visualcube';
 import type { CubeFace } from '@cuberoot/puzzle-render-core/support/cube-colors';
 import { ArrowRight } from '@app-foundation/icons/lucide';
 import { VisualCube } from '@/components/VisualCube';
 import { useT } from '@/hooks/useT';
 import { place } from './explain';
-import { cross, diagramFacelets, location, planRotation, tileAngle, type Position, type State } from './geometry';
+import { cross, diagramFacelets, faceTile, location, planRotation, tileAngle, type Position, type State } from './geometry';
 import type { Plan } from './planner';
 
 export function targets(plan: Plan) {
@@ -13,14 +14,18 @@ export function targets(plan: Plan) {
 
 /** Same physical state as the large player. Point a diagram at the useful
  * faces instead of hiding a solved cross on the far side of every picture. */
-export function Diagram({ pos, state, pieces, focus, size = 74, alt = '', view }: {
+export function Diagram({ pos, state, pieces, focus, size = 74, alt = '', view, outline }: {
   pos: Position; state: State; pieces: number[]; focus: number;
-  size?: number; alt?: string; view?: string;
+  size?: number; alt?: string; view?: string; outline?: boolean;
 }) {
   const here = view ?? location(state, focus);
   const yaw = (here.includes('L') ? -1 : 1) * (here.includes('B') ? 143 : 37);
   const pitch = here.includes('D') ? 36 : -29;
-  return <VisualCube local view="iso" faceletColors={diagramFacelets(pos, state, pieces)} size={size}
+  const selected = outline ? FACE_NAMES.flatMap((face, i) => {
+    const cell = faceTile(state, focus, face);
+    return cell === undefined ? [] : [i * 9 + cell];
+  }) : undefined;
+  return <VisualCube local view="iso" outlinedFacelets={selected} faceletColors={diagramFacelets(pos, state, pieces)} size={size}
     viewportRotations={[[Axis.Y, yaw], [Axis.X, pitch]]} alt={alt} />;
 }
 

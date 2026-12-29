@@ -1,0 +1,958 @@
+{
+  "version": "2026-12-27",
+  "kind": "shanghai-riverfront-signage-manifest",
+  "coordinateSystem": "Shanghai web Y-up metres; records without world coordinates stay owned by their source module anchor",
+  "standalone": true,
+  "centralSceneRegistration": false,
+  "sourcePaths": [
+    "core/packages/client/app/[lang]/space/space-bund-avenues-signs.ts",
+    "core/packages/client/app/[lang]/space/space-bund-regent-court.ts",
+    "core/packages/client/app/[lang]/space/space-bund-regent.ts",
+    "core/packages/client/app/[lang]/space/space-bund-shanghai-club-porch.ts",
+    "core/packages/client/app/[lang]/space/space-shanghai-bellagio-kit.ts",
+    "core/packages/client/app/[lang]/space/space-shanghai-bund-banyan-court.ts",
+    "core/packages/client/app/[lang]/space/space-shanghai-bund-banyan-kit.ts",
+    "core/packages/client/app/[lang]/space/space-shanghai-bund-waldorf-kit.ts",
+    "core/packages/client/app/[lang]/space/space-shanghai-hongkou-banyan-street.ts",
+    "core/packages/client/app/[lang]/space/space-shanghai-hongkou-bellagio-street.ts",
+    "core/packages/client/app/[lang]/space/space-shanghai-hongkou-w-street.ts",
+    "core/packages/client/app/[lang]/space/space-shanghai-inscriptions.json",
+    "core/packages/client/app/[lang]/space/space-shanghai-magnolia-high-kit.ts",
+    "core/packages/client/app/[lang]/space/space-shanghai-north-finish-magnolia.ts",
+    "core/packages/client/app/[lang]/space/space-shanghai-north-hyatt-detail.ts",
+    "core/packages/client/app/[lang]/space/space-shanghai-riverfront-places.json",
+    "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+    "core/packages/client/app/[lang]/space/space-shanghai-w-hotel-kit.ts",
+    "core/packages/client/app/[lang]/space/space-xuhui-roadside.ts",
+    "design/space/references/west-bund-signage-audit-20261227.md"
+  ],
+  "entries": [
+    {
+      "id": "bund-building-5-line-1",
+      "category": "landmark-sign",
+      "building": 5,
+      "text": "华夏银行",
+      "dimensions": {
+        "height": 0.55,
+        "width": 3.2
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-5-line-2",
+      "category": "landmark-sign",
+      "building": 5,
+      "text": "华夏银行",
+      "dimensions": {
+        "height": 0.55,
+        "width": 3.2
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-6-line-1",
+      "category": "landmark-sign",
+      "building": 6,
+      "text": "DOLCE&GABBANA",
+      "dimensions": {
+        "height": 0.2,
+        "width": 1.8
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory",
+      "panel": "ink"
+    },
+    {
+      "id": "bund-building-6-line-2",
+      "category": "landmark-sign",
+      "building": 6,
+      "text": "DOLCE&GABBANA",
+      "dimensions": {
+        "height": 0.2,
+        "width": 1.8
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory",
+      "panel": "ink"
+    },
+    {
+      "id": "bund-building-6-line-3",
+      "category": "landmark-sign",
+      "building": 6,
+      "text": "DOLCE&GABBANA",
+      "dimensions": {
+        "height": 0.2,
+        "width": 1.8
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory",
+      "panel": "ink"
+    },
+    {
+      "id": "bund-building-6-line-4",
+      "category": "landmark-sign",
+      "building": 6,
+      "text": "DOLCE&GABBANA",
+      "dimensions": {
+        "height": 0.2,
+        "width": 1.8
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory",
+      "panel": "ink"
+    },
+    {
+      "id": "bund-building-6-line-5",
+      "category": "landmark-sign",
+      "building": 6,
+      "text": "DOLCE&GABBANA",
+      "dimensions": {
+        "height": 0.2,
+        "width": 1.8
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory",
+      "panel": "ink"
+    },
+    {
+      "id": "bund-building-6-line-6",
+      "category": "landmark-sign",
+      "building": 6,
+      "text": "DOLCE&GABBANA",
+      "dimensions": {
+        "height": 0.2,
+        "width": 1.8
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory",
+      "panel": "ink"
+    },
+    {
+      "id": "bund-building-6-line-7",
+      "category": "landmark-sign",
+      "building": 6,
+      "text": "DOLCE&GABBANA",
+      "dimensions": {
+        "height": 0.2,
+        "width": 1.8
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory",
+      "panel": "ink"
+    },
+    {
+      "id": "bund-building-6-line-8",
+      "category": "landmark-sign",
+      "building": 6,
+      "text": "DOLCE&GABBANA",
+      "dimensions": {
+        "height": 0.2,
+        "width": 1.8
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory",
+      "panel": "ink"
+    },
+    {
+      "id": "bund-building-7-line-1",
+      "category": "landmark-sign",
+      "building": 7,
+      "text": "盘谷银行",
+      "dimensions": {
+        "height": 0.78,
+        "width": 7.5
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-7-line-2",
+      "category": "landmark-sign",
+      "building": 7,
+      "text": "Bangkok Bank",
+      "dimensions": {
+        "height": 0.36,
+        "width": 6
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module"
+    },
+    {
+      "id": "bund-building-12-line-1",
+      "category": "landmark-sign",
+      "building": 12,
+      "text": "上海浦东发展银行",
+      "dimensions": {
+        "height": 0.76,
+        "width": 13
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-14-line-1",
+      "category": "landmark-sign",
+      "building": 14,
+      "text": "上海市总工会",
+      "dimensions": {
+        "height": 0.64,
+        "width": 7.6
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-15-line-1",
+      "category": "landmark-sign",
+      "building": 15,
+      "text": "中国外汇交易中心",
+      "dimensions": {
+        "height": 0.91,
+        "width": 18
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module"
+    },
+    {
+      "id": "bund-building-16-line-1",
+      "category": "landmark-sign",
+      "building": 16,
+      "text": "招商银行",
+      "dimensions": {
+        "height": 1.16,
+        "width": 10.5
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module"
+    },
+    {
+      "id": "bund-building-16-line-2",
+      "category": "landmark-sign",
+      "building": 16,
+      "text": "CHINA MERCHANTS BANK",
+      "dimensions": {
+        "height": 0.43,
+        "width": 9
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-17-line-1",
+      "category": "landmark-sign",
+      "building": 17,
+      "text": "AIA",
+      "dimensions": {
+        "height": 2.7,
+        "width": 7.8
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "red"
+    },
+    {
+      "id": "bund-building-17-line-2",
+      "category": "landmark-sign",
+      "building": 17,
+      "text": "AMERICAN INTERNATIONAL ASSURANCE",
+      "dimensions": {
+        "height": 0.38,
+        "width": 12.5
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-18-line-1",
+      "category": "landmark-sign",
+      "building": 18,
+      "text": "Cartier",
+      "dimensions": {
+        "height": 0.31,
+        "width": 1.5
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-18-line-2",
+      "category": "landmark-sign",
+      "building": 18,
+      "text": "Cartier",
+      "dimensions": {
+        "height": 0.31,
+        "width": 1.5
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-18-line-3",
+      "category": "landmark-sign",
+      "building": 18,
+      "text": "Ermenegildo Zegna",
+      "dimensions": {
+        "height": 0.22,
+        "width": 2.2
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-18-line-4",
+      "category": "landmark-sign",
+      "building": 18,
+      "text": "Ermenegildo Zegna",
+      "dimensions": {
+        "height": 0.22,
+        "width": 2.2
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-19-line-1",
+      "category": "landmark-sign",
+      "building": 19,
+      "text": "THE SWATCH ART PEACE HOTEL",
+      "dimensions": {
+        "height": 0.58,
+        "width": 17
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module"
+    },
+    {
+      "id": "bund-building-20-line-1",
+      "category": "landmark-sign",
+      "building": 20,
+      "text": "PEACE HOTEL",
+      "dimensions": {
+        "height": 0.7,
+        "width": 9.3
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "world": [
+        -1309.42,
+        4.92,
+        1366.5
+      ],
+      "yaw": 1.5707963267948966,
+      "finish": "warm",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-20-line-2",
+      "category": "landmark-sign",
+      "building": 20,
+      "text": "和平饭店",
+      "dimensions": {
+        "height": 0.65,
+        "width": 5
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "world": [
+        -1309.4,
+        4.04,
+        1366.5
+      ],
+      "yaw": 1.5707963267948966,
+      "finish": "warm"
+    },
+    {
+      "id": "bund-building-20-blade",
+      "category": "landmark-sign",
+      "building": 20,
+      "text": "和平饭店",
+      "english": "PEACE HOTEL",
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "world": [
+        -1318.7,
+        12.1,
+        1383.2
+      ]
+    },
+    {
+      "id": "bund-building-23-line-1",
+      "category": "landmark-sign",
+      "building": 23,
+      "text": "中国银行",
+      "dimensions": {
+        "height": 0.65,
+        "width": 5
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ink",
+      "panel": "lightbox"
+    },
+    {
+      "id": "bund-building-23-line-2",
+      "category": "landmark-sign",
+      "building": 23,
+      "text": "BANK OF CHINA",
+      "dimensions": {
+        "height": 0.28,
+        "width": 5
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ink",
+      "panel": "lightbox"
+    },
+    {
+      "id": "bund-building-24-line-1",
+      "category": "landmark-sign",
+      "building": 24,
+      "text": "ICBC  中国工商银行",
+      "dimensions": {
+        "height": 0.92,
+        "width": 18
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ink"
+    },
+    {
+      "id": "bund-building-26-line-1",
+      "category": "landmark-sign",
+      "building": 26,
+      "text": "ABC  中国农业银行",
+      "dimensions": {
+        "height": 0.87,
+        "width": 13
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "teal"
+    },
+    {
+      "id": "bund-building-26-line-2",
+      "category": "landmark-sign",
+      "building": 26,
+      "text": "AGRICULTURAL BANK OF CHINA",
+      "dimensions": {
+        "height": 0.39,
+        "width": 10
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-27-line-1",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "THE HOUSE OF ROOSEVELT",
+      "dimensions": {
+        "height": 0.21,
+        "width": 2.1
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-27-line-2",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "THE HOUSE OF ROOSEVELT",
+      "dimensions": {
+        "height": 0.21,
+        "width": 2.1
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-27-line-3",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "THE HOUSE OF ROOSEVELT",
+      "dimensions": {
+        "height": 0.21,
+        "width": 2.1
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "panel": "bronze"
+    },
+    {
+      "id": "bund-building-27-line-4",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "ROLEX",
+      "dimensions": {
+        "height": 0.2,
+        "width": 0.75
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory"
+    },
+    {
+      "id": "bund-building-27-line-5",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "ROLEX",
+      "dimensions": {
+        "height": 0.2,
+        "width": 0.75
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory"
+    },
+    {
+      "id": "bund-building-27-line-6",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "ROLEX",
+      "dimensions": {
+        "height": 0.2,
+        "width": 0.75
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory"
+    },
+    {
+      "id": "bund-building-27-line-7",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "ROLEX",
+      "dimensions": {
+        "height": 0.2,
+        "width": 0.75
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory"
+    },
+    {
+      "id": "bund-building-27-line-8",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "ROLEX",
+      "dimensions": {
+        "height": 0.2,
+        "width": 0.75
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory"
+    },
+    {
+      "id": "bund-building-27-line-9",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "ROLEX",
+      "dimensions": {
+        "height": 0.2,
+        "width": 0.75
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory"
+    },
+    {
+      "id": "bund-building-27-line-10",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "ROLEX",
+      "dimensions": {
+        "height": 0.2,
+        "width": 0.75
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory"
+    },
+    {
+      "id": "bund-building-27-line-11",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "ROLEX",
+      "dimensions": {
+        "height": 0.2,
+        "width": 0.75
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory"
+    },
+    {
+      "id": "bund-building-27-line-12",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "ROLEX",
+      "dimensions": {
+        "height": 0.2,
+        "width": 0.75
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory"
+    },
+    {
+      "id": "bund-building-27-line-13",
+      "category": "landmark-sign",
+      "building": 27,
+      "text": "ROLEX",
+      "dimensions": {
+        "height": 0.2,
+        "width": 0.75
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module",
+      "finish": "ivory"
+    },
+    {
+      "id": "bund-building-29-line-1",
+      "category": "landmark-sign",
+      "building": 29,
+      "text": "中国光大银行",
+      "dimensions": {
+        "height": 0.72,
+        "width": 13.5
+      },
+      "source": "core/packages/client/app/[lang]/space/space-shanghai-signs-data.json",
+      "status": "existing-module"
+    },
+    {
+      "id": "hotel-regent-bund",
+      "category": "hotel",
+      "zh": "上海海鸥丽晶酒店",
+      "en": "REGENT SHANGHAI ON THE BUND",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-shanghai-inscriptions.json",
+        "core/packages/client/app/[lang]/space/space-bund-regent-court.ts",
+        "core/packages/client/app/[lang]/space/space-bund-regent.ts"
+      ],
+      "anchor": "bund-regent",
+      "anchorWorld": [
+        -1119.5,
+        850
+      ],
+      "modeledLabels": [
+        "上海海鸥丽晶酒店",
+        "REGENT SHANGHAI ON THE BUND"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "hotel-waldorf-bund",
+      "category": "hotel",
+      "zh": "上海外滩华尔道夫酒店",
+      "en": "WALDORF ASTORIA SHANGHAI ON THE BUND",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-shanghai-inscriptions.json",
+        "core/packages/client/app/[lang]/space/space-bund-shanghai-club-porch.ts",
+        "core/packages/client/app/[lang]/space/space-shanghai-bund-waldorf-kit.ts"
+      ],
+      "anchor": "bund-waldorf",
+      "anchorWorld": [
+        -1319.325442,
+        1996.812824
+      ],
+      "modeledLabels": [
+        "WALDORF",
+        "上海外滩华尔道夫酒店"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "hotel-banyan-tree-bund",
+      "category": "hotel",
+      "zh": "上海外滩悦榕庄",
+      "en": "BANYAN TREE",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-shanghai-bund-banyan-kit.ts",
+        "core/packages/client/app/[lang]/space/space-shanghai-bund-banyan-court.ts",
+        "core/packages/client/app/[lang]/space/space-shanghai-hongkou-banyan-street.ts"
+      ],
+      "anchor": "bund-banyan",
+      "anchorWorld": [
+        277.511077,
+        187.991316
+      ],
+      "modeledLabels": [
+        "BANYAN TREE"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "hotel-hyatt-bund",
+      "category": "hotel",
+      "zh": "上海外滩茂悦大酒店",
+      "en": "HYATT ON THE BUND",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-shanghai-inscriptions.json",
+        "core/packages/client/app/[lang]/space/space-shanghai-north-hyatt-detail.ts"
+      ],
+      "anchor": "bund-hyatt",
+      "anchorWorld": [
+        -991.768681,
+        685.642257
+      ],
+      "modeledLabels": [
+        "上海外滩茂悦大酒店",
+        "HYATT ON THE BUND"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "hotel-w-shanghai-bund",
+      "category": "hotel",
+      "zh": "上海外滩 W 酒店",
+      "en": "W SHANGHAI THE BUND",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-shanghai-w-hotel-kit.ts",
+        "core/packages/client/app/[lang]/space/space-shanghai-hongkou-w-street.ts",
+        "core/packages/client/app/[lang]/space/space-shanghai-riverfront-places.json"
+      ],
+      "anchor": "bund-w-shanghai",
+      "anchorWorld": [
+        -676.2,
+        274.8
+      ],
+      "modeledLabels": [
+        "上海外滩W酒店"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "hotel-bellagio-hongkou",
+      "category": "hotel",
+      "zh": "上海苏宁宝丽嘉酒店",
+      "en": "BELLAGIO",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-shanghai-bellagio-kit.ts",
+        "core/packages/client/app/[lang]/space/space-shanghai-hongkou-bellagio-street.ts"
+      ],
+      "anchor": "hongkou-bellagio",
+      "anchorWorld": [
+        -1597,
+        712
+      ],
+      "modeledLabels": [
+        "BELLAGIO",
+        "SUNING 苏宁",
+        "LAGO"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "hotel-white-magnolia",
+      "category": "hotel",
+      "zh": "上海白玉兰广场",
+      "en": "WHITE MAGNOLIA",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-shanghai-magnolia-high-kit.ts",
+        "core/packages/client/app/[lang]/space/space-shanghai-north-finish-magnolia.ts",
+        "core/packages/client/app/[lang]/space/space-shanghai-inscriptions.json"
+      ],
+      "anchor": "hongkou-white-magnolia",
+      "anchorWorld": [
+        -521.54,
+        236.7
+      ],
+      "modeledLabels": [
+        "白玉兰广场"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "hotel-oriental-river",
+      "category": "hotel",
+      "zh": "东方滨江大酒店",
+      "en": "ORIENTAL RIVERSIDE HOTEL",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-shanghai-inscriptions.json",
+        "core/packages/client/app/[lang]/space/space-shanghai-riverfront-places.json"
+      ],
+      "anchor": "pudong-oriental-riverside",
+      "anchorWorld": [
+        -650,
+        1330
+      ],
+      "modeledLabels": [
+        "东方滨江大酒店",
+        "Oriental Riverside Hotel Shanghai"
+      ],
+      "status": "existing-inscription"
+    },
+    {
+      "id": "road-zhongshan-east-one",
+      "category": "road",
+      "zh": "中山东一路",
+      "en": "ZHONGSHAN 1ST RD",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-bund-avenues-signs.ts"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "road-zhongshan-east-two",
+      "category": "road",
+      "zh": "中山东二路",
+      "en": "ZHONGSHAN 2ND RD",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-bund-avenues-signs.ts"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "road-guangdong",
+      "category": "road",
+      "zh": "广东路",
+      "en": "GUANGDONG RD",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-bund-avenues-signs.ts"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "road-fuzhou",
+      "category": "road",
+      "zh": "福州路",
+      "en": "FUZHOU RD",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-bund-avenues-signs.ts"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "road-hankou",
+      "category": "road",
+      "zh": "汉口路",
+      "en": "HANKOU RD",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-bund-avenues-signs.ts"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "road-jiujiang",
+      "category": "road",
+      "zh": "九江路",
+      "en": "JIUJIANG RD",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-bund-avenues-signs.ts"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "road-dianchi",
+      "category": "road",
+      "zh": "滇池路",
+      "en": "DIANCHI RD",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-bund-avenues-signs.ts"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "road-yanan",
+      "category": "road",
+      "zh": "延安东路",
+      "en": "YAN'AN EAST RD",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-bund-avenues-signs.ts"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "road-longteng",
+      "category": "road",
+      "zh": "龙腾大道",
+      "en": "LONGTENG AVE",
+      "source": [
+        "core/packages/client/app/[lang]/space/space-xuhui-roadside.ts"
+      ],
+      "status": "existing-module"
+    },
+    {
+      "id": "road-longyao",
+      "category": "road",
+      "zh": "龙耀路",
+      "en": "LONGYAO RD",
+      "source": [
+        "design/space/references/west-bund-signage-audit-20261227.md"
+      ],
+      "status": "audit-gap"
+    },
+    {
+      "id": "road-longlan",
+      "category": "road",
+      "zh": "龙兰路",
+      "en": "LONGLAN RD",
+      "source": [
+        "design/space/references/west-bund-signage-audit-20261227.md"
+      ],
+      "status": "audit-gap"
+    },
+    {
+      "id": "landmark-tank-art-centre",
+      "category": "landmark",
+      "zh": "上海油罐艺术中心",
+      "en": "TANK SHANGHAI",
+      "source": [
+        "design/space/references/west-bund-signage-audit-20261227.md"
+      ],
+      "anchor": "xuhui-tank-5",
+      "status": "existing-module"
+    },
+    {
+      "id": "landmark-west-bund-dome",
+      "category": "landmark",
+      "zh": "西岸穹顶艺术中心",
+      "en": "WEST BUND DOME",
+      "source": [
+        "design/space/references/west-bund-signage-audit-20261227.md"
+      ],
+      "anchor": "xuhui-dome",
+      "status": "existing-module"
+    },
+    {
+      "id": "wayfinding-west-bund",
+      "category": "wayfinding",
+      "zh": "徐汇滨江",
+      "en": "WEST BUND",
+      "source": [
+        "design/space/references/west-bund-signage-audit-20261227.md"
+      ],
+      "anchor": "xuhui-riverfront",
+      "status": "existing-module"
+    }
+  ]
+}

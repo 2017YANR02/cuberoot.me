@@ -1,0 +1,275 @@
+.panel.comms {
+  width: min(100%, 556px);
+}
+.comms .panel-head {
+  padding-bottom: 12px;
+}
+.comms-groups,
+.comms-foot,
+.comms-foot > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.comms-groups b {
+  font-size: 13px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--secondary);
+}
+.comms-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 14px;
+}
+.comms-wheel {
+  --sector: var(--accent);
+  --on-sector: var(--surface);
+  width: min(100%, 516px, max(262px, calc(100dvh - 194px)));
+  aspect-ratio: 1;
+  position: relative;
+  container-type: inline-size;
+  margin-inline: auto;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.comms-wheel.on-foot {
+  --sector: var(--bell);
+  --on-sector: var(--bell-ink);
+}
+.comms-dial {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  fill: var(--soft);
+}
+.comms-dial .open {
+  fill: color-mix(in srgb, var(--soft) 52%, transparent);
+}
+.comms-dial .picked {
+  fill: var(--sector);
+}
+.comms-notch {
+  fill: none;
+  stroke: var(--bell);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.comms-wheel.on-foot .comms-notch {
+  stroke: var(--bell-ink);
+}
+.comms-wheel:has(.comms-seat.picked) {
+  cursor: pointer;
+}
+.comms-seat {
+  position: absolute;
+  translate: -50% -50%;
+  width: 21.4%;
+  height: 22%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2px, 0.85cqw, 5px);
+  color: var(--ink);
+}
+.comms-seat.picked {
+  color: var(--on-sector);
+}
+.comms-seat b,
+.comms-hub b {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.26;
+  font-weight: 600;
+  font-size: clamp(11px, 3.05cqw, 15px);
+}
+.comms-seat:disabled {
+  color: var(--secondary);
+  opacity: 0.68;
+}
+.comms-face {
+  display: grid;
+  place-items: center;
+  width: 53%;
+  aspect-ratio: 1;
+  position: relative;
+}
+.comms-face .portrait {
+  background: transparent;
+  width: 100%;
+  height: 100%;
+  border-radius: 38%;
+  box-shadow: 0 2px 3px color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.comms-face > svg {
+  width: 52%;
+  height: 52%;
+  color: var(--muted);
+}
+.comms-face .status-light {
+  position: absolute;
+  right: -3%;
+  bottom: 1%;
+  width: clamp(9px, 2.5cqw, 13px);
+  height: clamp(9px, 2.5cqw, 13px);
+  border: 2px solid var(--surface);
+}
+.comms kbd {
+  height: 16px;
+  min-width: 16px;
+  padding-inline: 4px;
+  border-radius: 4px;
+  font: 650 11px/1 var(--mono);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.comms-face kbd {
+  position: absolute;
+  top: 0;
+  right: 94%;
+}
+.comms-seat.picked kbd,
+.comms-seat:focus-visible kbd {
+  background: var(--bell);
+  color: var(--bell-ink);
+}
+.comms-wheel.on-foot .comms-seat.picked kbd {
+  background: var(--ink);
+  color: var(--surface);
+}
+.comms-hub {
+  position: absolute;
+  inset: 31.5%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(3px, 1.3cqw, 7px);
+  text-align: center;
+  pointer-events: none;
+}
+.comms-hub > svg {
+  width: 7cqw;
+  height: 7cqw;
+  color: var(--accent);
+  stroke-width: 1.6;
+}
+.comms-intent {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: clamp(11px, 2.6cqw, 13px);
+  font-weight: 550;
+  color: var(--accent);
+}
+.comms-wheel.on-foot .comms-intent {
+  color: var(--ochre);
+}
+.comms-intent svg {
+  width: 1.14em;
+  height: 1.14em;
+}
+.comms-hub b {
+  font-size: clamp(13px, 4.2cqw, 20px);
+}
+.comms-hub b svg {
+  margin-right: 4px;
+}
+.comms-hub p {
+  color: var(--secondary);
+  font-size: clamp(11px, 2.8cqw, 14px);
+  line-height: 1.36;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.comms-hub .work-state {
+  font-size: clamp(11px, 2.7cqw, 13px);
+  min-width: 0;
+}
+.comms-foot {
+  justify-content: space-between;
+  flex: none;
+  padding: 14px var(--inset) max(20px, env(safe-area-inset-bottom));
+  font-size: 13px;
+  color: var(--secondary);
+}
+.comms-foot > span kbd {
+  background: var(--soft);
+}
+.comms-foot .action {
+  font-size: inherit;
+  padding-inline: 13px;
+  height: 34px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .comms-dial g {
+    transition: fill 0.09s ease;
+  }
+  .comms-face {
+    transition: scale 0.15s cubic-bezier(0.17, 0.78, 0.3, 1.45);
+  }
+  .comms-seat.picked .comms-face {
+    scale: 1.105;
+  }
+}
+@container (width < 365px) {
+  .comms-intent {
+    display: none;
+  }
+  .comms-hub p {
+    -webkit-line-clamp: 2;
+  }
+}
+@media (max-width: 660px), (max-height: 570px) {
+  .comms-scroll {
+    padding-inline: 5px;
+  }
+  .comms-wheel {
+    width: min(100%, 500px, max(250px, calc(100dvh - 150px)));
+  }
+  .comms-foot {
+    padding-block: 9px max(12px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 420px) {
+  .comms .panel-head,
+  .comms-groups,
+  .comms-foot,
+  .comms-foot > span {
+    gap: 4px;
+  }
+  .comms .panel-head h2 {
+    font-size: 17px;
+  }
+  .comms-foot {
+    font-size: 12px;
+  }
+  .comms-foot .action {
+    padding-inline: 10px;
+  }
+  .comms-foot .action kbd {
+    display: none;
+  }
+}
+@media (max-height: 420px) {
+  .comms .panel-head,
+  .comms-foot {
+    padding-block: 6px;
+  }
+  .comms-wheel {
+    width: min(100%, max(240px, calc(100dvh - 128px)));
+  }
+}

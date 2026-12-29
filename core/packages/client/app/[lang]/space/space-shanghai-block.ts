@@ -157,17 +157,7 @@ export function planPoint(face: Face, u: number, out = 0): Point {
   return [x, z];
 }
 
-// Miter adjacent edges so steps and coping stones share a seam at bends.
-export function offsetPoint(pts:Plan,i:number,d:number):Point {
-  const p=pts[i];
-  const right=(j:number):Point=>{
-    const a=pts[j],b=pts[j+1],w=length(a,b);
-    return [(a[1]-b[1])/w,(b[0]-a[0])/w];
-  };
-  const a=right(Math.max(0,i-1)),b=right(Math.min(i,pts.length-2));
-  const t=d/(1+a[0]*b[0]+a[1]*b[1]);
-  return [p[0]+t*(a[0]+b[0]),p[1]+t*(a[1]+b[1])];
-}
+export { offsetPoint } from './space-shanghai-plan-path';
 
 // Arbitrary quadrilateral ribbons for grade changes, ramp walls and sills.
 export function ribbon(g: CityGeometry, a: Vec3[], b: Vec3[], m: Material,

@@ -1,5 +1,5 @@
 import {assistantPhraseWords,readPracticeAttempts as parsePracticeAttempts,type AssistantAnswer} from '@cuberoot/shared/site-assistant';
-import {averageOfN,meanOfN,timedAverageBreakdown} from '@cuberoot/shared/timer/stats';
+import {averageOfN,meanOfN,timedAverageBreakdown,trimCount} from '@cuberoot/shared/timer/stats';
 import type {QueryScope} from './site_assistant_context.js';
 import type {Solve} from '@cuberoot/shared/timer/types';
 
@@ -1286,4 +1286,18 @@ export function sheetNumber(question:string,sheets:ResultsSheet['sheets'],previo
   else if(!diff && average!==single && !(regular&&oh))cents=latest[event][col];
   else return;
   return {event,selected,answer:(cents/100).toFixed(2)};
+}
+
+/** Explain standalone timer terms from the same rule that scores the solves.
+ * Leave numeric examples, comparisons and competition formats to their own routes. */
+export function averageDefinition(question:string, lang:'zh'|'en'):string|undefined {
+  const text=question.normalize('NFKC').trim().replace(/[?？。!！.]+$/u,'').trim();
+  const match=/^(?:(?:请问|请解释一下|解释一下|什么是)?(?:魔方)?(?:计时)?(?:里|中)?的?|what (?:is|does) (?:an? )?)\s*ao\s*([1-9]\d{0,3})(?:\s*(?:是什么意思|是什么|怎么计算|怎么算|的定义|mean|stand for))?$/i.exec(text);
+  if(!match || /^ao\s*\d+$/i.test(text))return;
+  const n=Number(match[1]);
+  if(n<3)return;
+  const trim=trimCount(n);
+  return lang==='zh'
+    ? 'Ao'+n+' 是 Average of '+n+' 的缩写。在魔方根计时器中，取连续 '+n+' 次成绩，去掉最快和最慢各 '+trim+' 次，计算剩余 '+(n-2*trim)+' 次的算术平均值。'
+    : 'Ao'+n+' means Average of '+n+'. In CubeRoot, discard the fastest '+trim+' and slowest '+trim+' of '+n+' consecutive solves, then average the remaining '+(n-2*trim)+'.';
 }

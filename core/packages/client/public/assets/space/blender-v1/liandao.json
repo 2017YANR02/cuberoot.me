@@ -1,0 +1,11 @@
+{
+  "asset": "liandao",
+  "source": "design/space/scenes/liandao.blend",
+  "objects": 5936,
+  "facadeRigs": 0,
+  "blender": "5.3.1",
+  "sha256": "8fe34b870e5551781062452b14f61210254b1a377c3c5e63fe2e3227eef9a3e3",
+  "bytes": 5529244,
+  "textures": [],
+  "schemaVersion": 2
+}

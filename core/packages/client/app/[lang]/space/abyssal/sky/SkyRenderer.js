@@ -20,12 +20,23 @@ uniform vec4 uLightning1;
 uniform vec3 uCamPos;
 uniform vec3 uHorizonColor;
 uniform float uCityHaze;
+uniform float uFogDensity;
 
 vec3 cityHaze(vec3 sky, vec3 dir) {
-  // Same linear colour as Three's exponential fog. The horizon limit is exact;
-  // blend upward through the low cloud deck instead of ending at a hard plane.
-  float belt=exp(-abs(dir.y)*22.0);
-  return mix(sky,uHorizonColor,belt*uCityHaze);
+  if (uCityHaze == 0.0) return sky;
+  float elevation = abs(dir.y);
+  float belt = exp(-elevation * 22.0);
+  // The ordinary haze belt covers clear weather through heavy rain. In
+  // thicker fog the skyline already converges to uHorizonColor well above
+  // the horizon. Apply FogExp2 to the extra column up to the low cloud
+  // base (600 m), mirroring the camera height for river reflections.
+  float extraDensity = uFogDensity - 0.00025;
+  if (extraDensity > 0.0) {
+    float layer = max(600.0 - abs(uCamPos.y), 0.0);
+    float depth = extraDensity * layer / max(elevation, 0.0001);
+    belt = 1.0 - (1.0 - belt) * exp(-depth * depth);
+  }
+  return mix(sky, uHorizonColor, belt * uCityHaze);
 }
 
 const float SUN_ANGULAR_RADIUS = 0.00465;
@@ -111,7 +122,6 @@ uniform sampler2D uCloudEnvTex;
 uniform bool uScreenClouds;
 uniform float uCloudEnabled;
 uniform float uTimeStars;
-uniform float uFogDensity;
 uniform float uUrbanGlow;
 
 ${ATMO_COMMON}
@@ -232,6 +242,7 @@ export class SkyRenderer {
       uCloudEnabled: { value: 0 },
       uUrbanGlow: { value: 0 },
       uCityHaze: { value: 0 },
+      uFogDensity: this.U.uFogDensity,
       uHorizonColor: { value: new THREE.Color() },
     };
     this.shared = shared;
@@ -253,7 +264,6 @@ export class SkyRenderer {
         uViewProjNJ: this.U.uViewProjNJ,
         uPrevViewProjNJ: this.U.uPrevViewProjNJ,
         uResolution: this.U.uResolution,
-        uFogDensity: this.U.uFogDensity,
         uCloudTex: { value: null },
         uCloudEnvTex: { value: null },
         uScreenClouds: { value: false },

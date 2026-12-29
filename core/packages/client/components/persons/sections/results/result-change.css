@@ -29,9 +29,91 @@
 .wp-att-editable { cursor: pointer; border-radius: 4px; transition: background 0.12s, box-shadow 0.12s; }
 .wp-att-editable:hover { background: var(--accent-soft); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent) 55%, transparent); }
 
-/* 成绩弹窗的复盘和数帧入口 */
-button.wp-att-menu-action { background: none; border: 0; cursor: pointer; }
-.wp-att-menu-action:hover { background: var(--accent-soft); }
+/* 单次成绩弹窗。标题固定，只有下方的内容区在超高时滚动。 */
+.att-backdrop {
+    position: fixed; inset: 0; z-index: 200;
+    display: grid; place-items: center;
+    background: color-mix(in srgb, black 26%, transparent);
+}
+.att-dialog {
+    display: flex; flex-direction: column;
+    width: min(380px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+    box-sizing: border-box; border-radius: 24px;
+    color: var(--foreground); text-align: start; white-space: normal;
+    box-shadow: 0 16px 60px color-mix(in srgb, black 22%, transparent),
+        inset 0 0 0 1px var(--border-default);
+}
+.att-dialog:has(.att-recon, .att-thumbs) {
+    width: min(480px, calc(100vw - 24px));
+}
+.att-heading {
+    display: flex; align-items: center; gap: 12px;
+    padding: 18px 18px 12px 24px;
+    color: var(--muted-foreground); font-size: 14px;
+}
+.att-heading strong {
+    min-width: 0; overflow-wrap: anywhere; color: var(--foreground);
+    font-size: 32px; line-height: 1.15; font-weight: 600;
+    font-variant-numeric: tabular-nums; letter-spacing: -0.035em;
+}
+.att-heading > span { flex-shrink: 0; }
+.att-heading .att-close {
+    display: grid; place-items: center; margin-inline-start: auto;
+    width: 30px; height: 30px; flex-shrink: 0;
+    border: 0; padding: 0; border-radius: 50%; cursor: pointer;
+    color: var(--muted-foreground); background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.att-content {
+    overflow-y: auto; overscroll-behavior: contain;
+    margin: 0 12px 12px; min-height: 0;
+}
+.att-content .att-action {
+    display: flex; align-items: center; gap: 13px; box-sizing: border-box;
+    width: 100%; min-height: 46px; padding: 8px 12px;
+    font: inherit; font-size: 15px; font-weight: 500; line-height: 1.35;
+    text-align: start; color: var(--foreground); text-decoration: none;
+    background: none; border: 0; border-radius: 12px; cursor: pointer;
+}
+.att-action > svg { flex-shrink: 0; color: var(--muted-foreground); }
+.att-content .att-action > svg:last-child { margin-inline-start: auto; opacity: .7; }
+.att-action > small { color: var(--muted-foreground); margin-inline-start: auto; font-size: 13px; }
+.att-content .att-action > small + svg:last-child { margin-inline-start: 0; }
+.att-content details > .trv-inline { border: 0; padding: 6px 12px 12px; margin: 0; }
+.att-content .att-action > svg:first-child { stroke-width: 1.75; }
+.att-content .att-action:is(:hover, :focus-visible, :active),
+.att-heading .att-close:is(:hover, :focus-visible, :active),
+.att-content .att-action:is(:hover, :focus-visible, :active) > svg { color: var(--accent); }
+.att-content .att-action:is(:hover, :active) { background: color-mix(in srgb, var(--foreground) 5%, transparent); }
+.att-content > .att-video, .att-content:not(:has(.att-video)) > .att-edit {
+    border-top: 1px solid var(--border-default);
+    padding-top: 5px; margin-top: 5px;
+}
+.att-thumbs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; }
+.att-form {
+    display: grid; gap: 10px; margin: 2px 12px 12px;
+    font-size: 14px; color: var(--muted-foreground);
+}
+.att-form label {
+    display: grid; align-items: center; gap: 10px;
+    grid-template-columns: minmax(4em, 32%) minmax(0, 1fr);
+}
+.att-form :is(input, select) {
+    width: 100%; min-width: 0; box-sizing: border-box; min-height: 38px;
+    padding: 7px 10px; border: 0; border-radius: 11px;
+    color: var(--foreground); font-size: 15px; font-variant-numeric: tabular-nums;
+    background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+.att-form :is(input, select):focus {
+    background-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+.att-link, .att-save { display: flex; align-items: center; gap: 10px; }
+.att-form .btn-primary { flex-shrink: 0; margin-inline-start: auto; }
+@media (pointer: coarse) {
+    .att-form :is(input, select, .btn-primary) { min-height: 44px; font-size: 16px; }
+}
+@media (max-width: 360px) {
+    .att-form label { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
 
 /* 统一成绩弹窗触发件的可点提示(comp 直播页用;选手页另用 .wp-att-recon/.wp-att-tonew,
    token 同为 --accent)。有复盘=accent 实线提示;无复盘=低调,hover 才出虚线。两页观感一致。 */

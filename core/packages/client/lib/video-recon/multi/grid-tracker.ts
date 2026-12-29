@@ -1,0 +1,174 @@
+import { rigidOrientations } from './cube-geometry';
+import { readEven } from './even-tracker';
+import { applyTurn, playTurns, type PuzzleGeometry } from './geometry';
+import { archiveGrid } from './grid-film';
+import { gridFrame, locateGrid, type GridFrame } from './grid-observation';
+import { outerActionsFor } from './grid-readout';
+import { createGridOpening } from './grid-open-stream';
+import { observeGrid } from './grid-readout';
+import { rewindGrid } from './grid-rewind';
+import { gridSearch } from './grid-search';
+import { gridTrajectory } from './grid-trajectory';
+import { disambiguateGridAliases, gridSupport, gridTerminal, reliableGridRange } from './grid-verify';
+import { readLastLayerRows } from './last-layer';
+import { sameState } from './search';
+import type { MultiResult, PixelFrame, VideoEvent } from './types';
+
+type Progress = (fraction: number) => void;
+
+function solveOuterLayers(
+  frames: GridFrame[], puzzle: PuzzleGeometry, text: string,
+  clipped: boolean, progress: Progress,
+  history: GridFrame[] = [], prefix?: MultiResult,
+): MultiResult | undefined {
+  const begin = performance.now();
+  const film = history.concat(frames);
+  const location = history.length ? locateGrid(film) : undefined;
+  const tail = location && {
+    typical: location.typical, seeds: location.seeds.slice(history.length), spots: location.spots.slice(history.length),
+  };
+  const portion = location ? .31 : 1;
+  const track = gridTrajectory(frames, Number(puzzle.id[0]), f => progress(portion * f * .64), tail);
+  if (!track || track.length !== frames.length) return;
+  const rows = observeGrid(puzzle, track);
+  const terminal = gridTerminal(rows);
+  if (!terminal) return readLastLayerRows(rows, puzzle, text, f => progress(.64 * portion + (1 - .64 * portion) * f), clipped);
+  const { anchor, confidence } = terminal;
+  const lastLayer = () => readLastLayerRows(rows, puzzle, text, f => progress(.94 * portion + (1 - .94 * portion) * f), clipped);
+  const actions = outerActionsFor(Number(puzzle.id[0]));
+  const primary = gridSearch(rows, anchor, f => progress(portion * (.64 + f * .18)), { actions });
+  const support = gridSupport(rows, primary.layers[0][0], actions);
+  if (support.steps.length < 4) return lastLayer();
+  const second = gridSearch(rows, anchor, f => progress(portion * (.82 + f * .12)), { width: 48, penalty: 1.75, prior: 0, actions });
+  const alternate = gridSupport(rows, second.layers[0][0], actions);
+  const range = reliableGridRange(rows, support, alternate);
+  if (!range) return lastLayer();
+  const { first, stats } = range;
+  const reducedSteps = support.steps.slice(first);
+  // Blind mode can use the full sticker readout to choose a physical layer
+  // width. Known mode keeps the supplied setup untouched so its grip check
+  // remains an independent contract.
+  const steps = !text && Number(puzzle.id[0]) > 3
+    ? disambiguateGridAliases(puzzle, rows, reducedSteps).steps
+    : reducedSteps;
+  const moves = steps.map(({ token, from, to }) => ({
+    token, start: frames[from].time, end: frames[to].time, uncertain: false,
+  }));
+
+  // Verify the physical NxN state. The reduced model cannot decide whether
+  // a supplied setup contains a hidden centre or an unpaired edge.
+  const solution = puzzle.parse(moves.map(m => m.token).join(' '));
+  const setup = steps.slice().reverse().map(({ token }) => token.endsWith('2') ? token
+    : token.endsWith("'") ? token.slice(0, -1) : token + "'").join(' ');
+  const initial = playTurns(puzzle, puzzle.parse(setup));
+  if (sameState(initial, puzzle.solved) || !sameState(playTurns(puzzle, solution, initial), puzzle.solved)) return;
+  const complete = !first && !clipped;
+  const opening = text && complete ? playTurns(puzzle, puzzle.parse(text)) : undefined;
+  const grip = opening ? rigidOrientations(puzzle).find(t => sameState(applyTurn(opening, t), initial)) : undefined;
+  if (opening && !grip) return;
+  const from = steps[0].from;
+  const segment = complete ? undefined : {
+    kind: 'suffix' as const, start: frames[from].time, end: frames[anchor].time, setup,
+  };
+  const diagnostics: NonNullable<MultiResult['diagnostics']> = {
+    version: 'grid-reduced-1', width: frames[0].width, height: frames[0].height,
+    anchor, finishScore: confidence, matchFraction: stats.fit, candidates: primary.candidates + second.candidates,
+    intervals: steps.map(({ from, to, token, fit, before, after, margin }) => ({
+      from, to, token, fit, peak: Math.round((from + to) / 2), margin, gain: after, historyGain: before,
+    })),
+    track: rows.map(({ frame, view, fit }) => ({
+      time: frame.time, pose: [view.x, view.y, view.scale, view.yaw, view.pitch, view.roll, view.perspective],
+      fit, motion: 0,
+    })),
+  };
+  const base: MultiResult = {
+    event: puzzle.id, puzzle: puzzle.id, moves, segment, scramble: text || setup, initialGrip: grip?.token,
+    status: segment ? 'partial' : opening ? 'matched' : 'inferred', issue: segment ? 'ambiguous' : undefined,
+    frames: frames.length, coverage: stats.coverage, elapsedMs: performance.now() - begin, diagnostics,
+  };
+  if (location && segment) {
+    const result = rewindGrid(film, location, rows, base, puzzle, text, prefix, false,
+      f => progress(portion + (1 - portion) * f));
+    if (result && (!result.segment || result.moves.length > base.moves.length)) return result;
+  }
+  return base;
+}
+
+const SAMPLE_BYTES = 48 * 1024 * 1024;
+const HISTORY_BYTES = 64 * 1024 * 1024;
+const TAIL = 4.2;
+
+/** Preserve the small far-side stickers. The front and end searches
+ * each hold only a bounded window. On shorter films keep compressed
+ * colour evidence between them for an independent full-state pass. */
+export function createGridTracker(puzzle: PuzzleGeometry, event: VideoEvent, duration: number, setup = '') {
+  const order = Number(puzzle.id[0]);
+  const short = duration <= 10;
+  const count = Math.ceil((short ? duration : TAIL) * 30) + 3;
+  const edge = Math.min(384, Math.floor(Math.sqrt(SAMPLE_BYTES / (2 * count))));
+  const frames: GridFrame[] = [];
+  const history: GridFrame[] = [];
+  const opening = !short && setup ? createGridOpening(puzzle, setup, 300) : undefined;
+  let rewind = !short && duration <= (order === 4 ? 55 : order === 5 ? 45 : 30);
+  let historyBytes = 0;
+  let origin: number | undefined, truncated = false, bytes = 0, total = 0;
+  function add(frame: PixelFrame) {
+    total++;
+    origin ??= frame.time;
+    const early = !short && frame.time - origin < duration - TAIL - .002;
+    if (early) truncated = true;
+    if (early && !opening?.active && !rewind) return;
+    const sample = gridFrame(frame, edge, undefined, order);
+    if (opening?.active) opening.add(sample);
+    if (early) {
+      if (rewind) {
+        const archived = archiveGrid(sample);
+        historyBytes += archived.bytes;
+        if (historyBytes <= HISTORY_BYTES) history.push(archived.stored);
+        else {
+          history.length = 0;
+          rewind = false;
+        }
+      }
+      return;
+    }
+    bytes += sample.ink.byteLength + sample.light.byteLength;
+    frames.push(sample);
+    while (bytes > SAMPLE_BYTES || frames.length > count) {
+      const first = frames.shift()!;
+      bytes -= first.ink.byteLength + first.light.byteLength;
+      truncated = true;
+      history.length = 0;
+    }
+  }
+  function finish(text: string, progress: Progress) {
+    try {
+      const head = opening?.active ? .15 : 0;
+      const start = opening?.finish(f => progress(f * head));
+      const parity = order % 2 ? 0 : history.length ? .12 : .40;
+      const report = (f: number) => progress(head + f * (1 - head));
+      const end = frames.length >= 10
+        ? readEven(frames, puzzle, text, f => report(f * parity), truncated)
+          ?? solveOuterLayers(frames, puzzle, text, truncated, f => report(parity + (1 - parity) * f), history, start)
+        : undefined;
+      if (end && !end.segment) return { ...end, event };
+      // The verified entry states belong to different instants. Keep each
+      // paired with its own turns, even when one endpoint has a longer path.
+      const [main, other] = start && (!end || start.moves.length >= end.moves.length) ? [start, end] : [end, start];
+      if (!main) return;
+      const coverage = main.coverage * main.frames / total;
+      if (!start?.segment || !end?.segment || !other?.segment || start.segment.end >= end.segment.start) {
+        return { ...main, event, coverage };
+      }
+      const { segment, moves, initialGrip, diagnostics } = other;
+      return {
+        ...main, event, coverage: Math.min(1, coverage + other.coverage * other.frames / total),
+        additionalSegments: [{ segment, moves, initialGrip, diagnostics }],
+      };
+    } finally {
+      frames.length = 0;
+      history.length = 0;
+    }
+  }
+  return { add, finish };
+}

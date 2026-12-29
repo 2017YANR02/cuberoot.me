@@ -12,7 +12,7 @@ const ort = path.join(client, 'node_modules/onnxruntime-web/dist');
 const runtimeAsset = name => name.endsWith('.mjs') ? name.replace('.mjs', '.512m.mjs') : name;
 const ortFiles = ['ort-wasm-simd-threaded', 'ort-wasm-simd-threaded.asyncify']
   .flatMap(name => [`${name}.mjs`, `${name}.wasm`]);
-const workers = ['inference', 'capture', 'pose', 'move-search', 'move-search-side'];
+const workers = ['inference', 'capture', 'pose', 'move-search', 'move-search-side', 'multi'];
 
 const { metafile } = await build({
   absWorkingDir: client,

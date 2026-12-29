@@ -102,6 +102,7 @@ export class BundDrone {
   private angle = -.158;
   private distance = 0;
   plan:FlightPlan = null;
+  get speedLimit() { return this.automatic ? this.local?.maxSpeed ?? 28 : undefined; }
   get automatic() { return this.plan==='circle'||this.plan==='flyby'; }
   constructor(private camera:THREE.PerspectiveCamera,private target:THREE.Vector3,private view='') {
     this.origin=camera.position.clone();
@@ -155,20 +156,21 @@ export class BundDrone {
 
   tick(seconds:number,speed:number) {
     if (!this.automatic) return;
+    speed=Math.min(speed,this.speedLimit!);
     if (this.local) {
-      this.distance+=Math.min(speed,this.local.maxSpeed)*seconds;
+      this.distance+=speed*seconds;
       if (this.local.sample(this.distance,this.camera.position,this.target)) this.plan=null;
     } else if (this.plan==='flyby') {
       const {track,sight}=this.route;
       const length=track.getLength();
-      this.distance=Math.min(length,this.distance+Math.min(speed,28)*seconds);
+      this.distance=Math.min(length,this.distance+speed*seconds);
       const t=track.getUtoTmapping(this.distance/length,this.distance);
       track.getPoint(t,this.camera.position);
       sight.getPoint(t,this.target);
       if (this.distance===length) this.plan=null;
     } else {
       const radius=this.radius;
-      this.angle+=Math.min(speed,28)*seconds/radius;
+      this.angle+=speed*seconds/radius;
       this.camera.position.set(Math.sin(this.angle)*radius,this.rise,Math.cos(this.angle)*radius).add(this.centre);
       this.target.copy(this.centre);
     }

@@ -94,10 +94,12 @@ export class ParallelSearch {
       this.inflight[direction]=null;this.reserved[direction]=0;
       if(this.stopped)return;
       this.snapshots[direction]=result;this.record(request);
-      if(this.finishing)return;
+      // A complete forward path needs no reverse fragment. A reverse batch can
+      // outlive the file deadline, even when a proposed join is settling.
       if(direction===0&&['solved','already_solved'].includes(result.status)){
-        this.finishing=true;void this.directResult(result).catch(error=>this.fail(error));return;
+        this.directResult(result);return;
       }
+      if(this.finishing)return;
       const meeting=!this.fallback&&this.meet(direction,result.meeting_buffer,result.meeting_states);
       if(meeting){this.finishing=true;void this.join(meeting).catch(error=>this.fail(error));return;}
       if(['exhausted','state_limit'].includes(result.status)||result.stats.evaluated_states>=this.config.state_limit)this.finished[direction]=true;
@@ -130,8 +132,8 @@ export class ParallelSearch {
     }
   }
   async settle(){await Promise.allSettled(this.inflight.filter(Boolean));if(this.stopped)throw Error('Search disposed');}
-  async directResult(result){
-    await this.settle();this.finish({...result,stats:this.stats(),search_direction:this.fallback?'forward':'bidirectional',parallel:true,
+  directResult(result){
+    this.finish({...result,stats:this.stats(),search_direction:this.fallback?'forward':'bidirectional',parallel:true,
       ...(this.fallback?{bidirectional_fallback:this.fallback}:{}),
       join_frame_index:null,solved_anchor_frame:this.snapshots[1]?.solved_anchor_frame});
   }

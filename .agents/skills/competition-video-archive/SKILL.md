@@ -5,7 +5,7 @@ description: 在 CubeRoot Dev 或脚本中整理魔方比赛原片。适用于�
 
 # 比赛原片整理
 
-先读仓库规则、`docs/contributing/compute.md` 和 `scripts/video-by-face/AGENTS.md`。工作目录为现有仓库的 `scripts/video-by-face`。正式入口为 CubeRoot Dev → 视频工具 → 一键整理比赛。使用一场完整的 `YYMMDD 英文比赛名` 目录。有人仍在拷贝、传输排队、盘符不符或文件不稳定时保留现场。
+先读仓库规则、`docs/contributing/compute.md` 和 `scripts/video-by-face/AGENTS.md`。工作目录为现有仓库的 `scripts/video-by-face`。在 CubeRoot Dev → 视频工具点「一键整理比赛」展开菜单。整场归档选择首项「一键整理比赛」，单独处理选择「按选手分类」或「按成绩改名」。使用一场完整的 `YYMMDD 英文比赛名` 目录。有人仍在拷贝、传输排队、盘符不符或文件不稳定时保留现场。
 
 ## 范围与授权
 
@@ -15,6 +15,8 @@ description: 在 CubeRoot Dev 或脚本中整理魔方比赛原片。适用于�
 - 两盘批量任务另做计划。比赛按开始日期从早到晚排，先用 X，空间紧张后整场放 Y。先核查各盘剩余空间与待传容量。不同卷的系统移动会先在目标落盘再移除源文件，只有用户允许跨盘移动时才可调用 `Run.apply(cross=True)`，一条一条核对，不自行复制再删除。禁止把整盘根目录当作单场传入。
 
 ## 核验顺序
+
+单场目录统一用 `archive_results.resolve_comp` 核验。依次查 CubeRoot 本地及线上月历的 `past` 和 `upcoming`，再回退到 WCA 官方查询。用完整比赛名或 ID 唯一匹配，并核对首日。历史索引暂缺时不要据此改名或改用相邻日期的比赛。
 
 1. 查 CubeRoot 比赛日历、成绩与赛程。用比赛 ID 关联 WCA。成绩尚未发布时，核实粗饼对应的比赛 ID 和已结束轮次。比赛页面示例为 `/zh/wca/comp/LishuiOpen2026?view=result&event=333&round=3`。多场同日时交叉比对同场多段读数、名单和拍摄顺序，日期不能单独决定归属。
 2. 手机优先读取带时区的原始拍摄时间。区分相机文件名、设备时间、剪辑时间与迁移时间。检查北京和洛杉矶夏令时、冬令时的差异。相机时间修正需要多个独立成绩支持。赛程可能提前或延误，按轮次校准。时间矛盾且证据不足时留原位。

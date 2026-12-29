@@ -744,6 +744,14 @@
     "section": "space-tools"
   },
   {
+    "name": "Basis Universal",
+    "space": true,
+    "url": "https://github.com/BinomialLLC/basis_universal",
+    "zh": "上海场景可选用 KTX2 压缩贴图。浏览器使用 Three.js 随附的 Basis Universal 转码器，按 Apache-2.0 许可在本站托管。",
+    "en": "The Shanghai scene supports optional KTX2 textures. CubeRoot hosts the Basis Universal transcoder bundled with Three.js under the Apache-2.0 license.",
+    "section": "space-tools"
+  },
+  {
     "name": "和平饭店入口与灯牌实拍 / Peace Hotel entrance and blade sign",
     "space": true,
     "url": "https://n.sinaimg.cn/sinakd20119/320/w717h403/20220831/51c5-e438a768e27ecac8115bad5575bd3b71.jpg",

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <!-- Credential Manager brings in AndroidX Biometric. Google ID sign-in does not use its prompts. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
     <application>
         <!-- AGCP emits the canonical appid=... string after manifest merging. -->
         <meta-data android:name="com.huawei.hms.client.appid" tools:node="remove" />

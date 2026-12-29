@@ -169,6 +169,8 @@ import { orientalSports, orientalSportsBowl } from './space-shanghai-oriental-sp
 import { qiantanArtyzen, qiantanArtyzenStay } from './space-shanghai-qiantan-artyzen';
 import { qiantanCenter } from './space-shanghai-qiantan-center';
 import { qiantanMedia } from './space-shanghai-qiantan-media';
+import { friendshipGarden } from './space-shanghai-friendship-garden';
+import { friendshipHall } from './space-shanghai-friendship-hall';
 import { qiantanShangriLa, qiantanShangriLaLobby, qiantanShangriLaRoom } from './space-shanghai-qiantan-shangrila';
 import { qiantanSk } from './space-shanghai-qiantan-sk';
 import { qiantanTaikooStone } from './space-shanghai-qiantan-taikoo';
@@ -177,8 +179,116 @@ import { bundYangpuDock, bundYangpuDockOpenings } from './space-shanghai-bund-ya
 import { bundYangpuDouyin, yangpuDouyinCourt } from './space-shanghai-bund-yangpu-douyin';
 import { bundYangpuSound } from './space-shanghai-bund-yangpu-sound';
 import { bundYangpuStage } from './space-shanghai-bund-yangpu-stage';
+import { yangpuShipyardDetail } from './space-shanghai-yangpu-shipyard-detail';
+import { qiantanSkyline } from './space-shanghai-qiantan-skyline';
+import { jinganTempleExterior } from './space-shanghai-jingan-temple';
+import { lujiazuiWaterfrontWalk } from './space-shanghai-lujiazui-waterfront-walk';
+import { nanpuApron } from './space-shanghai-nanpu-apron';
+import { nanpuFinish } from './space-shanghai-nanpu-finish';
+import { huishanLandings } from './space-shanghai-huishan-landings';
+import { huishanBerths, huishanEsplanade } from './space-shanghai-huishan-esplanade';
+import { jinganTracery } from './space-shanghai-jingan-tracery';
+import { jinganOrnament } from './space-shanghai-jingan-ornament';
+import { dongjiaduNarthex } from './space-shanghai-dongjiadu-narthex';
+import { huishanEast } from './space-shanghai-huishan-east';
+import { huishanCourt } from './space-shanghai-huishan-court';
+import { shiliupuCraft } from './space-shanghai-shiliupu-craft';
+import { bundStreetAdditions } from './space-shanghai-bund-street-additions';
+import { bundEdgeAdditions } from './space-shanghai-bund-edge-additions';
+import { bundRoomsAdditions } from './space-shanghai-bund-rooms-additions';
+import { bundFinishAdditions } from './space-shanghai-bund-finish-additions';
+import { bundCraftAdditions } from './space-shanghai-bund-craft-additions';
+import { hongkouStreetAdditions } from './space-shanghai-hongkou-street-additions';
+import { hongkouEdgeAdditions } from './space-shanghai-hongkou-edge-additions';
+import { hongkouQuayAdditions } from './space-shanghai-hongkou-quay-additions';
+import { northFinishAdditions } from './space-shanghai-north-finish-additions';
+import { northCraftAdditions } from './space-shanghai-north-craft-additions';
+import { westEdgeAdditions } from './space-shanghai-west-edge-additions';
+import { westRoomsAdditions } from './space-shanghai-west-rooms-additions';
+import { westFinishAdditions } from './space-shanghai-west-finish-additions';
+import { westShoreAdditions } from './space-shanghai-west-shore-additions';
+import { westCraftAdditions } from './space-shanghai-west-craft-additions';
+import { pudongEdgeAdditions } from './space-shanghai-pudong-edge-additions';
+import { pudongRoomsAdditions } from './space-shanghai-pudong-rooms-additions';
+import { pudongFinishAdditions } from './space-shanghai-pudong-finish-additions';
+import { pudongCraftAdditions } from './space-shanghai-pudong-craft-additions';
+import { expoEdgeAdditions } from './space-shanghai-expo-edge-additions';
+import { expoRoomsAdditions } from './space-shanghai-expo-rooms-additions';
+import { expoFinishAdditions } from './space-shanghai-expo-finish-additions';
+import { expoStreetAdditions } from './space-shanghai-expo-street-additions';
+import { southCraftAdditions } from './space-shanghai-south-craft-additions';
+import { eastBankAdditions } from './space-shanghai-east-bank-additions';
+import { dongjiaduCraft } from './space-shanghai-dongjiadu-craft';
+import { bankAAdditions } from './space-shanghai-bank-a-additions';
+import { bankBAdditions } from './space-shanghai-bank-b-additions';
+import { bankCAdditions } from './space-shanghai-bank-c-additions';
+import { bankDAdditions } from './space-shanghai-bank-d-additions';
+import { bankEAdditions } from './space-shanghai-bank-e-additions';
+import { bankFAdditions } from './space-shanghai-bank-f-additions';
+import { bankGAdditions } from './space-shanghai-bank-g-additions';
+import { bankHAdditions } from './space-shanghai-bank-h-additions';
+import { bankIAdditions } from './space-shanghai-bank-i-additions';
+import { bankKAdditions } from './space-shanghai-bank-k-additions';
+import { bankLAdditions } from './space-shanghai-bank-l-additions';
+import { bankMAdditions } from './space-shanghai-bank-m-additions';
+import { bankNAdditions } from './space-shanghai-bank-n-additions';
+import { bankOAdditions } from './space-shanghai-bank-o-additions';
+import { bankPAdditions } from './space-shanghai-bank-p-additions';
+import { bankQAdditions } from './space-shanghai-bank-q-additions';
+import { bankRAdditions } from './space-shanghai-bank-r-additions';
+import { bankSAdditions } from './space-shanghai-bank-s-additions';
+import { bankTAdditions } from './space-shanghai-bank-t-additions';
+import { bankUAdditions } from './space-shanghai-bank-u-additions';
+import { bankVAdditions } from './space-shanghai-bank-v-additions';
+import { bankABAdditions } from './space-shanghai-bank-ab-additions';
+import { bankWAdditions } from './space-shanghai-bank-w-additions';
+import { bankXAdditions } from './space-shanghai-bank-x-additions';
+import { bankYAdditions } from './space-shanghai-bank-y-additions';
+import { bankZAdditions } from './space-shanghai-bank-z-additions';
+import { bankAAAdditions } from './space-shanghai-bank-aa-additions';
+import { bankACAdditions } from './space-shanghai-bank-ac-additions';
+import { bankADAdditions } from './space-shanghai-bank-ad-additions';
+import { bankAEAdditions } from './space-shanghai-bank-ae-additions';
+import { bankAFAdditions } from './space-shanghai-bank-af-additions';
+import { bankAGAdditions } from './space-shanghai-bank-ag-additions';
+import { bankAHAdditions } from './space-shanghai-bank-ah-additions';
+import { bankAIAdditions } from './space-shanghai-bank-ai-additions';
+import { bankAJAdditions } from './space-shanghai-bank-aj-additions';
 
 export const bundAdditions: ShanghaiSite[] = [
+  ...bankTAdditions,
+  ...bankUAdditions,
+  ...bankVAdditions,
+  ...bankABAdditions,
+  ...bankKAdditions,
+  ...bankLAdditions,
+  ...bankMAdditions,
+  ...bankNAdditions,
+  ...bankAAdditions,
+  ...bankBAdditions,
+  ...bankCAdditions,
+  ...bankDAdditions,
+  jinganOrnament,
+  jinganTracery,
+  dongjiaduNarthex,
+  huishanEast,
+  huishanEsplanade,
+  huishanLandings,
+  huishanBerths,
+  huishanCourt,
+  dongjiaduCraft,
+  ...bundCraftAdditions,
+  ...bundFinishAdditions,
+  ...bundRoomsAdditions,
+  ...bundEdgeAdditions,
+  ...bundStreetAdditions,
+  ...northCraftAdditions,
+  ...northFinishAdditions,
+  ...hongkouQuayAdditions,
+  ...hongkouEdgeAdditions,
+  ...hongkouStreetAdditions,
+  shiliupuCraft,
+  { key: 'jinganTemple', ways: [], build: (_lots, material) => jinganTempleExterior(material, { detailed: true, includeTrees: true }) },
   { key: 'bundClubBar', ways: [], requires: [178410325], build: bundClubBar },
   { key: 'bundQinFerry', ways: [1370139917, 1370140184], walks: [1370139918, 903809249], build: bundQinFerry },
   { key: 'bundQinPier', ways: [307126048], walks: [991965604, 1370138602], build: bundQinPier },
@@ -277,9 +387,16 @@ export const bundAdditions: ShanghaiSite[] = [
   { key: 'bundYangpuDouyin', ways: [670670982], openings: yangpuDouyinCourt, build: bundYangpuDouyin },
   { key: 'bundYangpuSound', ways: [1370141321], build: bundYangpuSound },
   { key: 'bundYangpuStage', ways: [1370141322], build: bundYangpuStage },
+  { key: 'yangpuShipyardDetail', ways: [], requires: [1370141322], build: yangpuShipyardDetail },
 ];
 
 export const xuhuiAdditions: ShanghaiSite[] = [
+  ...bankIAdditions,
+  ...westCraftAdditions,
+  ...westShoreAdditions,
+  ...westFinishAdditions,
+  ...westRoomsAdditions,
+  ...westEdgeAdditions,
   { key: 'longMuseum', ways: ['relation/9653742'], build: longMuseum },
   { key: 'longShore', ways: [], requires: ['relation/9653742'], replanted: ['way/694647240:longShore'], build: longShore },
   { key: 'longWharf', ways: [793718850], requires: ['relation/9653742'], walks: [694647198, 694647199, 694647200, 694647201, 694647202, 793718849, 793718851], build: longWharf },
@@ -306,6 +423,41 @@ export const xuhuiAdditions: ShanghaiSite[] = [
 ];
 
 export const pudongAdditions: ShanghaiSite[] = [
+  ...bankACAdditions,
+  ...bankADAdditions,
+  ...bankAEAdditions,
+  ...bankAFAdditions,
+  ...bankAGAdditions,
+  ...bankAHAdditions,
+  ...bankAIAdditions,
+  ...bankAJAdditions,
+  ...bankWAdditions,
+  ...bankXAdditions,
+  ...bankYAdditions,
+  ...bankZAdditions,
+  ...bankAAAdditions,
+  ...bankOAdditions,
+  ...bankPAdditions,
+  ...bankQAdditions,
+  ...bankRAdditions,
+  ...bankSAdditions,
+  ...bankEAdditions,
+  ...bankFAdditions,
+  ...bankGAdditions,
+  ...bankHAdditions,
+  nanpuFinish,
+  nanpuApron,
+  ...eastBankAdditions,
+  ...pudongCraftAdditions,
+  ...pudongFinishAdditions,
+  ...pudongRoomsAdditions,
+  ...pudongEdgeAdditions,
+  ...southCraftAdditions,
+  ...expoStreetAdditions,
+  ...expoFinishAdditions,
+  ...expoRoomsAdditions,
+  ...expoEdgeAdditions,
+  { key: 'lujiazuiWaterfrontWalk', ways: [], build: lujiazuiWaterfrontWalk },
   { key: 'pearlPierEastDetail', ways: [], build: pearlPierEastDetail },
   { key: 'eastBankCanopy', ways: [], build: eastBankCanopy },
   { key: 'mapQuayside', ways: [], build: mapQuayside },
@@ -387,10 +539,16 @@ export const pudongAdditions: ShanghaiSite[] = [
   { key: 'qiantanArtyzenStay', ways: [], requires: [1203106016], build: qiantanArtyzenStay },
   { key: 'qiantanCenter', ways: [1540167631], build: qiantanCenter },
   { key: 'qiantanMedia', ways: [1375762972, 1375762973], build: qiantanMedia },
+  friendshipHall, friendshipGarden,
   { key: 'qiantanShangriLa', ways: [1546451606, 1546451607], build: qiantanShangriLa },
   { key: 'qiantanShangriLaLobby', ways: [], requires: [1546451606, 1546451607], build: qiantanShangriLaLobby },
   { key: 'qiantanShangriLaRoom', ways: [], requires: [1546451606, 1546451607], build: qiantanShangriLaRoom },
   { key: 'qiantanSk', ways: [730921135], build: qiantanSk },
   { key: 'qiantanTaikooStone', ways: [1206370537, 1206370536, 1206364719], build: qiantanTaikooStone },
+  // The long Qiantan public-realm candidate stays staged until its 500 m
+  // strip is clipped against the current park and building polygons. Keeping
+  // it out of the live registry prevents a walkable surface from crossing
+  // existing footprints.
+  { key: 'qiantanSkyline', ways: [], requires: [1375762972], build: qiantanSkyline },
   { key: 'shanghaiGrandOpera', ways: [1316877742], build: shanghaiGrandOpera },
 ];

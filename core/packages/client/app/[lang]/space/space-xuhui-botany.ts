@@ -74,6 +74,26 @@ export class Plants {
     this.tuft(tile,x,y,z,r*1.56,h*1.102,3,.269);
   }
 
+  // A small planting bed has a low edge, a middle layer and a few taller
+  // stems. Callers place the bed only after checking their own path or
+  // hardscape clearance, so the helper can remain geometry-only.
+  layeredBed(x:number,y:number,z:number,w:number,h:number,accent=false){
+    const low=accent?leaf.blade:leaf.silver;
+    const middle=accent?leaf.privet:leaf.panicle;
+    const flower=accent?leaf.pink:leaf.verbena;
+    const count=Math.max(3,Math.ceil(w*2.35));
+    for(let i=0;i<count;i++){
+      const a=tau*i/count+this.p.random()*.37;
+      const r=w*(.12+.61*this.p.random());
+      const [u,v]=polar(x,z,r,a);
+      this.tuft(low,u,y+.006*this.p.random(),v,w*(.19+.19*this.p.random()),
+        h*(.22+.16*this.p.random()),2,.18);
+      if(i%2===0)this.tuft(middle,u,y+.012*this.p.random(),v,w*(.24+.23*this.p.random()),
+        h*(.43+.18*this.p.random()),2,.23);
+    }
+    this.tuft(flower,x,y+.018,z,w*(.43+.18*this.p.random()),h*(.72+.21*this.p.random()),2,.17);
+  }
+
   // Repeated branch forks are real, tapered shafts. Only the final twigs
   // and leaves are cutouts. Upper sprays also face the aerial camera.
   tree(species:Species,x:number,y:number,z:number,h:number,r:number,stakes=false,hero=false) {

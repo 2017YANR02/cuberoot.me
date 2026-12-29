@@ -31,6 +31,8 @@
 
 维护者要求（2026-12-25），短片、动画及其他作品里的上海景观统一从 `/space`「上海黄浦江」取景，包括窗外、屏幕和倒影。先查看已有机位和模型，复用正式的 `shanghai.blend` 或它导出的同源资产。景观缺失或精度不足时，按[正式工程流程](../../design/space/README.md#文件在哪里)对照实景资料在 Blender 中补建、改进，并保留位置、尺度和来源依据。不要为单个作品另搭一套上海，也不要用虚构楼群代替实景。
 
+影片出现水面时，复用站内水波和对应的声音。局部涟漪从 `@cuberoot/app-ui/wave-field` 的 `createWaveField` 和 `core/packages/app-ui/src/scenes/home-water-sound.ts` 的 `createDropSound` 接入。黄浦江从 `core/packages/client/app/[lang]/space/` 下的 `space-shanghai-wave-surface.ts`（`HuangpuSurface`）、`space-shanghai-wave-shader.ts` 和 `space-vessel-wake.ts` 接入。按 `space-sound-mixer.ts` 和 `space-vessel-audio.ts` 处理听距与船速，拍岸声和尾浪共用 `core/packages/client/public/assets/space/sounds/bank.mp3`。离线合片需单独混入声音，按入水帧同步，带配乐回听导出文件。
+
 Space 的 `.blend` 源工程及必要原始贴图纳入版本管理时必须使用 Git LFS，禁普通 Git 强制加入；`.blend1`、缓存和临时渲染不入库；当前暂缓 LFS 配置与资产上传，后续编辑先读 `design/space/README.md` 和 `docs/design/space/space-blender-tracker.md`。
 
 ## 论坛视频时长

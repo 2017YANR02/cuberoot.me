@@ -1,8 +1,9 @@
+import { localNavigation } from './atlas/map-regions';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Glass, GlassButton, GlassToolbar } from '@cuberoot/app-ui/appearance';
 import {
   ArrowDownToLine, ArrowUpFromLine, Box, Camera, Check, ChevronDown, ChevronRight, CircleHelp, Ellipsis, Expand,
-  Eye, EyeOff, Info, Maximize2, Minimize2, Minus, PanelTop, Plus, Redo2, Route, Search, Undo2,
+  Eye, EyeOff, Globe2, Info, Maximize2, Minimize2, Minus, PanelTop, Plus, Redo2, Route, Search, Undo2,
 } from '@app-foundation/icons/lucide';
 import BackHome from '@/components/BackHome';
 import AppLink from '@/components/AppLink';
@@ -12,7 +13,7 @@ import { tr } from '@/i18n/tr';
 import { WEATHER, type Weather } from './space-state';
 import { weatherIcon } from './SpaceWeather';
 
-export type Panel = 'space' | 'places' | 'map' | 'walkStart' | 'weather' | 'more' | 'editor' | 'guide' | 'lens' | 'help' | 'sources' | 'travel';
+export type Panel = 'space' | 'places' | 'map' | 'walkStart' | 'weather' | 'more' | 'editor' | 'guide' | 'lens' | 'help' | 'sources' | 'travel' | 'pace' | 'pause' | 'garage';
 type ChromeState = {
   panel: Panel | null;
   toggle: (key: Panel) => void;
@@ -40,7 +41,7 @@ export function useSpacePanels() {
     if (!panel) return;
     function key(event: KeyboardEvent) {
       if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing) return;
-      if (!(event.target instanceof Element) || !event.target.closest('.cube-space')) return;
+      if (!(event.target instanceof Element) || !event.target.closest('.cube-space') && !(panel==='pause' && event.target===document.body)) return;
       if (document.querySelector('.compact-select-popup, .cube-space [role="menu"], dialog[open]')) return;
       event.preventDefault();
       dismiss();
@@ -87,7 +88,7 @@ export function SpacePanel({ name, title, close, children }: {
     (search || heading.current)?.focus({ preventScroll: true });
   }, [name]);
   return <section className="space-popover" data-panel={name} data-site-surface="popover"
-    role="dialog" aria-labelledby="space-panel-title" id="space-panel">
+    role="dialog" aria-modal={name==='pause' || undefined} aria-labelledby="space-panel-title" id="space-panel">
     <header className="space-panel-heading">
       <h2 ref={heading} id="space-panel-title" tabIndex={-1}>{title}</h2>
       <ClearButton variant="standalone" className="space-icon touch-target" onClick={close}
@@ -105,12 +106,13 @@ export function Shortcut({ icon, label, selected, hint, onClick, disabled }: {
   </button>;
 }
 
-type HeaderProps = ChromeState & {
-  scene: string; place: string; tour?: ReactNode; city: boolean; ready: boolean; weather: Weather; time: string;
+type SceneTools = { city: boolean; company?: boolean };
+type HeaderProps = ChromeState & SceneTools & {
+  scene: string; place: string; tour?: ReactNode; ready: boolean; weather: Weather; time: string;
   photo: Photo; capture: () => void; immersive: boolean; toggleImmersive: () => void;
   hidden: boolean; toggleControls: () => void;
 };
-export function SpaceHeader({ panel, toggle, scene, place, tour, city, ready, weather, time, photo, capture,
+export function SpaceHeader({ panel, toggle, scene, place, tour, city, company = false, ready, weather, time, photo, capture,
   immersive, toggleImmersive, hidden, toggleControls }: HeaderProps) {
   const compact = useIsMobile(670);
   const narrow = useIsMobile(498);
@@ -126,7 +128,7 @@ export function SpaceHeader({ panel, toggle, scene, place, tour, city, ready, we
   const sceneSettings = tr({ zh: '场景设置', en: 'Scene settings' });
   const tools = [
     ...(city && !compact && !immersive ? [{label:edit,icon:<Box/>,onSelect:()=>toggle('editor'),pressed:panel==='editor'}] : []),
-    ...(city && (!narrow || immersive) ? [
+    ...((city || company) && (!narrow || immersive) ? [
       { label:takePhoto, icon:photo === 'ready' ? <Check/> : <Camera/>, onSelect:capture, disabled:!ready || photo === 'saving' },
       { label:full, icon:immersive ? <Minimize2/> : <Maximize2/>, onSelect:toggleImmersive, disabled:!ready },
     ] : []),
@@ -199,16 +201,18 @@ export function SpaceCorners({ panel, toggle, city, disabled, zoom, setZoom, res
   </>;
 }
 
-export function MoreTools({toggle, ready, undo, redo, load, save, takePhoto, immerse, canEdit, city}: {
-  toggle: ChromeState['toggle']; ready: boolean; undo?: () => void; redo?: () => void; load: () => void;
-  save: () => void; takePhoto: () => void; immerse: () => void; canEdit: boolean; city: boolean;
+export function MoreTools({atlas, atlasHref='/space/atlas', toggle, ready, undo, redo, load, save, takePhoto, immerse, canEdit, city, company = false}: SceneTools & {
+  atlas?: () => void; atlasHref?: string; toggle: ChromeState['toggle']; ready: boolean; undo?: () => void; redo?: () => void; load: () => void;
+  save: () => void; takePhoto: () => void; immerse: () => void; canEdit: boolean;
 }) {
   const compact = useIsMobile(670);
   const narrow = useIsMobile(498);
+  const showEditor = city && compact;
+  const showCamera = (city || company) && narrow;
   return <>
-    {city && compact && <div className="space-group">
-      <Shortcut icon={<Box/>} label={tr({zh:'摆放魔方',en:'Edit cubes'})} onClick={()=>toggle('editor')}/>
-      {city && narrow && <><Shortcut icon={<Camera/>} label={tr({zh:'拍照',en:'Photo'})} disabled={!canEdit} onClick={takePhoto}/>
+    {(showEditor || showCamera) && <div className="space-group">
+      {showEditor && <Shortcut icon={<Box/>} label={tr({zh:'摆放魔方',en:'Edit cubes'})} onClick={()=>toggle('editor')}/>}
+      {showCamera && <><Shortcut icon={<Camera/>} label={tr({zh:'拍照',en:'Photo'})} disabled={!canEdit} onClick={takePhoto}/>
         <Shortcut icon={<Maximize2/>} label={tr({zh:'沉浸',en:'Immersive view'})} disabled={!canEdit} onClick={immerse}/></>}
     </div>}
     <div className="space-group">
@@ -218,6 +222,12 @@ export function MoreTools({toggle, ready, undo, redo, load, save, takePhoto, imm
       <Shortcut icon={<ArrowDownToLine/>} label={tr({zh:'导出布局',en:'Export layout'})} disabled={!ready} onClick={save}/>
     </div>
     <div className="space-group">
+      <AppLink className="space-shortcut" href={atlasHref} prefetch={false}
+        onClick={event => {
+          if (!atlas || !localNavigation(event)) return;
+          event.preventDefault();
+          atlas();
+        }}><Globe2/><span>{tr({zh:'世界地图',en:'World map'})}</span><ChevronRight/></AppLink>
       <AppLink className="space-shortcut" href="/sim" prefetch={false}><Box/><span>{tr({zh:'模拟器',en:'Simulator'})}</span><ChevronRight/></AppLink>
       <Shortcut icon={<CircleHelp/>} label={tr({zh:'操作与快捷键',en:'Controls and shortcuts'})} onClick={()=>toggle('help')} hint={<ChevronRight/>}/>
       <Shortcut icon={<Info/>} label={tr({zh:'建模说明与来源',en:'Modeling notes and credits'})} onClick={()=>toggle('sources')}

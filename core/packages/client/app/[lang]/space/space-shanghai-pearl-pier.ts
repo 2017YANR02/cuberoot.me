@@ -25,13 +25,21 @@ export function lightGuide(m:THREE.Material) {
   m.side=THREE.DoubleSide;
   m.onBeforeCompile=(shader,renderer)=>{
     compile.call(m,shader,renderer);
-    const vars='varying vec2 guideUV;\n';
+    // On a subpixel rail the centre of an MSAA pixel can be far outside
+    // its covered triangle. Extrapolated UVs raised to the fourth power
+    // used to feed a single 16000+ HDR sample into the bloom pyramid.
+    const vars='centroid varying vec2 guideUV;\n';
     shader.vertexShader=vars+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       guideUV=vec2(dot(position.xz,vec2(.7388,-.674)),uv.y);`);
     shader.fragmentShader=vars+shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float edge=pow(abs(guideUV.y-.5)*2.,4.);
+      float v=clamp(guideUV.y,0.,1.);
+      float pixel=fwidth(guideUV.y);
+      // The mean of (2v-1)^4 over [0,1] is 1/5. Preserve the energy of
+      // the luminous edges even when both fall in the same pixel.
+      float edge=mix(pow(abs(v-.5)*2.,4.),.2,smoothstep(.26,1.,pixel));
       float s=guideUV.x*.177;
-      float water=pow(.5+.5*cos(2.731*s+.83*sin(4.1*s)-guideUV.y*5.21),3.);
+      float wave=2.731*s+.83*sin(4.1*s)-v*5.21;
+      float water=mix(pow(.5+.5*cos(wave),3.),.3125,smoothstep(1.5,5.4,fwidth(wave)));
       vec3 panel=mix(vec3(.072,.104,.538),vec3(.044,.641,.775),.5+.5*sin(s));
       vec3 pulse=panel*(.261+.511*water+edge*.949);
       outgoingLight=outgoingLight*(1.-.82*cityNight)+pulse*cityNight;

@@ -1,10 +1,29 @@
 import { MathUtils, Matrix4, Vector3, Vector4, type InstancedMesh, type PerspectiveCamera } from 'three';
+import { vesselRippleEdges } from './space-vessel-quays';
 
 // Hull coordinates are in metres, +Z at the bow, as in ShanghaiScene.makeBoats.
 // Keep one small track per actual hull, including those outside the camera.
 // The shader only sees a few nearby tracks, sampled up to 36 m apart.
 const slots = 4, knots = 6, reach = 180, step = 3;
 const vectors = (n:number) => Array.from({length:n},()=>new Vector4());
+
+// Return the closest surveyed working edge and its unit tangent. The wake
+// shader only needs one edge per selected boat, so this stays a small CPU
+// query instead of a shoreline texture or a second distance-field pass.
+function nearestRippleEdge(x:number,z:number,out:Vector4) {
+  let best=Infinity;
+  for (const [x0,z0,x1,z1] of vesselRippleEdges) {
+    const dx=x1-x0, dz=z1-z0, len2=dx*dx+dz*dz;
+    const t=MathUtils.clamp(((x-x0)*dx+(z-z0)*dz)/len2,0,1);
+    const px=x0+dx*t, pz=z0+dz*t, d2=(x-px)*(x-px)+(z-pz)*(z-pz);
+    if (d2<best) {
+      best=d2;
+      const len=Math.sqrt(len2);
+      out.set(px,pz,dx/len,dz/len);
+    }
+  }
+  return Math.sqrt(best);
+}
 
 class Track {
   readonly pose = new Vector4();
@@ -17,6 +36,8 @@ class Track {
   age = 0;
   score = Infinity;
   weight = 0;
+  readonly shore = new Vector4();
+  shoreDistance = Infinity;
 
   sample(world:Matrix4,dt:number) {
     const m=world.elements;
@@ -29,6 +50,7 @@ class Track {
     const reset=!this.scale || moved>Math.max(2,dt*34) || hx*this.pose.z+hz*this.pose.w<.8;
     this.pose.set(x,z,hx,hz);
     this.scale=scale;
+    this.shoreDistance=Infinity;
     this.stern.set(x-24*scale*hx,z-24*scale*hz,hx,hz);
     if (reset) {
       this.speed=this.age=this.travelled=this.gap=0;
@@ -85,6 +107,7 @@ export class HuangpuWakes {
   readonly uniforms={
     wakeCount:{value:0}, wakeWeight:{value:new Float32Array(slots)}, wakePose:{value:vectors(slots)},
     wakeState:{value:vectors(slots)}, wakeTrail:{value:vectors(slots*knots)},
+    wakeShore:{value:vectors(slots)}, wakeShoreDistance:{value:new Float32Array(slots)},
   };
 
   constructor(private narrow:boolean) {}
@@ -116,9 +139,14 @@ export class HuangpuWakes {
     const count=uniforms.wakeCount.value=Math.min(selected.length,this.narrow ? 2 : slots);
     for (let i=0;i<count;i++) {
       const t=selected[i];
+      // The score never uses the bank. Only query the two or four tracks
+      // that actually feed both water shaders.
+      t.shoreDistance=nearestRippleEdge(t.pose.x,t.pose.y,t.shore);
       uniforms.wakeWeight.value[i]=t.weight;
       uniforms.wakePose.value[i].copy(t.pose);
       uniforms.wakeState.value[i].set(t.scale,t.speed,t.age,t.travelled);
+      uniforms.wakeShore.value[i].copy(t.shore);
+      uniforms.wakeShoreDistance.value[i]=t.shoreDistance;
       t.write(uniforms.wakeTrail.value,i*knots);
     }
   }
@@ -136,7 +164,8 @@ export class HuangpuWakes {
 const wakeSource = `
   uniform int wakeCount;
   uniform float wakeWeight[${slots}];
-  uniform vec4 wakePose[${slots}], wakeState[${slots}], wakeTrail[${slots*knots}];
+  uniform float wakeShoreDistance[${slots}];
+  uniform vec4 wakePose[${slots}], wakeState[${slots}], wakeTrail[${slots*knots}], wakeShore[${slots}];
 
   #ifdef VESSEL_HEIGHT
     #define WAKE_FIELD float
@@ -144,14 +173,47 @@ const wakeSource = `
     #define WAKE_FIELD vec2
   #endif
   WAKE_FIELD wakePhase(float tangent, float k0, float d, float r, vec2 h, vec2 outwards, float px) {
-    float kx=k0*sqrt(1.+tangent*tangent);
     float k=k0*(1.+tangent*tangent);
+    if (k*px>=2.55) return WAKE_FIELD(0.);
+    float kx=k0*sqrt(1.+tangent*tangent);
     float amplitude=(1.-smoothstep(.65,2.55,k*px))/max(1.,k*.68);
     float phase=kx*(r*tangent-d);
     #ifdef VESSEL_HEIGHT
       return amplitude*cos(phase);
     #else
       return -sin(phase)*(h+tangent*outwards)*(kx*amplitude);
+    #endif
+  }
+
+  // Boat masks diverge within a pixel quad. Use the known footprint with
+  // the 1024² normal map so both passes sample the same world-space eddies.
+  float wakeBreakup(vec2 p, float clock, float px) {
+    float lod=log2(max(.001,px)*4.81);
+    float eddy=textureLod(normalSampler,(p+vec2(.31,-.44)*clock)*.0047,lod).g;
+    return .84+.16*smoothstep(.12,.88,eddy);
+  }
+
+  // The surveyed quay returns a packet outside the Kelvin wedge as well.
+  // Keep frequency independent of the throttle: multiplying the absolute
+  // clock by changing speed would jump the entire pattern on every turn.
+  WAKE_FIELD quayReturn(vec2 p, vec2 centre, vec4 shore, float distanceToBank,
+                        float clock, float px, out float packet) {
+    vec2 tangent=shore.zw;
+    vec2 normal=vec2(-tangent.y,tangent.x);
+    if (dot(centre-shore.xy,normal)<0.) normal=-normal;
+    float bank=dot(p-shore.xy,normal), along=dot(p-centre,tangent);
+    float u=along/(14.+.30*distanceToBank);
+    packet=exp(-.5*u*u-max(bank,0.)/(20.+.48*distanceToBank))
+      *smoothstep(-1.,4.,bank)*(1.-smoothstep(8.,96.,distanceToBank));
+    if (packet<.001) return WAKE_FIELD(0.);
+    float phase=bank*.66-clock*1.82+along*.04;
+    float eddy=textureLod(normalSampler,(p+clock*vec2(.19,-.27))*.0091,
+      log2(max(.001,px)*9.32)).r;
+    float amplitude=packet*(.82+.18*smoothstep(.16,.86,eddy));
+    #ifdef VESSEL_HEIGHT
+      return amplitude*sin(phase);
+    #else
+      return (.66*normal+.04*tangent)*(amplitude*cos(phase));
     #endif
   }
 
@@ -171,6 +233,18 @@ const wakeSource = `
       if (dot(delta,delta)>247.*247.) continue;
       vec4 state=wakeState[i];
       float scale=state.x, speed=state.y, age=state.z;
+      float shoreDistance=wakeShoreDistance[i];
+      if (shoreDistance<96.) {
+        float packet;
+        WAKE_FIELD ripple=quayReturn(position,pose.xy,wakeShore[i],shoreDistance,timeSeconds,footprint,packet);
+        float gain=.027*scale*wakeWeight[i]*(1.-smoothstep(1.5,6.,footprint))
+          *(1.-smoothstep(160.*160.,247.*247.,dot(delta,delta)));
+        #ifdef VESSEL_HEIGHT
+          result+=ripple*gain;
+        #else
+          result.xy+=ripple*gain;
+        #endif
+      }
       vec2 h=pose.zw;
       float tail=-dot(delta,h)-24.*scale;
       if (tail>0.) {
@@ -204,7 +278,8 @@ const wakeSource = `
       float width=.76*scale+.026*d+.22*age;
       float edge=beam+spread*d+.23*age*speed;
       float q=(r-edge)/width;
-      float envelope=exp(-.5*q*q-.014*d-.55*age)*smoothstep(0.,2.5,d);
+      float breakup=wakeBreakup(position,timeSeconds,footprint);
+      float envelope=exp(-.5*q*q-.014*d-.55*age)*smoothstep(0.,2.5,d)*breakup;
       float crest=.22*scale*envelope;
       #ifdef VESSEL_HEIGHT
         float field=crest*cos(1.53*q);
@@ -219,7 +294,7 @@ const wakeSource = `
       float ratio=r/max(reach,1.);
       float k0=9.80665/max(speed*speed,4.);
       float root=sqrt(max(0.,1.-8.*ratio*ratio));
-      float bands=smoothstep(8.,29.,d)*(1.-smoothstep(.33,.394,ratio))*exp(-.12*age-.006*d);
+      float bands=smoothstep(8.,29.,d)*(1.-smoothstep(.33,.394,ratio))*exp(-.12*age-.006*d)*breakup;
       field+=bands*(.28*wakePhase(2.*ratio/(1.+root),k0,reach,r,h,outward,footprint)
         +.13*smoothstep(.08,.24,ratio)*wakePhase((1.+root)/max(.42,4.*ratio),k0,reach,r,h,outward,footprint));
 
@@ -251,7 +326,7 @@ const wakeSource = `
       #endif
     }
     #ifndef VESSEL_HEIGHT
-    result.z=min(result.z,1.);
+    result.z=min(result.z,.72);
     #endif
     return result;
   }

@@ -123,7 +123,7 @@ final class TrackpadHost: ObservableObject {
         }
     }
 
-    private static func addresses() -> [String] {
+    static func addresses() -> [String] {
         var first: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&first) == 0, let first else { return [] }
         defer { freeifaddrs(first) }

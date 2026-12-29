@@ -1,9 +1,10 @@
 import { architecturalGlass } from './space-shanghai-glass';
 import { exteriorFinish } from './space-shanghai-finishes';
 import { galleryLight } from './space-shanghai-jinmao-light';
-import { sportsVenue, blend, lerp, plus, rise, type V } from './space-shanghai-oriental-sports-kit';
-import { crownAngle, crownOrigin, deck, eave, gable, head } from './space-shanghai-oriental-sports-plan';
-import type { Lot, Point } from './space-shanghai-block';
+import { sportsVenue, blend, lerp, plus, rise, type Surface, type V } from './space-shanghai-oriental-sports-kit';
+import { concourse, crownAngle, crownOrigin, deck, eave, gable, head, upperLanding } from './space-shanghai-oriental-sports-plan';
+import { front, length, type Lot, type Point } from './space-shanghai-block';
+import type { ShanghaiSite } from './space-shanghai-lujiazui';
 import { canopyFinish } from './space-bund-esplanade-lights-finish';
 import type { MaterialFactory } from './space-shanghai-geometry';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
@@ -168,3 +169,111 @@ export function crownRoof(k: Crown) {
   roof(k);
   for (const s of [-1,1]) for (let i=0;i<10;i++) sail(k,i,s);
 }
+
+// Marcus Bredt's west elevation and lake view for gmp, published by DBZ:
+// https://www.dbz.de/imgs/102413778_3b08547283.jpg
+// https://www.dbz.de/imgs/102413769_a63e4f62ca.jpg
+// The dark curved lips sit above the returns of the white sails. Their
+// sections and the brightness of the foyer baffles are photographic estimates.
+export const crownRoofDetails: ShanghaiSite = {
+  key: 'orientalSportsCrownRim',
+  ways: [],
+  requires: [447994705],
+  build(lots, material, font) {
+    // Match the glTF translation before landing a profile on a shared edge.
+    const origin: Point=[Math.fround(crownOrigin[0]),Math.fround(crownOrigin[1])];
+    const k = sportsVenue('Crown folded roof edges',origin,crownAngle,lots,material,font);
+    const dark = exteriorFinish(k.surface('recessed slats',0x617384,.33,.39,.036),'louvre');
+    const alloy = k.surface('aluminium cappings',0xcbd3d6,.42,.33,.111);
+    const opal = k.surface('foyer reflector faces',0xffefd1,.12,.49,1.58);
+
+    // Seat each folded profile on a single, existing roof seam. A box with
+    // a flat bottom would cross both pitches on every change of gradient.
+    type Fold = [V,V,V];
+    const cap=(a: Fold,b: Fold,web: Surface,first: boolean,last: boolean) => {
+      k.quad(web,a[0],b[0],b[1],a[1]);
+      k.quad(alloy,a[1],b[1],b[2],a[2]);
+      k.quad(web,a[2],b[2],b[0],a[0]);
+      if (first) k.tri(web,a[0],a[1],a[2]);
+      if (last) k.tri(web,b[2],b[1],b[0]);
+    };
+
+    // Two dark bands seen from each end, with a third at the skyline.
+    // Return the caps to the roof before the triangular lights, on the
+    // shell's own longitudinal stations. Leave the central pans unobstructed.
+    for (const i of [1,2,3,7,8,9]) {
+      const outer=Math.min(i,10-i);
+      const end=outer===1?8:9;
+      const section = (j: number): Fold => {
+        const p = axis(i,j/12);
+        const h = (Math.abs(j)===end ? .18 : 1)*(.47-.046*outer);
+        const w = h*.37;
+        return [p,plus(p,[-w,h,0]),plus(p,[w,h,0])];
+      };
+      let a = section(-end);
+      for (let j=1-end;j<=end;j++) {
+        const b = section(j);
+        cap(a,b,dark,j===1-end,j===end);
+        a=b;
+      }
+    }
+
+    // Two transverse caps on each skylight. The folded halves share a
+    // single mitre above the ridge and stop short of the original flashings.
+    for (let i=1;i<10;i++) for (const s of [-1,1]) {
+      for (const j of [10,11]) {
+        const v = s*j/12, cuts = lines(v), p = axis(i,v);
+        const section = (a: V): Fold => [a,plus(a,[0,.094,.071]),plus(a,[0,.094,-.071])];
+        const end = (q: V) => section(blend(p,q,1-.195/Math.abs(q[0]-p[0])));
+        const mid=section(p);
+        cap(end(top(i-1,cuts[7],v)),mid,alloy,true,false);
+        cap(mid,end(top(i,cuts[1],v)),alloy,false,true);
+      }
+    }
+
+    // In the lake photograph the upper triangular panes also pick up a
+    // wash from the pale roof lining. Hang the reflectors from the seams
+    // between bays, clear of the acoustic ceiling and the forked supports.
+    // https://www.gooood.cn/shanghai-oriental-sports-center-gmp.htm
+    for (const side of [-1,1]) for (let i=2;i<8;i++) {
+      const edge=(j: number,u: number) => {
+        const p=inner(i,side*j/12), q=inner(i+1,side*j/12);
+        return blend(p,q,.032+.936*u);
+      };
+      for (let j=8;j<10;j++) {
+        const a=edge(j,0), b=edge(j,1);
+        const c=rise(edge(j+1,1),-.475), d=rise(edge(j+1,0),-.475);
+        const p=rise(a,-.475), q=rise(b,-.475);
+        k.quad(opal,p,q,c,d);
+        if (j===8) k.quad(alloy,a,b,q,p);
+        if (j===9) k.quad(alloy,c,d,edge(j+1,0),edge(j+1,1));
+      }
+    }
+
+    // Two tiers of indirect lighting visible through the lake-side glass.
+    // Sit on the existing balcony fascias, between the three wall uprights
+    // in each bay. Keep the central upper entrances completely clear.
+    for (let i=0;i<concourse.length;i++) {
+      const a=concourse[i], b=concourse[(i+1)%concourse.length];
+      if (Math.abs(a[1]+b[1])<66) continue;
+      const face=front(a,b), w=length(a,b);
+      const joints=[-.5,-.25,.25,.5];
+      for (const upper of [false,true]) {
+        const y=upper?upperLanding-.59:deck+8.74;
+        const topY=y+(upper?1.22:1.86);
+        for (let col=0;col<3;col++) {
+          if (upper && (i+1)%12===0 && col===1) continue;
+          const l=joints[col]*w+.14, r=joints[col+1]*w-.14;
+          const edge=(u: number) => [
+            face(u,y+.262,.18),face(u,y+.339,.222),face(u,topY,.062),face(u,topY,0),
+          ];
+          const p=edge(l), q=edge(r);
+          for (let j=0;j<3;j++) k.quad(j===1?opal:alloy,p[j],q[j],q[j+1],p[j+1]);
+          k.quad(alloy,p[0],p[1],p[2],p[3]);
+          k.quad(alloy,q[3],q[2],q[1],q[0]);
+        }
+      }
+    }
+    return k.complete();
+  },
+};

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  type Face, type Point, type Plan, type block, between, front, length, onFace, panel,
+  type Face, type Point, type Plan, type block, between, front, length, offsetPoint, onFace, panel, ribbon,
 } from './space-shanghai-block';
 import { architecturalGlass } from './space-shanghai-glass';
 import { exteriorFinish } from './space-shanghai-finishes';
@@ -53,7 +53,16 @@ function slidingBay({g,m}:Portal,f:Face,width:number) {
       for(const y of [.429,3.106])panel(g,f,[.047,.089,.074],[x+s*(half*.48),y,z],m.bronze);
     }
   }
-  panel(g,f,[w+.191,.179,.341],[0,3.517,-.124],m.steel);
+  // Fold the door operator cover around the existing track. The top bead
+  // catches the transom, the lower return stops short of the moving leaf.
+  const cover=new THREE.Shape([
+    [.294,3.428],[.294,3.606],[.007,3.606],[-.042,3.578],
+    [-.062,3.554],[-.062,3.471],[-.039,3.444],[-.013,3.428],
+  ].map(([x,y])=>new THREE.Vector2(x,y)));
+  const run=w+.191;
+  onFace(g,f,new THREE.ExtrudeGeometry(cover,{depth:run,bevelEnabled:false})
+    .rotateY(Math.PI/2).translate(-run/2,0,0),m.steel);
+  panel(g,f,[run-.034,.031,.058],[0,3.609,-.004],m.bronze);
   panel(g,f,[w+.024,.032,.211],[0,3.419,-.13],m.mat);
   panel(g,f,[.365,.087,.152],[0,3.503,.066],m.mat);
   panel(g,f,[.045,.009,.013],[0,3.489,.144],m.warm);
@@ -75,19 +84,76 @@ function well({g,m}:Portal,f:Face,u:number,d:number) {
   for(const s of [-1,1])panel(g,f,[.172,.005,.009],[u,.047,d+s*.029],m.seams);
 }
 
-function canopy({g,m}:Portal) {
+// The clockPlaza beams already reach 70 mm past the edge of the glass.
+// Fold the cap over those beams and return the lower lip under the glass.
+// The mitres share their vertices, including at the two tighter end bends.
+function canopyEdge({g,m}:Portal,edge:Plan) {
+  const profile:Point[]=[[-.054,4.26]];
+  const course=(out:number,y:number)=>edge.map((_,i)=>{
+    const [x,z]=offsetPoint(edge,i,out);
+    return [x,y,z] as [number,number,number];
+  });
+  let last=course(...profile[0]);
+  const fold=(out:number,y:number,finish=m.steel)=>{
+    profile.push([out,y]);
+    const next=course(out,y);
+    ribbon(g,last,next,finish);
+    last=next;
+  };
+  fold(-.054,4.276);
+  fold(.086,4.276);
+  fold(.112,4.253);
+  fold(.112,4.211);
+  fold(.078,4.193,m.seams);
+  fold(.078,4.077,m.bronze);
+  fold(.117,4.056);
+  fold(.117,4.014);
+  fold(.099,3.996);
+  fold(.081,3.996);
+  fold(.072,4.004,m.seams);
+  fold(.019,4.004,m.warm);
+  fold(.011,3.996,m.seams);
+  fold(-.054,3.996);
+  fold(-.054,4.024);
+  for(const s of [1,-1]) {
+    const i=s===1?0:edge.length-2;
+    const a=edge[i],b=edge[i+1];
+    const cap=new THREE.Shape(profile.map(([d,y])=>new THREE.Vector2(d*s,y)));
+    onFace(g,front(a,b),new THREE.ShapeGeometry(cap)
+      .rotateY(s*Math.PI/2).translate(s*(length(a,b)/2+.002),0,0),m.steel);
+  }
+}
+
+// Seat each tie on the steelwork above and below the existing glass.
+// The clevis and ferrule sizes are estimated from the model's 39 mm tie.
+function canopyTie({g,m}:Portal,a:Point,b:Point) {
+  const tie=front(a,b),span=length(a,b);
+  const head=span*.5-.306,foot=span*(.5-.845);
+  const along=(t:number)=>tie(head+(foot-head)*t,5.456-1.16*t);
+  const pin=(u:number,y:number)=>member(g,m.bronze,tie(u,y,-.093),tie(u,y,.093),.069,.069,true);
+  panel(g,tie,[.119,.204,.174],[head+.061,5.456,0],m.steel);
+  g.add(new THREE.CylinderGeometry(.108,.119,.072,12),m.bronze,tie(foot,4.227));
+  for(const s of [-1,1]) {
+    panel(g,tie,[.139,.094,.028],[head,5.456,s*.045],m.seams);
+    panel(g,tie,[.113,.107,.028],[foot,4.287,s*.045],m.steel);
+  }
+  pin(head,5.456);
+  pin(foot,4.296);
+  member(g,m.steel,along(.10),along(.90),.039,.039,true);
+  for(const t of [0,.89])member(g,m.seams,along(t),along(t+.11),.071,.071,true);
+}
+
+function canopy(k:Portal) {
+  const {g,m}=k;
   const p=outline(2);
+  canopyEdge(k,p.slice(7));
   for (let i=0;i<7;i++) {
     const a=p[i],b=p[13-i];
     member(g,m.steel,[a[0],3.986,a[1]],[b[0],3.986,b[1]],.105,.109);
     member(g,m.seams,[a[0],4.195,a[1]],[b[0],4.195,b[1]],.053,.026);
-    const tip=between(a,b,.845);
-    member(g,m.steel,[a[0],5.462,a[1]],[tip[0],4.199,tip[1]],.039,.039,true);
-    g.add(new THREE.CylinderGeometry(.109,.11,.078,10),m.bronze,[tip[0],4.216,tip[1]]);
+    canopyTie(k,a,b);
     if(i===6)continue;
-    const c=p[12-i],d=p[i+1],f=front(b,c),w=length(b,c);
-    panel(g,f,[w+.017,.216,.089],[0,4.096,.016],m.steel);
-    panel(g,f,[w-.024,.022,.104],[0,4.028,.034],m.warm);
+    const c=p[12-i],d=p[i+1];
     for(const q of [.28,.72]) {
       const [x,z]=between(between(a,b,.639),between(d,c,.639),q);
       g.add(new THREE.CylinderGeometry(.134,.099,.064,14),m.bronze,[x,3.991,z]);

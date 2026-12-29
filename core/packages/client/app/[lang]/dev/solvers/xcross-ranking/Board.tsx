@@ -101,6 +101,7 @@ type Surface = {
   pieces?: number[];
   player: RefObject<AlgPlayerHandle | null>;
   cube: ReactNode;
+  ready?: boolean;
   focused?: boolean;
   diagram?: boolean;
   onFocus?: () => void;
@@ -153,7 +154,7 @@ export function Board({ pos, children, cue, other, ...first }: Surface & {
   </div>;
 }
 
-function CubeSurface({ pos, player, cube, focused, onFocus, diagram, footer, state, plan, pieces, surfaceId, surface }: Surface & {
+function CubeSurface({ pos, player, cube, ready = true, focused, onFocus, diagram, footer, state, plan, pieces, surfaceId, surface }: Surface & {
   pos: Position; surfaceId?: string; surface?: RefObject<HTMLDivElement | null>;
 }) {
   const t = useT();
@@ -188,9 +189,10 @@ function CubeSurface({ pos, player, cube, focused, onFocus, diagram, footer, sta
             <RotateCcw size={18} />
           </button>}</Tooltip>
       </div>
-      <div className="xc-cube" aria-label={t('三阶魔方，拖动可改变视角', '3×3 cube. Drag to change the view.')} role="group">
+      <div className="xc-cube" aria-busy={!ready} aria-label={t('三阶魔方，拖动可改变视角', '3×3 cube. Drag to change the view.')} role="group">
         {cube}
-        {!diagram && <FaceLetters player={player} pos={pos} />}
+        {!ready && <div className="xc-preview"><VisualCube local view="iso" size={248} faceletColors={underside} alt="" /></div>}
+        {ready && !diagram && <FaceLetters player={player} pos={pos} />}
       </div>
       <Tooltip content={t('切换底面视角', 'Toggle bottom view')}>{tip =>
         <button type="button" {...tip} className="xc-bottom" onClick={turnOver} aria-label={t('查看底面', 'View bottom')}>

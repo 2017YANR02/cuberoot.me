@@ -96,6 +96,7 @@ export function reviewDiagnostic(view: Review, elapsed?: ReviewTiming) {
     hasScramble: !!view.initialScramble.trim(),
     skipFailedSpans: !!view.skipFailedSpans && !view.initialScramble.trim(),
     skippedSpans: result?.skipped_spans,
+    openingResample: result?.opening_resample,
     problemSpans: result?.problem_spans,
     issueCount: view.frameIssues?.length,
     analysisProfile: view.analysisProfile,

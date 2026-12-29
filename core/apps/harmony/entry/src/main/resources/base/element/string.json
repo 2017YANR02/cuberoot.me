@@ -10,11 +10,11 @@
     },
     {
       "name": "bluetooth_reason",
-      "value": "Used to connect to a GAN smart cube"
+      "value": "Used to find and connect to smart cubes and Bluetooth timers"
     },
     {
       "name": "camera_reason",
-      "value": "Used when you enable online battle video"
+      "value": "Used to record solves for review and enable video in online matches"
     },
     {
       "name": "microphone_reason",

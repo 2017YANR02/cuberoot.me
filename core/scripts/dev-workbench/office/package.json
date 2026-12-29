@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "type": "module",
+  "peerDependencies": {
+    "lucide-react": "^1.8.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "three": "^0.183.2"
+  }
+}

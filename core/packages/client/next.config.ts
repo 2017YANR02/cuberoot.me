@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 import dns from "node:dns";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { PLATFORM_CANONICAL_REWRITES } from "./lib/platform-routes";
 import { RETIRED_ROUTES, RETIRED_COMP_VIEWS, RETIRED_WORKSPACE_SECTIONS } from "./lib/retired-routes";
 import { usesLocalStats, PUBLISHED_STATS_ORIGIN } from "@cuberoot/shared/stats-base";
@@ -22,6 +23,37 @@ const isProd = process.env.NODE_ENV === "production";
 // way; standalone + outputFileTracingRoot break Vercel's Turbopack path
 // resolution (vercel/next.js#88579 — doubles path, manifest ENOENT).
 const isVercel = process.env.VERCEL === "1";
+
+// A normal CI checkout contains the procedural city only. A build supplied
+// with the audited Blender release can use it without a separate opt-in.
+function hasBundledShanghaiStream() {
+  const assets = path.join(__dirname, 'public/assets/space');
+  const stream = path.join(assets, 'shanghai-stream');
+  const index = path.join(stream, 'index.json');
+  if (!existsSync(index)) return false;
+  try {
+    // Reuse the packer's checks only when a release is present. The standalone
+    // build's sparse checkout excludes design/, including the authoring tools.
+    const design = path.resolve(__dirname, '../../../design/space');
+    const { checkLineage, validateRecords, sha256 } = createRequire(path.join(__dirname, 'package.json'))(
+      path.join(design, 'scripts/shanghai-stream-assets.mjs'));
+    const pack = JSON.parse(readFileSync(index, 'utf8'));
+    const source = readFileSync(path.join(assets, 'blender-v1/shanghai.json'));
+    if (!pack.lineage || !pack.budgets || pack.source !== JSON.parse(source.toString()).sha256) return false;
+    const audit = checkLineage(pack, readFileSync(path.join(design, 'references/shanghai-resource-manifest-20261227.json')));
+    if (audit.authoritativeVisualSource.glb.sidecarSha256 !== sha256(source)) return false;
+    // Check availability without re-reading gigabytes of geometry. The browser
+    // verifies compressed geometry hashes as each district is requested.
+    for (const [name, record] of validateRecords(pack)) {
+      const file = lstatSync(path.join(stream, name), { throwIfNoEntry: false });
+      if (!file?.isFile() || file.size !== record.bytes) return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn('[space] Skipping unverified Shanghai stream', error);
+    return false;
+  }
+}
 
 const localDomains = process.env.NODE_ENV === 'development'
   ? (process.env.LOCAL_DOMAINS ?? '').split(',').map(domain => domain.trim()).filter(Boolean)
@@ -54,6 +86,8 @@ if (process.env.NODE_ENV === 'development') {
 const nextConfig: NextConfig = {
   ...(!isProd && process.env.CUBEROOT_LOCAL_WORKSPACE === '1' && { devIndicators: false as const }),
   env: {
+    ...(isProd && process.env.NEXT_PUBLIC_SPACE_STREAMING === undefined && hasBundledShanghaiStream()
+      && { NEXT_PUBLIC_SPACE_STREAMING: '1' }),
     ...(previewFto && { CUBEROOT_FTO_PREVIEW: ftoPreviewDir }),
     ...(localAssistantOrigin && { NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN: proxyAssistant ? "/" : localAssistantOrigin }),
     NEXT_PUBLIC_BOOT_ROUTE: isVercel ? 'vercel' : 'origin',
@@ -178,6 +212,8 @@ const nextConfig: NextConfig = {
       { source: "/data/double-zbll/manifest.json", headers: [{ key: "Cache-Control", value: "public, max-age=300" }] },
       { source: "/data/double-zbll/:file((?:pairs|cases)-[a-f0-9]+\\.(?:bin|json))", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/maplibre/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      // Copied from Three.js at build time. Its revision is part of the URL.
+      { source: "/vendor/space-basis/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000" }] },
       // Long-cache bare public/ assets. Next only auto-immutables hashed
       // /_next/static/*; files served straight from public/ default to
       // `max-age=0, must-revalidate`, so every page navigation re-validates
@@ -233,6 +269,15 @@ const nextConfig: NextConfig = {
       {
         source: "/assets/space/blender-v1/:asset.json",
         headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
+      // Keep both city manifests fresh. Only content-addressed files are immutable.
+      {
+        source: "/assets/space/shanghai-stream/index.json",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
+      {
+        source: "/assets/space/shanghai-stream/:file([a-f0-9]{64}\\.(?:glb\\.gz|webp|jpg|png|ktx2))",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       // Illustrated 404 assets and project briefs use versioned filenames.
       {

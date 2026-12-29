@@ -5,9 +5,10 @@ import { Plants, leaf } from './space-xuhui-botany';
 import { facade, slattedSeat, utilityCover } from './space-xuhui-elements';
 import { offset } from './space-xuhui-kit';
 import { avenueLight, crossingPost, arrow, bicycleMark, roadSign, trafficSignals } from './space-xuhui-roadside';
-import { surveyAvenue, type AvenueStation, streetRise, avenueStart, avenueEnd, curbTop, junctions, clearOfJunction } from './space-xuhui-avenue';
+import { surveyAvenue, type AvenueStation, streetRise, avenueStart, avenueEnd, mediaAvenueEnd, curbTop, junctions, clearOfJunction } from './space-xuhui-avenue';
 import { ease } from './space-xuhui-survey';
 import signs from './space-shanghai-inscriptions.json';
+import { mediaBusStop, shelterBay } from './space-xuhui-media-avenue';
 
 type Survey=(v:number)=>AvenueStation;
 type Side=1|-1;
@@ -96,9 +97,13 @@ function planting(p:Plot,plants:Plants,at:Survey,from:number,to:number) {
     const z=i*start;
     if(!clearOfJunction(z,1.22))continue;
     const q=at(z);
-    plants.tree('camphor',q.centre,-.408,z,8.913+p.random()*2.91,3.06+p.random()*.714);
+    // Both bridges pass over the central reservation. The hedge continues
+    // under the span. Taller crowns and light masts must stop short of it.
+    const overhead=Math.abs(z-598)<12.5||Math.abs(z-460)<8.5;
+    if(!overhead)plants.tree('camphor',q.centre,-.408,z,8.913+p.random()*2.91,3.06+p.random()*.714);
     for(const s of sides){
       const v=z+(s>0?.86:-.82);
+      if(Math.abs(v-598)<14.8||Math.abs(v-460)<10||s<0&&shelterBay(v))continue;
       if(opening(v)||!clearOfJunction(v,2))continue;
       const q=at(v),u=bike(q,s),lim=outside(q,s);
       const d=(lim-u)/q.scale*s;
@@ -119,6 +124,7 @@ function planting(p:Plot,plants:Plants,at:Survey,from:number,to:number) {
   }
   for(let z=from+5.13;z<to;z+=28.2){
     if(!clearOfJunction(z,3.62)||opening(z))continue;
+    if(Math.abs(z-598)<11||Math.abs(z-460)<8.91||shelterBay(z))continue;
     const q=at(z);
     avenueLight(p,q.centre,z,q.a);
     for(const s of sides){
@@ -212,6 +218,7 @@ function avenue(p:Plot,roads:ShanghaiRoad[],from:number,to:number) {
   lanes(p,survey,from,to);
   signsAndJunctions(p,survey,from,to);
   planting(p,plants,survey,from,to);
+  if(from===avenueEnd)mediaBusStop(p,plants,survey);
   plants.flush();
 }
 
@@ -222,6 +229,7 @@ export const boulevardSites=([
   ['westBundRoad',-44,-68,113],
   ['westBundRoadDome',18,113,276],
   ['westBundRoadSouth',62,276,avenueEnd],
+  ['westBundMediaAvenue',68,avenueEnd,mediaAvenueEnd],
 ] as const).map(([key,x,from,to])=>({
   key,ways:[],
   build:plot('Longteng Avenue '+from,[x,(from+to)*.5],(p,_,roads)=>avenue(p,roads,from,to)),

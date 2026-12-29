@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
 import type { CityGeometry,MaterialFactory } from './space-shanghai-geometry';
-import { block,corners,front,length,panel,planPoint,wall,wordmark,type Face,type Lot,type Plan,type Point } from './space-shanghai-block';
+import { block,corners,front,length,panel,planPoint,ribbon,wall,wordmark,type Face,type Lot,type Plan,type Point } from './space-shanghai-block';
 import { curtain } from './space-shanghai-curtain';
 import { architecturalGlass } from './space-shanghai-glass';
 import { mallMark } from './space-shanghai-ifc-signs';
@@ -106,6 +106,29 @@ export function ifcMall(lots:Lot,material:MaterialFactory,font:Font) {
   return group();
 }
 
+function streetEntrance(g:CityGeometry,face:Face,key:keyof typeof ifcDoors,kit:MallMaterials) {
+  const {sill,height,bay,pitch}=ifcDoors[key];
+  const bays=6,depth=key==='west'?5.77:2.78;
+  entrance(g,face,sill,bays*pitch,bays,height,depth,kit,undefined,bay);
+  // Match the two steel rafters per door pair in entrance(). A tapered
+  // glass web meets each rafter above the lintel. Use the local tangent
+  // of each leaf so the west canopy fans out around the plaza.
+  const head=sill+height;
+  for(let j=0;j<bays*2;j++){
+    const u=(j+.5-bays)*pitch/2;
+    const inside=face(u,head+.068,.373),outside=face(u,head+.237,depth-.085);
+    ribbon(g,[face(u,head+.342,.373),face(u,head+.342,depth-.085)],[inside,outside],kit.clear);
+    g.beam(inside,outside,.039,kit.metal);
+    g.beam(face(u,head+.041,.374),face(u,head+.346,.374),.061,kit.steel);
+  }
+  // Return the exposed edge section along both sides of the roof glass.
+  for(const hand of [-1,1]){
+    const u=hand*(bays/2+.61)*pitch;
+    g.beam(face(u,head+.488,.076),face(u,head+.488,depth),.115,kit.steel,.206);
+    g.beam(face(u,head+.384,.076),face(u,head+.384,depth),.051,kit.dark);
+  }
+}
+
 function frontDoors(g:CityGeometry,face:Face,font:Font,kit:MallMaterials) {
   const {white,metal,warm,red}=kit;
   for(let i=0;i<4;i++){
@@ -115,7 +138,7 @@ function frontDoors(g:CityGeometry,face:Face,font:Font,kit:MallMaterials) {
     g.beam(face(start,lo,1.717),face(start-10.3,hi,1.717),.066,warm);
     if(i%2)panel(g,face,[1.472,.579,1.38],[start,.304,1.238],metal);
   }
-  entrance(g,face,ifcDoors.west.sill,18.9,6,ifcDoors.west.height,5.77,kit,undefined,ifcDoors.west.bay);
+  streetEntrance(g,face,'west',kit);
   const paving:Plan=[];
   for(let i=0;i<=24;i++)paving.push(planPoint(face,i*2.21-23.19,-.18));
   for(let i=24;i>=0;i--)paving.push(planPoint(face,i*2.21-23.19,8.1));
@@ -128,7 +151,7 @@ function boutiques(g:CityGeometry,ring:Plan,font:Font,kit:MallMaterials) {
   const side=(i:number)=>front(ring[i],ring[i+1]);
   const east=side(22);
   apron(g,east,kit.paving,-11.668,11.668,-.456,5.13,.086);
-  entrance(g,east,ifcDoors.east.sill,15.45,6,ifcDoors.east.height,2.78,kit,undefined,ifcDoors.east.bay);
+  streetEntrance(g,east,'east',kit);
   panel(g,east,[13.651,5.213,.235],[0,12.822,.33],dark);
   mallMark(g,east,font,13.674,.566,2.29,lamps,red);
   wordmark(g,east,font,labels.ifcText,[0,11.264,.504],10.311,.979,lamps,{weight:0,depth:.105});

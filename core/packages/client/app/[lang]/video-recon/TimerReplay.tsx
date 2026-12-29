@@ -14,7 +14,7 @@ import { ReviewControls } from './ReviewControls';
 
 import { VideoStatsStage } from './VideoStatsStage';
 import { VideoReviewCaptions } from './VideoReviewCaptions';
-import type { VerifiedVideoDraft } from './VideoSolveAnalysis';
+import type { VerifiedVideoDraft, VideoSolveAnalysisProps } from './VideoSolveAnalysis';
 import type { VideoReviewSurface } from './VideoReconClient';
 import type { SourceCrop } from '@/lib/video-recon/engine/source-crop';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
@@ -32,7 +32,9 @@ export function replayTimelines(clip: ReplayClip, reconstruction: TimerReconstru
   } catch { return { measured: [], projected: [] }; }
 }
 
-export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPosition, sourceFile, sourceOnly, timerReview, fileOrigin = 0, tailSeconds = TIMER_TAIL_SECONDS }: {
+export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPosition, sourceFile, sourceOnly, timerReview, reviewEvent, onAnalysisResolved, fileOrigin = 0, tailSeconds = TIMER_TAIL_SECONDS }: {
+  reviewEvent?: VideoSolveAnalysisProps['reviewEvent'];
+  onAnalysisResolved?: VideoSolveAnalysisProps['onAnalysisResolved'];
   clip: ReplayClip;
   reconstruction: TimerReconstructionResult;
   disabled?: boolean;
@@ -235,7 +237,7 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
       </div>}
       {!sourceOnly && <ProjectedCube engine={cubeEngine} onEngineChange={setCubeEngine} pose={pose} sourceTimestamp={current?.timestamp ?? position}
         solidFoundation={solidFoundation} solved={solved} steps={steps} timeline={timeline} sourceFrame={frame} sourceFps={sourceFps} clockFps={clip.clockFps} playbackSpeed={playing ? speed : 1}
-        analysis={showAnalysis ? { scramble, steps, measured, fps:sourceFps, clockFps:clip.clockFps,
+        analysis={showAnalysis ? { reviewEvent, onAnalysisResolved, scramble, steps, measured, fps:sourceFps, clockFps:clip.clockFps,
           start:solveStart, end:stop, position, onSeek:seek, shareMovie: sourceFile ? { file: sourceFile, origin: fileOrigin, frames: timeline } : undefined, draftTarget: fullReview ? { scramble: timerReview.scramble, onReady: setDraft, onPreview: setPreview, openEditor: true } : undefined, inferredScramble: !!reconstruction.result?.inferred_scramble } : undefined}>
         {fullReview && <div className="video-recon-actions video-recon-caption-actions"><div ref={setSettings} />
           <button type="button" className="btn-secondary" onClick={timerReview.onRetry}>{t('重试', 'Retry')}</button>

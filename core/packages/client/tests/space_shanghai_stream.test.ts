@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { ShanghaiStream, streamedCity } from '@/app/[lang]/space/space-shanghai-stream';
 
-function fixture() {
+function fixture(base = new Map<string, THREE.Object3D>()) {
   const far = new THREE.BoxGeometry();
   const mesh = new THREE.Mesh(far);
   const close = new THREE.BoxGeometry(1,1,1,3,3,3);
   const build = vi.fn(async () => new Map<string,THREE.BufferGeometry>([['panel',close]]));
   const stream = new ShanghaiStream([{id:'hotel',site:'regent',indoor:true,ids:['panel'],build}],
-    new Map([['panel',mesh]]),new AbortController().signal,vi.fn(),false);
+    base.set('panel',mesh),new AbortController().signal,vi.fn(),false);
   const camera = new THREE.PerspectiveCamera(45,1,.1,5000);
   function move(z:number) {
     camera.position.z=z;
@@ -19,6 +19,26 @@ function fixture() {
 }
 
 describe('Shanghai district streaming',()=>{
+  it('mixes resident and streamed walk meshes without admitting empty, nested or missing sites', async () => {
+    const yard = new THREE.Group(), wrapper = new THREE.Group(), empty = new THREE.Group();
+    yard.userData.spacePudongSite = 'shipyard1862';
+    wrapper.userData.spaceId = 'shipyard/submesh';
+    wrapper.add(new THREE.Mesh(new THREE.BoxGeometry()));
+    yard.add(wrapper);
+    empty.userData.spaceBundSite = 'empty';
+    empty.userData.spaceId = 'empty';
+    yard.userData.spaceId = 'yard';
+    empty.add(yard);
+    const f = fixture(new Map([['yard', yard], ['empty', empty]]));
+    expect(await f.stream.prepareWalk(new Set(['shipyard1862']))).toBe(true);
+    expect(f.build).not.toHaveBeenCalled();
+    expect(await f.stream.prepareWalk(new Set(['shipyard1862','regent']))).toBe(true);
+    expect(f.mesh.geometry).toBe(f.close);
+    expect(await f.stream.prepareWalk(new Set(['shipyard1862','empty']))).toBe(false);
+    expect(await f.stream.prepareWalk(new Set(['missing']))).toBe(false);
+    f.stream.dispose();
+  });
+
   it('loads once, leaves detail in place near the boundary and pins a walk until exit', async ()=>{
     const f=fixture();
     f.move(500);

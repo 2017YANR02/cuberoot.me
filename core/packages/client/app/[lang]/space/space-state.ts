@@ -1,6 +1,7 @@
 import { applySq1Move, isSlashValid, parseSq1Scramble, solvedSq1 } from '@cuberoot/puzzle-render-core/engine/sq1/sq1State';
+import companyPlan from './space-company-plan.json' with { type: 'json' };
 
-export { SPACE_KEY } from './space-storage';
+export { SPACE_KEY, SPACE_QUALITY_KEY, SPACE_SESSION_KEY } from './space-storage';
 export const MAX_OBJECTS = 64;
 export const MAX_OBJECT_MOVES = 2000;
 // Includes the indented export of 64 puzzles with their complete turn histories.
@@ -105,7 +106,7 @@ export function rubikAtriumRoofHeight(x: number, z: number) {
     return Math.abs(rx) <= roof.width / 2 && Math.abs(rz) <= roof.depth / 2 ? Math.max(height, roof.height) : height;
   }, -120);
 }
-// One physical plan drives floor geometry, placement and camera limits in every style.
+// One physical plan drives floor geometry, placement and camera limits in the villas.
 export const VILLA_ROOMS = {
   interior: { x: 0, z: 0, width: 20, depth: 18, level: 0, ceiling: 7.8 },
   study: { x: -23, z: 2, width: 12, depth: 16, level: 0, ceiling: 4.75 },
@@ -118,6 +119,84 @@ export const VILLA_ROOMS = {
   cinema: { x: 21, z: 3, width: 18, depth: 14, level: 0, ceiling: 4.2 },
   gym: { x: 21, z: 17, width: 18, depth: 14, level: 0, ceiling: 4.2 },
 } as const;
+
+// The Blender shell, walking bounds and precipitation use the same X5 plan.
+// Split concave outlines into horizontal trapezoids for CPU and shader queries.
+type PlanPoint = readonly [number, number];
+type PlanEdge = readonly [PlanPoint, PlanPoint];
+const worldPoint = ([x, z]: number[]): PlanPoint => [
+  Math.round((x - 23) * 1e6) / 1e6, Math.round((z - 1.3) * 1e6) / 1e6,
+];
+function companyZone(name: string, { loop, ceiling }: { loop: number[][]; ceiling: number }) {
+  const points = loop.map(worldPoint);
+  const edges = points.map((a, i): PlanEdge => [a, points[(i + 1) % points.length]]);
+  const xs = points.map(p => p[0]);
+  const zs = [...new Set(points.map(p => p[1]))].sort((a, b) => a - b);
+  const strips: { lo: number; hi: number; left: number; right: number; endLeft: number; endRight: number }[] = [];
+  for (let i = 1; i < zs.length; i++) {
+    const lo = zs[i - 1], hi = zs[i], mid = (lo + hi) / 2;
+    const sides = edges.filter(([a, b]) => (a[1] > mid) !== (b[1] > mid)).map(([a, b]) => {
+      const slope = (b[0] - a[0]) / (b[1] - a[1]);
+      return [a[0] + (lo - a[1]) * slope, a[0] + (hi - a[1]) * slope];
+    }).sort(([a, b], [c, d]) => a + b - c - d);
+    for (let j = 0; j < sides.length; j += 2) {
+      const [left, endLeft] = sides[j], [right, endRight] = sides[j + 1];
+      strips.push({ lo, hi, left, right, endLeft, endRight });
+    }
+  }
+  const finish = name === 'lounge' ? 'parquet' : name === 'foyer' ? 'stone' : 'carpet';
+  return { finish, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: zs[0], maxZ: zs[zs.length - 1], ceiling, edges, strips };
+}
+type CompanyZone = ReturnType<typeof companyZone>;
+export const COMPANY_ROOMS = Object.fromEntries(Object.entries(companyPlan).map(([name, room]) =>
+  [name, companyZone(name, room)])) as Record<keyof typeof companyPlan, CompanyZone>;
+function contains(r: CompanyZone, x: number, z: number) {
+  // Subtracting the world origin can put a point on the far side of a
+  // shared edge by a few ulps. Apply the same tolerance to both axes.
+  const eps = 1e-7;
+  if (x < r.minX - eps || x > r.maxX + eps || z < r.minZ - eps || z > r.maxZ + eps) return false;
+  return r.strips.some(s => {
+    if (z < s.lo - eps || z > s.hi + eps) return false;
+    const t = Math.max(0, Math.min(1, (z - s.lo) / (s.hi - s.lo)));
+    return x >= s.left + t * (s.endLeft - s.left) - eps && x <= s.right + t * (s.endRight - s.right) + eps;
+  });
+}
+// At a shared edge the taller ceiling shelters both sides.
+const companyRooms = Object.values(COMPANY_ROOMS).sort((a, b) => b.ceiling - a.ceiling);
+export function companyRoomAt(x: number, z: number) {
+  return companyRooms.find(r => contains(r, x, z));
+}
+
+const WALK_RADIUS = .22;
+const [doorLeft, doorRight] = companyPlan.office.door.map(worldPoint);
+// Shared edges are open. The 406 glass shares only part of the corridor
+// edge, so cut the door into both outlines even before the GLB loads.
+const walls = new Map<string, PlanEdge>();
+for (const room of companyRooms) {
+  for (const [a, b] of room.edges) {
+    if (a[1] === doorLeft[1] && b[1] === doorLeft[1] &&
+        Math.min(a[0], b[0]) <= doorLeft[0] && Math.max(a[0], b[0]) >= doorRight[0]) continue;
+    const key = [a.join(','), b.join(',')].sort().join('/');
+    if (walls.has(key)) walls.delete(key);
+    else walls.set(key, [a, b]);
+  }
+}
+const { minX, maxX } = COMPANY_ROOMS.corridor;
+walls.set('left', [[minX, doorLeft[1]], doorLeft]);
+walls.set('right', [doorRight, [maxX, doorRight[1]]]);
+const companyWalls = [...walls.values()].map(([[x, z], [x1, z1]]) => {
+  const dx = x1 - x, dz = z1 - z;
+  return { x, z, dx, dz, lengthSq: dx * dx + dz * dz };
+});
+function companyFloor(x: number, z: number) {
+  if (!companyRoomAt(x, z)) return null;
+  for (const edge of companyWalls) {
+    const u = x - edge.x, v = z - edge.z;
+    const t = Math.max(0, Math.min(1, (u * edge.dx + v * edge.dz) / edge.lengthSq));
+    if ((u - edge.dx * t) ** 2 + (v - edge.dz * t) ** 2 < WALK_RADIUS ** 2) return null;
+  }
+  return 0;
+}
 export const PUZZLES = {
   '222': { zh: '二阶魔方', en: '2×2 Cube', icon: 'event-222' },
   '333': { zh: '三阶魔方', en: '3×3 Cube', icon: 'event-333' },
@@ -146,6 +225,32 @@ export type History = { past: Layout[]; current: Layout; future: Layout[] };
 export function validSceneTime(value: unknown): value is string {
   return typeof value === 'string' && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);
 }
+
+export type SceneTimePhase = 'night' | 'dawn' | 'day' | 'dusk';
+
+export function sceneMinutes(timeOfDay: string) {
+  if (!validSceneTime(timeOfDay)) throw new Error('timeOfDay');
+  const [hours, minutes] = timeOfDay.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+// These bands are stable across room styles and environments so lighting,
+// weather effects and sound can agree on the same human-facing time.
+export function sceneTimePhase(timeOfDay: string): SceneTimePhase {
+  const minutes = sceneMinutes(timeOfDay);
+  if (minutes < 5 * 60 + 30 || minutes >= 18 * 60 + 30) return 'night';
+  if (minutes < 7 * 60) return 'dawn';
+  if (minutes < 17 * 60) return 'day';
+  return 'dusk';
+}
+
+export function advanceSceneTime(timeOfDay: string, deltaMinutes: number) {
+  const minutes = sceneMinutes(timeOfDay);
+  if (!Number.isFinite(deltaMinutes)) throw new Error('deltaMinutes');
+  const wrapped = ((minutes + Math.trunc(deltaMinutes)) % 1440 + 1440) % 1440;
+  return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
+}
+
 export function layoutTime(layout: Layout) {
   return layout.timeOfDay ?? (layout.room === 'cyberpunk' ? '21:00' : '09:00');
 }
@@ -169,16 +274,17 @@ export const PEDESTALS = [
   { x: 3.6, z: -1.4, width: 2.6, depth: 2.6, height: 0.3, level: 0 },
 ] as const;
 
-export function floorHeight(x: number, z: number, level: Level) {
+export function floorHeight(x: number, z: number, level: Level, style?: RoomStyle) {
+  if (style === 'company') return level === 0 && companyRoomAt(x, z) ? 0 : -.32;
   return Object.values(VILLA_ROOMS).some(r => r.level === level && Math.abs(x - r.x) <= r.width / 2 && Math.abs(z - r.z) <= r.depth / 2)
     ? level * UPPER_FLOOR : -0.32;
 }
 
-export type WalkObstacle = { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number };
+export type WalkObstacle = { yaw?: number; minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number };
 
 export function walkFloor(x: number, z: number, previous: number, style: RoomStyle): number | null {
   if (![x, z, previous].every(Number.isFinite)) return null;
-  if (style === 'company') return x > -25.7 && x < 0.4 && z > -5.4 && z < 12.6 ? 0 : null;
+  if (style === 'company') return Math.abs(previous) <= .32 ? companyFloor(x, z) : null;
   // The physical stair treads rise 20 cm. A step cannot jump to the floor above.
   if (z > -13.6 && z < -11.1 && x > -2.25 && x < 9.5) {
     const stair = Math.min(5, Math.max(0, 0.27 + Math.floor((9.25 - x) / 0.44) * 0.2));
@@ -192,7 +298,50 @@ export function walkFloor(x: number, z: number, previous: number, style: RoomSty
   return levels.filter(y => Math.abs(y - previous) <= 0.32).sort((a, b) => b - a)[0] ?? null;
 }
 
-export function walkStep(position: Vec3, dx: number, dz: number, style: RoomStyle, obstacles: readonly WalkObstacle[]): Vec3 {
+// Use the same 22 cm body radius for walking and jumping in a residence.
+export function walkObstacleAt(o: WalkObstacle, x: number, z: number, bottom: number, top: number, radius = WALK_RADIUS) {
+  if (o.maxY <= bottom || o.minY >= top) return false;
+  // yaw rotates around the box centre in Three.js. Undo it before the
+  // circle / rectangle test so oblique gallery walls leave the doorway open.
+  if (o.yaw) {
+    const cx = (o.minX + o.maxX) / 2, cz = (o.minZ + o.maxZ) / 2;
+    const dx = x - cx, dz = z - cz, c = Math.cos(o.yaw), s = Math.sin(o.yaw);
+    x = cx + c * dx - s * dz;
+    z = cz + s * dx + c * dz;
+  }
+  const dx = Math.max(o.minX - x, 0, x - o.maxX);
+  const dz = Math.max(o.minZ - z, 0, z - o.maxZ);
+  return dx * dx + dz * dz < radius * radius;
+}
+
+// Old room cameras and snapshots can be outside X5 or inside new furniture.
+// Only re-anchor the player. Saved puzzle poses remain shared with other styles.
+export function companyWalkStart(x: number, z: number, obstacles: readonly WalkObstacle[]): Vec3 | null {
+  const clear = (px: number, pz: number, radius = WALK_RADIUS) => walkFloor(px, pz, 0, 'company') === 0 &&
+    !obstacles.some(o => walkObstacleAt(o, px, pz, .3, 1.8, radius));
+  if (clear(x, z)) return [x, 0, z];
+  // A seated camera can be centred over a chair. First try the adjacent
+  // aisle, allowing space for a small step between adjacent chair backs.
+  const room = companyRoomAt(x, z);
+  if (room) {
+    for (let d = .25; d <= 1; d += .25) {
+      for (const [px, pz] of [[x, z + d], [x + d, z], [x - d, z], [x, z - d]]) {
+        if (contains(room, px, pz) && clear(px, pz, WALK_RADIUS + .08)) return [px, 0, pz];
+      }
+    }
+  }
+  const doorX = (doorLeft[0] + doorRight[0]) / 2;
+  const corridorZ = (COMPANY_ROOMS.corridor.minZ + COMPANY_ROOMS.corridor.maxZ) / 2;
+  for (const [px, pz] of [[doorX, doorLeft[1] - .45], [doorX, corridorZ], [COMPANY_ROOMS.office.minX + 1, corridorZ]]) {
+    if (clear(px, pz)) return [px, 0, pz];
+  }
+  return null;
+}
+
+// Only live first-person motion may leave a ledge. Path probes and spawn
+// searches keep their strict requirement for continuous ground.
+export type StepOff = (last:Vec3, edge:Vec3) => boolean;
+export function walkStep(position: Vec3, dx: number, dz: number, style: RoomStyle, obstacles: readonly WalkObstacle[], drop?:StepOff): Vec3 {
   if (![...position, dx, dz].every(Number.isFinite)) return position;
   const next: Vec3 = [...position];
   const steps = Math.ceil(Math.hypot(dx, dz) / 0.1);
@@ -200,11 +349,14 @@ export function walkStep(position: Vec3, dx: number, dz: number, style: RoomStyl
   const move = (x: number, z: number) => {
     const floor = walkFloor(x, z, next[1], style);
     if (floor === null) return;
-    // A 22 cm radius keeps the eye clear of walls; axis sliding follows doorways.
-    if (obstacles.some(o => o.maxY > floor + 0.3 && o.minY < floor + 1.8 && Math.hypot(x - Math.max(o.minX, Math.min(o.maxX, x)), z - Math.max(o.minZ, Math.min(o.maxZ, z))) < 0.22)) return;
+    if (obstacles.some(o => walkObstacleAt(o,x,z,floor+.3,floor+1.8))) return;
     next[0] = x; next[1] = floor; next[2] = z;
   };
-  for (let i = 0; i < steps; i++) { move(next[0] + dx / steps, next[2]); move(next[0], next[2] + dz / steps); }
+  for (let i = 0; i < steps; i++) {
+    const x=next[0]+dx/steps,z=next[2]+dz/steps;
+    if (drop && style !== 'company' && next[1]>.32 && walkFloor(x,z,next[1],style)===null && drop(next,[x,next[1],z])) return [x,next[1],z];
+    move(x,next[2]); move(next[0],z);
+  }
   return next;
 }
 

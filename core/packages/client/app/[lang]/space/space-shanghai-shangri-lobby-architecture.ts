@@ -3,6 +3,37 @@ import type { Plan, Point } from './space-shanghai-block';
 import { hallFloor as F, teaFloor as T, salonAxis as A, riverDoors } from './space-shanghai-shangri-lobby-plan';
 import { pi, sides, wave, type Kit } from './space-shanghai-shangri-lobby-kit';
 
+// Fit the existing hood lights and fixed glass from hotelEntrances.portals.
+// The brass profiles are estimates. Match the hood's 24 sides and the
+// glazing's 16 chords per half turn so the beads stay seated on the glass.
+function portalTrim({ m, skin }: Kit, centre: number) {
+  const axis = 22.52 - riverDoors.u + .45;
+  const arc = (radius: number, y: number, n: number, start = 0, sweep = pi) =>
+    wave(n,t => {
+      const a = start + sweep*t;
+      return [centre + radius*Math.cos(a),y,axis + radius*Math.sin(a)];
+    });
+  const lip = (profile: Plan) => skin(m.gold,profile.map(([r,y]) => arc(r,y,12)));
+  lip([[1.248,3.253],[1.265,3.239],[1.286,3.247],[1.286,3.264],[1.266,3.269]]);
+  skin(m.glow,[arc(1.281,3.263,12),arc(1.281,3.309,12)]);
+  lip([[1.264,3.303],[1.296,3.309],[1.326,3.327],[1.326,3.355],[1.288,3.368]]);
+  lip([[1.288,3.516],[1.329,3.529],[1.329,3.551],[1.288,3.565]]);
+
+  // Only the two side quadrants survive when the centre door folds open.
+  const bead = (start: number, n: number) => {
+    const edge = (r: number, y: number) => arc(r,y,n,start,n*pi/16);
+    for (const [h,s] of [[.378,1],[3.253,-1]]) {
+      const section = [edge(1.233,h),edge(1.233,h+s*.058),
+        edge(1.215,h+s*.077),edge(1.189,h+s*.077),edge(1.189,h)];
+      skin(m.bronze,s > 0 ? section : section.reverse());
+    }
+  };
+  if (centre === 0) {
+    bead(0,4);
+    bead(3*pi/4,4);
+  } else bead(0,16);
+}
+
 export function arrival(k: Kit) {
   const { box, m, pane, place, skin, slab } = k;
   const { u, v, half, transom } = riverDoors;
@@ -35,6 +66,7 @@ export function arrival(k: Kit) {
     leaf(half,v-28.14,.26,5.49);
     leaf(-half,half,transom,5.49);
     box(m.bronze,0,transom+.042,0,2.21,.108,.21);
+    for (const centre of [-4.6,0,4.6]) portalTrim(k,centre);
     for (const s of sides) {
       const x = s*half;
       // Folded breakout panels abut the two surviving quadrant posts.
@@ -203,6 +235,24 @@ function gallery(k: Kit, edge: Plan) {
   }
 }
 
+// The raised shades stop above the sightline. Shape the returning fabric
+// around a straight bottom rail, with a slight sag between the lift cords.
+function shade({ box, m, skin }: Kit, x: number, width: number) {
+  box(m.grey,x,9.507,-.264,width,1.493,.063);
+  box(m.gold,x,8.773,-.302,width,.051,.039);
+  const fold = (height: number, depth: number) => wave(8,t => {
+    const bow = 4*t*(1-t);
+    return [x+width*.494*(2*t-1),8.793+height-.056*bow*Math.min(1,height/.22),
+      -depth-.026*bow];
+  });
+  const rows = [fold(0,.294)];
+  for (let i=0; i<4; ++i) {
+    const h = i*.24;
+    rows.push(fold(h+.027,.38),fold(h+.088,.401),fold(h+.24,i===3 ? .267 : .299));
+  }
+  skin(m.linen,rows);
+}
+
 function envelope(k: Kit, arc: Plan,reveal: Plan) {
   const { m, box, span } = k;
   for (let i = 1; i < arc.length; i++) {
@@ -215,13 +265,11 @@ function envelope(k: Kit, arc: Plan,reveal: Plan) {
       box(m.jade,0,5.791,-.384,w+.082,.657,.266);
       box(m.gold,0,5.48,-.532,w+.101,.048,.07);
       box(m.walnut,0,T+.053,-.111,w+.051,.113,.277);
-      for (const s of sides) {
-        const x = s*w/4;
-        box(m.grey,x,9.507,-.264,w*.47,1.493,.063);
-        box(m.gold,x,8.773,-.302,w*.47,.051,.039);
-        for (let j=0; j<4; ++j) box(m.linen,x,9.891-.097*j,-.315,w*.465,.052,.061);
-      }
+      for (const s of sides) shade(k,s*w/4,w*.47);
       for (const x of [-w/2,0]) box(m.bronze,x,5.424,-.069,.107,9.536,.153);
+      // Only the centre mullion is exposed between the drum's stone piers.
+      k.skin(m.gold,[[.043,-.141],[.029,-.167],[-.029,-.167],[-.043,-.141]]
+        .map(([x,z]) => wave(1,t => [x,T+.09+t*(5.47-T-.09),z])));
     });
     span(reveal[i-1],reveal[i],w=>{
       box(m.plaster,0,9.991,-.333,w+.19,.58,.76);

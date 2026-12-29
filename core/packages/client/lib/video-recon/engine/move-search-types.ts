@@ -15,6 +15,9 @@ export interface MoveStep {
   cube_rotation_budget_degrees?:number;
 }
 export interface MoveSearchResult {
+  /** Absolute video timestamps, including any user-selected trim offset. */
+  blind_execution?: { start_ms: number; onset_ms: number; brief_view?: boolean; inferred_from_memory?: boolean };
+  opening_resample?: { offset_ms: number; first_frames: number; first_ms: number; reason: 'opening_support' | 'memory_limit' };
   partial_review?: ReviewFailureReport['partial'];
   search_attempts?: ReviewFailureReport['attempts'];
   problem_spans?: { from_ms: number; at_ms: number }[];

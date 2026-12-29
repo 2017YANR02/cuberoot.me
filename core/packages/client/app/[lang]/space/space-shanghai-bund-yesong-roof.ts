@@ -128,6 +128,19 @@ function topLight(yard:Yard) {
   }
 }
 
+// The tiles, drip edges and the restored round ends all follow these hips.
+export function lanternFaces() {
+  const x = towerX, z = towerZ;
+  return [west(x,z),north(z,x),east(x,z),south(z,x)].map(f => {
+    const point = (u: number, t: number, lift: number) => {
+      const radius = .402 + 2.414 * t;
+      const y = 24.57 + 5.453 * (1-t)**1.514 + .917 * Math.abs(u)**4.5 * t**3.7;
+      return f(u*radius, y+lift, radius);
+    };
+    return { f, point, count: 25 };
+  });
+}
+
 function lantern(yard:Yard) {
   const {g,m,box,panel,drum}=yard;
   const x=towerX,z=towerZ;
@@ -152,13 +165,8 @@ function lantern(yard:Yard) {
   });
   for (const [y,w,h] of [[24.086,3.773,.188],[24.207,4.138,.123],[24.325,4.734,.137]])
     box(plan,x,y,z,w,h,w,m.lacquer);
-  for (const f of [west(x,z),north(z,x),east(x,z),south(z,x)]) {
-    const point=(u:number,t:number,lift:number) => {
-      const radius=.402+2.414*t;
-      const y=24.57+5.453*(1-t)**1.514+.917*Math.abs(u)**4.5*t**3.7;
-      return f(u*radius,y+lift,radius);
-    };
-    glazedSlope(yard,f,25,10,point,true);
+  for (const { f, point, count } of lanternFaces()) {
+    glazedSlope(yard,f,count,10,point,true);
     for (const j of seq(9)) {
       const u=(j-4)*.488;
       const y=24.363+.917*(Math.abs(u)/2.816)**4.5;

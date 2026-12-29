@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
 import { type CityGeometry, type MaterialFactory } from './space-shanghai-geometry';
-import { belt, front, length, lettering, panel, planPoint, scaled, sides, wall, type Face, type Plan } from './space-shanghai-block';
+import { belt, front, length, lettering, onFace, panel, planPoint, scaled, sides, wall, type Face, type Plan } from './space-shanghai-block';
 import { plantMaterial, tree } from './space-shanghai-planting';
 import { apron, paving } from './space-shanghai-plaza';
 import { airHandler } from './space-shanghai-roofs';
@@ -9,6 +9,83 @@ import inscriptions from './space-shanghai-inscriptions.json';
 
 type Finish = (name: string, ...options: Parameters<MaterialFactory>) => THREE.Material;
 type Metals = Record<'glass' | 'trim' | 'shadow' | 'steel' | 'anodised' | 'stone' | 'glow' | 'letters' | 'red', THREE.Material>;
+const jamb = 2.14, portalHalf = 6.72;
+
+// Servcorp's directions identify the revolving entrance. Fit the silver drum
+// and dark floor inlays in the lobby photo to the existing drop-off bays.
+// https://www.servcorp.com.cn/zh/locations/shanghai/citigroup-tower/
+// https://www.caomeiheqiezi.com/pudongxinqu/huaqijituandasha.html
+function lobbyDoors(g: CityGeometry, face: Face, { steel, shadow, glass, trim, anodised, glow }: Metals, granite: THREE.Material) {
+  const r = 1.97, low = .41, high = 3.498;
+  const at = (angle: number, radius = r) => planPoint(face, radius * Math.sin(angle), radius * Math.cos(angle));
+  const drum = (radius: number, y: number, h: number, m: THREE.Material) =>
+    g.add(new THREE.CylinderGeometry(radius, radius, h, 32), m, face(0, y));
+  drum(r + .12, 3.895, .65, steel);
+  drum(r + .075, 3.56, .055, shadow);
+  // A rolled edge and a recessed annular diffuser sit above the swept
+  // volume of all three leaves. RingGeometry faces down towards arrivals.
+  drum(r + .134, 3.608, .048, anodised);
+  drum(r + .128, 4.174, .036, trim);
+  const ring = (inner: number, outer: number, y: number, material: THREE.Material) =>
+    g.add(new THREE.RingGeometry(inner, outer, 48).rotateX(Math.PI / 2), material, face(0, y));
+  ring(.29, 1.49, 3.529, anodised);
+  ring(1.49, 1.54, 3.521, steel);
+  ring(1.557, 1.637, 3.527, glow);
+  ring(1.655, 1.924, 3.521, steel);
+  drum(.307, 3.518, .029, trim);
+  drum(.182, 3.496, .035, steel);
+  drum(r + .08, .386, .036, granite);
+  ring(.238, r - .152, .405, trim);
+  ring(r - .147, r - .112, .406, steel);
+  g.beam(face(0, .4), face(0, high), .146, steel, .146, true);
+  for (const side of [-1, 1]) {
+    // Stop both glazed arcs at the edges of the through openings.
+    const sweep = Math.PI / 2, end = (side + .5) * sweep;
+    const arc = Array.from({ length: 9 }, (_, i) => at(end - i * sweep / 8));
+    wall(g, arc, low, high, glass, arc, false);
+    for (const y of [low + .07, high - .07]) {
+      onFace(g, face, new THREE.CylinderGeometry(r + .03, r + .03, .13, 8, 1, true, end - sweep, sweep)
+        .translate(0, y, 0), steel);
+    }
+    for (const i of [0, 4, 8]) {
+      const [x, z] = arc[i];
+      g.box([.076, high - low, .076], [x, (high + low) / 2, z], anodised);
+    }
+    // Paired swing doors flank the drum, set back within the portal.
+    for (const x of [jamb, 3.29, 5.69, portalHalf]) {
+      panel(g, face, [.109, 3.84, .36], [side * x, 2.29, -.21], steel);
+    }
+    for (const y of [.45, 3.48]) panel(g, face, [4.58, .14, .18], [side * 4.43, y, -.16], anodised);
+    // Continue the drum's head datum into both recessed side-door closers.
+    panel(g, face, [2.285, .148, .297], [side * 4.49, 3.556, -.136], steel);
+    panel(g, face, [2.162, .058, .046], [side * 4.49, 3.513, .023], trim);
+    panel(g, face, [2.031, .022, .017], [side * 4.49, 3.512, .052], glow);
+    for (const x of [3.885, 5.095]) {
+      panel(g, face, [1.133, .115, .078], [side * x, .569, -.24], steel);
+      panel(g, face, [1.125, .041, .06], [side * x, 3.401, -.244], trim);
+    }
+    const span: Plan = [planPoint(face, side * 5.69, -.29), planPoint(face, side * 3.29, -.29)];
+    if (side < 0) span.reverse();
+    wall(g, span, .45, 3.48, glass, span, false);
+    panel(g, face, [.056, 2.97, .11], [side * 4.49, 1.965, -.223], trim);
+    for (const x of [4.36, 4.62]) {
+      g.beam(face(side * x, 1.01, -.054), face(side * x, 2.16, -.054), .045, steel, .045, true);
+      for (const y of [1.1, 2.07]) panel(g, face, [.041, .041, .24], [side * x, y, -.17], steel);
+    }
+    panel(g, face, [.14, .012, 5.79], [side * 2.19, .373, 2.9], granite);
+  }
+  for (let i = 0; i < 3; i++) {
+    const angle = .44 + i * Math.PI * 2 / 3;
+    const inside = at(angle, .065), tip = at(angle, r - .083);
+    const leaf = front(tip, inside), half = length(tip, inside) / 2;
+    wall(g, [planPoint(leaf, half, .012), planPoint(leaf, -half, .012),
+      planPoint(leaf, -half, -.012), planPoint(leaf, half, -.012)], low + .06, high - .06, glass);
+    g.box([.061, high - low, .061], [tip[0], (high + low) / 2, tip[1]], steel);
+    for (const y of [low + .08, 1.39, high - .08]) {
+      g.beam(face(0, y), [tip[0], y, tip[1]], .061, steel);
+    }
+  }
+}
 
 export function citigroupBase(g: CityGeometry, ring: Plan, base: Plan, finish: Finish, font: Font, m: Metals,
   wordmark: (g: CityGeometry, face: Face, ink: THREE.Material, red: THREE.Material) => void) {
@@ -57,10 +134,22 @@ export function citigroupBase(g: CityGeometry, ring: Plan, base: Plan, finish: F
   apron(g, bank, tiles, -31.75, 31.75, -.54, 15.32, .028, 18.12, 4.81, 4.66);
   apron(g, front(ring[2], ring[3]), tiles, -42.1, 25.21, -.13, 11.48, .002, 15.32, 2.97);
   apron(g, rear, tiles, -54, 52, -.47, 5.87, -.02);
-  const core: Plan = [base[0], base[1], planPoint(entry, 11.6), planPoint(entry, 11.6, -6.2),
-    planPoint(entry, -half, -6.2), base[3], base[4], base[5]];
+  const lobby = -11.5, setback = -6.2;
+  const core: Plan = [base[0], base[1], planPoint(entry, 11.6), planPoint(entry, 11.6, setback),
+    planPoint(entry, -half, setback), base[3], base[4], base[5]];
   g.extrude({ points: base }, 0, .37, stone);
-  wall(g, core, .34, 12.41, glass);
+  const door: Face = (x, y, d = 0) => entry(lobby + x, y, setback + .38 + d);
+  // Keep the original UV run along the rest of the podium. Recess only
+  // the lower curtain behind the rotor so it cannot cross the spindle.
+  const opening: Plan = [planPoint(entry, lobby + jamb, setback), planPoint(entry, lobby - jamb, setback)];
+  const start = length(core[0], core[1]) + length(core[1], core[2]) + length(core[2], core[3]) + length(core[3], opening[0]);
+  const first = [...core.slice(0, 4), opening[0]], rest = [opening[1], ...core.slice(4), core[0]];
+  wall(g, first, .34, 12.41, glass, first, false);
+  wall(g, opening, 4.21, 12.41, glass, opening, false, start);
+  wall(g, rest, .34, 12.41, glass, rest, false, start + 2 * jamb);
+  const recess = [opening[0], planPoint(door, jamb, -2.56), planPoint(door, -jamb, -2.56), opening[1]];
+  wall(g, recess, .34, 4.21, glass, recess, false);
+  panel(g, door, [2 * jamb, .16, 1.99], [0, 4.29, -1.565], trim);
   g.extrude({ points: core }, 12.27, .51, trim);
   belt(g, core, 12.92, .74, .56, marble);
   belt(g, core, 5.07, .4, .52, steel);
@@ -70,8 +159,10 @@ export function citigroupBase(g: CityGeometry, ring: Plan, base: Plan, finish: F
     const count = Math.max(2, Math.round(w / 4.92));
     for (let j = 0; j < count; j++) {
       const x = w * (.5 - (j + .5) / count);
-      panel(g, face, [.33, 11.96, .48], [x, 6.31, .16], trim);
-      panel(g, face, [.072, 11.96, .085], [x, 6.31, .404], steel);
+      const bottom = i === 3 && Math.abs(11.6 - w / 2 + x - lobby) < portalHalf ? 4.21 : .33;
+      const height = 12.29 - bottom;
+      panel(g, face, [.33, height, .48], [x, bottom + height / 2, .16], trim);
+      panel(g, face, [.072, height, .085], [x, bottom + height / 2, .404], steel);
       if (!(j % 2)) panel(g, face, [.12, .086, .22], [x, 4.61, .52], glow);
     }
     for (let j = 1; j < 7; j++) {
@@ -92,7 +183,6 @@ export function citigroupBase(g: CityGeometry, ring: Plan, base: Plan, finish: F
 
   // Main drop-off. The visor is supported on a second row of round posts
   // and extends past the end wall of the bank to meet the tower cornice.
-  const lobby = -11.5;
   panel(g, entry, [48.36, .65, 10.64], [lobby, 5.11, -1.48], trim);
   for (const [height, depth] of [[5.1, 3.92], [12.73, -5.09]]) {
     panel(g, entry, [48.7, .78, 1.39], [lobby, height, depth], marble);
@@ -104,10 +194,7 @@ export function citigroupBase(g: CityGeometry, ring: Plan, base: Plan, finish: F
     panel(g, entry, [.19, .25, 9.34], [u, 4.7, -1.39], anodised);
     for (const out of [-2.43, 1.95]) panel(g, entry, [3.45, .074, .23], [u, 4.71, out], glow);
   }
-  for (let k = -4; k <= 4; k++) {
-    panel(g, entry, [.125, 3.88, .44], [lobby + k * 1.68, 2.29, -5.82], steel);
-    if (k !== 4) panel(g, entry, [.069, .91, .16], [lobby + k * 1.68 + .18, 1.78, -5.53], marble);
-  }
+  lobbyDoors(g, door, m, granite);
   panel(g, entry, [15.98, .36, 2.36], [lobby, 4.39, -5.21], marble);
   // Three shallow steps, kerb, dark granite inscription and front hedge.
   for (let step = 0; step < 3; step++) {

@@ -1,0 +1,151 @@
+.atlas-photos .atlas-photo-trigger {
+  --lg-control-size: 48px;
+  padding-inline: 14px;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.atlas-photos .atlas-photo-trigger:is(:focus-visible, [aria-expanded="true"]),
+.atlas-photo-panel .atlas-photo-item:enabled:is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+
+/* anchored-panel: clamped */
+.atlas-photos .atlas-photo-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(344px, calc(100vw - var(--atlas-left) - var(--atlas-right)));
+  border-radius: 24px;
+  color: var(--foreground);
+  font-size: 14px;
+}
+
+.atlas-photo-scroll {
+  box-sizing: border-box;
+  max-height: min(400px, 48dvh, calc(100dvh - var(--atlas-top) - var(--atlas-bottom) - 84px));
+  padding: 12px 16px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.atlas-photo-actions, .atlas-photo-scroll li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.atlas-photo-scroll p {
+  margin: 6px 0 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.atlas-photo-scroll ul {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+}
+
+.atlas-photo-scroll ul:empty { display: none; }
+.atlas-photo-scroll :is(.btn-primary, .btn-secondary, .atlas-photo-clear, .atlas-photo-item) { min-height: 44px; min-width: 44px; }
+.atlas-photo-scroll :is(.btn-primary, .btn-secondary, .atlas-photo-clear, .atlas-photo-item):enabled { cursor: pointer; }
+.atlas-photo-scroll .btn-secondary { padding-inline: 12px; font-size: 13px; }
+.atlas-photo-scroll .btn-primary { padding-inline: 16px; }
+.atlas-photo-scroll .btn-primary:disabled { opacity: .6; }
+.atlas-photos :is(.atlas-photo-trigger, .btn-primary, .btn-secondary, .atlas-photo-clear, .atlas-photo-item):focus-visible, .atlas-photo-pin:focus-visible { outline: none; }
+.atlas-photo-scroll .btn-secondary:focus-visible { color: var(--accent); }
+.atlas-photo-scroll .btn-primary:focus-visible {
+  color: color-mix(in srgb, var(--primary-foreground) 58%, var(--accent));
+}
+
+.atlas-photo-clear, .atlas-photo-item {
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: start;
+}
+
+.atlas-photo-clear { color: var(--destructive); text-align: center; }
+.atlas-photo-clear:is(:hover, :focus-visible) {
+  color: color-mix(in srgb, var(--destructive) 70%, var(--foreground));
+}
+
+.atlas-photo-item {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 10px;
+  color: inherit;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.atlas-photo-item small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.atlas-photo-thumb, .atlas-photo-pin {
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  background: var(--muted);
+  border-radius: 12px;
+}
+
+.atlas-photo-thumb img, .atlas-photo-pin img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.atlas-photo-pin {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 3px;
+  border: 0;
+  color: var(--foreground);
+  background: var(--card);
+  transform: translateY(40px);
+  cursor: pointer;
+}
+
+.atlas-photo-pin::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: calc(50% - 1px);
+  height: 18px;
+  width: 2px;
+  background: inherit;
+  pointer-events: none;
+}
+
+.atlas-photo-pin img { border-radius: 9px; }
+.atlas-photo-pin:is(:focus-visible, :hover) { background: var(--accent); color: var(--accent-foreground); }
+.atlas-photo-pin:active, .atlas-photo-scroll :is(.btn-primary, .btn-secondary, .atlas-photo-clear, .atlas-photo-item):enabled:active { opacity: .75; }
+
+@media (max-width: 360px) {
+  .atlas-photos .atlas-photo-trigger { padding-inline: 11px; font-size: 13px; }
+  .atlas-photo-scroll { padding-inline: 12px; }
+  .atlas-photo-item { gap: 8px; }
+  .atlas-photo-scroll .btn-secondary { padding-inline: 9px; }
+}

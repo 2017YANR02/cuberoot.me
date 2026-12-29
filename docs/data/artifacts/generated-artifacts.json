@@ -7,6 +7,151 @@
   },
   "artifacts": [
     {
+      "id": "client.video-recon-poly-geometry",
+      "kind": "checked-in-generated",
+      "source": {
+        "locator": "Visible cap geometry and legal signed moves shared with the CubeRoot simulator and video renderer",
+        "paths": [
+          "core/packages/client/scripts/video-recon-data/poly-geometry.mts",
+          "core/packages/client/scripts/video-recon-data/motion.mts",
+          "core/packages/client/scripts/video-recon-data/poly-cap.mts"
+        ]
+      },
+      "license": {
+        "spdx": "LicenseRef-CubeRoot",
+        "evidence": "CubeRoot-authored source and generated data"
+      },
+      "owner": "core/packages/client/scripts/video-recon-data/poly-geometry.mts",
+      "workingDirectory": "core",
+      "command": "node --import tsx packages/client/scripts/video-recon-data/poly-geometry.mts",
+      "outputs": [
+        "core/packages/client/lib/video-recon/multi/poly-geometry.generated.json"
+      ],
+      "verification": [
+        "node --import tsx packages/client/scripts/video-recon-data/poly-geometry.mts --check"
+      ],
+      "driftPolicy": "Recreate from the listed inputs, verify before replacing the generated file. Never edit generated files by hand."
+    },
+    {
+      "id": "client.video-recon-square-geometry",
+      "kind": "checked-in-generated",
+      "source": {
+        "locator": "Square-1 placement and cap templates from CubeRoot puzzle-render-core",
+        "paths": [
+          "core/packages/client/scripts/video-recon-data/sq1-geometry-caps.mts",
+          "core/packages/client/scripts/video-recon-data/motion.mts"
+        ]
+      },
+      "license": {
+        "spdx": "LicenseRef-CubeRoot",
+        "evidence": "CubeRoot-authored source and generated data"
+      },
+      "owner": "core/packages/client/scripts/video-recon-data/sq1-geometry-caps.mts",
+      "workingDirectory": "core",
+      "command": "node --import tsx packages/client/scripts/video-recon-data/sq1-geometry-caps.mts",
+      "outputs": [
+        "core/packages/client/lib/video-recon/multi/sq1-geometry-caps.generated.json"
+      ],
+      "verification": [
+        "node --import tsx packages/client/scripts/video-recon-data/sq1-geometry-caps.mts --check"
+      ],
+      "driftPolicy": "Recreate from the listed inputs, verify before replacing the generated file. Never edit generated files by hand."
+    },
+    {
+      "id": "client.video-recon-last-layer",
+      "kind": "checked-in-generated",
+      "source": {
+        "locator": "Canonical final-layer permutations derived from the local training catalog, checked against the complete sticker lattice",
+        "paths": [
+          "core/packages/client/scripts/video-recon-data/last-layer-catalog.mts"
+        ]
+      },
+      "license": {
+        "spdx": "LicenseRef-CubeRoot",
+        "evidence": "CubeRoot-authored source and generated data"
+      },
+      "owner": "core/packages/client/scripts/video-recon-data/last-layer-catalog.mts",
+      "workingDirectory": "core",
+      "command": "node --import tsx packages/client/scripts/video-recon-data/last-layer-catalog.mts --write",
+      "outputs": [
+        "core/packages/client/lib/video-recon/multi/last-layer-catalog.generated.json"
+      ],
+      "verification": [
+        "node --import tsx packages/client/scripts/video-recon-data/last-layer-catalog.mts"
+      ],
+      "driftPolicy": "Recreate from the listed inputs, verify before replacing the generated file. Never edit generated files by hand."
+    },
+    {
+      "id": "client.video-recon-models",
+      "kind": "checked-in-generated",
+      "source": {
+        "locator": "Reviewed offline export files under .local-data/recon-multievent/20261228/, pinned by training run and SHA-256. See the client video-recon training notes.",
+        "paths": [
+          "core/packages/client/scripts/video-recon-data/freeze-models.mts",
+          "core/packages/client/scripts/video-recon-data/training-monitor.mts",
+          "core/packages/client/scripts/video-recon-data/locator-train.mts",
+          "core/packages/client/scripts/video-recon-data/locator-views.mts",
+          "core/packages/client/scripts/video-recon-data/locator-train.py",
+          "core/packages/client/scripts/video-recon-data/locator-refine.py",
+          "core/packages/client/scripts/video-recon-data/square-train.mts",
+          "core/packages/client/scripts/video-recon-data/square-train.py",
+          "core/packages/client/scripts/video-recon-data/fto-pose-train.mts",
+          "core/packages/client/scripts/video-recon-data/color-data.mts",
+          "core/packages/client/scripts/video-recon-data/color-fit.mts",
+          "core/packages/client/scripts/video-recon-data/turn-prior-train.mts",
+          "core/packages/client/scripts/video-recon-data/turn-prior-fit.mts",
+          "core/packages/client/scripts/video-recon-data/turn-prior-corpus.mts"
+        ]
+      },
+      "license": {
+        "spdx": "LicenseRef-CubeRoot",
+        "evidence": "CubeRoot-trained quantized parameters and aggregate statistics. No source images, recordings, player IDs or reconstruction texts are distributed. Training sources and evaluation splits are recorded in the local run logs."
+      },
+      "owner": "core/packages/client/scripts/video-recon-data/freeze-models.mts",
+      "workingDirectory": "core",
+      "command": "node --import tsx packages/client/scripts/video-recon-data/freeze-models.mts --write",
+      "outputs": [
+        "core/packages/client/lib/video-recon/multi/color-weights.json",
+        "core/packages/client/lib/video-recon/multi/locator-weights.generated.json",
+        "core/packages/client/lib/video-recon/multi/locator-pose-weights.generated.json",
+        "core/packages/client/lib/video-recon/multi/locator-refine-weights.generated.json",
+        "core/packages/client/lib/video-recon/multi/fto-pose-weights.generated.json",
+        "core/packages/client/lib/video-recon/multi/square-pose.generated.json",
+        "core/packages/client/lib/video-recon/multi/square-motion.generated.json",
+        "core/packages/client/lib/video-recon/multi/square-burst.generated.json",
+        "core/packages/client/lib/video-recon/multi/turn-prior.generated.json"
+      ],
+      "verification": [
+        "node --import tsx packages/client/scripts/video-recon-data/freeze-models.mts --check"
+      ],
+      "driftPolicy": "Compare every checked-in tensor with its reviewed export digest. Regenerate via the offline training owners, repeat evaluation on separate sources and update the approved hashes before promoting new models. An accelerator retrain is not a byte-exact substitute for the archived export."
+    },
+    {
+      "id": "client.video-recon-locator-simd",
+      "kind": "checked-in-generated",
+      "source": {
+        "locator": "Local Rust inference kernel compiled for the video reconstruction worker",
+        "paths": [
+          "core/packages/client/scripts/video-recon-data/locator-simd.rs",
+          "core/packages/client/scripts/video-recon-data/locator-simd-build.mts"
+        ]
+      },
+      "license": {
+        "spdx": "LicenseRef-CubeRoot",
+        "evidence": "CubeRoot Rust source, no bundled external model or runtime"
+      },
+      "owner": "core/packages/client/scripts/video-recon-data/locator-simd-build.mts",
+      "workingDirectory": "core",
+      "command": "node --import tsx packages/client/scripts/video-recon-data/locator-simd-build.mts --write",
+      "outputs": [
+        "core/packages/client/lib/video-recon/multi/locator-simd.generated.json"
+      ],
+      "verification": [
+        "node --import tsx packages/client/scripts/video-recon-data/locator-simd-build.mts"
+      ],
+      "driftPolicy": "Rebuild with the pinned toolchain and compare output. Keep the scalar implementation as a fallback and check both against the same inference samples."
+    },
+    {
       "id": "client.smart-cube-timing-accuracy-page",
       "kind": "checked-in-generated",
       "source": {

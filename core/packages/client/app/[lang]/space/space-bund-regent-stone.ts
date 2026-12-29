@@ -10,10 +10,17 @@ export function regentStone(m: THREE.Material) {
   m.customProgramCacheKey = () => key;
   m.onBeforeCompile = (shader, renderer) => {
     compile.call(m, shader, renderer);
+    // The streamed GLB retains spaceMaterialId. The procedural district
+    // uses the same last component as its material name. Keep one program
+    // for the hotel and the other sites that reuse the baked finish.
+    const name = m.userData.spaceMaterialId?.split('/').pop() ?? m.name;
+    shader.uniforms.hgRiver = { value: name === 'Regent Shanghai suite rear walls'
+      || name === 'Regent Shanghai stone soffits' || name === 'Regent Shanghai honed granite' };
     const varying = 'varying vec3 hgP,hgN; varying vec2 hgLight;\n';
     shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       hgP=position; hgN=normal; hgLight=uv;`);
     shader.fragmentShader = varying + `
+      uniform bool hgRiver;
       float hgHash(vec2 uv) {
         vec3 a=fract(uv.xyx*vec3(.1031,.1030,.0973));
         a+=dot(a,a.yzx+33.33);
@@ -59,21 +66,40 @@ export function regentStone(m: THREE.Material) {
       float hgPixel=max(fwidth(hgPlane.x),fwidth(hgPlane.y));
       float hgFine=1.-smoothstep(.25,1.25,hgPixel*134.);
       float hgGrain=hgHash(floor(hgPlane*134.))-.5;
-      float hgSeam=0.,hgGlow=0.;
+      // South guest balconies in design/space/references/bund-regent.md.
+      // The 3.55 m storeys and 3.07 m returns are in the existing GLB.
+      bool hgBalcony=hgRiver && hgP.z>7.35 && hgP.x<27. && hgY>=14.29 && hgY<42.7;
+      float hgSeam=0.,hgGlow=0.,hgTilt=0.;
+      float hgSpan=fwidth(hgY);
       if(hgRole==0.) {
         vec2 block=hgPlane/vec2(1.466,1.32);
         hgSeam=max(hgJoint(block.x,.004),hgJoint(block.y,.004));
         float fleck=hgHash(floor(hgPlane*53.))-.5;
         float cut=hgHash(floor(block))-.5;
+        float storey=min(9.,floor(max(0.,hgY-10.75)/3.55));
+        float lip=hgY-10.75-3.55*storey-3.103;
+        if(hgBalcony && hgSide>.9 && lip>-.013) {
+          // Three facing stones per central bay. Use one course per slab
+          // and a common projection across the curved segments.
+          float bow=smoothstep(7.35,7.89,hgP.z);
+          float ashlar=(hgP.x-1.6)/1.6;
+          hgSeam=mix(hgSeam,hgJoint(ashlar,.004),bow);
+          cut=mix(cut,hgHash(vec2(floor(ashlar),storey))-.5,bow);
+          float fade=1.-smoothstep(.023,.117,hgSpan);
+          float reveal=1.-smoothstep(.016,.062,lip);
+          float eased=smoothstep(.036,.058,lip)*(1.-smoothstep(.062,.094,lip));
+          diffuseColor.rgb*=1.+bow*mix(-.042,-.53*reveal+.17*eased,fade);
+          hgTilt=-.27*eased*bow*fade;
+          hgGlow=.045*eased*bow*fade;
+        }
         diffuseColor.rgb*=1.+.071*cut-.41*hgSeam+hgFine*hgGrain*.66
           +.31*fleck*(1.-smoothstep(.33,1.2,hgPixel*53.));
         float grade=exp(-.65*max(0.,hgY-.22));
         float deck=step(4.48,hgY)*exp(-.216*(hgY-4.48))*step(hgY,10.55);
-        float storey=min(9.,floor(max(0.,hgY-10.75)/3.55));
         float sill=step(10.75,hgY)*exp(-1.72*(hgY-10.75-3.55*storey));
         float flute=.37+.72*pow(.5+.5*cos(8.55*hgStreet.x),2.);
         float access=1.-smoothstep(.28,1.7,abs(hgStreet.y));
-        hgGlow=hgSide*(.043+.79*grade*mix(1.,flute,access)+.65*deck+.89*sill);
+        hgGlow+=hgSide*(.043+.79*grade*mix(1.,flute,access)+.65*deck+.89*sill);
         if(abs(hgStreet.y-6.79)<.08&&abs(hgStreet.x-7.568)<.42&&hgY<1.34) {
           diffuseColor.rgb=diffuse*vec3(1.08,1.15,1.33)*(1.+.185*hgFine*hgGrain);
           hgSeam=0.;
@@ -89,6 +115,29 @@ export function regentStone(m: THREE.Material) {
         }
       } else if(hgRole==1.) {
         diffuseColor.rgb*=1.+.104*hgFine*hgGrain;
+      } else if(hgRole==2. && hgBalcony && abs(hgN.x)>.8 && mod(hgY-10.75,3.55)<3.07) {
+        // The screen pitch and folded edge are estimates. Fade to the
+        // mean value of one profile without darkening the band on zoom.
+        float level=mod(hgY-10.75,3.55);
+        float t=fract((level-.107)/.119);
+        float resolved=1.-smoothstep(.095,.47,hgSpan/.119);
+        float fold=smoothstep(.06,.21,t)*(1.-smoothstep(.65,.91,t));
+        float rim=smoothstep(.59,.8,t)*(1.-smoothstep(.8,.99,t));
+        float trim=min(level,3.07-level);
+        float slats=smoothstep(.083,.113,trim)*smoothstep(7.41,7.48,hgP.z);
+        float face=mix(.923,.49+.51*fold+.52*rim,resolved);
+        diffuseColor.rgb*=vec3(.83,.94,1.07)*mix(.55,face,slats);
+        hgTilt=(.27*fold-.45*rim-.084)*resolved*slats;
+        hgGlow=(.023+.04*exp(-1.45*level))*face*(.6+.4*slats);
+      } else if(hgRole==2. && hgBalcony && hgN.y<-.96) {
+        // Narrow recessed slider head beneath the cantilever. Keep the
+        // reflected light inside the six straight openings.
+        float centre=1.-smoothstep(13.5,14.,abs(hgP.x-1.6));
+        float depth=hgP.z-7.35;
+        float track=centre*(1.-smoothstep(.035,.115,abs(depth-.17)));
+        float spill=centre*exp(-1.9*depth)*smoothstep(0.,.043,depth);
+        diffuseColor.rgb*=1.-.45*track;
+        hgGlow=.044+.117*spill*(1.-.73*track);
       } else if(hgRole==2.) {
         float line=hgPlane.x+.016*sin(8.*hgPlane.y+.47*hgPlane.x);
         float board=hgNoise(vec2(line*52.,hgPlane.y*1.67));
@@ -228,6 +277,8 @@ export function regentStone(m: THREE.Material) {
         hgAO=.818+.179*v;
       }
       diffuseColor.rgb*=hgAO;
+    `).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if(hgTilt!=0.) normal=normalize(normal+viewMatrix[1].xyz*hgTilt);
     `).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       vec3 hgBulb=vec3(1.,.589,.263);
       float hgLamp=hgRole==11.?0.:hgLight.y*(1.38+hgLight.y*1.37);

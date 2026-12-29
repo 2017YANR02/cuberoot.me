@@ -4,7 +4,7 @@ import { fourthWindows, terraceSoffit, threeDoor, fourDoor, threeFront, fourFron
 import { tau } from './space-xuhui-kit';
 import type { Plot } from './space-xuhui-plot';
 import { Sheet } from './space-xuhui-sheet';
-import { clamp, deg, half, polar3, right, type Drum } from './space-xuhui-survey';
+import { clamp, deg, half, polar, polar3, right, type Drum } from './space-xuhui-survey';
 
 type Opening = {
   t:number; y:number; width:number; height:number;
@@ -59,6 +59,53 @@ function cutWidth(o:Opening,dx:number) {
   const r=o.height/2;
   const e=clamp(Math.abs(dx)-(o.width/2-r),0,r);
   return Math.sqrt(Math.max(0,r*r-e*e));
+}
+
+// Put the fixed access ladder on a blind plate sector for each tank. These
+// angles are kept in the survey frame so the roof landing can reuse the same
+// centreline without inventing a second local coordinate system.
+export function tankMaintenanceAngle(d:Drum) {
+  switch(d.n) {
+    case 1:return 180*deg;
+    case 2:return 180*deg;
+    case 3:return -80*deg;
+    case 4:return -175*deg;
+    case 5:return 110*deg;
+  }
+}
+
+function maintenanceLadder(p:Plot,d:Drum) {
+  const t=tankMaintenanceAngle(d), radius=d.r+.17;
+  const at=(tangent:number,y:number,rad=radius):Vec3=>{
+    const q=polar3(d.x,d.z,rad,t,y);
+    return [q[0]+Math.cos(t)*tangent,q[1],q[2]-Math.sin(t)*tangent];
+  };
+  const bottom=d.base+.22,top=d.eave-.42;
+  for(const side of [-.34,.34])p.beam('zinc',at(side,bottom),at(side,top),.055,6,.05);
+  for(let y=bottom+.39;y<top-.08;y+=.54)
+    p.beam('steel',at(-.39,y),at(.39,y),.043,5,.043);
+
+  // A narrow fall-arrest cage is spaced at roughly 1.8 m. The three-sided
+  // hoops sit 0.28 m off the ladder face and stay legible at street distance.
+  for(let y=bottom+1.65;y<top-.35;y+=1.8){
+    p.beam('steel',at(-.34,y),at(-.54,y,radius+.29),.036,4,.036);
+    p.beam('steel',at(.34,y),at(.54,y,radius+.29),.036,4,.036);
+    p.beam('steel',at(-.54,y,radius+.29),at(.54,y,radius+.29),.036,4,.036);
+  }
+  // Foot brackets and the small top tie prevent the ladder from reading as a
+  // decal on the shell when the camera is close to the white plate.
+  for(const side of [-.34,.34])
+    p.beam('zinc',at(side,bottom-.02,radius-.03),at(side,bottom-.02,radius+.25),.045,5,.045);
+  p.beam('zinc',at(-.34,top,radius),at(.34,top,radius),.045,5,.045);
+}
+
+function tankMarking(p:Plot,d:Drum) {
+  const t=tankMaintenanceAngle(d), radius=d.r+.16;
+  const [x,z]=polar(d.x,d.z,radius,t), y=d.base+2.22;
+  p.radial('liner',d.x,d.z,d.r+.08,t,y,2.55,.68,.065);
+  p.radial('chalk',d.x,d.z,d.r+.118,t,y+.37,2.63,.055,.075);
+  p.radial('signal',d.x,d.z,d.r+.12,t,y-.22,.17,.12,.035);
+  p.text('ink','TANK '+d.n,x,y,z,2.34,.41,-t,.034);
 }
 
 function trim(p:Plot,d:Drum,o:Opening) {
@@ -185,6 +232,25 @@ export function tankShell(p:Plot,d:Drum) {
   // Rolled eaves, drain channels and the two reinforced wind girders.
   p.band('chalk',x,z,r+.049,eave-.067,.145,.134,144);
   p.band('lip',x,z,r+.025,base+.031,.13,.062,144);
+
+  // The white shell is assembled from narrow rolled sheets. Subtle rings and
+  // vertical joints are deliberately kept outside the smooth body so they
+  // survive the close walkaround views without changing the opening cuts.
+  for(const y of [base+3.85,base+7.7,base+11.55]) {
+    if(y<eave-.62)p.band('seam',x,z,r+.061,y,.047,.029,144);
+  }
+  const seams= d.r>12 ? 24 : 20;
+  for(let i=0;i<seams;i++) {
+    const t=i*tau/seams;
+    const clear=cuts.every(o=>{
+      const delta=Math.atan2(Math.sin(t-o.t),Math.cos(t-o.t));
+      return Math.abs(delta)>o.width/(2*r)+.05;
+    });
+    if(!clear)continue;
+    p.beam('seam',polar3(x,z,r+.088,t,base+.16),polar3(x,z,r+.088,t,eave-.2),.026,4,.022);
+  }
+  maintenanceLadder(p,d);
+  tankMarking(p,d);
   if(d.n>=4){
     const y=d.n===4?13.91:13.78;
     // The stage spans interrupt tank 5's continuous steel ring.

@@ -45,7 +45,7 @@ export function buildTimerHistogramBuckets(times: number[], bucketCount: number)
 }
 
 /** WCA trim count: ceil(n/20), but at least 1 for n in [3,20]. */
-function trimCount(n: number): number {
+export function trimCount(n: number): number {
   if (n < 3) return 0;
   return Math.max(1, Math.ceil(n / 20));
 }

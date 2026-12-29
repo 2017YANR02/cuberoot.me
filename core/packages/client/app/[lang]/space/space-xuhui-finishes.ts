@@ -1,14 +1,18 @@
 import * as THREE from 'three';
+import { gridFilter } from './space-shanghai-grid-filter';
 import { airfieldSurface } from './space-xuhui-airfield-skin';
 import { gateSurface } from './space-xuhui-theatre-skin';
 import { domeOpal, gateMMesh } from './space-xuhui-dome-skin';
 import { groundField } from './space-xuhui-field';
+import { westBundLightLayers } from './space-xuhui-exposure';
 import { bearing, fountain, world } from './space-xuhui-survey';
 
 // Keep the material identity in Blender. Both load paths reattach these
 // finishes to the same metre-scale positions and developed cylinder UVs.
 const families = {
   metal: ['enamel','lid','aluminium','glazing','clear','pool','curtain','opal','expanded'],
+  steel: ['steel'],
+  rust: ['rust','oxide','weathered','patina'],
   ground: ['concrete','pavers','wood','turf','verge','bark','asphalt','terracotta','gate','spray','basin','road','deck'],
   leaves: ['tree','flower','shrub','reed'],
   blossom: ['tepal','foliar'],
@@ -21,6 +25,7 @@ varying vec2 xhUV;
 `;
 const common = /* glsl */ `
 uniform float xhRole;
+uniform float xhFacadeStrip, xhStreetLamp, xhRailReflection;
 float xhHash(vec2 p) {
   vec3 q=fract(p.xyx*vec3(.1017,.1039,.1153));
   q+=dot(q,q.yxz+31.17);
@@ -32,15 +37,12 @@ float xhNoise(vec2 p) {
   return mix(mix(xhHash(i),xhHash(i+vec2(1.,0.)),f.x),
              mix(xhHash(i+vec2(0.,1.)),xhHash(i+1.),f.x),f.y);
 }
-float xhJoint(float p,float w) {
-  float aa=max(.00001,fwidth(p));
-  float d=abs(fract(p+.5)-.5);
-  return max(0.,min(2.*w/aa,1.-smoothstep(w-aa*.5,w+aa*.5,d)));
-}
+${gridFilter}
+float xhJoint(float p,float w) { return gridLine(p,2.*w); }
 float xhGroove(float p,float w) {
   float d=fract(p+.5)-.5;
   float aa=max(fwidth(p),w);
-  return sign(d)*(1.-smoothstep(.1,1.4,abs(d)/aa))*min(1.,w/aa);
+  return sign(d)*(1.-smoothstep(.1,1.4,abs(d)/aa))*min(1.,w/aa)*(1.-smoothstep(.18,.5,aa));
 }
 vec2 xhProjection(vec3 p,vec3 n) {
   vec3 a=abs(n);
@@ -59,6 +61,43 @@ float xfade=1.-smoothstep(45.,185.,length(xhView));
 vec3 xlight=vec3(0.);
 vec2 xrelief=vec2(0.);
 float deckFilm=0.;
+float xrough=0.;
+`;
+// Exterior steel is mostly seen as thin rails, frames and service pieces.
+// A directional mill finish and sparse oxidation keep those small members
+// legible without turning the whole West Bund into a noisy metal field.
+const steel = /* glsl */ `
+vec2 brushUV=xcoord*vec2(3.6,72.);
+float brush=xhNoise(brushUV)+.42*xhNoise(brushUV*vec2(2.7,.19));
+float mill=xhHash(floor(xcoord*vec2(1.4,8.)));
+float micro=xhNoise(xcoord*vec2(35.,19.));
+float edge=1.-smoothstep(.08,.64,abs(xn.y));
+float oxide=smoothstep(.69,.91,xhNoise(xcoord*vec2(2.1,7.7))+.15*xhNoise(xcoord*vec2(17.,.41)));
+oxide*=smoothstep(-.4,1.8,xp.y)*(.34+.66*edge);
+diffuseColor.rgb*=.79+.118*mill+.062*(brush-.5)+.053*(micro-.5);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.31,.145,.068),oxide*.22);
+xrelief=vec2((brush-.5)*.046,(micro-.5)*.019)+vec2(xhGroove(xcoord.x*1.42,.003),xhGroove(xcoord.y*8.,.004))*.028;
+xrough=.052+.038*(micro-.5)-oxide*.074;
+xlight=diffuseColor.rgb*(vec3(.044,.052,.061)+vec3(.052,.031,.019)*oxide);
+`;
+// Corten and exposed dock steel keep a dry core with darker pitting at the
+// lower edge. The shader is also used by the small rust patches in elements.
+const rust = /* glsl */ `
+vec2 rustUV=xcoord*vec2(2.7,5.8);
+float scale=xhNoise(rustUV)+.31*xhNoise(rustUV*vec2(3.7,.41));
+float pit=xhNoise(xcoord*vec2(31.,24.));
+float run=xhNoise(vec2(xcoord.x*4.2,xcoord.y*.13));
+float wetEdge=smoothstep(.18,.88,1.-clamp(xp.y*.12,0.,1.));
+float oxide=smoothstep(.38,.77,scale+.19*run)*(.58+.42*wetEdge);
+float dark=smoothstep(.66,.9,pit)*(.12+.24*wetEdge);
+vec3 iron=vec3(.285,.105,.047);
+vec3 orange=vec3(.52,.206,.081);
+diffuseColor.rgb=mix(diffuseColor.rgb,iron,oxide*.52);
+diffuseColor.rgb=mix(diffuseColor.rgb,orange,smoothstep(.57,.9,scale)*.23);
+diffuseColor.rgb*=.82+.22*(pit-.5)-dark;
+xrelief=vec2((scale-.5)*.061,(pit-.5)*.044)+vec2(xhGroove(xcoord.y*5.8,.011),xhGroove(xcoord.x*2.7,.008))*.052;
+xrough=.12+.07*oxide;
+xlight=diffuseColor.rgb*vec3(.052,.034,.025);
 `;
 const metal = /* glsl */ `
 if(xhRole>7.5) {
@@ -97,8 +136,13 @@ if(xhRole>7.5) {
   float edge=max(xhJoint(course.x,.0034),xhJoint(course.y,.002));
   float chip=xhHash(floor(course));
   float dirt=xhNoise(xcoord*vec2(9.,.16))+.55*xhNoise(xcoord*vec2(48.,.74));
-  diffuseColor.rgb*=.942+.092*chip-.032*dirt-.224*edge;
-  xrelief=vec2(xhGroove(course.x,.006),xhGroove(course.y,.004))*.12;
+  float brush=xhNoise(xcoord*vec2(4.2,93.))+.35*xhNoise(xcoord*vec2(13.1,21.));
+  float stain=smoothstep(.61,.86,xhNoise(xcoord*vec2(1.31,5.7))+.16*dirt);
+  diffuseColor.rgb*=.896+.092*chip+.052*(brush-.5)-.032*dirt-.224*edge;
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.245,.267,.271),stain*.19);
+  xrelief=vec2(xhGroove(course.x,.006),xhGroove(course.y,.004))*.12
+      +vec2((brush-.5)*.033,(dirt-.5)*.011);
+  xrough=.036+.047*stain;
   xlight=diffuseColor.rgb*vec3(.076,.067,.057);
 } else if(xhRole<4.5||xhRole>5.5) {
   // Sky, distant skyline and tree line reflected in flush and recessed
@@ -118,9 +162,27 @@ if(xhRole>7.5) {
   float pane=xhHash(floor(xcoord*vec2(.69,.26)));
   float room=.41+.59*smoothstep(.29,.51,pane);
   float band=1.-smoothstep(.032,.083,abs(fract(xp.y*.24+.028)-.52));
+  float mullion=max(xhJoint(xcoord.x*.69,.0032),xhJoint(xcoord.y*.26,.0044));
+  float rain=smoothstep(.64,.89,xhNoise(vec2(xcoord.x*2.7,xcoord.y*.075)+vec2(.7,2.1)));
+  float glare=pow(clamp(1.-abs(dot(xn,xe)),0.,1.),5.)*(.18+.27*xhNoise(xcoord*vec2(.19,1.6)));
+  image*=1.-mullion*.21;
+  image=mix(image,image*vec3(.78,.86,.91),rain*.12);
   diffuseColor.rgb=mix(diffuseColor.rgb,image,.34+.46*facing);
+  diffuseColor.rgb+=vec3(.25,.31,.34)*glare*(.5+.5*facing);
+  xrelief=vec2(mullion-.5,rain-.5)*.021;
+  xrough=.024+.041*rain+.028*(1.-facing);
   xlight=image*(.18+.23*facing)*(1.-cityNight)
        +vec3(.68,.447,.256)*room*(.11+.096*band)*(1.-facing)*cityNight;
+  // Break the broad window wash into restrained facade bands. The low
+  // daylight term keeps the aluminium readable while the warmer night term
+  // gives each strip a little depth instead of a uniform wall glow.
+  float stripNoise=.72+.28*xhNoise(xp.xz*vec2(.11,1.7));
+  float stripGain=(.018*(1.-cityNight)+.13*cityNight)*band*stripNoise;
+  xlight+=xhFacadeStrip*vec3(1.,.46,.2)*stripGain;
+  // Transparent guards and handrails catch a cool edge from the river. Keep
+  // it view-dependent so the reflection disappears when the rail faces away.
+  float railFresnel=pow(clamp(1.-abs(dot(xn,xe)),0.,1.),4.);
+  xlight+=xhRailReflection*vec3(.16,.31,.36)*railFresnel*(.055+.11*cityNight);
 } else {
   vec2 q=xp.xz;
   float wave=xhNoise(q*vec2(6.2,29.3));
@@ -129,6 +191,13 @@ if(xhRole>7.5) {
   float f=pow(1.-abs(xe.y),3.);
   diffuseColor.rgb=mix(vec3(.041,.076,.076),vec3(.18,.275,.326),f)*(.94+.13*wave);
   xlight=vec3(.08,.124,.175)*f*(1.-cityNight)+vec3(.087,.062,.033)*cityNight*shimmer;
+}
+// Opaque facade members use the same low-frequency band cue as the glazing,
+// with less energy so joints and frame depth remain visible at night.
+if(xhFacadeStrip>.5 && xhRole<2.5) {
+  float facadeBand=1.-smoothstep(.014,.048,abs(fract(xp.y*.19+.041)-.5));
+  float facadeNoise=.76+.24*xhNoise(xp.xz*vec2(.14,1.1));
+  xlight+=vec3(1.,.39,.14)*facadeBand*facadeNoise*(.007+.047*cityNight);
 }
 `;
 const ground = /* glsl */ `
@@ -142,11 +211,22 @@ if(xhRole<1.5) {
   float slab=xhHash(floor(tile));
   float joint=max(xhJoint(tile.x,.0041),xhJoint(tile.y,.0065));
   float pore=smoothstep(.72,.87,mottle+.058*detail);
+  float aggregate=xhNoise(xcoord*vec2(18.,27.))+.43*xhNoise(xcoord*vec2(53.,8.));
+  float curing=xhNoise(xcoord*vec2(.38,9.7))*.5+.5;
   float gloss=stone?.61:.39;
-  diffuseColor.rgb*=.892+.091*slab+.112*mottle+.132*detail-.181*pore-.328*joint;
+  diffuseColor.rgb*=.892+.091*slab+.112*mottle+.132*detail+.047*(aggregate-.5)-.181*pore-.328*joint;
+  if(!stone) {
+    // Precast panels retain broad trowel marks and a few pinholes. They are
+    // kept sub-pixel at distance so the facade reads as concrete, not foam.
+    float pin=smoothstep(.79,.94,xhNoise(xcoord*vec2(84.,47.))+.2*curing);
+    float hair=smoothstep(.71,.9,xhNoise(vec2(xcoord.x*1.7,xcoord.y*18.)));
+    diffuseColor.rgb*=1.-pin*.13-hair*.045;
+  }
   diffuseColor.rgb*=mix(vec3(1.018,.99,.966),vec3(.954,.99,1.04),slab);
   xrelief=vec2(xhGroove(tile.x,.008),xhGroove(tile.y,.012))*.164
-      +vec2(detail,mottle-.5)*gloss*.112;
+      +vec2(detail,mottle-.5)*gloss*.112
+      +vec2((curing-.5)*.019,(aggregate-.5)*.016);
+  xrough=.035+.062*pore+.028*joint;
   xlight=diffuseColor.rgb*vec3(.055,.057,.069);
   // Damp granite around the dry-deck fountain. The rings are flush with
   // the walking surface. Leave an irregular drying edge between the jets.
@@ -204,6 +284,24 @@ if(xhRole<1.5) {
     +xfade*(.263*(grain-.5)+.23*(coarse-.5)-paint*wear*.723);
   xlight=diffuseColor.rgb*vec3(.071,.078,.083);
   xrelief=vec2(grain-.5,coarse-.5)*.186*xfade;
+  // Road and cycle surfaces pick up a soft pool beneath the existing lamp
+  // heads. It is intentionally broad and low so the practicals remain the
+  // brightest objects while the pavement still carries their reflection.
+  float lampPool=exp(-abs(xp.y+.52)*1.8)*(.55+.45*xhNoise(xp.xz*vec2(.18,1.3)));
+  xlight+=xhStreetLamp*vec3(.34,.19,.08)*lampPool*(.018+.12*cityNight);
+  if(xhRole>10.5) {
+    // Rainwater gathers in shallow aggregate and along road repairs. The
+    // broad mask survives the distant mesh, while the fine noise prevents a
+    // repeated puddle pattern on the promenade.
+    float puddle=xhNoise(xcoord*vec2(.19,.47))+.32*xhNoise(xcoord*vec2(2.8,1.6));
+    float damp=smoothstep(.49,.77,puddle)*smoothstep(.02,.46,xn.y);
+    float track=smoothstep(.67,.91,xhNoise(xcoord*vec2(5.7,.21)));
+    damp*=.46+.54*track;
+    diffuseColor.rgb*=1.-damp*.27;
+    xlight+=vec3(.022,.036,.052)*damp*(.7+.3*xfade);
+    xrelief+=vec2((puddle-.5)*.028,(track-.5)*.019)*damp;
+    xrough-=.11*damp;
+  }
 }
 `;
 // One lookup for metre-scale occlusion and baked warm light. The blue
@@ -273,6 +371,7 @@ export function finishWestBund(m:THREE.MeshStandardMaterial,key:string,plants:()
   if(foliage){
     m.side=THREE.DoubleSide;
     m.alphaTest=.38;
+    m.alphaToCoverage=true;
     m.map ??= plants();
     m.transparent=false;
     m.depthWrite=true;
@@ -287,11 +386,15 @@ export function finishWestBund(m:THREE.MeshStandardMaterial,key:string,plants:()
   const previous=m.onBeforeCompile;
   const [ox,oz]=world(0,0);
   const c=Math.cos(bearing).toFixed(10),s=Math.sin(bearing).toFixed(10);
+  const layers=westBundLightLayers(role);
   m.onBeforeCompile=(shader,renderer)=>{
     previous.call(m,shader,renderer);
     if(foliage||family==='ground')shader.uniforms.xhWind=wind;
     if(family==='ground')shader.uniforms.xhField={value:lightField()};
     shader.uniforms.xhRole={value:role==='deck'?1:(families[family] as readonly string[]).indexOf(role)};
+    shader.uniforms.xhFacadeStrip={value:layers.facadeStrip};
+    shader.uniforms.xhStreetLamp={value:layers.streetLamp};
+    shader.uniforms.xhRailReflection={value:layers.railReflection};
     shader.vertexShader=vary+(foliage?'uniform vec2 xhWind; uniform float xhRole;\n':'')+shader.vertexShader.replace('#include <begin_vertex>',`
 #include <begin_vertex>
 mat2 localFrame=mat2(${c},${(-Math.sin(bearing)).toFixed(10)},${s},${c});
@@ -313,7 +416,8 @@ transformed.xz+=xhSwing*vec2(xhGust,.37*cos(xhPhase+2.1));
 `);
     const lit=foliage||petals||family==='metal'&&(role==='glazing'||role==='clear'||role==='pool'||role==='curtain');
     shader.fragmentShader=vary+common+(family==='ground'?'uniform sampler2D xhField;\nuniform vec2 xhWind;\n':'')+shader.fragmentShader
-      .replace('#include <color_fragment>',begin+(foliage?FOLIAGE:petals?blossom:family==='metal'?metal:ground+field))
+      .replace('#include <color_fragment>',begin+(foliage?FOLIAGE:petals?blossom:family==='metal'?metal:family==='steel'?steel:family==='rust'?rust:ground+field))
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=clamp(roughnessFactor+xrough,.03,1.);')
       .replace('#include <normal_fragment_maps>',relief)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=xlight'+(lit?'':'*cityNight')+';');
   };

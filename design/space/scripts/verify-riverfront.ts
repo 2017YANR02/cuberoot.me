@@ -77,7 +77,7 @@ function verifyHongkou(roots: Roots, scene: Metadata) {
 const hotel: Record<string, [meshes: number, triangles: number, additions: number, shaders: string[]]> = {
   mandarin: [19, 109855, 0, ['pudong-glass-entrance-v1', 'pudong-glass-guestbay-v1', 'pudong-outline-light-v1']],
   mandarinGarden: [41, 96986, 19, ['pudong-planting-v1', 'pudong-finish-promenade-v1', 'pudong-branches-v1']],
-  mandarinEntry: [25, 87766, 25, ['bund-regent-jade-v1', 'pudong-glass-structural-v1']],
+  mandarinEntry: [25, 88082, 25, ['bund-regent-jade-v1', 'pudong-glass-structural-v1']],
   mandarinLobby: [28, 98829, 28, ['bund-chartered-hall-mosaic-v1', 'bund-regent-crystal-v1']],
   mandarinSuite: [28, 96424, 28, ['bund-regent-bed-v1', 'bund-regent-linen-v1', 'bund-regent-calacatta-v1']],
 };

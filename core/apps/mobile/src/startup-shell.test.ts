@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -10,6 +11,20 @@ const androidActivity = readFileSync(new URL(
 ), 'utf8');
 
 describe('Mobile startup shell', () => {
+  it('supports own-key checks before timer modules load on Mate 30 without replacing native implementations', () => {
+    const head = html.split('<script type="module"')[0];
+    const bootstrap = [...head.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]).join('\n');
+    expect(runInNewContext(`
+      delete Object.hasOwn;
+      ${bootstrap}
+      const settings = Object.assign(Object.create({ inherited: true }), { precision: 0, hasOwnProperty: null });
+      Object.hasOwn(settings, 'precision') && !Object.hasOwn(settings, 'inherited')
+        && Object.hasOwn({ [Symbol.iterator]: 1 }, Symbol.iterator)
+        && !Object.keys(Object).includes('hasOwn')
+    `)).toBe(true);
+    expect(runInNewContext(`const original = Object.hasOwn; ${bootstrap}\nObject.hasOwn === original`)).toBe(true);
+  });
+
   it('keeps the static launch mark while the native host prepares the timer', () => {
     expect(html).toContain('<link rel="stylesheet" href="/src/startup.css" />');
     expect(startupCss).toContain("@import '@cuberoot/app-ui/loading-brand.css'");

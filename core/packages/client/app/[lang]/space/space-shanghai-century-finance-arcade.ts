@@ -1,4 +1,6 @@
+import { ExtrudeGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
 import { front, length, type Plan, type Point } from './space-shanghai-block';
+import { shanghaiShape } from './space-shanghai-geometry';
 import { tree } from './space-shanghai-planting';
 import {
   back, bow, grade, hall, pair, soffit, south, span, type CenturyKit,
@@ -90,10 +92,13 @@ function curtain(k: CenturyKit) {
   k.print(m.seal, south, '中国工商银行', [30.421,transom+.468,doorZ+.308], 3.376, .471, .057);
 }
 
+const columnZ = (x: number) => bow(x)-1.073;
+const postXs = pair.map(s => 30+s*2.64);
+
 function columns(k: CenturyKit) {
-  const { m, cylinder, box, band } = k;
-  for (const x of [.92,5.448,9.976,14.504,19.032,23.56,27.36,32.64,36.44,41,45.56,50.12,54.68]) {
-    const z = bow(x)-1.073;
+  const { m, cylinder, box } = k;
+  for (const x of [.92,5.448,9.976,14.504,19.032,23.56,...postXs,36.44,41,45.56,50.12,54.68]) {
+    const z = columnZ(x);
     cylinder(m.alloy, x, (hall+soffit)/2, z, .597, soffit-hall, 16);
     cylinder(m.stone, x, hall+.126, z, .648, .253, 16);
     for (let i = 1; i < 7; i++) {
@@ -109,30 +114,85 @@ function columns(k: CenturyKit) {
     }
     box(m.lamp, x, soffit-.08, z-1.539, .294, .203, .292);
   }
-  // Suspended glass hood, with the load transferred to the paired columns.
-  const top = 5.749;
-  for (let i = 0; i < 10; i++) {
-    const a = 24.05 + 1.19*i;
-    m.canopy.quad([a,top,9.573], [a,top,16.533], [a+1.19,top,16.533], [a+1.19,top,9.573]);
-  }
-  for (let i = 0; i <= 10; i++) {
-    const x = 24.05+i*1.19;
-    box(m.steel, x, top-.079, 13.006, .121, .221, 7.16);
-  }
-  for (let i = 0; i <= 5; i++) {
-    const z = 9.612+i*1.383;
-    box(m.alloy, 30, top-.159, z, 12.152, .256, .143);
-    if (i===1 || i===4) box(m.lamp, 30, top-.294, z, 9.981, .046, .082);
-  }
-  for (const s of pair) {
-    const x = 30+s*2.64, z = bow(x)-1.073;
-    for (const d of [1.19,4.76]) {
-      m.steel.strut([x,8.861,z+.428], [30+s*d,top+.049,16.247], .064, 8);
-      cylinder(m.seal, 30+s*d, top+.083, 16.247, .114, .147, 8);
+}
+
+// The Pudong Avenue colonnade sets the span. Section depths and the
+// flashings where the round posts pierce the entrance hood are estimates.
+function canopy(k: CenturyKit) {
+  const { g, m, cylinder } = k;
+  const top = 5.749, pitch = 1.15, left = 30-5*pitch, right = 30+5*pitch;
+  const rear = 9.74, lip = 16.41;
+  const posts = postXs.map((x): Point => [x,columnZ(x)]);
+  const points: Plan = [[left,rear],[right,rear],[right,lip],[left,lip]];
+  const holes = posts.map(([x,z]) => Array.from({ length:16 }, (_,i): Point => {
+    const a = i*Math.PI/8;
+    return [x+.664*Math.cos(a),z+.664*Math.sin(a)];
+  }));
+  const glass = new ShapeGeometry(shanghaiShape({ points, holes })).rotateX(-Math.PI/2);
+  g.add(glass, m.canopy.material, [0,top,0]);
+  for (const [x,z] of posts) {
+    cylinder(m.seal, x, top-.113, z, .69, .318, 16);
+    cylinder(m.steel, x, top+.048, z, .61, .072, 16, .723);
+    cylinder(m.alloy, x, top-.33, z, .742, .184, 16, .619);
+    const s = Math.sign(x-30);
+    for (const d of [pitch,4*pitch]) {
+      const u = 30+s*d;
+      m.steel.strut([x,8.861,z+.428], [u,top+.049,16.247], .064, 8);
+      cylinder(m.seal, u, top+.068, 16.247, .114, .147, 8);
     }
   }
-  box(m.alloy, 30, top-.108, 16.538, 12.406, .462, .326);
-  band(m.night, south, 23.872, 36.128, top-.199, top-.138, 16.709);
+
+  // Stop both sets of members inside the collars, clear of the post skin.
+  function spans(axis: 0 | 1, offset: number, start: number, end: number, draw: (a: number, b: number) => void) {
+    for (const post of posts) {
+      const delta = offset-post[1-axis];
+      if (Math.abs(delta) >= .65) continue;
+      const run = Math.sqrt(.65**2-delta**2);
+      draw(start, post[axis]-run);
+      start = post[axis]+run;
+    }
+    draw(start, end);
+  }
+  // Slim tapered webs between the glazing gaskets and the bright lower
+  // flanges. Leave the transverse lamp channels visible from the steps.
+  const underside = (z: number) => top-.247+.023*(z-rear);
+  for (const x of [left,right]) {
+    m.alloy.strut([x,top-.144,rear], [x,top-.144,lip], .131, 4, .345);
+  }
+  for (let i = 1; i < 10; i++) {
+    const x = left+i*pitch;
+    spans(1,x,rear,lip,(a,b) => {
+      m.seal.strut([x,top-.008,a], [x,top-.008,b], .105, 4, .051);
+      m.blade.quad([x,top-.026,a],[x,underside(a),a],[x,underside(b),b],[x,top-.026,b]);
+      m.steel.strut([x,underside(a),a], [x,underside(b),b], .133, 4, .035);
+    });
+  }
+  for (let i = 0; i < 5; i++) {
+    const z = rear+i*(lip-rear)/5;
+    spans(0,z,left,right,(a,b) => {
+      m.alloy.strut([a,top-.155,z], [b,top-.155,z], .085, 4, .294);
+      m.steel.strut([a,top-.299,z], [b,top-.299,z], .185, 4, .037);
+    });
+    if (i===1 || i===4) {
+      m.seal.strut([24.9,top-.337,z], [35.1,top-.337,z], .16, 4, .056);
+      m.lamp.strut([25,top-.359,z], [35,top-.359,z], .086, 4, .034);
+    }
+  }
+
+  // Fold the metal nosing back around the continuous recessed light.
+  // The two end panels overhang the outer rafters.
+  const profile: Plan = [[0,.1],[.237,.1],[.302,.035],[.302,-.099],[.164,-.099],
+    [.164,-.224],[.28,-.224],[.28,-.287],[.159,-.366],[0,-.366]];
+  const section = new Shape(profile.map(([z,y]) => new Vector2(-z,y)));
+  for (let i = 0; i < 10; i++) {
+    const a = left+i*pitch+(i===0 ? -.45 : .012);
+    const b = left+(i+1)*pitch+(i===9 ? .45 : -.012);
+    const cap = new ExtrudeGeometry(section, { depth:b-a, bevelEnabled:false });
+    g.add(cap.rotateY(Math.PI/2), m.alloy.material, [a,top,lip]);
+  }
+  m.seal.strut([left-.424,top-.128,lip+.055], [right+.424,top-.128,lip+.055], .15, 4, .392);
+  m.seal.strut([left-.424,top-.162,lip+.157], [right+.424,top-.162,lip+.157], .064, 4, .13);
+  m.night.strut([left-.378,top-.162,lip+.216], [right+.378,top-.162,lip+.216], .06, 4, .061);
 }
 
 function gardens(k: CenturyKit) {
@@ -177,4 +237,5 @@ export function centuryArcade(k: CenturyKit) {
   steps(k);
   curtain(k);
   columns(k);
+  canopy(k);
 }

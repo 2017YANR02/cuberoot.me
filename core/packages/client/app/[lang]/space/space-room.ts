@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { companyContact, companyFloorGloss, companyGlazing, companyMirrorCorner, companyWindow } from './space-company-lighting';
 import { guardPlanarReflection } from './space-planar-reflections';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
@@ -61,6 +62,8 @@ export class SpaceRoom {
   private roof = new THREE.Group();
   private back = new THREE.Group();
   private mirrors: Reflector[] = [];
+  private disposeCorner?: () => void;
+  private galleryDoors?: (eye: THREE.Vector3) => void;
   private textures = new Map<string, THREE.Texture>();
   private models = new Map<string, Promise<THREE.Group | null>>();
   private carsLoaded = false;
@@ -81,7 +84,7 @@ export class SpaceRoom {
     this.palette = style === 'minimal' && source === 'bootstrap' ? ATRIUM_PALETTE : style in PALETTES ? PALETTES[style as keyof typeof PALETTES] : EXTRA[style as keyof typeof EXTRA];
     const p = this.palette;
     if (!('LTC_FLOAT_1' in THREE.UniformsLib)) RectAreaLightUniformsLib.init();
-    if (source === 'blender') {
+    if (source === 'blender' || style === 'company') {
       this.carsLoaded = true;
       // A city link can be kilometres from the editable residence. Reserve
       // its four light slots now so a later visit keeps all city shaders hot.
@@ -92,7 +95,7 @@ export class SpaceRoom {
       }
       const start = this.waiting ? new Promise<void>(resolve => { this.resume = resolve; }) : Promise.resolve();
       this.ready = start.then(() => {
-        if (!this.disposed) return this.loadBlender();
+        if (!this.disposed) return this.loadRoom(source);
       }).then(() => { this.waiting = false; }).catch(error => { this.dispose(); throw error; });
       return;
     }
@@ -107,10 +110,7 @@ export class SpaceRoom {
     this.floor = this.mirror(20, 18, [0, 0.014, 0]);
     this.floor.rotation.x = -Math.PI / 2;
     this.surfaces.push(this.floor);
-    if (style === 'company') {
-      this.floor.visible = false;
-      this.company();
-    } else this.villa();
+    this.villa();
     this.landscape();
     if (this.style === 'minimal' && this.environment !== 'shanghai') this.rubikCourtyard();
     this.root.updateWorldMatrix(true, true);
@@ -138,14 +138,20 @@ export class SpaceRoom {
     this.root.traverse(o => { if (o instanceof THREE.Mesh) o.onBeforeShadow = opaqueShadow; });
   }
 
-  private async loadBlender() {
-    const { scene } = await loadSpaceBlender(`${this.style}-${this.environment}`, progress => { if (!this.disposed) this.progress?.(progress); });
+  private async loadRoom(kind: 'blender' | 'bootstrap') {
+    // The compact room is generated from the same set as the Blender export.
+    // Keep both paths on the same contract for mirrors, light rigs and collision.
+    const scene = kind === 'bootstrap'
+      ? (await import('./space-company-fallback')).buildCompanyFallback()
+      : (await loadSpaceBlender(`${this.style}-${this.environment}`, progress => {
+        if (!this.disposed) this.progress?.(progress);
+      })).scene;
     if (this.disposed) { this.disposeModel(scene); return; }
     let source: THREE.Object3D = scene;
     scene.traverse(o => { if (o.userData.spaceId === 'root') source = o; });
     if (scene.userData.space_contract !== 2) { this.disposeModel(scene); throw new Error('Space Blender asset needs contract 2 export'); }
     this.root.add(scene);
-    this.root.userData.spaceSource = 'blender';
+    this.root.userData.spaceSource = kind;
     const objects: THREE.Object3D[] = [];
     scene.traverse(o => objects.push(o));
     const materials = new Set<THREE.Material>();
@@ -162,6 +168,10 @@ export class SpaceRoom {
         mirror.geometry.dispose(); mirror.geometry = object.geometry;
         mirror.position.copy(object.position); mirror.quaternion.copy(object.quaternion); mirror.scale.copy(object.scale);
         mirror.userData = tags; mirror.renderOrder = object.renderOrder;
+        const uniforms = (mirror.material as THREE.ShaderMaterial).uniforms;
+        if (Number.isFinite(tags.spacePolish)) uniforms.uPolish.value = THREE.MathUtils.clamp(tags.spacePolish, 0, 1);
+        if (tags.spaceId === 'root/x5/reflection/0') companyWindow(mirror.material as THREE.ShaderMaterial);
+        if (Number.isInteger(tags.spaceTint)) uniforms.color.value.setHex(tags.spaceTint);
         object.parent!.add(mirror); object.removeFromParent();
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose();
         object = mirror;
@@ -184,12 +194,14 @@ export class SpaceRoom {
       const kind = /^space-world-texture-(wood|marble|fabric|carpet|parquet)/.exec(key)?.[1];
       if (kind && material instanceof THREE.MeshStandardMaterial) this.configureMaterial(material, kind as 'wood' | 'marble' | 'fabric' | 'carpet' | 'parquet');
       if (material instanceof THREE.MeshStandardMaterial) {
+        if (this.style === 'company') companyContact(material);
         if (key === 'space-island-terrain' || key.includes('vCoast')) applyIslandMaterial(material);
         const facade = /^space-city-facade-([0-3])/.exec(key);
         if (facade) this.configureCityFacade(material, Number(facade[1]));
       }
     }
     const rootTags = source.userData;
+    if (rootTags.spaceArchitecture) this.root.userData.spaceArchitecture = rootTags.spaceArchitecture;
     if (Array.isArray(rootTags.spaceObstacles)) this.obstacles.push(...rootTags.spaceObstacles);
     for (const light of rootTags.spaceLights ?? []) {
       const area = new THREE.RectAreaLight();
@@ -197,8 +209,20 @@ export class SpaceRoom {
       area.color.fromArray(light.color); area.intensity = light.intensity; area.width = light.width; area.height = light.height;
       this.lights.push(area);
     }
+    // A dolly shot sees the office and both passages in one continuous
+    // take. Keep the installed bays lit even when another is closer.
+    // Switching area lights by distance shows up as a flash on a camera move.
+    if (this.style === 'company') {
+      while (this.lightSlots.length < this.lights.length) this.lightSlots.push(new THREE.RectAreaLight());
+    }
     if (!this.waiting) this.root.add(...this.lightSlots);
     this.root.updateWorldMatrix(true, true);
+    if (rootTags.spaceArchitecture === 'x5-406') {
+      this.disposeCorner = companyMirrorCorner(this.mirrors);
+      companyGlazing(objects, () => this.mirror(1, 1, [0, 1, 0]));
+      companyFloorGloss(objects, () => this.mirror(1, 1, [0, 1, 0]));
+      this.galleryDoors = galleryDoors(objects);
+    }
     this.invalidate();
   }
 
@@ -221,15 +245,44 @@ export class SpaceRoom {
 
   private configureMaterial(material: THREE.MeshStandardMaterial, kind: 'wood' | 'marble' | 'fabric' | 'carpet' | 'parquet') {
     // World-scale UVs keep the veining/wood grain consistent across different furniture sizes.
+    const officeYarn = this.style === 'company' && (kind === 'fabric' || kind === 'carpet');
+    if (officeYarn) {
+      if (material.map) material.map.anisotropy = 4;
+      if (material.normalMap) material.normalMap.anisotropy = 4;
+    }
     material.onBeforeCompile = shader => {
       if (kind === 'fabric' || kind === 'carpet') {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', `sampledDiffuseColor.rgb = vec3(clamp(dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * ${kind === 'carpet' ? '3.5' : '1.8'}, 0.0, 1.0)); diffuseColor *= sampledDiffuseColor;`));
+        // The X5 yarn colours are on the mesh. Normalize the two source
+        // weaves around their own linear luminances (.027 and .45).
+        const value = officeYarn
+          ? kind === 'carpet' ? 'clamp(.62 + 6.3 * yarn, .55, 1.1)' : 'clamp(2.35 * yarn - .24, .36, 1.24)'
+          : `clamp(yarn * ${kind === 'carpet' ? '3.5' : '1.8'}, 0.0, 1.0)`;
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', `float yarn = dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); sampledDiffuseColor.rgb = vec3(${value}); diffuseColor *= sampledDiffuseColor;`));
       }
       if (this.style === 'company' && (kind === 'wood' || kind === 'parquet')) {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', 'sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.25) * 1.6; diffuseColor *= sampledDiffuseColor;'));
+        // The inherited floor boards have much stronger variation than
+        // the thin veneer on the X5 joinery and the matte parquet finish.
+        const veneer = kind === 'wood'
+          ? 'sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(.318,.198,.122), .70);'
+          : 'sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(.42,.27,.16), .22);';
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', `
+          sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.25) * 1.6;
+          ${veneer}
+          diffuseColor *= sampledDiffuseColor;
+        `));
       }
-      if (kind !== 'fabric') {
-        const repeat = kind === 'carpet' ? '1.8' : '0.25';
+      if (officeYarn && kind === 'fabric') {
+        // Preserve the sculpted upholstery UVs. The inherited 5 repeats
+        // per metre erase the boucle even in the close camera.
+        shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+          #ifdef USE_MAP
+          vMapUv *= .24;
+          #endif
+          #ifdef USE_NORMALMAP
+          vNormalMapUv *= .24;
+          #endif`);
+      } else if (kind !== 'fabric') {
+        const repeat = officeYarn ? '0.94' : kind === 'carpet' ? '1.8' : '0.25';
         shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvec3 wp = (modelMatrix * vec4(position, 1.0)).xyz; vec3 wn = abs(mat3(modelMatrix) * normal); vec2 surfaceUv = wn.y > max(wn.x,wn.z) ? wp.xz : wn.x > wn.z ? wp.zy : wp.xy;\n#ifdef USE_MAP\nvMapUv = surfaceUv * ${repeat};\n#endif\n#ifdef USE_NORMALMAP\nvNormalMapUv = surfaceUv * ${repeat};\n#endif`);
       }
     };
@@ -1037,228 +1090,6 @@ export class SpaceRoom {
       for (let i = 0; i < 12; i++) this.box(0.025, 1 + i % 4, 0.03, -9 + i * 0.35, 3, -8.85, pink);
     }
   }
-  private company() {
-    // Photo reconstruction, metres inferred from the 600 mm ceiling grid.
-    const carpet = this.material(0xb9bdbb, 'carpet', 1);
-    const upholstery = this.material(0x8c9293, 'fabric', 1);
-    const parquet = this.material(0xf1dfbe, 'parquet', 0.48);
-    const jute = this.material(0xc4a168, 'fabric', 1);
-    const white = new THREE.MeshStandardMaterial({ color: 0xe0e2dc, roughness: 0.6 });
-    const orange = this.material(0xb3693b, 'fabric', 1);
-    const lime = this.material(0xa7ac6b, 'fabric', 1);
-    // The photographs do not establish the connecting corridor's exact plan.
-    this.platform(26.6, 18.4, -12.65, -0.025, 3.6, parquet);
-    this.platform(5.4, 6.6, -23, 0, 2, carpet);
-    for (const x of [-25.95, 0.65]) this.box(0.15, 3.7, 18.4, x, 1.85, 3.6, white);
-    for (const z of [-5.65, 12.85]) this.box(26.6, 3.7, 0.15, -12.65, 1.85, z, white);
-    this.box(26.6, 0.1, 18.4, -12.65, 3.75, 3.6, this.dark, this.roof);
-    this.box(0.12, 2.75, 6.6, -25.75, 1.375, 2, white);
-    this.box(0.12, 2.75, 6.6, -20.25, 1.375, 2, white);
-    this.box(0.06, 0.12, 6.6, -20.33, 0.06, 2, this.dark);
-    this.box(0.06, 0.12, 6.6, -25.67, 0.06, 2, this.dark);
-    const night = new THREE.MeshStandardMaterial({ color: 0x101923, metalness: 0.5, roughness: 0.16 });
-    this.box(5.4, 2.7, 0.04, -23, 1.35, -1.3, night);
-    const window = this.mirror(5.3, 2.6, [-23, 1.35, -1.265]);
-    (window.material as THREE.ShaderMaterial).uniforms.uPolish.value = 0.32;
-    (window.material as THREE.ShaderMaterial).uniforms.color.value.setHex(0x080c10);
-    const aluminium = new THREE.MeshStandardMaterial({ color: 0xb4b9b6, metalness: 0.65, roughness: 0.33 });
-    for (const x of [-25.7, -24, -22.3, -20.3]) this.box(0.055, 2.7, 0.07, x, 1.35, -1.2, aluminium);
-    for (const y of [0.28, 0.78, 1.28, 1.78, 2.3]) this.box(5.4, 0.055, 0.075, -23, y, -1.2, aluminium);
-    for (const [x, h] of [[-24.8, 0.6], [-23.1, 0.72], [-21.2, 1.12]]) {
-      this.box(1.6, h, 0.025, x, 2.7 - h / 2, -1.16, white);
-      this.line([[x + 0.76, 2.68, -1.08], [x + 0.76, 1.5, -1.08]], 0.004, this.dark);
-    }
-    this.cylinder(0.28, 0.28, 2.75, -20.55, 1.375, -0.85, white);
-    this.box(5.4, 0.1, 6.6, -23, 2.8, 2, white, this.roof);
-    for (let x = -25.7; x < -20.2; x += 0.6) this.box(0.012, 0.018, 6.6, x, 2.738, 2, aluminium, this.roof);
-    for (let z = -1.3; z < 5.4; z += 0.6) this.box(5.4, 0.018, 0.012, -23, 2.738, z, aluminium, this.roof);
-    for (const z of [0, 2.4, 4.2]) { this.box(0.56, 0.02, 0.56, -23, 2.72, z, this.led, this.roof); this.area([-23, 2.65, z], [-23, 0, z], 2.4, 1.8, 14, 0xf0f3ee); }
-    this.area([-23, 0.1, 2], [-23, 2.7, 2], 4, 5, 3, 0xffffff);
-    for (let i = 0; i < 5; i++) {
-      const side = 0.5 - i * 0.085;
-      for (const sign of [-1, 1]) { this.box(side, 0.018, 0.014, -24.5, 2.72 - i * 0.008, 1.2 + sign * side / 2, aluminium, this.roof); this.box(0.014, 0.018, side, -24.5 + sign * side / 2, 2.72 - i * 0.008, 1.2, aluminium, this.roof); }
-    }
-    const meshPixels = new Uint8Array(64 * 64 * 4);
-    for (let i = 0; i < 64 * 64; i++) meshPixels.fill(i % 4 === 0 || Math.floor(i / 64) % 4 === 0 ? 255 : 0, i * 4, i * 4 + 4);
-    const meshTexture = new THREE.DataTexture(meshPixels, 64, 64); meshTexture.wrapS = meshTexture.wrapT = THREE.RepeatWrapping; meshTexture.repeat.set(2, 3); meshTexture.generateMipmaps = true; meshTexture.minFilter = THREE.LinearMipmapLinearFilter; meshTexture.needsUpdate = true; this.textures.set('chair-mesh', meshTexture);
-    const chairMesh = new THREE.MeshStandardMaterial({ color: 0x202425, roughness: 0.9, alphaMap: meshTexture, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
-    const chair = (x: number, z: number, mat = this.dark, angle = 0, swivel = true) => {
-      const group = new THREE.Group(); group.position.set(x, 0, z); group.rotation.y = angle; this.root.add(group);
-      this.box(0.5, 0.085, 0.48, 0, 0.48, 0, mat, group, 0.09);
-      if (!swivel) {
-        const backMat = mat.clone(); backMat.side = THREE.DoubleSide; backMat.onBeforeCompile = mat.onBeforeCompile; backMat.customProgramCacheKey = mat.customProgramCacheKey;
-        const backGeo = new THREE.CylinderGeometry(0.28, 0.25, 0.3, 48, 4, true, -Math.PI / 2, Math.PI), p = backGeo.attributes.position;
-        for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + 0.71 - 0.2 * (p.getY(i) / 0.3 + 0.5) * Math.abs(p.getX(i) / 0.28) ** 3);
-        backGeo.computeVertexNormals(); const back = new THREE.Mesh(backGeo, backMat); back.castShadow = back.receiveShadow = true; group.add(back);
-        const rim: V[] = Array.from({ length: 25 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 24; return [0.28 * Math.sin(a), 0.86 - 0.2 * Math.abs(Math.sin(a)) ** 3, 0.28 * Math.cos(a)]; });
-        this.line(rim, 0.018, mat, group);
-      }
-      if (swivel) {
-        const backGeo = new THREE.PlaneGeometry(0.43, 0.52, 24, 24), p = backGeo.attributes.position;
-        for (let i = 0; i < p.count; i++) p.setZ(i, 0.02 * Math.cos(p.getY(i) * 10) - 0.25 * p.getX(i) ** 2);
-        backGeo.computeVertexNormals(); const back = new THREE.Mesh(backGeo, chairMesh); back.position.set(0, 0.81, 0.25); back.rotation.x = 0.14; back.castShadow = back.receiveShadow = true; group.add(back);
-        this.line([[-0.19, 0.54, 0.21], [-0.235, 0.64, 0.22], [-0.22, 1.02, 0.28], [-0.16, 1.08, 0.29], [0.16, 1.08, 0.29], [0.22, 1.02, 0.28], [0.235, 0.64, 0.22], [0.19, 0.54, 0.21], [-0.19, 0.54, 0.21]], 0.025, this.dark, group);
-        this.box(0.42, 0.085, 0.025, 0, 0.63, 0.29, this.dark, group);
-        this.cylinder(0.027, 0.04, 0.42, 0, 0.23, 0, aluminium, group);
-        for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4; this.line([[0, 0.12, 0], [Math.cos(a) * 0.3, 0.08, Math.sin(a) * 0.3]], 0.022, this.dark, group); this.sphere(Math.cos(a) * 0.3, 0.045, Math.sin(a) * 0.3, [0.045, 0.045, 0.035], this.dark, group); }
-        for (const dx of [-0.29, 0.29]) { this.box(0.035, 0.2, 0.035, dx, 0.6, 0.05, this.dark, group); this.box(0.06, 0.035, 0.3, dx, 0.71, 0, this.dark, group); }
-      } else for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.line([[sx * 0.17, 0.44, sz * 0.16], [sx * 0.27, 0.035, sz * 0.26]], 0.025, white, group);
-      this.batch(group);
-    };
-    // One continuous double-sided island, plus the rear cross desk visible in photo 2.
-    this.table(-23.7, 0.74, 2.1, 1.48, 3.95, white);
-    this.table(-21.5, 0.74, -0.25, 2.35, 1.15, white);
-    for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
-      const x = -23.7 + side * 0.39, z = 0.7 + i * 1.3;
-      chair(-23.7 + side * 1.07, z, this.dark, -side * Math.PI / 2);
-      const desktopStart = this.root.children.length;
-      this.box(0.52, 0.32, 0.027, x + 0.13, 1.04, z - 0.22, this.dark);
-      this.box(0.018, 0.2, 0.018, x + 0.13, 0.86, z - 0.22, this.metal);
-      this.box(0.3, 0.018, 0.12, x + 0.1, 0.81, z + 0.1, this.dark);
-      this.box(0.28, 0.015, 0.2, x - 0.4, 0.8, z + 0.05, white);
-      const laptop = this.box(0.3, 0.22, 0.012, x - 0.35, 0.94, z - 0.21, this.metal); laptop.rotation.x = -0.25;
-      this.cylinder(0.036, 0.036, 0.18, x + 0.51, 0.87, z - 0.23, i % 2 ? orange : lime);
-      this.cylinder(0.035, 0.045, 0.07, x - 0.45, 0.825, z + 0.24, white);
-      this.box(0.14, 0.012, 0.075, x + 0.34, 0.81, z + 0.23, this.dark).rotation.y = i * 0.17;
-      this.box(0.17, 0.08, 0.09, x - 0.17, 0.84, z - 0.26, i % 2 ? white : orange);
-      this.box(0.12, 0.02, 0.055, x - 0.17, 0.889, z - 0.26, white);
-      for (let p = 0; p <= i; p++) this.box(0.21, 0.018, 0.28, x - 0.45, 0.81 + p * 0.022, z + 0.26, p % 2 ? white : upholstery).rotation.y = side * 0.12;
-      this.cylinder(0.045, 0.047, 0.22, x + 0.32, 0.9, z - 0.35, i === 0 ? lime : white);
-      this.cylinder(0.045, 0.045, 0.02, x + 0.32, 1.02, z - 0.35, orange);
-      this.line([[x + 0.1, 0.8, z - 0.3], [x + 0.5, 0.7, z - 0.36], [x + 0.45, 0.15, z - 0.4]], 0.006, this.dark);
-      const desktop = new THREE.Group(); desktop.position.set(x, 0, z); this.root.add(desktop); desktop.updateMatrixWorld();
-      for (const item of this.root.children.slice(desktopStart, -1)) desktop.attach(item);
-      desktop.rotation.y = -side * Math.PI / 2;
-      this.batch(desktop);
-      if (i === 1) {
-        const coat = new THREE.PlaneGeometry(0.55, 0.85, 24, 30), positions = coat.attributes.position;
-        for (let j = 0; j < positions.count; j++) positions.setZ(j, Math.sin(positions.getX(j) * 30) * 0.025 + Math.sin(positions.getY(j) * 6) * 0.06);
-        coat.computeVertexNormals(); const cloth = new THREE.Mesh(coat, upholstery); cloth.material.side = THREE.DoubleSide; cloth.position.set(-23.7 + side * 1.32, 0.75, z); cloth.rotation.y = Math.PI / 2; cloth.castShadow = true; this.root.add(cloth);
-      }
-      this.box(0.16, 0.42, 0.36, x, 0.23, z + 0.44, this.dark);
-      for (let p = 0; p < 3; p++) this.box(0.21, 0.004, 0.28, x + 0.12, 0.81 + p * 0.005, z + 0.22, white).rotation.y = p * 0.09;
-    }
-    chair(-21.3, 0.8); chair(-21.3, -1.02, this.dark, Math.PI);
-    this.box(0.06, 2.7, 2.7, -20.34, 1.35, 0.6, night);
-    for (const z of [-0.7, 0.6, 1.9]) this.box(0.34, 2.7, 0.035, -20.5, 1.35, z, aluminium);
-    for (const y of [0.15, 0.68, 1.21, 1.74, 2.27]) {
-      this.box(0.42, 0.035, 2.7, -20.53, y, 0.6, aluminium);
-      for (let i = 0; i < 4; i++) this.box(0.27, 0.28 + i % 2 * 0.08, 0.15, -20.52, y + 0.17, -0.45 + i * 0.28, i % 2 ? orange : jute);
-    }
-    this.box(5.4, 0.04, 0.05, -23, 2.7, 5.3, this.dark);
-    this.box(3.8, 2.7, 0.025, -23.8, 1.35, 5.3, this.glass);
-    const frost = new THREE.MeshStandardMaterial({ color: 0xd3d7d3, transparent: true, opacity: 0.74, roughness: 1 });
-    this.box(3.8, 1.65, 0.03, -23.8, 0.88, 5.29, frost);
-    for (let x = -25.4; x < -22; x += 0.26) this.box(0.07, 0.07, 0.008, x, 1.82, 5.32, white);
-    this.box(0.065, 2.7, 0.08, -21.9, 1.35, 5.3, this.dark);
-    const door = new THREE.Group(); door.position.set(-20.3, 0, 5.3); door.rotation.y = -1.18; this.root.add(door);
-    this.box(1.4, 2.6, 0.055, -0.7, 1.3, 0, this.wood, door);
-    this.box(0.16, 0.025, 0.06, -1.22, 1.05, 0.06, this.dark, door);
-    this.box(0.38, 0.63, 0.3, -20.65, 0.32, 4.4, white, this.root, 0.06);
-    const fan = this.cylinder(0.11, 0.11, 0.025, -20.65, 0.42, 4.57, this.dark); fan.rotation.x = Math.PI / 2;
-    // Shared lounge: acoustic ceiling rafts, warm joinery, communal table and soft seating.
-    const loungeStart = this.root.children.length, loungeRoofStart = this.roof.children.length;
-    this.box(11, 3.5, 0.15, -5, 1.75, -5.55, this.wood);
-    for (let x = -10.4; x < 0.4; x += 0.1) this.box(0.035, 3.4, 0.045, x, 1.75, -5.44, this.wood);
-    for (const x of [-8, -2]) for (const z of [-2.8, 1, 4]) {
-      this.box(3.6, 0.15, 2, x, 3.35, z, white, this.roof, 0.2);
-      this.cylinder(0.07, 0.07, 0.22, x, 3.14, z, this.ceramic, this.roof);
-      this.area([x, 3.1, z], [x, 0, z], 2, 1.2, 4, 0xffe0b7);
-    }
-    this.box(10.7, 0.04, 0.055, -5, 3.25, -5.42, this.led);
-    for (const x of [-9.6, 0]) this.cylinder(0.32, 0.32, 3.7, x, 1.85, 1, white);
-    this.box(0.62, 1.8, 0.6, -9.2, 0.9, -5, white);
-    this.box(0.53, 0.65, 0.025, -9.2, 1.15, -4.69, this.dark);
-    for (const x of [-9.33, -9.07]) this.cylinder(0.025, 0.025, 0.09, x, 1.18, -4.65, aluminium);
-    this.box(0.44, 0.045, 0.16, -9.2, 0.9, -4.62, this.dark);
-    for (const x of [-8.1, -6.95]) {
-      this.box(0.94, 1.94, 0.7, x, 0.97, -5, x < -7.5 ? white : this.dark, this.root, 0.04);
-      this.box(0.79, 1.6, 0.04, x, 0.96, -4.635, night);
-      this.box(0.028, 0.5, 0.045, x + 0.35, 1.04, -4.59, aluminium);
-      for (let y = 0.35; y < 1.7; y += 0.32) {
-        this.box(0.74, 0.018, 0.025, x, y - 0.1, -4.59, aluminium);
-        for (let i = 0; i < 5; i++) this.cylinder(0.035, 0.035, 0.16, x - 0.28 + i * 0.14, y, -4.61, i % 2 ? orange : lime);
-      }
-    }
-    this.box(4.9, 1.2, 0.25, -3.5, 1.65, -5.28, this.dark);
-    this.box(4.9, 0.035, 0.03, -3.5, 2.23, -5.12, this.led);
-    this.box(4.9, 0.06, 0.55, -3.5, 1.07, -5.05, this.wood);
-    for (const x of [-8, -2]) {
-      this.box(0.035, 0.05, 9, x, 3.6, -0.4, this.dark, this.roof);
-      for (const z of [-4, -0.5, 3.4]) this.cylinder(0.06, 0.06, 0.16, x, 3.49, z, this.dark, this.roof);
-    }
-    const duct = this.cylinder(0.18, 0.18, 10.2, -5, 3.48, -4.2, aluminium, this.roof); duct.rotation.z = Math.PI / 2;
-    this.box(7, 0.025, 3.5, -5.1, 0.018, -1.8, this.dark);
-    this.box(6.92, 0.008, 3.42, -5.1, 0.034, -1.8, jute);
-    const oval = new THREE.Shape(); oval.moveTo(-1.31, -0.64); oval.lineTo(1.31, -0.64); oval.absarc(1.31, 0, 0.64, -Math.PI / 2, Math.PI / 2, false); oval.lineTo(-1.31, 0.64); oval.absarc(-1.31, 0, 0.64, Math.PI / 2, Math.PI * 1.5, false);
-    const communal = new THREE.Mesh(new THREE.ExtrudeGeometry(oval, { depth: 0.055, bevelEnabled: true, bevelThickness: 0.009, bevelSize: 0.009, bevelSegments: 2, steps: 1, curveSegments: 64 }), this.wood);
-    communal.rotation.x = -Math.PI / 2; communal.position.set(-5.2, 0.74, -1.8); communal.castShadow = communal.receiveShadow = true; this.root.add(communal); this.surfaces.push(communal);
-    for (const x of [-6.5, -3.9]) { this.box(0.08, 0.73, 0.62, x, 0.365, -1.8, this.dark).rotation.z = x < -5 ? -0.15 : 0.15; this.box(0.14, 0.01, 0.075, x, 0.805, -1.8, this.metal); }
-    for (let i = 0; i < 3; i++) chair(-6.3 + i * 1.1, -2.9, i % 2 ? lime : upholstery, Math.PI, false);
-    this.box(2.9, 0.14, 0.46, -5.2, 0.47, -0.75, upholstery, this.root, 0.06);
-    for (const x of [-6.35, -4.05]) this.box(0.035, 0.41, 0.32, x, 0.205, -0.75, this.dark);
-    this.cylinder(0.085, 0.11, 0.17, -3.7, 0.89, -1.8, orange);
-    this.line([[-3.79, 0.96, -1.8], [-3.7, 1.11, -1.8], [-3.61, 0.96, -1.8]], 0.009, this.dark);
-    this.sofa(-7.4, 0, 2.5, 3.8, upholstery); this.sofa(-4.9, 0, 2.5, 1.3, orange);
-    this.surfaces.push(this.cylinder(0.65, 0.65, 0.055, -6.5, 0.46, 3.9, this.dark)); this.cylinder(0.15, 0.3, 0.42, -6.5, 0.21, 3.9, this.dark);
-    this.cylinder(0.42, 0.42, 0.4, -4.8, 0.2, 4.3, lime);
-    this.cylinder(0.38, 0.38, 0.37, -8, 0.19, 4.5, orange);
-    const shellMaterial = white.clone(); shellMaterial.side = THREE.DoubleSide;
-    const liningMaterial = orange.clone(); liningMaterial.onBeforeCompile = orange.onBeforeCompile; liningMaterial.customProgramCacheKey = orange.customProgramCacheKey; liningMaterial.side = THREE.DoubleSide;
-    for (const [scale, mat] of [[1, shellMaterial], [0.97, liningMaterial]] as const) {
-      const geometry = new THREE.PlaneGeometry(Math.PI * 1.35, 1, 48, 36), vertices = geometry.attributes.position;
-      for (let i = 0; i < vertices.count; i++) {
-        const a = vertices.getX(i), t = vertices.getY(i) + 0.5;
-        const width = 0.33 + 0.23 * Math.pow(Math.abs(t - 0.42) * 1.75, 0.7) + 0.1 * Math.sin(t * Math.PI);
-        vertices.setXYZ(i, Math.sin(a) * width, t * 1.26 - 0.3 * t ** 3 * (Math.abs(a) / (Math.PI * 0.675)) ** 2, -Math.cos(a) * (0.35 + t * 0.07) - t * 0.12);
-      }
-      geometry.computeVertexNormals();
-      const shell = new THREE.Mesh(geometry, mat);
-      shell.position.set(-1.8, 0.43, 1); shell.scale.set(scale, scale, scale); shell.castShadow = shell.receiveShadow = true; this.root.add(shell);
-    }
-    this.box(0.78, 0.18, 0.68, -1.8, 0.55, 1.08, orange, this.root, 0.14);
-    const backCushion = this.box(0.72, 0.64, 0.2, -1.8, 1.03, 0.66, orange, this.root, 0.18); backCushion.rotation.x = -0.14;
-    for (const dx of [-0.4, 0.4]) {
-      const arm = this.box(0.14, 0.18, 0.48, -1.8 + dx, 0.7, 1.06, orange, this.root, 0.1); arm.rotation.z = -dx * 0.45;
-    }
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.line([[-1.8 + sx * 0.2, 0.5, 1 + sz * 0.18], [-1.8 + sx * 0.33, 0.04, 1 + sz * 0.32]], 0.023, this.dark);
-    this.table(-1.9, 0.6, -0.65, 1.2, 0.55); this.box(0.55, 0.08, 0.4, -1.9, 0.68, -0.65, this.dark); this.cylinder(0.17, 0.17, 0.013, -1.9, 0.73, -0.65, this.dark);
-    this.box(1.3, 0.76, 0.06, -0.1, 1.2, -2.8, this.dark); this.box(0.05, 0.9, 0.05, -0.1, 0.45, -2.8, this.metal);
-    for (const x of [-3, -1.2]) { this.box(1.3, 1.6, 0.25, x, 0.8, 5, carpet, this.root, 0.13); this.box(1.05, 0.3, 0.8, x, 0.5, 4.5, lime, this.root, 0.12); for (const dx of [-0.6, 0.6]) this.box(0.15, 1.5, 0.9, x + dx, 0.8, 4.6, carpet, this.root, 0.1); }
-    this.plant(-9, 0, 4.6, 0.65); this.plant(-0.4, 0, -4.8, 0.65);
-    // Keep the photographed lounge beside the office and away from the cube exhibition.
-    const lounge = new THREE.Group(); lounge.add(...this.root.children.slice(loungeStart)); lounge.position.x = -7; this.root.add(lounge);
-    const loungeRoof = new THREE.Group(); loungeRoof.add(...this.roof.children.slice(loungeRoofStart)); loungeRoof.position.x = -7; this.roof.add(loungeRoof);
-    // Three phone pods: white rounded frames, grey felt, desk and one stool each.
-    this.box(8, 3.7, 0.1, -17, 1.85, 7.8, this.wood);
-    this.box(7, 0.12, 3.2, -17, 3.35, 10, white, this.roof, 0.12);
-    this.area([-17, 3.2, 11], [-17, 0, 9], 5, 2, 4, 0xffe8d1);
-    for (let i = 0; i < 3; i++) {
-      const x = -18 + i * 1.5, z = 8.7;
-      this.platform(1.3, 1.4, x, 0.06, z, carpet);
-      this.box(1.3, 2.25, 0.14, x, 1.18, z - 0.7, white, this.root, 0.1);
-      for (const dx of [-0.6, 0.6]) this.box(0.12, 2.3, 1.5, x + dx, 1.2, z, white, this.root, 0.08);
-      this.box(1.3, 0.15, 1.5, x, 2.35, z, white, this.root, 0.06);
-      this.box(1.02, 2.05, 0.025, x, 1.18, z - 0.615, upholstery);
-      for (const dx of [-0.525, 0.525]) {
-        this.box(0.025, 2.05, 1.24, x + dx, 1.18, z, upholstery);
-        this.box(0.025, 0.025, 1.1, x + dx, 2.25, z, this.led);
-      }
-      this.box(1.04, 0.025, 0.045, x, 2.25, z + 0.55, this.led);
-      this.surfaces.push(this.box(0.38, 0.05, 1, x - 0.32, 1.05, z, white, this.root, 0.025));
-      for (const dz of [-0.32, 0.32]) this.cylinder(0.028, 0.028, 0.008, x - 0.38, 1.079, z + dz, this.dark);
-      for (let j = 0; j < 9; j++) this.box(0.025, 0.06, 0.012, x - 0.2 + j * 0.05, 2.36, z + 0.758, this.dark);
-      this.cylinder(0.2, 0.2, 0.075, x, 0.7, z, upholstery); this.cylinder(0.028, 0.028, 0.59, x, 0.37, z, this.metal); this.cylinder(0.24, 0.24, 0.035, x, 0.09, z, this.metal);
-      this.box(0.045, 0.25, 0.34, x + 0.18, 0.89, z, upholstery, this.root, 0.045);
-      const footrest = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.013, 8, 32), aluminium); footrest.rotation.x = Math.PI / 2; footrest.position.set(x, 0.33, z); this.root.add(footrest);
-      const podDoor = new THREE.Group(); podDoor.position.set(x - 0.52, 0, z + 0.72); podDoor.rotation.y = i === 2 ? -1 : 0; this.root.add(podDoor);
-      this.box(1.04, 2.1, 0.02, 0.52, 1.2, 0, this.glass, podDoor);
-      this.box(0.15, 0.025, 0.035, 0.85, 1.15, 0.06, aluminium, podDoor);
-      for (const y of [0.4, 1.95]) this.box(0.065, 0.09, 0.04, 0.04, y, 0.02, aluminium, podDoor);
-      this.box(0.22, 0.055, 0.055, 0.23, 2.19, 0.025, aluminium, podDoor);
-      this.area([x, 2.2, z], [x, 0, z], 0.9, 0.9, i === 2 ? 6 : 1, 0xf1f0e7);
-    }
-  }
   private configureCityFacade(material: THREE.MeshStandardMaterial, variant: number) {
     material.onBeforeCompile = shader => {
       shader.vertexShader = 'varying vec3 vFacadePosition; varying vec3 vFacadeNormal;\n' + shader.vertexShader;
@@ -1379,7 +1210,8 @@ export class SpaceRoom {
   }
   private mirror(width: number, height: number, position: [number, number, number], parent = this.root) {
     const horizontal = height >= 10 || position[1] < 0.1;
-    const mirror = new Reflector(new THREE.PlaneGeometry(width, height), { color: horizontal ? this.palette.mirror : 0xffffff, textureWidth: 512, textureHeight: 512, clipBias: 0.001, multisample: 0 });
+    const clipBias = this.style === 'company' && !horizontal ? 0 : .001;
+    const mirror = new Reflector(new THREE.PlaneGeometry(width, height), { color: horizontal ? this.palette.mirror : 0xffffff, textureWidth: 512, textureHeight: 512, clipBias, multisample: 0 });
     const material = mirror.material as THREE.ShaderMaterial;
     material.uniforms.uTexel = { value: new THREE.Vector2(1 / 1024, 1 / 1024) };
     material.uniforms.uPolish = { value: horizontal ? 0.58 : 0.94 };
@@ -1408,8 +1240,9 @@ export class SpaceRoom {
 
   resize(width: number) {
     if (this.disposed) return;
-    const size = width < 600 ? 384 : 768;
     for (const mirror of this.mirrors) {
+      const size = mirror.userData.x5FloorGloss ? (width < 600 ? 192 : 384)
+        : width < 600 ? 384 : mirror.userData.x5Glass ? 512 : 768;
       mirror.getRenderTarget().setSize(size, size);
       (mirror.material as THREE.ShaderMaterial).uniforms.uTexel.value.set(1 / size, 1 / size);
     }
@@ -1445,6 +1278,7 @@ export class SpaceRoom {
         this.distantMeshes=undefined;
       }
     }
+    this.galleryDoors?.(camera.position);
     // Load the detailed cars only when their wing is approached.
     const nearGarage = camera.position.distanceToSquared(new THREE.Vector3(21, 1, -10)) < 24 * 24;
     if (this.style !== 'company' && !this.carsLoaded && nearGarage) {
@@ -1453,14 +1287,21 @@ export class SpaceRoom {
     }
     this.root.traverse(child => { if (child.name.startsWith('car-concept')) child.visible = nearGarage || cutaway; });
     // A fixed light count avoids recompiling every material when changing styles.
-    const nearby = [...this.lights].sort((a, b) => b.intensity * b.width * b.height / (4 + b.position.distanceToSquared(camera.position)) - a.intensity * a.width * a.height / (4 + a.position.distanceToSquared(camera.position))).slice(0, this.lightSlots.length);
+    const nearby = this.lights.length <= this.lightSlots.length ? this.lights : [...this.lights].sort((a, b) => b.intensity * b.width * b.height / (4 + b.position.distanceToSquared(camera.position)) - a.intensity * a.width * a.height / (4 + a.position.distanceToSquared(camera.position))).slice(0, this.lightSlots.length);
     this.lightSlots.forEach((slot, i) => { const source = nearby[i]; if (source) { slot.copy(source); slot.intensity = source.intensity; } else slot.intensity = 0; });
     this.roof.visible = !cutaway;
     this.back.visible = true;
     for (const mirror of this.mirrors) {
       const world = mirror.getWorldPosition(new THREE.Vector3());
       const distance = camera.position.distanceTo(world);
-      mirror.visible = this.style === 'company' ? mirror !== this.floor && distance < 14 : (mirror === this.floor ? distance < 85 : world.y > 5 ? distance < 23 : distance < 85);
+      if (mirror.userData.x5FloorGloss) {
+        mirror.visible = !cutaway && camera.position.y > .02 && camera.position.z > 2;
+      } else if (mirror.userData.x5Glass) {
+        // The last corner fades out at 7 m, before the pass is retired.
+        mirror.visible = distance < 9 && !cutaway;
+      } else {
+        mirror.visible = this.style === 'company' ? mirror !== this.floor && distance < 25 : (mirror === this.floor ? distance < 85 : world.y > 5 ? distance < 23 : distance < 85);
+      }
     }
     this.glass.opacity = this.root.userData.spaceArchitecture === 'rubik-atrium' ? (cutaway ? 0.07 : 0.30) : cutaway ? 0.035 : 0.075;
   }
@@ -1471,6 +1312,7 @@ export class SpaceRoom {
     this.enter();
     this.textures.forEach(t => t.dispose());
     this.root.removeFromParent();
+    this.disposeCorner?.();
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
     this.root.traverse(o => {
@@ -1487,4 +1329,37 @@ export class SpaceRoom {
     geometries.forEach(g => g.dispose());
     materials.forEach(m => { for (const value of Object.values(m)) if (value instanceof THREE.Texture) value.dispose(); m.dispose(); });
   }
+}
+
+// The exported hinge groups include the pulls, patches and etched bands.
+// Use distance along the doorway normal, not elapsed frames. This keeps a
+// fast walker, a paused film frame and the same shot after a seek in sync.
+function galleryDoors(objects: THREE.Object3D[]) {
+  const leaves = objects.filter(o => Number.isFinite(o.userData.spaceDoorSwing))
+    .sort((a, b) => a.userData.spaceDoorSwing - b.userData.spaceDoorSwing);
+  if (leaves.length !== 2) return;
+  const [a, b] = leaves.map(o => o.getWorldPosition(new THREE.Vector3()));
+  const centre = a.clone().lerp(b, .5);
+  const axis = b.sub(a).normalize();
+  const closed = leaves.map(leaf => leaf.quaternion.clone());
+  const spin = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  let previous = -1;
+  return (eye: THREE.Vector3) => {
+    const x = eye.x - centre.x, z = eye.z - centre.z;
+    const along = Math.abs(x * axis.x + z * axis.z);
+    const normal = x * axis.z - z * axis.x;
+    // Swing into the landing. Reserve the entire one-metre arc on that
+    // side before starting to close. Passing parallel in the lounge at a
+    // distance leaves both leaves shut, as in the recorded walkthrough.
+    const outside = Math.hypot(Math.max(0, normal - .46, -normal - 1.42), Math.max(0, along - 1.02));
+    const gap = Math.max(outside, eye.y - 2.65);
+    const open = 1 - THREE.MathUtils.smoothstep(gap, 0, 1.34);
+    if (open === previous) return;
+    previous = open;
+    leaves.forEach((leaf, i) => {
+      spin.setFromAxisAngle(up, open * leaf.userData.spaceDoorSwing);
+      leaf.quaternion.copy(closed[i]).multiply(spin);
+      leaf.updateMatrixWorld(true);
+    });
+  };
 }

@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import type { RoadLights } from './road-fleet/road-lights';
 import { CityGeometry, type MaterialFactory } from './space-shanghai-geometry';
 import { isShanghaiWalkway, shanghaiRoadWidth, shanghaiStreetMaterial } from './space-shanghai-streets';
 import { waibaiduDeck, waibaiduLevel } from './space-bund-waibaidu-grade';
 import { zhapuBridgeDrives } from './space-shanghai-bund-zhapu-bridge-grade';
 import { postBridgeDrives } from './space-shanghai-bund-post-bridge-grade';
+import { attachNanpuLighting } from './space-shanghai-nanpu-lighting';
+import { createNanpuBridgePrecisionDetail } from './space-shanghai-nanpu-detail';
+import { createLupuBridgeDetail } from './space-shanghai-lupu-detail';
+import { createWaibaiduBridgeEnhancement } from './space-bund-waibaidu-enhancement';
 import type { Vec3 } from './space-state';
 
 type Point = [number, number];
@@ -84,6 +89,11 @@ export function createShanghaiBridges(material: MaterialFactory) {
   const concrete = material(0xd0cec2, .06, .76), steel = material(0xdce0db, .36, .42), historicSteel = material(0x7c8883, .5, .5);
   const asphalt = material(0x373c3d, .02, .95), paint = material(0xdad5bc, .05, .8), cable = material(0xbcc3bf, .5, .36);
   const light = material(0xf6d69a, .1, .35, 2.2);
+  // Narrow under-deck service members stay outside the traffic envelope. They
+  // are structural cues for the river camera, rather than a second walkable
+  // surface. The low-intensity markers make the maintenance edge legible at
+  // night without competing with the existing bridge-edge light strips.
+  const serviceSteel = material(0x66716e, .52, .5), serviceMarker = material(0xe6b878, .08, .4, .42);
   // Baked facade wash approximates architectural floodlights at night; no measured
   // fixture photometry is available. Keep it off the road surface and foundations.
   const towerWash = material(0xd0cec2, .06, .76, .24), archWash = material(0xdce0db, .36, .42, .18);
@@ -100,6 +110,22 @@ export function createShanghaiBridges(material: MaterialFactory) {
       for (const railY of [.4, 1.05]) g.box([.08, .08, b.length], [side * (half - .18), y + railY, 0], steel);
       for (let z = -b.length / 2; z <= b.length / 2; z += 3) g.box([.085, 1.12, .085], [side * (half - .18), y + .56, z], steel);
       g.box([.12, .12, b.length], [side * (half - .1), y - .4, 0], light);
+      if (!small) {
+        const catwalkX = side * (half - 1.38), catwalkLength = b.length - 18;
+        g.box([.54, .12, catwalkLength], [catwalkX, y - 1.14, 0], serviceSteel);
+        g.box([.08, .08, catwalkLength], [catwalkX, y - .56, 0], serviceSteel);
+        for (let z = -catwalkLength / 2 + 10; z < catwalkLength / 2 - 8; z += 8) {
+          g.box([.07, .52, .07], [catwalkX, y - .85, z], serviceSteel);
+          g.box([.08, .05, .08], [catwalkX, y - .98, z], serviceMarker);
+        }
+        // Three short access ladders tie the deck edge to the maintenance
+        // level. They sit at the side fascia and leave the river channel open.
+        for (const z of [-catwalkLength / 2 + 16, 0, catwalkLength / 2 - 16]) {
+          g.box([.10, 1.46, .10], [catwalkX, y - .38, z], serviceSteel);
+          for (let rung = 0; rung < 4; rung++)
+            g.box([.52, .07, .07], [catwalkX, y - .92 + rung * .30, z], serviceSteel);
+        }
+      }
       const lanes = small ? 1 : 3;
       for (let lane = 1; lane < lanes; lane++) for (let z = -b.length / 2 + 4; z < b.length / 2 - 4; z += 12)
         g.box([.15, .025, 5], [side * roadHalf * lane / lanes, y + .025, z], paint);
@@ -196,17 +222,40 @@ export function createShanghaiBridges(material: MaterialFactory) {
       }
       for (const z of [-53.5, 0, 53.5]) g.box([19, 5.2, z ? 4 : 5.5], [0, 1.5, z], concrete);
     }
-    root.add(g.finish());
+    const bridgeRoot = g.finish();
+    if (id === 'nanpu') {
+      attachNanpuLighting(bridgeRoot);
+      root.add(createNanpuBridgePrecisionDetail(material));
+    }
+    if (id === 'lupu') root.add(createLupuBridgeDetail(material));
+    if (id === 'waibaidu') root.add(createWaibaiduBridgeEnhancement(material));
+    root.add(bridgeRoot);
   }
   return root;
 }
 
+// Collision and geometry use the same subdivisions. Only the detailed
+// approaches carry a 1.6 m concrete slab. Named spans have their own mesh.
+export const bridgeSliceCount = (length: number) => Math.ceil(length / 8);
+
+export function bridgeSlice(r: ShanghaiRoad, a: Point, b: Point, from: number, to: number, j: number, count: number) {
+  const t0 = j / count, t1 = (j + 1) / count;
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const ax = a[0] + dx * t0, az = a[1] + dz * t0, bx = a[0] + dx * t1, bz = a[1] + dz * t1;
+  const ay = THREE.MathUtils.lerp(from, to, t0), by = THREE.MathUtils.lerp(from, to, t1);
+  const named = r.bridge && !!roadBridgeAt(r, [(ax + bx) / 2, (az + bz) / 2]);
+  const detailed = r.bridge && !named && Math.min(ay, by) >= 2 &&
+    Object.values(SHANGHAI_BRIDGES).some(b => Math.hypot(ax - b.x, az - b.z) < (b.length > 200 ? 1050 : 85));
+  return { t0, t1, ax, az, bx, bz, ay, by, named, depth: detailed ? 1.6 : undefined };
+}
+
 export function createShanghaiRoads(roads: ShanghaiRoad[], material: MaterialFactory,
-  modelledSurfaces = new Set<number>(), replacementOnly = false) {
+  modelledSurfaces = new Set<number>(), replacementOnly = false, lamps?: RoadLights) {
   const g = new CityGeometry(), elevations = roadLevels(roads, false);
   g.group.name = 'Shanghai roads and graded approaches';
   const asphalt = shanghaiStreetMaterial(material, false, true), concrete = material(0xafafa3, 0, .82), steel = material(0xb3b8b0, .25, .6);
   const paving = shanghaiStreetMaterial(material, true);
+  lamps?.receive(asphalt); lamps?.receive(paving);
   // OSM crossings overlap the road in plan. Asphalt must win their coincident
   // depth; paint is supplied separately by the detailed Bund streetscape.
   paving.polygonOffset = true; paving.polygonOffsetFactor = 1; paving.polygonOffsetUnits = 2;
@@ -226,33 +275,29 @@ export function createShanghaiRoads(roads: ShanghaiRoad[], material: MaterialFac
       const a = r.points[i - 1], b = r.points[i], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
       if (len < .01) continue;
       const width = shanghaiRoadWidth(r), nx = -dz / len * width / 2, nz = dx / len * width / 2;
-      const steps = r.bridge ? Math.ceil(len / 8) : 1;
+      const steps = r.bridge ? bridgeSliceCount(len) : 1;
       for (let j = 0; j < steps; j++) {
-        const t0 = j / steps, t1 = (j + 1) / steps;
-        const ax = a[0] + dx * t0, az = a[1] + dz * t0, bx = a[0] + dx * t1, bz = a[1] + dz * t1;
-        if (r.bridge && roadBridgeAt(r, [(ax + bx) / 2, (az + bz) / 2])) continue;
-        const ay = THREE.MathUtils.lerp(elevations[index][i - 1], elevations[index][i], t0), by = THREE.MathUtils.lerp(elevations[index][i - 1], elevations[index][i], t1);
+        const {t0,t1,ax,az,bx,bz,ay,by,named,depth} =
+          bridgeSlice(r,a,b,elevations[index][i-1],elevations[index][i],j,steps);
+        if (named) continue;
         surfacePositions.push(ax - nx, ay, az - nz, ax + nx, ay, az + nz, bx + nx, by, bz + nz, ax - nx, ay, az - nz, bx + nx, by, bz + nz, bx - nx, by, bz - nz);
         if (!isShanghaiWalkway(r)) {
           const lit = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified'].includes(r.kind ?? '') && width >= 5;
           const start = lit ? (along + len * t0) / 34 : -1000, end = lit ? (along + len * t1) / 34 : -1000;
           roadUV.push(start, -1, start, 1, end, 1, start, -1, end, 1, end, -1);
         }
-        if (!r.bridge || Math.min(ay, by) < 2) continue;
-        // Detailed supports are limited to the bridge approaches, not every city viaduct.
-        const detailed = Object.values(SHANGHAI_BRIDGES).some(b => Math.hypot(ax - b.x, az - b.z) < (b.length > 200 ? 1050 : 85));
-        if (!detailed) continue;
+        if (!depth) continue;
         for (const side of [-1, 1]) {
           const v0: Vec3 = [ax + side * nx, ay, az + side * nz], v1: Vec3 = [bx + side * nx, by, bz + side * nz];
           const a = side === 1 ? v1 : v0, b = side === 1 ? v0 : v1;
-          sidePositions.push(...a, ...b, b[0], b[1] - 1.6, b[2], ...a, b[0], b[1] - 1.6, b[2], a[0], a[1] - 1.6, a[2]);
+          sidePositions.push(...a, ...b, b[0], b[1] - depth, b[2], ...a, b[0], b[1] - depth, b[2], a[0], a[1] - depth, a[2]);
           g.beam([v0[0], ay + .8, v0[2]], [v1[0], by + .8, v1[2]], .13, steel);
           g.box([.12, .9, .12], [v0[0], ay + .45, v0[2]], steel);
         }
-        sidePositions.push(ax - nx, ay - 1.6, az - nz, bx + nx, by - 1.6, bz + nz, ax + nx, ay - 1.6, az + nz,
-          ax - nx, ay - 1.6, az - nz, bx - nx, by - 1.6, bz - nz, bx + nx, by - 1.6, bz + nz);
+        sidePositions.push(ax - nx, ay - depth, az - nz, bx + nx, by - depth, bz + nz, ax + nx, ay - depth, az + nz,
+          ax - nx, ay - depth, az - nz, bx - nx, by - depth, bz - nz, bx + nx, by - depth, bz + nz);
         pierDistance += len / steps;
-        if (pierDistance >= 32) { pierDistance %= 32; g.box([2.3, ay - 1.6, 2.3], [ax, (ay - 1.6) / 2, az], concrete); }
+        if (pierDistance >= 32) { pierDistance %= 32; g.box([2.3, ay - depth, 2.3], [ax, (ay - depth) / 2, az], concrete); }
       }
       along += len;
     }

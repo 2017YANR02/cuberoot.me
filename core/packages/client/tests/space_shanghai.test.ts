@@ -1,6 +1,3 @@
-import { postBridgeTrack } from '@/app/[lang]/space/space-shanghai-bund-post-bridge-grade';
-import { zhapuBridgeTrack } from '@/app/[lang]/space/space-shanghai-bund-zhapu-bridge-grade';
-import { HuangpuSailing } from '@/app/[lang]/space/space-shanghai-sailing';
 import { BundDrone } from '@/app/[lang]/space/space-bund-drone';
 import { BundJourney, BundPromenade, bundRoads } from '@/app/[lang]/space/space-bund-journey';
 import { shanghaiDistantGlass } from '@/app/[lang]/space/space-shanghai-distant-glass';
@@ -21,6 +18,12 @@ import { createShanghaiSupertalls } from '@/app/[lang]/space/space-shanghai-supe
 import { shanghaiWindowTexture } from '@/app/[lang]/space/space-shanghai-facades';
 import { ShanghaiTraffic, shanghaiTrafficTracks, sampleShanghaiTraffic } from '@/app/[lang]/space/space-shanghai-traffic';
 import { ShanghaiFacadeLighting } from '@/app/[lang]/space/space-shanghai-lighting';
+import { HuangpuSailing } from '@/app/[lang]/space/space-shanghai-sailing';
+import { postBridgeTrack } from '@/app/[lang]/space/space-shanghai-bund-post-bridge-grade';
+import { ShanghaiTerrain } from '@/app/[lang]/space/space-shanghai-terrain';
+import { boxOrigin, boxBearing, boxId, groundFootprints, mangoBoxPass } from '@/app/[lang]/space/space-shanghai-xuhui26-mango-box-plan';
+import { bindQiantanPark } from '@/app/[lang]/space/space-shanghai-qiantan-riverfront-public-safe';
+import { zhapuBridgeTrack } from '@/app/[lang]/space/space-shanghai-bund-zhapu-bridge-grade';
 
 const windows = new THREE.Texture();
 
@@ -192,6 +195,28 @@ const inside = (x: number, z: number, ring: number[][]) => {
 };
 
 describe('Shanghai geographic asset and river cruise', () => {
+  it('opens the suspended office passage to walkers while keeping cars, cores and planting out of it', () => {
+    const host = data.polygons.find(p => p.id === boxId)!;
+    const original = new ShanghaiTerrain([], [], [host]);
+    const terrain = new ShanghaiTerrain([], [], [host]);
+    expect(terrain.openArcade(host, mangoBoxPass, groundFootprints)).toBe(true);
+    const c = Math.cos(boxBearing), s = Math.sin(boxBearing);
+    const point = (u:number, v:number) =>
+      [boxOrigin[0]+u*c-v*s, boxOrigin[1]+u*s+v*c] as const;
+    expect(original.floor(...boxOrigin)).toBeNull();
+    for (let i = -21; i <= 21; i += .25) expect(terrain.floor(...point(i,0))).not.toBeNull();
+    expect(terrain.floor(...boxOrigin,undefined,1.85)).toBeNull();
+    for (const v of [-8,8]) expect(terrain.floor(...point(0,v))).toBeNull();
+    expect(terrain.floor(...point(25,-10))).toBeNull();
+  });
+
+  it('keeps the Qiantan coping slope, running track and raised wooden floor at their rendered heights', () => {
+    const terrain = new ShanghaiTerrain([], [], []);
+    bindQiantanPark(new THREE.Group(), -.65, terrain);
+    expect(terrain.floor(-3048.1 + .6,10339.4)).toBeCloseTo(-.444,2);
+    expect(terrain.floor(-3048.1 + 7,10339.4)).toBeCloseTo(-.605,3);
+    expect(terrain.floor(-3002.2,10362.2)).toBeCloseTo(-.521,3);
+  });
   const settleLights = (pool: ShanghaiFacadeLighting, camera: THREE.Camera, night = 1) => {
     for (let frame = 0; frame < 40; frame++) pool.update(camera, night, 1 / 60);
     expect(pool.transitioning).toBe(false);
@@ -537,12 +562,16 @@ describe('Shanghai geographic asset and river cruise', () => {
     const position = new THREE.Vector3(), direction = new THREE.Vector3();
     for(const track of tracks) {
       const road=data.roads[track.road];
+      // The post office and Zhapu bridges have surveyed deck stations,
+      // including both approaches. They replace the coarse map vertices.
       const deck = postBridgeTrack(road) ?? zhapuBridgeTrack(road);
-      if (road.oneway === 1) expect(track.points[0].x).toBe(deck?.[0].x ?? road.points[0][0]);
-      if (deck) expect(track.points).toEqual(deck[0].equals(track.points[0]) ? deck : [...deck].reverse());
+      if (deck) {
+        if (road.oneway === -1 || (!road.oneway && track.points[0].equals(deck.at(-1)!))) deck.reverse();
+        expect(track.points).toEqual(deck);
+      } else if (road.oneway===1) expect(track.points[0].x).toBe(road.points[0][0]);
       for(let i=0;i<track.points.length;i++) {
         const p=track.points[i], ri=road.points.findIndex(([x,z])=>x===p.x&&z===p.z);
-        if (!deck) expect(p.y).toBe(heights[track.road][ri]);
+        expect(p.y).toBe(deck ? deck[i].y : heights[track.road][ri]);
         sampleShanghaiTraffic(track,track.distances[i],position,direction);
         expect(position.toArray().every(Number.isFinite)).toBe(true);
         expect(position.y).toBeCloseTo(p.y,6);
@@ -556,8 +585,9 @@ describe('Shanghai geographic asset and river cruise', () => {
   });
 
   it('moves finite instanced cars, stays paused at the same time and caps desktop and narrow allocations', () => {
-    for(const [narrow,count] of [[false,1200],[true,420]] as const) {
+    for(const [narrow,count] of [[false,820],[true,300]] as const) {
       const traffic=new ShanghaiTraffic(data.roads,()=>new THREE.MeshStandardMaterial(),narrow);
+      expect(traffic.root.userData.trafficDensity).toBe('low');
       expect(traffic.root.userData.cars).toBe(count); expect(traffic.root.children).toHaveLength(7);
       const meshes=traffic.root.children as THREE.InstancedMesh[];
       const before=Array.from(meshes[0].instanceMatrix.array);
@@ -585,9 +615,10 @@ describe('Shanghai geographic asset and river cruise', () => {
   it('keeps boat buffers and bounds unchanged while paused, with camera lighting still updating', () => {
     const city = Object.create(ShanghaiScene.prototype) as ShanghaiScene;
     const boats = new THREE.InstancedMesh(new THREE.BoxGeometry(2, 1, 4), new THREE.MeshBasicMaterial(), 3);
-    const route = new THREE.LineCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1000, 0, 0));
+    const route = HuangpuSailing.route([[0,0], [1000,0]]);
     const lighting = { update: vi.fn(() => false), transitioning: false };
-    Object.assign(city, { sailing: new HuangpuSailing(), boats, boatDetails: [], elapsed: 0, lastTime: 0, route, night: { value: 0 }, facadeLighting: lighting });
+    Object.assign(city, { boats, boatDetails: [], sailing: new HuangpuSailing(), distance: 0,
+      elapsed: 0, lastTime: 0, route, night: { value: 0 }, facadeLighting: lighting });
     const camera = new THREE.PerspectiveCamera(), target = new THREE.Vector3();
     const bounds = vi.spyOn(boats, 'computeBoundingSphere');
     try {
@@ -989,7 +1020,7 @@ describe('Shanghai geographic asset and river cruise', () => {
     expect(entrance.intersectObject(hsbc, true)).toHaveLength(0);
     // Window panes sit behind the masonry; a plinth must not seal an arched door.
     for (const [building, probes] of [
-      [hsbc, [[-28.5, 14.2, .6], [-30, 14.2, -.06], [-.45, 4.3, .6], [1.65, 5.35, -.06]]],
+      [hsbc, [[-28.5, 14.2, .6], [-30, 14.2, -.06], [-6.65, 1.3, .6], [-.45, 4.3, .6], [1.65, 5.35, -.06]]],
       [customs, [[-.55, 17.6, .6], [-10, 17.6, -.06], [-.45, 1.2, .6], [1.65, 5.45, -.06]]],
     ] as const) for (const [x, y, depth] of probes) {
       const origin = building.localToWorld(new THREE.Vector3(x, y, -10));
@@ -998,6 +1029,13 @@ describe('Shanghai geographic asset and river cruise', () => {
       expect(hit, `${building.name} opening at ${x},${y}`).toBeDefined();
       expect(building.worldToLocal(hit.point).z, building.name + x + "," + y).toBeCloseTo(depth, 4);
     }
+    // The centre arch at No. 12 now opens into the hall. Require both the
+    // unobstructed entrance and its glazed fanlight above the spring line.
+    const door = new THREE.Vector3(0,0,1).transformDirection(hsbc.matrixWorld);
+    const through = (y: number) => new THREE.Raycaster(
+      hsbc.localToWorld(new THREE.Vector3(-.45,y,-10)),door,0,14).intersectObject(hsbc,true);
+    expect(through(1.3)).toHaveLength(0);
+    expect(through(4.15)[0]?.distance).toBeCloseTo(10.6,4);
     const garden = architecture.getObjectByName('Tomson Riviera podium and garden')!;
     const peacePlan = data.polygons.find(p => p.id === 'relation/2376366')!;
     expect(peacePlan.holes).toHaveLength(3);
@@ -1057,7 +1095,8 @@ describe('Shanghai geographic asset and river cruise', () => {
     expect(estate.children.length).toBeGreaterThan(15);
     expect(estateFaces).toBeGreaterThan(50000);
     expect(meshes-estate.children.length).toBe(100);
-    expect(triangles-estateFaces).toBe(690514);
+    // The Commercial Bank attic now has a 64-sided stairwell cutout.
+    expect(triangles-estateFaces).toBe(690448 + 64 + 2);
     for (const m of materials) m.dispose();
   });
 
@@ -1157,13 +1196,19 @@ describe('Shanghai geographic asset and river cruise', () => {
   it('pauses without advancing, clamps long frames, and stops exactly at the end', () => {
     // Exercise the runtime camera update without fetch, DOM or GPU allocation.
     const city = Object.create(ShanghaiScene.prototype) as ShanghaiScene;
-    Object.assign(city, { sailing: new HuangpuSailing(), cruiseView: 'air', boatDetails: [],
-      boats: new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1), lastTime: 1000, elapsed: 0, distance: 0, cruising: false, changed: () => {} });
-    city.route = new THREE.CurvePath(); city.route.add(new THREE.LineCurve3(new THREE.Vector3(), new THREE.Vector3(0, 0, 100)));
+    const boats = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1);
+    const changed = vi.fn();
+    Object.assign(city, { lastTime: 1000, elapsed: 0, distance: 0, cruising: false, changed, boats, boatDetails: [],
+      sailing: new HuangpuSailing(), cruiseView: 'air', cruiseSpeedScale: 1 });
+    city.route = HuangpuSailing.route([[0,0],[0,100]]);
     const camera = new THREE.PerspectiveCamera(), target = new THREE.Vector3();
-    city.update(2000, false, camera, target); expect(city.distance).toBe(0);
-    city.cruising = true; city.update(3000, false, camera, target); expect(city.distance).toBe(9.5);
-    city.distance = 99; city.update(3100, false, camera, target); expect(city.distance).toBe(100); expect(city.cruising).toBe(false);
-    city.update(3200, true, camera, target); expect(city.distance).toBe(100);
+    try {
+      city.update(2000, false, camera, target); expect(city.distance).toBe(0);
+      city.cruising = true; city.update(3000, false, camera, target); expect(city.distance).toBe(9.5);
+      city.cruiseView = 'deck'; city.distance = 99;
+      city.update(3100, false, camera, target); expect(city.distance).toBeCloseTo(99.96); expect(city.cruising).toBe(true);
+      city.update(3200, false, camera, target); expect(city.distance).toBe(100); expect(city.cruising).toBe(false);
+      city.update(3300, true, camera, target); expect(city.distance).toBe(100); expect(changed).toHaveBeenCalledTimes(1);
+    } finally { boats.dispose(); boats.geometry.dispose(); boats.material.dispose(); }
   });
 });

@@ -171,7 +171,13 @@ export function threeKit(lots: Lot, material: MaterialFactory, font: Font) {
     if (lo > .15) quad(f(-a,lo), f(a,lo), f(a,lo,-depth), f(-a,lo,-depth), lining);
     // Glaze the entire opening behind the masonry. One continuous pane
     // keeps the curtains and interior glow coherent across an arched head.
-    if (glass) strip(f, 0, (top + lo) / 2, -depth, w, top - lo, glass);
+    // A thin dark backing sits another 18 mm behind the glass to preserve
+    // room depth at the oblique river views. Lit panes still show through it.
+    if (glass) {
+      strip(f, 0, (top + lo) / 2, -depth - .018, Math.max(.04, w - .08),
+        Math.max(.04, top - lo - .08), m.shade);
+      strip(f, 0, (top + lo) / 2, -depth, w, top - lo, glass);
+    }
     if (!rise) {
       quad(f(-a,h,-depth), f(a,h,-depth), f(a,h), f(-a,h), lining);
       if (cap > top) strip(f, 0, (cap + top) / 2, 0, w, cap - top, m.stone);

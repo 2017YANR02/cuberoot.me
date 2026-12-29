@@ -171,4 +171,5 @@ export function fascia(k:CabKit,seal:Finish,matte:Finish) {
       }
     }
   }
+  return red;
 }

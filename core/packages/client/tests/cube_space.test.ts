@@ -1,3 +1,5 @@
+import { TravelMotion } from '@/app/[lang]/space/space-travel-motion';
+import { readGamepadInput, TravelKeys, travelForward, travelLateral } from '@/app/[lang]/space/space-input-controller';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import Cube from '@/components/puzzle-models/nxn/cube';
@@ -11,6 +13,9 @@ import { mirrorFaces } from '@/components/puzzle-models/mirror/mirrorGeometry';
 import { CUBE_FILL } from '@/lib/cube-colors';
 import { COLORS } from '@cuberoot/puzzle-render-core/engine/define';
 import { droneMovement, SpaceScene, surfaceHit, visibleBounds } from '@/app/[lang]/space/space-scene';
+import { travelKeys } from '@/app/[lang]/space/space-travel-settings';
+import { BundWalk, outdoorStart } from '@/app/[lang]/space/space-bund-walk';
+import { WalkJump } from '@/app/[lang]/space/space-walk-jump';
 import { SpaceRoom } from '@/app/[lang]/space/space-room';
 import { cityHorizon, sceneDaylight, weatherRoof } from '@/app/[lang]/space/space-weather';
 import { createUniforms } from '@/app/[lang]/space/abyssal/core/SharedUniforms.js';
@@ -18,7 +23,7 @@ import { OceanMesh } from '@/app/[lang]/space/abyssal/ocean/OceanMesh.js';
 import { Lightning } from '@/app/[lang]/space/abyssal/weather/Lightning.js';
 import { Weather as AbyssalWeather } from '@/app/[lang]/space/abyssal/weather/Weather.js';
 import { ISLAND, islandHeight } from '@/app/[lang]/space/space-island';
-import { BRIDGE_LIGHTS, RIVER_COLORS, WEATHER, VILLA_ROOMS, layoutTime, validSceneTime, type Weather } from '@/app/[lang]/space/space-state';
+import { BRIDGE_LIGHTS, RIVER_COLORS, WEATHER, VILLA_ROOMS, companyWalkStart, floorHeight, layoutTime, validSceneTime, type Weather } from '@/app/[lang]/space/space-state';
 import { commitLayout, ENVIRONMENTS, type Environment, INITIAL_LAYOUT, MAX_OBJECTS, MAX_OBJECT_MOVES, MAX_LAYOUT_BYTES, movePosition, parseLayout, ROOMS, travelHistory, validSpaceMove, walkFloor, walkStep, type Vec3, type History, type PuzzleKind, type RoomStyle } from '@/app/[lang]/space/space-state';
 
 describe('Shanghai first draw preparation', () => {
@@ -31,13 +36,13 @@ describe('Shanghai first draw preparation', () => {
     const scene = Object.create(SpaceScene.prototype) as SpaceScene;
     const graph = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
     const cityReady = deferred<void>(), roomReady = deferred<void>(), weatherReady = deferred<void>(), gpu = deferred<THREE.Object3D>();
-    const city = { root: new THREE.Group(), ready: cityReady.promise, setWeather: vi.fn(), update: vi.fn(), dispose: vi.fn() };
+    const city = { root: new THREE.Group(), ready: cityReady.promise, setWeather: vi.fn(), visitReflectionMaterial: vi.fn(), update: vi.fn(), dispose: vi.fn() };
     const room = { root: new THREE.Group(), ready: roomReady.promise, update: vi.fn(), dispose: vi.fn() };
     graph.add(new THREE.DirectionalLight(), city.root, room.root);
     city.root.add(new THREE.SpotLight()); room.root.add(new THREE.RectAreaLight());
     const readBuffer = new THREE.WebGLRenderTarget(), originalTarget = new THREE.WebGLRenderTarget();
     let target = originalTarget;
-    const renderer = { getRenderTarget: () => target, setRenderTarget: vi.fn((value: THREE.WebGLRenderTarget) => { target = value; }), compileAsync: vi.fn(() => gpu.promise) };
+    const renderer = { info: { programs: [] }, getRenderTarget: () => target, setRenderTarget: vi.fn((value: THREE.WebGLRenderTarget) => { target = value; }), compileAsync: vi.fn(() => gpu.promise) };
     const weather = { engine: { ready: weatherReady.promise }, daylight: { day: .8, direction: new THREE.Vector3(0, 1, 0) }, patchSurfaces: vi.fn(), update: vi.fn(), environment: new THREE.Texture() };
     const callbacks = { cityState: vi.fn(), roomState: vi.fn() }, render = vi.fn();
     Object.assign(scene, { scene: graph, camera, city, room, renderer, composer: { readBuffer }, weather, callbacks, render,
@@ -114,7 +119,7 @@ describe('Shanghai first draw preparation', () => {
       expect(f.scene['preparingCity']).toBe(false); expect(f.scene['cityCompilation']).toBeNull();
       expect(f.city.root.visible).toBe(false); expect(f.room.root.visible).toBe(false);
       expect(f.callbacks.cityState).toHaveBeenCalledExactlyOnceWith('error'); expect(f.render).toHaveBeenCalledOnce();
-      expect(log).toHaveBeenCalledWith('Space city preparation failed', error);
+      expect(log).toHaveBeenCalledWith('Space city preparation failed', { error, failure: 'asset' });
     } finally { log.mockRestore(); }
   });
 });
@@ -136,7 +141,7 @@ describe('space viewport resizing', () => {
     const camera = new THREE.PerspectiveCamera(27, 2);
     camera.position.set(100, 70, 200);
     const host = { clientWidth: 390, clientHeight: 480 };
-    const renderer = { setSize: vi.fn() }, composer = { setSize: vi.fn() }, ao = { setSize: vi.fn() };
+    const renderer = { getPixelRatio: () => 1, setSize: vi.fn() }, composer = { setSize: vi.fn() }, ao = { setSize: vi.fn() };
     const room = { root: new THREE.Group(), resize: vi.fn(), style: 'modern' }, render = vi.fn();
     Object.assign(scene, { host, camera, renderer, composer, ao, room, render, currentView: 'interior', freeCamera: false });
     return { scene, camera, host, renderer, composer, ao, room, render };
@@ -227,12 +232,25 @@ describe('space drone controls', () => {
     expect(droneMovement(facing, new Set(), 10, .05).length()).toBe(0);
   });
 
+  it('preserves partial axes, pedals and explicit keyboard input with a connected pad', () => {
+    const buttons=Array.from({length:16},(_,i)=>({value:i===7?.62:0}));
+    const input=readGamepadInput([{axes:[.43,-.85,.14,-.1],buttons}]);
+    const walk=new TravelKeys().withPad(input,false,false);
+    expect(travelLateral(walk)).toBeGreaterThan(0);
+    expect(travelLateral(walk)).toBeLessThan(travelForward(walk));
+    expect(travelForward(walk)).toBeLessThan(1);
+    expect(input.lookX).toBe(0);
+    expect(travelForward(new TravelKeys().withPad(input,true,false))).toBe(input.pedal);
+    expect(travelForward(new TravelKeys(['back']).withPad(input,true,false))).toBe(-1);
+    expect(new TravelKeys().withPad(readGamepadInput([{connected:false,axes:[1,1],buttons}]),true,false).size).toBe(0);
+  });
+
   it('clamps explicit altitude without changing framing and tracks independent input sources', () => {
     const scene = Object.create(SpaceScene.prototype) as SpaceScene;
     const camera = new THREE.PerspectiveCamera(); camera.position.set(100, 70, 200);
     const target = new THREE.Vector3(20, 30, 50), offset = target.clone().sub(camera.position);
-    const keys = new Map<string, string>();
-    Object.assign(scene, { camera, orbit: { target }, navigation: 'drone', walkKeys: keys, render: () => {}, callbacks: { altitude: () => {} } });
+    const keys: SpaceScene['walkKeys'] = new Map();
+    Object.assign(scene, { camera, orbit: { target }, host: { parentElement: null }, gamepadInput: readGamepadInput([]), motion:new TravelMotion(), navigation: 'drone', walkKeys: keys, render: () => {}, callbacks: { altitude: () => {} } });
     scene.setDroneHeight(350); expect(camera.position.y).toBe(350);
     expect(target.clone().sub(camera.position).toArray()).toEqual(offset.toArray());
     scene.setDroneHeight(Infinity); expect(camera.position.y).toBe(350);
@@ -240,17 +258,170 @@ describe('space drone controls', () => {
     scene.setDroneHeight(10000); expect(camera.position.y).toBe(6000);
     Object.assign(scene, { room: { environment: 'island' } });
     scene.setDroneHeight(-100); expect(camera.position.y).toBe(-5);
-    scene.navigationInput('forward', true, 'KeyW'); scene.navigationInput('forward', true, 'ArrowUp');
-    scene.navigationInput('forward', false, 'KeyW'); expect([...keys]).toEqual([['ArrowUp', 'forward']]);
-    scene.navigationInput('up', true, 'pointer:2'); expect([...keys.values()]).toEqual(['forward', 'up']);
-    scene.navigationInput('forward', false, 'ArrowUp'); scene.navigationInput('up', false, 'pointer:2'); expect(keys.size).toBe(0);
+    scene.navigationInput('forward', true, 'KeyW'); scene.navigationInput('forward', true, 'pointer:1');
+    scene['movementKeys'](.05);
+    scene.navigationInput('forward', false, 'KeyW'); expect([...keys.keys()]).toEqual(['pointer:1']);
+    scene.navigationInput('up', true, 'pointer:2'); expect(scene['movementKeys'](.05)).toEqual(new Set(['forward', 'up']));
+    scene.navigationInput('forward', false, 'pointer:1'); scene.navigationInput('up', false, 'pointer:2'); expect(keys.size).toBe(0);
     scene.navigation = 'walk'; scene.navigationInput('up', true); expect(keys.size).toBe(0);
     scene.navigation = 'orbit'; scene.setDroneHeight(100); scene.navigationInput('forward', true);
     expect(camera.position.y).toBe(-5); expect(keys.size).toBe(0);
   });
+
+  it('keeps keyboard look separate from propulsion, including taps between frames', () => {
+    const scene = Object.create(SpaceScene.prototype) as SpaceScene;
+    const look = vi.fn();
+    Object.assign(scene, { navigation: 'car', journey: { look }, controls: {}, host: { parentElement: null }, gamepadInput: readGamepadInput([]), walkKeys: new Map(), render: vi.fn() });
+    const key = (code: string, down: boolean) => scene.navigationInput(travelKeys.get(code)!, down, code);
+    key('ArrowUp', true); key('ArrowUp', false);
+    expect(scene['movementKeys'](.05).size).toBe(0);
+    expect(look.mock.calls[0][1]).toBeGreaterThan(0);
+    key('KeyW', true); key('ArrowLeft', true);
+    expect(scene['movementKeys'](.05)).toEqual(new Set(['forward']));
+    expect(look.mock.calls[1][0]).toBeGreaterThan(0);
+    key('ArrowLeft', false);
+    expect(scene['movementKeys'](.05)).toEqual(new Set(['forward']));
+    expect(look).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('walking jumps', () => {
+  function courtyard() {
+    const root = new THREE.Group();
+    root.userData.spaceBundSite = 'westBundTanks';
+    function slab(x:number, top:number, width:number, height:number, shader='') {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(width,height,3),new THREE.MeshBasicMaterial());
+      mesh.material.userData.spaceShaderKey = shader;
+      mesh.position.set(x,top-height/2,0);
+      root.add(mesh);
+    }
+    slab(0,0,4,.25);
+    return {slab, walk:(elevation=0)=>{
+      root.position.y=elevation;
+      return new BundWalk(root,'westBundTanks',elevation+1.65);
+    }};
+  }
+  function leap(walk:BundWalk,start:Vec3,dt:number) {
+    const jump = new WalkJump(start,{style:'modern',obstacles:[]},undefined,walk,{x:2.2,z:0});
+    const points:Vec3[] = [];
+    for (let i=0;i<3/dt && !jump.landed;i++) {
+      const [x,y,z]=jump.advance(dt);
+      points.push([x,y+jump.footLift,z]);
+    }
+    expect(jump.landed).toBe(true);
+    return points;
+  }
+  it('conserves horizontal momentum and lands at the descending root at either frame rate', () => {
+    const {walk}=courtyard();
+    const impulse=Math.sqrt(2*9.81*.7);
+    for (const dt of [.05,1/120]) {
+      const path=leap(walk(),[0,0,0],dt);
+      path.slice(0,-1).forEach(([x,y],i)=>{
+        const t=(i+1)*dt;
+        expect(x).toBeCloseTo(2.2*t,8);
+        expect(y).toBeCloseTo(impulse*t-9.81*t*t/2,8);
+      });
+      expect(path.at(-1)![0]).toBeCloseTo(2.2*2*impulse/9.81,8);
+    }
+  });
+  it('clears a low rail and canopy, then lands on the lower plaza even after releasing forward', () => {
+    const {slab,walk}=courtyard();
+    slab(1.72,1.11,.05,1.11);
+    slab(3.15,-.025,2.6,.5);
+    slab(6,-5.12,8,.2);
+    const roof=4.78,site=walk(roof);
+    expect(site.move([1.54,roof,0],1,0)[0]).toBeLessThan(1.72);
+    for (const dt of [.05,1/120]) {
+      const path=leap(site,[1.54,roof,0],dt);
+      expect(path.find(([x])=>x>1.72)![1]).toBeGreaterThan(roof+1.11);
+      expect(path.at(-1)![0]).toBeGreaterThan(4.45);
+      expect(path.at(-1)![1]).toBeCloseTo(roof-5.12);
+    }
+  });
+  it('blocks a wall, stops at a low ceiling and never lands on a submerged floor', () => {
+    const {slab,walk}=courtyard();
+    slab(5,0,6,.2);
+    slab(1.4,4,.05,4);
+    expect(Math.max(...leap(walk(),[0,0,0],.05).map(p=>p[0]))).toBeLessThan(1.4);
+    slab(0,2.5,2,.15);
+    expect(Math.max(...leap(walk(),[0,0,0],.05).map(p=>p[1]))).toBeLessThan(.62);
+    slab(5,.1,6,.08,'xuhui-pool-v1');
+    expect(walk().jumpColumn(5,0,1,.95,0)).toBeNull();
+  });
+});
+
+it('keeps dedicated outdoor walk anchors for detailed Shanghai views', () => {
+  expect(outdoorStart('westBundTanks', 'tankTulips')).toBe('tankPoppies');
+  expect(outdoorStart('westBundTanks', 'tankPlumes')).toBe('tankGrasses');
+  expect(outdoorStart('westBundTanks', 'tankReflection')).toBe('tankMist');
+  expect(outdoorStart('westBundMediaNobu', 'westBundMedia')).toBe('westBundMediaSteps');
+  expect(outdoorStart('westBundMediaNobu', 'westBundMediaStair')).toBe('westBundMediaSpiral');
+});
+
+it('keeps roadway triangles walkable for a standalone first-person index', () => {
+  const root = new THREE.Group();
+  root.userData.spaceBundSite = 'bundRoadway';
+  const [x, , z] = [-1351.26, 1.21, 1199.69];
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(100, .2, 100), new THREE.MeshBasicMaterial());
+  mesh.position.set(x, -.1, z);
+  root.add(mesh);
+  root.updateMatrixWorld(true);
+  const walk = new BundWalk(root, 'bundBeijingFront', 1.65);
+  expect(walk.stand(new THREE.Vector3(x, 1.65, z))).toEqual([x, expect.closeTo(0, 6), z]);
+  expect(walk.move([x, 0, z], 1, 0)[0]).toBeCloseTo(x + 1, 6);
+  mesh.geometry.dispose(); mesh.material.dispose();
 });
 
 describe('space walking and tabletop placement', () => {
+  it('walks through the 406 doorway and lounge into the X5 foyer without crossing the glass', () => {
+    const step = (p: Vec3, dx: number, dz: number) => walkStep(p, dx, dz, 'company', []);
+    expect(step([-23, 0, 2.8], 0, 1.2)[2]).toBeLessThan(3.4);
+    expect(step([-23, 0, 4.0], 0, -1.2)[2]).toBeGreaterThan(3.4);
+    const hall = step([-22.09, 0, 2.5], 0, 1.5);
+    expect(hall[2]).toBeCloseTo(4);
+    const lounge = step(step(hall, -3.41, 0), 0, 9.5);
+    expect(lounge[2]).toBeCloseTo(13.5);
+    const end = step(lounge, -6.6, .1);
+    expect(end[0]).toBeCloseTo(-32.1);
+    const landing = step(end, -6.9, .3);
+    expect(landing[0]).toBeCloseTo(-39);
+    expect(step(landing, -1, 0)[0]).toBeGreaterThan(-39.6);
+    expect(walkFloor(-23, 3, 5, 'company')).toBeNull();
+    expect(walkStep([-23, 5, 3], 0, .2, 'company', [], () => true)).toEqual([-23, 5, 3]);
+    expect(floorHeight(-23, 3, 1, 'company')).toBeLessThan(0);
+    expect(step([-26.5, 0, 20.5], 0, 1.9)[2]).toBeCloseTo(22.4);
+    expect(walkFloor(-25.1, 22.4, 0, 'company')).toBeNull();
+    const bend = step([-18.42, 0, 8.35], .55, -.98);
+    const east = step(step(bend, 7.65, 2.34), 5.36, 1.64);
+    expect(east[0]).toBeCloseTo(-4.86);
+    expect(east[2]).toBeCloseTo(11.35);
+    expect(step(east, 2, 0)[0]).toBeLessThan(-3.8);
+  });
+
+  it('uses the rotated face of an X5 wall instead of closing its diagonal aisle', () => {
+    const wall = { minX: -25, maxX: -23, minY: 0, maxY: 2, minZ: 9.96, maxZ: 10.04, yaw: Math.PI / 4 };
+    const step = (x: number) => walkStep([x, 0, 9], 0, 1.1, 'company', [wall]);
+    expect(step(-23.5)[2]).toBeLessThan(9.5);
+    expect(step(-24.5)[2]).toBeCloseTo(10.1);
+  });
+
+  it('recovers old X5 walk cameras on clear ground and preserves usable saved positions', () => {
+    const desk = { minX: -22.3, maxX: -21.9, minY: 0, maxY: .75, minZ: 2.6, maxZ: 3.2 };
+    expect(companyWalkStart(-25, 17, [desk])).toEqual([-25, 0, 17]);
+    const chairs = [
+      { minX: -24.335, maxX: -23.785, minY: 0, maxY: .968, minZ: -.177, maxZ: .467 },
+      { minX: -23.441, maxX: -22.891, minY: 0, maxY: .968, minZ: 1.061, maxZ: 1.705 },
+    ];
+    const aisle = companyWalkStart(-23.763, .397, chairs)!;
+    expect(Math.hypot(aisle[0] + 23.763, aisle[2] - .397)).toBeLessThan(.8);
+    expect(walkStep(aisle, 0, 1.5, 'company', chairs)[2]).toBeCloseTo(aisle[2] + 1.5);
+    for (const [x, z] of [[-8.2, 3.8], [-14.3, 12]]) {
+      const [px, py, pz] = companyWalkStart(x, z, [desk])!;
+      expect(pz).toBeCloseTo(4.69);
+      expect(walkFloor(px, pz, py, 'company')).toBe(0);
+    }
+  });
+
   it('blocks walls, slides along them and prevents tunneling or invalid movement', () => {
     const walls = [{ minX: 1, maxX: 1.1, minY: 0, maxY: 3, minZ: -4, maxZ: 4 }];
     const p = walkStep([0, 0, 0], 3, 4, 'modern', walls);
@@ -483,9 +654,22 @@ describe('cube space saved layouts', () => {
     expect(Object.values(VILLA_ROOMS).map(room => weatherRoof(room.x, room.z, 'modern'))).toEqual([7.8, 9.4, 9.4, 9.4, 9.4, 9.4, 4.2, 4.2, 4.2, 4.2]);
     expect(weatherRoof(-23, 3, 'modern')).toBe(9.4);
     expect(weatherRoof(-23, -10, 'penthouse')).toBe(9.4);
-    expect(weatherRoof(0, 0, 'company')).toBe(3.8);
-    expect(weatherRoof(-26.2, 13.1, 'company')).toBe(3.8);
-    expect(weatherRoof(-26.21, 13.1, 'company')).toBe(-120);
+    expect(weatherRoof(-23, -.8, 'company')).toBe(2.75);
+    expect(weatherRoof(-23, -.81, 'company')).toBe(-120);
+    expect(weatherRoof(-30, 4.2, 'company')).toBe(2.94);
+    expect(weatherRoof(-29, 6.48 - 1.3, 'company')).toBe(2.94);
+    expect(weatherRoof(-29, 6.49 - 1.3, 'company')).toBe(-120);
+    expect(weatherRoof(-16, 5.1, 'company')).toBe(-120);
+    expect(weatherRoof(-16, 8.1, 'company')).toBe(2.94);
+    expect(weatherRoof(-5, 11.35, 'company')).toBe(2.94);
+    expect(weatherRoof(-5, 10.1, 'company')).toBe(-120);
+    expect(weatherRoof(-23, 20.51, 'company')).toBe(3.55);
+    expect(weatherRoof(-26, 22.4, 'company')).toBe(2.93);
+    expect(weatherRoof(-25.1, 22.4, 'company')).toBe(-120);
+    expect(weatherRoof(-32.1, 13.54, 'company')).toBe(2.6);
+    expect(weatherRoof(-39, 13.9, 'company')).toBe(2.6);
+    expect(weatherRoof(-39.8, 13.9, 'company')).toBe(-120);
+    expect(weatherRoof(0, 0, 'company')).toBe(-120);
     expect(weatherRoof(50, 50, 'modern')).toBe(-120);
   });
 

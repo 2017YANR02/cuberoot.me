@@ -126,6 +126,9 @@ private struct DisplayGroup: Equatable {
     let original: DisplayPlan
     let independent: Bool
     let extended: Bool
+    let savedProfile: [String:CGPoint]?
+    let profileKey: String
+    let windowsKey: String?
     let names: [String:String]
     let panels: [String:DesktopScreen]
 
@@ -151,11 +154,17 @@ private struct DisplayGroup: Equatable {
         }
         extended = panels.values.contains(.windows)
         self.independent = independent
+        // The bridge uses the same CROSS key for a virtual display and a pointer edge.
+        let windows = panels.first(where: { $0.value == .windows })?.key
+        windowsKey = windows
+        var keys = ids.keys.map { $0 == windows ? Self.crossKey(frames[$0]!) : $0 }
+        if independent { keys.append(DisplayPlan.cross) }
+        profileKey = keys.sorted().joined(separator:"|")
+        savedProfile = (independent || extended) ? (try? Self.read())?[profileKey] : nil
         if independent {
             guard !extended else { return nil }
             let cross = DisplayPlan.cross
-            let profile = (Array(ids.keys)+[cross]).sorted().joined(separator:"|")
-            let saved = (try? Self.read())?[profile]
+            let saved = savedProfile
             var start = CGPoint(x:frames.values.map(\.minX).min()! - 1920,y:0)
             if let saved, let win = saved[cross], let primary = saved[main] {
                 start = CGPoint(x:win.x-primary.x,y:win.y-primary.y)
@@ -171,26 +180,57 @@ private struct DisplayGroup: Equatable {
         self.panels = panels
     }
 
-    func apply(_ plan: DisplayPlan) -> Bool {
-        guard DisplayGroup(independent:independent) == self, plan.frames.keys == original.frames.keys else { return false }
-        let origins = plan.origins
-        let local = SceneLayout(origins:origins.filter { ids[$0.key] != nil })
-        let previous = SceneLayout(origins:original.origins.filter { ids[$0.key] != nil })
-        // The running DisplayLayout monitor remembers extended desktops. An
-        // independent PC only owns a pointer edge, never a Quartz display ID.
-        let scope: CGConfigureOption = extended ? .forSession : .permanently
-        guard local.restore(scope:scope) else { return false }
-        guard independent else { return true }
+    func matches(_ plan: DisplayPlan) -> Bool {
+        guard let current = DisplayGroup(independent:independent) else { return false }
+        return ids == current.ids && original.primary == current.original.primary &&
+            current.original.origins == plan.origins
+    }
+
+    private func local(_ plan: DisplayPlan) -> SceneLayout {
+        SceneLayout(origins:plan.origins.filter { ids[$0.key] != nil })
+    }
+
+    private static func crossKey(_ rect: CGRect) -> String {
+        "CROSS-\(Int(rect.width))x\(Int(rect.height))"
+    }
+
+    private func entry(_ plan: DisplayPlan) -> [String:CGPoint] {
+        var positions = plan.origins
+        if let key = windowsKey, let rect = plan.frames[key] {
+            positions[Self.crossKey(rect)] = positions.removeValue(forKey:key)
+        }
+        return positions
+    }
+
+    func writeProfile(_ plan: DisplayPlan, replacing previous: DisplayPlan) throws {
+        var profiles = try Self.read()
+        let reverting = plan.origins == original.origins
+        if reverting && profiles[profileKey] != entry(previous) && independent { return }
+        let value = reverting ? savedProfile : entry(plan)
+        guard profiles[profileKey] != value else { return }
+        profiles[profileKey] = value
+        try JSONEncoder().encode(profiles).write(to:Self.profiles,options:.atomic)
+    }
+
+    func apply(_ next: DisplayPlan, from previous: DisplayPlan, saving: Bool = false) -> Bool {
+        guard next.frames.keys == original.frames.keys, next.primary == original.primary,
+              matches(previous) else { return false }
+        let persist = saving && !extended && local(next) != local(original)
+        guard local(next).restore(scope:persist ? .permanently : .forSession) else { return false }
+        // Pointer watches the profile while Windows is independent. In extended
+        // mode DisplayLayout learns settled previews, so also restore its entry
+        // immediately on undo/cancel, even if the user disconnects right away.
         do {
-            var profiles = try Self.read()
-            profiles[origins.keys.sorted().joined(separator:"|")] = origins
-            try JSONEncoder().encode(profiles).write(to:Self.profiles,options:.atomic)
+            if independent || (extended && (saving || next.origins == original.origins)) {
+                try writeProfile(next,replacing:previous)
+            }
             return true
         } catch {
-            _ = previous.restore(scope:scope)
+            _ = local(previous).restore()
             return false
         }
     }
+
 }
 
 struct DisplayArrangement: View {
@@ -204,6 +244,7 @@ struct DisplayArrangement: View {
     @FocusState private var selected: String?
     @State private var notice = ""
     @GestureState private var drag: Drag?
+    @State private var applied: DisplayPlan?
 
     private struct Drag {
         let key: String
@@ -213,13 +254,28 @@ struct DisplayArrangement: View {
     private func reload() {
         group = DisplayGroup(independent:independentWindows)
         plan = group?.original
+        applied = plan
         selected = plan?.primary
         history = []
         notice = ""
     }
 
+    @discardableResult
+    private func showPreview(_ next: DisplayPlan) -> Bool {
+        guard !blocked, let group, group.independent == independentWindows, let applied else { return false }
+        if next.origins != applied.origins {
+            guard group.apply(next,from:applied) else {
+                notice = localized("无法预览这个排列。", "Couldn’t preview this arrangement.")
+                return false
+            }
+            self.applied = next
+        }
+        notice = ""
+        return true
+    }
+
     private func commit(_ key: String, _ next: DisplayPlan) {
-        guard let plan else { return }
+        guard let plan, showPreview(next) else { return }
         selected = key
         if next.origins != plan.origins {
             history.append(plan)
@@ -227,15 +283,32 @@ struct DisplayArrangement: View {
         }
     }
 
+    private func undo() {
+        guard let previous = history.last, showPreview(previous) else { return }
+        plan = history.removeLast()
+    }
+
     private func finish() {
-        if let plan, let group, plan.origins != group.original.origins {
-            guard !blocked, group.independent == independentWindows, group.apply(plan) else {
-                reload()
-                notice = localized("无法应用，已重新读取当前排列。", "Couldn’t apply changes. Reloaded the current layout.")
+        guard !blocked else { return }
+        if let plan, let group, let applied, plan.origins != group.original.origins || plan.origins != applied.origins {
+            guard group.independent == independentWindows, group.apply(plan,from:applied,saving:true) else {
+                notice = localized("无法保存这个排列。", "Couldn’t save this arrangement.")
                 return
             }
         }
+        applied = nil
         dismiss()
+    }
+
+    @discardableResult
+    private func discard() -> Bool {
+        if let group, let applied, applied.origins != group.original.origins,
+           !group.apply(group.original,from:applied) {
+            notice = localized("无法恢复原排列。", "Couldn’t restore the original layout.")
+            return false
+        }
+        applied = nil
+        return true
     }
 
     var body: some View {
@@ -257,9 +330,9 @@ struct DisplayArrangement: View {
                 }
             }.frame(height:306).clipShape(RoundedRectangle(cornerRadius:16))
             HStack(spacing:12) {
-                Button { plan = history.popLast() } label: {
+                Button(action:undo) {
                     Label(localized("撤销","Undo"),systemImage:"arrow.uturn.backward")
-                }.disabled(history.isEmpty || drag != nil).keyboardShortcut("z",modifiers:.command)
+                }.disabled(blocked || history.isEmpty || drag != nil).keyboardShortcut("z",modifiers:.command)
                 if !notice.isEmpty {
                     Text(notice).foregroundStyle(.secondary).font(.callout)
                 } else if let key = drag?.key ?? selected ?? plan?.primary, let group, let rect = plan?.frames[key] {
@@ -268,18 +341,37 @@ struct DisplayArrangement: View {
                     if key == plan?.primary { Text(localized("主显示器","Main display")).foregroundStyle(.secondary) }
                 }
                 Spacer()
-                Button(localized("取消","Cancel"),role:.cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(localized("取消","Cancel"),role:.cancel) { if discard() { dismiss() } }.keyboardShortcut(.cancelAction)
                 Button(localized("完成","Done"),action:finish).keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent).disabled(blocked || drag != nil)
             }.buttonBorderShape(.capsule)
         }.padding(24).frame(width:700)
         .onAppear(perform:reload)
-        .onChange(of:independentWindows) { reload() }
-        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didChangeScreenParametersNotification)) { _ in
-            if group != DisplayGroup(independent:independentWindows) {
-                reload()
-                notice = localized("屏幕已变化，已刷新排列。","Displays changed. Layout refreshed.")
+        .onDisappear { discard() }
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in discard() }
+        .onChange(of:independentWindows) { discard(); reload() }
+        .task(id:drag?.preview) {
+            // Coalesce rapid motion. Mouse-up applies synchronously in commit.
+            if let candidate = drag?.preview {
+                do { try await Task.sleep(nanoseconds:140_000_000) } catch { return }
+                guard !Task.isCancelled, candidate == drag?.preview else { return }
+                showPreview(candidate)
+            } else if let plan, plan.origins != applied?.origins {
+                // A cancelled gesture resets GestureState without onEnded.
+                showPreview(plan)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didChangeScreenParametersNotification)
+            .receive(on:RunLoop.main)) { _ in
+            if let group, let applied {
+                guard !group.matches(applied) else { return }
+                // Never replay old coordinates onto newly connected displays.
+                if group.independent && applied.origins != group.original.origins {
+                    try? group.writeProfile(group.original,replacing:applied)
+                }
+            } else if group != nil || DisplayGroup(independent:independentWindows) == nil { return }
+            reload()
+            notice = localized("屏幕已变化，已刷新排列。","Displays changed. Layout refreshed.")
         }
     }
 

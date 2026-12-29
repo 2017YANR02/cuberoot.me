@@ -868,6 +868,7 @@ struct DesktopDevices: View {
                         case .recording: ClipboardSettings()
                         }
                     } else {
+                        NearbyPointerButton()
                         FileTransfersView()
                         Divider()
                         VoicePauseSettings()

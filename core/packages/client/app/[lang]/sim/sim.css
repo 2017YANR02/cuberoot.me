@@ -460,6 +460,14 @@
   display: block;
 }
 
+/* Older installed hosts can still mark the WebGL canvas as the top row.
+   Keep its display area equal to the container used for camera projection. */
+:root:is([data-installed-subpage-top], [data-native-subpage-top]) .sim-canvas-wrap > canvas[data-embedded-top-row] {
+  margin: 0;
+  max-width: none;
+  min-height: 0;
+}
+
 .sim-turn-readout {
   position: absolute;
   bottom: 12px;

@@ -1,4 +1,4 @@
-import { formatOffset, zoneOffsetMinutes } from '@cuberoot/shared/tz';
+import { formatOffset, isValidZone, zoneOffsetMinutes } from '@cuberoot/shared/tz';
 // /timezone 的时区目录 —— 常用城市的双语名 + 国旗码,外加平台自带的全量 IANA 列表兜底。
 //
 // 为什么手维护:Intl 能给出「中国标准时间」这种时区名,给不出「上海 / 洛杉矶」这种城市名的
@@ -178,7 +178,7 @@ export function zoneLabel(tz: string, isZh: boolean): string {
   return area ? `${area} ${tailCity(tz)}` : tailCity(tz);
 }
 
-/** 是否在手维护的常用表里。选择器只给这些算 UTC 偏移(全量 400+ 条逐个建格式化器会卡首帧)。 */
+/** 是否在手维护的常用表里,不代表当前平台支持。 */
 export function isPopularZone(tz: string): boolean {
   return BY_TZ.has(tz);
 }
@@ -200,7 +200,7 @@ export function allZones(): string[] {
   } catch {
     list = [];
   }
-  if (list.length === 0) list = POPULAR_ZONES.map((z) => z.tz);
+  if (list.length === 0) list = POPULAR_ZONES.map((z) => z.tz).filter(isValidZone);
   allZonesCache = list;
   return list;
 }
@@ -217,7 +217,8 @@ export function zoneOptions(): ZoneEntry[] {
     .filter((tz) => !BY_TZ.has(tz))
     .sort()
     .map<ZoneEntry>((tz) => ({ tz, zh: zoneLabel(tz, true), en: zoneLabel(tz, false), iso2: '' }));
-  optionsCache = [...POPULAR_ZONES, ...rest];
+  // 常用表可能比浏览器的 tzdata 新,也可能使用全量列表未列出的合法别名。
+  optionsCache = [...POPULAR_ZONES.filter(z => isValidZone(z.tz)), ...rest];
   return optionsCache;
 }
 
@@ -226,24 +227,58 @@ export function zoneSearchTerms(z: ZoneEntry): string {
   return `${z.tz} ${z.tz.replace(/[_/]/g, ' ')} ${z.zh} ${z.en} ${z.alias ?? ''}`;
 }
 
+// 只缓存格式器,不缓存日期相关的名称或偏移(夏令时会变化)。
+const nameFormats = new Map<string, Intl.DateTimeFormat>();
+
+function zoneLongName(locale: string, tz: string, at: Date): string {
+  try {
+    const key = `${locale}:${tz}`;
+    let fmt = nameFormats.get(key);
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat(locale, { timeZone: tz, timeZoneName: 'long' });
+      nameFormats.set(key, fmt);
+    }
+    return fmt.formatToParts(at).find(part => part.type === 'timeZoneName')?.value ?? tz;
+  } catch {
+    return tz;
+  }
+}
+
 /** Shared time zone menu options. */
 export function zoneSelectItems(isZh: boolean, at: Date, zones = zoneOptions()) {
   const locale = isZh ? 'zh-CN' : 'en';
-  const regions = new Intl.DisplayNames([locale], { type: 'region' });
-  return zones.map(z => {
+  let regions: Intl.DisplayNames | undefined;
+  try {
+    regions = new Intl.DisplayNames([locale], { type: 'region' });
+  } catch {
+    // 旧浏览器没有地区名接口,仍可按城市和别名搜索。
+  }
+  return zones.flatMap(z => {
+    let offset: string;
+    try {
+      const minutes = zoneOffsetMinutes(z.tz, at);
+      if (!Number.isFinite(minutes)) return [];
+      offset = formatOffset(minutes);
+    } catch {
+      // 自定义列表或不完整的 Intl 实现也可能包含无法换算的时区。
+      return [];
+    }
     const city = isZh ? z.zh : z.en;
-    const country = z.iso2 ? regions.of(z.iso2) : undefined;
-    const offset = formatOffset(zoneOffsetMinutes(z.tz, at));
-    const name = new Intl.DateTimeFormat(locale, { timeZone: z.tz, timeZoneName: 'long' })
-      .formatToParts(at).find(part => part.type === 'timeZoneName')?.value ?? z.tz;
-    return {
+    let country: string | undefined;
+    try {
+      if (z.iso2) country = regions?.of(z.iso2);
+    } catch {
+      // 单个地区码不受支持时只显示城市。
+    }
+    const name = zoneLongName(locale, z.tz, at);
+    return [{
       value: z.tz,
       offset,
       label: `${city} (${offset})`,
       menuLabel: country && country !== city ? `${city}, ${country}` : city,
       description: `${name} (${offset})`,
       searchTerms: `${zoneSearchTerms(z)} ${country ?? ''}`,
-    };
+    }];
   });
 }
 
@@ -252,7 +287,8 @@ const isAntarcticZone = (tz: string) => tz.startsWith('Antarctica/');
 
 /** Use the Beijing clock for legacy Antarctic UTC+8 events at the occurrence being edited. */
 export function calendarClockZone(tz: string, at: Date): string {
-  return isAntarcticZone(tz) && zoneOffsetMinutes(tz, at) === 480 && zoneOffsetMinutes(BEIJING.tz, at) === 480
+  return isAntarcticZone(tz) && isValidZone(tz) && zoneOffsetMinutes(tz, at) === 480
+    && isValidZone(BEIJING.tz) && zoneOffsetMinutes(BEIJING.tz, at) === 480
     ? BEIJING.tz : tz;
 }
 

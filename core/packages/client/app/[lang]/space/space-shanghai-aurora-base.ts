@@ -61,15 +61,38 @@ export function auroraBase(g: CityGeometry, ground: Plan, curve: Face, finish: F
     const band = [...edge(2.48), ...edge(1.14).reverse()];
     g.extrude({ points: band }, y, .16, y === 8.91 ? bronze : trim);
   }
+  // The granite podium below the gold curtain wall follows the river arc.
+  // Keep its original four-light windows on the arch axes. The splay and
+  // weathered sill are estimates within the existing depth of the stone.
+  // https://www.pdzdgjdl.cn/index.html
+  const lowerBay = (face: Face) => {
+    const half = 1.12, sill = .44, head = 2.92;
+    for (const sign of [-1, 1]) {
+      const jamb = [[half, -.82], [2.81, -.82], [2.81, .14], [half + .14, .14], [half, -.085]];
+      g.extrude({ points: jamb.map(([u, d]) => planPoint(face, sign * u, d)) }, .285, head - .285, stone);
+    }
+    panel(g, face, [5.62, 3.595 - head, .96], [0, (3.595 + head) / 2, -.34], stone);
+    panel(g, face, [2 * half, head - sill, .1], [0, (head + sill) / 2, -.275], bay);
+    for (let i = -2; i <= 2; i++)
+      panel(g, face, [.08, head - sill, .132], [i * (half - .04) / 2, (head + sill) / 2, -.174], bronze);
+    for (const y of [sill + .04, 2.27, head - .04])
+      panel(g, face, [2 * half, .08, .14], [0, y, -.166], bronze);
+    // Section through the sloping nose, drip and recessed bed. Sweep along
+    // the tangent rather than bending the bottom edge of each window.
+    const section = new THREE.Shape([
+      [.54, .287], [.54, sill], [.09, sill], [-.295, .393],
+      [-.295, .352], [-.215, .352], [-.215, .287],
+    ].map(([d, y]) => new THREE.Vector2(d, y)));
+    onFace(g, face, new THREE.ExtrudeGeometry(section, { depth: 2.72, bevelEnabled: false })
+      .rotateY(Math.PI / 2).translate(-1.36, 0, 0), trim);
+  };
   for (let j = -5; j <= 5; j++) {
     const u = j * 5.22;
     const face = run(u, 1.91);
     panel(g, face, [5.62, 1.25, .92], [0, 9.39, -.23], stone);
-    panel(g, face, [5.62, 3.31, .96], [0, 1.94, -.34], stone);
+    lowerBay(face);
     for (const sign of [-1, 1]) panel(g, face, [1.42, 5.61, .76], [sign * 2.08, 6.25, -.34], stone);
     archedBay(g, face, m, 2.83, 3.98, 4.73, .34, .42, 5, 6);
-    panel(g, face, [2.24, 2.48, .24], [0, 1.68, .26], bay);
-    for (let i = -2; i <= 2; i++) panel(g, face, [.061, 2.48, .15], [i * .54, 1.68, .395], bronze);
     if (j % 2 === 0) {
       const point = (y: number) => curve(u + 2.61, y, 2.21);
       g.add(new THREE.CylinderGeometry(.33, .42, 5.19, 14), trim, point(6.35));

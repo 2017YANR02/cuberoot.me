@@ -1,5 +1,17 @@
 import * as THREE from 'three';
-import { arc, back, count, entryX, entryZ, setback, floor, pi, seam, sides, type Artyzen, type Frame } from './space-shanghai-qiantan-artyzen-kit';
+import type { ShanghaiSite } from './space-shanghai-lujiazui';
+import { arc, back, count, entryX, entryZ, setback, floor, newBundHotel, pi, seam, sides, type Artyzen, type Frame } from './space-shanghai-qiantan-artyzen-kit';
+import { Members } from './space-shanghai-tower-members';
+
+const portalCenter = [8.22, 0, 7.037] as const;
+const portalRadius = 4.23;
+const portalWalls = [[-90, -32, 14], [-3, 90, 18]] as const;
+const drum = { x: 9.2, z: 9.26, r: .812, sides: 28 };
+const deskRoom = [17.6, 0, 7.24] as const;
+const roomRadius = 3.527;
+const deskWall = [-90, 32] as const;
+const ribCount = (a: number, b: number) => Math.ceil((b-a)/1.14);
+const ribAngle = (a: number, b: number, j: number) => (a+(b-a)*(j+.5)/ribCount(a,b))*pi/180;
 
 // Three adjoining circles: the bronze portico, fluted concierge room and
 // double-height lift hall. North is -Z in the ground-floor drawing.
@@ -46,10 +58,9 @@ export function arrival(k: Artyzen) {
   west.box(m.brass,7.068,3.121,.093,8.717,.148,.195);
   west.sign('ARTYZEN',[15.08,1.781,.095],3.138,.39,m.bronze,.057);
   west.fill(m.bronze,2.787,11.335,3.025,3.126,-4.35,.041);
-  const portal=f.at(8.22,0,7.037);
-  portal.band(m.bronze,4.23,4.4,0,3.041,-90,-32,14);
-  portal.band(m.bronze,4.23,4.4,0,3.041,-3,90,18);
-  f.disc(m.bronze,9.2,1.516,9.26,.812,3.049,.812,28);
+  const portal=f.at(...portalCenter);
+  for (const [a,b,n] of portalWalls) portal.band(m.bronze,portalRadius,4.4,0,3.041,a,b,n);
+  f.disc(m.bronze,drum.x,1.516,drum.z,drum.r,3.049,drum.r,drum.sides);
   f.fill(m.shadow,8.22,12.03,.001,.016,2.879,10.83);
   // Deep metal jambs and a clear door stack parked beside a 1.54 m opening.
   f.fill(m.bronze,11.65,15.41,0,3.21,4.48,4.738);
@@ -68,7 +79,7 @@ export function arrival(k: Artyzen) {
     f.box(m.brass,16.9+s*.082,1.215,.366-entryZ,.029,.61,.081);
   }
   f.fill(m.white,16.153,17.63,2.814,3.97,.241-entryZ,.372-entryZ);
-  concierge(k,f.at(17.6,0,7.24));
+  concierge(k,f.at(...deskRoom));
   // A deliberately offset throat links the concierge and the lift lobby.
   f.fill(m.white,17.357,17.603,0,4.7,10.72,12.55);
   f.fill(m.white,20.563,20.862,0,4.7,9.11,12.54);
@@ -100,17 +111,16 @@ export function liftDoors({m}: Artyzen, f: Frame, x: number) {
 }
 
 function concierge({m}:Artyzen, f:Frame) {
-  const r=3.527;
+  const r=roomRadius;
   f.disc(m.white,0,3.823,0,r+.26,.147,r+.26,48);
   // The three cuts correspond to the west entrance, north door and lift passage.
-  for (const [a,b] of [[-90,32],[90,186.6],[224.9,245.73]]) {
+  for (const [a,b] of [deskWall,[90,186.6],[224.9,245.73]]) {
     const n=Math.ceil((b-a)/4);
     f.band(m.white,r,r+.25,0,3.693,a,b,n);
     f.band(m.amber,r-.019,r+.06,3.636,3.685,a,b,n);
     f.band(m.amber,r-.014,r+.021,.051,.076,a,b,n);
-    const reps=Math.ceil((b-a)/1.14);
-    for(const j of count(reps)){
-      const angle=(a+(b-a)*(j+.5)/reps)*pi/180;
+    for(const j of count(ribCount(a,b))){
+      const angle=ribAngle(a,b,j);
       f.at(0,0,0,angle).box(m.white,r-.016,1.857,0,.037,3.452,.037);
     }
   }
@@ -225,3 +235,102 @@ function rotunda({m}:Artyzen, f:Frame) {
     f.add(m.shadow,new THREE.TorusGeometry(radius,.017,5,28).rotateX(pi/2),0,6.283+h,0);
   }
 }
+
+// L1 ground-floor mood shot in Artyzen's gallery. Both fittings sit on
+// individual ribs of the concierge wall, clear of its upper and lower slots.
+function deskFittings(room: Frame, brass: Members, patina: Members, glass: Members, opal: Members) {
+  const onRib = (index: number) => room.at(0, 0, 0, ribAngle(...deskWall, index)).p;
+  const mirror = onRib(34), light = onRib(46);
+  const wall = roomRadius - .016 - .037 / 2;
+  for (const y of [1.09, 2.44]) patina.strut(mirror(wall, y, 0), mirror(3.436, y, 0), .028, 4, .083);
+  for (const y of [1.47, 2.19]) patina.strut(light(wall, y, 0), light(3.427, y, 0), .028, 4, .044);
+
+  // Recess the smoky glass inside the folded brass rim. Reuse the hotel
+  // mirror finish so this small fitting doesn't need a reflection pass.
+  const rim = (d: number, r: number) => [
+    ...arc(0, 1.04, r, 180, 360, 9), ...arc(0, 2.49, r, 0, 180, 9),
+  ].map(([u, y]) => mirror(d, y, u));
+  const back = rim(3.436, .231), edge = rim(3.4, .231);
+  const lip = rim(3.387, .211), pane = rim(3.396, .201);
+  for (const i of count(back.length)) {
+    const j = (i + 1) % back.length;
+    patina.triangle(mirror(3.436, 1.765, 0), back[j], back[i]);
+    patina.quad(back[i], back[j], edge[j], edge[i]);
+    brass.quad(edge[i], edge[j], lip[j], lip[i]);
+    patina.quad(lip[i], lip[j], pane[j], pane[i]);
+    glass.triangle(mirror(3.396, 1.765, 0), pane[i], pane[j]);
+  }
+
+  const section = (y: number) => arc(0, 0, .057, -90, 90, 8).map(([x, z]) => light(3.427 - x, y, z));
+  const low = section(1.433), bottom = section(1.506), top = section(2.154), high = section(2.227);
+  for (const i of count(8)) {
+    const j = i + 1;
+    brass.triangle(light(3.427, 1.433, 0), low[j], low[i]);
+    brass.quad(low[i], low[j], bottom[j], bottom[i]);
+    opal.quad(bottom[i], bottom[j], top[j], top[i]);
+    brass.quad(top[i], top[j], high[j], high[i]);
+    brass.triangle(light(3.427, 2.227, 0), high[i], high[j]);
+  }
+  patina.quad(low[8], low[0], high[0], high[8]);
+}
+
+// Form a shallow kick plate and ceiling return on the actual facets of
+// each metal skin. The jambs interrupt the two arcs at different chords.
+function portalMetal(f: Frame, brass: Members, patina: Members) {
+  function returns(frame: Frame, r: number, a: number, b: number, n: number, from: number, to: number) {
+    const points = arc(0, 0, 1, a, b, n);
+    const outside = b < a;
+    const section = (index: number, scale: number) => {
+      const i = Math.min(n - 1, Math.floor(index)), t = index - i;
+      const [x, z] = points[i], [u, v] = points[i + 1];
+      const point = (offset: number, y: number) => {
+        const d = r + (outside ? 1 : -1) * scale * offset;
+        return frame.p((x + (u-x)*t)*d, y, (z + (v-z)*t)*d);
+      };
+      return [
+        point(0, .026), point(.021, .041), point(.021, .105), point(0, .129),
+        point(0, 2.923), point(.028, 2.945), point(.053, 2.982), point(.053, 3.025),
+      ];
+    };
+    let atStart = !outside;
+    let prev = section(from, outside ? 1 : 0);
+    const extend = (index: number, scale = 1) => {
+      const next = section(index, scale);
+      for (const i of [0, 1, 2, 4, 5, 6]) {
+        const finish = i === 2 || i === 5 ? brass : patina;
+        // Use the raised corner for the diagonal of a taper. Otherwise
+        // three vertices of one triangle would lie on the original wall.
+        if (i === 2 ? atStart : !scale) finish.quad(next[i], next[i+1], prev[i+1], prev[i]);
+        else finish.quad(prev[i], next[i], next[i+1], prev[i+1]);
+      }
+      prev = next;
+      atStart = false;
+    };
+    if (!outside) extend(from + .1);
+    for (let i = Math.floor(from) + 1; i < to; i++) extend(i);
+    if (!outside) extend(to - .1);
+    extend(to, outside ? 1 : 0);
+  }
+  const portal = f.at(...portalCenter);
+  returns(portal, portalRadius, ...portalWalls[0], .04, 13);
+  returns(portal, portalRadius, ...portalWalls[1], .57, 18);
+  returns(f.at(drum.x, 0, drum.z), drum.r, 360, 0, drum.sides, 0, drum.sides);
+}
+
+export const qiantanArtyzenEntryDetails: ShanghaiSite = {
+  key: 'qiantanArtyzenEntryDetails',
+  ways: [],
+  requires: [1203106016],
+  build(lots, material, font) {
+    const k = newBundHotel(lots, material, font, 'Artyzen New Bund 31 entry details');
+    const p = k.g.group.position;
+    p.set(Math.fround(p.x), Math.fround(p.y), Math.fround(p.z));
+    const brass = new Members(k.g, k.m.brass), patina = new Members(k.g, k.m.shadow);
+    const glass = new Members(k.g, k.m.mirror), opal = new Members(k.g, k.m.opal);
+    const f = k.frame(entryX, floor, entryZ);
+    deskFittings(f.at(...deskRoom), brass, patina, glass, opal);
+    portalMetal(f, brass, patina);
+    for (const batch of [brass, patina, glass, opal]) batch.flush();
+    return k.group();
+  },
+};

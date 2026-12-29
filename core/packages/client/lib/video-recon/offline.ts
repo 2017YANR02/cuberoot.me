@@ -18,7 +18,12 @@ export function prepareOfflineVideoRecon() {
 
 async function prepare(scope: string) {
   const script = new URL('/video-recon-sw.js', location.origin);
-  const registration = await navigator.serviceWorker.register(script, { scope });
+  // A dedicated worker is a separate client. Its script and ESM dependencies
+  // need a controller at the worker URL even when the page is already cached.
+  const [registration] = await Promise.all([
+    navigator.serviceWorker.register(script, { scope }),
+    navigator.serviceWorker.register(script, { scope: `${VIDEO_RECON_ASSETS}workers/` }).catch(() => undefined),
+  ]);
   // The first visit's model requests should already be under the new cache.
   if (navigator.serviceWorker.controller?.scriptURL !== script.href) {
     await new Promise<void>(resolve => {
@@ -36,7 +41,7 @@ async function prepare(scope: string) {
 
   const collect = async () => {
     const resources = performance.getEntriesByType('resource').map(entry => entry.name).reverse();
-    const manifest = await fetch(`${VIDEO_RECON_ASSETS}workers/assets.json`).catch(() => undefined);
+    const manifest = await fetch(`${VIDEO_RECON_ASSETS}workers/assets.json`, { cache: 'no-cache' }).catch(() => undefined);
     if (manifest?.ok) {
       const files: string[] = await manifest.json();
       resources.unshift(...files.map(file => `${VIDEO_RECON_ASSETS}${file}`));

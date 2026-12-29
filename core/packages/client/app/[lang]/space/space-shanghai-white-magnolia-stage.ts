@@ -13,8 +13,12 @@ const chord = radius * Math.cos(6 * step);
 const end = radius * Math.sin(6 * step);
 const nose = radius * Math.cos(4 * step);
 const half = radius * Math.sin(4 * step);
+const lip = nose + 1.78;
 const bottom = deck - 3.85, pitch = .34, run = pitch * 22;
 const start = -run / 2, stop = run / 2;
+// Both levels of the handrail and the glass lookout's framing follow
+// the exact construction lines of the original helipad conversion.
+export const magnoliaStageGrid = { f, deck, chord, bottom, start, stop, nose, lip, half } as const;
 const project = (x: number, z: number) => planPoint(f, x, z);
 const arc = (i: number, r = radius) => project(r * Math.cos(i * step), r * Math.sin(i * step));
 const circle = (r: number): Plan => Array.from({ length: 96 }, (_, i) => arc(i, r));
@@ -124,7 +128,6 @@ export function whiteMagnoliaStage(k: Magnolia) {
   for (const side of both) access(k, side);
 
   // A ten-pane clear lookout projects beyond the circular walk.
-  const lip = nose + 1.78;
   const view: Plan = [project(half, nose), project(half, lip), project(-half, lip), project(-half, nose)];
   sill(view, false);
   panel(g, f, [2 * half, .071, lip - nose], [0, deck - .05, (nose + lip) / 2], m.canopy);

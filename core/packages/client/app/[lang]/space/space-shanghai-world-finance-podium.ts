@@ -116,16 +116,17 @@ function arrival(k: FinanceKit) {
   }
 
   const from = -12, to = 12;
-  const doorRow = arc(from, to, 16, -.906);
+  const doorPlane = -.906;
+  const doorRow = arc(from, to, 16, doorPlane);
   const sill = arc(from, to, 16, -.11);
   const top = arc(from, to, 16, -3.57);
-  const canopy = 5.86, transom = 3.7;
+  const canopy = 5.86, transom = 3.7, leafHead = transom - .114;
   for (let j = 0; j < 16; j++) {
     const a = doorRow[j], b = doorRow[j + 1];
-    if (j !== 7 && j !== 8) face(a, b, ground, transom, m.clear);
+    if (j !== 7 && j !== 8) face(a, b, ground + .16, transom, m.clear);
     face(a, b, transom, canopy, m.clear);
     face(sill[j], sill[j + 1], canopy, lintel - .47, m.clear, top[j], top[j + 1]);
-    if (j !== 8) batch(m.silver).strut(raised(a, ground), raised(a, canopy), .133);
+    batch(m.silver).strut(raised(a, j === 8 ? transom : ground), raised(a, canopy), .133);
     batch(m.silver).strut(raised(sill[j], canopy), raised(top[j], lintel - .474), .099);
     if (!(j % 2)) {
       const lo = bow(from + j * 1.5, -1.05);
@@ -148,7 +149,7 @@ function arrival(k: FinanceKit) {
     const leaf = localFace(...bow(2.305 * s, -1.072), -.062 * s);
     face(planPoint(leaf, -.88), planPoint(leaf, .88), ground + .035, transom - .07, m.clear);
     for (const sign of signs) panel(g, leaf, [.064, 3.375, .085], [sign * .874, 1.94, 0], m.silver);
-    for (const y of [.291, 1.181, 3.586]) panel(g, leaf, [1.817, .054, .078], [0, y, 0], m.silver);
+    for (const y of [.291, 1.181, leafHead]) panel(g, leaf, [1.817, .054, .078], [0, y, 0], m.silver);
     panel(g, leaf, [.039, .891, .043], [-.741 * s, 1.29, .127], m.brass);
     for (const y of [.908, 1.672]) panel(g, leaf, [.036, .046, .162], [-.741 * s, y, .064], m.brass);
     const p = bow(2.085 * s, 4.2);
@@ -156,38 +157,110 @@ function arrival(k: FinanceKit) {
     rod(p[0], p[1], .925, 1.053, .1, m.lamp);
     rod(p[0], p[1], 1.044, 1.082, .103, m.black);
   }
-  for (const y of [transom, transom + .241, canopy]) cove(doorRow, y, .206, .194, m.silver);
+  // Stop both glazing shoes at the door jambs. The only part crossing the
+  // opening at floor level is a flush metal threshold with a dark joint.
+  for (const side of signs) {
+    const wing = side < 0 ? doorRow.slice(0, 8) : doorRow.slice(9);
+    cove(wing, ground + .075, .126, .15, m.silver);
+    cove(wing, ground + .167, .087, .04, m.bronze);
+    const fixed = side < 0 ? wing.slice(0, -1) : wing.slice(1);
+    for (const y of [transom, transom + .241]) cove(fixed, y, .206, .194, m.silver);
+  }
+  const step = (d: number) => arc(-1.5, 1.5, 2, doorPlane + d);
+  const floor = ground + .006;
+  strip(step(.162), floor, floor, m.silver, step(.024));
+  strip(step(.024), floor, floor, m.black, step(-.021));
+  strip(step(-.021), floor, floor, m.silver, step(-.279));
+
+  // The head track spans the opening and both parking bays. Recess the
+  // channel into the soffit to receive the top rails of the sliding leaves.
+  const track = (d: number) => arc(-3, 3, 4, doorPlane + d);
+  const frontLip = track(.172), rearLip = track(-.338);
+  const bottom = transom - .122, head = transom + .342;
+  strip(frontLip, bottom, head, m.silver);
+  strip(rearLip, head, bottom, m.silver);
+  strip(frontLip, head, head, m.silver, rearLip);
+  const innerStop = track(-.233), outerStop = track(-.098), seat = leafHead + .025;
+  strip(rearLip, bottom, bottom, m.silver, innerStop);
+  strip(innerStop, bottom, seat, m.black);
+  strip(innerStop, seat, seat, m.black, outerStop);
+  strip(outerStop, seat, bottom, m.black);
+  strip(outerStop, bottom, bottom, m.silver, frontLip);
+  face(rearLip[0], frontLip[0], bottom, head, m.silver);
+  face(frontLip[4], rearLip[4], bottom, head, m.silver);
+  cove(doorRow, canopy, .206, .194, m.silver);
   for (const f of [0, .25, .5, .75, 1]) {
     cove(arc(from, to, 16, -.11 - 3.46 * f), canopy + (lintel - .47 - canopy) * f, .121, .107, m.silver);
   }
 
-  // Radial cable-stayed canopy. The front edge is over the traffic lane,
-  // but columns and bollards remain on the pedestrian landing.
-  const outer = arc(-10, 10, 20, 9.58);
-  const inner = arc(-10, 10, 20, -1.14);
-  strip(inner, canopy - .03, canopy + .613, m.skylight, outer);
-  strip(outer, canopy - .597, canopy + .645, m.silver);
-  cove(outer, canopy - .492, .233, .118, m.lamp);
+  portico(k, canopy, sill, top);
+}
+
+// Retain the park-side sweep and stay positions. Section depths and the
+// folded metal around the existing light strip are visual estimates.
+function portico({ m, strip, face, batch, cove, rod, g }: FinanceKit, canopy: number, sill: Plan, top: Plan) {
+  const start = -1.14, end = 9.58;
+  const ring = (d: number) => arc(-10, 10, 20, d);
+  const inner = ring(start), outer = ring(end);
+  const glass = (d: number) => canopy - .03 + .643 * (d - start) / (end - start);
+  const chord = (d: number) => canopy - .464 + .066 * (d - start) / (end - start);
+  strip(inner, glass(start), glass(end), m.skylight, outer);
+
+  // The glazing rises faster than the soffit. Each web joins both flanges
+  // along the full radius, with a closed silver cheek on the outer ribs.
   for (let j = 0; j <= 20; j++) {
     const a = inner[j], b = outer[j];
-    batch(m.black).strut(raised(a, canopy - .264), raised(b, canopy - .151), .136, 4, .484);
-    batch(m.silver).strut(raised(a, canopy - .464), raised(b, canopy - .398), .236, 4, .119);
+    const radial = front(a, b);
+    const rib = batch(j === 0 || j === 20 ? m.silver : m.black);
+    for (const side of signs) {
+      const web = (d: number, y: number) => radial((start + end) / 2 - d, y, side * .052);
+      const p = side > 0 ? start : end, q = side > 0 ? end : start;
+      rib.quad(web(p, chord(p)), web(p, glass(p)), web(q, glass(q)), web(q, chord(q)));
+    }
+    batch(m.silver).strut(raised(a, glass(start)), raised(b, glass(end)), .182, 4, .104);
+    batch(m.silver).strut(raised(a, chord(start)), raised(b, chord(end)), .236, 4, .119);
     if (!(j % 2)) {
       const p = between(a, b, .572);
       rod(p[0], p[1], canopy - .601, canopy - .438, .162, m.lamp, 8);
     }
   }
-  for (const p of [-.981, .791, 4.831, 8.31]) cove(arc(-10, 10, 20, p), canopy - .15, .226, .424, m.silver);
+  for (const d of [-.981, .791, 4.831, 8.31]) {
+    cove(ring(d), glass(d) - .164, .226, .336, m.silver);
+  }
+
+  // Fold the fascia back underneath the beam ends. The narrow light slot
+  // sits between two projecting lips and the inside face closes the eaves.
+  const fasciaBack = ring(end - .31);
+  const profile = [
+    [-.597, .044, m.silver], [-.552, .113, m.silver], [-.52, .036, m.bronze],
+    [-.422, .036, m.lamp], [-.386, .113, m.bronze], [-.31, .113, m.silver],
+    [-.235, .024, m.silver], [.52, .024, m.silver], [.607, .126, m.silver],
+    [.704, .126, m.silver],
+  ] as const;
+  let rim = ring(end + profile[0][1]);
+  const base = canopy + profile[0][0];
+  strip(fasciaBack, base, base, m.silver, rim);
+  for (let i = 1; i < profile.length; i++) {
+    const [height, projection, mat] = profile[i];
+    const next = ring(end + projection);
+    const lo = canopy + profile[i - 1][0], hi = canopy + height;
+    strip(rim, lo, hi, mat, next);
+    face(fasciaBack[0], rim[0], lo, hi, m.silver, fasciaBack[0], next[0]);
+    face(rim[20], fasciaBack[20], lo, hi, m.silver, next[20], fasciaBack[20]);
+    rim = next;
+  }
+  const cap = canopy + profile[profile.length - 1][0];
+  strip(rim, cap, cap, m.silver, fasciaBack);
+  strip(fasciaBack, cap, base, m.silver);
   for (const s of signs) {
     const edge = s < 0 ? 0 : 20;
     const mullion = s < 0 ? 1 : 15;
     const root = between(sill[mullion], top[mullion], (11.43 - canopy) / (lintel - .47 - canopy));
-    const end = outer[edge];
-    batch(m.silver).strut(raised(root, 11.43), raised(end, canopy + .531), .084, 6);
-    for (const [p, h] of [[root, 11.43], [end, canopy + .531]] as const) {
+    const anchor = outer[edge];
+    batch(m.silver).strut(raised(root, 11.43), raised(anchor, canopy + .531), .084, 6);
+    for (const [p, h] of [[root, 11.43], [anchor, canopy + .531]] as const) {
       g.box([.221, .282, .286], raised(p, h), m.silver);
     }
-    face(inner[edge], outer[edge], canopy - .54, canopy, m.silver);
   }
 }
 

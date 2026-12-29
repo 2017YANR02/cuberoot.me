@@ -1,0 +1,76 @@
+/* Keep the original 72px visitor anchor and its label. A reclining body, blanket
+   and the floating sleep marks need more room than a standing character. */
+.map-stage .visitor canvas {
+  position: absolute;
+  left: -60px;
+  top: -36px;
+  width: 192px;
+  height: 144px;
+}
+.map-stage .visitor[data-rest] > span { display: none; }
+.coffee-stop.nearby ~ .visitor.at-desk .speed-boost {
+  bottom: calc(100% - 5px);
+  top: auto;
+}
+.plan button.place-name.lounge {
+  top: 580px;
+  pointer-events: auto;
+}
+.plan button.place-name.lounge:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--accent);
+  color: var(--surface);
+}
+.plan .lounge-spot {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+.lounge-spot svg {
+  box-sizing: content-box;
+  padding: 6px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  opacity: 0;
+  transform: scale(var(--readable));
+}
+.lounge-spot:not(:disabled):not([aria-pressed='true']):is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+.lounge-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-footer .lounge-controls .action {
+  flex: none;
+  height: 34px;
+  padding-inline: 12px;
+  font-size: 13px;
+  gap: 6px;
+  white-space: nowrap;
+}
+@container office-actions (max-width: 960px) {
+  .map-footer .lounge-controls { gap: 4px; }
+  .map-footer .lounge-controls .action {
+    gap: 4px;
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+}
+@container office-actions (max-width: 840px) {
+  .map-footer .lounge-controls button svg { display: none; }
+}
+@container office-actions (max-width: 560px) {
+  .map-footer .lounge-controls button svg { display: block; }
+  .map-footer .lounge-controls button span,
+  .map-footer .lounge-controls button kbd { display: none; }
+  .map-footer .lounge-controls button.action {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+}
+@media (pointer: coarse) {
+  .map-footer .lounge-controls button.action { min-width: 44px; min-height: 44px; }
+}

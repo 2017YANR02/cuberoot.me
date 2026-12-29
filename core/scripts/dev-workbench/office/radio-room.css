@@ -1,0 +1,402 @@
+.topbar .top-channel[data-live='true'] {
+  color: var(--accent-deep);
+  background: var(--mint);
+}
+.topbar .top-channel small {
+  font-variant-numeric: tabular-nums;
+}
+.radio-table {
+  position: absolute;
+  inset: -24px -10px;
+  pointer-events: none;
+}
+.radio-table-seat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.radio-table-seat .radio-setup-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 2px 6px #0006;
+}
+.radio-table-seat .radio-setup-avatar canvas {
+  border-radius: 50%;
+}
+.radio-table-seat .radio-setup-avatar b {
+  width: 14px;
+  line-height: 14px;
+}
+.radio-table-seat[data-speaker='true'] .radio-setup-avatar {
+  box-shadow:
+    0 0 0 2px var(--radio-a),
+    0 0 15px var(--radio-a);
+  transform: translateY(-3px);
+}
+.meeting:has(.radio-table) .place-name {
+  color: var(--accent-deep);
+  background: var(--mint);
+}
+.meeting:has(.radio-table):is(:hover, :focus-visible, .nearby) .place-name {
+  color: var(--surface);
+  background: var(--accent);
+}
+.meeting-modes .into-channel {
+  color: var(--accent);
+}
+.panel.radio-shell {
+  --surface: #f8fbfc;
+  --soft: #e9f1f4;
+  --mint: #d2efea;
+  --ink: #112c36;
+  --accent: #096760;
+  --accent-deep: #034a44;
+  --muted: #566c76;
+  --secondary: #435963;
+  --line: #cddfe4;
+  --focus: #984f08;
+  --inset: clamp(16px, 2.1vw, 28px);
+  width: min(100%, 1340px);
+  height: min(100%, 920px);
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--mint) 45%, transparent), transparent 55%), var(--surface);
+}
+@media (prefers-color-scheme: dark) {
+  .panel.radio-shell {
+    --surface: #101a29;
+    --soft: #1d2a3f;
+    --mint: #173f43;
+    --ink: #e2effb;
+    --accent: #64f2db;
+    --accent-deep: #adfff0;
+    --secondary: #bfd1df;
+    --line: #2d415b;
+    --muted: #9bafc4;
+    --focus: #ffd27b;
+  }
+}
+.radio-shell > .panel-head {
+  padding: 15px var(--inset) 10px;
+  min-height: 58px;
+  gap: 10px;
+}
+.radio-shell > .panel-head > h2 {
+  font-size: 18px;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.radio-shell .panel-actions {
+  gap: 8px;
+}
+.radio-shell .panel-actions > .action {
+  white-space: nowrap;
+}
+.radio-action,
+.radio-wait,
+.radio-topic,
+.radio-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.radio-action {
+  position: relative;
+  height: 34px;
+  padding: 0 12px;
+  min-width: 34px;
+  justify-content: center;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+.radio-action:is(:hover, :focus-visible, :focus-within),
+.radio-shell .radio-topic:is(:hover, :focus-visible) {
+  background: var(--soft);
+  color: var(--accent);
+}
+.radio-action:is(:focus-visible, :focus-within) {
+  color: var(--focus);
+}
+.radio-history {
+  cursor: pointer;
+  overflow: hidden;
+}
+.radio-history select {
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: pointer;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+}
+.radio-wait {
+  margin: auto;
+  font-weight: 600;
+  color: var(--muted);
+}
+.radio-brief {
+  flex: none;
+  margin: 0 var(--inset) 14px;
+  min-width: 0;
+}
+.radio-topic-line,
+.radio-day {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.radio-topic-line {
+  justify-content: space-between;
+}
+.radio-day {
+  flex: none;
+  gap: 5px;
+}
+.radio-day small {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin-inline-end: 6px;
+}
+.radio-day button {
+  background: var(--soft);
+  color: var(--accent-deep);
+  height: 30px;
+}
+.radio-day button:is(:hover, :focus-visible, [aria-pressed='true']) {
+  background: var(--mint);
+  color: var(--accent);
+}
+@media (max-width: 980px) {
+  .radio-day small {
+    display: none;
+  }
+}
+.radio-topic {
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 14px;
+  padding: 3px 7px 3px 0;
+  font-size: 13px;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.radio-topic strong {
+  font-weight: 500;
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.radio-topic :is(b, svg, time) {
+  flex: none;
+}
+.radio-topic time {
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+.radio-topic b {
+  padding: 3px 10px;
+  background: var(--soft);
+  color: var(--secondary);
+  border-radius: var(--radius);
+  font-size: 12px;
+  font-weight: 600;
+}
+.radio-topic b:is([data-state='live'], [data-state='starting']) {
+  color: var(--accent);
+  background: var(--mint);
+}
+.radio-topic b:is([data-state='failed'], [data-state='interrupted']) {
+  color: var(--danger);
+}
+.radio-topic[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.radio-spec {
+  padding: 12px 10px;
+  max-height: min(26vh, 200px);
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.radio-spec ul {
+  padding: 0;
+  list-style: none;
+  margin: 8px 0;
+  display: flex;
+  gap: 6px 20px;
+  flex-wrap: wrap;
+  color: var(--secondary);
+}
+.radio-spec b {
+  color: var(--ink);
+}
+.radio-spec p:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  color: var(--muted);
+}
+.radio-note {
+  margin: 0 var(--inset) 10px;
+  color: var(--accent);
+  font-size: 13px;
+  flex: none;
+  flex-wrap: wrap;
+}
+.radio-note span {
+  flex: 1;
+  min-width: 100px;
+  overflow-wrap: anywhere;
+}
+.radio-note code {
+  user-select: all;
+}
+.radio-note.warning {
+  color: var(--danger);
+}
+.radio-offline {
+  overflow: hidden;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+}
+.radio-offline .panel.radio-shell {
+  height: 100%;
+  width: 100%;
+  max-height: 100dvh;
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: max(0px, (100vw - 1680px)/2);
+}
+.radio-offline .radio-action {
+  background: color-mix(in srgb, var(--soft) 80%, transparent);
+}
+.radio-offline .panel-head small {
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+@media (max-width: 1120px) {
+  .topbar .top-channel span {
+    display: none;
+  }
+}
+@media (max-width: 885px) {
+  .meeting-room .panel-head .meeting-modes button {
+    padding-inline: 9px;
+  }
+  .panel.radio-shell .panel-actions {
+    gap: 5px;
+  }
+  .radio-shell .radio-action {
+    padding: 0 8px;
+  }
+  .radio-shell .radio-action > span,
+  .radio-shell .radio-history > svg:last-of-type {
+    display: none;
+  }
+}
+@media (max-width: 630px) {
+  .radio-shell > .panel-head {
+    padding-top: 10px;
+    min-height: 48px;
+    gap: 5px;
+  }
+  .radio-shell > .panel-head > h2 {
+    font-size: 16px;
+  }
+  .radio-shell > .panel-head > svg,
+  .radio-shell .panel-actions button.action.primary span,
+  .radio-topic time {
+    display: none;
+  }
+  .radio-shell .panel-actions button.action.primary,
+  .radio-shell .radio-action {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    padding: 0;
+  }
+  .radio-action svg,
+  .radio-shell .panel-actions button.action.primary svg {
+    flex: none;
+  }
+  .radio-brief {
+    margin-bottom: 8px;
+  }
+  .radio-offline .panel-head small {
+    display: none;
+  }
+  .meeting-modes .into-channel {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 470px) {
+  .veil:has(> .radio-shell) {
+    padding: 0;
+  }
+  .panel.radio-shell {
+    --inset: 12px;
+    border-radius: 0;
+  }
+  .radio-shell .panel-actions {
+    gap: 1px;
+  }
+  .radio-shell > .panel-head {
+    gap: 3px;
+  }
+  .radio-shell .panel-actions .action.secondary {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .meeting-room .panel-head .meeting-modes button {
+    font-size: 12px;
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  .topbar .top-channel {
+    display: none;
+  }
+}
+@media (max-width: 372px) {
+  .radio-shell > .panel-head > h2 {
+    font-size: 14px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .radio-shell > .panel-head .round {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+  }
+  .meeting-room .panel-head .meeting-modes button {
+    padding-inline: 7px;
+  }
+  .meeting-modes svg {
+    display: none;
+  }
+}
+@media (max-height: 580px) {
+  .veil:has(> .radio-shell) {
+    padding: 0;
+  }
+  .panel.radio-shell {
+    border-radius: 0;
+  }
+  .radio-shell > .panel-head {
+    padding: 7px 14px 3px;
+    min-height: 40px;
+  }
+  .radio-brief {
+    margin-bottom: 5px;
+  }
+}

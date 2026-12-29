@@ -2,13 +2,16 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BundJourney } from './space-bund-journey';
+import type { Swim } from './space-swim';
+import type { RoadCar } from './road-fleet/assembly';
 import type { Cybercab } from './cybercab/assembly';
 import { eye } from './cybercab/kit';
+import { motorcycle } from './space-bund-motorcycle';
 import { bicycle } from './space-bund-vehicles';
 import { defaultOutfit, jackets, type Outfit } from './space-bund-outfit';
 
-// A half cycle brings the other shoe down. Sound and gait share this distance.
-export const STEP_METRES = Math.PI / 4.63;
+import { WalkGait } from './space-walk-gait';
+export { STEP_METRES } from './space-walk-gait';
 
 type P = [number, number, number];
 type Part = THREE.Object3D;
@@ -159,15 +162,17 @@ function walkBody(k:TravelKit) {
     k.oval(arm,k.jacket,[s*.009,-.014,0],[.085,.102,.096]);
     k.bar(arm,k.jacket,[0,0,0],[s*.058,-.287,.019],.082,.057);
     k.oval(arm,k.jacket,[s*.058,-.287,.019],[.059,.061,.066]);
-    k.bar(arm,k.jacket,[s*.058,-.289,.019],[s*.055,-.531,-.109],.061,.042);
-    k.bar(arm,k.cuff,[s*.055,-.506,-.093],[s*.055,-.544,-.116],.046,.043);
-    if(s<0)watch(k,arm,[-.055,-.552,-.12]).rotation.x=.4;
-    k.oval(arm,k.skin,[s*.055,-.585,-.13],[.036,.071,.044]);
+    const elbow=k.joint(arm,s*.058,-.287,.019);
+    const fore=k.joint(elbow,-s*.058,.287,-.019);
+    k.bar(fore,k.jacket,[s*.058,-.289,.019],[s*.055,-.531,-.109],.061,.042);
+    k.bar(fore,k.cuff,[s*.055,-.506,-.093],[s*.055,-.544,-.116],.046,.043);
+    if(s<0)watch(k,fore,[-.055,-.552,-.12]).rotation.x=.4;
+    k.oval(fore,k.skin,[s*.055,-.585,-.13],[.036,.071,.044]);
     for(let i=0;i<4;i++){
       const z=i*.018-.164;
-      k.bar(arm,k.skin,[s*.06,-.61,z],[s*.047,-.687+.006*Math.abs(i-1),z+.006],.011,.008);
+      k.bar(fore,k.skin,[s*.06,-.61,z],[s*.047,-.687+.006*Math.abs(i-1),z+.006],.011,.008);
     }
-    k.oval(arm,k.skin,[s*.031,-.595,-.17],[.018,.042,.015]);
+    k.oval(fore,k.skin,[s*.031,-.595,-.17],[.018,.042,.015]);
     const hip=k.joint(body,s*.095,.91,.079);
     k.bar(hip,k.trouser,[0,0,0],[0,-.427,0],.092,.071);
     const knee=k.joint(hip,0,-.421,0);
@@ -176,32 +181,45 @@ function walkBody(k:TravelKit) {
     k.box(knee,k.white,[0,-.424,-.048],[.118,.105,.263],.045);
     k.box(knee,k.cuff,[0,-.462,-.05],[.122,.037,.268],.016);
     for(let i=0;i<4;i++)k.bar(knee,k.metal,[-.032,-.379,-.031-i*.019],[.032,-.379,-.039-i*.019],.003);
-    return {s,arm,hip,knee};
+    return {s,arm,elbow,hip,knee};
   });
-  let phase=0;
-  return (distance:number, pitch:number,still:boolean) => {
-    phase+=distance*Math.PI/STEP_METRES;
+  return (gait:WalkGait, pitch:number,still:boolean,tuck:number,swim?:Swim) => {
+    const phase = gait.phase;
     face.rotation.x=THREE.MathUtils.clamp(pitch,-.65,.47);
-    const gain=still ? 0:Math.min(1,distance*116);
-    for(const {s,arm,hip,knee} of joints) {
+    const gain=still ? 0 : gait.swing;
+    const wet=swim?.floating ?? 0;
+    const t=still ? .08 : swim?.phase ?? 0;
+    const effort=swim?.effort ?? 0;
+    const ease=THREE.MathUtils.smoothstep;
+    const sweep=ease(t,0,.27)-ease(t,.32,.61);
+    const pull=ease(t,.15,.38)-ease(t,.39,.62);
+    const kick=ease(t,.12,.44)-ease(t,.44,.71);
+    // Pivot round the shoulders, leaving the head free to look around.
+    // The hips rise behind the swimmer on the glide and drop when treading.
+    const lean=wet*(.46+effort*(.86-.22*pull));
+    body.rotation.x=-lean;
+    body.position.set(0,1.411*(1-Math.cos(lean)),.143+1.411*Math.sin(lean));
+    for(const {s,arm,elbow,hip,knee} of joints) {
       const step=Math.sin(phase)*s*gain;
-      arm.rotation.x=-step*.324;
-      hip.rotation.x=step*.392+.068;
-      knee.rotation.x=-.097-Math.max(0,Math.cos(phase)*s)*.517*gain;
+      const reach=1.49+.15*Math.cos(2*Math.PI*t)-.74*pull;
+      arm.rotation.set(-step*.324+tuck*(.47+s*.12)+lean+wet*reach,0,s*wet*(.05+.94*sweep),'XZY');
+      elbow.rotation.set(wet*(.15+.89*pull),0,-s*wet*(.62+1.42*pull),'ZXY');
+      hip.rotation.set(step*.392+.068+tuck*(1.32-s*.09)+wet*.57*kick,0,s*wet*.57*kick);
+      knee.rotation.x=-.097-Math.max(0,Math.cos(phase)*s)*.517*gain-tuck*2.34-wet*1.53*kick;
     }
   };
 }
 
 // Rest both hands on the passenger's own knees. The knuckles slope towards
 // the footwell.
-function passenger(k:TravelKit) {
+function passenger(k:TravelKit, seat:THREE.Group) {
   for (const side of [-1,1]) {
     const x=eye[0]+side*.116;
-    k.bar(k.root,k.trouser,[x,.614,.17],[x,.621,-.215],.099,.09);
-    k.oval(k.root,k.trouser,[x,.618,-.212],[.09,.09,.092]);
-    k.bar(k.root,k.trouser,[x,.617,-.209],[x,.353,-.36],.083,.057);
-    k.oval(k.root,k.rubber,[x,.324,-.422],[.068,.053,.142]);
-    const arm = k.joint(k.root,eye[0],.73,.04);
+    k.bar(seat,k.trouser,[x,.614,.17],[x,.621,-.215],.099,.09);
+    k.oval(seat,k.trouser,[x,.618,-.212],[.09,.09,.092]);
+    k.bar(seat,k.trouser,[x,.617,-.209],[x,.353,-.36],.083,.057);
+    k.oval(seat,k.rubber,[x,.324,-.422],[.068,.053,.142]);
+    const arm = k.joint(seat,eye[0],.73,.04);
     k.bar(arm,k.jacket,[side*.179,.28,.245],[side*.202,.051,.178],.09,.071);
     k.oval(arm,k.jacket,[side*.202,.051,.178],[.073,.072,.073]);
     k.bar(arm,k.jacket,[side*.202,.051,.178],[side*.145,-.001,-.089],.072,.051);
@@ -228,18 +246,28 @@ export class Traveller {
   private kit = new TravelKit();
   readonly root = this.kit.root;
   readonly cab?: Cybercab;
+  readonly fleet?: RoadCar;
+  readonly steps?: WalkGait;
   private gait?: ReturnType<typeof walkBody>;
   private vehicle?: ReturnType<typeof bicycle>;
-  constructor(mode:'walk'|'bike'|Cybercab, outfit=defaultOutfit) {
+  private motorbike?: ReturnType<typeof motorcycle>;
+  private passenger?: THREE.Group;
+  constructor(mode:'walk'|'bike'|'motorcycle'|Cybercab|RoadCar, outfit=defaultOutfit) {
     this.root.name='First person / '+(typeof mode==='string'?mode:'car');
-    if(mode==='walk')this.gait=walkBody(this.kit);
+    if (mode==='walk') {
+      this.gait = walkBody(this.kit);
+      this.steps = new WalkGait();
+    }
     else if (mode==='bike') this.vehicle=bicycle(this.kit);
-    else passenger(this.kit);
+    else if (mode==='motorcycle') this.motorbike=motorcycle(this.kit);
+    else if (!('model' in mode)) passenger(this.kit,this.passenger=this.kit.joint(this.root));
     this.kit.bake(this.root);
+    this.motorbike?.ready();
     this.dress(outfit);
     if (typeof mode!=='string') {
-      this.cab=mode;
-      this.root.add(this.cab.root);
+      if ('model' in mode) this.fleet=mode;
+      else this.cab=mode;
+      this.root.add(mode.root);
     }
   }
 
@@ -250,7 +278,7 @@ export class Traveller {
     if (glasses) glasses.visible=outfit.glasses;
   }
 
-  walk(camera:THREE.PerspectiveCamera,distance:number,still:boolean) {
+  walk(camera:THREE.PerspectiveCamera,still:boolean,tuck=0,swim?:Swim) {
     const euler=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');
     this.root.rotation.y=euler.y;
     // Lean over the toes as the gaze goes down. The camera stays on the
@@ -258,17 +286,24 @@ export class Traveller {
     this.root.position.copy(camera.position);
     this.root.translateZ(.089*THREE.MathUtils.smoothstep(-euler.x,.7,1.39));
     this.root.position.y-=1.65;
-    this.gait?.(distance,euler.x,still);
+    if (this.steps) this.gait?.(this.steps,euler.x,still,still ? 0 : tuck,swim);
   }
 
-  ride(route:BundJourney,pedal:number,steer:number) {
+  ride(route:BundJourney,pedal:number,steer:number,exterior:boolean,brake:boolean,parked=false) {
     this.root.position.copy(route.base);
     this.root.rotation.copy(route.rotation);
-    this.vehicle?.(pedal,steer);
+    if (this.passenger) this.passenger.visible=!exterior;
+    this.fleet?.pose(route.roadPose(exterior,brake,parked));
+    this.fleet?.mirrors?.update(route,exterior || parked);
+    this.cab?.street(exterior,brake,route.odometer,steer);
+    this.vehicle?.(pedal,steer,parked);
+    this.motorbike?.update(route,steer,exterior,brake,parked);
   }
 
   dispose() {
+    this.fleet?.dispose();
     this.cab?.dispose();
+    this.motorbike?.dispose();
     this.root.removeFromParent();
     const materials=new Set<THREE.Material>();
     this.root.traverse(part=>{

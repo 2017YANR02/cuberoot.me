@@ -69,14 +69,18 @@ def execute(web, ctx, apply):
             return "已有网站管理员权限，未绑定本机记录。请先盘点并补录该账号"
         return "已有网站管理员权限"
     if not apply:
-        return "为已验证邮箱对应的用户 #" + ctx.webID + " 开通网站管理员"
+        return "为已验证邮箱对应的用户 #" + ctx.webID + " 开通网站管理员并自动核对"
     if ctx.webID != data.get("webID"):
         raise ValueError("identity changed")
     result = web.request("PATCH", path + "/" + ctx.webID + "/admin", {"isAdmin": True})
-    if not result["isAdmin"] or not result["ok"]:
+    if result["isAdmin"] is not True or result["ok"] is not True:
         raise ValueError("site did not confirm")
     ctx.save("siteUser", ctx.webID)
-    return "已开通网站管理员，不改变 WCA 超级管理员"
+    # CubeRoot activates email accounts before approval. Check the same
+    # verified identity again after the write, without another operator step.
+    if not _verified_user(web, ctx)["isAdmin"]:
+        raise ValueError("site access not active")
+    return "网站管理员已开通并核对，可直接登录"
 
 
 def departure(web, ctx, target=None):

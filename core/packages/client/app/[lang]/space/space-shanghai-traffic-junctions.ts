@@ -1,12 +1,107 @@
 import * as THREE from 'three';
 import { waibaiduSurface } from './space-bund-waibaidu-surface';
 import { SHANGHAI_BRIDGES, type ShanghaiRoad } from './space-shanghai-bridges';
+import { isShanghaiWalkway } from './space-shanghai-streets';
 import type { sampleShanghaiTraffic, shanghaiTrafficTracks } from './space-shanghai-traffic';
 import type { Vec3 } from './space-state';
 
 type Track = ReturnType<typeof shanghaiTrafficTracks>[number];
 type Pose = { p: THREE.Vector3; d: THREE.Vector3; roll: number };
 export type Junction = { before: number; after: number; poses: Pose[]; speedSq: number };
+
+/**
+ * A signal is attached to a graph endpoint rather than to a mesh.  This keeps
+ * the traffic controller usable with both the streamed road graph and the
+ * authored Blender road surface.  Durations are seconds and the offset makes
+ * neighbouring junctions avoid a perfectly synchronous parade.
+ */
+export type TrafficSignal = {
+  cycle: number;
+  green: number;
+  amber: number;
+  offset: number;
+};
+
+export function trafficSignalKey(point: THREE.Vector3, approach?: number) {
+  const key = `${point.x.toFixed(2)},${point.y.toFixed(2)},${point.z.toFixed(2)}`;
+  return approach === undefined ? key : `${key}|${approach}`;
+}
+
+export function trafficSignalPhase(signal: TrafficSignal, elapsed: number): 'green' | 'amber' | 'red' {
+  const t = ((elapsed + signal.offset) % signal.cycle + signal.cycle) % signal.cycle;
+  if (t < signal.green) return 'green';
+  if (t < signal.green + signal.amber) return 'amber';
+  return 'red';
+}
+
+// Two perpendicular phases with three seconds of amber and four seconds
+// for the junction to clear. Times are estimates, not live signal data.
+const halfCycle = 32;
+const light = (offset: number): TrafficSignal => ({ cycle: halfCycle * 2, green: 25, amber: 3, offset });
+const opposite = (signal: TrafficSignal) => light(signal.offset + halfCycle);
+const offsetAt = (x: number, z: number) => Math.abs(Math.round(x * 13 + z * 7)) % (halfCycle * 2);
+
+export type TrafficStop = { distance: number; radius: number; signal: TrafficSignal };
+export type Crossing = { radius: number; signal: TrafficSignal };
+
+// OSM crossings are usually *interior* shared vertices, even where a zebra
+// spans two separated one-way carriageways. The two directions of the road
+// and the walking path must use the same clock. Never join stacked decks.
+export function streetCrossings(roads: ShanghaiRoad[], heights: number[][], tracks: Track[]) {
+  const paths = new Map<number, Map<number, Crossing>>();
+  const stations = new Map<string, { track: Track; i: number }[]>();
+  const key = (x: number, z: number, y: number) => `${x}/${z}/${y.toFixed(2)}`;
+  const shared = new Set<string>();
+  const allowed = (road: ShanghaiRoad) => isShanghaiWalkway(road) && road.kind !== 'steps' && (road.layer ?? 0) >= 0;
+  roads.forEach((road, r) => {
+    if (!allowed(road)) return;
+    road.points.forEach(([x, z], i) => shared.add(key(x, z, heights[r][i])));
+  });
+  for (const track of tracks) {
+    track.points.forEach(({ x, y, z }, i) => {
+      const k = key(x, z, y);
+      if (!shared.has(k)) return;
+      const entries = stations.get(k) ?? [];
+      entries.push({ track, i });
+      stations.set(k, entries);
+    });
+  }
+  const paired = new Map<string, TrafficSignal>();
+  roads.forEach((road, r) => {
+    if (!allowed(road)) return;
+    let last: { x: number; z: number; signal: TrafficSignal } | undefined;
+    const gates = new Map<number, Crossing>();
+    road.points.forEach(([x, z], j) => {
+      const k = key(x, z, heights[r][j]), entries = stations.get(k);
+      if (!entries) return;
+      const a = road.points[Math.max(0, j - 1)], b = road.points[Math.min(j + 1, road.points.length - 1)];
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      for (const { track, i } of entries) {
+        const p = track.points[Math.max(0, i - 1)], q = track.points[Math.min(i + 1, track.points.length - 1)];
+        const ux = q.x - p.x, uz = q.z - p.z;
+        const sine = Math.abs(dx * uz - dz * ux) / (Math.hypot(dx, dz) * Math.hypot(ux, uz) || 1);
+        if (sine < .55 || (road.layer ?? 0) !== (roads[track.road].layer ?? 0)) continue;
+        const stop = track.stops.find(s => s.distance === track.distances[i]);
+        // An outgoing way may be listed first and have no stop. The actual
+        // incoming light takes precedence over that provisional phase.
+        const signal = stop?.signal ?? paired.get(k) ??
+          (last && Math.hypot(x - last.x, z - last.z) < 23 ? last.signal : light(offsetAt(x, z)));
+        paired.set(k, signal);
+        last = { x, z, signal };
+        // A way starting on the crossing is already committed. Stop on
+        // the incoming way, leaving enough room in front of the bumper.
+        if (i && !stop) {
+          track.stops.push({ distance: track.distances[i], radius: Math.max(2, road.width / 2 / sine + .6), signal });
+        }
+        const radius = Math.max(gates.get(j)?.radius ?? 0, track.width / 2 / sine + .55);
+        gates.set(j, { radius, signal: opposite(signal) });
+      }
+    });
+    if (gates.size) paths.set(r, gates);
+  });
+  for (const track of tracks) if (track.stops.length > 1) track.stops.sort((a, b) => a.distance - b.distance);
+  return paths;
+}
 
 // Directed OSM ways already connected in the traffic graph. Allow a short
 // steering arc only on mapped road segments with room for the sedan's swept
@@ -126,6 +221,37 @@ export function bundJunctions(roads: ShanghaiRoad[], tracks: Track[], sample: ty
     }));
   }
   return (track: Track, seed: number) => turns.get(track)?.[seed % track.next.length];
+}
+
+/**
+ * Build deterministic signal phases from the directed road graph.  A signal
+ * is only created where a road has an outgoing connection and at least one
+ * competing approach or exit.  Dead-end fades and ordinary two-road joins
+ * therefore keep flowing without an artificial stop.
+ */
+export function trafficSignals(tracks: Track[]) {
+  const arms = new Map<string, Set<string>>();
+  for (const track of tracks) {
+    const points = track.points;
+    for (const i of [0, points.length - 1]) {
+      const key = trafficSignalKey(points[i]);
+      const branches = arms.get(key) ?? new Set<string>();
+      branches.add(trafficSignalKey(points[i ? i - 1 : 1]));
+      arms.set(key, branches);
+    }
+  }
+  const signals = new Map<string, TrafficSignal>();
+  const reference = new Map<string, THREE.Vector3>();
+  for (const [index, track] of tracks.entries()) {
+    const end = track.points.at(-1)!, key = trafficSignalKey(end);
+    if (!track.next.length || (arms.get(key)?.size ?? 0) < 3) continue;
+    const direction = end.clone().sub(track.points.at(-2)!).normalize();
+    const axis = reference.get(key) ?? direction;
+    reference.set(key, axis);
+    const phase = Math.abs(axis.dot(direction)) > .7 ? 0 : halfCycle;
+    signals.set(trafficSignalKey(end, index), light(offsetAt(end.x, end.z) + phase));
+  }
+  return signals;
 }
 
 // Brake at 3 m/s² on the approach and recover the cruising speed on exit.

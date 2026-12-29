@@ -1,7 +1,7 @@
 // One filename drives the preload, fetch and offline builder. Integer
 // deltas compress well even when a mesh spans hundreds of metres. Mirrors
 // with fractional positions are kept verbatim for plane fitting.
-export const silhouetteFile='districts-261226-2.json.gz';
+export const silhouetteFile='districts-261228-1.json.gz';
 type Lists={points:number[]; ix:number[]; exact:boolean};
 
 export function encodeSilhouette({points,ix,exact}:Lists) {

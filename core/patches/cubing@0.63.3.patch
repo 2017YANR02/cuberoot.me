@@ -78,3 +78,127 @@ index ec9f5854540223e58bee5478134ef15a2a437f6f..9763ec6eab320c82f0ad2fa39aa21ed8
    exposeAPI.expose = false;
    return (await import("./search-worker-entry.js")).WORKER_ENTRY_FILE_URL;
  }
+diff --git a/dist/lib/cubing/chunks/chunk-VRTKWZPL.js b/dist/lib/cubing/chunks/chunk-VRTKWZPL.js
+--- a/dist/lib/cubing/chunks/chunk-VRTKWZPL.js
++++ b/dist/lib/cubing/chunks/chunk-VRTKWZPL.js
+@@ -420,12 +420,14 @@
+   // Add the source, if not already added.
+   // Returns the existing if it's already on the element.
+   addCSS(cssSource) {
+-    this.shadow.adoptedStyleSheets.push(cssSource);
++    // Chromium 92 exposes a frozen array. Replace it via the ShadowRoot setter.
++    this.shadow.adoptedStyleSheets = [...this.shadow.adoptedStyleSheets, cssSource];
+   }
+   removeCSS(cssSource) {
+-    const cssIndex = this.shadow.adoptedStyleSheets.indexOf(cssSource);
+-    if (typeof cssIndex !== "undefined") {
+-      this.shadow.adoptedStyleSheets.splice(cssIndex, cssIndex + 1);
++    const sheets = this.shadow.adoptedStyleSheets;
++    const cssIndex = sheets.indexOf(cssSource);
++    if (cssIndex !== -1) {
++      this.shadow.adoptedStyleSheets = sheets.filter((_, i) => i !== cssIndex);
+     }
+   }
+   addElement(element) {
+@@ -9188,10 +9190,6 @@
+       this.addElement(this.a);
+     }
+     this.removeCSS(twizzleLinkCSS);
+-    const cssIndex = this.shadow.adoptedStyleSheets.indexOf(twizzleLinkCSS);
+-    if (typeof cssIndex !== "undefined") {
+-      this.shadow.adoptedStyleSheets.splice(cssIndex, cssIndex + 1);
+-    }
+     this.#cssCDNForumTweaksElem?.remove();
+   }
+   #cssCDNForumTweaksElem;
+diff --git a/dist/lib/cubing/chunks/chunk-DQGYYYHZ.js b/dist/lib/cubing/chunks/chunk-DQGYYYHZ.js
+--- a/dist/lib/cubing/chunks/chunk-DQGYYYHZ.js
++++ b/dist/lib/cubing/chunks/chunk-DQGYYYHZ.js
+@@ -325,12 +325,14 @@
+   // Add the source, if not already added.
+   // Returns the existing if it's already on the element.
+   addCSS(cssSource) {
+-    this.shadow.adoptedStyleSheets.push(cssSource);
++    // Chromium 92 exposes a frozen array. Replace it via the ShadowRoot setter.
++    this.shadow.adoptedStyleSheets = [...this.shadow.adoptedStyleSheets, cssSource];
+   }
+   removeCSS(cssSource) {
+-    const cssIndex = this.shadow.adoptedStyleSheets.indexOf(cssSource);
+-    if (typeof cssIndex !== "undefined") {
+-      this.shadow.adoptedStyleSheets.splice(cssIndex, cssIndex + 1);
++    const sheets = this.shadow.adoptedStyleSheets;
++    const cssIndex = sheets.indexOf(cssSource);
++    if (cssIndex !== -1) {
++      this.shadow.adoptedStyleSheets = sheets.filter((_, i) => i !== cssIndex);
+     }
+   }
+   addElement(element) {
+diff --git a/dist/lib/cubing/chunks/chunk-LWCBAAHO.js b/dist/lib/cubing/chunks/chunk-LWCBAAHO.js
+--- a/dist/lib/cubing/chunks/chunk-LWCBAAHO.js
++++ b/dist/lib/cubing/chunks/chunk-LWCBAAHO.js
+@@ -325,12 +325,14 @@
+   // Add the source, if not already added.
+   // Returns the existing if it's already on the element.
+   addCSS(cssSource) {
+-    this.shadow.adoptedStyleSheets.push(cssSource);
++    // Chromium 92 exposes a frozen array. Replace it via the ShadowRoot setter.
++    this.shadow.adoptedStyleSheets = [...this.shadow.adoptedStyleSheets, cssSource];
+   }
+   removeCSS(cssSource) {
+-    const cssIndex = this.shadow.adoptedStyleSheets.indexOf(cssSource);
+-    if (typeof cssIndex !== "undefined") {
+-      this.shadow.adoptedStyleSheets.splice(cssIndex, cssIndex + 1);
++    const sheets = this.shadow.adoptedStyleSheets;
++    const cssIndex = sheets.indexOf(cssSource);
++    if (cssIndex !== -1) {
++      this.shadow.adoptedStyleSheets = sheets.filter((_, i) => i !== cssIndex);
+     }
+   }
+   addElement(element) {
+diff --git a/dist/lib/cubing/chunks/chunk-VSMFYTG6.js b/dist/lib/cubing/chunks/chunk-VSMFYTG6.js
+--- a/dist/lib/cubing/chunks/chunk-VSMFYTG6.js
++++ b/dist/lib/cubing/chunks/chunk-VSMFYTG6.js
+@@ -848,12 +848,14 @@
+   // Add the source, if not already added.
+   // Returns the existing if it's already on the element.
+   addCSS(cssSource) {
+-    this.shadow.adoptedStyleSheets.push(cssSource);
++    // Chromium 92 exposes a frozen array. Replace it via the ShadowRoot setter.
++    this.shadow.adoptedStyleSheets = [...this.shadow.adoptedStyleSheets, cssSource];
+   }
+   removeCSS(cssSource) {
+-    const cssIndex = this.shadow.adoptedStyleSheets.indexOf(cssSource);
+-    if (typeof cssIndex !== "undefined") {
+-      this.shadow.adoptedStyleSheets.splice(cssIndex, cssIndex + 1);
++    const sheets = this.shadow.adoptedStyleSheets;
++    const cssIndex = sheets.indexOf(cssSource);
++    if (cssIndex !== -1) {
++      this.shadow.adoptedStyleSheets = sheets.filter((_, i) => i !== cssIndex);
+     }
+   }
+   addElement(element) {
+@@ -9465,10 +9467,6 @@
+       this.addElement(this.a);
+     }
+     this.removeCSS(twizzleLinkCSS);
+-    const cssIndex = this.shadow.adoptedStyleSheets.indexOf(twizzleLinkCSS);
+-    if (typeof cssIndex !== "undefined") {
+-      this.shadow.adoptedStyleSheets.splice(cssIndex, cssIndex + 1);
+-    }
+     this.#cssCDNForumTweaksElem?.remove();
+   }
+   #cssCDNForumTweaksElem;
+diff --git a/dist/lib/cubing/twisty/index.js b/dist/lib/cubing/twisty/index.js
+--- a/dist/lib/cubing/twisty/index.js
++++ b/dist/lib/cubing/twisty/index.js
+@@ -5935,10 +5935,6 @@
+       this.addElement(this.a);
+     }
+     this.removeCSS(twizzleLinkCSS);
+-    const cssIndex = this.shadow.adoptedStyleSheets.indexOf(twizzleLinkCSS);
+-    if (typeof cssIndex !== "undefined") {
+-      this.shadow.adoptedStyleSheets.splice(cssIndex, cssIndex + 1);
+-    }
+     this.#cssCDNForumTweaksElem?.remove();
+   }
+   #cssCDNForumTweaksElem;

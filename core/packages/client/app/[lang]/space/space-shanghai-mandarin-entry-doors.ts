@@ -19,16 +19,58 @@ function pane({ m }: Arrival, f: Face, x1: number, x2: number, top: number, v: n
 }
 
 function pilaster({ m, box }: Arrival, f: Face, x: number, d: number) {
-  box(f, m.jade, [x, 1.778, d], [.686, 2.996, .33]);
+  // Retain the original footprint. Recess the nickel angles behind the
+  // polished arrises, clear of the outermost parked leaf. Profiles and
+  // reflected light from the existing lintel strip are visual estimates.
+  box(f, m.jade, [x, 1.778, d-.036], [.686, 2.996, .258]);
   box(f, m.steel, [x, .36, d+.015], [.72, .16, .35]);
-  for (const side of [-1,1]) box(f, m.nickel, [x+side*.336, 1.86, d+.16], [.021, 2.81, .024]);
+  box(f, m.bronze, [x, 1.784, d+.1], [.674, 2.692, .032]);
+  for (const side of [-1,1]) box(f, m.nickel, [x+side*.333, 1.784, d+.108], [.022, 2.692, .053]);
+  // The jade shader reads ambient occlusion and lamp intensity from UV.
+  // Keep one continuous vein field across the stone and its four bevels.
+  const bands = [
+    [.489, .458, 0], [1.91, 1.91, .024], [2.61, 2.61, .085],
+    [2.94, 2.94, .26], [3.074, 3.105, .39],
+  ].map(([y, edge, light]) => ({
+    left: f(x-.276,y,d+.165), right: f(x+.276,y,d+.165),
+    outerLeft: f(x-.307,edge,d+.115), outerRight: f(x+.307,edge,d+.115), light,
+  }));
+  const foot = bands[0], head = bands[bands.length-1];
+  m.jade.quad(foot.outerRight,foot.right,foot.left,foot.outerLeft,.87,0,.87,0);
+  m.jade.quad(head.right,head.outerRight,head.outerLeft,head.left,.87,head.light,.87,.065);
+  for (let i=1; i<bands.length; i++) {
+    const a = bands[i-1], b = bands[i];
+    m.jade.quad(a.right,b.right,b.left,a.left,.98,a.light,.98,b.light);
+    m.jade.quad(a.left,b.left,b.outerLeft,a.outerLeft,.87,a.light*.61,.87,b.light*.61);
+    m.jade.quad(a.outerRight,b.outerRight,b.right,a.right,.87,a.light*.61,.87,b.light*.61);
+  }
 }
 
-function portal({ m, box, disc }: Arrival, f: Face, left: number, right: number, depth: number) {
+// Fold the copper skin back to the dark bronze rail on all four edges.
+// Align the joints with the stonework and keep the centre sensors on flats.
+function fascia({ m }: Arrival, f: Face, depth: number, joints: number[]) {
+  for (let i=1; i<joints.length; i++) {
+    const a = joints[i-1]+.005, b = joints[i]-.005;
+    const rim = (inset: number, out: number) => [
+      f(a+inset,3.18+inset,depth+out), f(b-inset,3.18+inset,depth+out),
+      f(b-inset,3.539-inset,depth+out), f(a+inset,3.539-inset,depth+out),
+    ];
+    const back = rim(0,0), lip = rim(0,.03), face = rim(.016,.045);
+    m.copper.quad(face[0],face[1],face[2],face[3]);
+    for (let j=0; j<4; j++) {
+      const k = (j+1)%4;
+      m.copper.quad(back[j],back[k],lip[k],lip[j]);
+      m.copper.quad(lip[j],lip[k],face[k],face[j]);
+    }
+  }
+}
+
+function portal(site: Arrival, f: Face, left: number, right: number, depth: number, piers: [number, number]) {
+  const { m, box, disc } = site;
   const centre = (left+right)/2, width = right-left;
   // The lintel is continuous across the clear flanks and carries the sensors.
   box(f, m.bronze, [centre, 3.342, depth*.5], [width, .431, depth]);
-  box(f, m.copper, [centre, 3.354, depth+.019], [width+.026, .37, .052]);
+  fascia(site, f, depth, [left, piers[0], -.715, .715, piers[1], right]);
   box(f, m.brass, [centre, 3.17, depth+.03], [width+.04, .015, .058]);
   box(f, m.lamp, [centre, 3.123, depth*.82], [width-.41, .028, .032]);
   for (const side of [left+.15, right-.15]) {
@@ -72,7 +114,7 @@ function northDoors(site: Arrival) {
     }
   }
   box(north, m.copper, [0, 3.57, .153], [right-left, .09, .322]);
-  portal(site, north, -5.61, 5.61, .61);
+  portal(site, north, -5.61, 5.61, .61, [left, right]);
 }
 
 // The south gallery is built against the full omitted edge 8. Its wall and door
@@ -80,7 +122,7 @@ function northDoors(site: Arrival) {
 function galleryDoors(site: Arrival) {
   const { box, m } = site;
   const left = project(south, spur[0])[0], right = project(south, spur[8])[0];
-  const hinge = 1.8;
+  const hinge = 1.8, pier = 2.284;
   for (const [a,b,count] of [[left,-hinge,5],[hinge,right,2]]) {
     for (let i = 0; i < count; i++) {
       const x = a+(b-a)*i/count, end = a+(b-a)*(i+1)/count;
@@ -94,7 +136,7 @@ function galleryDoors(site: Arrival) {
   box(south, m.coffer, [(left+right)/2, 3.826, .53], [right-left, .51, 1.15]);
   box(south, m.steel, [(left+right)/2, 4.327, .002], [right-left, .525, .101]);
   for (const side of [-1,1]) {
-    pilaster(site, south, side*2.284, .069);
+    pilaster(site, south, side*pier, .069);
     // A hinged pair opening outward, with pulls on both faces of each leaf.
     const angle = side*1.548, c = Math.cos(angle), s = Math.sin(angle);
     const leaf: Face = (u, y, v = 0) => south(side*hinge+u*c+v*s, y, .065-u*s+v*c);
@@ -111,7 +153,7 @@ function galleryDoors(site: Arrival) {
       site.disc(m.brass, leaf(0, y), .049, .176);
     }
   }
-  portal(site, south, -3.625, 3.625, .464);
+  portal(site, south, -3.625, 3.625, .464, [-pier, pier]);
 }
 
 // The inner edge follows the surveyed lobby glazing. The outer edge of the

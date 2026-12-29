@@ -78,7 +78,6 @@ import { fetchAttemptPrRank } from '@/lib/recon-attempt-pr-rank';
 import { fetchPb, type PbByEvent } from '@/lib/wca-pb';
 import {
   wcaResultRowKey,
-  type WcaResultRow, type WcaCompetition,
 } from '@/lib/wca-person-api';
 import { personRoundHistory } from '@/lib/person-round-history';
 import { computePrRank } from '@/components/persons/logic/progress';
@@ -885,21 +884,19 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     return () => clearTimeout(timer);
   }, [form.wcaScramble, form.optimalScramble, form.scramble, form.solution, form.solutionHtml, isEditing, fromId]);
 
-  // ── Merged official+live WCA results for the current solver ──
-  // Same official (fetchWcaPersonResults/fetchWcaPersonCompetitions) + live
-  // (fetchWcaPersonLiveResults/wca_live_person_results) + mergePersonLive pipeline
-  // /wca/persons/[wcaId] already uses for its results tab. Powers: the comp-history
-  // dropdown restriction (once event is also known) and the live-results fallback
-  // for time/record auto-fill when a very recent comp isn't WCA-posted yet.
-  const [personMerged, setPersonMerged] = useState<{ results: WcaResultRow[]; comps: WcaCompetition[] } | null>(null);
+  // Live rows disappear on publication, before the daily mirror catches up.
+  // Refresh both official lists just like the person page, in either arrival order.
+  const [personMerged, setPersonMerged] = useState<Awaited<ReturnType<typeof personRoundHistory>> | null>(null);
   useEffect(() => {
-    if (!form.personId) { setPersonMerged(null); return; }
+    setPersonMerged(null);
+    if (!form.personId || form.official !== 'wca') return;
     let cancelled = false;
-    void personRoundHistory(form.personId).then(history => {
+    const publish = (history: Awaited<ReturnType<typeof personRoundHistory>>) => {
       if (!cancelled) setPersonMerged(history);
-    });
+    };
+    void personRoundHistory(form.personId, publish).then(publish);
     return () => { cancelled = true; };
-  }, [form.personId]);
+  }, [form.personId, form.official]);
 
   // Full comp index (id → events) from all_past_comps.json — same source /wca/comp
   // reads. personCompOptions is built from WCA person results, which carry no

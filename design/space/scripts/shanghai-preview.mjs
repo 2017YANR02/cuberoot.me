@@ -30,19 +30,21 @@ const read=name=>JSON.parse(readFileSync(path(name),'utf8'));
 const font=new FontLoader().parse(read('sign-font.json'));
 const {polygons,roads}=read('huangpu.json');
 const sites=lujiazuiSites(polygons,roads);
-// For strictly additive sites reuse the previous, already encoded districts.
-// Keep the old file live until the matching versioned asset has been written.
-const [mode,output,...additions]=process.argv.slice(2);
+// Reuse untouched, already encoded districts. A refresh replaces entire
+// sites so the worker and the silhouette agree on material names and order.
+const [mode,output,...requested]=process.argv.slice(2);
+const rebuild=new Set(requested);
 let existing=[];
 if (mode!==undefined) {
-  assert(mode==='--append' && /^districts-[\d-]+\.json\.gz$/.test(output) &&
-    output!==silhouetteFile && additions.length,'Usage: --append <new-file> <site...>');
+  assert((mode==='--append' || mode==='--refresh') && /^districts-[\d-]+\.json\.gz$/.test(output) &&
+    output!==silhouetteFile && requested.length,'Usage: --append|--refresh <new-file> <site...>');
+  assert.equal(rebuild.size,requested.length,'Repeated district');
   const previous=JSON.parse(gunzipSync(readFileSync(path(silhouetteFile))));
   assert.equal(previous.version,3);
-  existing=previous.districts;
+  existing=previous.districts.filter(s=>mode!=='--refresh' || !rebuild.has(s.key));
   // The catalogue also includes unpublished additions. Keep those out of
   // an incremental preview and retain every previously published district.
-  const selected=[...existing.map(s=>s.key),...additions];
+  const selected=[...existing.map(s=>s.key),...requested];
   assert.equal(new Set(selected).size,selected.length,'Duplicate site in incremental preview');
   const available=new Set(sites.map(s=>s.key));
   for(const key of selected)assert(available.has(key),'Missing district '+key);
@@ -50,7 +52,7 @@ if (mode!==undefined) {
 const preview=[];
 let triangles=0,detail=0;
 for(const site of sites){
-  if(mode && !additions.includes(site.key))continue;
+  if(mode && !rebuild.has(site.key))continue;
   const group=site.create(siteMaterial,font);
   const parts=[];
   assert(group.children.length, 'No geometry for '+site.key);
@@ -71,13 +73,14 @@ for(const site of sites){
     // Preserve the continuous curved skins and signage on the western
     // towers. Cluster tree cards as before to avoid a halo of flat shards.
     const office=/^westBund(Twin|AIPlaza|Lumina|Media)/.test(site.key)&&key!=='xuhui-tree-v1';
+    const riverBlock=/^bank[A-Z]+\d+$/.test(site.key);
     const campus=/^xuhui[XYZ]$/.test(site.key)||office;
     const skin=office&&/ (porcelain|curtain|sky-lobby|lobby|crown-light|shadow-pane)$/.test(mesh.name);
     // A painted circle is only a few cm above the tarmac. Round its
     // height upwards to keep the marking readable on the coarser surface.
     const marking=site.key==='westBundAirfield' && / (taxiway|threshold)$/.test(mesh.name);
     const step=exact?0:campus?.1:marking?.15:site.key==='westBundAirRotor'?.48
-      :site.key==='westBundAirTower'?.93:tank?2.45:site.district==='bund'?3:6;
+      :site.key==='westBundAirTower'?.93:tank?2.45:riverBlock?.1:site.district==='bund'?3:6;
     const pos=g.attributes.position.array, idx=g.index?.array;
     const size=idx?.length??pos.length/3;
     assert(size>0 && size%3===0,'Invalid triangle count for '+site.key+' '+mesh.name);
@@ -94,11 +97,15 @@ for(const site of sites){
       return cells.get(id);
     };
     for(let i=0;!tiny && i<size;i+=3){
-      if(campus&&!skin) {
+      if((campus&&!skin)||riverBlock) {
         const a=(idx?idx[i]:i)*3,b=(idx?idx[i+1]:i+1)*3,c=(idx?idx[i+2]:i+2)*3;
         const u=pos[b]-pos[a],v=pos[b+1]-pos[a+1],w=pos[b+2]-pos[a+2];
         const x=pos[c]-pos[a],y=pos[c+1]-pos[a+1],z=pos[c+2]-pos[a+2];
-        if((v*z-w*y)**2+(w*x-u*z)**2+(u*y-v*x)**2<2.12**2)continue;
+        const area2=(v*z-w*y)**2+(w*x-u*z)**2+(u*y-v*x)**2;
+        // Preserve real floor heights and bright window apertures. Broad
+        // panels are still visible far across the river, narrow trim is not.
+        const limit=riverBlock && m.userData.spaceIllumination ? .55 : 2.12;
+        if(area2<limit**2)continue;
       }
       const a=vertex(i),b=vertex(i+1),c=vertex(i+2);
       if(a===b||b===c||a===c)continue;
@@ -146,8 +153,9 @@ for (const district of preview) for (const p of district.parts) {
   }
 }
 const byKey=new Map([...existing,...preview].map(d=>[d.key,d]));
-assert.equal(byKey.size,mode?existing.length+additions.length:sites.length);
+assert.equal(byKey.size,mode?existing.length+rebuild.size:sites.length);
 const districts=sites.filter(s=>byKey.has(s.key)).map(site=>byKey.get(site.key));
+assert.equal(districts.length,byKey.size,'District catalogue contains repeated keys');
 const data=gzipSync(JSON.stringify({version:3,districts}),{level:9});
 console.log({sites:preview.length,triangles,detail,bytes:data.length});
 // Readers can refresh the city while a preview is being rebuilt.

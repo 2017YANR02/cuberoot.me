@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { TravelMotion } from '@/app/[lang]/space/space-travel-motion';
 import { SpaceScene } from '@/app/[lang]/space/space-scene';
 import { INITIAL_LAYOUT } from '@/app/[lang]/space/space-state';
 
@@ -12,7 +13,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => frames.push(callback)));
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 function fixture() {
   const scene = Object.create(SpaceScene.prototype) as SpaceScene;
@@ -24,10 +25,11 @@ function fixture() {
   const render = vi.fn(() => scene['scheduleRender']());
   const callbacks = { place: vi.fn(), change: vi.fn(), select: vi.fn() };
   const transform = { dragging: false, enabled: true, reset: vi.fn(), pointerUp: vi.fn() };
-  Object.assign(scene, { audio: { enable: vi.fn(), dispose: vi.fn() },
+  Object.assign(scene, {
+    host: { parentElement: null }, audio: { enable: vi.fn(), dispose: vi.fn() },
     scene: new THREE.Scene(), renderer: { domElement: canvas }, composer: { render: vi.fn() },
     inViewport: true, frame: 0, navigation: 'orbit', room: null, city: null,
-    surfaces: [], snap: false, touches: new Map(), walkKeys: new Map(),
+    surfaces: [], snap: false, touches: new Map(), walkKeys: new Map(), motion:new TravelMotion(),
     orbit: { enabled: true }, transform, callbacks, render,
     cast: vi.fn(), placementHit: vi.fn(),
   });
@@ -36,7 +38,7 @@ function fixture() {
 
 it('suspends offscreen frames and interrupted inputs, resuming only when both viewport and tab are visible', () => {
   const f = fixture();
-  f.scene['walkKeys'].set('KeyW', 'forward');
+  f.scene['walkKeys'].set('KeyW', { direction: 'forward', held: true, remaining: 0 });
   f.scene['touches'].set(7, {} as PointerEvent);
   Object.assign(f.scene, { consumedTouch: 7, walkTime: 100 });
   f.scene['scheduleRender'](); f.scene['scheduleRender'](); expect(frames).toHaveLength(1);

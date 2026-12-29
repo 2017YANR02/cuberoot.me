@@ -11,6 +11,8 @@
 //   wallToUtc(tz, parts)  某时区的墙上时间 → 绝对时刻
 // 回归测试见 tests/timezone_tz.test.ts。
 
+import { isValidIsoDate } from './iso-date.ts';
+
 export interface WallParts {
   y: number;
   /** 1..12,不是 Date 的 0..11 */
@@ -24,6 +26,14 @@ export interface WallParts {
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 
+// Date.UTC 把 0..99 当作 1900..1999。保留日历调用方依赖的月、日进位。
+function utcMillis(y: number, mo: number, d: number, h = 0, mi = 0, s = 0): number {
+  if (y >= 100) return Date.UTC(y, mo - 1, d, h, mi, s);
+  const date = new Date(0);
+  date.setUTCFullYear(y, mo - 1, d);
+  return date.setUTCHours(h, mi, s, 0);
+}
+
 const partsFmtCache = new Map<string, Intl.DateTimeFormat>();
 const abbrevFmtCache = new Map<string, Intl.DateTimeFormat>();
 
@@ -34,7 +44,7 @@ function partsFmt(tz: string): Intl.DateTimeFormat {
   const f = new Intl.DateTimeFormat('en-US', {
     timeZone: tz,
     hourCycle: 'h23',
-    year: 'numeric', month: '2-digit', day: '2-digit',
+    era: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', second: '2-digit',
   });
   partsFmtCache.set(tz, f);
@@ -54,7 +64,8 @@ export function isValidZone(tz: string): boolean {
 /** 本机时区;拿不到就退 UTC(旧浏览器 / 某些无头环境)。 */
 export function localZone(): string {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return tz && isValidZone(tz) ? tz : 'UTC';
   } catch {
     return 'UTC';
   }
@@ -67,15 +78,22 @@ export function wallPartsIn(tz: string, at: Date): WallParts {
     const p = parts.find((x) => x.type === type);
     return p ? Number(p.value) : 0;
   };
-  return { y: num('year'), mo: num('month'), d: num('day'), h: num('hour'), mi: num('minute'), s: num('second') };
+  // 元年元旦向前探测偏移时会进入公元前 1 年,对应 Date 的年份 0。
+  const year = num('year');
+  const y = parts.some((p) => p.type === 'era' && p.value === 'BC') ? 1 - year : year;
+  return { y, mo: num('month'), d: num('day'), h: num('hour'), mi: num('minute'), s: num('second') };
+}
+
+/** 相对 UTC 的毫秒偏移。早期地方时可能包含秒,墙上时间回代前不能舍入到分钟。 */
+export function zoneOffsetMillis(tz: string, at: Date): number {
+  const w = wallPartsIn(tz, at);
+  const asUtc = utcMillis(w.y, w.mo, w.d, w.h, w.mi, w.s);
+  return asUtc - Math.floor(at.getTime() / 1000) * 1000;
 }
 
 /** 该时刻下 tz 相对 UTC 的偏移,分钟,东正西负(上海 +480,洛杉矶夏令时 -420)。 */
 export function zoneOffsetMinutes(tz: string, at: Date): number {
-  const w = wallPartsIn(tz, at);
-  const asUtc = Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s);
-  // formatToParts 只到秒,所以 at 也截到整秒再比,否则偏移里会掺进毫秒零头。
-  return Math.round((asUtc - Math.floor(at.getTime() / 1000) * 1000) / MINUTE);
+  return Math.round(zoneOffsetMillis(tz, at) / MINUTE);
 }
 
 /**
@@ -86,13 +104,13 @@ export function zoneOffsetMinutes(tz: string, at: Date): number {
  * 否则取较晚的时刻（含前拨跳过的时间），与 Date 的 compatible 消歧一致。
  */
 export function wallToUtc(tz: string, p: WallParts): Date {
-  const naive = Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s);
-  const before = zoneOffsetMinutes(tz, new Date(naive - DAY));
-  const after = zoneOffsetMinutes(tz, new Date(naive + DAY));
+  const naive = utcMillis(p.y, p.mo, p.d, p.h, p.mi, p.s);
+  const before = zoneOffsetMillis(tz, new Date(naive - DAY));
+  const after = zoneOffsetMillis(tz, new Date(naive + DAY));
   const larger = Math.max(before, after);
-  const early = new Date(naive - larger * MINUTE);
-  if (before === after || zoneOffsetMinutes(tz, early) === larger) return early;
-  return new Date(naive - Math.min(before, after) * MINUTE);
+  const early = new Date(naive - larger);
+  if (before === after || zoneOffsetMillis(tz, early) === larger) return early;
+  return new Date(naive - Math.min(before, after));
 }
 
 /** "UTC+8" / "UTC+5:45" / "UTC-3:30" / "UTC" */
@@ -133,8 +151,8 @@ export interface DstInfo {
 /** 拿 1 月 15 日和 7 月 15 日的偏移对比;不等即有夏令时,偏移大的那档是夏令时(南半球同样成立)。 */
 export function dstInfo(tz: string, at: Date): DstInfo {
   const y = wallPartsIn(tz, at).y;
-  const jan = zoneOffsetMinutes(tz, new Date(Date.UTC(y, 0, 15)));
-  const jul = zoneOffsetMinutes(tz, new Date(Date.UTC(y, 6, 15)));
+  const jan = zoneOffsetMinutes(tz, new Date(utcMillis(y, 1, 15)));
+  const jul = zoneOffsetMinutes(tz, new Date(utcMillis(y, 7, 15)));
   if (jan === jul) return { observes: false, active: false };
   return { observes: true, active: zoneOffsetMinutes(tz, at) === Math.max(jan, jul) };
 }
@@ -172,7 +190,7 @@ export function nextTransition(tz: string, from: Date, horizonDays = 400): Trans
 
 /** 把年月日折成「距 1970-01-01 的天数」,好做纯日期减法(和时区无关)。 */
 export function dayNumber(p: { y: number; mo: number; d: number }): number {
-  return Math.round(Date.UTC(p.y, p.mo - 1, p.d) / DAY);
+  return Math.round(utcMillis(p.y, p.mo, p.d) / DAY);
 }
 
 /** b 比 a 晚几个日历日(跨零点用,返回 -1 / 0 / +1 这类)。 */
@@ -182,7 +200,7 @@ export function dayDelta(a: { y: number; mo: number; d: number }, b: { y: number
 
 /** "2026-08-02" */
 export function dateKey(p: { y: number; mo: number; d: number }): string {
-  return `${p.y}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+  return `${String(p.y).padStart(4, '0')}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
 }
 
 /** "20:30" */
@@ -192,15 +210,14 @@ export function timeKey(p: { h: number; mi: number }): string {
 
 /** 解析 "YYYY-MM-DD" + "HH:mm";任一非法返回 null(URL 是用户能手改的)。 */
 export function parseDateTime(date: string, time: string): WallParts | null {
-  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!isValidIsoDate(date)) return null;
   const t = /^(\d{1,2}):(\d{2})$/.exec(time);
-  if (!d || !t) return null;
-  const p: WallParts = {
-    y: Number(d[1]), mo: Number(d[2]), d: Number(d[3]),
-    h: Number(t[1]), mi: Number(t[2]), s: 0,
-  };
-  if (p.mo < 1 || p.mo > 12 || p.d < 1 || p.d > 31 || p.h > 23 || p.mi > 59) return null;
-  return p;
+  if (!t) return null;
+  const h = Number(t[1]);
+  const mi = Number(t[2]);
+  if (h > 23 || mi > 59) return null;
+  const [y, mo, d] = date.split('-').map(Number);
+  return { y, mo, d, h, mi, s: 0 };
 }
 
 // ── 时段分档 ────────────────────────────────────────────────────────────────
@@ -220,6 +237,9 @@ export function hourBand(h: number): Band {
 export interface GridCell {
   hour: number;
   minute: number;
+  /** 用于核对列内换时；旧网格未提供时按固定偏移计算。 */
+  tz?: string;
+  second?: number;
   /** 相对基准时区那一天的日差 */
   dayDelta: number;
   band: Band;
@@ -228,25 +248,34 @@ export interface GridCell {
 export interface HourColumn {
   /** 基准时区的整点 0..23 */
   baseHour: number;
+  /** 整点不存在时 at 和 cells 仅供占位，不能用于显示或推荐。 */
+  missing?: boolean;
+  /** 末列没有下一列可查，另存次日边界以处理午夜回拨。 */
+  dayEnd?: Date;
   at: Date;
   /** 与传入 zones 一一对应 */
   cells: GridCell[];
 }
 
 /**
- * 以基准时区某个日历日的 24 个整点为列,算出每个时区对应的本地时间。
- * 夏令时切换那天基准时区会少 / 多一小时,这里不做特判 —— wallToUtc 已给出确定结果,
- * 表里照实显示(那天本来就有一小时不存在)。
+ * 保留基准日 24 列。跳过的整点标记为缺失，回拨重复的整点沿用较早时刻。
  */
 export function hourGrid(baseTz: string, day: { y: number; mo: number; d: number }, zones: string[]): HourColumn[] {
   const cols: HourColumn[] = [];
   for (let h = 0; h < 24; h++) {
     const at = wallToUtc(baseTz, { y: day.y, mo: day.mo, d: day.d, h, mi: 0, s: 0 });
+    const base = wallPartsIn(baseTz, at);
+    const missing = base.y !== day.y || base.mo !== day.mo || base.d !== day.d
+      || base.h !== h || base.mi !== 0 || base.s !== 0;
     const cells = zones.map((tz) => {
-      const w = wallPartsIn(tz, at);
-      return { hour: w.h, minute: w.mi, dayDelta: dayDelta(day, w), band: hourBand(w.h) };
+      const w = tz === baseTz ? base : wallPartsIn(tz, at);
+      return { tz, hour: w.h, minute: w.mi, second: w.s, dayDelta: dayDelta(day, w), band: hourBand(w.h) };
     });
-    cols.push({ baseHour: h, at, cells });
+    const col: HourColumn = { baseHour: h, at, cells, missing };
+    if (h === 23 && !missing) {
+      col.dayEnd = wallToUtc(baseTz, { ...day, d: day.d + 1, h: 0, mi: 0, s: 0 });
+    }
+    cols.push(col);
   }
   return cols;
 }
@@ -258,36 +287,64 @@ export function inWindow(hour: number, start: number, end: number): boolean {
 }
 
 export interface ComfortWindow {
-  /** 基准时区的整点区间 [startHour, endHour),endHour 最大 24 */
+  /** 基准列范围 [startHour, endHour)，最大 24。非整点偏移或换时可能缩短末列，显示时请用实际 start 和 end。 */
   startHour: number;
   endHour: number;
   start: Date;
   end: Date;
 }
 
-/**
- * 所有时区都落在 [start, end) 里的连续基准整点区间。带整点 30/45 分偏移的时区
- * (印度 / 尼泊尔)按其本地整点所在的小时判定,够用。
- */
+/** 固定偏移且不超过一小时的片段，至多跨过一个当地整点。返回安全秒数。 */
+function safeSeconds(hour: number, minute: number, second: number, length: number, start: number, end: number): number {
+  if (!inWindow(hour, start, end)) return 0;
+  const untilNext = 3600 - minute * 60 - second;
+  return untilNext < length && !inWindow((hour + 1) % 24, start, end) ? untilNext : length;
+}
+
+function cellSeconds(cell: GridCell, at: Date, length: number, start: number, end: number): number {
+  const { tz, hour, minute, second = 0 } = cell;
+  const initial = safeSeconds(hour, minute, second, length, start, end);
+  if (!tz || !initial) return initial;
+  const instant = (seconds: number) => new Date(at.getTime() + seconds * 1000);
+  // IANA 在一小时内至多换时一次。只看半开区间内的秒，不把结束瞬间算进去。
+  const offset = zoneOffsetMillis(tz, at);
+  let lo = 0;
+  let hi = length - 1;
+  if (zoneOffsetMillis(tz, instant(hi)) === offset) return initial;
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (zoneOffsetMillis(tz, instant(mid)) === offset) lo = mid;
+    else hi = mid;
+  }
+  if (initial < hi) return initial;
+  const w = wallPartsIn(tz, instant(hi));
+  return hi + safeSeconds(w.h, w.mi, w.s, length - hi, start, end);
+}
+
+/** 仅从基准整点出发；任一城市退出接受时段就截断，不在列内重新起约。 */
 export function comfortWindows(grid: HourColumn[], start: number, end: number): ComfortWindow[] {
   const out: ComfortWindow[] = [];
-  let run: HourColumn[] = [];
-  const flush = () => {
-    if (run.length === 0) return;
-    const first = run[0];
-    const last = run[run.length - 1];
-    out.push({
-      startHour: first.baseHour,
-      endHour: last.baseHour + 1,
-      start: first.at,
-      end: new Date(last.at.getTime() + 60 * MINUTE),
-    });
-    run = [];
-  };
-  for (const col of grid) {
-    if (col.cells.length > 0 && col.cells.every((c) => inWindow(c.hour, start, end))) run.push(col);
-    else flush();
+  for (let i = 0; i < grid.length; i++) {
+    const col = grid[i];
+    if (col.missing || !col.cells.length) continue;
+    const next = grid[i + 1];
+    const boundary = next && !next.missing && next.baseHour === col.baseHour + 1 ? next.at : col.dayEnd;
+    // 回拨时不把重复的一小时归到较早的整点；短列也不越过其真实边界。
+    let seconds = boundary ? Math.min(3600, Math.floor((boundary.getTime() - col.at.getTime()) / 1000)) : 3600;
+    for (const cell of col.cells) {
+      if (seconds <= 0) break;
+      seconds = cellSeconds(cell, col.at, seconds, start, end);
+    }
+    const minutes = Math.floor(seconds / 60);
+    if (minutes <= 0) continue;
+    const until = new Date(col.at.getTime() + minutes * MINUTE);
+    const previous = out[out.length - 1];
+    if (previous && previous.endHour === col.baseHour && previous.end.getTime() === col.at.getTime()) {
+      previous.endHour = col.baseHour + 1;
+      previous.end = until;
+    } else {
+      out.push({ startHour: col.baseHour, endHour: col.baseHour + 1, start: col.at, end: until });
+    }
   }
-  flush();
   return out;
 }

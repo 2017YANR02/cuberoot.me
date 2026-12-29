@@ -14,6 +14,12 @@ export const way = 'way/'+siteId;
 export type Service = ReturnType<typeof serviceKit>;
 type Mat = THREE.Material;
 
+// Warm bounce off the arcade paving and lobby under the deep overhangs.
+// The city's outdoor probe alone turns the undersides blue-black.
+export const serviceSoffit = {
+  color: 0xdecfbd, metalness: .078, roughness: .59, emissive: 0xffd8a1, emissiveIntensity: .152,
+};
+
 // Local plan coordinates are metres to the right from the entrance (north)
 // and metres into the block (west). Heights start at the gallery landing.
 export function serviceKit(lots: Lot, material: MaterialFactory) {
@@ -43,6 +49,8 @@ export function serviceKit(lots: Lot, material: MaterialFactory) {
     g.add(new THREE.CylinderGeometry(r, r, high-low, n), m, f(x,(low+high)/2,out));
 
   const granite = (name: string, color: number) => heritageFinish(finish(name,color,.038,.78,.034), 'granite');
+  const soffit = finish('satin soffits', serviceSoffit.color, serviceSoffit.metalness, serviceSoffit.roughness, .243);
+  if (soffit instanceof THREE.MeshStandardMaterial) soffit.setValues(serviceSoffit);
   const m = {
     stone: granite('rose granite',0xd1cac6),
     pale: granite('pearl granite',0xdad5ce),
@@ -62,7 +70,7 @@ export function serviceKit(lots: Lot, material: MaterialFactory) {
     light: finish('ivory light strips',0xffe7c4,.046,.36,2.29),
     lobby: finish('travertine lobby',0xc5b99f,.11,.44,.219),
     polished: heritageFinish(finish('polished stone',0x989284,.235,.193,.039),'granite'),
-    soffit: finish('satin soffits',0xd0c1ad,.224,.42,.243),
+    soffit,
     floor: heritageFinish(finish('flamed paving',0x9da1a0,.062,.75,.062),'granite'),
     roof: finish('zinc and rooftop plant',0x868582,.25,.63,.046),
     greyGreen: finish('planting',0x30492e,.025,.856,.044),

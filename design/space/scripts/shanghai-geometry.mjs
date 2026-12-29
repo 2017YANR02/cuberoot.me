@@ -82,6 +82,34 @@ function simplify(pos, indices, grid) {
   return {vertices,retained,first};
 }
 
+// On a layered facade, snapping one slab to the glass behind it can
+// destroy the whole floor rhythm. Keep the original corners of broad
+// surfaces and remove narrow trim below a pixel at a kilometre instead.
+function distantFacade(pos,indices) {
+  const retained=[], vertices=[], remap=new Uint32Array(pos.length/3);
+  let best=-1, biggest=0;
+  for(let i=0;i<indices.length;i+=3) {
+    const a=3*indices[i], b=3*indices[i+1], c=3*indices[i+2];
+    const x=pos[b]-pos[a], y=pos[b+1]-pos[a+1], z=pos[b+2]-pos[a+2];
+    const u=pos[c]-pos[a], v=pos[c+1]-pos[a+1], w=pos[c+2]-pos[a+2];
+    const area2=(y*w-z*v)**2+(z*u-x*w)**2+(x*v-y*u)**2;
+    const edge2=Math.max(x*x+y*y+z*z,u*u+v*v+w*w,(u-x)**2+(v-y)**2+(w-z)**2);
+    if (area2>best) { best=area2; biggest=i; }
+    if (area2<1.44 || area2<edge2*.32**2) continue;
+    for(let j=i;j<i+3;j++) {
+      const old=indices[j];
+      if (!remap[old]) remap[old]=vertices.push(old);
+      retained.push(remap[old]-1);
+    }
+  }
+  if (retained.length>=indices.length*.84) return;
+  if (!retained.length) {
+    vertices.push(...indices.subarray(biggest,biggest+3));
+    retained.push(0,1,2);
+  }
+  return {retained,vertices};
+}
+
 // A leaf or a flower spray is a separate pair of triangles. Welding its
 // corners to a neighbour stretches the atlas onto the ground or across a
 // gap in the tree. Keep whole, unmodified sprays in the distant mesh.
@@ -171,7 +199,9 @@ export function splitCity({json,bin}, emit) {
       // must not accidentally select the denser heritage grid across Pudong.
       const grid=indoor?2.25:bund?1.04:1.85;
       const stride=thinning.get(json.materials[p.material]?.extras?.spaceShaderKey);
-      const coarse=stride?sparsePlanting(data.POSITION,data.indices,stride):simplify(data.POSITION,data.indices,grid);
+      const coarse=stride?sparsePlanting(data.POSITION,data.indices,stride)
+        :/^bank[A-Z]+\d+$/.test(site)?distantFacade(data.POSITION,data.indices)
+        :simplify(data.POSITION,data.indices,grid);
       if (!coarse) continue;
       const {retained,vertices,first}=coarse;
       const primitive={attributes:{}};

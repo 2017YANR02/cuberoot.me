@@ -14,6 +14,24 @@ const terrace=(plan:Plan):Plan=>[
   ...plan.slice(1),
 ];
 
+// Silver ribbon windows between the granite piers, including both chamfers.
+// https://www.sh-kuaizu.com/hyxw/17251.html. The sill section is estimated.
+// Sweep each run once, stopping at the jambs rather than at every pane.
+function ribbonSill({m}:Marine,f:Face,width:number,y:number) {
+  const section=(u:number)=>[
+    f(u,y+.052,-.147), f(u,y+.052,-.081), f(u,y+.031,-.081),
+    f(u,y+.005,.067), f(u,y-.054,.067), f(u,y-.054,-.004),
+  ];
+  const left=section(.005-width/2),right=section(width/2-.005);
+  for(let i=0;i<left.length-1;i++) {
+    const finish=i===2||i===3?m.metal:m.mullion;
+    finish.quad(left[i],left[i+1],right[i+1],right[i]);
+  }
+  // Close the folded drip at each end. Its back disappears into the spandrel.
+  m.metal.quad(left[2],left[5],left[4],left[3]);
+  m.metal.quad(right[2],right[3],right[4],right[5]);
+}
+
 function windows(k:Marine,f:Face,span:number,from:number,to:number,start:number,
   open=false,jamb=.13,perforated=false) {
   const {m,bar,sheet}=k;
@@ -39,9 +57,8 @@ function windows(k:Marine,f:Face,span:number,from:number,to:number,start:number,
     const a=base+sill, b=base+head;
     const vent=perforated&&(n===19||n===22);
     sheet(clear?m.clear:vent?m.vent:m.mirror,f,0,a,b,-.145,width,start,n,bays);
-    for(const y of [a+.024,b-.024]) {
-      m.mullion.strut(f(-width/2,y,-.101),f(width/2,y,-.101),.046,4,.073);
-    }
+    ribbonSill(k,f,width,a);
+    m.mullion.strut(f(-width/2,b-.024,-.101),f(width/2,b-.024,-.101),.046,4,.073);
     if (clear) {
       for (const sign of pair) {
         const y=sign<0?office+sill*.5:office+(head+2.72)/2;
