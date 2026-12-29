@@ -1496,7 +1496,9 @@ function refresh(page: NativePage, history = false) {
     Object.assign(images, nativeLivePreviewData(page, liveFacelets, liveMode));
   } catch { images.previewError = tr({ en: 'Unable to draw this state', zh: '无法绘制当前状态' }); }
   const display = t.display(), sourceDetails = t.sourceDetails;
-  const inlineContext = t.settings.manualInput ? JSON.stringify([t.activeSessionId, t.event]) : undefined;
+  const entryKind = timerManualEntryKind(t.event);
+  const manualInput = t.inputMode === 'manual';
+  const inlineContext = manualInput && entryKind === 'time' ? JSON.stringify([t.activeSessionId, t.event]) : undefined;
   if (page.inlineTimeContext !== inlineContext) {
     page.inlineTimeContext = inlineContext;
     page.inlineScramble = undefined;
@@ -1525,7 +1527,7 @@ function refresh(page: NativePage, history = false) {
     puzzleHintTitle: timerSupportsSmallPuzzleHints(t.event) ? timerSmallPuzzleHintCopy(t.event, language).title
       : t.event === 'sq1' ? labels.sq1Hint : t.event === 'mega' ? labels.megaHint : '',
     source: t.currentSource, officialAvailable: t.officialAvailable, randomDifficultyStatus: t.randomDifficultyStatus,
-    entryPenalties: TIMER_HISTORY_PENALTIES.map(value => value === 'ok' ? 'OK' : value), timingEnabled: t.timingEnabled, manualInput: t.settings.manualInput, entryKind: timerManualEntryKind(t.event),
+    entryPenalties: TIMER_HISTORY_PENALTIES.map(value => value === 'ok' ? 'OK' : value), timingEnabled: t.timingEnabled, manualInput, entryKind,
     manualSelectionEnd: page.manualEditing ? page.manualSelectionEnd ?? 0 : -1,
     manualInputFocused: t.currentSource === 'manual' && !!page.manualEditing,
     manualEditing: t.currentSource === 'manual' && (Boolean(page.manualEditing) || !t.scramble),
@@ -1903,7 +1905,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || p.layoutEditing || this.data.generating || t.state.phase === 'running') return;
       const action = !t.timingEnabled && t.settings.scrambleClickAction === 'start' ? 'next' : t.settings.scrambleClickAction;
-      const effect = timerScrambleClickEffect(action, Boolean(t.scramble), !this.data.generating, false, t.settings.manualInput);
+      const effect = timerScrambleClickEffect(action, Boolean(t.scramble), !this.data.generating, false, t.inputMode === 'manual');
       if (effect === 'copy') this.copyDisplayedScramble();
       else if (effect === 'next') generate(p);
     },
@@ -3746,7 +3748,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     },
     pressInlineKey(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage, t = p.nativeTimer;
-      if (!this.data.inlineKeysOpen || !t?.settings.manualInput || t.busy || t.loading || !t.canUseCurrentScramble) return;
+      if (!this.data.inlineKeysOpen || t?.inputMode !== 'manual' || timerManualEntryKind(t.event) !== 'time' || t.busy || t.loading || !t.canUseCurrentScramble) return;
       const key = e.currentTarget.dataset.key;
       const digits = p.inlineDigits ?? '';
       if (key !== '✓') {

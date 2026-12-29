@@ -5,6 +5,8 @@ import { generatePyraminxDuoScramble } from '@cuberoot/puzzle-solvers/pyraminx-d
 import { formatTimerCompoundScramble, TIMER_COMPOUND_SCRAMBLE_CHILDREN, type TimerCompoundScrambleEventId } from '@cuberoot/shared/timer/compound-scramble';
 import { isTimerOrdinaryEvent, TIMER_EVENT_PICKER_GROUPS } from '@cuberoot/shared/timer/event-catalog';
 import { generateTimedWcaScramble, isTimedWcaEvent } from '@cuberoot/shared/timer/seeded/wca';
+import { timerManualEntryKind } from '@cuberoot/shared/timer/manual-entry';
+import { timerInputMode } from '@cuberoot/shared/timer/settings-contract';
 import type { TimerStoreSettings } from '@cuberoot/shared/timer/persistence';
 import { eventInfo, isTimerCustomCube, type EventId } from '@cuberoot/shared/timer/types';
 import { randomMoveScrambleNxN } from '@cuberoot/shared/timer/seeded/nxnxn';
@@ -12,6 +14,12 @@ import { getMiniProgramLocale, tr } from './i18n';
 
 export type NativeTimerEvent = EventId;
 export const isNativeTimerEvent = isTimerOrdinaryEvent;
+
+// Special results use their own entry form. Leave the user's preference for
+// ordinary timed events intact across session changes and app restarts.
+export function nativeTimerInputMode(event: NativeTimerEvent, settings: TimerStoreSettings) {
+  return timerManualEntryKind(event) === 'time' ? timerInputMode(settings) : 'manual';
+}
 
 export function nativeTimerProjectGroups(language = getMiniProgramLocale()) {
   return TIMER_EVENT_PICKER_GROUPS.map(group => ({

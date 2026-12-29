@@ -13,7 +13,6 @@ import {
   normalizeTimerHoldMs,
   TIMER_INPUT_MODES,
   TIMER_INPUT_MODE_COPY,
-  timerInputMode,
   timerInputModePatch,
   timerSettingFieldContract,
   timerSettingFieldStates,
@@ -47,7 +46,9 @@ import {
   normalizeRollingStatColumns, replaceRollingStatColumn, rollingStatReplacementOptions, timerRollingStatChangeColumnCopy,
 } from '@cuberoot/shared/timer/rolling-stats';
 import { resetTimerStoreSettings, type TimerStoreSettings } from '@cuberoot/shared/timer/persistence';
+import { timerManualEntryKind } from '@cuberoot/shared/timer/manual-entry';
 import { getMiniProgramLocale, tr, type MiniProgramLocale } from './i18n';
+import { nativeTimerInputMode } from './native-timer-projects';
 import type { NativeTimer } from './native-timer';
 import { NATIVE_TIMER_LIVE_VIEWS, nativeTimerLiveView } from './native-timer-preview';
 import { miniProgramApi } from './platform';
@@ -209,7 +210,8 @@ function settingsControl(
     ...(key === 'autoCalibrateGyro' ? { hint: tr(TIMER_SMART_CUBE_AUTO_CALIBRATE_HINT, language) } : {}),
   };
   if (key === 'timingEnabled') {
-    return { ...base, kind: 'segments' as const, selected: timerInputMode(timer.settings),
+    return { ...base, kind: 'segments' as const, selected: nativeTimerInputMode(timer.event, timer.settings),
+      disabled: base.disabled || timerManualEntryKind(timer.event) !== 'time',
       choices: TIMER_INPUT_MODES.map(value => ({ value, label: tr(TIMER_INPUT_MODE_COPY[value], language) })) };
   }
   if (key === 'liveCubeView') {
@@ -590,6 +592,7 @@ export function nativeTimerSettingPatch(
     return typeof selection === 'string' ? { smartCubeCorrectionLimit: normalizeSmartCubeCorrectionLimit(selection.trim() ? Number(selection) : undefined) } : undefined;
   }
   if (key === 'timingEnabled') {
+    if (timerManualEntryKind(timer.event) !== 'time') return;
     const mode = TIMER_INPUT_MODES.find(value => value === selection);
     return mode && timerInputModePatch(mode);
   }

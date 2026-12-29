@@ -22,7 +22,7 @@ import { timerScrambleAllowsEmptySlot } from '@cuberoot/shared/timer/scramble-ca
 import { timerScrambleStatus } from '@cuberoot/shared/timer/scramble-status';
 import { timerSmartCubeStartsAttemptOnTurn, timerSupportsRealWcaScrambles, timerSupportsSmartCubeAutoTiming, timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
 import { localizeCompName } from '@cuberoot/shared/comp-localize';
-import { normalizeTimerTimingSettings, normalizeTimerScrambleClickAction, normalizeTimerScramblePreviewSettings, timerInputMode, timerSupportsStageSplits } from '@cuberoot/shared/timer/settings-contract';
+import { normalizeTimerTimingSettings, normalizeTimerScrambleClickAction, normalizeTimerScramblePreviewSettings, timerSupportsStageSplits } from '@cuberoot/shared/timer/settings-contract';
 import { normalizeTimerDisplaySettings } from '@cuberoot/shared/timer/display-settings';
 import { normalizeTimerTypography } from '@cuberoot/shared/timer/typography';
 import { timerCanSwitchScramble, timerCanHandleAttemptPress } from '@cuberoot/shared/timer/input-contract';
@@ -41,7 +41,7 @@ import { createNativeTimerAutoReady } from './native-timer-auto-ready';
 import { consumeTimerSeed, normalizeTimerSyncSeed, timerSeedTicket } from '@cuberoot/shared/timer/sync-seed';
 import { isSeededBasicWcaEvent } from '@cuberoot/shared/timer/seeded/wca';
 import { createNativeTimerScrambleSource } from './native-timer-scramble-source';
-import { isNativeTimerEvent, type NativeTimerEvent } from './native-timer-projects';
+import { isNativeTimerEvent, nativeTimerInputMode, type NativeTimerEvent } from './native-timer-projects';
 import { createNativeTimerRandomDifficulty } from './native-timer-random-difficulty';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import { SmartCubeSessionController, type SmartCubeSessionLease } from '@cuberoot/shared/smart-cube/session';
@@ -483,7 +483,8 @@ export class NativeTimer {
     } catch { this.storageReadable = false; this.error = tr({ en: 'Unable to read local results. Existing data will not be overwritten.', zh: '读取本机成绩失败，原有数据不会被覆盖。' }); }
   }
   get event(): NativeTimerEvent { return isNativeTimerEvent(this.settings.event) ? this.settings.event : '333'; }
-  get timingEnabled() { return timerInputMode(this.settings) === 'timed' && timerManualEntryKind(this.event) === 'time'; }
+  get inputMode() { return nativeTimerInputMode(this.event, this.settings); }
+  get timingEnabled() { return this.inputMode === 'timed'; }
   get settings(): TimerStoreSettings { return this.store.settings; }
   get attemptSplitOptions() {
     return { multiStage: this.settings.multiStage && timerSupportsStageSplits(this.event),

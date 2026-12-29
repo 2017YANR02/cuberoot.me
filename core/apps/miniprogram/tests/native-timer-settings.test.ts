@@ -23,6 +23,18 @@ function fixture() {
 }
 
 describe('native timer settings adapters', () => {
+  it.each(['333fm', '333mbld'] as const)('shows manual mode for %s without changing the previous preference', event => {
+    const timer = fixture();
+    timer.settings.timingEnabled = false;
+    timer.settings.manualInput = false;
+    timer.event = event;
+    const mode = () => nativeTimerSettingsModel(timer, {}, 'zh').rows.find(row => row.key === 'timingEnabled');
+    expect(mode()).toMatchObject({ selected: 'manual', disabled: true });
+    expect(nativeTimerSettingPatch(timer, 'timer', 'timingEnabled', 'timed')).toBeUndefined();
+    timer.event = '333';
+    expect(mode()).toMatchObject({ selected: 'untimed', disabled: false });
+  });
+
   it('gates manual stage and memo settings by project', () => {
     const timer = fixture();
     expect(nativeTimerSettingsModel(timer, {}, 'zh').training.splits).toMatchObject([{ key: 'multiStage', on: false }]);
