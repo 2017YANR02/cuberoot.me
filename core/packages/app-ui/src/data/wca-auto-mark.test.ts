@@ -1,3 +1,4 @@
+import { createMobileScrambleHistoryEntry, manualSolveForEntry } from '../mobile-scramble-history';
 import { describe, expect, it, vi } from 'vitest';
 
 import { timerWcaCompetitionScrambleSlotIdentity, type Solve } from '@cuberoot/shared/timer';
@@ -40,6 +41,27 @@ const session = {
 };
 
 describe('installed timer WCA auto-mark boundary', () => {
+  it.each(['333', '333fm'] as const)('marks a matching manual %s entry without treating moves as time', async event => {
+    const entry = {
+      ...createMobileScrambleHistoryEntry(event, 'wca', 'context'), caseId: 'PLL-T',
+      availability: 'ready' as const, scramble: solve.scramble,
+      sourceSnapshot: { kind: 'wca' as const, identity: timerWcaCompetitionScrambleSlotIdentity({
+        competitionId: 'Example2026', eventId: event, groupId: 'A', isExtra: false, roundTypeId: '1', scrambleNumber: 2,
+      }) },
+    };
+    const value = { event, penalty: 'ok' as const, scramble: solve.scramble, timeMs: event === '333' ? 12340 : 32 };
+    const saved = manualSolveForEntry(value, entry);
+    expect(saved).toMatchObject({ caseId: 'PLL-T', scrambleSource: entry.sourceSnapshot });
+    const postMark = vi.fn();
+    await autoMarkSavedWcaSolve(saved, wcaAutoMarkOwnerKey(session), session, true,
+      { loadMarks: vi.fn(), postMark, updateMark: vi.fn() });
+    expect(postMark).toHaveBeenCalledWith(expect.objectContaining({ e: event, n: 2 }),
+      { country: '', timeCs: event === '333' ? 1234 : null }, session.token);
+    for (const other of [{ ...value, scramble: 'F2' }, { ...value, event: '222' as const }]) {
+      expect(manualSolveForEntry(other, entry)).toEqual(other);
+    }
+  });
+
   it('does not post after a failed save and posts once after the pending retry succeeds', async () => {
     const repository = {
       addSolve: vi.fn()

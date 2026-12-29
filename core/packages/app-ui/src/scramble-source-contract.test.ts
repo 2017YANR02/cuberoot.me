@@ -307,7 +307,7 @@ describe('mobile scramble-source parity contract', () => {
     expect(app).toContain('const activeAuthSession = wcaAutoMarkLiveSession(auth.session, auth.busy);');
     expect(app).toContain('authSessionRef.current = activeAuthSession;');
     expect(app).toMatch(/const logoutEverywhere[\s\S]*?authSessionRef\.current = null;[\s\S]*?await auth\.logout\(\);/);
-    expect(app.match(/const ownerAtSaveStart = wcaAutoMarkOwnerKey\(authSessionRef\.current\);/g)).toHaveLength(1);
+    expect(app.match(/const ownerAtSaveStart = wcaAutoMarkOwnerKey\(authSessionRef\.current\);/g)).toHaveLength(2);
     expect(app).toContain(': [...current, { ownerAtSaveStart, sessionId, solve }]);');
     expect(autoMark).toContain('decodeTimerWcaCompetitionScrambleSlotIdentity(');
     expect(autoMark).toContain('timerWcaScrambleMarkWriteMode({');
@@ -365,7 +365,9 @@ describe('mobile scramble-source parity contract', () => {
     expect(app).toContain('timerManualEntryCopy(language)');
     expect(app).toContain('<TimerManualEntryModal');
     expect(app).toContain('onSubmit={addManualSolve}');
-    expect(app).toMatch(/repository\.addSolve\(inline \? \{\s*\.\.\.value,\s*scrambleSource: currentScrambleEntry\?\.sourceSnapshot \?\? undefined,\s*caseId: scrambleCaseId \?\? undefined,\s*\} : value\)/);
+    const manual = app.slice(app.indexOf('const addManualSolve ='), app.indexOf('const deleteSolveNow ='));
+    expect(manual).toMatch(/manualSolveForEntry\(value, currentScrambleEntry\)[\s\S]*?await repository\.addSolve\(solve\);\s*markSavedWcaSolve\(solve, ownerAtSaveStart\)/);
+    expect(app).toContain("timeLabel: activeEvent === '333fm' || mark.timeCs == null ? undefined");
     expect(app).toContain('setManualEntryOpen(true)');
     expect(app).not.toContain('function parseManualEntry');
     expect(app).not.toContain('function ManualEntryModal');

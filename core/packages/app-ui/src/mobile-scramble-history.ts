@@ -1,6 +1,8 @@
 import type { TimerSeedRequest } from '@cuberoot/shared/timer/seeded/generate';
 import type {
   EventId,
+  Solve,
+  TimerManualEntryValue,
   ScrambleHistory,
   TimerScrambleErrorCode,
   TimerScrambleSourceKind,
@@ -171,4 +173,15 @@ export function mobileScrambleAttemptSnapshot(
     scramble: entry.scramble,
     scrambleSource: entry.sourceSnapshot,
   });
+}
+
+
+/** The one-off entry dialog and inline input share the same displayed slot. */
+export function manualSolveForEntry(
+  value: TimerManualEntryValue,
+  entry: MobileScrambleHistoryEntry | null,
+): Omit<Solve, 'id' | 'ts'> {
+  if (!entry || entry.availability !== 'ready' || value.event !== entry.event
+    || !entry.scramble || value.scramble !== entry.scramble) return value;
+  return { ...value, scrambleSource: entry.sourceSnapshot, caseId: entry.caseId ?? undefined };
 }

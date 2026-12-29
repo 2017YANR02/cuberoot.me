@@ -59,7 +59,8 @@ export async function autoMarkSavedWcaSolve(
   );
   if (!slot) return false;
   const key = timerWcaScrambleMarkKeyFromSlot(slot);
-  const timeCs = Math.round((
+  // The mark payload only supports elapsed centiseconds, never move counts.
+  const timeCs = solve.event === '333fm' ? null : Math.round((
     solve.timeMs + (solve.penalty === '+2' ? 2_000 : 0)
   ) / 10);
   const mark = { country: '', timeCs };

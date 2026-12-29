@@ -373,6 +373,7 @@ import { MobileSmallPuzzleHints } from './MobileSmallPuzzleHints';
 import {
   createMobileScrambleHistoryEntry,
   mobileScrambleAttemptSnapshot,
+  manualSolveForEntry,
   planMobileScrambleHistoryDisplay,
   replaceMobileScrambleHistoryEntry,
   type MobileScrambleAttemptSnapshot,
@@ -1564,7 +1565,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const currentScrambleEntry = scrambleHistory.list[scrambleHistory.idx] ?? null;
   const scramble = currentScrambleEntry?.scramble ?? '';
-  const scrambleCaseId = currentScrambleEntry?.caseId ?? null;
   const currentReal = currentScrambleEntry?.currentReal ?? null;
   // Printing still includes the source when the on-screen flag is hidden.
   const hiddenSourceId = store?.settings.soloLayout.hideCompetitionInfo && scrambleSource === 'wca'
@@ -5456,12 +5456,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const addManualSolve = useCallback(async (value: TimerManualEntryValue) => {
     const revision = storeSnapshotGateRef.current.beginMutation();
     try {
+      const solve = manualSolveForEntry(value, currentScrambleEntry);
       const inline = (storeRef.current?.settings.manualInput || !timerEventUsesStopwatch(value.event)) && value.scramble === scramble;
-      const data = await repository.addSolve(inline ? {
-        ...value,
-        scrambleSource: currentScrambleEntry?.sourceSnapshot ?? undefined,
-        caseId: scrambleCaseId ?? undefined,
-      } : value);
+      const ownerAtSaveStart = wcaAutoMarkOwnerKey(authSessionRef.current);
+      const data = await repository.addSolve(solve);
+      markSavedWcaSolve(solve, ownerAtSaveStart);
       const current = storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
       setManualEntryOpen(false);
       if (current && inline) advanceDisplayedScramble();
@@ -5471,7 +5470,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       announce(copy.actionFailed);
       return false;
     }
-  }, [advanceDisplayedScramble, announce, applyStoreSnapshot, copy.actionFailed, currentScrambleEntry, recoverLatestStoreSnapshot, scramble, scrambleCaseId]);
+  }, [advanceDisplayedScramble, announce, applyStoreSnapshot, copy.actionFailed, currentScrambleEntry, markSavedWcaSolve, recoverLatestStoreSnapshot, scramble]);
 
   const deleteSolveNow = useCallback(async (solve: Solve): Promise<boolean> => {
     const revision = storeSnapshotGateRef.current.beginMutation();
@@ -7146,7 +7145,7 @@ scrambleSlot: (training || scrambleSource !== 'manual' || fullscreen || smartCub
                                 `/wca/persons/${encodeURIComponent(mark.wcaId)}`,
                               )
                               : undefined,
-                            timeLabel: mark.timeCs == null ? undefined : formatMs(mark.timeCs * 10),
+                            timeLabel: activeEvent === '333fm' || mark.timeCs == null ? undefined : formatMs(mark.timeCs * 10),
                             wcaId: mark.wcaId,
                           }))}
                           onNavigateAllMarks={() => openToolsRoute('/timer/marks')}
