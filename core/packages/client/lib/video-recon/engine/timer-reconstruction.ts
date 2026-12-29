@@ -42,7 +42,9 @@ export class TimerReconstruction {
       : undefined;
     const inferScramble = !!knownOpening || inferMissingScramble && !scramble.trim();
     const config=createSearchConfig({scramble: knownOpening ? '' : scramble,fps,camera:!videoRecording,video:videoRecording,originSeconds:captureStart,startSeconds:start,
-      openingHoldSeconds:inferScramble ? 0 : Math.max(0,start-captureStart),diagnostics,bidirectional:videoRecording || !recording,inferScramble});
+      openingHoldSeconds:inferScramble ? 0 : Math.max(0,start-captureStart),diagnostics,bidirectional:videoRecording || !recording,inferScramble,
+      // A known scramble must still pass exact verification or restart from it.
+      skipFailedSpans: !knownOpening });
     this.windows.set(id,{id,start:captureStart,config,knownOpening,frames:0,submitted:new Set(),closed:false,disposed:false,paused:false,
       searchReady:false,remainingMs:TIMER_SEARCH_LIMIT_MS});
     this.update(id,{status:'collecting'});this.prioritize();return config;
@@ -183,7 +185,7 @@ export class TimerReconstruction {
     window.search?.dispose();
     window.result = undefined;
     window.searchReady = false;
-    window.config = { ...window.config, scramble: opening.scramble, infer_scramble: undefined, bidirectional: true,
+    window.config = { ...window.config, scramble: opening.scramble, infer_scramble: undefined, skip_failed_spans: undefined, bidirectional: true,
       turning_start_frame: Math.floor((window.config.requested_start_seconds ?? window.start) * window.config.fps) };
     try {
       this.open(window);

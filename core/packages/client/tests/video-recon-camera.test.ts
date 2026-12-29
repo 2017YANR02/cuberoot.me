@@ -29,6 +29,7 @@ describe('camera reconstruction search', () => {
       reconstruction.finishThrough(3);
       const [config, publish] = createSearch.mock.calls[0];
       expect(config).toMatchObject({ scramble: '', infer_scramble: true, turning_start_frame: null });
+      expect(config.skip_failed_spans).toBeUndefined();
       publish({ status: 'solved', inferred_scramble: 'R y', steps: [
         { frame_index: 800, geometry_option_index: 1, state_moves: [] },
         { frame_index: frame, geometry_option_index: 0, state_moves: ["y'", "R'"] },
@@ -37,6 +38,7 @@ describe('camera reconstruction search', () => {
         await vi.waitFor(() => expect(createSearch).toHaveBeenCalledTimes(2));
         expect(update.mock.calls.some(([, value]) => value.status === 'solved')).toBe(false);
         expect(createSearch.mock.calls[1][0]).toMatchObject({ scramble, bidirectional: true, turning_start_frame: 1000 });
+        expect(createSearch.mock.calls[1][0].skip_failed_spans).toBeUndefined();
         expect(createSearch.mock.results[1].value.submit).toHaveBeenCalledWith(0.8, captured, expect.any(Promise));
         expect(createSearch.mock.results[1].value.end).toHaveBeenCalledOnce();
       } else {
@@ -201,6 +203,7 @@ describe('camera solve capture windows', () => {
     const config = reconstruction.start(id, scramble, 2, 30, false, start, !scramble);
     expect(config.turning_start_frame).toBeNull();
     expect(!!config.infer_scramble).toBe(!scramble);
+    expect(!!config.skip_failed_spans).toBe(!scramble);
     replay.start(id, 2, config.fps, start);
 
     const frame = {} as FrameResult;
