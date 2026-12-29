@@ -7,12 +7,23 @@ import {
   parseManualScrambleQueue,
   takeManualScramble,
 } from '@cuberoot/shared/timer';
+import { readManualLine } from '../app/[lang]/timer/_shell/soloHistory';
 import { ManualScrambleQueueEditor } from '@cuberoot/timer-ui';
 
 describe('shared manual scramble queue', () => {
   it('keeps each non-empty trimmed line opaque and in order', () => {
     expect(parseManualScrambleQueue("  R U R'  \r\n\nnot validated\n  F2  \n"))
       .toEqual(["R U R'", 'not validated', 'F2']);
+  });
+
+  it('continues at line two after returning to solo, including repeated initialization, and restarts an edit', () => {
+    const queue = ['R', 'F', 'U'];
+    const cursor = { current: 0 };
+    expect(readManualLine(queue, cursor, true)).toBe('R');
+    expect(readManualLine(queue, cursor, true)).toBe('R');
+    expect(readManualLine(queue, cursor, false)).toBe('F');
+    expect(readManualLine(['D', 'L', 'B'], cursor, true)).toBe('D');
+    expect(readManualLine(['D', 'L', 'B'], cursor, false)).toBe('L');
   });
 
   it('walks in order, wraps, and handles an empty queue', () => {

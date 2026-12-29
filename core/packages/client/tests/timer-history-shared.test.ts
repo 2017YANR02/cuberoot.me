@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { canReuseSoloScramble, updateSoloHistory } from '../app/[lang]/timer/_shell/soloHistory';
 import { bindSessionUndo } from '../app/[lang]/timer/_lib/history';
 import { describe, expect, it } from 'vitest';
 
@@ -390,7 +391,9 @@ describe('shared timer history mutations and Web consumers', () => {
     expect(historySource).not.toContain("const ALL_PENALTIES: Penalty[]");
     expect(historySource).not.toContain("from '../_lib/storage/auto_tag'");
 
-    expect(soloSource).toContain('updateTimerHistorySolve(prev[event] ?? [], solveId, patch)');
+    expect(soloSource).toContain('updateSoloHistory(prev, solveEvent, solveId, patch)');
+    expect(soloSource).toContain('updateSolve(reconstructSolve.id, { reconOk: ok }, reconstructSolve.event)');
+    expect(soloSource).toContain('canReuseSoloScramble(reconstructSolve, event, timer.phase, multiEnabled)');
     expect(soloSource).toContain('deleteTimerHistorySolve(prev[event] ?? [], solveId)');
     expect(soloSource).toContain('undo: bindSessionUndo(activeSessionId, getActiveSessionId,');
     expect(soloSource).toContain('restoreTimerHistorySolve(prev[ev] ?? [], last)');
@@ -511,4 +514,20 @@ it('ignores a stale swipe undo callback after switching sessions', () => {
   const currentUndo = bindSessionUndo(active, () => active, () => restored.push(active));
   currentUndo();
   expect(restored).toEqual(['second']);
+});
+
+describe('solo replay opened from a different event', () => {
+  it('writes feedback only to the original event and rejects a scramble from another event or a busy timer', () => {
+    const original = makeSolve('shared-id', { timeMs: 12000, penalty: 'ok', ts: 1 });
+    const other = { ...original, event: '222' as const };
+    const history = { '222': [other], '333': [original] };
+    const next = updateSoloHistory(history, original.event, original.id, { reconOk: false });
+    expect(next['333']?.[0]?.reconOk).toBe(false);
+    expect(next['222']).toBe(history['222']);
+    expect(updateSoloHistory(next, original.event, 'not-local', { reconOk: true })).toBe(next);
+    expect(canReuseSoloScramble(original, '222', 'idle', false)).toBe(false);
+    expect(canReuseSoloScramble(original, '333', 'running', false)).toBe(false);
+    expect(canReuseSoloScramble(original, '333', 'idle', true)).toBe(false);
+    expect(canReuseSoloScramble(original, '333', 'stopped', false)).toBe(true);
+  });
 });

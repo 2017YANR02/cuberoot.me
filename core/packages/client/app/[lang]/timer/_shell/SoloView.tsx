@@ -9,6 +9,8 @@ import { apiUrl as liveApiUrl, websocketApiUrl } from '@/lib/api-base';
 import { browserClipboardTransport, createTimerSound } from '@cuberoot/timer-ui';
 import { useWcaMarkOnCommit, markTimeCs, visibleMarkTime } from './useWcaMarkOnCommit';
 import { timerSessionScramble } from '@cuberoot/shared/timer/persistence';
+import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
+import { canReuseSoloScramble, readManualLine, updateSoloHistory } from './soloHistory';
 import { useAutomaticTimerSession } from './useAutomaticTimerSession';
 import type { SoloSession } from './SoloSession';
 import { assessmentInspectionSec } from './assessmentInspection';
@@ -229,11 +231,9 @@ import {
   bindSessionUndo,
   restoreTimerHistorySolve,
   timerHistoryMoveTargets,
-  updateTimerHistorySolve,
 } from '../_lib/history';
 import {
   parseManualScrambleQueue,
-  takeManualScramble,
   SmartCubeAttemptProducer,
 } from '@cuberoot/shared/timer';
 import { AutoRecapDismissGesture, shouldAutoRecap } from '../_lib/reconstruct/recap';
@@ -910,9 +910,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   manualQueueRef.current = manualQueue;
   const manualSig = settings.scrambleSource === 'manual' ? manualQueue.join('\n') : '';
   const manualCursorRef = useRef(0);
-  // 队列内容变化 → 游标归零(下次生成从队首开始)。声明在打乱历史重置 effect 之前,
-  // 同一次提交里先跑,保证重置历史时 genScramble() 取到的是 queue[0]。
-  useEffect(() => { manualCursorRef.current = 0; }, [manualSig, activeSessionId]);
 
   const phaseRef = useRef<TimerPhase>('idle');
   const multiTrainingRef = useRef<MultiCubeTrainingController<TrainingCubeContext, CubeMoveMetadata> | null>(null);
@@ -928,16 +925,14 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const seedOptionsSignature = JSON.stringify([settings.syncSeed, settings.syncSeedRevision, settings.cnMode, mode222, type222, ivyMode, settings.ollSubset, settings.pllSubset]);
   const assignedScramble = competition?.scramble ?? lesson?.scramble;
   const assignedRound = competition?.attempt ?? lesson?.round;
-  const genScramble = useCallback((): TimerScrambleHistoryEntry => {
+  const genScramble = useCallback((opening = false): TimerScrambleHistoryEntry => {
     if (assignedScramble) return timerScrambleHistoryEntry(assignedScramble);
     if (guided) return { ...timerScrambleHistoryEntry(''), randomRequest: { event, cnMode: 'none' } };
     if (event === 'pll-chain') return timerScrambleHistoryEntry('');
     // Manual queue: walk the user-typed lines in order, wrapping at the end.
     // Empty queue → '' placeholder (the strip shows a "paste scrambles" hint).
     if (settings.scrambleSource === 'manual') {
-      const taken = takeManualScramble(manualQueueRef.current, manualCursorRef.current);
-      manualCursorRef.current = taken.nextCursor;
-      return timerScrambleHistoryEntry(taken.scramble);
+      return timerScrambleHistoryEntry(readManualLine(manualQueueRef.current, manualCursorRef, opening));
     }
     const ticket = timerSeedTicket(getSettings());
     if (ticket && event !== 'custom' && !(settings.scrambleSource === 'wca' && hasWcaSource(wcaSpecRef.current))) {
@@ -1026,7 +1021,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       ? timerScrambleHistoryEntry(practiceScramble) : null;
   });
   const [scrambleHist, setScrambleHist] = useState<{ list: TimerScrambleHistoryEntry[]; idx: number }>(
-    () => ({ list: [openingPracticeEntry ?? genScramble()], idx: 0 }),
+    () => ({ list: [openingPracticeEntry ?? genScramble(true)], idx: 0 }),
   );
   useEffect(() => {
     if (practiceScrambleParam !== null) void setPracticeScrambleParam(null);
@@ -1586,7 +1581,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     // imported attempt current until the user moves on or changes event/source.
     if (!competition && openingPracticeEntry && event === '333' && sourceParam === null
       && history.list[history.idx]?.id === openingPracticeEntry.id) return;
-    applyScrambleHist({ list: [genScramble()], idx: 0 });
+    applyScrambleHist({ list: [genScramble(true)], idx: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [genScramble]);
 
@@ -2781,21 +2776,16 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const onCenterMouseUp = useCallback((_e: ReactMouseEvent<HTMLDivElement>) => {}, []);
 
   // ── Solve mutators ──────────────────────────────────────────────
-  const updateSolve = useCallback((solveId: string, patch: Partial<Solve>) => {
-    if (patch.penalty === '+2' && !timerEventUsesStopwatch(event)) return;
+  const updateSolve = useCallback((solveId: string, patch: Partial<Solve>, solveEvent = event) => {
+    if (patch.penalty === '+2' && !timerEventUsesStopwatch(solveEvent)) return;
     if (assessmentRef.current) {
       if (patch.penalty && !assessmentRef.current.blocked) assessmentRef.current.onPenalty?.(solveId, patch.penalty);
       return;
     }
     if (patch.penalty === 'DNF' || patch.penalty === 'DNS') petReact('error');
     const last = solves.at(-1);
-    if (patch.penalty && last?.id === solveId && last.penalty !== patch.penalty) markOnCommit(solveId);
-    setByEvent(prev => {
-      const result = updateTimerHistorySolve(prev[event] ?? [], solveId, patch);
-      return result.changed
-        ? { ...prev, [event]: result.solves as Solve[] }
-        : prev;
-    });
+    if (solveEvent === event && patch.penalty && last?.id === solveId && last.penalty !== patch.penalty) markOnCommit(solveId);
+    setByEvent(prev => updateSoloHistory(prev, solveEvent, solveId, patch));
   }, [event, solves, markOnCommit]);
 
   const deleteSolve = useCallback((solveId: string) => {
@@ -2883,6 +2873,11 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     closeRequested?: boolean;
     simulated?: boolean;
   } | null>(null);
+  function patchDetail(solve: Solve, patch: Partial<Solve>) {
+    updateSolve(solve.id, patch, solve.event);
+    setModalSolve(current => current?.s.id === solve.id && current.s.event === solve.event
+      ? { ...current, s: { ...current.s, ...patch } } : current);
+  }
   const [reconstruction, setReconstruction] = useState<{ solve: Solve; shareId?: string } | null>(null);
   const [coachSession,clearCoachSession]=useQueryState('coachSession',parseAsString);
   useEffect(()=>{
@@ -3610,8 +3605,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
         setModalSolve({ s: recapSolve, idx: idx >= 0 ? idx : solves.length - 1, autoRecap: true, simulated: isSimulationRecap });
       }}
       onDismiss={() => setRecapId(null)}
-      onUseScramble={isSimulationRecap ? undefined : useScramble}
-      onReconFeedback={isSimulationRecap ? undefined : (ok) => updateSolve(recapSolve.id, { reconOk: ok })}
+      onUseScramble={!isSimulationRecap && canReuseSoloScramble(recapSolve, event, timer.phase, multiEnabled) ? useScramble : undefined}
+      onReconFeedback={isSimulationRecap ? undefined : (ok) => updateSolve(recapSolve.id, { reconOk: ok }, recapSolve.event)}
     />
   ) : null;
 
@@ -4081,7 +4076,7 @@ scrambleSlot: isPllChain ? <>
                   marked={myMark}
                   marks={curMarks?.marks.map((mark) => ({
                     country: mark.country,
-                    dateLabel: new Date(mark.createdAt * 1000).toISOString().slice(0, 10),
+                    dateLabel: toLocalIsoDate(new Date(mark.createdAt * 1000)),
                     name: mark.name,
                     personHref: markPersonHref(languagePrefix, mark.wcaId),
                     timeLabel: visibleMarkTime(wcaSource.e, mark.timeCs),
@@ -4255,22 +4250,15 @@ children: <>
               setModalSolve(null);
               if (modalSolve.autoRecap) setRecapId(null);
             }}
-            onChangePenalty={modalSolve.simulated ? undefined : (p) => {
-              updateSolve(modalSolve.s.id, { penalty: p });
-              setModalSolve({ ...modalSolve, s: { ...modalSolve.s, penalty: p } });
-            }}
-            onChangeComment={modalSolve.simulated ? undefined : (text) => {
-              updateSolve(modalSolve.s.id, { comment: text });
-              setModalSolve({ ...modalSolve, s: { ...modalSolve.s, comment: text } });
-            }}
+            onChangePenalty={modalSolve.simulated ? undefined : (p) => patchDetail(modalSolve.s, { penalty: p })}
+            onChangeComment={modalSolve.simulated ? undefined : (text) => patchDetail(modalSolve.s, { comment: text })}
             onDelete={modalSolve.simulated ? undefined : () => {
               deleteSolve(modalSolve.s.id);
               setModalSolve(null);
               if (modalSolve.autoRecap) setRecapId(null);
             }}
             history={modalSolve.simulated ? [] : byEvent[modalSolve.s.event] ?? []}
-            onUseScramble={!modalSolve.simulated && modalSolve.s.event === event
-              && !multiEnabled && timerCanSwitchScramble(timer.phase)
+            onUseScramble={!modalSolve.simulated && canReuseSoloScramble(modalSolve.s, event, timer.phase, multiEnabled)
               ? (text) => {
                 useScramble(text);
                 if (isMobile) closeResultsPanel();
@@ -4279,10 +4267,7 @@ children: <>
             // Two writes because the page reads a *snapshot*: the store keeps
             // the answer, and the copy being rendered has to agree with it or
             // the button won't look pressed.
-            onReconFeedback={modalSolve.simulated ? undefined : (ok) => {
-              updateSolve(modalSolve.s.id, { reconOk: ok });
-              setModalSolve(m => (m ? { ...m, s: { ...m.s, reconOk: ok } } : m));
-            }}
+            onReconFeedback={modalSolve.simulated ? undefined : (ok) => patchDetail(modalSolve.s, { reconOk: ok })}
             moveTargets={modalSolve.simulated ? undefined : timerHistoryMoveTargets(sessionSnapshot.sessions, activeSessionId)}
             onMoveToSession={modalSolve.simulated ? undefined : (toId) => {
               if (moveSolveToSession(modalSolve.s.id, toId)) {
@@ -4305,12 +4290,12 @@ children: <>
           isZh={isZh}
           onClose={() => setReconstruction(null)}
           history={byEvent[reconstructSolve.event] ?? []}
-          onUseScramble={useScramble}
+          onUseScramble={canReuseSoloScramble(reconstructSolve, event, timer.phase, multiEnabled) ? useScramble : undefined}
           // Two writes because the modal reads a *snapshot*: the store keeps the
           // answer, and the copy the modal is rendering has to agree with it or
           // the button won't look pressed.
           onReconFeedback={(ok) => {
-            updateSolve(reconstructSolve.id, { reconOk: ok });
+            updateSolve(reconstructSolve.id, { reconOk: ok }, reconstructSolve.event);
             setReconstruction(current => current?.solve.id === reconstructSolve.id && current.shareId === reconstruction?.shareId
               ? { ...current, solve: { ...current.solve, reconOk: ok } } : current);
           }}
