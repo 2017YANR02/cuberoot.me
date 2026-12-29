@@ -967,6 +967,27 @@ describe('history workspace async selection isolation', () => {
     host=document.createElement('div'); document.body.append(host); root=createRoot(host);
   });
   afterEach(async () => { await act(async()=>root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  it('prunes removed IDs, including after undo, while selection stays open', async () => {
+    const a = makeSolve({ id: 'a' }), b = makeSolve({ id: 'b' });
+    const render = async (solves: Solve[]) => act(async () => root.render(createElement(HistoryPanel, {
+      historyContextKey: 'A', isZh: false, solves, onRowClick: vi.fn(), onBulkDelete: vi.fn(),
+    })));
+    const button = (label: string) => [...host.querySelectorAll('button')].find(el => el.textContent?.trim() === label)!;
+    await render([a, b]);
+    await act(async () => button('Select').click());
+    await act(async () => button('Select all visible (2)').click());
+    expect(button('Delete 2 selected').disabled).toBe(false);
+    await render([b]);
+    expect(button('Select all visible (1)').disabled).toBe(true);
+    expect(button('Delete 1 selected').disabled).toBe(false);
+    await render([a, b]);
+    expect(button('Select all visible (2)').disabled).toBe(false);
+    expect(button('Delete 1 selected').disabled).toBe(false);
+    await render([]);
+    expect(button('Delete 0 selected').disabled).toBe(true);
+    expect(button('Select all visible (0)').disabled).toBe(true);
+  });
+
   it('retains failed deletion selection and ignores old A completion after A-B-A', async () => {
     let finish!: (value:boolean)=>void;
     const remove=vi.fn(()=>new Promise<boolean>(resolve=>{finish=resolve;}));
