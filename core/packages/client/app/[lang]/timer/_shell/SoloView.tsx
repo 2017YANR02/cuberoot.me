@@ -223,7 +223,8 @@ import { getLastPickedCase, type TrainerKind } from '../_lib/scramble/training';
 import { makeManualSolve } from '../_lib/manual-entry';
 import { useTimer, useCancelSoloPressOnBlur, type TimerPhase } from '../_shared/useTimer';
 import { inspectionPenalty } from '../_shared/inspection';
-import { bestSingle, bestAverageOfN, bestMbldSolve, compareMbld, timerSessionSummary } from '../_lib/stats';
+import { timerSessionSummary } from '../_lib/stats';
+import { appendWithPersonalBests, soloPersonalBests } from './soloPersonalBest';
 import type { EventId, Penalty, Solve } from '../_lib/types';
 import { eventInfo, isBldEvent, isTimerCustomCube, isTimerEventId } from '../_lib/types';
 import {
@@ -650,6 +651,9 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
 
   const practiceSolves = useMemo(() => byEvent[event] ?? [], [byEvent, event]);
   const solves = assessment?.solves ?? practiceSolves;
+  useEffect(() => {
+    if (!assessment && 'clawdPet' in window) soloPersonalBests(practiceSolves);
+  }, [practiceSolves, assessment]);
   const activePrintSessionName = sessionSnapshot.sessions.find(session => session.id === activeSessionId)?.name;
   const statisticsSessions = useMemo(() => !assessment && sessionSnapshot.sessions.length > 1
     ? () => loadAllSessionData().map(item => item.session.id === activeSessionId ? { ...item, byEvent } : item)
@@ -1531,9 +1535,15 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     })().catch(() => { /* 网络失败静默,下次成绩变更再试 */ });
   }, [authUser, myKey, settings.autoMarkWcaScramble, testing]);
   const markOnCommit = useWcaMarkOnCommit(solves, myKey, publishMark);
-  const appendPracticeSolve = useCallback((solve: Solve) => {
+  const appendPracticeSolve = useCallback((solve: Solve, prepared?: ReturnType<typeof appendWithPersonalBests>) => {
     markOnCommit(solve.id);
-    setByEvent(prev => ({ ...prev, [solve.event]: [...(prev[solve.event] ?? []), solve] }));
+    setByEvent(prev => {
+      const current = prev[solve.event];
+      // A delayed state update must append to the newest history.
+      const next = prepared && (current === prepared.before || (!current && !prepared.before.length))
+        ? prepared.after : [...(current ?? []), solve];
+      return { ...prev, [solve.event]: next };
+    });
   }, [markOnCommit]);
 
   const nextScramble = useCallback(() => {
@@ -1719,31 +1729,13 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     if (res.inspectionMs > 0) solve.inspectionMs = Math.round(res.inspectionMs);
     liveCompletionRef.current = { context: getActiveSessionId(), solve };
 
-    // 破纪录(单次/Ao5/Ao12)时桌宠开心一下;不再弹横幅,纪录改在统计面板用 PR 标体现。
-    {
-      const before = byEventRef.current[ev] ?? [];
-      const after = [...before, solve];
-      const isNew = (b: number | null, a: number | null): boolean =>
-        a !== null && Number.isFinite(a) && (b === null || !Number.isFinite(b) || a < b);
-      // MBLD ranks by points first and only then by time (WCA 9f12c), so
-      // "smaller number is better" is simply the wrong comparison for it —
-      // a slower 11/13 beats a faster 5/6. Averages aren't shown for MBLD.
-      const newSingle = ev === '333mbld'
-        ? (() => {
-            const b = bestMbldSolve(before);
-            const a = bestMbldSolve(after);
-            return a !== null && (b === null || compareMbld(a, b) < 0);
-          })()
-        : isNew(bestSingle(before, ev), bestSingle(after, ev));
-      if (newSingle
-        || (ev !== '333mbld' && (isNew(bestAverageOfN(before, 12), bestAverageOfN(after, 12))
-          || isNew(bestAverageOfN(before, 5), bestAverageOfN(after, 5))))) {
-        petReact('happy');
-      }
-    }
+    const before = byEventRef.current[ev] ?? [];
+    const prepared = typeof window !== 'undefined' && 'clawdPet' in window
+      ? appendWithPersonalBests(before, solve) : undefined;
+    if (prepared?.improved) petReact('happy');
 
-    const solveIndex = (byEventRef.current[ev] ?? []).length;
-    appendPracticeSolve(solve);
+    const solveIndex = before.length;
+    appendPracticeSolve(solve, prepared);
     trackFeatureUse('timer_solve');
     submitTimerTrainingEvidence(trainingDestinationRef.current, solve);
     // 桌面在右栏展开复盘；窄屏直接进入整屏详情。两者共用 shouldAutoRecap，
