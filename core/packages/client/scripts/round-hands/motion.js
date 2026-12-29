@@ -1,3 +1,5 @@
+import { handFrames } from '@/app/[lang]/sim/engine/hands/handFrames';
+import { withFormulaLessons } from '@/app/[lang]/sim/grips/techniqueLessons';
 import * as T from 'three';
 import HandsRig from '@/app/[lang]/sim/engine/hands/handsRig';
 import { handMotion, restoreHandGrips } from '@/app/[lang]/sim/handMotion';
@@ -7,30 +9,33 @@ import { TwistAction } from '@cuberoot/puzzle-render-core/engine/nxn/twister';
 import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import { animate } from './animate.js';
 const clamp = (x) => Math.min(1, Math.max(0, x));
-const V = (...a) => new T.Vector3(...a),
-  Q = () => new T.Quaternion();
+const Q = () => new T.Quaternion();
 export async function setup({ clip, track, cube, scene, model, camera, take }) {
   const rig = new HandsRig();
   rig.setEnabled(true);
-  const sim = new Cube(3, false, { useStackKernel: false });
+  const { order } = cube;
+  const sim = new Cube(order, false, { useStackKernel: false });
   rig.attachCube({
-    order: 3,
+    order,
     instancedRenderer: cube.instancedRenderer,
     table: sim.table,
     twister: sim.twister,
   });
   await rig.readyForPlayback();
-  const models = [rig.hands.R.model, rig.hands.L.model];
-  const world = { hands: rig },
-    items = track.turns.map((t) => ({ kind: 'move', action: new TwistAction(t.text) }));
-  items.forEach((it, i) => (it.index = i));
+  const models = [rig.hands?.R.model, rig.hands?.L.model];
+  const world = { hands: rig };
+  const written = track.turns.map((t, index) => ({ kind: 'move', action: new TwistAction(t.text), index }));
   for (const i of [...(take.grips ?? [])].sort((a, b) => b - a))
-    items.splice(i, 0, { kind: 'grip', grip: 'home', side: 'L', index: i });
-  const strokes = planCoaxialPlayback(items, items);
+    written.splice(i, 0, { kind: 'grip', grip: 'home', side: 'L', index: i });
+  // Match PlayerControls. Coaxial shortcuts are specific to 3x3 fingerings.
+  const items = withFormulaLessons(order, written);
+  const strokes = planCoaxialPlayback(order === 3 ? items : [], written);
   restoreHandGrips(world, sim, items, 0, strokes);
-  const surface = rig.playbackSurface();
-  if (!surface || models.some((m) => !m)) throw Error('Local simulator hand assets are required');
-  const motion = handMotion(world, items, strokes, true, false);
+  if (models.some((m) => !m?.forearm)) throw Error('Local simulator hand assets are required');
+  // The website's playbackSurface is restricted to its 3x3 streaming worker.
+  // Offline we can snapshot the same corrected joints and skin for both even orders.
+  const surface = handFrames(models);
+  const motion = handMotion(world, items, strokes, order === 3, false);
   let angles = [0];
   let step = 0,
     done = false,
@@ -73,8 +78,10 @@ export async function setup({ clip, track, cube, scene, model, camera, take }) {
     Math.min(events[i + 1]?.start ?? frame, Math.round(e.start + (e.ticks * beat) / 60)),
   );
 
-  if (!done || !events.length || !surface || rig.getLoadState().hands !== 'ready')
+  if (!done || !events.length || rig.getLoadState().hands !== 'ready')
     throw Error('Incomplete simulator hand animation');
+  if (order !== 3 && (events.length !== track.turns.length || events.some((e, i) => e.step !== i)))
+    throw Error('Hand sequence lost a timed turn');
   // A single simulator stroke can span several notation tokens. Fit its last token.
   const samples = [{ time: track.pickup + 0.053, frame: 0 }];
   const markers = track.turns.map((t) => t.end);
@@ -93,20 +100,20 @@ export async function setup({ clip, track, cube, scene, model, camera, take }) {
       e.text = e.text.endsWith("'") ? e.text.slice(0, -1) : e.text + "'";
     e.range = (sim.table.convert(new TwistAction(e.text))[0].twist * Math.PI) / 2;
   }
-  for (let k = 0; k < 20; k++)
-    for (let i = 1; i < samples.length - 1; i++) {
-      const w = samples[i].frame - samples[i - 1].frame;
-      const min = 0.047 * Math.pow(w / 14, 0.81);
-      const before = samples[i - 1],
-        cur = samples[i],
-        next = samples[i + 1];
-      const gap = min - (cur.time - before.time);
-      if (gap > 0) {
-        cur.time += gap * 0.5;
-        before.time -= gap * 0.5;
+  // Follow the loaded layers through the commit tick where the engine resets their angle.
+  const layerTravel = new Float32Array(frames.length);
+  for (const e of events) {
+    let prev = 0;
+    for (let i = e.start + 1; i < e.end; i++) {
+      const v = angles[i] / e.range;
+      if (v < prev - 0.1) {
+        angles[i] = e.range;
       }
-      if (i === samples.length - 2 && next.time - cur.time < 0.041) cur.time = next.time - 0.041;
+      layerTravel[i] = Math.abs(angles[i] - prev * e.range);
+      prev = angles[i] / e.range;
     }
+    layerTravel[e.end] = Math.abs((1 - prev) * e.range);
+  }
   // Allocate extra time to large changes of wrist orientation.
   const offsets = [0, frames[0].pose.length / 2];
   const weight = frames.map(({ pose: p }, i) => {
@@ -119,20 +126,38 @@ export async function setup({ clip, track, cube, scene, model, camera, take }) {
           .angleTo(Q().fromArray(prev, j + 3)),
       ),
     );
-    return 0.55 + Math.min(5, 5 * speed);
+    return order === 3 ? 0.55 + Math.min(5, 5 * speed) : 0.42 + 6 * Math.max(speed, layerTravel[i] * 0.56);
   });
   const lengths = weight.map((v, i) => 0.16 * (weight[i - 1] ?? v) + 0.68 * v + 0.16 * (weight[i + 1] ?? v));
   const path = [0];
   for (let i = 1; i < lengths.length; i++) path[i] = path[i - 1] + lengths[i];
-  for (const e of events) {
-    let prev = 0;
-    for (let i = e.start + 1; i < e.end; i++) {
-      const v = angles[i] / e.range;
-      if (v < prev - 0.1) {
-        angles[i] = e.range;
+  // A wide turn may require a full wrist reset before the next flick.
+  // Spread the reset across nearby frames while keeping the audio landmarks close.
+  for (let i = 1; i < samples.length; i++) {
+    const current = samples[i],
+      prior = samples[i - 1];
+    const travel = path[current.frame] - path[prior.frame];
+    current.duration = order === 3 ? 0.149 : Math.min(0.27, 0.13 + 0.004 * travel);
+    current.minimum = order === 3 ? 0 : Math.min(0.192, 0.0045 * travel);
+    current.target = current.time;
+  }
+  for (let k = 0; k < 20; k++)
+    for (let i = 1; i < samples.length - 1; i++) {
+      const w = samples[i].frame - samples[i - 1].frame;
+      const min = Math.max(samples[i].minimum, 0.047 * Math.pow(w / 14, 0.81));
+      const before = samples[i - 1],
+        cur = samples[i],
+        next = samples[i + 1];
+      const gap = min - (cur.time - before.time);
+      if (gap > 0) {
+        cur.time = Math.min(cur.target + 0.024, cur.time + gap * 0.5);
+        if (i > 1) before.time = Math.max(before.target - 0.024, before.time - gap * 0.5);
       }
-      prev = angles[i] / e.range;
+      const separation = i === samples.length - 2 ? 0.041 : 0.022;
+      if (next.time - cur.time < separation) cur.time = next.time - separation;
     }
+  for (let i = 1; i < samples.length; i++) {
+    if (!(samples[i].time > samples[i - 1].time)) throw Error('No time left for a hand stroke at move ' + i);
   }
   function at(time) {
     let i = samples.findIndex((s) => s.time >= time);
@@ -141,7 +166,7 @@ export async function setup({ clip, track, cube, scene, model, camera, take }) {
     const a = samples[i - 1],
       b = samples[i],
       dt = b.time - a.time;
-    const duration = Math.min(0.149, dt);
+    const duration = Math.min(b.duration, dt);
     const aim =
       path[a.frame] + (path[b.frame] - path[a.frame]) * clamp((time - b.time + duration) / duration);
     let k = a.frame;
@@ -169,6 +194,7 @@ export async function setup({ clip, track, cube, scene, model, camera, take }) {
   scene.add(key, new T.HemisphereLight(0xfff9f3, 0x9597b4, 1.55));
   return animate({
     track,
+    readyAt: take.readyAt,
     model,
     scene,
     rig,

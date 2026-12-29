@@ -1,12 +1,17 @@
 import { createFilmScene } from '@/lib/video-tools/round/scene';
+import { bounds } from '@/lib/video-tools/round/project';
 import { framingKey } from '@/lib/video-tools/round/framing';
 window.prepare = async (take) => {
   const { clip, tableKey } = take;
-  if (clip.from !== 0 || clip.replay.manual.puzzle !== '333' || !clip.replay.simulation)
-    throw Error('Expected one untrimmed manual 3x3 film');
+  if (!['222', '333', '444'].includes(clip.replay?.manual?.puzzle) || !clip.replay.simulation)
+    throw Error('Expected one manual 2x2, 3x3 or 4x4 film');
   const sync = clip.replay.manual.sync;
   if (!clip.source?.file?.name || !tableKey) throw Error('Provide a source name and table key');
   if (sync?.alignment && sync.view !== framingKey(clip)) throw Error('Mismatched video alignment');
+  const { start, stop, from, ready } = bounds(clip, true);
+  if (!ready || start !== sync?.start || stop !== sync.stop) throw Error('Stale or incomplete solve timing');
+  if (take.readyAt != null && (!Number.isFinite(take.readyAt) || take.readyAt > start - 0.06))
+    throw Error('Hands must settle before lift');
   window.take = take;
   const film = await createFilmScene(clip, new AbortController().signal, tableKey);
   const out = document.createElement('canvas');
@@ -15,11 +20,9 @@ window.prepare = async (take) => {
   const ctx = out.getContext('2d');
   const exposure = out.cloneNode();
   const sum = exposure.getContext('2d');
-  if (!sync || !Number.isFinite(sync.start) || !(sync.start < sync.stop))
-    throw Error('Missing start and stop times');
-  const { start, stop } = sync;
-  window.getFrame = (t) => {
-    const moving = t > start - 0.046 && t < stop + 0.17,
+  window.getFrame = (elapsed) => {
+    const t = from + elapsed;
+    const moving = (t > start - 0.046 && t < stop + 0.17) || (take.readyAt != null && t < take.readyAt),
       n = moving ? 9 : t >= stop + 0.17 && t <= stop + 0.81 ? 3 : 1;
     const shutter = t < start + 0.194 || t > stop - 0.13 ? 0.0065 : 0.0072;
     for (let i = 0; i < n; i++) {

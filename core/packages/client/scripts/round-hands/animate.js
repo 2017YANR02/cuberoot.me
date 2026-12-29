@@ -7,6 +7,7 @@ const V = (...a) => new T.Vector3(...a),
 import { createReplayDriver } from '@cuberoot/puzzle-render-core/replay/mountReplayCube';
 export function animate({
   track,
+  readyAt,
   model,
   scene,
   rig,
@@ -77,6 +78,7 @@ export function animate({
       last = 0;
     }
     while (last < n) player.commit(events[last++].text);
+    if (n === events.length && !cube.complete) throw Error('Hand playback did not finish solved');
     const e = events[n];
     if (!e || t <= e.start) {
       rig.shadowSlabs.cos = 1;
@@ -92,10 +94,12 @@ export function animate({
     const slices = cube.table.convert(new TwistAction(e.text));
     rig.shadowSlabs.set(
       { axis: slices[0].group.axis, layers: slices.map((p) => p.group.layer), angle: e.range * progress },
-      3,
+      cube.order,
     );
     return true;
   }
+  // Some clips include the approach to the timer before the ready light.
+  const approach = (t) => (readyAt == null ? 0 : 1 - smooth((t - readyAt + 0.23) / 0.23));
   function hand(time) {
     pose(at(time));
     for (const m of models) {
@@ -111,6 +115,7 @@ export function animate({
         : clamp((time - rise) / (pickup + 0.008 - rise));
       const opening = 1 - smooth(air);
       const age = time - slap;
+      const arrival = approach(time + (right ? 0.025 : 0));
       const relax = smooth((time - stop - 0.36 + (right ? 0.044 : 0)) / 0.44);
       const bounce = Math.sin(Math.PI * clamp((age - 0.023) / 0.092));
       const press = Math.sin(Math.PI * clamp((age + 0.005) / 0.042));
@@ -150,8 +155,8 @@ export function animate({
       if (opening > 0) {
         const target = V(
           side * ((right ? 10.75 : 10.06) + relax * 13),
-          -15.66 - relax * 18 + (right ? 0.53 : -0.18),
-          4.55 + bounce * 0.35 + relax * 2.5 - 0.22 * press,
+          -15.66 - arrival * 0.8 - relax * 18 + (right ? 0.53 : -0.18),
+          4.55 + arrival * 3.7 + bounce * 0.35 + relax * 2.5 - 0.22 * press,
         );
         const world = g.position
           .clone()
@@ -174,7 +179,7 @@ export function animate({
           .setFromEuler(
             new T.Euler(
               0,
-              0.088 + 0.03 * press,
+              0.088 + 0.03 * press + 0.13 * arrival,
               Math.PI / 2 + side * (yaw + 0.048 * arc - 0.07 * relax),
               'ZXY',
             ),
@@ -212,7 +217,7 @@ export function animate({
         });
         // Swing the thumb to the angled front strip, preserving the bone lengths.
         // The hand can roll a little on impact while the thumb pad stays seated.
-        const contact = smooth((opening - 0.91) / 0.09) * (1 - smooth(relax / 0.04));
+        const contact = (1 - arrival) * smooth((opening - 0.91) / 0.09) * (1 - smooth(relax / 0.04));
         if (contact > 0) {
           const thumb = m.fingers.thumb;
           thumb.tip.updateWorldMatrix(true, false);
@@ -248,7 +253,7 @@ export function animate({
     scene.updateMatrixWorld(true);
     // Check both wings in the same 1080 x 988 projection used by the plate.
     // Only test planted poses, never the staggered touch or the return arc.
-    if (time < start - 0.06 || (time > stop + 0.13 && time < stop + 0.25)) {
+    if ((time < start - 0.06 && !approach(time)) || (time > stop + 0.13 && time < stop + 0.25)) {
       for (const m of models) {
         const { thumb, middle, ring } = m.fingers;
         function onSensor(point, x, y, w, h) {
@@ -293,7 +298,7 @@ export function animate({
     shade.fillStyle = '#0c0923';
     shade.fillRect(0, 0, 540, 494);
     const contact = Math.max(
-      1 - smooth((t - start + 0.039) / 0.105),
+      (1 - approach(t)) * (1 - smooth((t - start + 0.039) / 0.105)),
       smooth((t - stop + 0.104) / 0.1) *
         (1 - smooth((t - stop - 0.36) / 0.13)) *
         (1 - 0.23 * Math.sin(clamp((t - stop - 0.023) / 0.092) * Math.PI)),
