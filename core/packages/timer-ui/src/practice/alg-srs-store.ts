@@ -21,7 +21,7 @@ import { useTrainerMarks, markStatus } from './trainer-marks';
 import { splitCaseKey } from '@cuberoot/shared/practice/trainer-case-key';
 import { isSq1CsTarget, normalizeStoredSq1CsRecord } from './sq1-cs-storage';
 import {
-  scheduleNext, bumpDaily, mergeSrs, mergeDaily, summarizeSrs, dayKey, MASTER_DAYS,
+  scheduleNext, bumpDaily, mergeSrs, mergeDaily, summarizeSrs, dayKey, newSrsRec, MASTER_DAYS,
   type SrsRecs, type SrsRec, type SrsGrade, type SrsDaily, type SrsPutItem, type SrsSetStat,
 } from '@cuberoot/shared/practice/alg-srs';
 
@@ -380,9 +380,8 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
 
   restore: (key, prev, undone) => {
     const { recs, daily } = get();
-    const nextRecs = { ...recs };
-    if (prev) nextRecs[key] = prev;
-    else delete nextRecs[key];
+    const restored = undoRecord(prev, undone?.ts ?? recs[key]?.t ?? 0);
+    const nextRecs = { ...recs, [key]: restored };
     let nextDaily = daily;
     if (undone) {
       const dk = dayKey(undone.ts);
@@ -397,7 +396,7 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
       }
     }
     // 撤销强制覆写云端(force: true),避免旧 reviewed_at 被服务端 LWW 静默拒绝
-    writeRec(get(), key, prev ?? blankRec(), nextRecs, { force: true, deleteLocal: !prev });
+    writeRec(get(), key, restored, nextRecs, { force: true });
     set({ recs: nextRecs, daily: nextDaily, sessionCount: Math.max(0, get().sessionCount - 1) });
   },
 
@@ -410,7 +409,12 @@ export const useAlgSrs = create<AlgSrsState>((set, get) => ({
   },
 }));
 
-const blankRec = (): SrsRec => ({ d: 0, iv: 0, ef: 2.4, n: 0, l: 0, st: 0, t: Date.now(), h: 0 });
+const blankRec = (): SrsRec => ({ ...newSrsRec(), t: Date.now() });
+
+// 撤销新卡也要持久化空白记录。合并时同一毫秒云端优先，标记必须晚于被撤销的评分。
+function undoRecord(previous: SrsRec | undefined, gradedAt: number): SrsRec {
+  return previous?.n ? previous : { ...newSrsRec(), t: Math.max(Date.now(), gradedAt + 1) };
+}
 
 /**
  * 落一条记录 + 排队上云。
@@ -422,7 +426,7 @@ function writeRec(
   key: string,
   rec: SrsRec,
   nextRecs: SrsRecs,
-  opts?: { force?: boolean; deleteLocal?: boolean },
+  opts?: { force?: boolean },
 ): void {
   const { puzzle, set: setSlug, sets } = st;
   if (!puzzle || !setSlug) return;
@@ -435,8 +439,7 @@ function writeRec(
   const { set: slug, raw } = splitCaseKey(key, sets);
   if (!slug) return; // 合练里的无前缀 key = 脏数据,不猜它属于谁
   const cur = loadLocalRecs(puzzle, slug);
-  if (opts?.deleteLocal) delete cur[raw];
-  else cur[raw] = rec;
+  cur[raw] = rec;
   persistLocalRecs(puzzle, slug, cur);
   queueUpload(puzzle, slug, [{ k: raw, ...rec, ...uploadSuffix }]);
 }
@@ -454,10 +457,9 @@ export function gradeChainStep(step: { set: string; key: string }, grade: SrsGra
     if (session !== getSessionToken()) return;
     const latest = loadLocalRecs('3x3', set);
     if (latest[key]?.t !== rec.t) return;
-    if (previous) latest[key] = previous;
-    else delete latest[key];
+    latest[key] = undoRecord(previous, rec.t);
     persistLocalRecs('3x3', set, latest);
-    queueUpload('3x3', set, [{ k: key, ...(previous ?? blankRec()), force: true }]);
+    queueUpload('3x3', set, [{ k: key, ...latest[key], force: true }]);
   };
 }
 

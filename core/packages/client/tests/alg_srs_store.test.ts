@@ -53,6 +53,7 @@ vi.mock('@cuberoot/timer-ui/practice/trainer-scramble', async (importOriginal) =
 import { preferredAlgRef, preferredAlgSlot, usePreferredAlgs } from '@cuberoot/timer-ui/practice/alg-preferred-algs';
 import {
   flushSrs,
+  gradeChainStep,
   foldLocalSrs,
   loadSrsDashboard,
   resetAlgSrsProfile,
@@ -327,13 +328,13 @@ describe('alg-srs-store cloud sync recovery & undo', () => {
     useAlgSrs.getState().loadSrs('3x3', 'pll');
     await vi.advanceTimersByTimeAsync(10);
 
-    // 1. Grade a brand-new card, then undo back to undefined.
+    // 1. Grade a brand-new card, then undo back to an unscheduled card.
     const rec1 = useAlgSrs.getState().grade('T', 0);
     const today = dayKey(rec1.t);
     expect(useAlgSrs.getState().daily[today]).toEqual([1, 1]);
 
     useAlgSrs.getState().restore('T', undefined, { grade: 0, ts: rec1.t });
-    expect(useAlgSrs.getState().recs['T']).toBeUndefined();
+    expect(useAlgSrs.getState().recs['T']).toMatchObject({ n: 0, d: 0 });
     expect(useAlgSrs.getState().daily[today]).toBeUndefined();
 
     // 2. Grade an already-reviewed card (moving its timestamp forward), then undo back to older prev.t.
@@ -354,6 +355,58 @@ describe('alg-srs-store cloud sync recovery & undo', () => {
       expect.objectContaining({ k: 'T', n: 0, iv: 0, force: true }),
       expect.objectContaining({ k: 'Y', n: 2, iv: 3, t: prevRec.t, force: true }),
     ]));
+  });
+
+  it('keeps a first-grade undo through an offline reload and a stale cloud merge before the debounce', async () => {
+    mocks.fetchMock.mockResolvedValueOnce(okJson({ recs: {} }));
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    await vi.advanceTimersByTimeAsync(0);
+    const graded = useAlgSrs.getState().grade('T', 2);
+    useAlgSrs.getState().restore('T', undefined, { grade: 2, ts: graded.t });
+    resetAlgSrsProfile(); // reload cancels pending uploads but retains storage
+    mocks.token = null;
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    const blank = useAlgSrs.getState().recs.T;
+    expect(blank).toMatchObject({ n: 0, d: 0 });
+    expect(blank.t).toBeGreaterThan(graded.t);
+
+    mocks.token = 'test-session-token';
+    mocks.fetchMock.mockResolvedValueOnce(okJson({ recs: { T: graded } }));
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useAlgSrs.getState().recs.T).toEqual(blank);
+    mocks.fetchMock.mockResolvedValueOnce(okJson({ ok: true }));
+    await flushSrs();
+    const put = mocks.fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(JSON.parse(put![1].body).items).toEqual([{ k: 'T', ...blank }]);
+  });
+
+  it('keeps the member set undo when a combined session hydrates after the first grade', async () => {
+    let finish!: (res: Response) => void;
+    mocks.fetchMock.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(okJson({ recs: {} }));
+    useAlgSrs.getState().loadSrsMulti('3x3', ['pll', 'oll']);
+    await vi.advanceTimersByTimeAsync(0);
+    const graded = useAlgSrs.getState().grade('pll:T', 2);
+    useAlgSrs.getState().restore('pll:T', undefined, { grade: 2, ts: graded.t });
+    finish(okJson({ recs: { T: graded } }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useAlgSrs.getState().recs['pll:T']).toMatchObject({ n: 0, d: 0 });
+    expect(JSON.parse(localStorage.getItem('srs:recs:3x3/pll')!).T).toMatchObject({ n: 0, d: 0 });
+  });
+
+  it('keeps an LSLL component unscheduled after undoing the first grade twice', async () => {
+    const step = { set: 'pll', key: 'T' };
+    gradeChainStep(step, 2)();
+    await vi.advanceTimersByTimeAsync(10);
+    const undo = gradeChainStep(step, 2);
+    const graded = JSON.parse(localStorage.getItem('srs:recs:3x3/pll')!).T;
+    undo();
+    resetAlgSrsProfile();
+    mocks.fetchMock.mockResolvedValueOnce(okJson({ recs: { T: graded } }));
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useAlgSrs.getState().recs.T).toMatchObject({ n: 0, d: 0 });
   });
 
   it('recovers from transient cloudGet failure on online event and on next loadSrs', async () => {
