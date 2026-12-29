@@ -123,8 +123,9 @@ function options(value: AppearancePreferences) {
       { value: 'custom' as const, label: labels({ zh: '自定义', en: 'Custom' }), swatch: value.accent?.startsWith('#') ? value.accent : ACCENT_COLORS[0].swatch },
     ],
     backdrop: [
-      { value: false, label: labels({ zh: '纯色', en: 'Solid color' }) },
-      { value: true, label: labels({ zh: '背景', en: 'Image' }) },
+      { value: 'none' as const, label: labels({ zh: '纯色', en: 'Solid color' }) },
+      { value: 'auto' as const, label: labels({ zh: '图片', en: 'Image' }) },
+      { value: 'transparent' as const, label: labels({ zh: '动态背景', en: 'Dynamic' }) },
     ],
   };
 }
@@ -132,9 +133,10 @@ function options(value: AppearancePreferences) {
 export function localAppearanceView(scheme = nativeAppearanceScheme()) {
   const value = readLocalAppearanceSettings();
   const list = options(value);
-  const choice = resolveHomeBackground(value[backgroundKey(scheme)], scheme);
+  const background = value[backgroundKey(scheme)];
+  const choice = resolveHomeBackground(background, scheme);
   const photos = gallery();
-  const selected = value[backgroundKey(scheme)] === 'auto' ? photos[scheme] : undefined;
+  const selected = background === 'auto' ? photos[scheme] : undefined;
   const theme = list.theme.find(item => item.value === (value.palette ?? value.theme))!;
   const custom = value.accent?.startsWith('#') ?? false;
   const accent = list.accent.find(item => item.value === (custom ? 'custom' : value.accent))!;
@@ -143,7 +145,7 @@ export function localAppearanceView(scheme = nativeAppearanceScheme()) {
     localeIndex: list.locale.findIndex(item => item.value === value.locale),
     themeIndex: list.theme.indexOf(theme),
     accentIndex: list.accent.indexOf(accent),
-    backdropIndex: choice ? 1 : 0,
+    backdropIndex: list.backdrop.findIndex(item => item.value === (choice ? 'auto' : background)),
     pictures: photos.items.map(({ id, path }) => ({ id, path, selected: id === selected })),
     scenes: choice ? HOME_BACKGROUNDS.map(scene => ({
       id: scene.id, label: scene[value.locale], selected: !selected && scene.id === choice.id,
@@ -173,7 +175,7 @@ export function appearanceOptionPatch(field: unknown, index: number): Partial<Ap
     const selected = list.backdrop[index];
     if (!selected) return null;
     const scheme = nativeAppearanceScheme();
-    return { [backgroundKey(scheme)]: selected.value ? rememberedBackground(scheme) : 'none' };
+    return { [backgroundKey(scheme)]: selected.value === 'auto' ? rememberedBackground(scheme) : selected.value };
   }
   return null;
 }
