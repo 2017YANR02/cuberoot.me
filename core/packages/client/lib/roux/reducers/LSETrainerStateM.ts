@@ -83,11 +83,7 @@ export class EOLRStateM extends BlockTrainerStateM {
             let eo_arr = cube.eo.slice(0, 5)
             eo_arr.push(cube.eo[6])
             let eo = (lseEODefLookup[eo_arr.toString()])
-            if (eo) {
-
-                console.log(eo, eo_arr)
-                return eo;
-            }
+            if (eo) return eo;
             cube = cube.apply("U")
         }
         return "Error"
@@ -113,10 +109,8 @@ export class EOLRStateM extends BlockTrainerStateM {
         while (true) {
             cube = CubeUtil.get_random_with_mask(Mask.lse_mask);
             cube = cube.apply(rand_choice(["id", "M2"]))
-            console.log("targetEO", targetEO)
 
             if (count++ > 1000) {
-                console.log("something wrong")
                 break
             }
 

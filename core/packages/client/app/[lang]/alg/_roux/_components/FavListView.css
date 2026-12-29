@@ -40,9 +40,13 @@
   white-space: nowrap;
 }
 
-.roux-fav-icon {
-  width: 30px;
-  height: 30px;
+.roux-fav-sidebar :is(.roux-fav-icon, .roux-modal-close, .roux-btn) {
+  min-width: 44px;
+  min-height: 44px;
+}
+.roux-fav-add-error {
+  margin: 8px 0 0;
+  color: var(--destructive);
 }
 
 /* add-cases dialog body */

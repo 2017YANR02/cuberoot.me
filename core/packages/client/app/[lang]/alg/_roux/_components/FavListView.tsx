@@ -3,8 +3,7 @@
 // Faithful de-MUI port of roux-trainers/src/components/FavListView.tsx — the
 // bookmarks sidebar. Lists saved cases for the current mode; each row has a
 // "play" (replay) and a "delete" (confirm-then-remove) action, plus an "add"
-// dialog that parses pasted `category, setup` lines. Logic / dispatch /
-// parseAddString preserved verbatim. MUI: Table*→<table>, Paper→div,
+// dialog that parses pasted `category, setup` lines. MUI: Table*→<table>, Paper→div,
 // IconButton→button, Dialog*→../ui Modal, TextField→input/textarea.
 // Icons: PlaylistPlay→ListVideo, DeleteOutline→Trash2, Add→Plus (lucide).
 
@@ -12,6 +11,7 @@ import React from 'react';
 import { ListVideo, Trash2, Plus } from '@app-foundation/icons/lucide';
 
 import { AppState, Action, FavCase } from '@/lib/roux/Types';
+import { MoveSeq } from '@/lib/roux/CubeLib';
 import { all_solvers } from '@/lib/roux/CachedSolver';
 
 import { Modal } from './ui';
@@ -53,27 +53,23 @@ export function warnDialog(props: { confirm: () => void }) {
   return { open, close, render, shown };
 }
 
-function parseAddString(state: AppState, s: string): [FavCase[], boolean] {
-  const res: FavCase[] = [];
+const allSolvers = new Set(all_solvers);
 
-  const allSolvers = new Set(all_solvers);
-  for (const line of s.split('\n')) {
-    let cols = line.split(',');
-    if (cols.length !== 2) continue;
-    let solver = cols[0].trim().split('|');
-    let setup = cols[1].trim();
-
-    if (solver.every((x) => allSolvers.has(x))) {
-      let case_: FavCase = {
-        mode: state.mode,
-        solver,
-        setup,
-      };
-      res.push(case_);
-    }
+function parseAddString(mode: AppState['mode'], text: string): FavCase[] | number {
+  const cases: FavCase[] = [];
+  for (const [index, line] of text.split('\n').entries()) {
+    if (!line.trim()) continue;
+    const cols = line.split(',');
+    if (cols.length !== 2) return index + 1;
+    const solver = cols[0].split('|').map(name => name.trim());
+    const setup = cols[1].trim();
+    if (!solver.every(name => allSolvers.has(name)) || !setup) return index + 1;
+    // Replay silently skips unknown moves. Reject partial imports before writing any rows.
+    const parsed = new MoveSeq(setup).moves.map(move => move.name).join('');
+    if (!parsed || parsed !== setup.replace(/\s/g, '').replaceAll("2'", '2')) return index + 1;
+    cases.push({ mode, solver, setup });
   }
-  if (res.length > 0) return [res, true];
-  else return [[], false];
+  return cases;
 }
 
 export default function FavListView(props: { state: AppState; dispatch: React.Dispatch<Action> }) {
@@ -117,17 +113,23 @@ export default function FavListView(props: { state: AppState; dispatch: React.Di
 
   const [addDialogOpen, setAddDialogOpen] = React.useState(false);
   const [addString, setAddString] = React.useState('');
+  const [invalidLine, setInvalidLine] = React.useState<number | null>(null);
+  const errorId = React.useId();
   const handleAdd = () => setAddDialogOpen(true);
-  const handleAddClose = () => setAddDialogOpen(false);
-  const handleAddSuccess = () => {
-    let [res, status] = parseAddString(state, addString);
-    if (status) {
-      dispatch({ type: 'favList', content: res, action: 'add' });
-    }
-    handleAddClose();
+  const handleAddClose = () => {
+    setAddDialogOpen(false);
+    setAddString('');
+    setInvalidLine(null);
   };
-  const handleTextChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setAddString(event.target.value);
+  const handleAddSuccess = () => {
+    const result = parseAddString(state.mode, addString);
+    if (typeof result === 'number') {
+      setInvalidLine(result);
+      return;
+    }
+    if (!result.length) return;
+    dispatch({ type: 'favList', content: result, action: 'add' });
+    handleAddClose();
   };
   const dialogAdd = (
     <Modal
@@ -139,29 +141,45 @@ export default function FavListView(props: { state: AppState; dispatch: React.Di
           <button type="button" className="roux-btn roux-btn-text" onClick={handleAddClose}>
             {t('Cancel')}
           </button>
-          <button type="button" className="roux-btn roux-btn-text" onClick={handleAddSuccess}>
+          <button type="button" className="roux-btn roux-btn-primary" disabled={!addString.trim()} onClick={handleAddSuccess}>
             {t('Add All')}
           </button>
         </>
       }
     >
       <p className="roux-fav-add-help">
-        {tr({ zh: '在此输入情况（每行一条）', en: 'Input your cases here. (one per line)'
+        {tr({
+          zh: '每行输入一条情况，用英文逗号分隔类别和打乱，例如 fb, R U2。',
+          en: 'Enter one case per line. Separate the category and scramble with a comma, e.g. fb, R U2.',
         })}
         <br />
-        {tr({ zh: '格式：[类别], [打乱公式]。类别 := fb | fbdr | ss-front | ss-back', en: 'Format: [category], [setup algorithm]. category := fb | fbdr | ss-front | ss-back'
-        })}
+        {tr({ zh: '常用类别有 fb、fbdr、ss-front 和 ss-back。', en: 'Common categories include fb, fbdr, ss-front and ss-back.' })}
       </p>
       <textarea
         autoComplete="off"
         autoFocus
         className="roux-fav-add-input"
         rows={4}
-        onChange={handleTextChange}
+        value={addString}
+        aria-label={t('Add New Cases')}
+        aria-invalid={invalidLine !== null}
+        aria-describedby={invalidLine !== null ? errorId : undefined}
+        onChange={(event) => {
+          setAddString(event.target.value);
+          setInvalidLine(null);
+        }}
         onKeyDown={(event) => {
-          event.stopPropagation();
+          if (event.key !== 'Escape') event.stopPropagation();
         }}
       />
+      {invalidLine !== null && (
+        <p id={errorId} className="roux-fav-add-error" role="alert">
+          {tr({
+            zh: `请检查第 ${invalidLine} 行的类别和打乱，格式示例为 fb, R U2。`,
+            en: `Check the category and scramble on line ${invalidLine}. Example: fb, R U2.`,
+          })}
+        </p>
+      )}
     </Modal>
   );
 

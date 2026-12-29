@@ -675,7 +675,6 @@ let FaceletCube = function () {
 
     let as_kata = (fcube: FaceletCubeT) => {
         // find out where are the recog stickers and grey out the rest
-        console.log(fcube)
         let {F,B,L,R,U} = Face
         const shape_maps = [
             // prioritize all recog stickers on U (Pi, H)
