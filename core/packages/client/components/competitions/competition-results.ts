@@ -4,6 +4,13 @@ import { formatWcaResult } from '@/lib/wca-format-result';
 import type { useT } from '@/hooks/useT';
 import type { CompetitionBracketMatch, CompetitionArenaAttempt, CompetitionArenaPlayer, CompetitionAttemptResult, CompetitionResult } from '@/lib/online-competition-api';
 
+// Ao5 manual scores use the API limit, not the two-minute head-to-head clock.
+export const MAX_ATTEMPT_SECONDS = 86_400;
+
+export function validAttemptSeconds(value: string) {
+  return /^\d+(?:\.\d{1,2})?$/.test(value) && Number(value) > 0 && Number(value) <= MAX_ATTEMPT_SECONDS;
+}
+
 export function attemptValue(item: { centiseconds: number | null; penalty: string | null }) {
   if (item.penalty === 'DNF') return -1;
   if (item.penalty === 'DNS') return -2;

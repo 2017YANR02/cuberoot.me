@@ -34,7 +34,7 @@ import type { CompetitionStageReplaySource } from './CompetitionStageReplay';
 import { CompetitionGestureGuide } from './CompetitionGestureGuide';
 import { CompetitionReplayButton, CompetitionReplayDialog, replaySolve } from './CompetitionReconstruction';
 import { ao5ReportData, CompetitionRank, CompetitionReport, CompetitionReportShare, useCompetitionResults } from './CompetitionReport';
-import { arenaMetrics, attemptText, attemptValue, competitionBracketRound, competitionMatchCode, competitionMatchFeeder, rankArena, validResult } from './competition-results';
+import { MAX_ATTEMPT_SECONDS, validAttemptSeconds, arenaMetrics, attemptText, attemptValue, competitionBracketRound, competitionMatchCode, competitionMatchFeeder, rankArena, validResult } from './competition-results';
 import { CompetitionSelfTimer } from './CompetitionSelfTimer';
 import { CompetitionMatchEnter, CompetitionMatchFeeder, CompetitionMatchPassport } from './CompetitionMatchPassport';
 import { DuelTimer } from './DuelTimer';
@@ -409,7 +409,7 @@ export function CompetitionAo5Arena({ competition, registration, legacySeat, rev
                   <CompetitionDnfButton key={number} onConfirm={cube.abandon} />}
                 {!showCheckIn && !showReadout && lobbyAt !== null && value?.waitingForStart && <ArenaLobby at={lobbyAt}
                   total={value.totalEntrants} ready={value.readyCount} cameraCheckIn={cameraLobby} />}
-                {waitingForEntrants && <p role="status">{t('已完成检录。稍等其他选手，随后将发放首把打乱。', 'You’re checked in. The first scramble will appear after a short wait for other players.')}</p>}
+                {waitingForEntrants && <p role="status">{t('已完成检录。稍等其他选手，随后将发放首把打乱。', 'You are checked in. The first scramble will appear after a short wait for other players.')}</p>}
                 {!showCheckIn && !showReadout && value?.completed && !value.seated && <p role="status">{t('本场轮次已结束', 'All rounds have ended')}</p>}
                 {registration.pooledSeat && checkIn.confirmed && !value?.seated && !value?.completed && lobbyAt === null &&
                   <p role="status">{t('已检录，等待机构裁判监督。', 'Checked in. Waiting for an organization referee.')}</p>}
@@ -529,7 +529,7 @@ function OrdinaryAo5Attempt({ id, number, project, preview, supervised, refresh 
     persistItem(storageKey, JSON.stringify(submission));
     void save(submission);
   }
-  const valid = /^\d+(?:\.\d{1,2})?$/.test(seconds) && Number(seconds) > 0 && Number(seconds) < 120;
+  const invalid = penalty !== 'DNF' && !validAttemptSeconds(seconds);
   const timingMode = !pending && !supervised && <select className="platform-field-control" aria-label={t('计时方式', 'Timing mode')}
       value={external ? 'external' : 'built_in'} onChange={event => setExternal(event.target.value === 'external')}>
       <option value="built_in">{t('内置计时', 'Built-in timer')}</option>
@@ -549,15 +549,16 @@ function OrdinaryAo5Attempt({ id, number, project, preview, supervised, refresh 
     <div className="competition-stage-reading competition-ordinary-controls">
     {external && !pending && <div className="competition-score-form">
       <label>{t('用时（秒）', 'Time (seconds)')}<input className="platform-field-control" type="number" inputMode="decimal"
-        min="0.01" max="119.99" step="0.01" value={seconds} disabled={penalty === 'DNF'} onChange={event => setSeconds(event.target.value)} /></label>
+        min="0.01" max={MAX_ATTEMPT_SECONDS} aria-invalid={invalid} step="0.01" value={seconds} disabled={penalty === 'DNF'} onChange={event => setSeconds(event.target.value)} /></label>
       <label>{t('罚时', 'Penalty')}<select className="platform-field-control" value={penalty}
         onChange={event => setPenalty(event.target.value as typeof penalty)}>
         <option value="none">{t('无', 'None')}</option><option value="+2">+2</option><option value="DNF">DNF</option>
       </select></label>
-      <button type="button" className="competition-primary" disabled={!valid && penalty !== 'DNF'}
+      <button type="button" className="competition-primary" disabled={invalid}
         onClick={() => record({ centiseconds: penalty === 'DNF' ? null : Math.round(Number(seconds) * 100), penalty })}>
         {t('提交成绩', 'Submit result')}
       </button>
+      {invalid && <span role="status" className="competition-error">{t('请输入 0.01 至 86400 秒，最多两位小数。', 'Enter 0.01 to 86400 seconds with up to two decimal places.')}</span>}
     </div>}
     {error && pending && <button className="competition-secondary" type="button" onClick={() => void save(pending)}>{t('重试提交', 'Retry submission')}</button>}
       {timingMode}

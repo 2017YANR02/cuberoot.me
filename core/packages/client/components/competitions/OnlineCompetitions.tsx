@@ -59,7 +59,7 @@ import { CompetitionSelfTimer } from './CompetitionSelfTimer';
 import { CompetitionTestBadge, CompetitionTestControls } from './CompetitionTestActions';
 import { CompetitionDuelSupervisionDesk, CompetitionSupervisionDesk } from './CompetitionSupervisionDesk';
 import { ao5ReportData, CompetitionRank, CompetitionReport, CompetitionReportShare, useCompetitionResults } from './CompetitionReport';
-import { attemptValue, competitionAo5, competitionBracketRound, competitionBracketSeeds, competitionMatchCode, competitionMatchFeeder, competitionTableBlocked } from './competition-results';
+import { MAX_ATTEMPT_SECONDS, validAttemptSeconds, attemptValue, competitionAo5, competitionBracketRound, competitionBracketSeeds, competitionMatchCode, competitionMatchFeeder, competitionTableBlocked } from './competition-results';
 import { listTeachingOrganizations, type TeachingOrganizationAccess } from '@/lib/teaching-saas-api';
 import {
   completeCompetitionSelfAttempt, nextCompetitionSelfAttempt, nextCompetitionAttempt, recordOfflineCompetitionResults,
@@ -1502,7 +1502,7 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
   const builtIn = ordinarySelf && timerMode === 'built_in';
   const timerScore = timedResult && timedResult.number === currentNumber ? timedResult.score : null;
   const failed = penalty === 'DNF' || penalty === 'DNS';
-  const validSeconds = /^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(seconds) && Number(seconds) > 0 && Number(seconds) <= 86400;
+  const validSeconds = validAttemptSeconds(seconds);
   async function act(action: () => Promise<unknown>) {
     if (saving.current) return;
     saving.current = true;
@@ -1533,7 +1533,7 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
       ? t('确认画面可见双手、魔方和计时器后，再发第一把打乱。', 'Issue the first scramble after checking that the hands, cube and timer are visible.')
       : legacy
       ? t('请确认选手画面中可以看到双手和器材。', 'Make sure both hands and equipment are visible on camera.')
-      : t('请留在房间内监督。选手摄像头就绪后，系统会自动发放打乱。', 'Stay in the video room to supervise. The scramble appears automatically once the entrant camera is ready.')}
+      : t('请留在房间内监督。选手摄像头就绪后，系统会自动发放打乱。', 'Stay in the video room to supervise. The scramble appears automatically once the camera is ready.')}
     </p>}
     {!completed && registration.sessionKind !== 'offline' && (selfService
       ? ordinarySelf && ownEntry && <CompetitionSelfCamera onCameraState={updateCamera} />
@@ -1571,12 +1571,13 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
         }} />}
       <div className="competition-score-form">
         {!builtIn && !retrying && <>
-          <label>{t('原始用时（秒）', 'Raw time (seconds)')}<input className="platform-field-control" type="number" inputMode="decimal" min="0.01" max={86400} step="0.01" value={seconds} disabled={failed} onChange={event => setSeconds(event.target.value)} /></label>
+          <label>{t('原始用时（秒）', 'Raw time (seconds)')}<input className="platform-field-control" type="number" inputMode="decimal" min="0.01" max={MAX_ATTEMPT_SECONDS} step="0.01" value={seconds} aria-invalid={!failed && !validSeconds} disabled={failed} onChange={event => setSeconds(event.target.value)} /></label>
           <div className="competition-score-penalty">
             <span aria-hidden>{t('罚时', 'Penalty')}</span>
           <CompactSelect value={penalty} label={penaltyOptions.find(item => item.value === penalty)!.label} items={ordinarySelf ? penaltyOptions.filter(option => option.value !== 'DNS') : penaltyOptions} onChange={value => setPenalty(value as typeof penalty)} ariaLabel={t('罚时', 'Penalty')} />
           </div>
         </>}
+        {!builtIn && !retrying && !failed && !validSeconds && <span role="status" className="competition-error">{t('请输入 0.01 至 86400 秒，最多两位小数。', 'Enter 0.01 to 86400 seconds with up to two decimal places.')}</span>}
         {retrying && retry.current && <output>{formatWcaResult(attemptValue(retry.current.body), registration.project, 'single')}</output>}
         <button className="competition-primary" type="button" disabled={busy || (!retrying && (builtIn ? !timerScore : !failed && !validSeconds))} onClick={() => {
           const result = (retrying ? retry.current?.body : null) ?? (builtIn ? timerScore : { centiseconds: failed ? null : Math.round(Number(seconds) * 100), penalty });
@@ -1991,7 +1992,7 @@ function editableAttempts(initial?: CompetitionResult['attempts'] | null): Attem
 }
 function parseAttemptInputs(rows: AttemptInput[]): CompetitionResult['attempts'] | undefined {
   if (rows.some(item => !['DNF', 'DNS'].includes(item.penalty) &&
-    (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(item.seconds) || Number(item.seconds) <= 0 || Number(item.seconds) > 86400))) return undefined;
+    !validAttemptSeconds(item.seconds))) return undefined;
   return rows.map(item => ({ centiseconds: ['DNF', 'DNS'].includes(item.penalty) ? null : Math.round(Number(item.seconds) * 100), penalty: item.penalty }));
 }
 function AttemptInputs({ rows, onChange }: { rows: AttemptInput[]; onChange: (rows: AttemptInput[]) => void }) {
@@ -1999,7 +2000,7 @@ function AttemptInputs({ rows, onChange }: { rows: AttemptInput[]; onChange: (ro
   const penalties = [{ value: 'none', label: t('无罚时', 'No penalty') }, { value: '+2', label: '+2' }, { value: 'DNF', label: 'DNF' }, { value: 'DNS', label: 'DNS' }];
   const update = (index: number, value: Partial<AttemptInput>) => onChange(rows.map((item, i) => i === index ? { ...item, ...value } : item));
   return <div className="competition-offline-attempts">{rows.map((item, index) => <div key={index} className="competition-score-form">
-    <label>{t(`第 ${index + 1} 把（秒）`, `Attempt ${index + 1} (seconds)`)}<input className="platform-field-control" type="number" step="0.01" min="0.01" max={86400} disabled={['DNF', 'DNS'].includes(item.penalty)} value={item.seconds} onChange={event => update(index, { seconds: event.target.value })} /></label>
+    <label>{t(`第 ${index + 1} 把（秒）`, `Attempt ${index + 1} (seconds)`)}<input className="platform-field-control" type="number" step="0.01" min="0.01" max={MAX_ATTEMPT_SECONDS} disabled={['DNF', 'DNS'].includes(item.penalty)} value={item.seconds} onChange={event => update(index, { seconds: event.target.value })} /></label>
     <CompactSelect value={item.penalty} label={penalties.find(value => value.value === item.penalty)!.label} items={penalties}
       ariaLabel={t(`第 ${index + 1} 把罚时`, `Penalty for attempt ${index + 1}`)} onChange={value => update(index, { penalty: value as AttemptInput['penalty'] })} />
   </div>)}</div>;

@@ -2115,6 +2115,30 @@ describe('online competition views', () => {
     expect(metrics()?.textContent).not.toContain('STM');
   });
 
+  it('allows long external Ao5 attempts and explains invalid times before submission', async () => {
+    const competition = fixture('long-ao5', { format: 'average', supervisionMode: 'self_service' });
+    const start = new Date(Date.now() - 180_000).toISOString();
+    const registration = { ...smartEntry('long-entry'), device: 'ordinary' as const, checkedInAt: start };
+    api.getCompetitionArena.mockResolvedValue({
+      serverNow: new Date().toISOString(), checkedIn: true, seated: true, completed: false,
+      roomId: 'live-room', roundNumber: 1, startsAt: start, scramble: 'R', players: [],
+    });
+    await act(async () => root.render(createElement(CompetitionAo5Arena, { competition, registration, legacySeat: null })));
+    await act(async () => select(host.querySelector<HTMLSelectElement>('select[aria-label="计时方式"]')!, 'external'));
+    const score = host.querySelector<HTMLInputElement>('.competition-score-form input')!;
+    for (const value of ['0', '86400.01', '120.123']) {
+      await act(async () => fill(score, value));
+      expect(button('提交成绩').disabled).toBe(true);
+      expect(host.querySelector('.competition-score-form [role=status]')?.textContent).toContain('86400');
+    }
+    await act(async () => fill(score, '150.03'));
+    expect(host.querySelector('.competition-score-form [role=status]')).toBeNull();
+    await act(async () => button('提交成绩').click());
+    expect(api.completeCompetitionSelfAttempt).toHaveBeenCalledWith('long-entry', 1, {
+      centiseconds: 15003, penalty: 'none',
+    }, expect.any(String));
+  });
+
   it('opens the first Ao5 replay after the forward and inverse gesture, with confirmation before abandoning', async () => {
     const competition = fixture('instant-replay', { format: 'average' });
     const start = new Date(Date.now() - 15_000).toISOString();
