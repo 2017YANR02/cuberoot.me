@@ -1,3 +1,4 @@
+import MoreToggle from '@cuberoot/timer-ui/MoreToggle';
 import { StartupUpdateNotice } from './StartupUpdateNotice';
 import { BrowserBleBridgeSettings } from './BrowserBleBridgeSettings';
 import { isTimerCustomCube, hasTrainingSolution, timerSupportsStageSolver } from '@cuberoot/shared/timer';
@@ -7831,7 +7832,10 @@ children: <>
             {settingsCategory === 'sound' && <TimerMetronomeSettings value={store!.settings} bpm={store!.settings.metronomeBpm} onChange={updateSettings} onBpmChange={metronomeBpm => updateSettings({ metronomeBpm })} onTap={metronome.tapTempo} onWarmup={timerSound.warmupSound} onPreviewBeep={timerSound.playInspectionBeep} localize={value => value[language]} />}
             {settingsCategory === 'training' && (activeEvent === 'oll' || activeEvent === 'pll') && <button type="button" className="hint-btn" disabled={!sourceControlsEnabled} onClick={() => setTrainerSubsetOpen(activeEvent)}>{{ en: 'Pick training subset', zh: '选择训练子集' }[language]}</button>}
             {trainerSubsetOpen && <TimerTrainerSubsetModal kind={trainerSubsetOpen} language={language} value={store!.settings[trainerSubsetOpen === 'oll' ? 'ollSubset' : 'pllSubset']} onClose={() => setTrainerSubsetOpen(null)} onSave={value => updateSettings(trainerSubsetOpen === 'oll' ? { ollSubset: value } : { pllSubset: value })} />}
-            {settingsCategory === 'advanced' && <TimerSyncSeedSettings value={store!.settings} language={language} disabled={!sourceControlsEnabled} onReset={seed => updateSettings(current => resetTimerSyncSeed(current, seed))} />}
+            {settingsCategory === 'advanced' && <details className="settings-disclosure">
+              <MoreToggle as="summary">{{ zh: '同步种子（生成相同打乱）', en: 'Sync seed (matching scrambles)' }[language]}</MoreToggle>
+              <TimerSyncSeedSettings value={store!.settings} language={language} disabled={!sourceControlsEnabled} onReset={seed => updateSettings(current => resetTimerSyncSeed(current, seed))} />
+            </details>}
             {settingsCategory === 'advanced' && <TimerKeymapSettings value={store!.settings.keymap} onChange={update => updateSettings(current => ({ keymap: update(current.keymap) }))} localize={value => value[language]} />}
             <div className="settings-section" hidden={settingsCategory !== 'data'}>
               {settingsCategory === 'data' && <>
@@ -7864,7 +7868,7 @@ children: <>
                   return true;
                 } finally { endTimerContextMutation(); }
               }} />
-              {undoCopy && <button className="hint-btn" onClick={undoImport} type="button">{undoCopy.label}</button>}
+              {undoCopy && <button className="hint-btn" disabled={!sourceControlsEnabled} onClick={undoImport} type="button">{undoCopy.label}</button>}
               <TimerBackupSettings language={language} every={store!.settings.autoBackupEvery} onEveryChange={autoBackupEvery => updateSettings({ autoBackupEvery })}
                 disabled={!sourceControlsEnabled} uid={activeAuthSession?.user.uid} owner={activeAuthSession?.token ?? null} login={() => { if (selectPrimaryView('account')) navigateAccount('sign-in'); }}
                 local={{ create: () => repository.createBackup(), list: () => repository.listBackups(), restore: (key, canCommit) => restoreDatabaseBackup(() => repository.restoreBackup(key, () => canCommit() && canCommitSettingsData())) }}
