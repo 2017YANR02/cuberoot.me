@@ -5,6 +5,8 @@ import type { StackmatMicSource } from '@cuberoot/shared/timer/external/stackmat
 // Real App, timer/controller, repository and reconstruction UI. Only IndexedDB
 // IO, host radio and WebGL are replaced; this is not a physical GAN acceptance.
 import { activeTimerSolves, createTimerStoreData, TIMER_SCRAMBLE_SOURCE_COPY, type TimerPhase, type TimerStoreData } from '@cuberoot/shared/timer';
+import { importedFeedback, localReplay } from './replay-feedback';
+import { encodeReplayUrl } from '@cuberoot/shared/timer/replay-encode';
 import { buildReconText } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import { cubeMove, SOLVED_3X3 } from '@cuberoot/puzzle-solvers/timer-333-cube';
 import { decodeGyroTrack } from '@cuberoot/shared/smart-cube/gyro-track';
@@ -200,6 +202,57 @@ afterEach(async () => {
 });
 
 describe('installed App GAN lifecycle integration', () => {
+  it('keeps a foreign replay rating out of other accounts and unrelated timed solves', () => {
+    const solve = { id: 'replay', event: '333' as const, scramble: 'U R', timeMs: 900, ts: Date.now(), penalty: 'ok' as const,
+      moves: [{ m: "R'", ts: 100 }, { m: "U'", ts: 900 }] };
+    expect(localReplay(solve, [{ ...solve, id: 'manual', moves: undefined }])).toBeUndefined();
+    importedFeedback(101, 'same-group', solve, { reconOk: false });
+    expect(importedFeedback(101, 'same-group', { ...solve, id: 'reopen' })).toBe(false);
+    expect(importedFeedback(202, 'same-group', solve)).toBeUndefined();
+    importedFeedback(101, 'same-group', solve, { reconOk: undefined });
+    expect(importedFeedback(101, 'same-group', solve)).toBeUndefined();
+  });
+
+  it.each(['333', '222'] as const)('keeps imported %s replay bound to its own history and scramble', async event => {
+    // JSDOM has no Worker. Compute the real notation on the test thread.
+    vi.spyOn(reconstructionAnalyzer, 'subscribe').mockImplementation((input, publish) => {
+      let active = true;
+      void buildReconText(input.text).then(text => {
+        if (active) publish({ text, reference: null, slotReference: null, status: 'complete' });
+      });
+      return () => { active = false; };
+    });
+    await act(async () => root.unmount());
+    const data = createTimerStoreData(Date.now(), 'replay', 'en');
+    const solve = { id: 'original', event, scramble: 'U R', timeMs: 900, ts: Date.now(), penalty: 'ok' as const,
+      moves: [{ m: "R'", ts: 100 }, { m: "U'", ts: 900 }] };
+    data.database.dataBySession.replay[event] = [solve];
+    memory.data = data;
+    root = createRoot(container);
+    await act(async () => root.render(<App host={host} />));
+    await settle();
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.settings-category-button[data-category="training"]')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.timer-settings-action')]
+      .find(el => el.textContent?.includes('Paste replay URL'))!.click());
+    const input = document.querySelector<HTMLInputElement>('.timer-replay-import input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, encodeReplayUrl(solve, 'https://cuberoot.me/timer'));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => document.querySelector<HTMLButtonElement>('.timer-replay-import button[type=submit]')!.click());
+    await vi.waitFor(async () => { await settle(); expect(document.querySelector('.reconstruct-modal')).toBeTruthy(); });
+    const use = [...document.querySelectorAll<HTMLButtonElement>('.reconstruct-modal button')].find(el => el.textContent?.includes('Use this scramble'));
+    if (event === '222') { expect(use).toBeUndefined(); return; }
+    await vi.waitFor(async () => { await settle(); expect(document.querySelector('.reconstruct-modal .rc-feedback-btn')).toBeTruthy(); });
+    await act(async () => document.querySelector<HTMLButtonElement>('.reconstruct-modal .rc-feedback-btn')!.click());
+    await settle();
+    expect(activeTimerSolves(memory.data as TimerStoreData, event)[0].reconOk).toBe(true);
+    await act(async () => use!.click());
+    expect(document.querySelector('.reconstruct-modal')).toBeNull();
+    expect(container.querySelector('.scramble-moves')?.textContent).toContain('U R');
+  });
+
   it('restores Ivy notation from a web backup and switches it without changing the seed sequence', async () => {
     await act(async () => root.unmount());
     const data = createTimerStoreData(Date.now(), 'ivy-session', 'en');

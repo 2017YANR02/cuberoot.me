@@ -84,6 +84,7 @@ import { SmartCubeAttemptProducer } from '@cuberoot/shared/timer/smart-cube-atte
 import { useLiveSmartCubeAttempt, TimerAttemptMoveMetrics, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
 import { sensorBasisForBrand, mirrorForBrand, type Quat } from '@cuberoot/shared/smart-cube/orientation';
 import LiveCubeState, { trainingCubeMask } from '@cuberoot/timer-ui/LiveCubeState';
+import { importedFeedback, localReplay } from './replay-feedback';
 import { encodeReplayUrl } from '@cuberoot/shared/timer/replay-encode';
 import { shouldAutoRecap } from '@cuberoot/shared/timer/reconstruct/recap';
 import { Spinner } from '@cuberoot/timer-ui/Spinner';
@@ -5427,6 +5428,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }));
     closeHistorySolveDetail();
     setRecapSolveId(null);
+    setReplaySolve(null);
     setView('timer');
   }, [announce, applyScrambleHistory, closeHistorySolveDetail, copy.finishAttemptFirst, scrambleIdentityFor, timer.cancelArm, timerContextMutationBusy]);
 
@@ -8092,10 +8094,24 @@ children: <>
 
       {replayImportOpen && <TimerReplayImportModal language={language} onClose={() => setReplayImportOpen(false)}
         load={(input, signal) => readTimerReplay(input, sessionHistory.solves(), { apiUrl: mobileApiUrl, fetcher: fetch }, signal)}
-        onOpen={setReplaySolve} />}
+        onOpen={solve => {
+          const local = localReplay(solve, sessionHistory.solves());
+          const reconOk = local ? local.reconOk : importedFeedback(auth.session?.user.uid, store!.database.activeSessionId, solve);
+          setReplaySolve({ ...solve, reconOk });
+        }} />}
       {store && replaySolve && <Suspense fallback={null}><ReconstructModal solve={replaySolve} history={store!.database.dataBySession[store!.database.activeSessionId]?.[replaySolve.event] ?? []}
-        host={reconstructionHost} isZh={language === 'zh'} onUseScramble={useReconstructionScramble}
-        onReconFeedback={reconOk => setReplaySolve(current => current ? { ...current, reconOk } : null)} onClose={() => setReplaySolve(null)} /></Suspense>}
+        host={reconstructionHost} isZh={language === 'zh'}
+        onUseScramble={replaySolve.event === activeEvent && timerMode === 1 && timerCanSwitchScramble(timer.machine.phase)
+          && !timerContextMutationBusy ? useReconstructionScramble : undefined}
+        onReconFeedback={reconOk => {
+          const local = localReplay(replaySolve, sessionHistory.solves());
+          if (local) updateSolve(local, { reconOk });
+          else {
+            try { importedFeedback(auth.session?.user.uid, store.database.activeSessionId, replaySolve, { reconOk }); }
+            catch { announce(copy.actionFailed); return; }
+          }
+          setReplaySolve(current => current === replaySolve ? { ...current, reconOk } : current);
+        }} onClose={() => setReplaySolve(null)} /></Suspense>}
       {toolsBlePicker && <TimerSmartCubeDeviceModal
         language={language}
         availableDevices={toolsBlePicker.devices}
