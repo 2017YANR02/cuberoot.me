@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
-import { NativeBleTransport, type NativeBleClientPort } from './native-ble-transport';
+import { GAN_TIMER_PICKER_PREFIXES, GAN_TIMER_SERVICE } from '@cuberoot/shared/timer/external/gan';
+import { QIYI_TIMER_NAME_PREFIXES, QIYI_TIMER_SERVICE } from '@cuberoot/shared/timer/external/qiyi';
+import { NativeBleTransport, type NativeBleClientPort, type NativeSmartCubePickerPort } from './native-ble-transport';
 
 function fakeClient(): NativeBleClientPort {
   return {
@@ -121,6 +123,27 @@ describe('NativeBleTransport', () => {
     } else {
       expect(client.getDevices).not.toHaveBeenCalled();
     }
+  });
+
+  it.each(['ios', 'android'])('keeps cube names and optional GATT access out of the %s timer list', async platform => {
+    const client = fakeClient();
+    const picker: NativeSmartCubePickerPort = {
+      async requestDevice({ namePrefixes, services }) {
+        expect(services).toEqual([]);
+        const names = ['GAN16ui', 'GAN Timer', 'GAN356i', 'gan-STv4953', 'QY-Adapter', 'QY-Timer'];
+        const shown = names.filter(name => namePrefixes.some(prefix => name.toUpperCase().startsWith(prefix.toUpperCase())));
+        expect(shown).toEqual(['GAN Timer', 'gan-STv4953', 'QY-Adapter', 'QY-Timer']);
+        return { deviceId: 'CF:30:16:00:A1:B2', name: shown[0]! };
+      },
+    };
+    const transport = new NativeBleTransport(client, picker, platform);
+    await expect(transport.requestDevice({
+      namePrefix: 'GAN',
+      namePrefixes: [...GAN_TIMER_PICKER_PREFIXES, ...QIYI_TIMER_NAME_PREFIXES],
+      optionalServices: [GAN_TIMER_SERVICE, QIYI_TIMER_SERVICE],
+      pickerLabels: { availableDevices: 'Timers', cancel: 'Cancel', noDeviceFound: 'None', scanning: 'Scanning' },
+    })).resolves.toMatchObject({ name: 'GAN Timer' });
+    expect(client.requestDevice).not.toHaveBeenCalled();
   });
 
   it('both native pickers filter occupied IDs before presenting a row', () => {
