@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { applySequence, FACE_NAMES, formatMoves, invertSequence, parseMoves, solvedCubie } from '@cuberoot/puzzle-solvers/kociemba/cube';
+import { applyMove, applySequence, FACE_NAMES, MOVE_NAMES, formatMoves, invertSequence, parseMoves, solvedCubie } from '@cuberoot/puzzle-solvers/kociemba/cube';
 import { orientCubeFacelets } from '@cuberoot/shared/timer/cube-orientation';
 import { CUBE_COLOR_LETTER_FOR_FACE, type CubeFace } from '@cuberoot/puzzle-render-core/support/cube-colors';
 import World from '@/app/[lang]/sim/engine/world';
 import type Cube from '@/app/[lang]/sim/engine/nxn/cube';
 import {
   alignment, allPieces, atHome, bottoms, complete, coordinate, cross, crossHome, diagramFacelets, filled, fixedSlots, isCorner, joined, normalizeInput,
-  faceTile, location, planRotation, position, relative, slotCombo, slotProgress, slots, stickers, tileAngle, trace,
+  cornerBase, faces, faceTile, location, locationAt, planRotation, position, relative, slotCombo, slotProgress, slots, stickers, tileAngle, trace,
 } from '@/app/[lang]/dev/solvers/xcross-ranking/geometry';
+import { connectInThree, contact, links, partnerFor } from '@/app/[lang]/dev/solvers/xcross-ranking/contacts';
+import { continuationStart, nextQuestion, notice, planDrops, preserves, rehearsalStarts, resumeAt, safeDrops } from '@/app/[lang]/dev/solvers/xcross-ranking/coach';
+import { bringOneMore, waitingSide } from '@/app/[lang]/dev/solvers/xcross-ranking/spacing';
+import { compareRevision, refineOpening } from '@/app/[lang]/dev/solvers/xcross-ranking/refine';
+import { orderPuzzle } from '@/app/[lang]/dev/solvers/xcross-ranking/order';
 import { blueScramble, drills, readDrill, turnDrill } from '@/app/[lang]/dev/solvers/xcross-ranking/drills';
 import {
   actions, blueOrange, blueRed, crossAndSlot, deqing, deqingLine, firstEight, freePairs, greenOrange, lastTwo, nextSix, recorded, redGreen,
@@ -21,12 +26,88 @@ import { hold, turnPlan } from '@/app/[lang]/dev/solvers/xcross-ranking/holding'
 import { clue, watch } from '@/app/[lang]/dev/solvers/xcross-ranking/observe';
 import { backstory, landings, scan, trialResult } from '@/app/[lang]/dev/solvers/xcross-ranking/scout';
 import { forecastHint, forecastWhy, predictions, space, tappedSpace } from '@/app/[lang]/dev/solvers/xcross-ranking/forecast';
+import { elbowAt, elbowLesson, growElbow } from '@/app/[lang]/dev/solvers/xcross-ranking/elbow';
 import { oneTurn, oneTurnText } from '@/app/[lang]/dev/solvers/xcross-ranking/oneTurn';
 import { milestone } from '@/app/[lang]/dev/solvers/xcross-ranking/milestones';
 import { edgeCue, placeEdge, simplerOrder, swapClue } from '@/app/[lang]/dev/solvers/xcross-ranking/oneEdge';
+import { shorterJoin } from '@/app/[lang]/dev/solvers/xcross-ranking/consequence';
+import { challengeSet } from '@/app/[lang]/dev/solvers/xcross-ranking/challenge';
 import { afterTurn, compareClue, compareTurns, opportunities, turningHint, wrongPick } from '@/app/[lang]/dev/solvers/xcross-ranking/opportunities';
 
 describe('Cross classroom', () => {
+  it('checks the extra sticker rule against all outer turns of every corner and compatible edge', () => {
+    // Project onto just two pieces. The remaining pieces can absorb
+    // orientation and permutation parity without affecting this check.
+    const counts = [0, 0, 0, 0];
+    for (const link of links) {
+      const { slot, edge } = link;
+      const corner = slot.corner - cornerBase;
+      const common = faces(edge).map(f => faces(slot.corner).indexOf(f));
+      const connected = (state: ReturnType<typeof solvedCubie>) => {
+        const a = location(state, slot.corner), b = location(state, edge);
+        return a[common[0]] === b[0] && a[common[1]] === b[1];
+      };
+      for (let x = 0; x < 24; x++) for (let y = 0; y < 24; y++) {
+        const s = solvedCubie();
+        const i = Math.floor(x / 3), j = Math.floor(y / 2);
+        s.cp[corner] = i; s.cp[i] = corner; s.co[i] = x % 3;
+        s.ep[edge] = j; s.ep[j] = edge; s.eo[j] = y % 2;
+        const info = contact(s, link), together = connected(s);
+        if (together !== (info.reason === 'joined')) throw new Error('Incorrect connection');
+        if (partnerFor(slot, info.extra) !== link) throw new Error('Wrong partner for the covered colour');
+        const path = connectInThree(s, link);
+        if (!path || !connected(applySequence(s, path))) throw new Error('Unreachable proposed join');
+        counts[path.length]++;
+        let closest = together ? 0 : 3;
+        for (let m = 0; m < MOVE_NAMES.length; m++) {
+          const after = applyMove(s, m);
+          const expected = together ? MOVE_NAMES[m][0] !== info.face : info.turn === m;
+          if (connected(after) !== expected) throw new Error(`${slot.name}/${edge} at ${x}/${y}, ${MOVE_NAMES[m]}`);
+          if (together) continue;
+          if (!expected) {
+            if (contact(after, link).turn !== undefined) closest = Math.min(closest, 2);
+            continue;
+          }
+          closest = 1;
+          if (coordinate(s, edge) !== coordinate(after, edge) || MOVE_NAMES[m][0] !== info.face) {
+            throw new Error('A direct join must move the corner around its extra sticker');
+          }
+        }
+        if (path.length !== closest) throw new Error('An easier join was missed');
+      }
+    }
+    expect(counts).toEqual([288, 864, 3168, 2592]);
+  });
+
+  it('finds the only face that carries an L in each of its 288 poses, including off-centre ones', () => {
+    const counts = [0, 0, 0];
+    const coords = Array.from({ length: 24 }, (_, i) => i);
+    for (const { slot, edge: missing } of links) for (const x of coords) {
+      const s = solvedCubie();
+      const corner = slot.corner - cornerBase, at = Math.floor(x / 3);
+      s.cp[corner] = at; s.cp[at] = corner; s.co[at] = x % 3;
+      const edges = [slot.edge, ...slot.neighbours].filter(id => id !== missing);
+      for (const edge of edges) {
+        const target = faces(edge).map(f => location(s, slot.corner)[faces(slot.corner).indexOf(f)]);
+        const y = coords.find(c => locationAt(c, false).every((f, i) => f === target[i]))!;
+        const to = Math.floor(y / 2);
+        s.ep[s.ep.indexOf(edge)] = s.ep[to]; s.ep[to] = edge; s.eo[to] = y % 2;
+      }
+      if (joined(s, slot, missing)) s.eo[s.ep.indexOf(missing)] ^= 1;
+      const l = elbowAt(s, slot)!;
+      counts[l.solved ? 0 : l.direct !== undefined ? 1 : 2]++;
+      for (const [m, name] of MOVE_NAMES.entries()) {
+        const after = applyMove(s, m);
+        const moved = l.ids.filter(id => coordinate(s, id) !== coordinate(after, id));
+        const intact = edges.every(id => joined(after, slot, id));
+        if ((intact && !!moved.length) !== (l.face === name[0])) throw Error('Wrong face for an L');
+        if (intact && moved.length && l.ids.every(id => atHome(after, id)) !== (l.direct === m)) throw Error('Wrong landing');
+        if (intact && l.ids.some(id => location(after, id)[faces(id).indexOf(l.colour)] !== l.face)) throw Error('Changed plane');
+      }
+    }
+    expect(counts).toEqual([12, 36, 240]);
+  });
+
   it('points every turn arrow at the real landing with each face viewed head on', () => {
     const s = position(blueScramble, 'B').start;
     // Asymmetric rows expose mirrored B/D views even with identical centre colours.
@@ -87,6 +168,63 @@ describe('Cross classroom', () => {
     const reordered = [path[0], ...change.route].flatMap(l => l.moves);
     expect(formatMoves(reordered)).toBe("D2 U' F2 L2 B");
     expect(complete(applySequence(pos.start, reordered), 0)).toBe(true);
+  });
+
+  it('proves what a shorter join changes, separating a lost connection from a missed second one', () => {
+    for (const [alg, target, wasJoined] of [
+      ["U' R' L2 B F U' F D2 L D", 'BL FR', true],
+      ["U' L2 U B U' R' F D", 'BR', false],
+    ] as const) {
+      const moves = parseMoves(alg);
+      const start = applySequence(solvedCubie(), invertSequence(moves));
+      const plan = inspect(start, moves, target.split(' ').map(name => slots.find(s => s.name === name)!))!;
+      const path = decisions(plan).map(b => shorterJoin(plan, b)).find(x => x?.fork)!;
+      const { link, suffix } = path.fork!;
+      for (const s of [path.plain, path.stop]) {
+        expect(joined(s, path.slot, path.edge)).toBe(true);
+        expect(joined(s, link.slot, link.edge)).toBe(wasJoined);
+      }
+      expect(joined(applySequence(path.plain, suffix), link.slot, link.edge)).toBe(false);
+      expect(joined(applySequence(path.stop, suffix), link.slot, link.edge)).toBe(true);
+    }
+  });
+
+  it('accepts every working turn in fresh challenges and distinguishes both orders even when both solve the cross', () => {
+    const kinds = new Set<string>();
+    for (const [seed, bottom] of [[0, 'W'], [1, 'B'], [42, 'G']] as const) {
+      const rounds = challengeSet(seed, bottom);
+      expect(rounds.map(r => 'spot' in r ? r.spot.aim : 'elbow' in r ? 'elbow' : 'order')).toEqual(['pair', 'pillar', 'elbow', 'order', 'order']);
+      for (const round of rounds) {
+        const start = round.pos.start;
+        if ('spot' in round) {
+          const { picks, aim } = round.spot;
+          expect(picks.some(p => p.moves.length)).toBe(true);
+          for (const { slot, moves } of picks) {
+            const edges = aim === 'pair' ? [slot!.edge] : slot!.neighbours;
+            const working = MOVE_NAMES.flatMap((_, turn) =>
+              edges.some(e => !joined(start, slot!, e) && joined(applyMove(start, turn), slot!, e)) ? [turn] : []);
+            expect(moves.map(m => m.turn)).toEqual(working);
+          }
+        } else if ('elbow' in round) {
+          const { ids, slot, edges, direct } = round.elbow;
+          expect(edges.every(e => joined(start, slot, e))).toBe(true);
+          const choices = MOVE_NAMES.flatMap((_, turn) =>
+            ids.every(id => atHome(applyMove(start, turn), id)) ? [turn] : []);
+          expect(choices).toEqual(direct === undefined ? [] : [direct]);
+          kinds.add(direct === undefined ? 'tilted' : 'aligned');
+        } else {
+          const { kind, slot, right, plain } = round.order;
+          kinds.add(kind);
+          expect(joined(start, slot)).toBe(kind === 'direct' || kind === 'early');
+          const win = applySequence(start, right), miss = applySequence(start, plain);
+          expect(crossHome(win)).toHaveLength(4);
+          expect(crossHome(miss)).toHaveLength(4);
+          expect(filled(win, slot)).toBe(true);
+          expect(filled(miss, slot)).toBe(false);
+        }
+      }
+    }
+    expect(kinds).toEqual(new Set(['borrow', 'wait', 'direct', 'early', 'tilted', 'aligned']));
   });
 
   it.each(drills)('$id has playable checkpoints in every direction', drill => {
@@ -329,6 +467,149 @@ describe('Cross classroom', () => {
       expect(new Set(plan.states.slice(1, 5).map(s => coordinate(s, key.kept))).size).toBe(1);
     }
     expect(get('split').keyholes).toEqual([]);
+    for (const id of ['key', 'key2', 'pretend']) {
+      const plan = get(id);
+      const q = orderPuzzle(plan)!;
+      expect(q.kind).toBe(id === 'pretend' ? 'wait' : 'borrow');
+      expect(applySequence(q.before, q.right)).toEqual(q.after);
+      expect(applySequence(q.before, q.plain)).toEqual(q.miss);
+      expect(filled(q.after, q.slot)).toBe(true);
+      expect(filled(q.miss, q.slot)).toBe(false);
+      expect(atHome(q.after, q.kept) && atHome(q.after, q.added)).toBe(true);
+    }
+  });
+
+  it('follows a new opening and never suggests undoing a three-edge offset just to place one edge', () => {
+    // The student chose R over the original F' after joining blue-orange.
+    const pos = position("R2 L' D' B R' F U2 B U2 R2 F2 R' L2 U2 R F2 R D2 F2 D'", 'W');
+    const slot = slots.find(s => s.name === 'BR')!;
+    const link = { slot, edge: slot.edge };
+    const plan = inspect(pos.start, parseMoves("D' R U' B' F' R' D' R"), [slot])!;
+    const picks = safeDrops(plan.states[1], link)!.picks;
+    expect(picks.filter(p => p.landing?.safe).map(p => MOVE_NAMES[p.landing!.turn])).toEqual(['R']);
+    expect(picks.some(p => p.landing?.split)).toBe(true);
+    expect(relative(plan.states[6]).edges).toHaveLength(3);
+    expect(atHome(applyMove(plan.states[6], MOVE_NAMES.indexOf('R')), picks.find(p => p.landing?.safe)!.id)).toBe(true);
+    expect(safeDrops(plan.states[6], link)?.picks.some(p => p.landing?.safe && MOVE_NAMES[p.landing.turn] === 'R')).toBeFalsy();
+    expect(nextQuestion(pos, { plan, at: 6 }, zh => zh).turn).toBe(MOVE_NAMES.indexOf("D'"));
+  });
+
+  it('offers a longer keyhole only as a verified exercise on the same scramble', () => {
+    const pos = position("R2 L' D' B R' F U2 B U2 R2 F2 R' L2 U2 R F2 R D2 F2 D'", 'W');
+    const raw = [
+      { len: 5, sols: [{ m: "D' F' R' D' R2", c: '' }, { m: "R' D' F' D' R2 F", c: '' }] },
+      { len: 6, sols: [{ m: "D' F' U' R' D' R2", c: 'BR' }] },
+    ];
+    const lesson = makeLesson(pos, 1, raw);
+    expect(lesson.guide.moves.length).toBeLessThanOrEqual(lesson.min + 3);
+    const extra = lesson.openings!.find(p => p.moves.length > lesson.min + 3)!;
+    const q = orderPuzzle(extra)!;
+    expect(q.kind).toBe('borrow');
+    expect(extra.moves.length).toBeLessThanOrEqual(lesson.min + 5);
+    expect(q.added).toBe(q.slot.corner);
+    expect(atHome(q.before, q.kept)).toBe(true);
+    expect(filled(q.miss, q.slot)).toBe(false);
+    expect(filled(q.after, q.slot)).toBe(true);
+    expect(cross.every(e => coordinate(q.before, e) === coordinate(q.after, e))).toBe(true);
+    expect(extra.crossAt).toBe(extra.moves.length);
+    expect(resumeAt(lesson, extra.states[q.from])?.plan).not.toBe(extra);
+  });
+
+  it('finds a new pillar after an unexpected move and distinguishes it from a plain miss', () => {
+    const pos = position("R2 L' D' B R' F U2 B U2 R2 F2 R' L2 U2 R F2 R D2 F2 D'", 'W');
+    const guide = inspect(pos.start, parseMoves("D' F' U' R' D' R2"), [slots.find(s => s.name === 'BR')!])!;
+    const lesson = { pos, stage: 1 as const, guide, shortest: guide, min: 6, count: 1 };
+    const after = (move: string) => {
+      const m = MOVE_NAMES.indexOf(move);
+      const now = applyMove(pos.start, m);
+      return notice(lesson, pos.start, now, m, zh => zh, { plan: guide, at: 0 });
+    };
+    expect(after('U')?.chance).toBeUndefined();
+    const other = after('U2')!.chance!;
+    expect(pieceColors(pos, other.slot.corner)).toBe('WGR');
+    expect(pieceColors(pos, other.edge)).toBe('WG');
+    expect(MOVE_NAMES[other.turn!]).toBe('B2');
+    const block = applySequence(pos.start, parseMoves('U2 B2'));
+    expect(joined(block, other.slot, other.edge)).toBe(true);
+    expect(joined(block, other.slot)).toBe(false);
+  });
+
+  it('keeps a green opening and teaches two edges on one bottom turn before a tempting single drop', () => {
+    const pos = position("B D2 L2 B2 D' B2 L2 U' F2 U2 F2 L2 U F' R U2 B' L2 R2 F L", 'G');
+    const slot = slots.find(s => s.name === 'BR')!;
+    const mine = inspect(pos.start, parseMoves("D' R2 D' R2 U L2 R' U' R' F R2"), [slot])!;
+    const link = mine.bonds[0];
+    const now = mine.states[2];
+    const direct = applyMove(now, MOVE_NAMES.indexOf("D'"));
+    expect(crossHome(direct)).toHaveLength(1);
+    const quiz = bringOneMore(now, MOVE_NAMES.indexOf("D'"), [link])!;
+    expect(pieceColors(pos, quiz.id)).toBe('GO');
+    expect(pos.colors[waitingSide(quiz.id, quiz.bottom)]).toBe('U');
+    expect(crossHome(quiz.finish)).toHaveLength(2);
+    expect(joined(quiz.finish, slot, link.edge)).toBe(true);
+    expect(atHome(applyMove(direct, quiz.move), quiz.id)).toBe(false);
+    const path = planDrops({ stage: 1 }, now, safeDrops(now, link)!, mine.moves[1])!.plan;
+    expect(path.moves.slice(0, 2)).toEqual([quiz.move, quiz.bottom]);
+    expect(path.crossAt).toBe(6);
+    expect(preserves(path, link)).toBe(true);
+    const greenRed = cross.find(id => pieceColors(pos, id) === 'GR')!;
+    const catchIt = growElbow(quiz.finish, link, greenRed)!;
+    expect(MOVE_NAMES[catchIt.turn]).toBe('F');
+    const proof = elbowLesson(path, 3)!.comparison!;
+    expect(formatMoves(proof.plain)).toBe('R2 F');
+    expect(formatMoves(proof.right)).toBe('R F R');
+    expect(pieceColors(pos, proof.extra)).toBe('GW');
+    expect(catchIt.elbow.ids.every(id => atHome(proof.miss, id) && atHome(proof.after, id))).toBe(true);
+    expect(atHome(proof.miss, proof.extra)).toBe(false);
+    expect(atHome(proof.after, proof.extra)).toBe(true);
+    const edit = refineOpening(mine, 7)!;
+    expect(edit.moves.slice(0, 2)).toEqual(mine.moves.slice(0, 2));
+    expect(edit.moves.length).toBe(8);
+    expect(edit.states.slice(2).every(s => joined(s, slot, slot.edge))).toBe(true);
+    const comparison = compareRevision(pos, mine, edit, zh => zh);
+    expect(comparison.common).toBe(2);
+    expect(comparison.points[1].point.ids).toContain(quiz.id);
+    expect(refineOpening(edit, 8)).toBeUndefined();
+  });
+
+  it('can improve a different landing for the same pillar through all four front colours', () => {
+    const pos = position("D L2 R2 F' U2 F2 U2 R2 D2 U2 F' L2 F2 L' U F U2 L F2 R'", 'B');
+    const slot = slots.find(s => s.name === 'FR')!;
+    const mine = inspect(pos.start, parseMoves("U2 R F U F D R D F2 D2 R2"), [slot])!;
+    const edit = refineOpening(mine, 7)!;
+    expect(edit.moves.length).toBeLessThan(mine.moves.length);
+    for (const yaw of [0, 1, 2, 3]) {
+      const view = position(pos.scramble, pos.bottom, yaw);
+      const a = turnPlan(mine, view, yaw), b = turnPlan(edit, view, yaw);
+      const link = a.bonds[0];
+      expect(pieceColors(view, link.edge)).toBe('BR');
+      expect(pieceColors(view, link.slot.corner)).toBe('BYR');
+      expect(preserves(b, link, link.from)).toBe(true);
+      expect(complete(b.states.at(-1)!, 1, a.targets)).toBe(true);
+      const { common, points } = compareRevision(view, a, b, zh => zh);
+      expect(common).toBeLessThan(link.from);
+      expect(points[0].point.at).toBe(points[1].point.at);
+      expect(points[0].point.kind).not.toBe(points[1].point.kind);
+    }
+  });
+
+  it('replays every handoff in the chosen grip and rehearses progressively earlier checkpoints', () => {
+    const keyhole = readDrill(drills.find(d => d.id === 'key')!);
+    expect(rehearsalStarts(keyhole.lesson, keyhole.beats)).toEqual([4, 1, 0]);
+    const original = readDrill(drills.find(d => d.id === 'split')!).lesson;
+    for (const yaw of [0, 1, 2, 3]) {
+      const lesson = hold(original, yaw);
+      const { pos, guide } = lesson;
+      for (let at = 0; at < guide.moves.length; at++) {
+        const { start, setup } = continuationStart(pos, guide.moves.slice(0, at));
+        expect(applySequence(solvedCubie(), parseMoves(setup))).toEqual(guide.states[at]);
+        const resumed = resumeAt(lesson, start)!;
+        expect(resumed.at).toBe(at);
+        const q = nextQuestion(pos, resumed, zh => zh);
+        expect(q.turn).toBe(guide.moves[at]);
+        expect(q.ids.some(id => coordinate(start, id) !== coordinate(guide.states[at + 1], id))).toBe(true);
+      }
+    }
   });
 
   it('only offers a half-turn question when exactly one face can lift the pair, in every holding', () => {
@@ -459,11 +740,11 @@ describe('Cross classroom', () => {
     const source = readDrill(drills.find(d => d.id === 'split')!).lesson;
     const fixed = source.guide.targets;
     const original = remainingScramble(source.pos, source.guide.moves);
-    const colors = pieceColors(source.pos, fixed[0].corner).split('').sort();
+    const colors = pieceColors(source.pos, fixed[0].corner);
     for (const yaw of [1, 2, 3]) {
       const { pos, guide, fixed: target } = hold({ ...source, fixed }, yaw);
       expect(pos.scramble).toBe(blueScramble);
-      expect(pieceColors(pos, target![0].corner).split('').sort()).toEqual(colors);
+      expect(pieceColors(pos, target![0].corner)).toBe(colors);
       expect(remainingScramble(pos, guide.moves)).toBe(original);
       expect(complete(guide.states.at(-1)!, 1, target)).toBe(true);
       expect(turnPlan(guide, source.pos, 4 - yaw).moves).toEqual(source.guide.moves);

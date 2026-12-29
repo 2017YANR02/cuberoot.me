@@ -32,9 +32,9 @@ import { m2pSolve, prewarm } from '../_lib/m2p-bridge';
 import '../3bld.css';
 import { tr } from '@/i18n/tr';
 
-function isAlphabet(ch: string): boolean {
-  return /^[a-zA-Z]$/.test(ch);
-}
+import { useTrainingPairs } from '../_components/useTrainingPairs';
+import { fromChichu } from '../_lib/blddb';
+import { generationError } from '../_lib/training-codes';
 
 // addSample is only valid for top-face buffers (upstream eList1 / eList2).
 const SAMPLE_EDGE = 'aceg';
@@ -51,11 +51,8 @@ export default function ParityTrainerPage(): JSX.Element {
   const [edgeScramble, setEdgeScramble] = useState(true);
   const [cornerScramble, setCornerScramble] = useState(true);
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [codesText, setCodesText] = useState('');
-  const [, setNewCodes] = useState<string[]>([]);
-  const [modalMsg, setModalMsg] = useState<{ text: string; kind?: 'error' | 'ok' } | undefined>();
-  const [inputSummary, setInputSummary] = useState('');
+  const { modalOpen, setModalOpen, codesText, setCodesText, modalMsg, setModalMsg,
+    confirmCodes, newCodes, inputSummary } = useTrainingPairs('parity', config);
 
   const [scrambles, setScrambles] = useState<string[]>([]);
   const [info, setInfo] = useState('');
@@ -68,64 +65,6 @@ export default function ParityTrainerPage(): JSX.Element {
 
   const edgeBuffer = config.eBuf.toLowerCase();
   const cornerBuffer = config.cBuf.toUpperCase();
-
-  // Verbatim parityInputCheck(): codes stay in their raw (user-typed) casing;
-  // the generator lowercases the edge letter and uses the corner letter as-is.
-  const validateCodes = useCallback((): string[] | null => {
-    const lines = codesText.split('\n');
-    const codes: string[] = [];
-    for (const line of lines) {
-      if (line === '') continue;
-      codes.push(line);
-    }
-
-    const eBufPos = posChichu(edgeBuffer.toLowerCase());
-    const cBufPos = posChichu(cornerBuffer.toUpperCase());
-
-    let err = '';
-    for (let i = 0; i < codes.length; i++) {
-      const c = codes[i];
-      if (c.length !== 2) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
-        })}${c}${tr({ zh: '】长度不符要求。', en: '] must contain exactly two letters.'
-        })}\n`;
-        continue;
-      }
-      if (!isAlphabet(c[0]) || !isAlphabet(c[1])) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
-        })}${c}${tr({ zh: '】不是合法编码。', en: '] must contain only letters.'
-        })}\n`;
-        continue;
-      }
-      if (posChichu(c[0].toLowerCase()) === eBufPos || posChichu(c[1].toUpperCase()) === cBufPos) {
-        err += `${tr({ zh: '第', en: 'Line ' })}${i + 1}${tr({ zh: '行编码【', en: ' ['
-        })}${c}${tr({ zh: '】包含缓冲编码。', en: '] includes a buffer letter.'
-        })}\n`;
-      }
-    }
-    if (codes.length < 5) {
-      err += tr({ zh: '请您至少输入5组编码。\n', en: 'Enter at least 5 letter pairs.\n'
-    });
-    }
-
-    if (err === '') return codes;
-    setModalMsg({ text: err.trim(), kind: 'error' });
-    return null;
-  }, [codesText, edgeBuffer, cornerBuffer, isZh]);
-
-  const confirmCodes = useCallback(() => {
-    const codes = validateCodes();
-    if (!codes) return;
-    setNewCodes(codes);
-    setModalOpen(false);
-    setModalMsg(undefined);
-    setInputSummary(
-      tr({
-        zh: `已输入 ${codes[0]}, ${codes[1]}, …, ${codes[codes.length - 2]}, ${codes[codes.length - 1]} 共 ${codes.length} 组编码。`,
-        en: `Entered ${codes[0]}, ${codes[1]}, …, ${codes[codes.length - 2]}, ${codes[codes.length - 1]} (${codes.length} pairs).`,
-      }),
-    );
-  }, [validateCodes, isZh]);
 
   // addSample(): enumerate the other top-face edge x corner pairs into the
   // textarea — only valid when both buffers are on the top face.
@@ -143,106 +82,107 @@ export default function ParityTrainerPage(): JSX.Element {
       if (SAMPLE_EDGE[i] !== edgeBuffer) {
         for (let j = 0; j < SAMPLE_CORNER.length; j++) {
           if (SAMPLE_CORNER[j] !== cornerBuffer) {
-            add += `${SAMPLE_EDGE[i].toUpperCase()}${SAMPLE_CORNER[j].toUpperCase()}\n`;
+            add += `${fromChichu(SAMPLE_EDGE[i].toUpperCase(), 'edge', config.scheme)}${fromChichu(SAMPLE_CORNER[j], 'corner', config.scheme)}\n`;
           }
         }
       }
     }
     setCodesText((t) => t + add);
-  }, [edgeBuffer, cornerBuffer, isZh]);
+  }, [edgeBuffer, cornerBuffer, config.scheme, isZh]);
 
   // getParityScrs(): per (shuffled) code, build the parity state and solve.
   const generate = useCallback(async () => {
-    const codes = validateCodes();
-    if (!codes) {
-      // Surface validation errors and reopen the input modal so the user can fix.
+    if (!newCodes.length) {
       setModalOpen(true);
       return;
     }
-    setNewCodes(codes);
-
     setBusy(true);
     setScrambles([]);
     setInfo('');
+    try {
+      // Yield so the busy spinner paints before the WASM run.
+      await new Promise((r) => setTimeout(r, 0));
 
-    // Yield so the busy spinner paints before the WASM run.
-    await new Promise((r) => setTimeout(r, 0));
+      const shuffled = shuffle(Array.from(newCodes));
 
-    const shuffled = shuffle(Array.from(codes));
+      let eSet = algSetGenerator(Array.from(edgeBuffer));
+      let cSet = algSetGenerator(Array.from(cornerBuffer));
 
-    let eSet = algSetGenerator(Array.from(edgeBuffer));
-    let cSet = algSetGenerator(Array.from(cornerBuffer));
+      const out: string[] = [];
+      for (let i = 0; i < shuffled.length; i++) {
+        eSet = shuffle(Array.from(eSet));
+        cSet = shuffle(Array.from(cSet));
+        let state: string = globalState;
 
-    const out: string[] = [];
-    for (let i = 0; i < shuffled.length; i++) {
-      eSet = shuffle(Array.from(eSet));
-      cSet = shuffle(Array.from(cSet));
-      let state: string = globalState;
+        // ── other edges (5 non-colliding pairs) ──
+        let posList: number[] = [];
+        let packedCodes = edgeBuffer;
+        posList.push(posChichu(shuffled[i][0].toLowerCase()));
+        posList.push(posChichu(edgeBuffer));
 
-      // ── other edges (5 non-colliding pairs) ──
-      let posList: number[] = [];
-      let packedCodes = edgeBuffer;
-      posList.push(posChichu(shuffled[i][0].toLowerCase()));
-      posList.push(posChichu(edgeBuffer));
-
-      if (edgeScramble) {
-        for (let j = 0; j < 5; j++) {
-          for (let k = 0; k < eSet.length; k++) {
-            if (
-              posList.indexOf(posChichu(eSet[k][0])) === -1 &&
-              posList.indexOf(posChichu(eSet[k][1])) === -1
-            ) {
-              posList.push(posChichu(eSet[k][0]));
-              posList.push(posChichu(eSet[k][1]));
-              packedCodes += eSet[k];
-              break;
+        if (edgeScramble) {
+          for (let j = 0; j < 5; j++) {
+            for (let k = 0; k < eSet.length; k++) {
+              if (
+                posList.indexOf(posChichu(eSet[k][0])) === -1 &&
+                posList.indexOf(posChichu(eSet[k][1])) === -1
+              ) {
+                posList.push(posChichu(eSet[k][0]));
+                posList.push(posChichu(eSet[k][1]));
+                packedCodes += eSet[k];
+                break;
+              }
             }
           }
+          state = codeTrans(packedCodes, state);
         }
-        state = codeTrans(packedCodes, state);
-      }
 
-      // ── other corners (3 non-colliding pairs) ──
-      posList = [];
-      packedCodes = cornerBuffer;
-      posList.push(posChichu(shuffled[i][1]));
-      posList.push(posChichu(cornerBuffer));
+        // ── other corners (3 non-colliding pairs) ──
+        posList = [];
+        packedCodes = cornerBuffer;
+        posList.push(posChichu(shuffled[i][1]));
+        posList.push(posChichu(cornerBuffer));
 
-      if (cornerScramble) {
-        for (let j = 0; j < 3; j++) {
-          for (let k = 0; k < cSet.length; k++) {
-            if (
-              posList.indexOf(posChichu(cSet[k][0])) === -1 &&
-              posList.indexOf(posChichu(cSet[k][1])) === -1
-            ) {
-              posList.push(posChichu(cSet[k][0]));
-              posList.push(posChichu(cSet[k][1]));
-              packedCodes += cSet[k];
-              break;
+        if (cornerScramble) {
+          for (let j = 0; j < 3; j++) {
+            for (let k = 0; k < cSet.length; k++) {
+              if (
+                posList.indexOf(posChichu(cSet[k][0])) === -1 &&
+                posList.indexOf(posChichu(cSet[k][1])) === -1
+              ) {
+                posList.push(posChichu(cSet[k][0]));
+                posList.push(posChichu(cSet[k][1]));
+                packedCodes += cSet[k];
+                break;
+              }
             }
           }
+          state = codeTrans(packedCodes, state);
         }
-        state = codeTrans(packedCodes, state);
+
+        // ── parity swaps: edge buffer <-> edge target, corner buffer <-> corner target ──
+        state = exCode([edgeBuffer, shuffled[i][0].toLowerCase()], state);
+        state = exCode([cornerBuffer, shuffled[i][1]], state);
+
+        // eslint-disable-next-line no-await-in-loop
+        const scr = await m2pSolve(state);
+        out.push(scr);
       }
 
-      // ── parity swaps: edge buffer <-> edge target, corner buffer <-> corner target ──
-      state = exCode([edgeBuffer, shuffled[i][0].toLowerCase()], state);
-      state = exCode([cornerBuffer, shuffled[i][1]], state);
-
-      // eslint-disable-next-line no-await-in-loop
-      const scr = await m2pSolve(state);
-      out.push(scr);
+      setScrambles(out);
+      setInfo(
+        tr({
+          zh: `已生成遍历训练集编码的 ${shuffled.length} 条打乱。`,
+          en: `Generated ${shuffled.length} scrambles covering the training set.`,
+        }),
+      );
+    } catch {
+      setScrambles([]);
+      setInfo(generationError());
+    } finally {
+      setBusy(false);
     }
-
-    setScrambles(out);
-    setInfo(
-      tr({
-        zh: `已生成遍历训练集编码的 ${shuffled.length} 条打乱。`,
-        en: `Generated ${shuffled.length} scrambles covering the training set.`,
-      }),
-    );
-    setBusy(false);
-  }, [validateCodes, edgeBuffer, cornerBuffer, edgeScramble, cornerScramble, isZh]);
+  }, [newCodes, edgeBuffer, cornerBuffer, edgeScramble, cornerScramble, isZh]);
 
   // Gate on hydration so the persisted buffers render consistently.
   if (!hydrated) return <div className="bld-trainer-root" />;
@@ -255,7 +195,7 @@ export default function ParityTrainerPage(): JSX.Element {
       </div>
 
       <div className="bld-section">
-        <BldConfigBar show={{ scheme: false, orientation: false, hueSkip: false }} />
+        <BldConfigBar show={{ orientation: false, hueSkip: false }} />
       </div>
 
       <section className="bld-section">

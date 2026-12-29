@@ -9,7 +9,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: var(--accent);
+  color: var(--primary);
   text-decoration: none;
 }
 .profile a:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -70,7 +70,7 @@
   color: inherit;
   cursor: pointer;
 }
-.packing button[data-hardware-control]:is(:hover, :focus-visible) { color: var(--accent); }
+.packing button[data-hardware-control]:is(:hover, :focus-visible) { color: var(--primary); }
 .sections .note { margin-top: 6px; }
 .rows > div {
   display: flex;
@@ -92,7 +92,7 @@
   border-radius: 5px;
 }
 .bar { background: color-mix(in srgb, var(--foreground) 9%, transparent); }
-.bar span { background: var(--accent); }
+.bar span { background: var(--primary); }
 .materials, .sources > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 15px; }
 .sources { border-top: 1px solid var(--border-default); padding-top: 17px; }
 .sources > div + div { margin-top: 8px; }

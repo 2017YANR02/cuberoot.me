@@ -302,8 +302,44 @@
 .practice-penalty {
   color: var(--destructive);
 }
+.practice-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 12px;
+  font-size: 14px;
+}
+.practice-pagination :is(button, input, select) {
+  min-width: 44px;
+  min-height: 44px;
+  font: inherit;
+  color: var(--foreground);
+}
+.practice-pagination button {
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+.practice-pagination button:disabled {
+  color: var(--faint-foreground);
+  cursor: default;
+}
+.practice-pagination :is(input, select) {
+  background: var(--muted);
+  border-radius: 10px;
+  padding-inline: 6px;
+}
+.practice-pagination input {
+  width: 4em;
+  text-align: center;
+}
+.practice-pagination :is(button, input, select):focus-visible {
+  color: var(--accent);
+}
 .practice-table-scroll {
-  overflow: auto;
+  overflow-x: auto;
 }
 .practice-table-scroll table {
   width: 100%;
@@ -311,6 +347,11 @@
 }
 .practice-table-scroll :is(td, th) {
   padding: 8px;
+  text-align: start;
+  white-space: nowrap;
+}
+.practice-table-scroll :is(td, th):last-child {
+  text-align: end;
 }
 .practice-own {
   background: var(--accent-soft);

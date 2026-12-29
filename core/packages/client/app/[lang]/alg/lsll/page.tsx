@@ -1,4 +1,5 @@
 'use client';
+import { useOwnerKey } from '@/lib/auth-store';
 import dynamic from 'next/dynamic';
 import PageHeading from '@/components/PageHeading';
 import '@cuberoot/timer-ui/compact-select.css';
@@ -8,9 +9,9 @@ import '@cuberoot/timer-ui/compact-select.css';
  * 42 个大类(命名沿用 zbls 公式集字母);求解 / MCC 管道回填前,浏览与定位先行可用。
  *
  * 一步 / 两步开关(`?cls=`):
- *  - 一步(二类)= 583,284 个**局面**,商掉首尾 AUF —— 一条公式直接解完。
+ *  - 一步(二类)= 583,284 个**状态**,商掉首尾 AUF —— 一条公式直接解完。
  *  - 两步(三类)= 151,164 条**路线** = 306 个 ZBLS case × 494 个 ZBLL case。
- * 三类不是二类的商(mid-AUF 不作用在局面上),推导见 /math/lsll §3、lib/lsll/class3.ts。
+ * 三类不是二类的商(mid-AUF 不作用在状态上),推导见 /math/lsll §3、lib/lsll/class3.ts。
  */
 import { useEffect, useMemo, useState } from 'react';
 import { parseAsStringEnum } from 'nuqs';
@@ -58,6 +59,7 @@ export default function LsllHubPage() {
 
   // 「继续第 67 轮」—— 已收录那批分 494 轮,轮次只活在 `?scope=` 里,不接进度就等于每天
   // 从第 1 轮重来(issue #52)。先画 localStorage 那份(同步,首屏就有),登录了再拉云端覆盖。
+  const owner = useOwnerKey();
   const [resume, setResume] = useState<{ round: number; scope: string } | null>(null);
   useEffect(() => {
     let alive = true;
@@ -74,7 +76,7 @@ export default function LsllHubPage() {
     setResume(pick(readLocalSweep('3x3', 'lsll')));
     void readSweep('3x3', 'lsll').then(sw => { if (alive) setResume(pick(sw)); });
     return () => { alive = false; };
-  }, []);
+  }, [owner]);
 
   const groups = useMemo(() => {
     const m = new Map<CategoryKind, typeof LISTED_CATEGORIES>();
@@ -151,7 +153,7 @@ export default function LsllHubPage() {
           <T
             zh={<>最后一槽 + 顶层一步解(Last Slot and Last Layer)。不计首尾 AUF,全部
               583,284 个<Link href="/math/lsll">看推导 →</Link>;这里列 579,368 个 ——
-              去掉 O 类,那一类对子已经归位且朝向正确,剩下的纯粹是顶层,3,916 个局面
+              去掉 O 类,那一类对子已经归位且朝向正确,剩下的纯粹是顶层,3,916 个状态
               正是 <Link href="/alg/3x3/1lll">1LLL</Link> 那 3,916 个。其余按槽对构型分 41 个大类,
               大类命名沿用 ZBLS 公式集。</>}
             en={<>Solve the last slot and last layer in one look. Ignoring pre/post AUF, there are

@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 import { Flag } from '@/components/Flag';
 import { LANGS, LANG_MAP, langDisplay } from '../_lib/langs';
 import { ChevronDown, X, Globe } from '@app-foundation/icons/lucide';
-import { tr } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
 
 interface PopupProps {
   value: string;
@@ -37,7 +37,7 @@ export function LangPopup({
       <div className="colpi-langpicker-popup-head">
         <span>{title ?? tr({ zh: '选择语言', en: 'Select words language'
                       })}</span>
-        <button type="button" className="colpi-langpicker-close" onClick={onClose} aria-label="Close">
+        <button type="button" className="colpi-langpicker-close" onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
           <X size={14} />
         </button>
       </div>
@@ -72,14 +72,14 @@ export function LangPopup({
 interface Props {
   value: string;
   onChange: (code: string) => void;
-  isZh: boolean;
   includeAll?: boolean;
 }
 
 /** Self-contained trigger button + popup. Used in the submit form. */
 export default function LanguagePicker({
-  value, onChange, isZh, includeAll = false,
+  value, onChange, includeAll = false,
 }: Props) {
+  const language = useLang();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -117,7 +117,7 @@ export default function LanguagePicker({
           {value === 'all'
             ? tr({ zh: '全部语言', en: 'All langs'
                                   })
-            : langDisplay(value, isZh)}
+            : langDisplay(value, language)}
         </span>
         <ChevronDown size={14} />
       </button>

@@ -4,7 +4,7 @@ import type { Axis, GripName, HandGesture, HandSide, LessonEntry, PinSpec } from
 import type { FingerName, HandModel } from './handModel';
 import { fingerLandmarks, TurningSlabs } from './fourLayerContact';
 import { SIZE } from '../define';
-import { FingerObstacle, FingerSurfaceSampler } from './fingerCollision';
+import { FingerSurfaceSampler, sampleSkinPose, type LiveFingerSurface } from './fingerCollision';
 import { fingerHingeBounds } from './distalContact';
 
 export type UpperFrontRelay = 'unload' | 'hold' | 'prepare';
@@ -66,12 +66,12 @@ function hull(model: HandModel, finger: FingerName) {
 // dominant phalanx can miss the several-millimetre fold between two joints.
 function refreshSurface(model: HandModel, segments: ReturnType<typeof fingerLandmarks>, boundsOnly = false) {
   const mesh = skinMeshes.get(model)!;
+  const pose = sampleSkinPose(mesh);
   for (const segment of segments) {
     const inverse = segment.matrix.copy(segment.joint.matrixWorld).invert().multiply(mesh.matrixWorld);
     for (const mark of boundsOnly ? segment.points : segment.surface) {
       if (mark.vertex === undefined) continue;
-      mark.p.fromBufferAttribute(mesh.geometry.attributes.position, mark.vertex);
-      mesh.applyBoneTransform(mark.vertex, mark.p).applyMatrix4(inverse);
+      pose.vertex(mark.vertex, mark.p).applyMatrix4(inverse);
       mark.pad = segment === segments[2] && mark.p.z >= 0;
     }
   }
@@ -118,10 +118,10 @@ function overlap(a: SegmentBounds, b: SegmentBounds) {
 }
 
 const samplers = new WeakMap<HandModel, FingerSurfaceSampler>();
-function digitSurface(model: HandModel, finger: FingerName) {
+function digitSurface(model: HandModel, finger: FingerName, role?: 'web') {
   let skin = samplers.get(model);
   if (!skin) samplers.set(model, skin = new FingerSurfaceSampler(model));
-  return skin.sampleWithNail(finger);
+  return skin.liveSurface(finger, role);
 }
 
 /** A quarter turn sweeps the corners out to the circumscribed radius.
@@ -439,7 +439,7 @@ export class ReleasedFinger {
       }
       support &= this.finalBraceFaces;
     }
-    const obstacles = new Map<SegmentBounds['digit'], FingerObstacle>();
+    const obstacles = new Map<SegmentBounds['digit'], LiveFingerSurface>();
     const wideToCorner = order === 3 && approaching && !!this.wideStroke;
     const safe = () => {
       if (depth() > Math.max(-.15, before) + 1e-5) return false;
@@ -467,8 +467,10 @@ export class ReleasedFinger {
       }
       // The palm opens from its wide grip as the parked index approaches U8/U6.
       // The middle finger's web deforms with the candidate, so sample it live.
-      if (wideToCorner && new FingerObstacle(digitSurface(model, 'middle')).intersections(digitSurface(model, 'index'))) return false;
-      const after = segmentBounds(model, this.finger, toRig);
+      if (wideToCorner && digitSurface(model, 'middle', 'web').crosses(digitSurface(model, 'index', 'web'))) return false;
+      // depth() already refreshed this digit, including the subset used for
+      // bounds. A web probe also updates world matrices, so resample after it.
+      const after = segmentBounds(model, this.finger, toRig, !wideToCorner);
       const checked = new Set<SegmentBounds['digit']>();
       let skin: ReturnType<typeof digitSurface> | undefined;
       return after.every(b => neighbors.every(n => {
@@ -482,10 +484,10 @@ export class ReleasedFinger {
           || this.finger === 'middle' && this.untilFormulaEnd && this.outgoingStroke?.axis === 'y'
           && n.digit.model === model && n.digit.name === 'index';
         if (!obstacle || sharedKnuckle) {
-          obstacle = new FingerObstacle(digitSurface(n.digit.model, n.digit.name));
+          obstacle = digitSurface(n.digit.model, n.digit.name);
           obstacles.set(n.digit, obstacle);
         }
-        return !obstacle.intersections(skin);
+        return !obstacle.crosses(skin);
       }));
     };
     if (this.directToSeat) {
@@ -684,13 +686,13 @@ export function supportFaces(model: HandModel, name: FingerName, toRig: Matrix4,
   const local = toRig.clone().multiply(distal.joint.matrixWorld), point = new Vector3();
   const pitch = 2 * half / order;
   const mesh = skinMeshes.get(model)!;
+  const pose = refreshed ? undefined : sampleSkinPose(mesh);
   const inverse = distal.matrix.copy(distal.joint.matrixWorld).invert().multiply(mesh.matrixWorld);
   let mask = 0;
   for (const mark of distal.surface) {
     if (mark.vertex === undefined) continue;
-    if (!refreshed) {
-      mark.p.fromBufferAttribute(mesh.geometry.attributes.position, mark.vertex);
-      mesh.applyBoneTransform(mark.vertex, mark.p).applyMatrix4(inverse);
+    if (pose) {
+      pose.vertex(mark.vertex, mark.p).applyMatrix4(inverse);
       mark.pad = mark.p.z >= 0;
     }
     if (!mark.pad) continue;
@@ -1068,8 +1070,8 @@ export class FingerPreparation {
           for (const fraction of [.25, .5, .75, 1]) {
             apply(MathUtils.lerp(this.weight, end, fraction), true);
             joints[0].updateWorldMatrix(true, true);
-            const obstacle = new FingerObstacle(digitSurface(model, name));
-            if (obstacle.intersections(digitSurface(model, finger))) { blocked = true; break; }
+            const obstacle = digitSurface(model, name);
+            if (obstacle.crosses(digitSurface(model, finger))) { blocked = true; break; }
           }
           joints.forEach((joint, i) => joint.quaternion.copy(base[i]));
           joints[0].updateWorldMatrix(true, true);
@@ -1097,7 +1099,7 @@ export class FingerPreparation {
       }
     }
     let support: ReturnType<typeof remainingSupport> | undefined;
-    const obstacles = new Map<SegmentBounds['digit'], FingerObstacle>();
+    const obstacles = new Map<SegmentBounds['digit'], LiveFingerSurface>();
     // Only the first attempted advance may request a neighbour's release.
     // Smaller trial poses below are probes for the safe position of this frame.
     let probeClearance = trial > this.weight;
@@ -1116,10 +1118,10 @@ export class FingerPreparation {
         let obstacle = obstacles.get(neighbor);
         // Skin weights cross the web between adjacent digits. Moving one
         // digit changes the neighbor's mesh even when its bones are fixed.
-        if ((release || this.wideHandoff || sliceApproach || slicePad || backCorner || this.seat.frontRelayIndex) && neighbor.model === model) obstacle = new FingerObstacle(digitSurface(model, neighbor.name));
-        else if (!obstacle) obstacles.set(neighbor, obstacle = new FingerObstacle(digitSurface(neighbor.model, neighbor.name)));
+        if ((release || this.wideHandoff || sliceApproach || slicePad || backCorner || this.seat.frontRelayIndex) && neighbor.model === model) obstacle = digitSurface(model, neighbor.name);
+        else if (!obstacle) obstacles.set(neighbor, obstacle = digitSurface(neighbor.model, neighbor.name));
         surface ??= digitSurface(model, finger);
-        const clear = obstacle.intersections(surface) === 0;
+        const clear = !obstacle.crosses(surface);
         if (!clear && probeClearance) release?.();
         return clear;
       });

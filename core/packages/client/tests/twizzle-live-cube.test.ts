@@ -76,6 +76,34 @@ it.each([Masking.OLL, Masking.VH])('shows only the top sticker of the UF edge in
   expect(orbits.CENTERS.pieces[2]?.facelets[0]).toBe('regular');
 });
 
+it('sounds physical turns including the solve boundary, but not resyncs or muted moves', async () => {
+  const anchor = new LiveSmartCubeAnchor({ solve: async () => '', onChange() {} });
+  const start = vi.fn();
+  let time = 0;
+  vi.stubGlobal('AudioContext', class {
+    state = 'running';
+    get currentTime() { return time; }
+    createBuffer(_: number, size: number) { return { getChannelData: () => new Float32Array(size) }; }
+    createBufferSource() { return { start, playbackRate: { value: 1 }, connect() {} }; }
+    async close() {}
+  });
+  const render = (turnSound: boolean) => act(async () => root.render(createElement(LiveCubeState, {
+    mode: 'net', facelets: SOLVED_3X3, moves: [], algAnchored: true, liveSource: anchor, turnSound,
+  })));
+  await render(true);
+  anchor.setConnection('cube');
+  anchor.observeFacelets(SOLVED_3X3);
+  expect(start).not.toHaveBeenCalled();
+  anchor.move('R');
+  time += .1;
+  anchor.move("R'");
+  expect(start).toHaveBeenCalledTimes(2);
+  await render(false);
+  time += .1;
+  anchor.move('F');
+  expect(start).toHaveBeenCalledTimes(2);
+});
+
 it('keeps every burst turn, solved boundary and reconnect in one player without parent renders', async () => {
   const anchor = new LiveSmartCubeAnchor({ solve: async () => 'F', onChange() {} });
   anchor.setConnection('cube'); anchor.observeFacelets(SOLVED_3X3);

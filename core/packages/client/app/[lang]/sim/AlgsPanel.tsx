@@ -124,7 +124,7 @@ export default function AlgsPanel({ onSelect, activePuzzle, open = true, insert 
                 alg={entry.alg} setup={entry.setup ?? c.setup} size={48} />
             </span>
             <span className="sim-algs-copy">
-              <span className="sim-algs-name">{c.name}{sourceSet && query.trim() && ' ' + [c.oriNames?.[ori] && shortOriName(c.oriNames[ori]), t(`变体 ${number}`, `Variant ${number}`, `バリエーション ${number}`)].filter(Boolean).join(' ')}</span>
+              <span className="sim-algs-name">{c.name}{sourceSet && query.trim() && ' ' + [c.oriNames?.[ori] && shortOriName(c.oriNames[ori]), `${t('变体', 'Variant')} ${number}`].filter(Boolean).join(' ')}</span>
               <span className="sim-algs-alg"><AlgNotation puzzle={puzzle} set={setSlug} entry={entry} /></span>
             </span>
           </button>

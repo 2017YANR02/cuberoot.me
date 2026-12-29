@@ -73,7 +73,7 @@ import { displaySq1ForEvent } from '@cuberoot/shared/sq1-notation';
 import { useF2leoStepMap } from './useF2leoStepMap';
 import { useStageFamilyStepMap, useVariantStepMap, VARIANT_WASM_ID } from './useVariantStepMap';
 import { getRustCrossPool, poolSizeForDevice, type PoolNeed } from '@/lib/rust-cross-pool';
-import { persistItem } from '@/lib/safe-storage';
+import { persistItem, readPersistedItem } from '@/lib/safe-storage';
 import BoolToggle from '@/components/BoolToggle';
 
 const GENERATOR_TAG = 'TNoodle-WCA-1.2.3-port';
@@ -156,20 +156,17 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 // 仅当用户曾手动开过(localStorage='1')才默认开。
 const SHOW_CROSS_KEY = 'gen:showCross';
 function readShowCross(): boolean {
-  if (typeof localStorage === 'undefined') return false;
-  return localStorage.getItem(SHOW_CROSS_KEY) === '1';
+  return readPersistedItem(SHOW_CROSS_KEY) === '1';
 }
 // 分析范围:本轮(默认) / 全部轮次。localStorage 记忆。
 const SCOPE_ALL_KEY = 'gen:cxScopeAll';
 function readScopeAll(): boolean {
-  if (typeof localStorage === 'undefined') return false;
-  return localStorage.getItem(SCOPE_ALL_KEY) === '1';
+  return readPersistedItem(SCOPE_ALL_KEY) === '1';
 }
 // 最优等态打乱:把展示的比赛打乱换成预计算的同态最短打乱(server optimal_scramble)。默认开,localStorage 记忆。
 const SHOW_OPTIMAL_KEY = 'gen:cxShowOptimal';
 function readShowOptimal(): boolean {
-  if (typeof localStorage === 'undefined') return true;
-  return localStorage.getItem(SHOW_OPTIMAL_KEY) !== '0';
+  return readPersistedItem(SHOW_OPTIMAL_KEY) !== '0';
 }
 const NO_SCRAMBLES: string[] = [];
 // 用 3x3 打乱、可做十字步数分析的项目。多盲(mbf/mbo)拆成逐方块行后,每个方块就是
@@ -348,6 +345,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
   const [error, setError] = useState<string | null>(null);
 
   const [pdfBuilding, setPdfBuilding] = useState(false);
+  const [pdfFailed, setPdfFailed] = useState(false);
   const [pdfProgress, setPdfProgress] = useState<{ done: number; total: number } | null>(null);
 
   const autoLoadedRef = useRef<string | null>(null);
@@ -556,6 +554,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
     generateAbortRef.current = false;
     setGenerating(true);
     setError(null);
+    setPdfFailed(false);
     let done = 0;
     const total = totalAttempts;
     setGenProgress({ done: 0, total });
@@ -675,6 +674,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
     setLoading(true);
     setLoadProgress({ done: 0, total: 0 });
     setError(null);
+    setPdfFailed(false);
     try {
       const resolveName = async (): Promise<string | null> => {
         if (nameOverride) return nameOverride;
@@ -765,6 +765,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
     setViewedRoundIdx(null);
     setSelected(null);
     setError(null);
+    setPdfFailed(false);
     // mock 路径:保留 compInput(用户的标题文本)
     // wca 路径:清掉 loaded 状态 + compInput + URL ?comp 及深链参数
     if (loadedCompId) {
@@ -780,6 +781,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
   // ── PDF 下载(两条路径共用) ────────────────────────────────
   const downloadPdf = async () => {
     if (!sheets || sheets.length === 0) return;
+    setPdfFailed(false);
     setPdfBuilding(true);
     setPdfProgress({ done: 0, total: 1 });
     try {
@@ -824,7 +826,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (err) {
       console.error('[gen/comp] pdf failed', err);
-      alert(`PDF generation failed: ${err instanceof Error ? err.message : String(err)}`);
+      setPdfFailed(true);
     } finally {
       setPdfBuilding(false);
       setPdfProgress(null);
@@ -1370,6 +1372,9 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
         compHeaderSlot,
       ) : null}
 
+      {pdfFailed && loaded && (
+        <p role="alert">{t('PDF 生成失败，请重新下载。', 'Could not generate the PDF. Try downloading it again.')}</p>
+      )}
       {error && <div className="gen-tn-empty" style={{ color: 'var(--gen-accent)' }}>{error}</div>}
 
       {loaded ? (

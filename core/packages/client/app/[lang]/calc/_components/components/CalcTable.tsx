@@ -3,11 +3,12 @@
 // NOTE: 指标对比表格 — 从 calc_table.js 迁移
 // 显示 Best/Worst/Average/BPA/WPA/Mo2~Mo4 等所有计算指标
 
+import { displayCuberName } from '@/lib/cuber-name-display';
 import MoreToggle from '@/components/MoreToggle';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCalcStore, isMo3ForEvent, isMbfForEvent } from '../stores/calc_store';
-import { DNF_VALUE, formatTime, CalcEngine } from '../engine/calc_engine';
+import { DNF_VALUE, compareResults, formatTime, CalcEngine } from '../engine/calc_engine';
 import { tr } from '@/i18n/tr';
 
 export function CalcTable() {
@@ -62,7 +63,7 @@ export function CalcTable() {
   const results = [0, 1].map(p => {
     if (!state.playerEnabled[p]) return null;
     const row = state.times[state.seedOn + p];
-    return CalcEngine.compute(row, mo3);
+    return CalcEngine.compute(row, mo3, isMbf);
   });
 
   // NOTE: 格式化指标值
@@ -83,8 +84,7 @@ export function CalcTable() {
     if (typeof v0 !== 'number' || typeof v1 !== 'number') return false;
     if (v0 >= DNF_VALUE && v1 >= DNF_VALUE) return false;
     if (key === 'variance') return p === 0 ? v0 < v1 : v1 < v0;
-    if (isMbf) return p === 0 ? v0 > v1 : v1 > v0;
-    return p === 0 ? v0 < v1 : v1 < v0;
+    return p === 0 ? compareResults(v0, v1, isMbf) < 0 : compareResults(v1, v0, isMbf) < 0;
   };
 
   return (
@@ -98,9 +98,9 @@ export function CalcTable() {
           <tr>
             <th>{tr({ zh: '指标', en: 'Metric'
             })}</th>
-            <th>{state.names[state.seedOn] || 'A'}</th>
+            <th>{displayCuberName(state.names[state.seedOn] || 'A', isZh)}</th>
             {state.playerEnabled[1] && (
-              <th>{state.names[state.seedOn + 1] || 'B'}</th>
+              <th>{displayCuberName(state.names[state.seedOn + 1] || 'B', isZh)}</th>
             )}
           </tr>
         </thead>

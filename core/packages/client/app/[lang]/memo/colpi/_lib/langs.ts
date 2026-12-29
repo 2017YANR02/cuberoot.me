@@ -1,3 +1,4 @@
+import { tr, type Lang } from '@/i18n/tr';
 
 /**
  * 41 个上游 colpi 词汇语言（外加 'other' 兜底）。
@@ -101,8 +102,8 @@ export const LANG_MAP: Record<string, LangEntry> = Object.fromEntries(
 );
 
 /** Lang code (any 41 + 'other') → display name. */
-export function langDisplay(code: string, isZh: boolean): string {
+export function langDisplay(code: string, lang: Lang): string {
   const entry = LANG_MAP[code];
   if (!entry) return code;
-  return (isZh ? entry.zh : entry.en);
+  return tr(entry, lang);
 }

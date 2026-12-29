@@ -10,7 +10,6 @@ import { TRACE_AND_SOLVE, PARITY_AND_TWIST } from '@cuberoot/shared/bld/training
 import PageHeading from '@/components/PageHeading';
 import type { JSX } from 'react';
 import Link from '@/components/AppLink';
-import { useTranslation } from 'react-i18next';
 import {
   Info,
   ScanLine,
@@ -25,7 +24,7 @@ import {
   Gauge,
 } from '@app-foundation/icons/lucide';
 import '../3bld.css';
-import { tr, T } from '@/i18n/tr';
+import { trFor, useLang, T } from '@/i18n/tr';
 
 interface ModuleDoc {
   n: number;
@@ -38,8 +37,7 @@ interface ModuleDoc {
 }
 
 export default function BldGuidePage(): JSX.Element {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language.startsWith('zh');
+  const tr = trFor(useLang());
 
   const modules: ModuleDoc[] = [
     {
@@ -321,13 +319,13 @@ export default function BldGuidePage(): JSX.Element {
             <span className="bld-guide-icon">{m.icon}</span>
             {m.href ? (
               <Link href={m.href} className="bld-guide-title-link">
-                {(isZh ? m.titleZh : m.titleEn)}
+                {tr({ zh: m.titleZh, en: m.titleEn })}
               </Link>
             ) : (
-              <span>{(isZh ? m.titleZh : m.titleEn)}</span>
+              <span>{tr({ zh: m.titleZh, en: m.titleEn })}</span>
             )}
           </h2>
-          <div className="bld-guide-body">{(isZh ? m.bodyZh : m.bodyEn)}</div>
+          <div className="bld-guide-body"><T zh={m.bodyZh} en={m.bodyEn} /></div>
         </section>
       ))}
 

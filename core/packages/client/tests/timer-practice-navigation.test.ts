@@ -3,7 +3,7 @@ import {
   SCRAMBLE_222_TYPE_CATALOG,
   TIMER_333_SCRAMBLE_TYPES,
   TIMER_333_TRAINING_GROUPS,
-  timerBattleTrainingQuery,
+  timerBattleTrainingQuery, timerTrainingResources, TIMER_EVENT_PICKER_ITEMS,
   timerSupportsStageSolver,
   timerPracticeContents as sharedPracticeContents,
 } from '@cuberoot/shared/timer';
@@ -86,8 +86,14 @@ describe('timer practice content navigation', () => {
     }
     expect(entries[0].group).toBeUndefined();
     const groups = [...new Set(entries.map(entry => entry.group?.id).filter(Boolean))];
-    expect(groups.slice(0, 4)).toEqual(['cfop', 'zb', 'roux', 'other-formulas']);
-    expect(entries.filter(entry => entry.set && entry.set !== 'f2l' && !entry.timer).every(entry => entry.group?.id === 'other-formulas')).toBe(true);
+    expect(groups).toEqual(['cfop', 'zb', 'roux', 'advanced-f2l', 'advanced-ll']);
+    expect(entries.slice(1, 5).map(e => e.title.zh)).toEqual(['十字', '拓展十字', '单组 F2L', '四组 F2L']);
+    expect(entries.at(-1)?.set).toBe('mix');
+    for (const set of ['sbls', 'eo4a', 'lse-eolr', '2-look-cmll']) {
+      expect(entries.find(entry => entry.set === set)?.group?.id).toBe('roux');
+    }
+    expect(entries.some(entry => entry.set === 'oh-cmll')).toBe(false);
+    expect(selectedTimerPracticeContent(entries, '333', null, resolveTrainingTarget('/alg/333/oh-cmll/run'))?.set).toBe('oh-cmll');
     for (const path of ['/alg/333/oll/select', '/alg/3x3/oll/run', '/alg/333/oll/one', '/recognize/oll', '/recognize/oll/guide']) {
       expect(selectedTimerPracticeContent(entries, '333', 'full', resolveTrainingTarget(path)), path).toBe(oll);
     }
@@ -114,20 +120,43 @@ describe('timer practice content navigation', () => {
     expect(selectedTimerPracticeContent(entries, event, 'tcllp', null)).toBe(entries[0]);
   });
 
-  it('keeps the complete existing directory reachable without duplicate IDs or formula contents', () => {
+  it('keeps every directory destination reachable without putting reference pages in the picker', () => {
+    const resources = timerTrainingResources().flatMap(group => group.items.map(item => item.path));
+    const paths = new Set<string>();
+    for (const { id } of TIMER_EVENT_PICKER_ITEMS) {
+      const entries = timerPracticeContents(id);
+      expect(new Set(entries.map(entry => entry.id)).size, id).toBe(entries.length);
+      const formulas = entries.filter(entry => entry.puzzle && entry.set).map(entry => entry.runPath);
+      expect(new Set(formulas).size, id).toBe(formulas.length);
+      for (const entry of entries) {
+        if (entry.path) expect(['legacy', 'progress', 'progress-cases', 'time-attack', 'predict', 'notation',
+          'color-positions', 'color-relations']).not.toContain(resolveTrainingTarget(entry.path)?.kind);
+        for (const path of [entry.path, entry.selectPath, entry.runPath, entry.recognizePath]) if (path) paths.add(path);
+      }
+    }
+    expect(timerPracticeContents('clock').map(entry => entry.id)).toEqual(['solve']);
+    expect(resources).toEqual(expect.arrayContaining(['/alg/3bld/lookup', '/alg/sq1/import', '/alg/progress', '/cross_trainer']));
     for (const group of TRAINING_DIRECTORY) for (const item of group.items) {
       const target = resolveTrainingTarget(item.path)!;
-      const entries = timerPracticeContents(trainingEventForTarget(target) ?? '333');
-      expect(entries.some(entry => [entry.path, entry.selectPath, entry.runPath, entry.recognizePath].includes(item.path)), item.path).toBe(true);
-      const selected = selectedTimerPracticeContent(entries, '333', 'full', target);
+      const event = trainingEventForTarget(target) ?? '333';
+      const selected = selectedTimerPracticeContent(timerPracticeContents(event), event, 'full', target);
       expect(selected, item.path).toBeDefined();
-      if (selected?.path) {
-        expect(selected.id, item.path).toBe(item.path);
-        expect(selected.group, item.path).toEqual({ id: group.id, title: group.title });
+      expect([selected?.path, selected?.selectPath, selected?.runPath, selected?.recognizePath], item.path).toContain(item.path);
+      expect(paths.has(item.path), item.path).toBe(!resources.includes(item.path));
+      if (target.kind === 'alg-select' && target.params.set !== 'oh-cmll') {
+        expect(paths.has(item.path), item.path).toBe(true);
       }
-      expect(new Set(entries.map(entry => entry.id)).size).toBe(entries.length);
-      const formulas = entries.filter(entry => entry.puzzle && entry.set).map(entry => entry.runPath);
-      expect(new Set(formulas).size).toBe(formulas.length);
+    }
+  });
+
+  it('opens distinct stage presets and restores the right selection after changing modes', () => {
+    const entries = timerPracticeContents('333');
+    for (const path of ['/alg/roux?m=fb', '/alg/roux?m=ss', '/alg/3x3/cross?stage=xcross']) {
+      const entry = entries.find(e => e.path === path)!;
+      const search = timerBattleTrainingQuery(entry, '333')!;
+      const target = resolveTrainingTarget(search.get('training')!)!;
+      expect(selectedTimerPracticeContent(entries, '333', null, target, null, search)).toBe(entry);
+      expect(selectedTimerPracticeContent(entries, '333', null, target)?.path).toBe(path.split('?')[0]);
     }
   });
 

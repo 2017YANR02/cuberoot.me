@@ -93,10 +93,30 @@
   padding: 0;
 }
 
-/* fav button: keep a sane min so the lone "✓" / "Add" still reads */
-.roux-block-fav-btn {
-  font-size: 0.85rem;
-  padding: 4px 10px;
+.roux-block-scramble-panel .roux-btn {
+  min-height: 44px;
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+.roux-block-fav-btn:disabled {
+  opacity: .5;
+  cursor: default;
+}
+@media (max-width: 599px) {
+  .roux-block-scramble-head {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .roux-block-scramble-head .roux-block-fgap {
+    display: none;
+  }
+  .roux-block-scramble-panel {
+    justify-content: center;
+    row-gap: 8px;
+  }
+  .roux-block-setup {
+    overflow-wrap: anywhere;
+  }
 }
 
 /* ---- solutions + cube grid ---------------------------------------------- */
@@ -112,7 +132,8 @@
 @media (max-width: 899px) {
   /* MUI md breakpoint: below md the two columns stack full width (sm/xs=12) */
   .roux-block-grid-half {
-    flex-basis: 100%;
+    max-width: 100%;
+    flex-basis: auto;
   }
 }
 
@@ -135,9 +156,8 @@
   justify-content: center;
 }
 .roux-block-cube-wrap {
-  background: transparent;
+  max-width: 100%;
 }
-
 /* ---- action row (Next button + warning) --------------------------------- */
 .roux-block-action-row {
   display: flex;
@@ -292,15 +312,12 @@
   .roux-block-paper {
     padding: 16px;
   }
-  .roux-block-scramble-head {
-    flex-direction: column;
-    gap: 10px;
-  }
   .roux-block-grid {
     flex-direction: column;
   }
   .roux-block-grid-half {
-    flex-basis: 100%;
+    max-width: 100%;
+    flex-basis: auto;
   }
 }
 

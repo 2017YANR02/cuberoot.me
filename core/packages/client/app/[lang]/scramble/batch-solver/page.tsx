@@ -1,4 +1,5 @@
 'use client';
+import { startSearchWorker } from '../_search-worker';
 
 /**
  * /scramble/batch-solver — trangium Batch Solver 移植(引擎见 lib/batch-solver.ts,
@@ -321,10 +322,12 @@ export default function BatchSolverPage() {
 
   useEffect(() => () => {
     workerRef.current?.terminate();
+    workerRef.current = null;
     if (flushTimerRef.current !== null) clearInterval(flushTimerRef.current);
   }, []);
 
   const selectPuzzle = (name: string) => {
+    resetSearch();
     const defaults = PUZZLE_DEFAULTS[name] ?? PUZZLE_DEFAULTS['3x3x3'];
     setPuzzle(name);
     setPuzzleDef(BATCH_PUZZLE_PRESETS[name] ?? '');
@@ -334,10 +337,10 @@ export default function BatchSolverPage() {
     setSubgroups([{ ...defaults.subgroup }]);
     setImgKind(IMAGE_KIND_FOR_PUZZLE[name] ?? 'none');
     setActiveExample(null);
-    setError(null);
   };
 
   const loadExample = (ex: ExamplePreset) => {
+    resetSearch();
     setPuzzle(ex.puzzle);
     setPuzzleDef(BATCH_PUZZLE_PRESETS[ex.puzzle] ?? '');
     setUoe(ex.uoe);
@@ -348,7 +351,6 @@ export default function BatchSolverPage() {
     setSorting(ex.sorting.length ? ex.sorting.map((r) => ({ ...r })) : [{ type: 'priority', pieces: '' }]);
     setImgKind(ex.imgKind);
     setActiveExample(ex.en);
-    setError(null);
   };
 
   const renderCases = () => setCases(casesRef.current.slice());
@@ -375,6 +377,18 @@ export default function BatchSolverPage() {
     setDepth(0);
   };
 
+  // A new input context owns neither the last result nor its pending buffer.
+  const resetSearch = () => {
+    bufRef.current = [];
+    stopSearch();
+    casesRef.current = [];
+    renderCases();
+    setError(null);
+    setStats(null);
+    setTotal(0);
+    resetCopy();
+  };
+
   const startSearch = () => {
     if (running) {
       stopSearch();
@@ -393,14 +407,7 @@ export default function BatchSolverPage() {
       return;
     }
 
-    setError(null);
-    setStats(null);
-    setTotal(0);
-    setDepth(0);
-    resetCopy();
-    casesRef.current = [];
-    bufRef.current = [];
-    renderCases();
+    resetSearch();
     setRunning(true);
 
     // 捕获本次运行的指标配置(上游是搜索中实时读滑杆;这里以开搜时为准)
@@ -443,10 +450,20 @@ export default function BatchSolverPage() {
       renderCases();
     };
 
-    const worker = createBatchSolverWorker();
-    workerRef.current = worker;
-    worker.onmessage = (e: MessageEvent<BatchSolverMessage>) => {
-      const msg = e.data;
+    const input: BatchSolverInput = {
+      puzzle: puzzleDef,
+      ignore: uoe,
+      solve: scramble,
+      preAdjust,
+      postAdjust,
+      subgroups: subgroups.map((r) => ({ subgroup: r.subgroup, prune: r.prune, search: r.search })),
+      sorting: sorting.map((r) => ({ type: r.type, pieces: r.pieces })),
+      esq: genEsqMode === 'match' ? rankEsq : genEsqMode === 'default' ? '' : genEsq,
+      rankesq: rankEsq,
+      showPost,
+      optimise: firstOnly,
+    };
+    const onMessage = (msg: BatchSolverMessage) => {
       if (msg.type === 'stop') {
         if (msg.value === null) finalizeCase();
         else setError(msg.value);
@@ -469,21 +486,11 @@ export default function BatchSolverPage() {
         setDepth(msg.value);
       }
     };
-
-    const input: BatchSolverInput = {
-      puzzle: puzzleDef,
-      ignore: uoe,
-      solve: scramble,
-      preAdjust,
-      postAdjust,
-      subgroups: subgroups.map((r) => ({ subgroup: r.subgroup, prune: r.prune, search: r.search })),
-      sorting: sorting.map((r) => ({ type: r.type, pieces: r.pieces })),
-      esq: genEsqMode === 'match' ? rankEsq : genEsqMode === 'default' ? '' : genEsq,
-      rankesq: rankEsq,
-      showPost,
-      optimise: firstOnly,
+    const onFailure = () => {
+      stopSearch();
+      setError(t('搜索中断，请重试。', 'Search interrupted. Please try again.'));
     };
-    worker.postMessage(input);
+    if (!startSearchWorker(workerRef, createBatchSolverWorker, input, onMessage, onFailure)) return;
     flushTimerRef.current = setInterval(flushBuffer, 250);
   };
 

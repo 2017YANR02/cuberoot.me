@@ -381,9 +381,9 @@ function LessonRun({ initial, owner, event, reload, version, trainingOrg }: {
       <CircleCheck size={17} aria-hidden />{attempt.submitted ? t('本把达标', 'Qualifies')
         : t('本把达标，确认后计入进度', 'Qualifies. Confirm to count this solve.')}</> : <>
       <CircleMinus size={17} aria-hidden />{attempt.penalty === 'dnf'
-        ? t('DNF，本把不计入达标把数', 'A DNF won’t count toward the goal.')
-        : !platformTimeQualifies(timerTask, attempt) ? t('超出限时，本把不计入达标把数', 'This solve exceeded the time limit and won’t count.')
-        : t('本把未达标，已有进度保留', 'This solve won’t count. Previous progress is saved.')}</>}</strong>);
+        ? t('DNF，本把不计入达标把数', 'A DNF won\'t count toward the goal.')
+        : !platformTimeQualifies(timerTask, attempt) ? t('超出限时，本把不计入达标把数', 'This solve exceeded the time limit and won\'t count.')
+        : t('本把未达标，已有进度保留', 'This solve won\'t count. Previous progress is saved.')}</>}</strong>);
   const actions = attempt && <div className="lesson-timer-actions">
     {!attempt.trace && <div className="course-penalty"><span>{t('罚时', 'Penalty')}</span><TimerPenaltyActions value={attempt.penalty} language={language} disabled={attempt.submitted}
       onChange={penalty => updateAttempt({ ...attempt, penalty })} /></div>}
@@ -456,7 +456,7 @@ function LessonRun({ initial, owner, event, reload, version, trainingOrg }: {
       controls: reset => sensor && !blocked && <LessonContinuity rule={timerTask} sensor={sensor} onReset={reset} />,
     },
     devices: !blocked && (!trainingOrg || practice) && <div className="lesson-timer-devices" data-no-timer>
-      {practice ? <span className="lesson-timer-help">{t('加练中，不影响作业成绩', 'Extra practice won’t affect your homework.')}</span> :
+      {practice ? <span className="lesson-timer-help">{t('加练中，不影响作业成绩', 'Extra practice won\'t affect your homework.')}</span> :
         <button type="button" className="course-quiet-action" onClick={() => { setManualError(false); setConfirming(true); }}>
           <CircleCheck size={16} aria-hidden />{t('手动标记完成', 'Mark complete manually')}
         </button>}

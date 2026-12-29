@@ -10,20 +10,23 @@ export default class Toucher {
   init(dom: HTMLElement, callback: (action: TouchAction) => void): void {
     this.dom = dom;
     this.callback = callback;
-    document.addEventListener("touchstart", this.touch);
-    document.addEventListener("touchmove", this.touch);
-    document.addEventListener("touchend", this.touch);
-    document.addEventListener("touchcancel", this.touch);
+    // Keep the canvas in document order. Touch events stay on their initial
+    // target until release, so only the canvas needs a non-passive listener.
+    dom.tabIndex = 0;
+    dom.addEventListener("touchstart", this.touch, { passive: false });
+    dom.addEventListener("touchmove", this.touch, { passive: false });
+    dom.addEventListener("touchend", this.touch, { passive: false });
+    dom.addEventListener("touchcancel", this.touch, { passive: false });
     document.addEventListener("mousedown", this.mouse);
     document.addEventListener("mousemove", this.mouse);
     document.addEventListener("mouseup", this.mouse);
   }
 
   destroy(): void {
-    document.removeEventListener("touchstart", this.touch);
-    document.removeEventListener("touchmove", this.touch);
-    document.removeEventListener("touchend", this.touch);
-    document.removeEventListener("touchcancel", this.touch);
+    this.dom.removeEventListener("touchstart", this.touch);
+    this.dom.removeEventListener("touchmove", this.touch);
+    this.dom.removeEventListener("touchend", this.touch);
+    this.dom.removeEventListener("touchcancel", this.touch);
     document.removeEventListener("mousedown", this.mouse);
     document.removeEventListener("mousemove", this.mouse);
     document.removeEventListener("mouseup", this.mouse);
@@ -36,7 +39,6 @@ export default class Toucher {
     if (this.target !== this.dom) {
       return true;
     }
-    this.dom.tabIndex = 1;
     this.dom.focus();
     const rect = this.dom.getBoundingClientRect();
     const action = new TouchAction(
@@ -73,7 +75,6 @@ export default class Toucher {
     if (this.target !== this.dom || this.last?.identifier != first.identifier) {
       return false;
     }
-    this.dom.tabIndex = 1;
     this.dom.focus();
     const action = new TouchAction(
       event.type,

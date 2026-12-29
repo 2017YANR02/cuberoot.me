@@ -88,12 +88,13 @@ describe('practice menu availability and transitions', () => {
     updateSettings(initialSettings);
     vi.unstubAllGlobals();
   });
+  const onOpenChange = vi.fn();
   async function renderMenu(training: string | null, extra: Record<string, string> = {}) {
     const search = new URLSearchParams({ event: 'oll', players: '1', ...extra });
     if (training) search.set('training', training);
     navigation.search = search.toString();
     const target = training ? resolveTrainingTarget(training) : null;
-    const menu = createElement(TimerTrainingMenu);
+    const menu = createElement(TimerTrainingMenu, { showProject: true, onOpenChange });
     const children = target?.kind === 'alg-run'
       ? createElement(TrainingHostProvider, {
         value: { path: training!, params: target.params, mapHref, settingsPortal, contextPortal },
@@ -124,6 +125,28 @@ describe('practice menu availability and transitions', () => {
     await vi.waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
     return onUrlUpdate.mock.lastCall![0].searchParams as URLSearchParams;
   }
+
+  it.each([
+    [0, 'timer.puzzle-picker'],
+    [1, 'timer.practice-content'],
+  ])('reports picker %i lifetime to the timing host', async (index, id) => {
+    await renderMenu(null, { event: '333' });
+    onOpenChange.mockClear();
+    const button = container.querySelectorAll<HTMLButtonElement>('.pp-trigger')[index];
+    await act(async () => button.click());
+    expect(onOpenChange).toHaveBeenLastCalledWith(true, expect.objectContaining({ id }));
+    await act(async () => button.click());
+    expect(onOpenChange).toHaveBeenLastCalledWith(false, expect.objectContaining({ id }));
+  });
+
+  it('reports the compact scramble source menu to the timing host', async () => {
+    await renderMenu(null);
+    const button = trigger('出题来源', 'Scramble source');
+    await act(async () => button.click());
+    expect(onOpenChange).toHaveBeenLastCalledWith(true, expect.objectContaining({ id: 'timer.scramble-source' }));
+    await act(async () => button.click());
+    expect(onOpenChange).toHaveBeenLastCalledWith(false, expect.objectContaining({ id: 'timer.scramble-source' }));
+  });
 
   it('offers training, recognition and recall in one menu and omits unavailable methods', async () => {
     await renderMenu(null);

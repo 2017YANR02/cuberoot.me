@@ -162,9 +162,9 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--primary);
   border: 2px solid var(--background);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
@@ -235,23 +235,6 @@
 .sim-keymap[open] > summary {
   margin-bottom: 8px;
 }
-/* "打开快捷键 modal"按钮(现位于键盘行,player-controls.css 有紧凑覆写) */
-.sim-keymap-open-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--foreground);
-  font-size: 13px;
-  cursor: pointer;
-}
-.sim-keymap-open-btn:hover {
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
-}
-
 /* keymap modal — z-index 比设置抽屉 (51) 高,backdrop 灰罩 */
 .sim-keymap-modal-backdrop {
   position: fixed;
@@ -352,7 +335,7 @@
   line-height: 1;
 }
 .sim-key:hover {
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--border-default));
+  border-color: color-mix(in srgb, var(--primary) 60%, var(--border-default));
 }
 .sim-key.empty {
   background: transparent;
@@ -362,9 +345,9 @@
   opacity: 0.45;
 }
 .sim-key.editing {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-foreground, #fff);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
 }
 .sim-key.editing .sim-key-label,
 .sim-key.editing .sim-key-move {
@@ -409,9 +392,9 @@
   cursor: pointer;
 }
 .sim-keymap-picker-btn:hover {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-foreground, #fff);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
 }
 .sim-keymap-picker-actions {
   display: flex;
@@ -429,6 +412,7 @@
   font-size: 12px;
   cursor: pointer;
 }
+.sim-keymap-picker-clear { color: var(--destructive); }
 .sim-keymap-picker-clear:disabled {
   opacity: 0.4;
   cursor: not-allowed;
@@ -504,9 +488,9 @@
 .sim-keymap-reset {
   margin-top: 10px;
   padding: 6px 10px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
   color: var(--foreground);
   font-size: 12px;
   cursor: pointer;

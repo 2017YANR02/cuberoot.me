@@ -37,6 +37,7 @@ import {
   clearTimerSession as clearSharedTimerSession,
   createAndActivateTimerSession,
   deleteTimerSession as deleteSharedTimerSession,
+  deleteTimerSessionSolves,
   moveTimerSolveToSession,
   renameTimerSession as renameSharedTimerSession,
   selectTimerEventSession,
@@ -100,6 +101,7 @@ function createRecordRuntime() {
     pendingWrites: 0,
     persistRequested: false,
     writeFailure: false,
+    discardRecovery: false,
   };
 }
 
@@ -125,7 +127,7 @@ export async function mergeSyncedTimerData(update: (current: DbShapeV3) => DbSha
   return true;
 }
 export function timerUndoAction() {
-  return runtime.records?.get('recovery') ? timerRecoveryAction(runtime.records.get('recoveryAction')) : null;
+  return !runtime.discardRecovery && runtime.records?.get('recovery') ? timerRecoveryAction(runtime.records.get('recoveryAction')) : null;
 }
 export function canUndoTimerImport() { return timerUndoAction() !== null; }
 
@@ -157,10 +159,18 @@ function enqueue(db: DbShapeV3, extra?: Record<string,string|undefined>, canComm
   if (!extra) rememberDatabase(db);
   runtime.pendingWrites++;
   const task = runtime.writes.catch(() => undefined).then(async () => {
-    await store.save({ database: db }, extra, canCommit);
+    // A superseded import must lose its undo point in the same transaction
+    // that persists the local solve. Keep the guard through failed retries.
+    const changes = runtime.discardRecovery
+      ? { recovery: undefined, recoveryAction: undefined, ...extra } : extra;
+    await store.save({ database: db }, changes, canCommit);
+    runtime.discardRecovery = false;
     // A local solve can be queued between the IDB revision check and completion.
     // Leave the remote cursor untouched so the next exchange replays this page.
-    if (extra && runtime.volatileDatabase !== previous) throw new Error('Concurrent timer edit');
+    if (extra && runtime.volatileDatabase !== previous) {
+      if (extra.recovery) runtime.discardRecovery = true;
+      throw new Error('Concurrent timer edit');
+    }
     if (extra) rememberDatabase(db);
   });
   // A cancelled import has a caller that handles its error. It must not block
@@ -189,6 +199,7 @@ export async function replaceTimerData(db: DbShapeV3, canCommit: () => boolean, 
   }, () => canCommit() && original === runtime.volatileDatabase);
 }
 export async function undoTimerImport() {
+  if (!canUndoTimerImport()) throw new Error('No recovery');
   const db = parseImportedDb(runtime.records?.get('recovery') ?? '');
   if (!db) throw new Error('No recovery');
   await replaceTimerData(db, () => true, 'undo');
@@ -332,7 +343,13 @@ function bumpSaveCounter(): number {
 export function saveAll(byEvent: Record<string, Solve[]>): void {
   const db = loadRaw();
   db.dataBySession[db.activeSessionId] = byEvent as ByEvent;
-  if (!saveRaw(db)) return;
+  saveSolveChange(db);
+}
+
+// Include bulk mutations in the backup cadence without writing the same data
+// back through the active session a second time.
+function saveSolveChange(db: DbShapeV3): boolean {
+  if (!saveRaw(db)) return false;
   if (runtime.records && !runtime.persistRequested) {
     runtime.persistRequested = true;
     void navigator.storage?.persist?.().catch(() => false);
@@ -342,6 +359,7 @@ export function saveAll(byEvent: Record<string, Solve[]>): void {
   if (every > 0 && n > 0 && n % every === 0) {
     void runtime.writes.then(() => pushBackup()).catch(() => {}); // fire-and-forget:备份失败不影响保存本体
   }
+  return true;
 }
 
 /* ---------- Public API: sessions ---------- */
@@ -512,7 +530,7 @@ export function moveSolveToSession(solveId: string, targetSessionId: string): bo
   const db = loadRaw();
   const result = moveTimerSolveToSession(db, solveId, targetSessionId);
   if (!result.changed) return false;
-  return saveRaw(result.database);
+  return saveSolveChange(result.database);
 }
 
 /* ---------- Auto-backup ----------
@@ -794,11 +812,8 @@ netRecordingOutbox.setUploader(record => uploadNetRecordedAttempt(record, netBat
 }));
 
 export function deleteSessionSolves(sessionId: string, event: EventId, ids: readonly string[]): boolean {
-  const db = loadRaw();
-  const current = db.dataBySession[sessionId];
-  if (!current) return false;
-  const selected = new Set(ids);
-  return saveRaw({...db, dataBySession:{...db.dataBySession,[sessionId]:{...current,[event]:(current[event] ?? []).filter(solve => !selected.has(solve.id))}}});
+  const mutation = deleteTimerSessionSolves(loadRaw(), sessionId, event, new Set(ids));
+  return mutation.changed && saveSolveChange(mutation.database);
 }
 
 /** Captured-session patch: late analysis must not write into the newly active group. */

@@ -1,6 +1,6 @@
 'use client';
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import PageHeading from '@/components/PageHeading';
+import ProgressHeading from './ProgressHeading';
 
 import { sessionFetch } from '@/lib/session-fetch';
 /**
@@ -16,9 +16,9 @@ import { sessionFetch } from '@/lib/session-fetch';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from '@/components/AppLink';
 import { pairName, pairHref, targetOf } from '@cuberoot/timer-ui/practice/lsll/chain';
-import { CircleHelp, Flame, Loader2 } from '@app-foundation/icons/lucide';
+import { CalendarCheck, CircleHelp, Clock3, Flame, Loader2, RotateCcw, Target } from '@app-foundation/icons/lucide';
 import { Tooltip } from '@/components/Tooltip';
-import { ALG_PUZZLES, type AlgPuzzle, type AlgCase } from '@cuberoot/shared/alg';
+import { ALG_PUZZLES, loadAlg as loadSourceAlg, type AlgPuzzle, type AlgCase } from '@cuberoot/shared/alg';
 import { virtualAlgSet, VIRTUAL_ALG_SET_PARAMS } from '@/lib/alg-virtual-sets';
 import { flushSweep, readSweep } from '@/lib/alg-sweep-store';
 import { sweptScopes } from '@/lib/alg-sweep';
@@ -27,20 +27,21 @@ import { CaseThumb } from '@/components/CaseThumb';
 import { commonCaseSetup, loadAlg } from '@/lib/alg_case_alignment';
 import { eventDisplayName } from '@/lib/wca-events';
 import { useTranslation } from 'react-i18next';
-import { getSessionToken } from '@/lib/auth-store';
+import { useTimerConfirmController } from '@cuberoot/timer-ui/confirm-dialog';
+import { getSessionToken, useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { API_ORIGIN } from '@/lib/api-base';
-import { loadMarkOverview, resetSetMarks, MARK_STATUS_LABEL, type MarkOverview } from '@/lib/trainer-marks';
-import { loadSrsDashboard, resetSetSrs, resetSrsDaily, type SrsOverview } from '@/lib/alg-srs-store';
+import { countSetProgress } from '@cuberoot/timer-ui/practice/SetProgressStrip';
+import { loadMarkOverview, readProgressMarks, resetSetMarks, MARK_STATUS_LABEL, type MarkOverview } from '@/lib/trainer-marks';
+import { loadSrsDashboard, resetSetSrs, resetSrsDaily, type SrsDashboardData, type SrsOverview } from '@/lib/alg-srs-store';
 import {
-  dueForecast, heatmapGrid, streakDays, dayKey, retention, weakness,
+  dueForecast, heatmapGrid, streakDays, dayKey, retention, summarizeSrs, weakness,
   MASTER_DAYS,
   type SrsDaily, type SrsRecs,
 } from '@/lib/alg-srs';
 import { primaryCaseName } from '@/lib/alg_case_display';
 import { caseKey } from '@/lib/trainer-case-key';
-import { buildRows, progressTotals, type SetRow } from '@/lib/alg-progress-summary';
+import { buildRows, progressTotals, validSetSize, type SetRow } from '@/lib/alg-progress-summary';
 import { tr } from '@/i18n/tr';
-import { useTrainingHost } from '@/lib/training-host';
 import '../alg.css';
 import './progress.css';
 
@@ -54,26 +55,88 @@ async function fetchSetCounts(): Promise<Record<string, number>> {
   return out;
 }
 
-// ── 小组件 ─────────────────────────────────────────────────────
+/** 只核对计数冲突的实体集，避免总览下载全部公式。仅修正本次展示的快照。 */
+async function reconcileProgress(marks: MarkOverview, srs: SrsDashboardData, counts: Record<string, number>, now: number) {
+  const active = new Set([...Object.keys(marks), ...Object.keys(srs.overview)]);
+  await Promise.all([...active].map(async key => {
+    const size = counts[key];
+    if (!size || validSetSize(size, marks[key] ?? { mastered: 0, learning: 0 }, srs.overview[key]?.tracked ?? 0)) return;
+    const [puzzle, set] = key.split('/');
+    const p = ALG_PUZZLES.find(value => value === puzzle);
+    if (!p || virtualAlgSet(p, set)) return;
+    try {
+      const [file, details] = await Promise.all([
+        loadSourceAlg(p, set),
+        marks[key] ? readProgressMarks(p, set) : null,
+      ]);
+      if (!file.cases.length || (marks[key] && !details)) return;
+      const keys = new Set(file.cases.map(caseKey));
+      if (details) {
+        const { mastered, learning } = countSetProgress([...keys], k => details[k]?.s);
+        marks[key] = { mastered, learning };
+      }
+      counts[key] = keys.size;
+      if (srs.recs[key]) {
+        srs.recs[key] = Object.fromEntries(Object.entries(srs.recs[key]).filter(([k]) => keys.has(k)));
+        srs.overview[key] = summarizeSrs(srs.recs[key], now);
+      }
+    } catch { /* 明细不可用时，buildRows 保留历史计数并隐藏占比。 */ }
+  }));
+}
 
-/**
- * 统计块。给了 `href` 就是链接 —— 「不熟 23」点下去要看得见那 23 个是谁,
- * 光报个数字等于把人晾在这儿。用真链接而非 onClick,中键能新开。
- */
-function StatTile({ n, label, sub, tone, href }: {
-  n: ReactNode; label: string; sub?: string; tone?: string; href?: string;
+function masteryPercent(n: number, total: number) {
+  const percent = 100 * n / total;
+  if (n > 0 && percent < 0.1) return '<0.1%';
+  if (n < total && percent > 99.9) return '>99.9%';
+  return `${Number(percent.toFixed(percent < 10 || percent > 99 ? 1 : 0))}%`;
+}
+
+/** 环弧和文字使用同一个分母。未学由底轨表示，不用最小弧长放大小比例。 */
+function MasteryRing({ mastered, learning, total, large = false }: {
+  mastered: number; learning: number; total: number | null; large?: boolean;
 }) {
-  const cls = `alg-prog-tile${tone ? ` is-${tone}` : ''}${href ? ' is-link' : ''}`;
-  const body = (
-    <>
-      <b>{n}</b>
-      <span>{label}</span>
-      {sub && <i>{sub}</i>}
-    </>
+  const pct = total ? masteryPercent(mastered, total) : null;
+  return (
+    <div className={`alg-prog-ring${large ? ' is-large' : ''}${mastered === total ? ' is-complete' : ''}`}
+      role="img" aria-label={pct
+        ? tr({ zh: `掌握率 ${pct}`, en: `${pct} mastered` })
+        : tr({ zh: '总数未知', en: 'Total unavailable' })}>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="44" />
+        {total && learning > 0 && <circle className="is-learning" cx="50" cy="50" r="44"
+          pathLength="100" strokeDasharray={`${100 * (mastered + learning) / total} 100`} />}
+        {total && mastered > 0 && <circle className="is-mastered" cx="50" cy="50" r="44"
+          pathLength="100" strokeDasharray={`${100 * mastered / total} 100`} />}
+      </svg>
+      <div>
+        <strong>{pct ?? '—'}</strong>
+        {large && <span>{pct ? tr({ zh: '掌握率', en: 'Mastery' }) : tr({ zh: '总数未知', en: 'No total' })}</span>}
+      </div>
+    </div>
   );
-  return href
-    ? <Link href={href} className={cls} prefetch={false}>{body}</Link>
-    : <div className={cls}>{body}</div>;
+}
+
+function SummaryCount({ mark, n, label, total }: {
+  mark: 'mastered' | 'learning' | 'none'; n: number; label: string; total?: number | null;
+}) {
+  const cls = `alg-prog-count is-${mark}`;
+  const content = <>
+    <span>{label}</span>
+    <b>{n.toLocaleString()}{total ? <small> / {total.toLocaleString()}</small> : null}</b>
+  </>;
+  return n > 0
+    ? <Link className={cls} href={`/alg/progress/cases?mark=${mark}${mark === 'none' ? '&sort=set' : ''}`} prefetch={false}>{content}</Link>
+    : <div className={cls}>{content}</div>;
+}
+
+function ReviewStat({ icon, label, value, sub }: {
+  icon: ReactNode; label: string; value: ReactNode; sub?: string;
+}) {
+  return <div className="alg-prog-tile">
+    <span>{icon}{label}</span>
+    <b>{value}</b>
+    {sub && <small>{sub}</small>}
+  </div>;
 }
 
 /**
@@ -108,6 +171,8 @@ function Heatmap({ daily }: { daily: SrsDaily }) {
     const d = new Date(first.ts);
     const prev = i > 0 ? grid[i - 1].find(Boolean) : null;
     if (prev && new Date(prev.ts).getMonth() === d.getMonth()) return null;
+    // 月初距首尾太近时，给相邻月份留足文字宽度。
+    if (i === 0 && new Date(grid[2][0]!.ts).getMonth() !== d.getMonth()) return null;
     return { i, label: tr({ zh: `${d.getMonth() + 1}月`, en: d.toLocaleString('en', { month: 'short' }) }) };
   }).filter(Boolean) as Array<{ i: number; label: string }>;
 
@@ -115,7 +180,7 @@ function Heatmap({ daily }: { daily: SrsDaily }) {
     <div className="alg-prog-heat-wrap">
       <div className="alg-prog-heat" ref={scrollRef} style={{ gridTemplateColumns: `repeat(${weeks}, minmax(13px, 1fr))` }}>
         {monthLabels.map(m => (
-          <span key={m.i} className="alg-prog-heat-month" style={{ gridColumn: m.i + 1, gridRow: 1 }}>
+          <span key={m.i} className="alg-prog-heat-month" style={{ gridColumn: `${Math.min(m.i, weeks - 2) + 1} / span 2`, gridRow: 1 }}>
             {m.label}
           </span>
         ))}
@@ -158,18 +223,21 @@ function DueForecast({ recs }: { recs: Record<string, SrsRecs> }) {
     return `${d.getMonth() + 1}/${d.getDate()}`;
   };
   return (
-    <div className="alg-prog-forecast">
-      {buckets.map((n, i) => (
-        <div key={i} className="alg-prog-fc-col" title={`${dayLabel(i)} ${n}`}>
-          <span className="alg-prog-fc-num">{n > 0 ? n : ''}</span>
-          <span
-            className={`alg-prog-fc-bar${i === 0 ? ' is-today' : ''}`}
-            style={{ height: `${Math.max(n > 0 ? 3 : 0, (n / max) * 62)}px` }}
-          />
-          <span className="alg-prog-fc-day">{i === 0 || i % 2 === 1 ? dayLabel(i) : ''}</span>
-        </div>
-      ))}
-    </div>
+    <section className="alg-prog-section">
+      <h2 className="alg-prog-h2">{tr({ zh: '未来两周', en: 'Next two weeks' })}</h2>
+      <div className="alg-prog-forecast">
+        {buckets.map((n, i) => (
+          <div key={i} className="alg-prog-fc-col" title={`${dayLabel(i)} ${n}`}>
+            <span className="alg-prog-fc-num">{n > 0 ? n : ''}</span>
+            <span
+              className={`alg-prog-fc-bar${i === 0 ? ' is-today' : ''}`}
+              style={{ height: `${Math.max(n > 0 ? 3 : 0, (n / max) * 62)}px` }}
+            />
+            <span className="alg-prog-fc-day">{i === 0 || i % 2 === 1 ? dayLabel(i) : ''}</span>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -216,80 +284,75 @@ function SetProgressRow({ row, onReset, busy }: {
   const listHref = (mark: string) =>
     `/alg/progress/cases?mark=${mark}&set=${encodeURIComponent(row.key)}`;
   const { marks, srs } = row;
-  const denom = row.total && row.total > 0
-    ? row.total
-    : (marks.learning + marks.mastered) || 1;
-  const untouched = Math.max(0, denom - marks.mastered - marks.learning);
-  const pct = (n: number) => `${(n / denom) * 100}%`;
+  const untouched = row.total ? row.total - marks.mastered - marks.learning : 0;
+  const reset = busy ? tr({ zh: '重置中…', en: 'Resetting…' }) : tr({ zh: '重置', en: 'Reset' });
+  const fraction = <>
+    <b>{marks.mastered.toLocaleString()}</b>
+    {row.total != null ? ` / ${row.total.toLocaleString()}` : ''}
+    <span>{MARK_STATUS_LABEL.mastered()}</span>
+  </>;
   return (
     <div className="alg-prog-row">
-      <div className="alg-prog-row-head">
-        <Link href={base} className="alg-prog-set-name" prefetch={false}>{row.name}</Link>
-        {srs.due > 0 && (
-          <Link
-            href={`/alg/${row.puzzle}/${row.slug}/run?mode=memo`}
-            className="alg-prog-due-btn"
-            prefetch={false}
-          >
-            {tr({ zh: '复习', en: 'Review' })} {srs.due}
-          </Link>
-        )}
-        <span className="alg-prog-frac">
-          <b>{marks.mastered}</b>
-          {row.total != null ? ` / ${row.total.toLocaleString()}` : ''}
-          <span className="alg-prog-frac-label">{tr({ zh: '已掌握', en: 'mastered' })}</span>
-        </span>
-      </div>
-      <div className="alg-prog-bar" role="img"
-        aria-label={tr({ zh: `已掌握 ${marks.mastered} / ${denom}`, en: `${marks.mastered} of ${denom} mastered` })}>
-        <span className="is-mastered" style={{ width: pct(marks.mastered) }} />
-        <span className="is-learning" style={{ width: pct(marks.learning) }} />
-      </div>
-      <div className="alg-prog-stats">
-        {row.rounds && (
-          <span className="alg-prog-stat">
-            {tr({
-              zh: `过完 ${row.rounds.done} / ${row.rounds.total} 轮`,
-              en: `${row.rounds.done}/${row.rounds.total} rounds done`,
-            })}
-          </span>
-        )}
-        {marks.learning > 0 && (
-          <Link href={listHref('learning')} className="alg-prog-stat is-learning" prefetch={false}>
-            {MARK_STATUS_LABEL.learning()} {marks.learning}
-          </Link>
-        )}
-        {/* 虚拟集(LSLL)的未学列不出来:57 万个 case 没有一张固定全表可以拿来相减 */}
-        {untouched > 0 && (row.virtual ? (
-          <span className="alg-prog-stat">
-            {tr({ zh: '未学', en: 'New' })} {untouched.toLocaleString()}
-          </span>
-        ) : (
-          <Link href={`${listHref('none')}&sort=set`} className="alg-prog-stat" prefetch={false}>
-            {tr({ zh: '未学', en: 'New' })} {untouched}
-          </Link>
-        ))}
-        {srs.mature > 0 && (
-          <span className="alg-prog-stat is-mature">
-            {tr({ zh: '长期记住', en: 'Long-term' })} {srs.mature}
-          </span>
-        )}
-        {srs.lapses > 0 && (
-          <span className="alg-prog-stat is-lapse">
-            {tr({ zh: '忘过', en: 'Lapses' })} {srs.lapses}
-          </span>
-        )}
-        {/* 重置这一套:标记 + 记忆排期一起清,复习日历(跨 set 的活动流水)不动 */}
-        <button
-          type="button"
-          className="alg-prog-stat is-reset"
-          onClick={() => onReset(row)}
-          disabled={busy}
-        >
-          {busy
-            ? tr({ zh: '重置中…', en: 'Resetting…' })
-            : tr({ zh: '重置', en: 'Reset' })}
-        </button>
+      <MasteryRing {...marks} total={row.total} />
+      <div className="alg-prog-row-info">
+        <div className="alg-prog-row-head">
+          <Link href={base} className="alg-prog-set-name" prefetch={false}>{row.name}</Link>
+          {srs.due > 0 && (
+            <Link
+              href={`/alg/${row.puzzle}/${row.slug}/run?mode=memo`}
+              className="alg-prog-due-btn touch-target"
+              prefetch={false}
+            >
+              {tr({ zh: '复习', en: 'Review' })} {srs.due}
+            </Link>
+          )}
+          <Tooltip content={reset}>
+            {tip => (
+              <button {...tip} type="button" className="alg-prog-set-reset touch-target"
+                aria-label={`${reset} ${row.name}`} onClick={() => onReset(row)} disabled={busy}>
+                <RotateCcw size={15} aria-hidden />
+              </button>
+            )}
+          </Tooltip>
+        </div>
+        {marks.mastered > 0
+          ? <Link className="alg-prog-frac" href={listHref('mastered')} prefetch={false}>{fraction}</Link>
+          : <span className="alg-prog-frac">{fraction}</span>}
+        <div className="alg-prog-stats">
+          {row.rounds && (
+            <span className="alg-prog-stat">
+              {tr({
+                zh: `过完 ${row.rounds.done} / ${row.rounds.total} 轮`,
+                en: `${row.rounds.done}/${row.rounds.total} rounds done`,
+              })}
+            </span>
+          )}
+          {marks.learning > 0 && (
+            <Link href={listHref('learning')} className="alg-prog-stat is-learning" prefetch={false}>
+              {MARK_STATUS_LABEL.learning()} {marks.learning}
+            </Link>
+          )}
+          {/* 虚拟集(LSLL)的未学列不出来:57 万个 case 没有一张固定全表可以拿来相减 */}
+          {untouched > 0 && (row.virtual ? (
+            <span className="alg-prog-stat">
+              {tr({ zh: '未学', en: 'New' })} {untouched.toLocaleString()}
+            </span>
+          ) : (
+            <Link href={`${listHref('none')}&sort=set`} className="alg-prog-stat" prefetch={false}>
+              {tr({ zh: '未学', en: 'New' })} {untouched}
+            </Link>
+          ))}
+          {srs.mature > 0 && (
+            <span className="alg-prog-stat is-mature">
+              {tr({ zh: '长期记住', en: 'Long-term' })} {srs.mature}
+            </span>
+          )}
+          {srs.lapses > 0 && (
+            <span className="alg-prog-stat is-lapse">
+              {tr({ zh: '忘过', en: 'Lapses' })} {srs.lapses}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -303,8 +366,7 @@ interface WeakEntry { ps: string; puzzle: AlgPuzzle; set: string; key: string; l
  */
 function WeakCards({ recs }: { recs: Record<string, SrsRecs> }) {
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [byPs, setByPs] = useState<Record<string, AlgCase[]>>({});
+  const [loaded, setLoaded] = useState<{ entries: WeakEntry[]; byPs: Record<string, AlgCase[]> } | null>(null);
 
   const top = useMemo<WeakEntry[]>(() => {
     const out: WeakEntry[] = [];
@@ -323,12 +385,11 @@ function WeakCards({ recs }: { recs: Record<string, SrsRecs> }) {
     return out.sort((a, b) => b.score - a.score).slice(0, 18);
   }, [recs]);
 
-  const reveal = useCallback(() => {
-    setOpen(true);
+  useEffect(() => {
+    if (!open || !top.length) return;
+    let cancelled = false;
     const sets = [...new Set(top.map(t => t.ps))];
-    if (sets.length === 0) return;
-    setLoading(true);
-    Promise.all(sets.map(ps => {
+    void Promise.all(sets.map(ps => {
       const [p, ...rest] = ps.split('/');
       const slug = rest.join('/');
       const virtual = virtualAlgSet(p as AlgPuzzle, slug);
@@ -343,10 +404,10 @@ function WeakCards({ recs }: { recs: Record<string, SrsRecs> }) {
         .then(f => [ps, f.cases] as const)
         .catch(() => [ps, [] as AlgCase[]] as const);
     })).then(pairs => {
-      setByPs(Object.fromEntries(pairs));
-      setLoading(false);
+      if (!cancelled) setLoaded({ entries: top, byPs: Object.fromEntries(pairs) });
     });
-  }, [top]);
+    return () => { cancelled = true; };
+  }, [open, top]);
 
   if (top.length === 0) return null;
 
@@ -354,15 +415,15 @@ function WeakCards({ recs }: { recs: Record<string, SrsRecs> }) {
     <section className="alg-prog-section">
       <h2 className="alg-prog-h2">{tr({ zh: '最该回头看的', en: 'Worth another look' })}</h2>
       {!open ? (
-        <button type="button" className="alg-prog-reveal" onClick={reveal}>
+        <button type="button" className="alg-prog-reveal" onClick={() => setOpen(true)}>
           {tr({ zh: `显示 ${top.length} 个薄弱公式`, en: `Show ${top.length} shaky algorithms` })}
         </button>
-      ) : loading ? (
+      ) : loaded?.entries !== top ? (
         <div className="alg-prog-loading"><Loader2 size={15} className="alg-prog-spin" /> {tr({ zh: '加载中…', en: 'Loading…' })}</div>
       ) : (
         <div className="alg-prog-weak-grid">
           {top.map(w => {
-            const cs = byPs[w.ps] ?? [];
+            const cs = loaded.byPs[w.ps] ?? [];
             const c = cs.find(x => caseKey(x) === w.key);
             const pair = targetOf(c);
             const label = w.set === 'lsll' ? pairName(pair) ?? 'ZBLS → ZBLL' : c ? primaryCaseName(w.puzzle, w.set, c) : w.key.split('|').pop() ?? w.key;
@@ -403,7 +464,11 @@ function WeakCards({ recs }: { recs: Record<string, SrsRecs> }) {
 // ── 页面 ───────────────────────────────────────────────────────
 
 export default function AlgProgressPage() {
-  const trainingHost = useTrainingHost();
+  return <Progress key={useOwnerKey()} />;
+}
+
+function Progress() {
+  const { confirm, dialog } = useTimerConfirmController(tr({ zh: 'zh', en: 'en' }));
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   const [marks, setMarks] = useState<MarkOverview | null>(null);
@@ -415,15 +480,19 @@ export default function AlgProgressPage() {
   const [sweptRounds, setSweptRounds] = useState<Record<string, number>>({});
   /** 正在重置的对象:set 的 `puzzle/slug`,或 'all'。 */
   const [resetting, setResetting] = useState<string | null>(null);
-  const loggedIn = typeof window !== 'undefined' && !!getSessionToken();
+  const loggedIn = !!useAuthUser();
 
+  const revision = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++revision.current;
+    const session = getSessionToken();
     const now = Date.now();
     await flushSweep();   // 刚从训练页过来:防抖队列里那一笔还没上去
+    if (session !== getSessionToken() || revision.current !== request) return;
     const [mk, srs, ct, sw] = await Promise.all([
       loadMarkOverview(),
       loadSrsDashboard(now),
-      fetchSetCounts().catch(() => ({})),
+      fetchSetCounts().catch((): Record<string, number> => ({})),
       // 「过完几轮」只有虚拟集用得上,而虚拟集统共一个 —— 直接按注册表逐个读
       Promise.all(VIRTUAL_ALG_SET_PARAMS.map(async v => {
         const vs = virtualAlgSet(v.puzzle as AlgPuzzle, v.set);
@@ -433,6 +502,9 @@ export default function AlgProgressPage() {
         return [`${v.puzzle}/${v.set}`, done] as const;
       })).then(Object.fromEntries),
     ]);
+    if (session !== getSessionToken() || revision.current !== request) return;
+    await reconcileProgress(mk, srs, ct, now);
+    if (session !== getSessionToken() || revision.current !== request) return;
     setCounts(ct);
     setSweptRounds(sw);
     setSrsOv(srs.overview);
@@ -441,7 +513,10 @@ export default function AlgProgressPage() {
     setMarks(mk);
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+    return () => { ++revision.current; };
+  }, [refresh]);
 
   const byPuzzle = useMemo<Map<AlgPuzzle, SetRow[]>>(
     () => (marks ? buildRows(marks, srsOv, counts, sweptRounds) : new Map()),
@@ -469,70 +544,54 @@ export default function AlgProgressPage() {
   const hasAny = totals.sets > 0 || Object.keys(daily).length > 0;
 
   /** 清一套:标记 + 记忆排期。云端先删,失败就整个中止(不留「本地清了云端还在」的半态)。 */
-  const resetOne = async (row: SetRow) => {
-    const ok = window.confirm(tr({
-      zh: `重置「${row.name}」的学习进度?\n\n已掌握 / 不熟 和这一套的记忆排期都会清空,不能撤销。复习日历不受影响。`,
-      en: `Reset your progress on ${row.name}?\n\nIts marks (mastered / shaky) and memory schedule will be cleared. This cannot be undone. The review calendar is not affected.`,
-    }));
-    if (!ok) return;
-    setResetting(row.key);
-    try {
-      await resetSetMarks(row.puzzle, row.slug);
-      await resetSetSrs(row.puzzle, row.slug);
-      await refresh();
-    } catch (e) {
-      console.warn('[alg/progress] reset failed', e);
-      window.alert(tr({
-        zh: '重置失败:云端没同步成功,进度原样保留。检查网络后再试一次。',
-        en: 'Reset failed — the change did not reach the server, so nothing was cleared. Check your connection and try again.',
-      }));
-    } finally {
-      setResetting(null);
-    }
-  };
-
-  /** 清全部:每一套 + 复习日历 / 连续天数。 */
-  const resetAll = async () => {
-    const rows = [...byPuzzle.values()].flat();
-    const ok = window.confirm(tr({
-      zh: `重置全部学习进度?\n\n${rows.length} 套公式集的标记与记忆排期、复习日历、连续天数会全部清空,不能撤销。`,
-      en: `Reset all learning progress?\n\nMarks and memory schedules across ${rows.length} sets, plus the review calendar and day streak, will all be cleared. This cannot be undone.`,
-    }));
-    if (!ok) return;
-    setResetting('all');
+  const resetProgress = async (selected?: SetRow) => {
+    if (resetting !== null) return;
+    const session = getSessionToken();
+    const rows = selected ? [selected] : [...byPuzzle.values()].flat();
+    const ok = await confirm({
+      title: selected ? tr({
+        zh: `重置「${selected.name}」的学习进度？`,
+        en: `Reset your progress on ${selected.name}?`,
+      }) : tr({ zh: '重置全部学习进度？', en: 'Reset all learning progress?' }),
+      message: selected ? tr({
+        zh: '这套公式的掌握标记和记忆排期会清空，无法撤销。复习日历会保留。',
+        en: 'This permanently clears the marks and memory schedule for this set. Your review calendar will be kept.',
+      }) : tr({
+        zh: `将清空 ${rows.length} 套公式的掌握标记和记忆排期，以及复习日历和连续天数，无法撤销。`,
+        en: `This permanently clears marks and schedules for ${rows.length} sets, your review calendar and your streak.`,
+      }),
+      confirmLabel: tr({ zh: '重置', en: 'Reset' }),
+      destructive: true,
+    });
+    if (!ok || session !== getSessionToken()) return;
+    setResetting(selected?.key ?? 'all');
     try {
       for (const row of rows) {
         await resetSetMarks(row.puzzle, row.slug);
+        if (session !== getSessionToken()) return;
         await resetSetSrs(row.puzzle, row.slug);
+        if (session !== getSessionToken()) return;
       }
-      const { cloudCleared } = await resetSrsDaily();
-      await refresh();
-      if (!cloudCleared) {
-        window.alert(tr({
-          zh: '标记和记忆排期都清干净了,但复习日历只清掉了本机那一份 —— 服务器没删成功,下次同步会合并回来。',
-          en: 'Marks and memory schedules are cleared, but the review calendar was only cleared on this device — the server did not accept the delete, so it will sync back.',
-        }));
-      }
+      if (!selected) await resetSrsDaily();
     } catch (e) {
-      console.warn('[alg/progress] reset all failed', e);
-      window.alert(tr({
-        zh: '重置中断:云端没同步成功。已清掉的部分不会回来,剩下的原样保留,检查网络后可以再点一次。',
-        en: 'Reset interrupted — the server did not accept the change. What was already cleared stays cleared; the rest is untouched. Check your connection and run it again.',
-      }));
-      await refresh();
+      console.warn('[alg/progress] reset failed', e);
+      if (session === getSessionToken()) void confirm({
+        alertOnly: true,
+        message: tr({
+          zh: '重置未完成。部分进度可能已清空，请检查网络后重试。',
+          en: 'Reset did not finish. Some progress may already be cleared. Check your connection and try again.',
+        }),
+      });
     } finally {
+      if (session === getSessionToken()) await refresh();
       setResetting(null);
     }
   };
 
   return (
     <div className="alg-progress-page">
-      <div className="alg-cat-header">
-
-        <PageHeading backHref="/alg" titleClassName={trainingHost ? 'sr-only' : 'alg-cat-title'}>
-          <span>{tr({ zh: '学习进度', en: 'Learning Progress' })}</span>
-        </PageHeading>
-      </div>
+      {dialog}
+      <ProgressHeading backHref="/alg" title={tr({ zh: '学习进度', en: 'Learning Progress' })} />
 
       <div className="alg-prog-body">
         {marks == null ? (
@@ -552,29 +611,28 @@ export default function AlgProgressPage() {
           </div>
         ) : (
           <>
-            <div className="alg-prog-tiles">
-              <StatTile n={totals.mastered} label={tr({ zh: '已掌握', en: 'Mastered' })} tone="ok"
-                sub={totals.known > 0 ? `/ ${totals.known}` : undefined}
-                href={totals.mastered > 0 ? '/alg/progress/cases?mark=mastered' : undefined} />
-              {/* 「待复习」不做成清单链接:到期的该去练,不是该去看 —— 动作在每套那行的「复习 N」 */}
-              <StatTile n={totals.due} label={tr({ zh: '待复习', en: 'Due now' })} tone={totals.due > 0 ? 'due' : undefined} />
-              <StatTile n={totals.learning} label={MARK_STATUS_LABEL.learning()} tone="warn"
-                href={totals.learning > 0 ? '/alg/progress/cases?mark=learning' : undefined} />
-              {untouched > 0 && (
-                <StatTile n={untouched} label={tr({ zh: '未学', en: 'New' })}
-                  href="/alg/progress/cases?mark=none&sort=set" />
+            <div className="alg-prog-summary">
+              {(totals.known > 0 || totals.marked > 0) && (
+                <div className="alg-prog-breakdown">
+                  <MasteryRing large mastered={totals.mastered} learning={totals.learning}
+                    total={totals.complete ? totals.known : null} />
+                  <div className="alg-prog-counts">
+                    <SummaryCount mark="mastered" n={totals.mastered} label={MARK_STATUS_LABEL.mastered()}
+                      total={totals.complete ? totals.known : null} />
+                    <SummaryCount mark="learning" n={totals.learning} label={MARK_STATUS_LABEL.learning()} />
+                    {totals.complete && <SummaryCount mark="none" n={untouched} label={tr({ zh: '未学', en: 'New' })} />}
+                  </div>
+                </div>
               )}
-              <StatTile n={today} label={tr({ zh: '今日复习', en: 'Reviewed today' })} />
-              <StatTile
-                n={<span className="alg-prog-streak"><Flame size={17} />{streak}</span>}
-                label={tr({ zh: '连续天数', en: 'Day streak' })}
-                tone={streak > 0 ? 'warn' : undefined}
-              />
-              {ret.samples >= 10 && (
-                <StatTile n={`${Math.round(ret.rate * 100)}%`} label={tr({ zh: '记忆保持率', en: 'Retention' })}
-                  sub={tr({ zh: `${ret.samples} 次复习`, en: `${ret.samples} reviews` })} />
-              )}
-              <StatTile n={totals.sets} label={tr({ zh: '学习中的公式集', en: 'Active sets' })} />
+              <div className="alg-prog-tiles">
+                <ReviewStat icon={<Clock3 size={17} />} label={tr({ zh: '待复习', en: 'Due now' })} value={totals.due} />
+                <ReviewStat icon={<CalendarCheck size={17} />} label={tr({ zh: '今日复习', en: 'Reviewed today' })} value={today} />
+                <ReviewStat icon={<Flame size={17} />} label={tr({ zh: '连续天数', en: 'Day streak' })} value={streak} />
+                {ret.samples >= 10 && (
+                  <ReviewStat icon={<Target size={17} />} label={tr({ zh: '记忆保持率', en: 'Retention' })}
+                    value={`${Math.round(ret.rate * 100)}%`} sub={tr({ zh: `${ret.samples} 次复习`, en: `${ret.samples} reviews` })} />
+                )}
+              </div>
             </div>
 
             {!loggedIn && (
@@ -586,41 +644,46 @@ export default function AlgProgressPage() {
               </p>
             )}
 
-            <section className="alg-prog-section">
-              <h2 className="alg-prog-h2">{tr({ zh: '公式集进度', en: 'Progress by set' })}</h2>
-              {ALG_PUZZLES.filter(p => byPuzzle.has(p)).map(p => (
-                <div key={p} className="alg-prog-group">
-                  <h3 className="alg-prog-group-title">
-                    <EventIcon event={p} className="alg-prog-group-icon" />
-                    <span>{eventDisplayName(p, isZh)}</span>
-                  </h3>
-                  <div className="alg-prog-sets">
-                    {byPuzzle.get(p)!.map(row => (
-                      <SetProgressRow
-                        key={row.slug}
-                        row={row}
-                        onReset={resetOne}
-                        busy={resetting === row.key || resetting === 'all'}
-                      />
-                    ))}
+            {byPuzzle.size > 0 && (
+              <section className="alg-prog-section">
+                <h2 className="alg-prog-h2 alg-prog-heading">
+                  {tr({ zh: '公式集进度', en: 'Progress by set' })}
+                  <small>{tr({ zh: `${totals.sets} 套`, en: `${totals.sets} active` })}</small>
+                </h2>
+                {ALG_PUZZLES.filter(p => byPuzzle.has(p)).map(p => (
+                  <div key={p} className="alg-prog-group">
+                    <h3 className="alg-prog-group-title">
+                      <EventIcon event={p} className="alg-prog-group-icon" />
+                      <span>{eventDisplayName(p, isZh)}</span>
+                    </h3>
+                    <div className="alg-prog-sets">
+                      {byPuzzle.get(p)!.map(row => (
+                        <SetProgressRow
+                          key={row.slug}
+                          row={row}
+                          onReset={resetProgress}
+                          busy={resetting === row.key || resetting === 'all'}
+                        />
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </section>
+                ))}
+              </section>
+            )}
 
             {totals.tracked > 0 && (
               <section className="alg-prog-section">
                 <h2 className="alg-prog-h2">{tr({ zh: '记忆强度', en: 'Memory strength' })}</h2>
                 <MaturityBar
-                  neverStudied={Math.max(0, totals.known - totals.tracked)}
+                  neverStudied={Math.max(0, totals.known - totals.knownTracked)}
                   relearn={totals.relearn}
                   young={totals.young}
                   mature={totals.mature}
                 />
                 <p className="alg-prog-sub">
                   {tr({
-                    zh: `累计复习 ${totals.reviews} 次，遗忘 ${totals.lapses} 次。复习间隔超过 ${MASTER_DAYS} 天的情况计为长期记忆。`,
-                    en: `${totals.reviews} reviews and ${totals.lapses} lapses. Cases with a review interval over ${MASTER_DAYS} days count as long-term memory.`,
+                    zh: `累计复习 ${totals.reviews} 次，遗忘 ${totals.lapses} 次。`,
+                    en: `${totals.reviews} reviews and ${totals.lapses} lapses.`,
                   })}
                 </p>
               </section>
@@ -634,7 +697,7 @@ export default function AlgProgressPage() {
                   en: 'Review intervals follow your grade: stronger recall means longer gaps; forgotten cases return for practice.',
                 })}>
                   {tip => (
-                    <button {...tip} type="button" className="alg-prog-help"
+                    <button {...tip} type="button" className="alg-prog-help touch-target"
                       aria-label={tr({ zh: '复习间隔说明', en: 'About review intervals' })}>
                       <CircleHelp size={16} aria-hidden />
                     </button>
@@ -644,13 +707,7 @@ export default function AlgProgressPage() {
               <Heatmap daily={daily} />
             </section>
 
-            {totals.tracked > 0 && (
-              <section className="alg-prog-section">
-                <h2 className="alg-prog-h2">{tr({ zh: '未来两周', en: 'Next two weeks' })}</h2>
-                <DueForecast recs={recs} />
-              </section>
-            )}
-
+            <DueForecast recs={recs} />
             <WeakCards recs={recs} />
 
             {/* 重置全部:放在最底下,离日常操作最远的地方 */}
@@ -658,7 +715,7 @@ export default function AlgProgressPage() {
               <button
                 type="button"
                 className="alg-prog-reset-all"
-                onClick={resetAll}
+                onClick={() => void resetProgress()}
                 disabled={resetting !== null}
               >
                 {resetting === 'all'

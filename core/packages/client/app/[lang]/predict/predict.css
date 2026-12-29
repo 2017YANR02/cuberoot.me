@@ -383,7 +383,8 @@
 }
 
 @media (max-width: 480px) {
-  .predict-page { padding: 0.5rem 0.75rem 2.5rem; }
+  /* Leave room for the segmented control lens at both edges. */
+  .predict-page { padding: 0.5rem 1rem 2.5rem; }
   .predict-header h1 { font-size: 1.25rem; }
   .predict-controls { gap: 0.6rem 0.9rem; }
   .predict-clock { font-size: 1.1rem; }

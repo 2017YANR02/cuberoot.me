@@ -11,6 +11,7 @@ import { AlertCircle, Heart } from '@app-foundation/icons/lucide';
 
 import CubeSim from './CubeSim';
 import { FaceletCube, Mask, MoveSeq } from '@/lib/roux/CubeLib';
+import { arrayEqual } from '@/lib/roux/Math';
 import { Face } from '@/lib/roux/Defs';
 import { CaseDesc } from '@/lib/roux/Algs';
 import { AppState, Action, FavCase, Mode } from '@/lib/roux/Types';
@@ -129,51 +130,29 @@ function BlockTrainerView(props: { state: AppState; dispatch: React.Dispatch<Act
         ? describe_reveal(desc)
         : '';
 
-  const [favSelected, setFav] = React.useState(false);
+  const handleSpace = () => dispatch({ type: 'key', content: '#space' });
+  const setup = desc[0].setup ?? '';
+  const favorite: FavCase = { mode: state.mode, solver: state.case.desc.map(x => x.kind), setup };
+  const favSelected = state.favList.some(item =>
+    item.mode === favorite.mode && item.setup === setup && arrayEqual(item.solver, favorite.solver)
+  );
 
-  const handleSpace = () => {
-    dispatch({ type: 'key', content: '#space' });
-    if (spaceButtonText === 'Next') {
-      setFav(false);
-    }
-  };
-
-  const setup = desc.length ? desc[0].setup! : '';
-
-  // Add event listeners
   React.useEffect(() => {
     function downHandler(event: KeyboardEvent) {
-      if (event.key === ' ' && spaceButtonText === 'Next') {
-        setFav(false);
-      }
       state.keyMapping.handle(event, dispatch);
     }
     window.addEventListener('keydown', downHandler);
-    return () => {
-      window.removeEventListener('keydown', downHandler);
-    };
-  });
+    return () => window.removeEventListener('keydown', downHandler);
+  }, [state.keyMapping, dispatch]);
 
   const handleFav = () => {
-    if (state.case.desc.length === 0) return;
-    const case_: FavCase = {
-      mode: state.mode,
-      solver: state.case.desc.map((x) => x.kind),
-      setup: setup || '',
-    };
-    if (!favSelected) {
-      setFav(true);
-      dispatch({ type: 'favList', content: [case_], action: 'add' });
-    } else {
-      setFav(false);
-      dispatch({ type: 'favList', content: [case_], action: 'remove' });
-    }
+    if (!state.case.desc.length) return;
+    dispatch({ type: 'favList', content: [favorite], action: favSelected ? 'remove' : 'add' });
   };
 
   const gt_sm = !useIsMobile(599);
   const effectiveTheme = useEffectiveTheme();
   const canvas_wh = gt_sm ? [400, 350] : [320, 280];
-  const ADD_STR = gt_sm ? t('Add') : '';
 
   // helper-text
   const helperText = getHelperTextForMode(state.mode);
@@ -188,22 +167,17 @@ function BlockTrainerView(props: { state: AppState; dispatch: React.Dispatch<Act
     <div className="roux-block-scramble-panel">
       <ScrambleInputView display={setup} dispatch={dispatch} scrambles={state.scrambleInput} />
 
-      <div>
-        {gt_sm ? (
-          <button
-            type="button"
-            name="fav"
-            onClick={handleFav}
-            className={
-              'roux-btn roux-block-fav-btn' +
-              (favSelected ? ' roux-btn-primary' : ' roux-btn-outline')
-            }
-          >
-            <Heart size={16} />
-            {favSelected ? '✓' : ADD_STR}
-          </button>
-        ) : null}
-      </div>
+      <button
+        type="button"
+        name="fav"
+        aria-pressed={favSelected}
+        disabled={!state.case.desc.length}
+        onClick={handleFav}
+        className={'roux-btn roux-block-fav-btn' + (favSelected ? ' roux-btn-primary' : ' roux-btn-outline')}
+      >
+        <Heart size={16} fill={favSelected ? 'currentColor' : 'none'} />
+        {tr({ zh: '收藏', en: 'Favorite' })}
+      </button>
     </div>
   );
 
@@ -220,7 +194,7 @@ function BlockTrainerView(props: { state: AppState; dispatch: React.Dispatch<Act
           </div>
           <div className="roux-block-fgap" />
 
-          {gt_sm && scramblePanel}
+          {scramblePanel}
         </div>
       </div>
 

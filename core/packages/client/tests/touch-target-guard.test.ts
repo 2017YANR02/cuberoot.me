@@ -51,6 +51,27 @@ describe('touch-target on compact shared controls', () => {
     expect(read(path)).toContain(needle);
   });
 
+  // Adjacent controls cannot safely grow via overlapping pseudo-elements.
+  it.each([
+    ['notifications/notifications.css', ['ntf-settings-button', 'ntf-read-toggle', 'ntf-mark-all-btn', 'ntf-reset-btn', 'ntf-login-btn']],
+    ['wiki/wiki.css', ['wiki-action-btn', 'wiki-add-note-btn', 'wiki-btn-mini']],
+    ['forum/forum.css', ['forum-post-permalink']],
+    ['forum/_components/forum_editor.css', ['forum-editor-tool']],
+    ['courses/teaching.css', ['teaching-advanced-action']],
+  ] as const)('%s reserves non-overlapping 44px touch controls', (file, controls) => {
+    const css = read(join(CLIENT, 'app/[lang]', file)).replace(/\/\*[\s\S]*?\*\//g, '');
+    const touchRules = [...css.matchAll(/@media\s*\(pointer:\s*coarse\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)]
+      .flatMap(match => [...match[1].matchAll(/([^{}]+)\{([^{}]*)\}/g)]);
+    for (const name of controls) {
+      const declarations = touchRules.filter(rule => rule[1].split(',').some(selector => selector.trim() === '.' + name))
+        .map(rule => rule[2]).join(';');
+      for (const axis of ['width', 'height']) {
+        const sizes = [...declarations.matchAll(new RegExp(`min-${axis}:\\s*([\\d.]+)px`, 'g'))];
+        expect(Number(sizes.at(-1)?.[1]), name + ' min-' + axis).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
   it('gives every title help icon a touch target', () => {
     const offenders: string[] = [];
     for (const root of ['app', 'components']) {

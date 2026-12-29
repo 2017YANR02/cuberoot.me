@@ -323,7 +323,7 @@ export default function FingerNotationGuide({ ready, order, onOpen, selectedPush
       marks.add(target.finger === 'thumb' ? 'em' : 's');
       marks.add('u');
     }
-    return chip(<MoveNotation text={target.move.replace("'", '′')} marks={[...marks]} />, selected, () => playMove(choice, target.id),
+    return chip(<MoveNotation text={target.move} marks={[...marks]} />, selected, () => playMove(choice, target.id),
       choice.move, methodLabel(target, t) + ' ' + setupLabel(target, t));
   }
   function moveChips(items: typeof choices) {
@@ -339,8 +339,8 @@ export default function FingerNotationGuide({ ready, order, onOpen, selectedPush
       })}
     </div>;
   }
-  // The home-grip F′ and its down-grip thumb lift have different drivers.
-  // Keep the lift selectable beside F even when the direct F′ is available.
+  // The home-grip F' and its down-grip thumb lift have different drivers.
+  // Keep the lift selectable beside F even when the direct F' is available.
   function movesBySetup(regrip: boolean) {
     return choices.flatMap(choice => {
       if (choice.nailOverlay) return [];

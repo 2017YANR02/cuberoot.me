@@ -40,7 +40,8 @@ export function ShowroomActions({ onOpen }: { onOpen: (view: View) => void }) {
   const t = useT();
   return <div className={styles.actions}>
     {views().map(({ value, Icon, label }) =>
-      <button data-hardware-control type="button" key={value} onClick={() => onOpen(value)} aria-haspopup="dialog">
+      <button data-hardware-control type="button" key={value} className={value === 'unbox' ? 'btn-primary' : undefined}
+        onClick={() => onOpen(value)} aria-haspopup="dialog">
         <Icon size={16} aria-hidden />
         {value === 'unbox' ? t('一键开箱', 'Unbox') : value === 'profile' ? t('产品档案', 'Details') : label}
       </button>)}

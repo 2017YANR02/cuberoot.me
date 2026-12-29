@@ -72,7 +72,7 @@ export default function SimAppearancePresets({ settings, onChange }: {
         setBeforeApply(null);
         setMessage(t('已撤销外观更改', 'Appearance change undone'));
       }}>{t('撤销应用', 'Undo apply')}</button>}
-      <button type="button" disabled={!current} onClick={() => {
+      <button type="button" className="sim-danger" disabled={!current} onClick={() => {
         if (current && save(presets.filter(p => p.name !== current.name))) {
           setDeleted(current); setSelected('');
           setMessage(t('已删除预设', 'Preset deleted'));
@@ -89,7 +89,7 @@ export default function SimAppearancePresets({ settings, onChange }: {
       <input autoComplete="off" aria-label={t('新预设名称', 'New preset name')} id={`${id}-name`} placeholder={t('新预设名称', 'New preset name')} maxLength={40} value={name} onChange={event => setName(event.target.value)} />
       {name && <ClearButton onClick={() => setName('')} ariaLabel={t('清除预设名称', 'Clear preset name')} preserveFocus />}
     </div>
-      <button type="button" disabled={!trimmed || presets.length >= MAX_APPEARANCE_PRESETS} onClick={() => {
+      <button type="button" className="btn-primary" disabled={!trimmed || presets.length >= MAX_APPEARANCE_PRESETS} onClick={() => {
         if (presets.some(p => p.name === trimmed)) {
           setMessage(t('已有同名预设，请使用另一个名称。', 'A preset with this name already exists. Choose another name.'));
           return;

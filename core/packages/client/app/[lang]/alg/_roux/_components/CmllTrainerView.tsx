@@ -3,7 +3,7 @@
 // Faithful de-MUI port of roux-trainers/src/components/CmllTrainerView.tsx.
 // Two named exports: CmllTrainerView (CMLL) and OllcpTrainerView (OLLCP).
 //
-// ALL logic preserved verbatim: facelet derivation (mask / hyperori / kata),
+// Facelet derivation (mask / hyperori / kata),
 // 2D/3D/flat3D visual toggle, reveal/next handlers, keyboard interception
 // (keyMapping.handle + "/" reveal), alg/setup computation from state.case.desc.
 // MUI presentation → plain HTML + ./CmllTrainerView.css. The upstream in-app
@@ -12,6 +12,7 @@
 
 import React from 'react';
 
+import { allowsTrainingShortcut } from '@/lib/training-shortcut';
 import CubeSim from './CubeSim';
 import { CubeSim2D, CubeSimFlat3D } from './CubeSim2D';
 import { FaceletCube, Mask, MoveSeq } from '@/lib/roux/CubeLib';
@@ -84,6 +85,31 @@ function _getMask(name: string) {
     default:
       return Mask.solved_mask;
   }
+}
+
+function useCaseControls(state: AppState, dispatch: React.Dispatch<Action>) {
+  const { case: current, keyMapping } = state;
+  // Moves retain the case object. A new case or redo must hide its answer before paint.
+  const [shown, setShown] = React.useState<AppState['case'] | null>(null);
+  if (shown && shown !== current) setShown(null);
+  React.useEffect(() => {
+    function downHandler(event: KeyboardEvent) {
+      if (event.key === '/') {
+        if (!allowsTrainingShortcut(event)) return;
+        event.preventDefault();
+        if (!event.repeat) setShown(current);
+        return;
+      }
+      keyMapping.handle(event, dispatch);
+    }
+    window.addEventListener('keydown', downHandler);
+    return () => window.removeEventListener('keydown', downHandler);
+  }, [current, dispatch, keyMapping]);
+  return {
+    reveal: shown === current,
+    handleClick: () => setShown(current),
+    handleNext: () => dispatch({ type: 'key', content: '#space' }),
+  };
 }
 
 export function CmllTrainerView(props: { state: AppState; dispatch: React.Dispatch<Action> }) {
@@ -215,30 +241,7 @@ export function CmllTrainerView(props: { state: AppState; dispatch: React.Dispat
     </div>
   );
 
-  React.useEffect(() => {
-    setReveal(false); // todo: drive this from props. now there's a delay which causes the answer to leak for a split second
-  }, [state]);
-  const [reveal, setReveal] = React.useState(false);
-  const handleClick = () => {
-    setReveal(true);
-  };
-  const handleNext = () => {
-    dispatch({ type: 'key', content: '#space' });
-  };
-
-  React.useEffect(() => {
-    function downHandler(event: KeyboardEvent) {
-      state.keyMapping.handle(event, dispatch);
-      // intercept keyboard event for local control
-      if (event.key === '/') {
-        setReveal(true);
-      }
-    }
-    window.addEventListener('keydown', downHandler);
-    return () => {
-      window.removeEventListener('keydown', downHandler);
-    };
-  });
+  const { reveal, handleClick, handleNext } = useCaseControls(state, dispatch);
 
   let alg = '';
   let setup = '';
@@ -405,30 +408,7 @@ export function OllcpTrainerView(props: { state: AppState; dispatch: React.Dispa
     </div>
   );
 
-  React.useEffect(() => {
-    setReveal(false); // todo: drive this from props. now there's a delay which causes the answer to leak for a split second
-  }, [state]);
-  const [reveal, setReveal] = React.useState(false);
-  const handleClick = () => {
-    setReveal(true);
-  };
-  const handleNext = () => {
-    dispatch({ type: 'key', content: '#space' });
-  };
-
-  React.useEffect(() => {
-    function downHandler(event: KeyboardEvent) {
-      state.keyMapping.handle(event, dispatch);
-      // intercept keyboard event for local control
-      if (event.key === '/') {
-        setReveal(true);
-      }
-    }
-    window.addEventListener('keydown', downHandler);
-    return () => {
-      window.removeEventListener('keydown', downHandler);
-    };
-  });
+  const { reveal, handleClick, handleNext } = useCaseControls(state, dispatch);
 
   let alg = '';
   let setup = '';

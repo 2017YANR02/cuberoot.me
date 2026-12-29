@@ -2001,11 +2001,17 @@ export class HalfPalmContactSkin {
           mean.y += normals[n + 1];
           mean.z += normals[n + 2];
         }
-        this.skinPosition.fromArray(normals, offset)
-          .lerp(mean.normalize(), .72 * weight * load).normalize().toArray(scratch, offset);
+        const n = this.skinPosition.set(normals[offset], normals[offset + 1], normals[offset + 2])
+          .lerp(mean.normalize(), .72 * weight * load).normalize();
+        scratch[offset] = n.x;
+        scratch[offset + 1] = n.y;
+        scratch[offset + 2] = n.z;
       }
-      for (const { offset } of this.cornerWeb)
-        this.current.fromArray(scratch, offset).toArray(normals, offset);
+      for (const { offset } of this.cornerWeb) {
+        normals[offset] = scratch[offset];
+        normals[offset + 1] = scratch[offset + 1];
+        normals[offset + 2] = scratch[offset + 2];
+      }
     }
     this.closeWebSeams(normals);
   }

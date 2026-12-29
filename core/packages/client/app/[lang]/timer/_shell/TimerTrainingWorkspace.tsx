@@ -1,14 +1,17 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useTimerSearchParams as useSearchParams } from '@/lib/timer-practice-url-adapter';
 import { useQueryState } from 'nuqs';
+import { timerTrainingResources } from '@cuberoot/shared/timer/practice-navigation';
+import { TIMER_MORE_ACTION_COPY } from '@cuberoot/shared/timer/more-actions';
 import { PAGE_META } from '@cuberoot/shared/page-catalog';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { tr } from '@/i18n/tr';
 import AppLink from '@/components/AppLink';
 import { parseTrainingAssignmentDestination } from '@/lib/training-evidence';
+import type { TimerOverlayId, TimerOverlayOpenChangeDetails } from '@cuberoot/timer-ui';
 import { TrainerToolbar } from '@cuberoot/timer-ui/practice/TrainerStage';
 import PageBackLink from '@/components/PageBackLink';
 import { TIMER_TRAINING_HELP } from '@/lib/timer-training-help';
@@ -23,6 +26,25 @@ import TimerTrainingMenu from './TimerTrainingMenu';
 import '@/app/[lang]/alg/_trainer/trainer.css';
 import '@/app/[lang]/alg/_trainer/memory.css';
 import '@/app/[lang]/alg/alg.css';
+
+function TrainingResources({ mapHref }: { mapHref: (path: string) => string }) {
+  const groups = useMemo(timerTrainingResources, []);
+  return <div className="timer-training-resources">
+    <h1>{tr(TIMER_MORE_ACTION_COPY['more.resources'])}</h1>
+    {groups.map(group => <section key={group.id}>
+      <h2>{tr(group.title)}</h2>
+      <nav aria-label={tr(group.title)}>
+        {group.items.map(item => <AppLink key={item.path} href={mapHref(item.path)} prefetch={false}>
+          {tr(item.title)}
+        </AppLink>)}
+      </nav>
+    </section>)}
+    <section>
+      <h2>{tr(TIMER_TRAINING_HELP.title)}</h2>
+      {TIMER_TRAINING_HELP.paragraphs.map((paragraph, index) => <p key={index}>{tr(paragraph)}</p>)}
+    </section>
+  </div>;
+}
 
 /** The timer owns navigation; each training surface retains its existing engine. */
 export default function TimerTrainingWorkspace() {
@@ -46,7 +68,24 @@ export default function TimerTrainingWorkspace() {
     acceptsPath: path => !!resolveTrainingTarget(path),
   }), [pathname, search, target?.path]);
 
+  const [toolbarMenu, setToolbarMenu] = useState<TimerOverlayId | null>(null);
+  const menuGeneration = useRef(0);
+  const changeToolbarMenu = useCallback((open: boolean, { id }: TimerOverlayOpenChangeDetails) => {
+    if (open) {
+      menuGeneration.current++;
+      setToolbarMenu(id);
+      return;
+    }
+    // Outside presses close the picker during document capture. Keep the stage
+    // locked for the rest of that press, including its native gesture handlers.
+    const generation = menuGeneration.current;
+    setTimeout(() => {
+      if (menuGeneration.current === generation) setToolbarMenu(current => current === id ? null : current);
+    }, 0);
+  }, []);
+  const inputBlocked = toolbarMenu !== null;
   const host = useMemo(() => target ? {
+    inputBlocked,
     path: target.path,
     params: target.params,
     mapHref,
@@ -54,16 +93,16 @@ export default function TimerTrainingWorkspace() {
     contextPortal,
     solutionPortal,
     devicePortal,
-  } : null, [target, mapHref, settingsPortal, contextPortal, solutionPortal, devicePortal]);
+  } : null, [inputBlocked, target, mapHref, settingsPortal, contextPortal, solutionPortal, devicePortal]);
 
   return (
     <main className="timer-training-workspace" data-timer-training>
       <TrainerToolbar home={<PageBackLink fallback="/" className="tb-btn shell-topbar-home" data-no-timer />}
-        solutionRef={target?.kind === 'alg-run' ? setSolutionPortal : undefined}
-        device={target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setDevicePortal} />}
-        context={target?.kind === 'alg-run' && <div className="timer-training-workspace__context" ref={setContextPortal} />}
-        settings={target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setSettingsPortal} />}>
-        <TimerTrainingMenu />
+        run={target?.kind === 'alg-run' ? {
+          solutionRef: setSolutionPortal, deviceRef: setDevicePortal,
+          contextRef: setContextPortal, settingsRef: setSettingsPortal,
+        } : undefined}>
+        <TimerTrainingMenu onOpenChange={changeToolbarMenu} />
       </TrainerToolbar>
       {homework?.assignmentId && target?.kind.startsWith('alg-') && <div className="timer-training-homework" data-no-timer>
         <span>{target.kind === 'alg-run'
@@ -79,12 +118,10 @@ export default function TimerTrainingWorkspace() {
             <TimerTrainingContent target={target} />
           </div>
         </TrainingHostProvider>
-      ) : (
+      ) : training === 'home' ? <TrainingResources mapHref={mapHref} /> : (
         <div className="timer-training-workspace__intro">
           <h1>{tr(title)}</h1>
-          <p>{training && training !== 'home'
-            ? tr({ zh: '未找到这项训练，请重新选择。', en: 'Training not found. Please choose another.' })
-            : tr({ zh: '选择项目的公式集或专项训练。', en: 'Choose an algorithm set or a practice mode.' })}</p>
+          <p>{tr({ zh: '未找到这项训练，请重新选择。', en: 'Training not found. Please choose another.' })}</p>
           {TIMER_TRAINING_HELP.paragraphs.map((paragraph, index) => <p key={index}>{tr(paragraph)}</p>)}
         </div>
       )}

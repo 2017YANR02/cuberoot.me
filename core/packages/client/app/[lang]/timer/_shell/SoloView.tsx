@@ -1,5 +1,5 @@
 'use client';
-import { canRequestPageFullscreen, fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
+import { fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
 import { hasTrainingSolution, timerSupportsStageSolver, timerManualEntryCopy } from '@cuberoot/shared/timer';
 import { useTimerLiveShare, useTimerSessionHistory, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
 import { useInstalledCommunityDisabled } from '@/lib/installed-content';
@@ -12,7 +12,8 @@ import { assessmentInspectionSec } from './assessmentInspection';
 import { assessmentSettings } from './assessmentSettings';
 import PageBackLink from '@/components/PageBackLink';
 import { usesStackmatPads } from '@/components/stackmat-catalog';
-import TimerReadout from '../_components/TimerReadout';
+import { SoloDigits, SoloTarget } from '../_components/TimerReadout';
+import { createRunningClock } from '../_shared/runningClock';
 import { PllChainProgress } from '../_components/PllChainProgress';
 import { usePllChain } from '../_shared/usePllChain';
 import { pllChainBeforeMove, resolvePllChainOrigin } from '@/lib/pll-chain';
@@ -39,14 +40,14 @@ import { apiUrl as replayApiUrl } from '@/lib/api-base';
 
 import { timerStatsPanelLabels } from '@cuberoot/timer-ui';
 import { loadAllSessionData, deleteSessionSolves, updateInactiveTimerSolve } from '../_lib/storage/db';
-import { useCameraTimerCapture } from '../_shared/useCameraTimerCapture';
+import { cameraTimerSolvePatch, useCameraTimerCapture } from '../_shared/useCameraTimerCapture';
 import { VideoReconAnalysisProgress, videoFileFrameProgress } from '../../video-recon/VideoReconProgress';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
 import { WebTimerDevices, WebTimerDeviceCenter, useTimerDeviceInput, useWebCubePicker, type ExternalTimerInput } from '../_shared/WebTimerDevices';
 import { timerHidesRunningUi, upsertNetRecordedSolve, timerSupportsTrainingTiming, type SolveResult } from '@cuberoot/shared/timer';
-import { useTimerRound, TimerTargetTime, useTimerTargetFeedback } from '@cuberoot/timer-ui';
+import { useTimerRound, useTimerTargetFeedback } from '@cuberoot/timer-ui';
 
-import { TimerWorkspace, useTimerConfirm, useTimerWideLayout } from '@cuberoot/timer-ui';
+import { TimerWorkspace, useTimerConfirm, useTimerConfirmOpen, useTimerWideLayout } from '@cuberoot/timer-ui';
 
 /**
  * SoloView — the redesigned Solo timer (Phase 1 shell).
@@ -127,9 +128,11 @@ import {
   timerClearCurrentEventConfirmation,
   timerCanHandleAttemptPress,
   timerCanStartAttempt,
+  timerEventUsesStopwatch,
   timerEventSupportsDrill,
   timerSupportsStageSplits,
   timerSupportsSmartCubeAutoTiming,
+  timerSmartCubeStartsAttemptOnTurn,
   timerCanUseGestureWheel,
   timerGestureActionAt,
   timerGestureActionStates,
@@ -211,6 +214,7 @@ import {
   type ScrambleMark,
 } from '../_lib/marks';
 import { getLastPickedCase, type TrainerKind } from '../_lib/scramble/training';
+import { makeManualSolve } from '../_lib/manual-entry';
 import { useTimer, type TimerPhase } from '../_shared/useTimer';
 import { inspectionPenalty } from '../_shared/inspection';
 import { formatMs, bestSingle, bestAverageOfN, bestMbldSolve, compareMbld, timerSessionSummary } from '../_lib/stats';
@@ -218,6 +222,7 @@ import type { EventId, Penalty, Solve } from '../_lib/types';
 import { eventInfo, isBldEvent, isTimerCustomCube, isTimerEventId } from '../_lib/types';
 import {
   deleteTimerHistorySolve,
+  bindSessionUndo,
   restoreTimerHistorySolve,
   timerHistoryMoveTargets,
   updateTimerHistorySolve,
@@ -267,6 +272,7 @@ import {
   type TimerKeyboardModalState,
 } from '../_lib/keymap';
 import { useAutoReady } from '../_lib/bluetooth/auto_ready';
+import type { TimerHistoryWorkspaceHandle } from '@cuberoot/timer-ui/history-workspace';
 import HistoryPanel from '../_components/HistoryPanel';
 import { decodeReplayParam, solveFromReplay } from '../_lib/share/decode';
 
@@ -298,6 +304,8 @@ import {
   browserPrintTransport,
   useGestureWheel,
   type TimerPrintControllerHandle,
+  type TimerOverlayId,
+  type TimerOverlayOpenChangeDetails,
 } from '@cuberoot/timer-ui';
 import SolveRecapPlaceholder from '@cuberoot/timer-ui/solve-recap-placeholder';
 import '@cuberoot/timer-ui/solve-recap.css';
@@ -566,28 +574,30 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     if (testing || typeof window === 'undefined') return {};
     return loadAll();
   });
-  // Skip the very first save (loadAll → saveAll round-trip is a no-op) and any
-  // save triggered by a session switch (we just re-loaded the active session's
-  // data; writing it straight back is harmless but pointless).
-  const skipNextSaveRef = useRef(true);
+  // A reload already reflects a durable mutation. Compare the actual snapshot
+  // so a new solve batched into the same render cannot be skipped by mistake.
+  const storedSession = useRef(byEvent);
+  const refreshSession = useCallback(() => {
+    storedSession.current = loadAll();
+    setByEvent(storedSession.current);
+  }, []);
   useEffect(() => testing ? undefined : subscribeNetSolveSaved((sessionId, solve) => {
     if (getActiveSessionId() !== sessionId) return;
     setByEvent(current => ({ ...current, [solve.event]: upsertNetRecordedSolve(current[solve.event] ?? [], solve) }));
   }), [testing]);
   useEffect(() => {
-    if (testing) return;
-    if (skipNextSaveRef.current) { skipNextSaveRef.current = false; return; }
+    if (testing || byEvent === storedSession.current) return;
     saveAll(byEvent);
+    storedSession.current = byEvent;
   }, [byEvent, testing]);
 
   // Re-load the active session's solves after a session switch / clear / delete.
   // db.setActiveSession() has already persisted the new active id, so loadAll()
   // now returns that session's byEvent. Suppress the resulting save effect.
   const reloadActiveSession = useCallback(() => {
-    skipNextSaveRef.current = true;
-    setByEvent(loadAll());
-    setLastPenalty(null);
-  }, []);
+    refreshSession();
+    setInfoToastState(current => current?.undo ? null : current);
+  }, [refreshSession]);
 
   // 项目进 URL(?event=,nuqs,clearOnDefault:false 强制写默认值也显式展示,不再只落
   // localStorage)。history:'replace' 不污染后退(换项目很频繁,不该像换人数那样入栈)。
@@ -598,6 +608,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       .withOptions({ history: 'replace', clearOnDefault: false }),
   );
   const event: EventId = competition?.event ?? lesson?.event ?? assessment?.assessmentRound?.event ?? queryEvent;
+  const manualEntryOnly = !timerEventUsesStopwatch(event);
+  const manualEntryEnabled = settings.manualInput || manualEntryOnly;
   const isPllChain = event === 'pll-chain';
   const pllChain = usePllChain(isPllChain);
   const pllChainRef = useRef(pllChain); pllChainRef.current = pllChain;
@@ -1365,6 +1377,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     scramble,
     sourceMatches: scrambleGeneratorAtHistoryResetRef.current === genScramble,
   });
+  const anyModalOpenRef = useRef(false);
   const attemptCanStartRef = useRef(attemptCanStart);
   attemptCanStartRef.current = attemptCanStart;
 
@@ -1561,7 +1574,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const [attemptSplitRecorder] = useState(() => new TimerAttemptSplitRecorder(setAttemptSplitState));
   const attemptStartedAtRef = useRef(0);
   const liveCompletionRef = useRef<TimerLiveCompletion | null>(null);
-  const timerDisplayMsRef = useRef(0);
+  const [runningClock] = useState(createRunningClock);
 
   const [videoReview, setVideoReview] = useQueryState('video', parseAsBoolean.withDefault(false));
   const [reviewScramble] = useQueryState('scramble', parseAsString);
@@ -1576,11 +1589,9 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const syncedCameraAttempt = useRef(false);
   const [simulationResult, setSimulationResult] = useState<{ solve: Solve; fileRecovery?: boolean; liveMessage?: string }>();
   const { attach: attachCamera, connect: connectCamera, simulate: simulateCamera, cancelConnect: cancelCameraConnect, start: startCameraCapture, stop: stopCameraCapture, cancel: cancelCameraCapture, waiting: cameraWaiting, workspace: cameraWorkspace, recovery: cameraRecovery, latestMovie, capturing: cameraCapturing, isPending: isCameraPending } =
-    useCameraTimerCapture(({ id, event, moves, inferredScramble, simulated, fileRecovery, liveMessage }) => {
-      const patch: Partial<Solve> = moves
-        ? { moves, videoReconstruction: 'solved', gyro: undefined, device: undefined, stageSegments: undefined,
-          ...(inferredScramble && { scramble: inferredScramble }) }
-        : { videoReconstruction: 'failed' };
+    useCameraTimerCapture(result => {
+      const { id, event, simulated, fileRecovery, liveMessage } = result;
+      const patch = cameraTimerSolvePatch(result);
       if (simulated) {
         setSimulationResult(current => current?.solve.id === id
           ? { solve: { ...current.solve, ...patch }, fileRecovery, liveMessage } : current);
@@ -1593,7 +1604,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           ? { ...current, [event]: solves.map(item => item.id === id ? { ...item, ...patch } : item) }
           : current;
       });
-    });
+    }, timerLanguage);
   const closeCamera = useCallback(() => {
     cancelCameraCapture();
     cancelCameraConnect();
@@ -1659,7 +1670,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     // Inspection actually used (0 when inspection was off / never entered).
     if (res.inspectionMs > 0) solve.inspectionMs = Math.round(res.inspectionMs);
     liveCompletionRef.current = { context: getActiveSessionId(), solve };
-    setLastPenalty(solve.penalty);
 
     // 破纪录(单次/Ao5/Ao12)时桌宠开心一下;不再弹横幅,纪录改在统计面板用 PR 标体现。
     {
@@ -1777,7 +1787,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   }, () => ({
     trainingStartMode: trainingTimingModeRef.current(),
     ...(guided && { inspectionSec: guidedInspection(), holdMs: settings.holdMs }),
-  }), roundSound);
+  }), roundSound, runningClock.update);
   useEffect(() => {
     if (timer.phase === 'idle') cancelCameraCapture();
   }, [timer.phase, cancelCameraCapture]);
@@ -1788,7 +1798,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     }
   }, [cameraOpen, simulationFile, timedCameraAllowed, closeCamera, timer.reset, timer.snapshot]);
   cancelArmForScrambleChangeRef.current = timer.cancelArm;
-  timerDisplayMsRef.current = timer.displayMs;
 
   // Set when the smart cube started this attempt. That path has already done
   // the bookkeeping below — at the true start instant, with the turn that
@@ -1831,10 +1840,35 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     previousEvent.current = event;
     if (guided || timer.snapshot().phase === 'running') return;
     timer.reset();
+    liveCompletionRef.current = null;
     setLastPenalty(null);
   }, [event, guided, timer.reset, timer.snapshot]);
   const phaseSnapshotRef = useRef(timer.phase);
-  useEffect(() => { phaseSnapshotRef.current = timer.phase; }, [timer.phase]);
+  useLayoutEffect(() => {
+    phaseSnapshotRef.current = timer.phase;
+    // Manual entries may follow the timed solve. Reconcile against its ID,
+    // never the last row or the elapsed time (both can be ambiguous).
+    if (testing) return;
+    const completed = liveCompletionRef.current;
+    if (!completed || timer.phase === 'idle') {
+      liveCompletionRef.current = null;
+      setLastPenalty(null);
+      return;
+    }
+    const newest = solves.at(-1);
+    const current = completed.context === activeSessionId && completed.solve.event === event
+      ? newest?.id === completed.solve.id ? newest : solves.find(row => row.id === completed.solve.id)
+      : undefined;
+    if (current) {
+      liveCompletionRef.current = { context: activeSessionId, solve: current };
+      setLastPenalty(current.penalty);
+    } else if (timer.phase === 'stopped') {
+      liveCompletionRef.current = null;
+      setLastPenalty(null);
+      timer.reset();
+      phaseSnapshotRef.current = 'idle';
+    }
+  }, [activeSessionId, event, solves, testing, timer.phase, timer.reset]);
   useLayoutEffect(() => {
     if (assignedRound === undefined) return;
     timer.reset();
@@ -1849,11 +1883,13 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // started on the ordinary timing surface while the cube was offline.
   const ordinaryLessonActive = !!lesson && !cubeStartedRef.current && timer.phase !== 'idle' && timer.phase !== 'stopped';
   const smartCubeInputBlocked = useCallback(() => Boolean(
-    assessmentRef.current?.lesson?.smartCubeOnly || multiEnabledRef.current || (supportsSmartCube && !ordinaryLessonActive && bluetoothCubeRef.current?.status.connected)
+    assessmentRef.current?.lesson?.smartCubeOnly || multiEnabledRef.current || (supportsSmartCube && !ordinaryLessonActive
+      && bluetoothCubeRef.current?.status.connected
+      && (lesson || timerSmartCubeStartsAttemptOnTurn(event) || phaseSnapshotRef.current === 'running'))
       || cubeStartedRef.current
-  ), [supportsSmartCube, ordinaryLessonActive]);
+  ), [supportsSmartCube, ordinaryLessonActive, event, lesson]);
   const onPressDown = useCallback((withWarmup = false): boolean => {
-    if (assessmentRef.current?.lesson?.smartCubeOnly) return false;
+    if (manualEntryOnly || assessmentRef.current?.lesson?.smartCubeOnly) return false;
     if (assessmentRef.current?.competition && assessmentRef.current.blocked) return false;
     if (externalTimerActiveRef.current || layoutEditingRef.current) return false;
     if (simulationFile && phaseSnapshotRef.current !== 'running' &&
@@ -1883,7 +1919,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     if (withWarmup) warmupSound();
     timer.onPressDown();
     return true;
-  }, [isPllChain, timingOn, smartCubeInputBlocked, timer.onPressDown, timer.armFromCube, simulationFile, timedCameraAllowed, cameraWaiting, cameraWorkspace]);
+  }, [manualEntryOnly, isPllChain, timingOn, smartCubeInputBlocked, timer.onPressDown, timer.armFromCube, simulationFile, timedCameraAllowed, cameraWaiting, cameraWorkspace]);
   const onPressUp = useCallback((): boolean => {
     if (externalTimerActiveRef.current || layoutEditingRef.current || smartCubeInputBlocked()) return false;
     if (!multiEnabledRef.current && !attemptCanStartRef.current && phaseSnapshotRef.current !== 'running') {
@@ -1988,7 +2024,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     canStartAttempt: () => !layoutEditingRef.current && (multiEnabledRef.current
       ? !multiResetPendingRef.current && scrambleSourceCurrentRef.current
         && Boolean(multiTrainingRef.current?.active()?.context?.scramble) : attemptCanStartRef.current),
-    isInputBlocked: () => autoRecapInputBlockedRef.current,
+    isInputBlocked: () => autoRecapInputBlockedRef.current
+      || (phaseSnapshotRef.current !== 'running' && (anyModalOpenRef.current || manualEntryOnly || (!assessmentRef.current && getSettings().manualInput))),
     isExternalTimerActive: () => externalTimerActiveRef.current || externalTimerOwnerRef.current !== null,
     getPhase: () => phaseSnapshotRef.current,
     correctionLimit: () => getSettings().smartCubeCorrectionLimit,
@@ -2144,6 +2181,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       // lesson knows which intermediate state ends this particular scramble.
       const sensor = assessmentRef.current?.lesson?.sensor;
       if (sensor && attemptCanStartRef.current && !externalTimerActiveRef.current
+        && (!anyModalOpenRef.current || cubeStartedRef.current)
         && !assessmentRef.current?.blocked && !layoutEditingRef.current) {
         const run = sensor.move(move, ts, facelets, metadata, clock);
         if (run?.status === 'invalid') {
@@ -2419,7 +2457,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       aria-label={tr({ zh: '已连接智能魔方实时状态，按连接顺序排列', en: 'Connected smart cubes in connection order' })}>
       {connectedCubes.map(({ id, cube, deviceName, number }) => <TrainingCubePreview key={id}
         id={id} number={number} cube={cube} name={deviceName} status={cubeDisplayStatus(id, true)}
-        orientation={trainingOrientation} trainingMask={trainingMask} mode={settings.liveCubeView} finish={settings.liveCubeFinish} useGyro={settings.gyroEnabled}
+        orientation={trainingOrientation} trainingMask={trainingMask} mode={settings.liveCubeView} finish={settings.liveCubeFinish} turnSound={settings.liveCubeTurnSound} useGyro={settings.gyroEnabled}
         calibrateToken={cubeCalibrateTokens[id] ?? 0}
         gyros={cubeGyrosRef} onSource={registerPreviewAnchor} />)}
     </div>
@@ -2441,7 +2479,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
         // 陀螺仪只决定这颗魔方**朝哪儿**,不决定它是什么状态 —— 没有姿态流
         // 的魔方照样该用 3D:贴纸一模一样准,而且每拧一手能把那一层转给你看,
         // 展开图做不到。没姿态就用引擎自己的等轴视角,不假装在跟手。
-        mode={settings.liveCubeView} finish={settings.liveCubeFinish}
+        mode={settings.liveCubeView} finish={settings.liveCubeFinish} turnSound={settings.liveCubeTurnSound}
         useGyro={settings.gyroEnabled}
         quatRef={settings.gyroEnabled ? gyroQuatRef : undefined}
         calibrateToken={calibrateNonce}
@@ -2555,7 +2593,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // Both devices use the normal attempt recorder. The first RUNNING edge owns
   // the attempt until that same device stops or resets it.
   const claimExternalAttempt = (kind: ExternalTimerInput): boolean => {
-    if (assessmentRef.current?.lesson?.smartCubeOnly) return false;
+    if (assessmentRef.current?.lesson?.smartCubeOnly || !timingOn() || anyModalOpenRef.current
+      || manualEntryOnly || (!assessmentRef.current && getSettings().manualInput)) return false;
     const phase = phaseSnapshotRef.current;
     if (externalTimerOwnerRef.current !== null || phase === 'running'
       || (multiEnabledRef.current && !multiTraining.active()?.context)) return false;
@@ -2649,7 +2688,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // Radial press-and-drag dial (idle/stopped) — shared with the /alg trainer run page via the
   // useGestureWheel hook. A plain hold still times; only a drag fires a slot.
   const { wheelRef: gestureWheelRef } = useGestureWheel({
-    manualInput: settings.manualInput,
+    manualInput: manualEntryEnabled,
     surfaceRef,
     canGesture: () => {
       if (assessmentRef.current?.blocked || layoutEditingRef.current || padMode) return false;
@@ -2658,6 +2697,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     },
     enabledFor: () => {
       return timerGestureActionStates({
+        event,
         hasLastSolve: solvesRef.current.length > 0,
         hasPreviousScramble: scrambleHistRef.current.idx > 0,
       }).map((action) => action.enabled && action.id !== 'copy-scramble'
@@ -2677,7 +2717,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     onPressCancel: () => { if (!smartCubeInputBlocked()) cancelPress(); },
     onPressUp: () => { if (padMode) return; if (!timingOn()) { nextScramble(); return; } onPressUp(); },
     onArmCancel: () => { if (!smartCubeInputBlocked()) cancelArm(); },
-    ignoreTarget: shouldIgnoreTimerTarget,
+    ignoreTarget: target => anyModalOpenRef.current || shouldIgnoreTimerTarget(target),
   });
 
   // Mouse handlers on the React node are now redundant (pointerdown covers
@@ -2689,6 +2729,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
 
   // ── Solve mutators ──────────────────────────────────────────────
   const updateSolve = useCallback((solveId: string, patch: Partial<Solve>) => {
+    if (patch.penalty === '+2' && !timerEventUsesStopwatch(event)) return;
     if (assessmentRef.current) {
       if (patch.penalty && !assessmentRef.current.blocked) assessmentRef.current.onPenalty?.(solveId, patch.penalty);
       return;
@@ -2715,30 +2756,37 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     const last = solves[solves.length - 1];
     if (!last) return;
     updateSolve(last.id, { penalty: p });
-    setLastPenalty(p);
   }, [solves, updateSolve]);
 
-  // Swipe-delete: no confirm dialog (gesture intent is clear), restore via
-  // the undo toast instead.
+  // Swipe and keyboard delete use the same session-bound undo toast.
   const swipeDeleteLast = useCallback(() => {
     if (assessmentRef.current) return;
     const last = solves[solves.length - 1];
     if (!last) return;
     const ev = event;
+    const completed = liveCompletionRef.current;
+    const restoreReadout = completed?.context === activeSessionId && completed.solve.id === last.id
+      ? timerHandleRef.current.discardStopped() : undefined;
+    if (restoreReadout) {
+      liveCompletionRef.current = null;
+      phaseSnapshotRef.current = 'idle';
+    }
     deleteSolve(last.id);
-    setLastPenalty(null);
     setInfoToast({
       msg: tr({ zh: '已删除最后一次成绩', en: 'Deleted last solve'
     }),
-      undo: () => {
+      undo: bindSessionUndo(activeSessionId, getActiveSessionId, () => {
+        if (previousEvent.current === ev && solvesRef.current.at(-1)?.id === solves.at(-2)?.id && restoreReadout?.()) {
+          liveCompletionRef.current = completed;
+          phaseSnapshotRef.current = 'stopped';
+        }
         setByEvent(prev => {
           const result = restoreTimerHistorySolve(prev[ev] ?? [], last);
           return result.changed ? { ...prev, [ev]: result.solves as Solve[] } : prev;
         });
-        setLastPenalty(last.penalty);
-      },
+      }),
     });
-  }, [solves, event, deleteSolve, isZh]);
+  }, [solves, event, deleteSolve, activeSessionId]);
 
   const confirmDialog = useTimerConfirm();
   const clearAll = useCallback(() => {
@@ -2752,7 +2800,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     }).then(accepted => {
       if (!accepted) return;
       setByEvent(prev => ({ ...prev, [event]: [] }));
-      setLastPenalty(null);
     });
   }, [confirmDialog, event, isZh, solves.length]);
 
@@ -2765,7 +2812,11 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     const v = settings.targetMsByEvent?.[event];
     return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
   }, [settings.targetMsByEvent, event]);
-  const targetFeedbackClass = useTimerTargetFeedback(timer.phase, timer.displayMs, targetMs);
+  // The surface only needs a render when crossing the target, not on every tick.
+  const targetExceeded = useSyncExternalStore(runningClock.subscribe,
+    () => timer.phase === 'running' && targetMs !== null && runningClock.read() > targetMs, () => false);
+  const feedbackMs = timer.phase === 'running' ? (targetExceeded ? runningClock.read() : 0) : timer.displayMs;
+  const targetFeedbackClass = useTimerTargetFeedback(timer.phase, feedbackMs, targetMs);
   const practiceChoices = useTimerPracticeChoices(activeSessionId, event, targetMs);
 
   // ── Modals ──────────────────────────────────────────────────────
@@ -2877,13 +2928,13 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     gestureActionsRef.current = {
       'next-scramble': nextScramble,
       'penalty-ok': () => changeLastPenalty('ok'),
-      'toggle-plus2': () => changeLastPenalty(lastPenalty === '+2' ? 'ok' : '+2'),
-      'toggle-dnf': () => changeLastPenalty(lastPenalty === 'DNF' ? 'ok' : 'DNF'),
+      'toggle-plus2': () => changeLastPenalty(solves.at(-1)?.penalty === '+2' ? 'ok' : '+2'),
+      'toggle-dnf': () => changeLastPenalty(solves.at(-1)?.penalty === 'DNF' ? 'ok' : 'DNF'),
       'prev-scramble': prevScramble,
       'comment-last': commentLast,
       'delete-last': swipeDeleteLast,
     };
-  }, [nextScramble, prevScramble, changeLastPenalty, lastPenalty, commentLast, swipeDeleteLast]);
+  }, [nextScramble, prevScramble, changeLastPenalty, solves, commentLast, swipeDeleteLast]);
 
   // ?replay= is a consume-once deep link: decode it into an ephemeral solve, open
   // the reconstruct modal, then strip the param. nuqs owns it (replace — clearing
@@ -2922,6 +2973,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const handlePasteReplay = useCallback(() => setReplayImportOpen(true), []);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reanalyzeBusy, setReanalyzeBusy] = useState(false);
   const [migrating, setMigrating] = useState(false);
   const closeSettings = useCallback(() => { setSettingsOpen(false); setMigrating(false); }, []);
   const [bluetoothOpen, setBluetoothOpen] = useState(false);
@@ -2976,14 +3028,18 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const [fullscreen, setFullscreen] = useState(false);
   const [miniProgramFullscreen, setMiniProgramFullscreen] = useState(false);
   const toggleFullscreen = useCallback(() => {
-    const inMiniProgram = isMiniProgramWebView();
-    setMiniProgramFullscreen(inMiniProgram);
-    if (inMiniProgram && !canRequestPageFullscreen(document.documentElement)) {
-      setFullscreen(current => !current);
+    // In-app fullscreen may be the only option in an embedded browser. Exit
+    // that layout directly instead of asking the browser to enter it again.
+    if (fullscreen && !fullscreenElement()) {
+      setFullscreen(false);
       return;
     }
-    void togglePageFullscreen(document.documentElement, msg => setInfoToast({ msg }));
-  }, [setInfoToast]);
+    setMiniProgramFullscreen(isMiniProgramWebView());
+    void togglePageFullscreen(document.documentElement, msg => {
+      if (fullscreenElement()) setInfoToast({ msg });
+      else setFullscreen(true);
+    });
+  }, [fullscreen, setInfoToast]);
   useEffect(() => observeFullscreen(() => setFullscreen(Boolean(fullscreenElement()))), []);
 
   // ── Keyboard shortcuts ──────────────────────────────────────────
@@ -2993,7 +3049,15 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // 成绩 / 图表面板在非桌面宽度下是整屏的(桌面是右侧常驻栏,不挡计时器),所以只有
   // 整屏那一形态要算进「有东西盖住计时器」—— 否则空格会穿到后面预备计时。
   const panelFullscreen = panelTab !== null && !isDesktop;
-  const otherModalOpen = !!assessment?.blocked || !!videoReview || layoutEditing || solverBlocking ||
+  const [difficultyOpen, setDifficultyOpen] = useState(false);
+  const confirmOpen = useTimerConfirmOpen();
+  const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
+  const [toolbarMenu, setToolbarMenu] = useState<TimerOverlayId | null>(null);
+  const changeToolbarMenu = useCallback((open: boolean, { id }: TimerOverlayOpenChangeDetails) => {
+    // A closing picker must not unblock a second picker opened in the same interaction.
+    setToolbarMenu(current => open ? id : current === id ? null : current);
+  }, []);
+  const otherModalOpen = deviceMenuOpen || toolbarMenu !== null || difficultyOpen || confirmOpen || (settings.scrambleSource === 'manual' && manualEditing) || !!assessment?.blocked || !!videoReview || layoutEditing || solverBlocking ||
     settingsOpen || bluetoothOpen || devices.open ||
     trainerSubsetOpen !== null || statsModalOpen || historyOverlayOpen ||
     manualEntryOpen || solverOpen || bulkScrambleOpen ||
@@ -3009,20 +3073,19 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   }, [panelFullscreen, sessionSwitcherOpen]);
 
   const anyModalOpen = otherModalOpen || hintsSheetOpen || pllChain.orderOpen;
-  const anyModalOpenRef = useRef(anyModalOpen);
-  useEffect(() => { anyModalOpenRef.current = anyModalOpen; }, [anyModalOpen]);
+  useLayoutEffect(() => { anyModalOpenRef.current = anyModalOpen; }, [anyModalOpen]);
   useAutoReady({
     // A subscription belongs to one armable attempt. Leaving that phase or
     // covering the timer cancels gestures; returning starts a fresh lifetime.
     // Multi-cube handoff is driven by each ticket's scramble verification;
     // single-cube gestures must not arm a different cube's waiting attempt.
-    enabled: !lesson && !externalTimerActive && !isPllChain && !multiEnabled && !trainingTimingActive && settings.timingEnabled && attemptCanStart && !anyModalOpen
+    enabled: !lesson && !externalTimerActive && !isPllChain && !multiEnabled && !trainingTimingActive && settings.timingEnabled && !manualEntryEnabled && attemptCanStart && !anyModalOpen
       && (timer.phase === 'idle' || timer.phase === 'inspecting' || timer.phase === 'stopped')
       && (settings.bluetoothAutoReady === 'still' || settings.bluetoothAutoReady === 'double-flick')
-      && cubeConnected,
+      && cubeConnected && timerSmartCubeStartsAttemptOnTurn(event),
     mode: settings.bluetoothAutoReady === 'double-flick' ? 'double-flick' : 'still',
     onReady: () => {
-      if (externalTimerActiveRef.current || multiEnabledRef.current || !timingOn() || anyModalOpenRef.current) return;
+      if (externalTimerActiveRef.current || multiEnabledRef.current || !timingOn() || manualEntryEnabled || anyModalOpenRef.current) return;
       const ph = phaseSnapshotRef.current;
       if (ph === 'idle' || ph === 'stopped') {
         warmupSound();
@@ -3075,7 +3138,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
         if (!last) return;
         const next: Penalty = last.penalty === penalty ? 'ok' : penalty;
         updateSolve(last.id, { penalty: next });
-        setLastPenalty(next);
       };
 
       switch (command.id) {
@@ -3112,16 +3174,13 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           reset();
           return;
         case 'mark-stage':
-          attemptSplitRecorder.markStage(command.stage, timerDisplayMsRef.current);
+          attemptSplitRecorder.markStage(command.stage, runningClock.read());
           return;
         case 'mark-bld-memo':
-          attemptSplitRecorder.markMemo(timerDisplayMsRef.current);
+          attemptSplitRecorder.markMemo(runningClock.read());
           return;
         case 'delete-last':
-          if (last) {
-            deleteSolve(last.id);
-            setLastPenalty(null);
-          }
+          swipeDeleteLast();
           return;
         case 'toggle-plus2':
           togglePenalty('+2');
@@ -3153,6 +3212,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       if (padMode && e.code !== 'Escape') return;
       const modal: TimerKeyboardModalState = timerSoloModalState(anyModalOpenRef.current && !hintsOnlyRef.current, hintsOnlyRef.current);
       executeKeyboardDecision(timerKeyDownDecision({
+        event,
         input: e,
         target: timerKeyboardTargetContext(e.target),
         modal,
@@ -3166,6 +3226,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     };
     const onKeyUp = (e: KeyboardEvent) => {
       executeKeyboardDecision(timerKeyUpDecision({
+        event,
         input: e,
         target: timerKeyboardTargetContext(e.target),
         modalOpen: anyModalOpenRef.current,
@@ -3178,7 +3239,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [onPressDown, onPressUp, reset, resetLessonSensor, smartCubeInputBlocked, smartCubeSoloController, updateSolve, deleteSolve, nextScramble, prevScramble,
+  }, [onPressDown, onPressUp, reset, resetLessonSensor, smartCubeInputBlocked, smartCubeSoloController, updateSolve, swipeDeleteLast, nextScramble, prevScramble,
     sheetNextScramble, sheetPrevScramble, toggleFullscreen, multiStageActive, bldMemoActive, timingOn, padMode]);
 
   // 计时进行中:点屏幕任何地方都停表。计时面板内由 useGestureWheel(surfaceRef)处理,
@@ -3221,6 +3282,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
             syncLangToUrl(next);
           },
         };
+      case 'more.resources':
+        return { ...base, href: '/timer?training=home' };
       case 'more.drill':
         return { ...base, onSelect: () => setDrillModalOpen(true) };
       case 'more.bld-helper':
@@ -3301,9 +3364,9 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   }, [timer.phase, timer.inspectionDisplayMs, inspectionLimit, lastPenalty, trainingTimingActive]);
 
   const resumed = timer.phase === 'idle' ? assessment?.solves.at(-1) : undefined;
-  const digitsText = useMemo(() => {
+  const digitsText = useCallback(() => {
     return formatTimerTimingDisplay({
-      displayMs: resumed?.timeMs ?? timer.displayMs,
+      displayMs: resumed?.timeMs ?? (timer.phase === 'running' ? runningClock.read() : timer.displayMs),
       hideTime: settings.hideTime,
       inspectionDisplayMs: timer.inspectionDisplayMs,
       inspectionLimitSec: inspectionLimit,
@@ -3314,7 +3377,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       runningPrecision: settings.runningPrecision,
       timingEnabled: settings.timingEnabled,
     });
-  }, [resumed, timer.phase, timer.inspectionDisplayMs, timer.displayMs, inspectionLimit, lastPenalty, settings.hideTime, settings.precision, settings.runningPrecision, settings.timingEnabled, trainingTimingActive]);
+  }, [runningClock, resumed, timer.phase, timer.inspectionDisplayMs, timer.displayMs, inspectionLimit, lastPenalty, settings.hideTime, settings.precision, settings.runningPrecision, settings.timingEnabled, trainingTimingActive]);
 
 
   // 短按进入 holding 时屏幕仍显示上一把成绩,排名徽章也应保持不动；长按到 ready
@@ -3351,6 +3414,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const [diffSlot, setDiffSlot] = useState<HTMLSpanElement | null>(null);
   const [wcaSourceSlot, setWcaSourceSlot] = useState<HTMLDivElement | null>(null);
   const [mergeSlot, setMergeSlot] = useState<HTMLDivElement | null>(null);
+  const historyWorkspaceRef = useRef<TimerHistoryWorkspaceHandle>(null);
   const [historyQuery, setHistoryQuery] = useState('');
 
   // Keep the scrambler's workspace stable as soon as multiple cubes are
@@ -3386,7 +3450,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const renderPanelBody = (tab: PanelTab) => {
     if (tab === 'times') {
       return (
-        <HistoryPanel onMigrate={guided ? undefined : () => { setMigrating(true); setSettingsOpen(true); }} onBlockingChange={setHistoryOverlayOpen}
+        <HistoryPanel ref={historyWorkspaceRef} onMigrate={guided ? undefined : () => { setMigrating(true); setSettingsOpen(true); }} onBlockingChange={setHistoryOverlayOpen}
           minimal
           searchQuery={historyQuery}
           onSearchQueryChange={setHistoryQuery}
@@ -3397,7 +3461,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           onRowClick={(s, idx) => setModalSolve({ s, idx })}
           onQuickPenalty={(id, p) => updateSolve(id, { penalty: p })}
           onQuickDelete={(id) => deleteSolve(id)}
-          onBulkDelete={ids => { if (!deleteSessionSolves(getActiveSessionId(), event, ids)) return false; setByEvent(loadAll()); return true; }}
+          onBulkDelete={ids => { if (!deleteSessionSolves(activeSessionId, event, ids)) return false; reloadActiveSession(); return true; }}
           onQuickComment={(s, idx) => setModalSolve({ s, idx })}
         />
       );
@@ -3582,10 +3646,13 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     displayScramble.length > 0,
     attemptCanStart,
     scrambleStatus?.retryable === true,
-    settings.manualInput,
+    manualEntryEnabled,
   );
   // Only submitting a lesson attempt advances its assigned scramble.
   const scrambleClickEffect = lesson && requestedScrambleAction === 'next' ? 'none' : requestedScrambleAction;
+
+  const scrambleClipboard = !layoutEditing && timerCanSwitchScramble(timer.phase)
+    ? { localize: tr, writeText: browserTimerToolTransport.copy } : undefined;
 
   const panelCube = trainingCubes.handlesRef.current.get(bluetoothPanelCubeId) ?? bluetoothCube;
   const trainingCubeLabel = (id: string | null) => {
@@ -3682,7 +3749,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       />
 
       {/* ── Topbar ──────────────────────────────────────────── */}
-      <TimerSoloPage keepPreviewInline={showTrainingCubes} resizeLabel={tr({ zh: '拖动调整侧栏宽度', en: 'Drag to resize panel' })} tools={{
+      <TimerSoloPage fullscreenExit={{ label: tr({ zh: '退出全屏', en: 'Exit fullscreen' }), onExit: toggleFullscreen }}
+        keepPreviewInline={showTrainingCubes} resizeLabel={tr({ zh: '拖动调整侧栏宽度', en: 'Drag to resize panel' })} tools={{
           tool: tool,
           event: event,
           scramble: scramble,
@@ -3720,7 +3788,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
               }}>
               <Video size={16} aria-hidden />
             </button>}
-          <WebTimerDeviceCenter
+          <WebTimerDeviceCenter onMenuOpenChange={setDeviceMenuOpen}
             triggerRef={bluetoothButtonRef}
             className="shell-topbar-device-center"
             cube={supportsSmartCube ? bluetoothCube : undefined}
@@ -3745,11 +3813,10 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
               />
             )}
           </WebTimerDeviceCenter>
-          <TimerTrainingMenu assessment={guided} assignedContent={competition?.sourceLabel ?? lesson?.contentLabel} currentEvent={event} onTimerEventChange={selectEvent}
+          <TimerTrainingMenu onOpenChange={changeToolbarMenu} assessment={guided} assignedContent={competition?.sourceLabel ?? lesson?.contentLabel} currentEvent={event} onTimerEventChange={selectEvent}
             disabled={!sourceControlsEnabled} showProject
             onAdvancedSettings={() => setSettingsOpen(true)}
-            sourceControl={competition || isPllChain ? () => null : onSelectCases => <span className="timer-practice-control">
-          <TimerScrambleSourceSelect
+            sourceControl={competition || isPllChain ? () => null : onSelectCases => <TimerScrambleSourceSelect onOpenChange={changeToolbarMenu}
             readOnly={guided} showArrow={false}
             disabled={!sourceControlsEnabled}
             className="shell-scramble-source-select"
@@ -3781,8 +3848,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
             }}
             realValue="wca"
             realMenuContent={<div ref={setWcaSourceSlot} />}
-          />
-            </span>}
+          />}
             beforeSettings={<>
           {isPllChain && <Tooltip content={tr({ zh: '调整顺序', en: 'Edit order' })}>{tip => (
             <button {...tip} type="button" className="tb-btn" data-no-timer
@@ -3805,7 +3871,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           rankings: !assessment && settings.rankScopes.length > 0 && rankBadgePhase && solves.length > 0 ? (
             <RankBadge eventId={event} centis={rankCentis} type="single" country={rankCountry} isZh={isZh} scopes={settings.rankScopes} wcaId={authUser?.wcaId} />
           ) : undefined,
-          source: competition ? null : assessment?.progress ?? (!guided && !douyin && !isPllChain && <ScrambleSourceBar disabled={!sourceControlsEnabled} event={event} isZh={isZh} diffSlot={diffSlot} mergeSlot={mergeSlot} wcaSourceSlot={wcaSourceSlot} />),
+          source: competition ? null : assessment?.progress ?? (!guided && !douyin && !isPllChain && <ScrambleSourceBar onDifficultyOpenChange={setDifficultyOpen} disabled={!sourceControlsEnabled || !timerCanSwitchScramble(timer.phase)} event={event} isZh={isZh} diffSlot={diffSlot} mergeSlot={mergeSlot} wcaSourceSlot={wcaSourceSlot} />),
           devices: !lesson || timer.phase === 'idle' ? assessment?.devices : undefined,
           statistics: assessment ? assessment.statistics : <TimerStatRail
             ariaExpanded={panelTab != null}
@@ -3822,7 +3888,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
 phase: timer.phase,
 colorClass: `${colorClass} tf-${settings.timerFont}`.trim(),
 fontScale: settings.timerFontScale,
-digits: settings.manualInput ? <TimerManualInput
+digits: manualEntryEnabled ? <TimerManualInput
               key={JSON.stringify([activeSessionId, event])}
               entryId={currentScrambleEntryId}
               active={!anyModalOpen && !manualEditing}
@@ -3832,19 +3898,12 @@ digits: settings.manualInput ? <TimerManualInput
               disabled={layoutEditing || !attemptCanStart}
               onOpen={() => setManualEntryOpen(true)}
               onSubmit={value => {
-                const solve = makeSolve(value);
-                if (currentScrambleEntry.wca?.slot) {
-                  solve.scrambleSource = { kind: 'wca', identity: currentScrambleEntry.wca.slot };
-                } else if (currentScrambleEntry.scrambleSource) {
-                  solve.scrambleSource = currentScrambleEntry.scrambleSource;
-                }
-                if (currentScrambleEntry.caseId) solve.caseId = currentScrambleEntry.caseId;
+                const solve = makeManualSolve(value, currentScrambleEntry, displayScramble);
                 setByEvent(prev => ({ ...prev, [event]: [...(prev[event] ?? []), solve] }));
-                setLastPenalty(solve.penalty);
                 nextScramble();
                 return true;
               }}
-            /> : <TimerReadout text={digitsText} padHost={guided ? undefined : {
+            /> : <SoloDigits clock={runningClock} format={digitsText} padHost={guided ? undefined : {
               down: () => onPressDown(true), up: onPressUp, cancel: timer.cancelPress,
               running: () => phaseSnapshotRef.current === 'running', indicator: timer.phase === 'ready' ? 'ready' : timer.phase === 'holding' ? 'holding' : 'idle',
               enabled: !anyModalOpen && !layoutEditing && settings.timingEnabled && !smartCubeInputBlocked() && !externalTimerActive,
@@ -3874,7 +3933,7 @@ scrambleSlot: isPllChain ? <>
                       {position === 0 ? tr({ zh: '下一颗', en: 'Up next' }) : tr({ zh: '已就绪', en: 'Ready' })}
                     </strong>}
                   </div>
-                  <TimerScrambleStrip key={cube?.context?.id ?? 'pending'}
+                  <TimerScrambleStrip clipboard={scrambleClipboard} key={cube?.context?.id ?? 'pending'}
                     compact={settings.compactScramble} font={settings.scrambleFont} fontScale={settings.scrambleFontScale}
                     copiedLabel={tr({ zh: '已复制', en: 'Copied' })} timingEnabled={false}
                     correctionActive={cube?.guidance.correctionActive} hint={cube?.guidance.hint} match={cube?.guidance.match}
@@ -3893,6 +3952,7 @@ scrambleSlot: isPllChain ? <>
               </span>)}
             </div>}
             {!parallel && (!multiEnabled || Boolean(multiSnapshot.scrambleId)) && <TimerScrambleStrip
+              clipboard={scrambleClipboard}
               editor={manualEditor}
               compact={settings.compactScramble}
               copiedLabel={tr({ zh: '已复制', en: 'Copied' })}
@@ -4003,7 +4063,7 @@ children: <>
           </div>}
           <TimerTrainingTimingStatus event={guided ? undefined : event} mode={!isPllChain && trainingTimingActive ? settings.trainingStartMode : undefined}
             phase={timer.phase} matched={(multiEnabled ? activeTrainingCube?.guidance.match : scrambleGuidance.match) === true} language={isZh ? 'zh' : 'en'} />
-          {timer.phase === 'running' && <TimerTargetTime targetMs={targetMs} displayMs={timer.displayMs} localize={tr} />}
+          {timer.phase === 'running' && targetMs !== null && <SoloTarget clock={runningClock} targetMs={targetMs} />}
           {!trainingTimingActive && timer.phase === 'inspecting' && inspectionIllegalCount > 0 && (
             <div className="inspection-illegal-warn" title={tr({ zh: 'WCA 4d: 观察期间只允许整体旋转 (x/y/z)，转面会判 DNF', en: 'WCA 4d: only rotations (x/y/z) are legal during inspection — face turns are DNF'
             })}>
@@ -4022,8 +4082,8 @@ children: <>
               bldMemoActive={bldMemoActive}
               localize={tr}
               multiStageActive={multiStageActive}
-              onMarkMemo={() => attemptSplitRecorder.markMemo(timerDisplayMsRef.current)}
-              onMarkStage={(stage) => attemptSplitRecorder.markStage(stage, timerDisplayMsRef.current)}
+              onMarkMemo={() => attemptSplitRecorder.markMemo(runningClock.read())}
+              onMarkStage={(stage) => attemptSplitRecorder.markStage(stage, runningClock.read())}
               precision={settings.precision}
               state={attemptSplitState}
             />
@@ -4088,6 +4148,8 @@ children: <>
           <TimerResultsBody value={visiblePanelTab} context={`${activeSessionId}|${event}`}
             query={historyQuery} toolbar={(
               <SessionSwitcher
+                precision={settings.precision}
+                onSelectSolves={!assessment && solves.length ? () => historyWorkspaceRef.current?.selectSolves() : undefined}
                 query={historyQuery}
                 onQueryChange={setHistoryQuery}
                 isZh={isZh}
@@ -4114,7 +4176,6 @@ children: <>
       {modalSolve && (() => {
         const liveIdx = solves.findIndex(x => x.id === modalSolve.s.id);
         const displayIdx = liveIdx >= 0 ? liveIdx : modalSolve.idx;
-        const isLatest = liveIdx >= 0 && liveIdx === solves.length - 1;
         const displaySolve = modalSolve.simulated && simulationResult?.solve.id === modalSolve.s.id ? simulationResult.solve
           : modalSolve.s.videoReconstruction ? solves[liveIdx] ?? modalSolve.s : modalSolve.s;
         const detailSource = cameraReplayId === displaySolve.id ? cameraSourceVideo : undefined;
@@ -4140,7 +4201,6 @@ children: <>
             onChangePenalty={modalSolve.simulated ? undefined : (p) => {
               updateSolve(modalSolve.s.id, { penalty: p });
               setModalSolve({ ...modalSolve, s: { ...modalSolve.s, penalty: p } });
-              if (isLatest) setLastPenalty(p);
             }}
             onChangeComment={modalSolve.simulated ? undefined : (text) => {
               updateSolve(modalSolve.s.id, { comment: text });
@@ -4150,7 +4210,6 @@ children: <>
               deleteSolve(modalSolve.s.id);
               setModalSolve(null);
               if (modalSolve.autoRecap) setRecapId(null);
-              if (isLatest) setLastPenalty(null);
             }}
             history={modalSolve.simulated ? [] : byEvent[modalSolve.s.event] ?? []}
             onUseScramble={!modalSolve.simulated && modalSolve.s.event === event
@@ -4170,10 +4229,9 @@ children: <>
             moveTargets={modalSolve.simulated ? undefined : timerHistoryMoveTargets(sessionSnapshot.sessions, activeSessionId)}
             onMoveToSession={modalSolve.simulated ? undefined : (toId) => {
               if (moveSolveToSession(modalSolve.s.id, toId)) {
-                setByEvent(loadAll());
+                reloadActiveSession();
                 setModalSolve(null);
                 if (modalSolve.autoRecap) setRecapId(null);
-                if (isLatest) setLastPenalty(null);
               }
             }}
           />
@@ -4207,6 +4265,11 @@ children: <>
         hideableRegions={hasLiveCubePreview ? ['sourceGap'] : ['sourceGap', 'cubeGap']}
         onDone={finishLayoutEditing} />}
       {settingsOpen && <SettingsPanel migrate={migrating} assessment={guided}
+        reanalyzeBusy={reanalyzeBusy} setReanalyzeBusy={setReanalyzeBusy}
+        onStagesUpdated={() => {
+          // Stage metadata alone must not reset the current round or last penalty.
+          refreshSession();
+        }}
         onViewGroup={async (id, importedEvent) => {
           setActiveSession(id);
           await flushTimerWrites();
@@ -4220,7 +4283,7 @@ children: <>
           disabled: timer.phase !== 'idle' && timer.phase !== 'stopped',
           onSelect: () => { layoutEditingRef.current = true; setLayoutEditing(true); },
         }}
-        liveShare={liveShareSettings} event={event} actions={guided ? [] : douyin ? moreItems.filter(item => !['more.drill', 'more.bld-helper', 'more.solver', 'more.bulk'].includes(item.id)) : moreItems} playersControl={playersControl} presenceControl={presenceControl} mergeSlotRef={setMergeSlot} onClose={closeSettings} onDataReplaced={() => { trainingRound.reset(); reloadActiveSession(); }} />}
+        liveShare={liveShareSettings} event={event} actions={guided ? [] : douyin ? moreItems.filter(item => !['more.resources', 'more.drill', 'more.bld-helper', 'more.solver', 'more.bulk'].includes(item.id)) : moreItems} playersControl={playersControl} presenceControl={presenceControl} mergeSlotRef={setMergeSlot} onClose={closeSettings} onDataReplaced={() => { trainingRound.reset(); reloadActiveSession(); }} />}
 
       {infoToast && (
         <TimerInfoToast
@@ -4243,6 +4306,7 @@ children: <>
 
       {manualEntryOpen && (
         <ManualEntryModal
+          slot={currentScrambleEntry}
           event={event}
           currentScramble={displayScramble}
           competition={!!competition}
@@ -4254,9 +4318,8 @@ children: <>
               return;
             }
             setByEvent(prev => ({ ...prev, [solve.event]: [...(prev[solve.event] ?? []), solve] }));
-            setLastPenalty(solve.penalty);
             setManualEntryOpen(false);
-            if (settings.manualInput && solve.scramble === displayScramble) nextScramble();
+            if (manualEntryEnabled && solve.scramble === currentScrambleEntry.scramble) nextScramble();
           }}
         />
       )}

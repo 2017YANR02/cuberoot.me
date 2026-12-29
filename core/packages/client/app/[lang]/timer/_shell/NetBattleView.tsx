@@ -1,9 +1,11 @@
 'use client';
 import { useCopy } from '@/hooks/useCopy';
+import { useBattleToolbar, useBattleMenuPressGuard, type BattlePlayersControl } from './useBattleToolbar';
 import PageBackLink from '@/components/PageBackLink';
 import type { MoveClockSample } from '@cuberoot/shared/smart-cube/move-clock';
 import { STACKMAT_PAD_HOLD_MS, usesStackmatPads } from '@/components/stackmat-catalog';
-import TimerReadout from '../_components/TimerReadout';
+import { SoloDigits } from '../_components/TimerReadout';
+import { createRunningClock } from '../_shared/runningClock';
 import { TimerNetPkArena, TimerRemoteLiveCube, useNetBattleLiveView } from '@cuberoot/timer-ui';
 
 import {
@@ -50,7 +52,7 @@ import type { CubeMoveMetadata } from '../_lib/bluetooth';
 
 import { useQueryState } from 'nuqs';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 
 
@@ -87,9 +89,11 @@ import { useBluetoothCube } from '../_lib/bluetooth';
 import { useAutoReady } from '../_lib/bluetooth/auto_ready';
 import { installFakeCube } from '../_lib/bluetooth/fake_cube';
 import { mirrorForBrand, sensorBasisForBrand, type Quat } from '../_lib/bluetooth/orientation';
-import { hintScramble, type ScrambleHint } from '../_lib/bluetooth/scramble_hint';
+import { createSmartCubeGuidanceController, type SmartCubeGuidanceState } from '@cuberoot/shared/smart-cube/scramble-guidance';
+import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
+import { fixupScramble } from '../_lib/bluetooth/scramble_fixup';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
-import { applyScramble, facesEqual, type CubeFaces } from '../_lib/cube/state';
+import { fromFaceletString } from '../_lib/cube/state';
 import { useNetBattleLiveCube, type NetBattleLiveCubePlayer } from '../_lib/net-battle-live';
 import type { TimerPresenceReport } from '../_lib/presence';
 import { getSettings, updateSettings, useSettings } from '../_lib/settings';
@@ -205,7 +209,7 @@ const NET_SELECTOR_EVENTS = NET_EVENTS.map(netEventToSelectorId);
 
 interface NetBattleViewProps {
   /** 人数下拉(TimerShell 构建),注入到顶栏 */
-  playersControl?: ReactNode;
+  playersControl?: BattlePlayersControl;
   presenceControl?: ReactNode;
   onPresenceChange?: (report: TimerPresenceReport) => void;
   /** 彻底退出联机模式(清 room + 人数回单人)。 */
@@ -377,6 +381,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
 
   }, [roomController]);
 
+  const [runningClock] = useState(createRunningClock);
   const timer = useTimer(onSolve, (startedAtMs, cubeStart) => {
     const r = roomRef.current, auth = credentialsRef.current;
     if (!r || !auth) return;
@@ -391,7 +396,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     },
       startedAtMs, bt?.connected ? { model: bt.brand, name: bt.deviceName } : undefined, cubeStart);
     phaseRef.current = 'running';
-  });
+  }, undefined, undefined, runningClock.update);
   const phaseRef = useRef(timer.phase); phaseRef.current = timer.phase;
   const cubeStartedRef = useRef(false);
   useEffect(() => {
@@ -717,9 +722,22 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     phaseRef.current = 'running';
   };
 
+  const eventLocked = !!myResult || !inRoundRoster;
+  const toolbar = useBattleToolbar(eventLocked);
+  const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
+  const overlayOpen = toolbar.active !== null || deviceMenuOpen || showStats || showAdmin || bluetoothOpen || renameOpen || qrOpen || settingsOpen;
+  useBattleMenuPressGuard(toolbar.active !== null);
+  overlayOpenRef.current = overlayOpen;
+  const guidanceRef = useRef<ReturnType<typeof createSmartCubeGuidanceController> | null>(null);
+  const armFromCube = () => {
+    if (overlayOpenRef.current || gateRef.current || startAtRef.current !== null || !canSolveRef.current) return;
+    if (phaseRef.current === 'idle' || phaseRef.current === 'stopped') timer.armFromCube();
+  };
   const bluetoothCube = useBluetoothCube({
     shareConnection: true,
-    onGyro: settings.gyroEnabled ? (q) => {
+    onGyro: settings.gyroEnabled || settings.recordGyro ? (q) => {
+      if (settings.recordGyro && phaseRef.current === 'running') netAttemptRef.current.recordGyro(q, performance.now());
+      if (!settings.gyroEnabled) return;
       gyroQuatRef.current = q;
       if (gyroCalibrationPendingRef.current) {
         gyroCalibrationRef.current = { ...q };
@@ -731,16 +749,21 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
         mirror: mirrorForBrand(bluetoothCube.status.brand),
         reference: gyroCalibrationRef.current,
       });
-      if (settings.recordGyro && phaseRef.current === 'running') netAttemptRef.current.recordGyro(q, performance.now());
     } : undefined,
-    onMove: (move, ts, _facelets, metadata, clock) => {
+    onMove: (move, ts, facelets, metadata, clock) => {
       if (!timerSupportsNetBattleSmartCube(myEvent)) return;
-      // 双方都交卷后，自己的下一次转动才切到下一轮；另一台设备继续保留结算画面。
-      if (myResult && roundSettled && !roomController.isAdvancing) advance(false);
-      // 先起表,后广播:如果这一手就是起表那一手,下面的录制订阅必须已经看到
-      // 「在计时」。它读的是 `phaseRef`,而上面那行是同步写的 —— 等 React 重渲染
-      // 就会丢掉这一步,而 BLE 可能在同一个调用栈里连给两手。
-      startFromCubeRef.current(ts, clock);
+      // Recovered turns only fill gaps in an active recording and live feed.
+      const recovered = metadata?.futureHistory || metadata?.estimatedTime;
+      if ((recovered || overlayOpenRef.current) && phaseRef.current !== 'running') return;
+      if (!recovered) {
+        if (myResult && roundSettled && !roomController.isAdvancing) advance(false);
+        // Start before broadcasting the first move, even for a synchronous BLE batch.
+        startFromCubeRef.current(ts, clock);
+        const running = phaseRef.current === 'running';
+        guidanceRef.current?.setRunning(running);
+        if (!running && facelets && guidanceRef.current?.observe(facelets, move).completedNow
+          && settings.bluetoothAutoReady === 'scrambled') armFromCube();
+      }
       for (const sub of btSubscribersRef.current) {
         try { sub(move, ts, metadata, clock); } catch (e) { console.error('[bt-broadcast]', e); }
       }
@@ -809,9 +832,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
   ]);
 
   /**
-   * 自动预备:拧完打乱把魔方放稳 2 秒(或 U U' U U')= 替你按一下「预备」。
-   * 注意它并不起表 —— useTimer 收到的是 onPressDown,进的是观察 / hold,真正起表仍
-   * 要松手,与 Solo 同义。
+   * 智能魔方预备只在空闲或停表时进入观察或直接就绪，不打断已有的观察倒计时。
    *
    * 「同时起表」房里必须整段关掉,不是保守,是那个房设下按下的语义变了:
    *   1) 门控期(gate.gated)按下 = toggleReady,向服务端上报「我准备好了」。全员准备
@@ -832,7 +853,8 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
   // 由下面的打乱校验那段直接触发预备。两条路的房间态门控是同一套。
   const autoReadyEnabled =
     (settings.bluetoothAutoReady === 'still' || settings.bluetoothAutoReady === 'double-flick')
-    && !settingsOpen
+    && !overlayOpen
+    && (timer.phase === 'idle' || timer.phase === 'stopped')
     && cubeConnected
     && canSolve
     && !gate.gated
@@ -840,13 +862,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
   useAutoReady({
     enabled: autoReadyEnabled,
     mode: settings.bluetoothAutoReady === 'double-flick' ? 'double-flick' : 'still',
-    onReady: () => {
-      // fire 与判定之间隔着 2 秒静置,期间房间状态可能已经变(别人开了同时起表 /
-      // 倒计时落下来了),这里按 ref 复查一遍,门一合上就作废。
-      if (overlayOpenRef.current || gateRef.current || startAtRef.current !== null || !canSolveRef.current) return;
-      const ph = phaseRef.current;
-      if (ph === 'idle' || ph === 'inspecting' || ph === 'stopped') timer.onPressDown();
-    },
+    onReady: armFromCube,
     onMoveSubscriber: (cb) => {
       const subs = btSubscribersRef.current;
       subs.add(cb);
@@ -856,8 +872,6 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
 
   const btStatusRef = useRef(bluetoothCube.status);
   btStatusRef.current = bluetoothCube.status;
-  const btCubeRef = useRef(bluetoothCube);
-  useEffect(() => { btCubeRef.current = bluetoothCube; }, [bluetoothCube]);
 
   // The 3D live view is driven by a move log, while the flat views use the
   // cube''s authoritative facelets. Anchor the log from that state exactly as
@@ -943,64 +957,38 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
   scrambleForFakeRef.current = myScr ?? '';
 
   // ── 打乱校验 + 逐步提示 ─────────────────────────────────────
-  // 联机房原来没有这个信号,于是全站默认的「打乱正确即预备」在房里等于关着。
-  // 魔方本来就知道自己是什么状态,这是它比按键强的地方,没有理由只在 Solo 用。
-  // 只比三阶:追踪器建模的就是三阶,而 FMC / 多盲的打乱串根本没有可比对象。
-  const scrambleTarget = useMemo<CubeFaces | null>(() => {
-    if (!timerSupportsNetBattleSmartCube(myEvent)) return null;
-    const s = myScr ?? '';
-    if (!s.trim()) return null;
-    const normalized = normalizeWcaScramble(s);
-    if (normalized === null) return null;
-    try { return applyScramble(3, normalized); } catch { return null; }
-  }, [myEvent, myScr]);
-  const [scrambleMatch, setScrambleMatch] = useState<boolean | null>(null);
-  const [scrambleHint, setScrambleHint] = useState<ScrambleHint | null>(null);
-  const scrambleTargetRef = useRef<CubeFaces | null>(null);
-  const scrambleTextRef = useRef('');
-  useEffect(() => {
-    scrambleTargetRef.current = scrambleTarget;
-    scrambleTextRef.current = scrambleTarget ? (myScr ?? '') : '';
-    setScrambleMatch(null);
-    setScrambleHint(null);
-  }, [scrambleTarget, myScr]);
-  useEffect(() => {
-    const subs = btSubscribersRef.current;
-    const verify = (_move: string, _ts: number, metadata?: CubeMoveMetadata) => {
-      if (metadata?.futureHistory) return;
-      const target = scrambleTargetRef.current;
-      if (!target) return;
-      // 计时中魔方本来就不该等于打乱了,这时比对没有意义。
-      if (phaseRef.current === 'running') return;
-      const faces = btCubeRef.current?.getFaces();
-      if (!faces) return;
-      const match = facesEqual(faces, target);
-      setScrambleMatch(match);
-      // 「打乱正确即预备」放在这里而不是放在 scrambleMatch 的 effect 里:它是
-      // 「这一手把打乱拧完了」这个**事件**,不是「等于打乱」这个状态。当成状态的话,
-      // 停表那一次提交也会命中(计时中跳过比对,所以那时的值还是拧完打乱时的 true),
-      // 于是每把结束都会自动预备下一把,下一条打乱的头几手就把表起了。
-      // 房间态门控与 useAutoReady 那段同一套(理由见其上的长注释)。
-      if (match
-        && !overlayOpenRef.current
-        && settings.bluetoothAutoReady === 'scrambled'
-        && !gateRef.current && startAtRef.current === null && canSolveRef.current) {
-        const ph = phaseRef.current;
-        if (ph === 'idle' || ph === 'stopped') timer.onPressDown();
-      }
-      const text = scrambleTextRef.current;
-      if (!text) { setScrambleHint(null); return; }
-      setScrambleHint(hintScramble(text, faces));
-    };
-    subs.add(verify);
-    return () => { subs.delete(verify); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.bluetoothAutoReady]);
-  useEffect(() => {
-    if (cubeConnected) return;
-    setScrambleMatch(null);
-    setScrambleHint(null);
-  }, [cubeConnected]);
+  const [guidance, setGuidance] = useState<SmartCubeGuidanceState>({
+    correctionActive: false, hint: null, match: null,
+  });
+  useLayoutEffect(() => {
+    setGuidance({ correctionActive: false, hint: null, match: null });
+    if (!cubeConnected || !myScr || !canSolve) return;
+    const targetFacelets = smartCubeTargetFacelets(myScr);
+    if (!targetFacelets) return;
+    const controller = createSmartCubeGuidanceController({
+      onChange: setGuidance,
+      correctionLimit: () => settings.smartCubeCorrectionLimit,
+      solve: async (fromFacelets, toFacelets) => {
+        const from = fromFaceletString(fromFacelets), target = fromFaceletString(toFacelets);
+        return from && target ? fixupScramble(from, target) : null;
+      },
+    });
+    controller.setConnected(true);
+    controller.setContext({ id: [room?.code, room?.round, pid, myEvent].join(':'), scramble: myScr, targetFacelets });
+    controller.setRunning(phaseRef.current === 'running');
+    guidanceRef.current = controller;
+    return () => { controller.dispose(); guidanceRef.current = null; };
+  }, [cubeConnected, bluetoothCube.status.deviceId, myScr, canSolve, room?.code, room?.round, pid, myEvent, settings.smartCubeCorrectionLimit]);
+  useLayoutEffect(() => { guidanceRef.current?.setRunning(timer.phase === 'running'); }, [timer.phase]);
+  // A shared connection may already be partway through the scramble when
+  // entering a room. A state snapshot must not manufacture a ready edge.
+  useLayoutEffect(() => {
+    if (!overlayOpen && bluetoothCube.facelets && !bluetoothCube.lastMoveMetadata?.futureHistory) {
+      guidanceRef.current?.syncFacelets(bluetoothCube.facelets);
+    }
+  }, [bluetoothCube.facelets, bluetoothCube.lastMoveMetadata?.futureHistory, overlayOpen,
+    cubeConnected, bluetoothCube.status.deviceId, myScr, canSolve, room?.code, room?.round,
+    pid, myEvent, settings.smartCubeCorrectionLimit]);
 
   // ── 按压接线(pointer 在计时面板 + 空格全局)────────────────────
   const pressDown = useCallback(() => {
@@ -1023,42 +1011,43 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
 
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const inRoom = !!room;
+  // PK 模式切换会重新挂载计时区，需要在新节点上重新绑定。
+  const pkStage = Boolean(activePkLock);
   useEffect(() => {
-    if (!inRoom || usesStackmatPads(settings)) return;
+    if (!inRoom || overlayOpen || usesStackmatPads(settings)) return;
     const el = surfaceRef.current;
     if (!el) return;
+    let held: number | 'Space' | null = null;
+    const release = () => {
+      const pointer = held;
+      held = null;
+      if (typeof pointer === 'number' && el.hasPointerCapture?.(pointer)) el.releasePointerCapture(pointer);
+    };
+    const cancelPress = () => {
+      if (held === null) return;
+      release();
+      pressCancelRef.current();
+    };
+    const hidden = () => { if (document.hidden) cancelPress(); };
     const down = (e: PointerEvent) => {
-      if (overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
+      if (held !== null || e.button !== 0 || e.defaultPrevented || overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
       e.preventDefault();
+      held = e.pointerId;
+      // 不支持捕获或指针已离开文档时，仍由窗口接收松手或失焦事件。
+      try { el.setPointerCapture?.(e.pointerId); } catch { /* window fallback */ }
       pressDownRef.current();
     };
     const up = (e: PointerEvent) => {
-      if (overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
+      if (held !== e.pointerId) return;
+      if (overlayOpenRef.current) return cancelPress();
+      release();
       pressUpRef.current();
     };
-    const cancel = () => {
-      pressCancelRef.current();
+    const cancel = (e: PointerEvent) => {
+      if (held === e.pointerId) cancelPress();
     };
-    el.addEventListener('pointerdown', down);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', cancel);
-    return () => {
-      el.removeEventListener('pointerdown', down);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', cancel);
-    };
-  }, [inRoom, settings.timerDisplayMode, settings.stackmatInputMode]);
-
-  // 弹层打开时全局空格不进计时(同 Solo 的 anyModalOpen)。蓝牙弹窗里有 MAC 输入框,
-  // 战绩 / 管理面板可以点到背景 —— 焦点一旦不在 button/input 上,空格就会穿透去
-  // 「准备」或起表。
-  const overlayOpen = showStats || showAdmin || bluetoothOpen || renameOpen || qrOpen || settingsOpen;
-  overlayOpenRef.current = overlayOpen;
-  useEffect(() => {
-    if (!inRoom || usesStackmatPads(settings)) return;
     const kd = (e: KeyboardEvent) => {
-      if (overlayOpenRef.current) return;
-      if (shouldIgnoreTimerTarget(e.target)) return;
+      if (held !== null || e.repeat || e.defaultPrevented || overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return;
       if (phaseRef.current === 'running') {
         if (isNetBattleIgnoredRunningKey(e)) return;
         e.preventDefault();
@@ -1067,18 +1056,37 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       }
       if (e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
-        if (!e.repeat) pressDownRef.current();
+        held = 'Space';
+        pressDownRef.current();
       }
     };
     const ku = (e: KeyboardEvent) => {
-      if (overlayOpenRef.current) return;
-      if (shouldIgnoreTimerTarget(e.target)) return;
-      if (e.code === 'Space') { e.preventDefault(); pressUpRef.current(); }
+      if (held !== 'Space' || e.code !== 'Space') return;
+      if (overlayOpenRef.current || shouldIgnoreTimerTarget(e.target)) return cancelPress();
+      e.preventDefault();
+      release();
+      pressUpRef.current();
     };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointercancel', cancel);
+    el.addEventListener('lostpointercapture', cancel);
+    window.addEventListener('pointerup', up, true);
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
-    return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
-  }, [inRoom, settings.timerDisplayMode, settings.stackmatInputMode]);
+    window.addEventListener('blur', cancelPress);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      cancelPress();
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointercancel', cancel);
+      el.removeEventListener('lostpointercapture', cancel);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('keydown', kd);
+      window.removeEventListener('keyup', ku);
+      window.removeEventListener('blur', cancelPress);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [inRoom, overlayOpen, pkStage, settings.timerDisplayMode, settings.stackmatInputMode]);
 
   // ── 罚时调整(交卷后可改,改 = 重交同一时间新罚时)──────────────
   const adjustPenalty = useCallback((p: NetPenalty) => {
@@ -1144,13 +1152,13 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     return '';
   }, [showCountdown, timer.phase, timer.inspectionDisplayMs, inspectionLimit, myResult, myPenalty]);
 
-  const digitsText = useMemo(() => {
+  const digitsText = useCallback(() => {
     if (countdown !== null) return String(countdown);
     if (timer.phase === 'inspecting') {
       return formatInspectionDisplay(timer.inspectionDisplayMs, inspectionLimit);
     }
     if (timer.phase === 'running') {
-      return settings.hideTime ? '' : formatMs(timer.displayMs, settings.runningPrecision);
+      return settings.hideTime ? '' : formatMs(runningClock.read(), settings.runningPrecision);
     }
     // 已交卷:以房间里的成绩(含罚时调整)为准
     if (myResult) {
@@ -1159,7 +1167,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       return formatMs(myResult.t, settings.precision);
     }
     return formatMs(timer.displayMs, settings.precision);
-  }, [countdown, timer.phase, timer.inspectionDisplayMs, timer.displayMs, inspectionLimit, myResult, myPenalty, settings.hideTime, settings.precision, settings.runningPrecision]);
+  }, [runningClock, countdown, timer.phase, timer.inspectionDisplayMs, timer.displayMs, inspectionLimit, myResult, myPenalty, settings.hideTime, settings.precision, settings.runningPrecision]);
 
   const fontSize = `calc(clamp(48px, 10vw, 132px) * ${settings.timerFontScale})`;
 
@@ -1179,14 +1187,15 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     brand: <PageBackLink fallback="/" className="tb-btn shell-topbar-home" data-no-timer />,
     controls: <>
       {room && <TimerNetBattleEvent picker={{
+        ...toolbar.menu('event'),
         dataNoTimer: true,
         groups: eventPickerGroups,
         puzzleLabel: tr({ en: 'Puzzle', zh: '项目' }),
         selectedEvent: netEventToSelectorId(myEvent),
         onSelect: changeEvent
-      }} locked={!!myResult || !inRoundRoster} />}
-      {playersControl}
-      <TimerTrainingMenu currentEvent={netEventToSelectorId(room ? myEvent : lobbyEvent)} />
+      }} locked={eventLocked} />}
+      {playersControl?.(toolbar.menu('players'))}
+      <TimerTrainingMenu onOpenChange={toolbar.onTrainingChange} currentEvent={netEventToSelectorId(room ? myEvent : lobbyEvent)} />
     </>,
     actions: presenceControl
   };
@@ -1228,7 +1237,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       : myScr) : '';
   const renderRemoteCubeSlot = (playerId: string, live: NetBattleLiveCubePlayer, ownerLabel?: string, reconnecting = false) => (
     <TimerRemoteLiveCube playerId={playerId} live={live} ownerLabel={ownerLabel} reconnecting={reconnecting}
-      mode={settings.liveCubeView} finish={settings.liveCubeFinish} language={language} />);
+      mode={settings.liveCubeView} finish={settings.liveCubeFinish} turnSound={settings.liveCubeTurnSound} language={language} />);
   const ownLiveCubeSlot = bluetoothCube.facelets ? (
     <div className="shell-corner-net">
       <div className="shell-corner-net-imgbox">
@@ -1242,7 +1251,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
             facelets={bluetoothCube.facelets}
             moves={[...liveMoves]}
             algAnchored={algAnchored}
-            mode={settings.liveCubeView} finish={settings.liveCubeFinish}
+            mode={settings.liveCubeView} finish={settings.liveCubeFinish} turnSound={settings.liveCubeTurnSound}
             useGyro={settings.gyroEnabled}
             quatRef={settings.gyroEnabled ? gyroQuatRef : undefined}
             calibrateToken={calibrateNonce}
@@ -1304,15 +1313,14 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
     scramble: {
       font: settings.scrambleFont,
       fontScale: settings.scrambleFontScale,
-      hint: scrambleHint,
-      match: scrambleMatch,
+      ...guidance,
       scramble: displayScramble,
     },
     timing: {
       phase: timer.phase,
       colorClass: `${colorClass} tf-${settings.timerFont}`.trim(),
       fontScale: settings.timerFontScale,
-      digits: <TimerReadout text={digitsText} padHost={{ down: pressDown, up: timer.onPressUp, cancel: timer.cancelPress,
+      digits: <SoloDigits clock={runningClock} format={digitsText} padHost={{ down: pressDown, up: timer.onPressUp, cancel: timer.cancelPress,
             running: () => phaseRef.current === 'running', indicator: timer.phase === 'ready' ? 'ready' : timer.phase === 'holding' ? 'holding' : 'idle', enabled: inRoom && !overlayOpen && !cubeConnected }} />,
       surfaceRef: surfaceRef,
 
@@ -1339,7 +1347,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       ? <ReconstructReport key={recordedSolve.solve.id} solve={recordedSolve.solve} isZh={isZh} hideDate />
       : null}
     room={{
-      devices: timerSupportsNetBattleSmartCube(myEvent) ? <TimerDeviceCenter triggerRef={bluetoothButtonRef} ariaLabel={tr({ en: 'Timer devices', zh: '计时设备' })}
+      devices: timerSupportsNetBattleSmartCube(myEvent) ? <TimerDeviceCenter onMenuOpenChange={setDeviceMenuOpen} triggerRef={bluetoothButtonRef} ariaLabel={tr({ en: 'Timer devices', zh: '计时设备' })}
         menuLabel={tr({ en: 'Timer devices', zh: '计时设备' })} triggerLabel={tr({ en: 'Devices', zh: '设备' })}
         items={[{
           id: 'smart-cube', kind: 'smart-cube', active: cubeConnected,
@@ -1381,7 +1389,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
       stage: ownTimingStage,
       renderStage: (ownTimingSurface) => (activePkLock ? (
         <TimerNetPkArena room={room} pid={pid!} lock={activePkLock} liveCubePlayers={liveCubePlayers}
-          ownStatus={ownPkStatus} onRename={openRename} language={language} liveCubeView={settings.liveCubeView} liveCubeFinish={settings.liveCubeFinish}
+          ownStatus={ownPkStatus} onRename={openRename} language={language} liveCubeView={settings.liveCubeView} liveCubeFinish={settings.liveCubeFinish} liveCubeTurnSound={settings.liveCubeTurnSound}
           timerFont={settings.timerFont} timerFontScale={settings.timerFontScale} fontSize={fontSize}
           precision={settings.precision} clockOffsetMs={offsetRef.current}>{ownTimingSurface}</TimerNetPkArena>
       ) : ownTimingSurface),

@@ -11,12 +11,13 @@ import { useCalcStore, isMbfForEvent } from '../stores/calc_store';
 import {
   DNF_VALUE,
   formatTime, textToTime, textToMbfScore,
-  CalcEngine,
+  CalcEngine, compareResults,
 } from '../engine/calc_engine';
 import { isWR } from '../engine/wr_data';
 import { recordAndUpdate, nextCell, prevCell, navigateToCell, tryAutoAdvance, shouldAutoAdvance } from './Numpad';
 import { tr } from '@/i18n/tr';
 import { displayCuberName } from '@/lib/cuber-name-display';
+import { RecordBadge } from '@/components/RecordBadge';
 import PersonLink from '@/components/PersonLink';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
@@ -171,9 +172,6 @@ export function InputGrid({
   const isMove = state.event === '333fm';
   const isMo3 = sc === 3;
 
-  // NOTE: 当前聚焦的输入框 [playerIdx, solveIdx]
-  const inputRefs = useRef<(HTMLInputElement | null)[][]>([[], []]);
-
   // NOTE: 输入框值变更处理
   const handleBlur = useCallback((p: number, t: number, rawValue: string) => {
     if (readOnly) return;
@@ -190,14 +188,12 @@ export function InputGrid({
 
   // NOTE: 鼠标滚轮微调 — 每步 ±1 centisecond（0.01秒）
   // 必须用原生事件（非 passive）才能阻止页面滚动，React onWheel 默认 passive
-  const wheelHandlers = useRef<Map<HTMLInputElement, (e: WheelEvent) => void>>(new Map());
   const bindWheel = useCallback((el: HTMLInputElement | null, p: number, t: number) => {
-    // NOTE: 清理旧监听器
-    if (!el) return;
-    const prev = wheelHandlers.current.get(el);
-    if (prev) return; // 已绑定
+    if (!el || readOnly) return;
     const handler = (e: WheelEvent) => {
-      if (readOnly) return;
+      if (e.ctrlKey || e.metaKey || !e.deltaY) return;
+      const state = useCalcStore.getState();
+      if (!state.playerEnabled[p]) return;
       e.preventDefault();
       const absIdx = state.seedOn + p;
       const cur = state.times[absIdx]?.[t];
@@ -207,8 +203,8 @@ export function InputGrid({
       state.saveToUrl();
     };
     el.addEventListener('wheel', handler, { passive: false });
-    wheelHandlers.current.set(el, handler);
-  }, [state, readOnly]);
+    return () => el.removeEventListener('wheel', handler);
+  }, [readOnly]);
 
   // NOTE: tavg 提交（无小数点也按 textToTime 解析，1234 → 12.34）
   const commitTavg = useCallback((p: number, raw: string) => {
@@ -216,9 +212,9 @@ export function InputGrid({
     const absIdx = state.seedOn + p;
     const v = raw.trim();
     if (v === '' || v === '-') state.setTargetAvg(absIdx, 0);
-    else state.setTargetAvg(absIdx, textToTime(v));
+    else state.setTargetAvg(absIdx, isMbf ? textToMbfScore(v) : textToTime(v));
     state.saveToUrl();
-  }, [state, readOnly]);
+  }, [state, isMbf, readOnly]);
 
   // NOTE: 键盘导航 — time-cell zigzag + autoAdvance；tavg-cell 写到 targetAvg、不跳格
   // inputMode="none" 不会触发原生输入，所以数字/小数点/退格/DNF 全要手动处理
@@ -261,7 +257,7 @@ export function InputGrid({
       }
       if (isTavg) {
         // tavg 自动跳格 — 与 #1~#5 同样的触发规则
-        if (shouldAutoAdvance(input.value, state.event)) {
+        if (!isMbf && shouldAutoAdvance(input.value, state.event)) {
           commitTavg(p, input.value);
           const nxt = nextCell(p, -1);
           if (nxt) navigateToCell(nxt[0], nxt[1]);
@@ -347,7 +343,7 @@ export function InputGrid({
     }
 
     // Arrow/Escape/Ctrl+Z 由 Numpad 的全局 keydown 处理
-  }, [state, handleBlur, commitTavg, readOnly]);
+  }, [state, handleBlur, commitTavg, isMbf, readOnly]);
 
   // NOTE: 粘贴也只保留数字 / . / :，过滤掉其余字符
   const handlePaste = useCallback((e: React.ClipboardEvent) => {
@@ -426,7 +422,7 @@ export function InputGrid({
             if (v > 0) ranked.push({ idx: t, val: v });
           }
           // NOTE: DNF 值排最后
-          ranked.sort((a, b) => a.val - b.val);
+          ranked.sort((a, b) => compareResults(a.val, b.val, isMbf));
         }
 
         return (
@@ -468,7 +464,7 @@ export function InputGrid({
                 })}
                 defaultValue={(() => {
                   const ta = state.getTargetAvg(state.seedOn + p);
-                  return ta > 0 ? formatTime(ta, false, isMove, true) : '';
+                  return ta > 0 ? formatTime(ta, false, isMove, !isMbf) : '';
                 })()}
                 key={`tavg_${absIdx}_${state.getTargetAvg(absIdx)}_${enabled}`}
                 style={!enabled ? { opacity: 0.3 } : undefined}
@@ -516,14 +512,10 @@ export function InputGrid({
                     </span>
                   )}
                   {/* WR badge */}
-                  {wrSingle && <span className="wr-badge">WR</span>}
+                  {wrSingle && <RecordBadge record="WR" />}
                   <input
                     autoComplete="off"
-                    ref={el => {
-                      if (!inputRefs.current[p]) inputRefs.current[p] = [];
-                      inputRefs.current[p][t] = el;
-                      bindWheel(el, p, t);
-                    }}
+                    ref={el => bindWheel(el, p, t)}
                     className="time-cell calc-input"
                     type="text"
                     inputMode="none"

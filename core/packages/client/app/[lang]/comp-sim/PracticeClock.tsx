@@ -189,6 +189,7 @@ export default function PracticeClock({
       {manual && (
         <ManualEntryModal
           competition
+          slot={{ scramble, wca: null, scrambleSource: null, caseId: null }}
           currentScramble={scramble}
           event={event}
           onClose={() => setManual(false)}

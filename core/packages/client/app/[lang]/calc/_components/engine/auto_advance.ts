@@ -1,6 +1,11 @@
 // 判断当前 cell/行的输入是否已构成完整成绩 → 自动跳下一格 / 换行.
-// 输入网格按项目限制成绩范围，简易版文本框不限制。
-import { clampValue } from './calc_engine';
+// Typical minimum times are typing hints only. A manual commit always keeps
+// the entered time, even outside the normal range for an event.
+const autoAdvanceMin: Record<string, number> = {
+  '444': 1300, '555': 2600, '666': 5000, '777': 8000,
+  '333bf': 900, '444bf': 5000, '555bf': 10000,
+  '333oh': 500, '333fm': 1000, minx: 1800, '333ft': 1200,
+};
 
 /** 自动跳格 / 换行触发条件(纯函数,无副作用). */
 export function shouldAutoAdvance(rawVal: string, event?: string): boolean {
@@ -12,7 +17,7 @@ export function shouldAutoAdvance(rawVal: string, event?: string): boolean {
     if (afterDot.length >= 2 && /^\d{2}$/.test(afterDot)) return true;
   }
   // 长项目的前三位可能还不构成有效成绩，例如六阶的 5512 不能在 551 时跳格。
-  if (event && /^\d{3,4}$/.test(val) && clampValue(Number(val), event) !== Number(val)) return false;
+  if (event && /^\d{3,4}$/.test(val) && Number(val) < (autoAdvanceMin[event] ?? 0)) return false;
   // 规则 2: 首位 ≥ 3 的 3 位纯数字(如 "354"→3.54s)
   if (/^\d{3}$/.test(val) && parseInt(val[0], 10) >= 3) return true;
   // 规则 3: 4 位纯数字 1000~5959(如 "1234"→12.34s, "5959"→59.59s)

@@ -5,46 +5,21 @@
 
 export const DNF_VALUE = 1000000000;
 export const UNFINISHED_VALUE = 2000000000;
-// NOTE: 各模式合法值范围（centiseconds）— 全局 fallback
-export const MIN_TIME_VALUE = 30;       // 0.30s
-export const MAX_TIME_VALUE = 59999;    // 9:59.99
-
-// NOTE: 按项目上下限 [min, max]（centiseconds）
-// FMC: 步数×100，MBF/MBO: 得分×100
-const EVENT_LIMITS: Record<string, [number, number]> = {
-  '333': [250, 1999],     // 2.50 ~ 19.99
-  '222': [30, 999],       // 0.30 ~ 9.99
-  '444': [1300, 5999],    // 13.00 ~ 59.99
-  '555': [2600, 11999],   // 26.00 ~ 1:59.99
-  '666': [5000, 23999],   // 50.00 ~ 3:59.99
-  '777': [8000, 29999],   // 1:20.00 ~ 4:59.99
-  '333bf': [900, 29999],  // 9.00 ~ 4:59.99
-  '333fm': [1000, 4900],  // 10步 ~ 49步
-  '333oh': [500, 2999],   // 5.00 ~ 29.99
-  'minx': [1800, 11999],  // 18.00 ~ 1:59.99
-  'pyram': [60, 999],     // 0.60 ~ 9.99
-  'clock': [100, 1999],   // 1.00 ~ 19.99
-  'skewb': [60, 999],     // 0.60 ~ 9.99
-  'sq1': [250, 2999],     // 2.50 ~ 29.99
-  '444bf': [5000, 59999], // 50.00 ~ 9:59.99
-  '555bf': [10000, 59999],// 1:40.00 ~ 9:59.99
-  '333mbf': [100, 7000],  // 1分 ~ 70分
-  '333ft': [1200, 11999], // 12.00 ~ 1:59.99
-  'magic': [50, 500],     // 0.50 ~ 5.00
-  'mmagic': [50, 500],    // 0.50 ~ 5.00
-  '333mbo': [100, 7000],  // 1分 ~ 70分
-};
+// Allow the full time format HH:MM:SS.cc, independent of typical event speed.
+export const MIN_TIME_VALUE = 1;
+export const MAX_TIME_VALUE = 35_999_999;
 
 // NOTE: 当前项目 ID — 由外部在项目切换时设置
 let currentEvent = '333';
 export function setCurrentEvent(id: string): void { currentEvent = id; }
 
-// NOTE: 统一值 clamp — 根据当前项目查表选择上下限
+// FMC and multi-blind are stored in hundredths of moves / points.
 // 0 = 未填，DNF = 特殊标记，均不 clamp
 export function clampValue(val: number, event = currentEvent): number {
   if (val === 0 || val >= DNF_VALUE) return val;
-  const lim = EVENT_LIMITS[event];
-  if (lim) return Math.max(lim[0], Math.min(val, lim[1]));
+  if (event === '333fm' || event === '333mbf' || event === '333mbo') {
+    return Math.max(100, Math.min(val, 9999));
+  }
   return Math.max(MIN_TIME_VALUE, Math.min(val, MAX_TIME_VALUE));
 }
 
@@ -164,7 +139,7 @@ export function textToTime(s: string): number {
   return clampValue(time);
 }
 
-// NOTE: 多盲得分解析 — 纯整数输入（如 "56" → 5600）
+// NOTE: 多盲得分解析，兼容已有目标分的小数格式
 // 独立函数避免污染通用 textToTime 逻辑
 export function textToMbfScore(s: string): number {
   const dnf = 'dnf';
@@ -173,9 +148,11 @@ export function textToMbfScore(s: string): number {
       return DNF_VALUE;
     }
   }
-  const score = parseInt(s.replace(/\D/g, ''), 10);
+  const value = s.trim().replace(',', '.');
+  if (!/^\d+(?:\.\d{0,2})?$/.test(value)) return 0;
+  const score = Number(value);
   if (Number.isNaN(score) || score <= 0) return 0;
-  return clampValue(score * 100);
+  return clampValue(Math.round(score * 100));
 }
 
 // 从字符串中提取数字，digitsToInclude 限制截取位数（-1 表示不限）
@@ -242,19 +219,17 @@ export function reverseAvgToTime(sorted4: number[], targetAvg: number): number |
   return clampValue(Math.round(x));
 }
 
-// NOTE: 按平均值和最佳单次排序，返回索引数组
-export function getSortedIndices(test: number[], test2: number[], descending: boolean): number[] {
-  const len = test.length;
-  const indices = new Array<number>(len);
-  for (let i = 0; i < len; ++i) indices[i] = i;
-  // NOTE: descending = true 时降序排列（多盲得分模式：高分 = 好）
-  const dir = descending ? -1 : 1;
-  indices.sort((a, b) => {
-    if (test[a] < test[b] || (test[a] === test[b] && test2[a] < test2[b])) return -1 * dir;
-    if (test[a] > test[b] || (test[a] === test[b] && test2[a] > test2[b])) return 1 * dir;
-    return 0;
-  });
-  return indices;
+// 只有有效分数参与反向排序，DNF 与未完成在所有项目中都排在有效成绩后。
+export function compareResults(a: number, b: number, descending: boolean): number {
+  const left = a > 0 ? a : UNFINISHED_VALUE;
+  const right = b > 0 ? b : UNFINISHED_VALUE;
+  return descending && left < DNF_VALUE && right < DNF_VALUE ? right - left : left - right;
+}
+
+export function getSortedIndices(averages: number[], singles: number[], descending: boolean): number[] {
+  return averages.map((_, i) => i).sort((a, b) =>
+    compareResults(averages[a], averages[b], descending)
+    || compareResults(singles[a], singles[b], descending));
 }
 
 // NOTE: 最佳单次成绩（忽略 0 和 DNF）
@@ -323,7 +298,7 @@ export const CalcEngine = {
 
   // 主入口 — 返回值中 null 表示该指标无法计算（数据不足）
   // mo3Mode: true 时使用 Mo3 计算（算术均值，无 BPA/WPA 等）
-  compute(times: number[], mo3Mode: boolean): ComputeResult | null {
+  compute(times: number[], mo3Mode: boolean, descending = false): ComputeResult | null {
     const n = times.length;
     const filled = times.filter(t => t > 0);
     if (filled.length === 0) return null;
@@ -333,10 +308,18 @@ export const CalcEngine = {
     const nonDnf = sorted.filter(t => t < DNF_VALUE);
 
     const result: ComputeResult = {
-      best: nonDnf.length > 0 ? nonDnf[0] : DNF_VALUE,
-      worst: filled.length > 0 ? sorted[sorted.length - 1] : null,
+      best: getBestSingle(filled, descending),
+      worst: descending && !dnfCount ? sorted[0] : sorted[sorted.length - 1],
       complete: false,
     };
+
+    // Compute the fifth-attempt bounds before the full-round checks. The
+    // hypothetical zero is discarded as best, including when one attempt failed.
+    if (!mo3Mode && n === 5 && filled.length >= 4) {
+      const firstFour = filled.slice(0, 4);
+      result.bpa = getAverage([...firstFour, 0], true);
+      result.wpa = getAverage([...firstFour, DNF_VALUE], true);
+    }
 
     if (filled.length < n) {
       return result;
@@ -347,26 +330,6 @@ export const CalcEngine = {
       // NOTE: Mo3 模式 — 算术均值，无 BPA/WPA/BestC/WorstC/BAo5/WAo5
       result.avg = (dnfCount > 0) ? DNF_VALUE
         : Math.round(filled.reduce((s, v) => s + v, 0) / n);
-
-      // Mo2 / Mo3 — 连续 N 次的最佳算术均值
-      for (let nn = 2; nn <= 3; nn++) {
-        const key = 'mo' + nn;
-        if (dnfCount > 0) {
-          result[key] = DNF_VALUE;
-        } else {
-          let bestMean = Infinity;
-          for (let i = 0; i <= n - nn; i++) {
-            let sum = 0;
-            let hasDnf = false;
-            for (let j = i; j < i + nn; j++) {
-              if (times[j] >= DNF_VALUE) { hasDnf = true; break; }
-              sum += times[j];
-            }
-            if (!hasDnf) bestMean = Math.min(bestMean, Math.round(sum / nn));
-          }
-          result[key] = bestMean === Infinity ? DNF_VALUE : bestMean;
-        }
-      }
     } else {
       // NOTE: Ao5 模式
       // ── Ao5 ──
@@ -385,24 +348,6 @@ export const CalcEngine = {
       result.mo5 = (dnfCount > 0) ? DNF_VALUE
         : Math.round(filled.reduce((s, v) => s + v, 0) / 5);
 
-      // ── BPA / WPA ──
-      if (times.length === 5) {
-        const baseForPa = filled.slice(0, 4);
-        if (baseForPa.length === 4) {
-          const bpaArr = [...baseForPa, 0].sort((a, b) => a - b);
-          const bpaDnf = bpaArr.filter(t => t >= DNF_VALUE).length;
-          result.bpa = (bpaDnf >= 2) ? DNF_VALUE
-            : Math.round((bpaArr[1] + bpaArr[2] + bpaArr[3]) / 3);
-          const wpaArr = [...baseForPa, DNF_VALUE].sort((a, b) => a - b);
-          const wpaDnf = wpaArr.filter(t => t >= DNF_VALUE).length;
-          result.wpa = (wpaDnf >= 2) ? DNF_VALUE
-            : Math.round((wpaArr[1] + wpaArr[2] + wpaArr[3]) / 3);
-        } else {
-          result.bpa = null;
-          result.wpa = null;
-        }
-      }
-
       // ── BestC / Median / WorstC — 计入成绩的最好/中位/最差 ──
       if (dnfCount >= 2) {
         result.bestC = result.median = result.worstC = DNF_VALUE;
@@ -411,26 +356,18 @@ export const CalcEngine = {
         result.median = sorted[2];
         result.worstC = sorted[3];
       }
+    }
 
-      // ── Mo2 ~ Mo4 — 连续 N 次的最佳算术均值 ──
-      for (let nn = 2; nn <= 4; nn++) {
-        const key = 'mo' + nn;
-        if (dnfCount > 0) {
-          result[key] = DNF_VALUE;
-        } else {
-          let bestMean = Infinity;
-          for (let i = 0; i <= 5 - nn; i++) {
-            let sum = 0;
-            let hasDnf = false;
-            for (let j = i; j < i + nn; j++) {
-              if (times[j] >= DNF_VALUE) { hasDnf = true; break; }
-              sum += times[j];
-            }
-            if (!hasDnf) bestMean = Math.min(bestMean, Math.round(sum / nn));
-          }
-          result[key] = bestMean === Infinity ? DNF_VALUE : bestMean;
-        }
+    // DNF 只淘汰包含它的窗口，不能把其他连续有效成绩一起作废。
+    for (let size = 2; size <= (mo3Mode ? 3 : 4); size++) {
+      let best = DNF_VALUE;
+      for (let i = 0; i <= n - size; i++) {
+        const window = times.slice(i, i + size);
+        if (window.some(t => t >= DNF_VALUE)) continue;
+        const mean = Math.round(window.reduce((sum, t) => sum + t, 0) / size);
+        if (compareResults(mean, best, descending) < 0) best = mean;
       }
+      result['mo' + size] = best;
     }
 
     // NOTE: 以下指标 Mo3/Ao5 通用
@@ -462,43 +399,23 @@ export const CalcEngine = {
   computeThresholds(times5: number[], tavg: number): ThresholdResult | null {
     if (!tavg || tavg <= 0 || tavg >= DNF_VALUE) return null;
 
-    const filled = times5.filter(t => t > 0 && t < DNF_VALUE);
+    const filled = times5.filter(t => t > 0);
     const result: ThresholdResult = {};
+    // 四次已知成绩可包含 DNF。计入的三次成绩之和最多允许多 1 厘秒（四舍五入）。
+    const limit = 3 * tavg + 1;
+    const threshold = (known: number[]) => {
+      const [first, second, third, last] = known.sort((a, b) => a - b);
+      if (third >= DNF_VALUE) return null;
+      const remaining = limit - second - third;
+      if (remaining < first || remaining <= 0) return null;
+      return last < DNF_VALUE && remaining >= last ? DNF_VALUE : remaining;
+    };
 
-    // ── t#5: 已有 4 次，第 5 把最多多少才能 Ao5 ≤ tavg ──
-    if (filled.length >= 4) {
-      const s = [...filled.slice(0, 4)].sort((a, b) => a - b);
-      if (s[1] + s[2] + s[3] <= 3 * tavg + 1) {
-        result.t5 = DNF_VALUE; // 即使 DNF 也能达标
-      } else {
-        const threshold = 3 * tavg + 1 - s[1] - s[2];
-        if (threshold < 0 || s[0] + s[1] + s[2] > 3 * tavg + 1) {
-          result.t5 = null; // 不可能达标
-        } else {
-          result.t5 = threshold;
-        }
-      }
-    }
-
-    // ── t#4: 已有 3 次成绩，求第 4 把阈值 ──
+    if (filled.length >= 4) result.t5 = threshold(filled.slice(0, 4));
     if (filled.length >= 3) {
-      const s3 = [...filled.slice(0, 3)].sort((a, b) => a - b);
-      const sumS3 = s3[0] + s3[1] + s3[2];
-
-      // WPA 场景
-      if (sumS3 <= 3 * tavg + 1) {
-        result.t4wpa = 3 * tavg + 1 - s3[1] - s3[2];
-      } else {
-        result.t4wpa = null;
-      }
-
-      // BPA 场景
-      if (sumS3 <= 3 * tavg + 1) {
-        result.t4bpa = DNF_VALUE; // ANY — x 无论多大都达标
-      } else {
-        const bpaMax = 3 * tavg + 1 - s3[0] - s3[1];
-        result.t4bpa = bpaMax >= 0 ? bpaMax : null;
-      }
+      const firstThree = filled.slice(0, 3);
+      result.t4wpa = threshold([...firstThree, DNF_VALUE]);
+      result.t4bpa = threshold([...firstThree, 0]);
     }
 
     return result;
@@ -512,8 +429,10 @@ export const CalcEngine = {
   getGhostBar(times: number[], tavg: number): GhostBarResult | null {
     if (!tavg || tavg <= 0 || tavg >= DNF_VALUE) return null;
 
-    const filled = times.filter(t => t > 0 && t < DNF_VALUE);
-    if (filled.length < 3 || filled.length >= times.length) return null;
+    const slotIndex = times.indexOf(0);
+    if (times.length !== 5 || slotIndex === -1) return null;
+    const filled = times.filter(t => t > 0);
+    if (filled.length < 3) return null;
 
     const th = this.computeThresholds(times, tavg);
     if (!th) return null;
@@ -522,25 +441,25 @@ export const CalcEngine = {
       // 第 4 柱的幽灵柱
       if (th.t4wpa !== undefined && th.t4wpa !== null) {
         return th.t4wpa >= DNF_VALUE
-          ? { value: DNF_VALUE, type: 'any', slotIndex: 3 }
-          : { value: th.t4wpa, type: 'safe', slotIndex: 3 };
+          ? { value: DNF_VALUE, type: 'any', slotIndex }
+          : { value: th.t4wpa, type: 'safe', slotIndex };
       }
       if (th.t4bpa !== undefined && th.t4bpa !== null) {
         return th.t4bpa >= DNF_VALUE
-          ? { value: DNF_VALUE, type: 'any', slotIndex: 3 }
-          : { value: th.t4bpa, type: 'conditional', slotIndex: 3 };
+          ? { value: DNF_VALUE, type: 'any', slotIndex }
+          : { value: th.t4bpa, type: 'conditional', slotIndex };
       }
-      return { value: 0, type: 'impossible', slotIndex: 3 };
+      return { value: 0, type: 'impossible', slotIndex };
     }
 
     if (filled.length === 4) {
       // 第 5 柱的幽灵柱
       if (th.t5 !== undefined && th.t5 !== null) {
         return th.t5 >= DNF_VALUE
-          ? { value: DNF_VALUE, type: 'any', slotIndex: 4 }
-          : { value: th.t5, type: 'safe', slotIndex: 4 };
+          ? { value: DNF_VALUE, type: 'any', slotIndex }
+          : { value: th.t5, type: 'safe', slotIndex };
       }
-      return { value: 0, type: 'impossible', slotIndex: 4 };
+      return { value: 0, type: 'impossible', slotIndex };
     }
 
     return null;

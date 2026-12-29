@@ -43,6 +43,7 @@ import { FaceletsCube } from '@/components/FaceletsCube';
 import { categoryCardFacelets } from '@/lib/lsll/model';
 import '../alg.css';
 import { tr } from '@/i18n/tr';
+import { useAlgWriteFeedback } from '@/hooks/useAlgWriteFeedback';
 import { parseAsBoolean } from 'nuqs';
 import Sq1ToolNav from '@/components/Sq1ToolNav';
 import SortableCard from '@/components/SortableCard';
@@ -204,6 +205,7 @@ export default function AlgPuzzleClient({ initialCatalog = null }: { initialCata
   const router = useRouter();
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
+  const feedback = useAlgWriteFeedback();
   // 窄屏这排卡片是四列(alg.css 的 480 断点),96px 的图会撑破格子 —— 图跟着降档。
   const narrow = useIsMobile(480);
   const thumbSize = narrow ? 60 : 96;
@@ -323,7 +325,7 @@ export default function AlgPuzzleClient({ initialCatalog = null }: { initialCata
     setSetOrder(next);
     reorderAlgCatalog(puzzle, next).catch(error => {
       console.error('set reorder failed', error);
-      alert(tr({ zh: `排序失败：${error.message}`, en: `Reorder failed: ${error.message}` }));
+      feedback.reorderFailed(error);
       setSetOrder(current);
     });
   };
@@ -382,6 +384,7 @@ export default function AlgPuzzleClient({ initialCatalog = null }: { initialCata
 
   return (
     <div className="alg-root">
+      {feedback.dialog}
       <div className="alg-cat-header alg-cat-header--puzzle">
         <PageHeading titleClassName="alg-cat-title">{tr({ zh: '公式库', en: 'Algorithm DB' })}</PageHeading>
         {/* 项目切换:原落地页那一排卡片压成一个下拉,每项仍是真链接 */}

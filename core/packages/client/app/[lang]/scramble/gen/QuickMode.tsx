@@ -16,6 +16,9 @@ import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import EventScrambleOptions from './EventScrambleOptions';
 import { BATCH_SCRAMBLE_MAX } from '@cuberoot/shared/site-assistant';
 import NumberCommitInput from '@/components/NumberCommitInput';
+import { use222Mode } from '@/lib/scramble-222-mode';
+import { use333Mode } from '@/lib/scramble-333-mode';
+import { use555Mode } from '@/lib/scramble-555-mode';
 import { useIvyMode } from '@/hooks/useIvyMode';
 import { useRediMode } from '@/lib/scramble-redi-mode';
 import { EventIcon } from '@/components/EventIcon';
@@ -78,6 +81,7 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
   const [genProgress, setGenProgress] = useState<{ done: number; total: number } | null>(null);
   const { copiedKey, copy, reset: resetCopy } = useCopy();
   const [pdfBuilding, setPdfBuilding] = useState(false);
+  const [pdfFailed, setPdfFailed] = useState(false);
   const [pdfProgress, setPdfProgress] = useState<{ done: number; total: number } | null>(null);
   /** 每个 event 的批次计时 — wall = 该 event 第一个 scramble 开始到最后一个完成的实际墙钟。 */
   const [timing, setTiming] = useState<Record<string, { wallMs: number; avgMs: number; firstMs: number; count: number }>>({});
@@ -161,24 +165,31 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
   const lastCountRef = useRef(count);
   const lastTickRef = useRef(tick);
   const [ivyMode] = useIvyMode();
-  const lastIvyModeRef = useRef(ivyMode);
   const [rediMode] = useRediMode();
-  const lastRediModeRef = useRef(rediMode);
+  const [mode222] = use222Mode();
+  const [mode333] = use333Mode();
+  const [mode555] = use555Mode();
+  const modes = useMemo<Record<string, string>>(() => ({
+    '222': mode222, '333': mode333, '333ft': mode333, '333mbo': mode333,
+    '555': mode555, ivy: ivyMode, redi_cube: rediMode,
+  }), [mode222, mode333, mode555, ivyMode, rediMode]);
+  const lastModesRef = useRef(modes);
   useEffect(() => {
     if (subMode !== 'batch') return;
     const fullRegen = count !== lastCountRef.current || tick !== lastTickRef.current;
     const requestedByUser = tick !== lastTickRef.current;
-    const ivyChanged = ivyMode !== lastIvyModeRef.current;
-    lastIvyModeRef.current = ivyMode;
-    const rediChanged = rediMode !== lastRediModeRef.current;
-    lastRediModeRef.current = rediMode;
+    const previousModes = lastModesRef.current;
+    lastModesRef.current = modes;
     lastCountRef.current = count;
     lastTickRef.current = tick;
 
     const existing = generated;
     const toGenerate = fullRegen
       ? eventsOrdered
-      : eventsOrdered.filter((ev) => !(ev in existing) || (ev === 'redi_cube' && rediChanged) || (ev === 'ivy' && ivyChanged));
+      : eventsOrdered.filter((ev) => {
+        const source = isShapeModEvent(ev) ? shapeModSourceEvent(ev)! : ev;
+        return !(ev in existing) || modes[source] !== previousModes[source];
+      });
     const toKeep = fullRegen
       ? new Set<string>()
       : new Set(eventsOrdered.filter((ev) => ev in existing && !toGenerate.includes(ev)));
@@ -210,11 +221,12 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
     setLoading(true);
     setFailedEvents((prev) => prev.filter((ev) => toKeep.has(ev)));
     resetCopy();
-    if (fullRegen) {
-      setGenerated({});
-      setTiming({});
-      setBatchWallMs(null);
-    }
+    setPdfFailed(false);
+    // Drop invalidated rows before awaiting the engine. A second settings
+    // change must not mistake the old batch for a completed new one.
+    setGenerated((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => toKeep.has(id))));
+    setTiming((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => toKeep.has(id))));
+    if (fullRegen) setBatchWallMs(null);
     const total = toGenerate.length * count;
     let done = 0;
     setGenProgress({ done: 0, total });
@@ -307,7 +319,7 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
       setGenProgress(null);
     });
     return () => { reqIdRef.current++; };
-  }, [subMode, eventsKey, count, tick, rediMode, ivyMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [subMode, eventsKey, count, tick, modes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const regenerate = () => setTick((n) => n + 1);
 
@@ -336,6 +348,7 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
 
   const downloadPdf = async () => {
     if (totalScrambles === 0) return;
+    setPdfFailed(false);
     setPdfBuilding(true);
     setPdfProgress({ done: 0, total: 1 });
     try {
@@ -368,14 +381,14 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${titleStem}-${today}.pdf`.replace(/[^\w一-龥-]+/g, '_');
+      link.download = `${titleStem.replace(/[^\w一-龥-]+/g, '_')}-${today}.pdf`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (err) {
       console.error('[gen/practice] pdf failed', err);
-      alert(`PDF generation failed: ${err instanceof Error ? err.message : String(err)}`);
+      setPdfFailed(true);
     } finally {
       setPdfBuilding(false);
       setPdfProgress(null);
@@ -508,6 +521,9 @@ export default function QuickMode({ t, subMode, preset, showPreview, onTogglePre
         </div>
       </div>
 
+      {pdfFailed && totalScrambles > 0 && (
+        <p role="alert">{t('PDF 生成失败，请重新下载。', 'Could not generate the PDF. Try downloading it again.')}</p>
+      )}
       {subMode === 'batch' && failedEvents.some((ev) => events.has(ev)) && (
         <p role="alert">{t('生成失败，可重新生成：', 'Generation failed; regenerate to retry: ')}
           {failedEvents.filter((ev) => events.has(ev)).map((ev) => eventDisplayName(ev, isZh)).join(', ')}

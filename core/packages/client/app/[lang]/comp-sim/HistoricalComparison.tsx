@@ -7,7 +7,7 @@ import Paginator from '@/components/wca-stats/Paginator';
 import { useT } from '@/hooks/useT';
 import { tr, useLang } from '@/i18n/tr';
 import { formatWcaResult } from '@/lib/wca-format-result';
-import { advancesFromRound, buildCompSimLeaderboard, type PracticeSession } from '@/lib/comp-sim';
+import { advancesFromRound, buildCompSimLeaderboard, comparisonPagination, type PracticeSession } from '@/lib/comp-sim';
 
 export function HistoricalComparison({ session, result }: { session: PracticeSession; result: RoundResult }) {
   const t = useT();
@@ -30,7 +30,8 @@ export function HistoricalComparison({ session, result }: { session: PracticeSes
     [session, round, result],
   );
 
-  const comparison = leaderboard.find((row) => row.kind === 'sim');
+  const ownIndex = leaderboard.findIndex((row) => row.kind === 'sim');
+  const comparison = leaderboard[ownIndex];
   const condition = round?.detail.advancementCondition;
   const advances =
     comparison && condition && round
@@ -38,12 +39,13 @@ export function HistoricalComparison({ session, result }: { session: PracticeSes
       : null;
 
   const [comparisonSize, setComparisonSize] = useState(50);
-  const ownPage = (size: number) => Math.floor(leaderboard.findIndex((row) => row.kind === 'sim') / size) + 1;
-  const [comparisonPage, setComparisonPage] = useState(() => ownPage(comparisonSize));
+  const [requestedPage, setRequestedPage] = useState<number | null>(null);
+  const { page, totalPages, offset } = comparisonPagination(leaderboard.length, comparisonSize, ownIndex, requestedPage);
+  if (!comparison) return null;
   return (
     <>
       <strong>
-        {t('模拟排名', 'Simulated rank')} #{comparison?.rank} / {leaderboard.length}
+        {t('模拟排名', 'Simulated rank')} #{comparison.rank} / {leaderboard.length}
         {advances !== null &&
           (advances ? t('，达到晋级条件', ', would advance') : t('，未达到晋级条件', ', would not advance'))}
       </strong>
@@ -58,33 +60,33 @@ export function HistoricalComparison({ session, result }: { session: PracticeSes
           })}
         </p>
         <p>
-          {tr({ zh: '本次训练的对照排名', en: 'Your practice comparison rank' })}: #{comparison?.rank}
+          {tr({ zh: '本次训练的对照排名', en: 'Your practice comparison rank' })}: #{comparison.rank}
         </p>
         <Paginator
-          page={comparisonPage}
-          totalPages={Math.max(1, Math.ceil(leaderboard.length / comparisonSize))}
+          page={page}
+          totalPages={totalPages}
           size={comparisonSize}
           pageSizeOptions={[25, 50, 100]}
           isZh={isZh}
           className="practice-pagination"
-          onPageChange={setComparisonPage}
+          onPageChange={setRequestedPage}
           onSizeChange={(size) => {
             setComparisonSize(size);
-            setComparisonPage(ownPage(size));
+            setRequestedPage(null);
           }}
         />
-        <div className="practice-table-scroll">
+        <div className="practice-table-scroll" data-table-scroll>
           <table className="sticky-thead">
             <thead>
               <tr>
-                <th>{tr({ zh: '对照排名', en: 'Comparison rank' })}</th>
-                <th className="wca-person-column">{tr({ zh: '选手', en: 'Competitor' })}</th>
-                <th>{tr({ zh: '成绩', en: 'Result' })}</th>
+                <th scope="col">{tr({ zh: '对照排名', en: 'Comparison rank' })}</th>
+                <th scope="col" className="wca-person-column">{tr({ zh: '选手', en: 'Competitor' })}</th>
+                <th scope="col">{tr({ zh: '成绩', en: 'Result' })}</th>
               </tr>
             </thead>
             <tbody>
               {leaderboard
-                .slice((comparisonPage - 1) * comparisonSize, comparisonPage * comparisonSize)
+                .slice(offset, offset + comparisonSize)
                 .map((row) => (
                   <tr
                     key={`${row.kind}:${row.wcaId}`}

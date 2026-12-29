@@ -59,8 +59,9 @@ it('loads only the requested guide from the website in installed clients', async
   })));
   expect(container.querySelector('video')).toBeNull();
   const buttons = container.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]');
-  expect(buttons).toHaveLength(2);
-  for (const [index, file] of ['cstimer-v2.mp4', 'dctimer-android-v1.mp4'].entries()) {
+  const files = ['cstimer-v2.mp4', 'dctimer-android-v1.mp4', 'dctimer-ios-v1.mp4'];
+  expect(buttons).toHaveLength(files.length);
+  for (const [index, file] of files.entries()) {
     const dialog = container.querySelectorAll('dialog')[index]!;
     dialog.showModal = () => { dialog.open = true; };
     await act(async () => buttons[index]!.click());

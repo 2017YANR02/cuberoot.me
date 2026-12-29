@@ -2,31 +2,31 @@
 // 蒙特卡洛估计、几何分布中位数、KDE 采样 + 进步幅度缩放
 // 对应原版 app.js#505-795
 
+import { formatWcaResult } from '@/lib/wca-format-result';
 import { useCalcStore, solveCountForEvent, isMbfForEvent } from '../stores/calc_store';
-import { getAverage, clampValue } from '../engine/calc_engine';
+import { DNF_VALUE, getAverage, clampValue } from '../engine/calc_engine';
 import { sampleKDE, getAo100, getWR } from '../engine/wr_data';
 
 // NOTE: 蒙特卡洛估计参数
 const SIM_MAX = 1000000;      // 单轮最大模拟次数（fallback 用）
 const SIM_ESTIMATE_N = 100000; // 估计 p 的采样量
 
-// NOTE: 选手进步幅度 — 滑杆值 -20~100，代表百分比
-// 保持在模块级以供 sampleOneSolve 使用
-let playerProgress = [0, 0];
-
-// NOTE: 读写进步幅度
-export function getProgress(p: number): number { return playerProgress[p]; }
-export function setProgress(p: number, val: number): void { playerProgress[p] = val; }
+export function setProgress(p: number, val: number): void {
+  useCalcStore.setState(s => {
+    const progress = s.progress.slice();
+    progress[p] = val;
+    return { progress };
+  });
+}
 
 // NOTE: 计算进度缩放因子
 // 正值（进步）：α = 1 − (progress/100) × (1 − T/μ_kde) — 朝 Target 锚定
 // 负值（退步）：α = 1 − progress/100 — 直接百分比（-50% → α=1.5，慢 50%）
 // 原版 app.js#520-536
 export function getScaleFactor(p: number): number {
-  const progress = playerProgress[p] / 100;
-  if (progress === 0) return 1;
-
   const state = useCalcStore.getState();
+  const progress = state.progress[p] / 100;
+  if (progress === 0) return 1;
 
   // NOTE: 负值方向用直接百分比 — 不受 Target 约束
   if (progress < 0) {
@@ -35,48 +35,26 @@ export function getScaleFactor(p: number): number {
 
   // NOTE: 正值方向保留 Target 锚定公式
   const target = state.getTargetAvg(state.seedOn + p);
-  const ao100 = getAo100(state.event);
-  if (!ao100 || !target || target <= 0) return 1;
-  const mu = ao100[p]; // centiseconds
-  if (mu <= 0) return 1;
+  const mu = getAo100(state.event, p);
+  if (!mu || mu <= 0 || target <= 0 || target >= DNF_VALUE) return 1;
   return 1 - progress * (1 - target / mu);
 }
 
 // NOTE: 更新滑杆 info 标签文本 + 颜色
 // 原版 app.js#540-577
 export function getProgressInfo(p: number): { text: string; color: string } {
-  const pct = playerProgress[p];
   const state = useCalcStore.getState();
-  const ao100Arr = getAo100(state.event);
-
-  if (pct === 0) {
-    if (ao100Arr) {
-      return { text: `0% (${(ao100Arr[p] / 100).toFixed(2)}s)`, color: '' };
-    }
-    return { text: '0%', color: '' };
-  }
-
-  const alpha = getScaleFactor(p);
-  if (ao100Arr) {
-    const estAvg = ao100Arr[p] * alpha / 100;
-    let text: string;
-    if (pct > 0) {
-      text = `+${pct}% (↓${estAvg.toFixed(2)}s)`;
-    } else {
-      text = `${pct}% (↑${estAvg.toFixed(2)}s)`;
-    }
-    const target = state.getTargetAvg(state.seedOn + p);
-    let color = '';
-    if (pct < 0) {
-      color = '#c62828'; // 退步 = 红色
-    } else if (target && estAvg * 100 < target) {
-      color = '#2e7d32'; // 能赢 = 绿色
-    }
-    return { text, color };
-  }
+  const pct = state.progress[p];
+  const percent = (pct > 0 ? '+' : '') + pct + '%';
+  const ao100 = getAo100(state.event, p);
+  const color = pct < 0 ? 'var(--destructive)' : '';
+  if (!ao100 || isMbfForEvent(state.event)) return { text: percent, color };
+  const estimate = Math.round(ao100 * getScaleFactor(p));
+  const target = state.getTargetAvg(state.seedOn + p);
+  const direction = pct > 0 ? '↓' : pct < 0 ? '↑' : '';
   return {
-    text: (pct > 0 ? '+' : '') + pct + '%',
-    color: pct < 0 ? '#c62828' : '',
+    text: `${percent} (${direction}${formatWcaResult(estimate, state.event, 'average')})`,
+    color: pct > 0 && estimate < target && target < DNF_VALUE ? 'var(--signal-success)' : color,
   };
 }
 
@@ -88,10 +66,10 @@ export function sampleOneSolve(p: number): number {
   let cs = sampleKDE(state.event, p);
 
   if (cs === null) {
-    const ao100 = getAo100(state.event);
+    const ao100 = getAo100(state.event, p);
     let muLn: number;
     if (ao100) {
-      muLn = Math.log(ao100[p] / 100);
+      muLn = Math.log(ao100 / 100);
     } else {
       const avgWr = getWR(state.event, 'average');
       muLn = avgWr ? Math.log(avgWr / 100) : 1.48;
@@ -101,14 +79,15 @@ export function sampleOneSolve(p: number): number {
     cs = clampValue(Math.round(Math.exp(muLn + 0.12 * z) * 100));
   }
 
-  if (state.event === '333fm') cs = Math.round(cs / 100) * 100;
   if (isMbf) cs = (Math.floor(Math.random() * 50) + 10) * 100;
 
   // NOTE: 应用进步/退步幅度缩放（非 mbf 时）
-  if (!isMbf && playerProgress[p] !== 0) {
+  if (!isMbf && state.progress[p] !== 0) {
     const alpha = getScaleFactor(p);
-    cs = clampValue(Math.round(cs * alpha));
+    cs = clampValue(Math.round(cs * alpha), state.event);
   }
+  // A simulated single must be a whole move even after scaling and clamping.
+  if (state.event === '333fm') return Math.min(99, Math.max(1, Math.round(cs / 100))) * 100;
   return cs;
 }
 
@@ -162,7 +141,7 @@ export interface SimResult {
   probB?: number;
   winnerA?: boolean;   // A 是否获胜
   winnerB?: boolean;
-  error?: string;
+  error?: { zh: string; en: string };
 }
 
 // NOTE: 单选手模拟 — 估计 p 后用公式算理论中位数
@@ -170,13 +149,16 @@ export interface SimResult {
 export function simulateForPlayer(p: number): SimResult {
   const state = useCalcStore.getState();
   const target = state.getTargetAvg(state.seedOn + p);
-  if (target <= 0) return { mode: 'geo', error: 'Please set a Target Avg first.' };
-  if (!state.playerEnabled[p]) return { mode: 'geo', error: 'Player is not enabled.' };
+  if (target <= 0) return { mode: 'geo', error: { zh: '请先设置目标平均。', en: 'Set a target average first.' } };
+  if (!state.playerEnabled[p]) return { mode: 'geo', error: { zh: '请先启用这名选手。', en: 'Enable this player first.' } };
 
   // NOTE: 估计达标概率 p̂
   const prob = estimateP(p, target);
   if (prob <= 0) {
-    return { mode: 'geo', error: `Target too hard — 0 out of ${SIM_ESTIMATE_N.toLocaleString()} simulations beat the target.` };
+    return { mode: 'geo', error: {
+      zh: `${SIM_ESTIMATE_N.toLocaleString()} 次模拟都未达标，请调整目标。`,
+      en: `None of the ${SIM_ESTIMATE_N.toLocaleString()} simulations reached the target. Try a different target.`,
+    } };
   }
 
   // NOTE: 理论中位数
@@ -205,7 +187,7 @@ export function simulateForPlayer(p: number): SimResult {
 export function simulateRace(): SimResult {
   const state = useCalcStore.getState();
   if (!state.playerEnabled[0] || !state.playerEnabled[1]) {
-    return { mode: 'winrate', error: 'Both players must be enabled.' };
+    return { mode: 'winrate', error: { zh: '请先启用两名选手。', en: 'Enable both players first.' } };
   }
 
   const isMbf = isMbfForEvent(state.event);
@@ -243,7 +225,10 @@ export function simulateRace(): SimResult {
 
   const total = winsA + winsB;
   if (total === 0) {
-    return { mode: 'winrate', error: 'All 100,000 rounds ended in a draw!' };
+    return { mode: 'winrate', error: {
+      zh: `${SIM_ESTIMATE_N.toLocaleString()} 轮模拟全部平局。`,
+      en: `All ${SIM_ESTIMATE_N.toLocaleString()} rounds ended in a draw.`,
+    } };
   }
 
   const rateA = winsA / total;

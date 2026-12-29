@@ -9,7 +9,7 @@ export type FingerLang = keyof typeof languages;
 export const languageParam = parseAsStringEnum<FingerLang>(['zh', 'en', 'ja']);
 export const FingerLocale = createContext<FingerLang>('en');
 const japanese: Record<string, string> = {
-  公式集: '手順セット', 搜索公式: '手順を検索', 返回公式列表: '一覧に戻る', 标准公式: '標準手順',
+  变体: 'バリエーション', 公式集: '手順セット', 搜索公式: '手順を検索', 返回公式列表: '一覧に戻る', 标准公式: '標準手順',
   '加载中…': '読み込み中…', 没有匹配的公式: '該当する手順がありません', 暂无数据: 'データがありません',
   该魔方暂无公式集: 'このパズルには手順集がありません', 锚定: '基準', 终点: '終了時', 起点: '開始時',
   锚定起点或终点: '開始状態と終了状態のどちらを固定するか選択', 选择将公式的起点或终点固定为指定状态: '指定した状態を開始時または終了時に固定します',

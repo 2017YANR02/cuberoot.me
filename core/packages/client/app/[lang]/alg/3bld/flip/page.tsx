@@ -5,7 +5,7 @@
 // state build (randomEdge1 + exCode), m2pSolve each, output scramble list.
 
 import PageHeading from '@/components/PageHeading';
-import { useCallback, useEffect, useState, type JSX } from 'react';
+import { useState, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play } from '@app-foundation/icons/lucide';
 import BoolToggle from '@/components/BoolToggle';
@@ -22,7 +22,7 @@ import {
   shuffle,
 } from '../_lib/state-gen';
 import { posChichu, eglobalState, globalState } from '../_lib/lettering';
-import { m2pSolve, prewarm } from '../_lib/m2p-bridge';
+import { useScrambleBatch } from '../_components/useScrambleBatch';
 import '../3bld.css';
 import { tr } from '@/i18n/tr';
 
@@ -30,83 +30,74 @@ import { tr } from '@/i18n/tr';
 const INPUT_CODE_STR = 'bdfhjlnprtxz';
 
 export default function FlipTrainerPage(): JSX.Element {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language.startsWith('zh');
+  useTranslation();
 
   const hydrated = useBldConfigHydrated();
   const config = useBldConfigStore((s) => s.config);
 
   const [cornerScramble, setCornerScramble] = useState(false);
-  const [scrambles, setScrambles] = useState<string[]>([]);
-  const [info, setInfo] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { busy, error, scrambles, setScrambles, info, setInfo, run } = useScrambleBatch();
 
-  useEffect(() => {
-    prewarm();
-  }, []);
+  const generate = () => {
+    return run(async solve => {
+      // Upstream lowercases the edge-buffer select value.
+      const eBuffer = config.eBuf.toLowerCase();
+      const bufPos = posChichu(eBuffer);
 
-  const generate = useCallback(async () => {
-    setBusy(true);
-    setScrambles([]);
-    setInfo('');
-
-    // Upstream lowercases the edge-buffer select value.
-    const eBuffer = config.eBuf.toLowerCase();
-    const bufPos = posChichu(eBuffer);
-
-    // Enumerate distinct-piece edge pairs (verbatim nested loop).
-    const inputCodeList: [string, string][] = [];
-    for (let m = 0; m < INPUT_CODE_STR.length; m++) {
-      for (let n = 0; n < m; n++) {
-        if (posChichu(INPUT_CODE_STR[m]) !== posChichu(INPUT_CODE_STR[n])) {
-          inputCodeList.push([INPUT_CODE_STR[m], INPUT_CODE_STR[n]]);
-        }
-      }
-    }
-
-    const shuffled = shuffle(inputCodeList);
-    const out: string[] = [];
-
-    for (let i = 0; i < shuffled.length; i++) {
-      const pair = shuffled[i];
-      // Skip pairs touching the buffer piece.
-      if (posChichu(pair[0]) === bufPos || posChichu(pair[1]) === bufPos) {
-        continue;
-      }
-
-      let flipnum = 0;
-      let eState = '';
-      // Retry until exactly two flipped edges outside the buffer result.
-      while (flipnum !== 2) {
-        const cState = cornerScramble ? randomCorner(0) : globalState;
-        eState = randomEdge1(0, pair, cState);
-        eState = exCode([eBuffer, pair[0]], eState);
-        eState = exCode([eBuffer, eglobalState[2 * posChichu(pair[0])]], eState);
-        eState = exCode([eBuffer, pair[1]], eState);
-        eState = exCode([eBuffer, eglobalState[2 * posChichu(pair[1])]], eState);
-
-        flipnum = 0;
-        for (let j = 0; j < 24; j += 2) {
-          if (posChichu(eState[24 + j]) === posChichu(eglobalState[j])) {
-            flipnum += 1;
+      // Enumerate distinct-piece edge pairs (verbatim nested loop).
+      const inputCodeList: [string, string][] = [];
+      for (let m = 0; m < INPUT_CODE_STR.length; m++) {
+        for (let n = 0; n < m; n++) {
+          if (posChichu(INPUT_CODE_STR[m]) !== posChichu(INPUT_CODE_STR[n])) {
+            inputCodeList.push([INPUT_CODE_STR[m], INPUT_CODE_STR[n]]);
           }
         }
       }
 
-      const scr = await m2pSolve(eState);
-      out.push(scr);
-      // Stream partial output so the list fills in as solves complete.
-      setScrambles([...out]);
-    }
+      const shuffled = shuffle(inputCodeList);
+      const out: string[] = [];
 
-    setScrambles(out);
-    setInfo(
-      (isZh
-                ? `随机生成 ${out.length} 条打乱，遍历缓冲外存在两个翻棱的情况。`
-                : `Generated ${out.length} scrambles, covering every pair of flipped edges outside the buffer.`),
-    );
-    setBusy(false);
-  }, [config.eBuf, cornerScramble, isZh]);
+      for (let i = 0; i < shuffled.length; i++) {
+        const pair = shuffled[i];
+        // Skip pairs touching the buffer piece.
+        if (posChichu(pair[0]) === bufPos || posChichu(pair[1]) === bufPos) {
+          continue;
+        }
+
+        let flipnum = 0;
+        let eState = '';
+        // Retry until exactly two flipped edges outside the buffer result.
+        let attempts = 0;
+        while (flipnum !== 2) {
+          if (++attempts > 256) throw new Error('No matching state');
+          const cState = cornerScramble ? randomCorner(0) : globalState;
+          eState = randomEdge1(0, pair, cState);
+          eState = exCode([eBuffer, pair[0]], eState);
+          eState = exCode([eBuffer, eglobalState[2 * posChichu(pair[0])]], eState);
+          eState = exCode([eBuffer, pair[1]], eState);
+          eState = exCode([eBuffer, eglobalState[2 * posChichu(pair[1])]], eState);
+
+          flipnum = 0;
+          for (let j = 0; j < 24; j += 2) {
+            if (posChichu(eState[24 + j]) === posChichu(eglobalState[j])) {
+              flipnum += 1;
+            }
+          }
+        }
+
+        const scr = await solve(eState);
+        out.push(scr);
+        // Stream partial output so the list fills in as solves complete.
+        setScrambles([...out]);
+      }
+
+      setScrambles(out);
+      setInfo(tr({
+        zh: `随机生成 ${out.length} 条打乱，遍历缓冲外存在两个翻棱的情况。`,
+        en: `Generated ${out.length} scrambles, covering every pair of flipped edges outside the buffer.`,
+      }));
+    });
+  };
 
   if (!hydrated) return <div className="bld-trainer-root" />;
 
@@ -146,6 +137,7 @@ export default function FlipTrainerPage(): JSX.Element {
       </div>
 
       <div className="bld-section">
+        {error && <p role="alert" className="bld-modal-msg is-error">{error}</p>}
         <ScrambleOutput scrambles={scrambles} info={info || undefined} busy={busy} />
       </div>
     </div>

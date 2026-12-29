@@ -10,8 +10,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', () => { throw new Error('Unexpected network request in trainer room test'); });
 });
 
-const { navigation, copied, memoryRendered, cubeConnection } = vi.hoisted(() => ({
-  navigation: { search: '', pathname: '/zh/alg/3x3/pll/run' }, copied: vi.fn(),
+const { cubeEnabled, navigation, copied, memoryRendered, cubeConnection } = vi.hoisted(() => ({
+  cubeEnabled: vi.fn(), navigation: { search: '', pathname: '/zh/alg/3x3/pll/run' }, copied: vi.fn(),
   memoryRendered: vi.fn(), cubeConnection: { connected: false, canAbandon: false, abandonAttempt: vi.fn() },
 }));
 vi.mock('next/navigation', async original => ({
@@ -60,7 +60,8 @@ vi.mock('@cuberoot/timer-ui/practice/TrainingSettings', () => ({
     }), children),
 }));
 vi.mock('@/app/[lang]/alg/_trainer/useTrainerCube', () => ({
-  useTrainerCube: () => ({
+  useTrainerCube: ({ enabled }: { enabled: boolean }) => ({
+    enabled: cubeEnabled(enabled),
     armed: false,
     cube: { status: cubeConnection },
     practiceMode: 'manual',
@@ -70,7 +71,7 @@ vi.mock('@/app/[lang]/alg/_trainer/useTrainerCube', () => ({
   }),
 }));
 vi.mock('@cuberoot/timer-ui/practice/trainer-components', () => ({
-  TimerDisplay: () => null, ScrambleHeader: () => null, SolveCard: () => null,
+  TimerDisplay: ({ ms }: { ms: number }) => createElement('output', { 'data-clock': true }, ms), ScrambleHeader: () => null, SolveCard: () => null,
   TrainerSummary: () => null, StatsList: () => null, HistoryList: () => null, CaseMarkBar: () => null, DoubleZbllThumb: () => null,
 }));
 vi.mock('@/components/CaseThumb', () => ({ CaseThumb: () => null }));
@@ -137,7 +138,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function renderTrainer(hosted: boolean, invite?: string, multi = false, strict = false) {
+async function renderTrainer(hosted: boolean, invite?: string, multi = false, strict = false, inputBlocked = false) {
   const key = trainingQueryKey('room', hosted);
   const initial = new URLSearchParams(hosted ? { event: '333', players: '2', room: '9876', training: '/alg/3x3/pll/run' } : {});
   if (invite) initial.set(key, invite);
@@ -167,7 +168,7 @@ async function renderTrainer(hosted: boolean, invite?: string, multi = false, st
     children: createElement('div', null,
       createElement(QueryControl),
       hosted ? createElement(TrainingHostProvider, {
-        value: { path: '/alg/3x3/pll/run', params: { puzzle: '3x3', set: 'pll' }, mapHref: href => href }, children: page,
+        value: { inputBlocked, path: '/alg/3x3/pll/run', params: { puzzle: '3x3', set: 'pll' }, mapHref: href => href }, children: page,
       }) : page,
     ),
   });
@@ -344,6 +345,49 @@ it.each(['bluetooth', 'stackmat'] as const)('records only the owning %s timer an
   expect(state().solves).toHaveLength(count + 1);
   expect(state().solves.at(-1)?.ms).toBe(1234);
   expect(state().hist.idx).toBe(idx + 1);
+});
+
+it('updates only the live digits across animation frames and cancels the clock at stop', async () => {
+  await renderTrainer(true);
+  const callbacks = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { callbacks.set(++id, cb); return id; });
+  vi.stubGlobal('cancelAnimationFrame', (key: number) => callbacks.delete(key));
+  const date = vi.spyOn(Date, 'now').mockReturnValue(5000);
+  await act(async () => useTrainerStore.getState().startTimer(4600));
+  const clock = () => container.querySelector('[data-clock]')?.textContent;
+  expect(clock()).toBe('400');
+  cubeEnabled.mockClear();
+  for (let i = 1; i <= 60; i++) {
+    date.mockReturnValue(5000 + 16 * i);
+    const frames = [...callbacks.values()];
+    callbacks.clear();
+    await act(async () => frames.forEach(callback => callback(i * 16)));
+  }
+  expect(clock()).toBe('1360');
+  expect(cubeEnabled).not.toHaveBeenCalled();
+  await act(async () => useTrainerStore.getState().setTimerState(TimerState.NOT_RUNNING));
+  expect(callbacks.size).toBe(0);
+});
+
+it('gates cube, key and touch input behind a hosted toolbar menu without discarding the session', async () => {
+  await renderTrainer(true, undefined, false, false, true);
+  const ready = vi.spyOn(useTrainerStore.getState(), 'getTimerReady');
+  const { currentKey, hist } = useTrainerStore.getState();
+  expect(cubeEnabled).toHaveBeenLastCalledWith(false);
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ' }));
+    const stage = container.querySelector('.trainer-stage')!;
+    stage.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    stage.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+  });
+  expect(ready).not.toHaveBeenCalled();
+  expect(useTrainerStore.getState().timerState).toBe(TimerState.NOT_RUNNING);
+  await renderTrainer(true);
+  expect(cubeEnabled).toHaveBeenLastCalledWith(true);
+  expect(useTrainerStore.getState().currentKey).toBe(currentKey);
+  expect(useTrainerStore.getState().hist).toBe(hist);
 });
 
 it('ignores keyboard and pointer timer input during connected-cube practice', async () => {

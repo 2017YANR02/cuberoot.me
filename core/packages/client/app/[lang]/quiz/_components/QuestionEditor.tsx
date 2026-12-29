@@ -99,15 +99,27 @@ export function errorText(code: QuizDraftError | 'daily_cap' | string): string {
   }
 }
 
+// The editor owns the raw string while typing. Only validation, blur and save
+// consume the list, so formatting never moves the caret or recreates a comma.
+export type EditorDraft = Omit<QuizDraft, 'accept'> & { accept: string[] | string };
+
+export function toQuizDraft(draft: EditorDraft): QuizDraft {
+  const accept = typeof draft.accept === 'string'
+    ? draft.accept.split(/[,，]/).map(word => word.trim()).filter(Boolean)
+    : draft.accept;
+  return { ...draft, accept };
+}
+
 interface Props {
-  draft: QuizDraft;
-  onChange: (next: QuizDraft) => void;
+  draft: EditorDraft;
+  onChange: (next: EditorDraft) => void;
 }
 
 export default function QuestionEditor({ draft, onChange }: Props) {
-  const set = (patch: Partial<QuizDraft>) => onChange({ ...draft, ...patch });
+  const set = (patch: Partial<EditorDraft>) => onChange({ ...draft, ...patch });
   const choice = draft.type === 'choice';
-  const langs = filledLangs(draft);
+  const normalized = toQuizDraft(draft);
+  const langs = filledLangs(normalized);
 
   const setOption = (i: number, patch: Partial<{ zh: string; en: string }>) => {
     set({ options: draft.options.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
@@ -282,8 +294,9 @@ export default function QuestionEditor({ draft, onChange }: Props) {
             <input
               autoComplete="off"
               className="quiz-input"
-              value={draft.accept.join(', ')}
-              onChange={(e) => set({ accept: e.target.value.split(',').map((k) => k.trim()) })}
+              value={typeof draft.accept === 'string' ? draft.accept : draft.accept.join(', ')}
+              onChange={(e) => set({ accept: e.target.value })}
+              onBlur={() => { if (typeof draft.accept === 'string') onChange(normalized); }}
               placeholder={tr({ zh: '逗号分隔,例如:鲁比克, rubik', en: 'Comma separated, e.g. 鲁比克, rubik' })}
             />
             <span className="quiz-field-hint">
@@ -292,7 +305,7 @@ export default function QuestionEditor({ draft, onChange }: Props) {
                 en: 'Any one of these appearing in the answer counts as correct (case, spacing and punctuation ignored). Err on the generous side — the player can still override a wrong verdict.',
               })}
             </span>
-            {draft.accept.filter(Boolean).length === 0 && (draft.answerZh.trim() || draft.answerEn.trim()) && (
+            {normalized.accept.length === 0 && (draft.answerZh.trim() || draft.answerEn.trim()) && (
               <button
                 type="button"
                 className="quiz-btn quiz-accept-fill"
@@ -353,7 +366,7 @@ export default function QuestionEditor({ draft, onChange }: Props) {
 }
 
 /** 当前草稿的第一个问题(没问题返回 null)。页面拿它决定提交按钮能不能点。 */
-export function draftProblem(draft: QuizDraft): string | null {
-  const code = validateQuizDraft(draft);
+export function draftProblem(draft: EditorDraft): string | null {
+  const code = validateQuizDraft(toQuizDraft(draft));
   return code ? errorText(code) : null;
 }

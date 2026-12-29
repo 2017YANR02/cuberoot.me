@@ -132,8 +132,8 @@ export default function Sq1PblNotationPage() {
         <section className="alg-mnemonic-section" aria-labelledby="mnemonic-undefined">
           <h2 id="mnemonic-undefined">{t('原表未完整说明', 'Not fully defined by the source')}</h2>
           <p>{t(
-            '下面 31 个形式确实出现在推荐记号中，但 Help 页及其复制页都没有给出数值展开式。本站原样保留，不根据名称猜解。M′、m′ 如何从 M、m 的两个候选值中选择，原表也没有说明。',
-            'These 31 forms do occur in recommendations, but neither Help sheet provides a numeric expansion. This site preserves them verbatim and does not guess from their names. The source also does not explain how M′ and m′ select between the two values listed for M and m.',
+            '下面 31 个形式确实出现在推荐记号中，但 Help 页及其复制页都没有给出数值展开式。本站原样保留，不根据名称猜解。M\'、m\' 如何从 M、m 的两个候选值中选择，原表也没有说明。',
+            'These 31 forms do occur in recommendations, but neither Help sheet provides a numeric expansion. This site preserves them verbatim and does not guess from their names. The source also does not explain how M\' and m\' select between the two values listed for M and m.',
           )}</p>
           <div className="alg-mnemonic-undefined-list">
             {SQ1_PBL_UNDEFINED_MNEMONICS.map(symbol => <code key={symbol}>{symbol}</code>)}
@@ -144,8 +144,8 @@ export default function Sq1PblNotationPage() {
           )}</p>
           <pre className="alg-mnemonic-source-note">{SQ1_PBL_MNEMONIC_VARIANT_NOTE.text}</pre>
           <p>{t(
-            '方括号与冒号、+、单独插入的 /、形如 (e′ D)3 的括号重复，以及孤立的 5 或 -5 也没有通用语法定义；自然语言 also、but 等只是作者备注。遇到这些内容时，请直接使用同一卡片的标准 SQ1 公式。',
-            'Brackets and colons, +, an inserted single /, grouped repetitions such as (e′ D)3, and isolated 5 or -5 also have no general syntax definition; prose such as “also” and “but” is editorial. When these appear, use the standard Square-1 algorithm on the same card.',
+            '方括号与冒号、+、单独插入的 /、形如 (e\' D)3 的括号重复，以及孤立的 5 或 -5 也没有通用语法定义；自然语言 also、but 等只是作者备注。遇到这些内容时，请直接使用同一卡片的标准 SQ1 公式。',
+            'Brackets and colons, +, an inserted single /, grouped repetitions such as (e\' D)3, and isolated 5 or -5 also have no general syntax definition; prose such as “also” and “but” is editorial. When these appear, use the standard Square-1 algorithm on the same card.',
           )}</p>
         </section>
 

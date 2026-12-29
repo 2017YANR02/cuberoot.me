@@ -64,62 +64,12 @@
 }
 
 /* ── Topbar ─────────────────────────────────────────────── */
-/* 「难度」开关的挂点。内容由打乱来源条里的 WcaSourceConfig / GenDiffConfig portal 过来
-   —— 它们才知道当前项目 / 当前比赛能不能筛难度,开关却属于这排常驻控件(摆在「解法」左边)。
-   display:contents:开关直接当这排的一员排布,吃顶栏自己的 gap,不多套一层盒子;
-   没有可用难度时槽是空的,contents 让它彻底不占位。 */
-.shell-topbar-diff { display: contents; }
-.shell-topbar-diff .settings-row-tight-group { font-size: 13px; }
 /* 品牌 logo:占第 1 列贴左(与对战 middle-bar 的 logo 同一份资源 + 主页链接). */
 .shell-topbar-brand img { height: 24px; width: auto; display: block; }
 
 .shell-topbar .pp-trigger { color: var(--foreground); }
 .shell-topbar:not(.timer-solo-topbar) .pp-trigger--active .pp-trigger-icon { color: var(--accent); }
 
-
-/* Fade only the controls, so their menus retain full opacity and material. */
-.shell-topbar-left :is(.shell-players-select, .pp-trigger, .compact-select-trigger,
-  .settings-popover-trigger, .shell-device-center-trigger, .timer-difficulty-trigger):not(:disabled) {
-  opacity: 0.8;
-  transition: opacity 150ms ease;
-}
-.shell-topbar-left :is(.shell-players-select, .pp-trigger, .compact-select-trigger,
-  .settings-popover-trigger, .timer-difficulty-trigger):not(:disabled):is(:hover, :focus-visible, [aria-expanded='true']) {
-  opacity: 1;
-}
-
-/* Keep text and icon controls on one toolbar axis. */
-.shell-topbar-left {
-  --timer-topbar-control-size: 32px;
-}
-.shell-topbar-left .settings-popover-trigger,
-.shell-topbar-left .solo-layout-toggle {
-  width: var(--timer-topbar-control-size);
-  height: var(--timer-topbar-control-size);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  margin: 0;
-  flex-shrink: 0;
-}
-.shell-topbar-left .timer-difficulty-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--timer-topbar-control-size);
-  min-height: var(--timer-topbar-control-size);
-  padding: 0 6px;
-  margin: 0;
-}
-.shell-topbar-left .shell-players-select,
-.shell-topbar-left .timer-difficulty-trigger {
-  font-family: inherit;
-  box-sizing: border-box;
-}
-.shell-topbar-left .pp-trigger-label {
-  line-height: 20px;
-}
 
 /* ── Main column ────────────────────────────────────────── */
 
@@ -167,44 +117,6 @@
 /* NoPreview text fallback (svg). The real cube is a fixed-px twisty-player div
    sized via the `size` prop in SoloView; cap height for short viewports. */
 .shell-corner-net-img svg { display: block; max-width: 80vw; height: auto; max-height: 34dvh; }
-
-/* Idle hint / inspection hint */
-.timing-surface .timer-hint {
-  font-size: 14px;
-  color: var(--muted-foreground);
-  text-align: center;
-}
-.timing-surface .timer-hint code {
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--shell-chip);
-  font-family: var(--font-mono);
-  font-size: 0.85em;
-}
-.timing-surface .inspection-illegal-warn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--destructive) 14%, transparent);
-  color: var(--destructive);
-  font-size: 12px;
-}
-
-.timing-surface .timer-live-move-metrics { margin-top: 12px; }
-
-.timing-surface .timer-live-tps {
-  display: flex;
-  gap: 12px;
-  justify-content: center;
-  margin-top: 12px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--muted-foreground);
-  white-space: nowrap;
-}
 
 /* Target indicator */
 /* PB celebration toast — floating overlay. MUST be position:fixed so it stays

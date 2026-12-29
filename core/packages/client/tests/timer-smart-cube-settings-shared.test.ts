@@ -12,7 +12,7 @@ import { useAutoReady as webAutoReady } from '@/app/[lang]/timer/_lib/bluetooth/
 
 describe('one smart-cube settings persistence contract', () => {
   it('supplies the exact Web defaults to new and old installed stores', () => {
-    expect(DEFAULT_TIMER_SMART_CUBE_SETTINGS).toEqual({ bluetoothAutoReady: 'scrambled', smartCubeCorrectionLimit: 6, liveCubeView: '3d', liveCubeFinish: 'original', gyroEnabled: true, autoCalibrateGyro: true, recordGyro: true, liveSolutionAnalysis: true, autoRecap: true, autoOpenSolution: true });
+    expect(DEFAULT_TIMER_SMART_CUBE_SETTINGS).toEqual({ bluetoothAutoReady: 'scrambled', smartCubeCorrectionLimit: 6, liveCubeView: '3d', liveCubeFinish: 'original', liveCubeTurnSound: true, gyroEnabled: true, autoCalibrateGyro: true, recordGyro: true, liveSolutionAnalysis: true, autoRecap: true, autoOpenSolution: true });
     const old = createTimerStoreData(0, 'session');
     for (const key of Object.keys(DEFAULT_TIMER_SMART_CUBE_SETTINGS)) delete (old.settings as unknown as Record<string, unknown>)[key];
     expect(decodeTimerStoreData(old)?.settings).toMatchObject(DEFAULT_TIMER_SMART_CUBE_SETTINGS);
@@ -31,7 +31,7 @@ describe('one smart-cube settings persistence contract', () => {
           for (const autoRecap of [false, true]) {
             for (const autoOpenSolution of [false, true]) {
               it(`round-trips ${bluetoothAutoReady}/${liveCubeView}/view-gyro=${gyroEnabled}/record-gyro=${recordGyro}/recap=${autoRecap}/solution=${autoOpenSolution}`, () => {
-                const choice = { bluetoothAutoReady, liveCubeView, liveCubeFinish: 'uv', gyroEnabled, recordGyro, autoRecap, autoOpenSolution };
+                const choice = { bluetoothAutoReady, liveCubeView, liveCubeFinish: 'uv', liveCubeTurnSound: !gyroEnabled, gyroEnabled, recordGyro, autoRecap, autoOpenSolution };
                 const data = createTimerStoreData(0, 'session');
                 Object.assign(data.settings, choice);
                 expect(parseTimerStoreJson(serializeTimerStoreData(data))?.settings).toMatchObject({ ...choice, recordGyro: true });
@@ -71,7 +71,7 @@ describe('one smart-cube settings persistence contract', () => {
     Object.assign(data.settings, { smartCubeCorrectionLimit });
     expect(decodeTimerStoreData(data)).toBeNull();
   });
-  it.each([{ bluetoothAutoReady: 'other' }, { liveCubeView: 'other' }, { liveCubeFinish: 'other' }, { gyroEnabled: 'false' }, { autoCalibrateGyro: 'false' }, { recordGyro: 'false' }, { autoRecap: 0 }, { autoRecap: null }, { autoOpenSolution: 0 }, { autoOpenSolution: null }])('rejects explicit corrupt imported choices %j', (bad) => {
+  it.each([{ bluetoothAutoReady: 'other' }, { liveCubeView: 'other' }, { liveCubeFinish: 'other' }, { liveCubeTurnSound: 'false' }, { gyroEnabled: 'false' }, { autoCalibrateGyro: 'false' }, { recordGyro: 'false' }, { autoRecap: 0 }, { autoRecap: null }, { autoOpenSolution: 0 }, { autoOpenSolution: null }])('rejects explicit corrupt imported choices %j', (bad) => {
     const data = createTimerStoreData(0, 'session');
     Object.assign(data.settings, bad);
     expect(decodeTimerStoreData(data)).toBeNull();
@@ -155,10 +155,11 @@ describe('shared smart-cube controls and auto-ready subscription', () => {
       await pickFromRow('settings.smart-cube.live-view', label);
       expect(onChange).toHaveBeenLastCalledWith({ liveCubeView: value });
     }
-    const [viewGyro, calibration, liveAnalysis, recap, solution] = [...host.querySelectorAll<HTMLButtonElement>('button[role="switch"]')];
+    const [viewGyro, calibration, turnSound, liveAnalysis, recap, solution] = [...host.querySelectorAll<HTMLButtonElement>('button[role="switch"]')];
     expect(host.textContent).toContain(lang === 'zh'
       ? '仅桌面窗口自动展开，移动端请手动打开解法。'
       : 'Auto-opens on desktop only; open solutions manually on mobile.');
+    await act(async () => turnSound.click()); expect(onChange).toHaveBeenLastCalledWith({ liveCubeTurnSound: false });
     await act(async () => viewGyro.click()); expect(onChange).toHaveBeenLastCalledWith({ gyroEnabled: false });
     await act(async () => calibration.click()); expect(onChange).toHaveBeenLastCalledWith({ autoCalibrateGyro: false });
     await act(async () => liveAnalysis.click()); expect(onChange).toHaveBeenLastCalledWith({ liveSolutionAnalysis: false });

@@ -12,7 +12,7 @@
   min-width: 0;
 }
 .workshop { margin-block: 12px 18px; font-size: 13px; }
-.actions > strong { margin-inline-end: auto; font-size: 14px; }
+.workshop > .actions > :global(.btn-primary) { margin-inline-end: auto; }
 .entry [data-hardware-control], .workshop [data-hardware-control] {
   display: inline-flex;
   align-items: center;
@@ -20,25 +20,23 @@
   min-height: 32px;
   gap: 6px;
   padding: 4px 8px;
+  font-size: inherit;
+}
+.entry :global(.btn-primary), .workshop :global(.btn-primary) { padding-inline: 13px; }
+.workshop :where([data-hardware-control]:not(:global(.btn-primary))) {
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   color: var(--foreground);
   background: transparent;
-  font: inherit;
   font-weight: 530;
   cursor: pointer;
 }
-.entry .primary[data-hardware-control], .workshop .primary[data-hardware-control] {
-  background: var(--accent);
-  color: var(--accent-foreground);
-  padding-inline: 13px;
-}
-.workshop [data-hardware-control]:hover:not(:disabled):not(.primary) { background: var(--accent-soft); }
-.entry .primary:hover, .workshop .primary:hover { filter: brightness(1.06); }
+.workshop .saved .remove[data-hardware-control] { color: var(--destructive); }
+.workshop [data-hardware-control]:enabled:hover:not(:global(.btn-primary)) { background: var(--menu-row-hover); }
 .workshop [data-hardware-control]:disabled { opacity: .46; cursor: default; }
-.entry [data-hardware-control]:focus-visible, .workshop [data-hardware-control]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.workshop [data-hardware-control]:focus-visible:not(:global(.btn-primary)) {
+  outline: none;
+  background: var(--menu-row-pressed);
 }
 .stats {
   display: grid;
@@ -104,7 +102,7 @@
 .inspect { justify-content: space-between; }
 .inspect .choice { max-width: 100%; }
 .inspect :global(.bool-toggle) { gap: 9px; }
-.inspect > button[data-hardware-control] { color: var(--accent); }
+.inspect > button[data-hardware-control] { font-weight: 600; }
 .footer { font-size: 12px; gap: 2px 6px; }
 .footer > small { margin-inline-end: auto; }
 .footer [data-hardware-control] { color: var(--muted-foreground); padding-inline: 4px; }
@@ -126,7 +124,7 @@
   .three > :first-child { grid-column: 1 / -1; }
   .three, .pair { gap: 10px 16px; }
   .actions, .inspect { gap: 4px 8px; }
-  .actions [data-hardware-control]:not(.primary) { padding-inline: 3px; }
+  .actions [data-hardware-control]:not(:global(.btn-primary)) { padding-inline: 3px; }
 }
 @container (max-width: 495px) {
   .pair { grid-template-columns: minmax(0, 1fr); }
@@ -139,7 +137,6 @@
 }
 @container (max-width: 340px) {
   .three { grid-template-columns: minmax(0,1fr); }
-  .actions > strong { width: 100%; }
   .stats dd { font-size: 14px; }
   .pole span { font-size: 12px; }
 }

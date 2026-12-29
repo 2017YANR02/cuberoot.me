@@ -27,7 +27,7 @@ export default function TrainerLiveCube({
     ? visual
     : null;
 
-  const { liveCubeView, liveCubeFinish } = useSettings();
+  const { liveCubeView, liveCubeFinish, liveCubeTurnSound } = useSettings();
   const mode = view === 'timer' ? liveCubeView : '3d';
   const showGyro = (visual === 'timer' || visual === '3d') && (mode === '3d' || mode === 'twizzle');
   // Virtual turns are relative to the projected case. Manual turns are already anchored.
@@ -48,7 +48,7 @@ export default function TrainerLiveCube({
           <TrainingCubePreview key={id} id={id} number={index + 1} cube={handle} name={deviceName}
             status={slot?.stage ?? 'connected'}
             orientation={state.orientation} trainingMask={slot?.context ? slot.context.trainingMask : trainingMask}
-            mode={mode} finish={liveCubeFinish} useGyro={gyroEnabled}
+            mode={mode} finish={liveCubeFinish} turnSound={liveCubeTurnSound} useGyro={gyroEnabled}
             calibrateToken={calibrateNonce} gyros={state.gyros} onSource={register} />
         );
       })}
@@ -74,7 +74,7 @@ export default function TrainerLiveCube({
             displayOrientation={state.orientation}
             trainingMask={trainingMask}
             mode={mode}
-            finish={liveCubeFinish}
+            finish={liveCubeFinish} turnSound={liveCubeTurnSound}
             useGyro={gyroEnabled}
             quatRef={gyroEnabled ? quatRef : undefined}
             calibrateToken={calibrateNonce}

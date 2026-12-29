@@ -1,0 +1,57 @@
+// @vitest-environment jsdom
+import { act, createElement, Fragment } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
+import { useTimer, type TimerHandle } from '@/app/[lang]/timer/_shared/useTimer';
+import { createRunningClock } from '@/app/[lang]/timer/_shared/runningClock';
+import { SoloDigits, SoloTarget } from '@/app/[lang]/timer/_components/TimerReadout';
+
+vi.mock('@/app/[lang]/timer/_lib/sound', () => ({ timerSound: {} }));
+vi.mock('@/app/[lang]/timer/_lib/settings', () => ({
+  getSettings: () => ({ inspectionSec: 0 }),
+  useSettings: () => ({ timerDisplayMode: 'digits' }),
+}));
+vi.mock('@cuberoot/timer-ui/timer-readout', () => ({ TimerReadout: ({ text }: { text: string }) => text }));
+vi.mock('@cuberoot/timer-ui', () => ({
+  useTimerSoundFeedback: () => () => {},
+  TimerTargetTime: ({ displayMs }: { displayMs: number }) => ' / ' + displayMs,
+}));
+
+it('updates the solo digits and target locally while the host only handles phase changes', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const clock = createRunningClock();
+  const onSolve = vi.fn();
+  let timer!: TimerHandle;
+  let renders = 0;
+  function Shell() {
+    renders++;
+    timer = useTimer(onSolve, undefined, undefined, undefined, clock.update);
+    return createElement(Fragment, {},
+      createElement(SoloDigits, { clock, format: () => String(timer.phase === 'running' ? clock.read() : timer.displayMs) }),
+      timer.phase === 'running' && createElement(SoloTarget, { clock, targetMs: 1000 }),
+    );
+  }
+  try {
+    await act(async () => root.render(createElement(Shell)));
+    act(() => timer.startNow());
+    const runningRenders = renders;
+    for (let i = 1; i <= 100; i++) {
+      act(() => { vi.advanceTimersByTime(30); });
+      expect(host.textContent).toBe(i * 30 + ' / ' + i * 30);
+    }
+    expect(renders).toBe(runningRenders);
+    act(() => timer.stopExternal(3021));
+    expect(host.textContent).toBe('3021');
+    expect(onSolve).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => timer.reset());
+    expect(host.textContent).toBe('0');
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

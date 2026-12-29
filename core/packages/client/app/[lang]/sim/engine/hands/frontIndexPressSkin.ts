@@ -149,11 +149,18 @@ export function bindFrontIndexPressSkin(
       if (fit ? !v.mobile : v.core && pass >= 2) continue;
       const i = v.offset;
       avg.copy(v.relief).multiplyScalar(fit ? 1 : .7);
-      for (const n of v.neighbors) avg.addScaledVector(tmp.fromArray(p, n.offset), n.w);
+      for (const { offset, w } of v.neighbors) {
+        avg.x += p[offset] * w;
+        avg.y += p[offset + 1] * w;
+        avg.z += p[offset + 2] * w;
+      }
       if (fit) avg.lerp(v.goal, v.stiffness);
       // Successive over-relaxation for the initial fit, then a much
       // gentler pass across the boundary of the constrained knuckle.
-      tmp.fromArray(p, i).lerp(avg, fit ? 1.37 : v.smooth * load).toArray(p, i);
+      const t = fit ? 1.37 : v.smooth * load;
+      p[i] += (avg.x - p[i]) * t;
+      p[i + 1] += (avg.y - p[i + 1]) * t;
+      p[i + 2] += (avg.z - p[i + 2]) * t;
     }
   }
 

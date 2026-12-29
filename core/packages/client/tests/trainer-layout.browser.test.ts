@@ -88,6 +88,23 @@ it.each([
     const history = frame.getByRole('button', { name: lang === 'zh' ? '历史' : 'History', exact: true });
     await stage.locator('.trainer-scramble-text').first().waitFor();
     expect(await history.count()).toBe(0);
+    if (!mix) {
+      // Document capture can close the picker before the stage receives that
+      // same pointerdown. Neither that press nor keyboard input may advance.
+      const pickers = toolbar.locator('.pp-trigger, .compact-select-trigger');
+      expect(await pickers.count()).toBe(4);
+      const initial = await progress.textContent();
+      for (const picker of await pickers.all()) {
+        await picker.click();
+        await expect.poll(() => picker.getAttribute('aria-expanded')).toBe('true');
+        await stage.evaluate(el => el.ownerDocument.defaultView!.dispatchEvent(
+          new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true })));
+        const rect = (await stage.boundingBox())!;
+        await page.mouse.click(rect.x + 4, Math.min(rect.y + rect.height - 20, height - bottom - 20));
+        await expect.poll(() => picker.getAttribute('aria-expanded')).toBe('false');
+        expect(await progress.textContent()).toBe(initial);
+      }
+    }
     for (let i = 1; i <= 3; i++) {
       await stage.tap({ position: { x: 4, y: 4 } });
       await expect.poll(() => progress.textContent()).toBe(mix ? i * 3 + '/493' : i + '/472');
@@ -158,3 +175,33 @@ it.each([
     await page.close();
   }
 });
+
+it.each(['zh', 'en'])('only clears trainer results after confirming in %s', async lang => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 760 }, hasTouch: true });
+  page.setDefaultTimeout(4000);
+  try {
+    await page.route('**/*', route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/' + lang + '/timer') return route.fulfill({ contentType: 'text/html', body: `<!doctype html>
+        <html lang="${lang}"><link rel="stylesheet" href="/trainer-layout.css">
+        <div id="app" data-installed-route></div><script type="module" src="/trainer-layout.js"></script></html>` });
+      const body = assets.get(pathname);
+      if (body) return route.fulfill({ body, contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript' });
+      return route.abort();
+    });
+    await page.goto('http://127.0.0.1:3000/' + lang + '/timer?source=cases&content=zbll&timed=1');
+    await page.locator('.timer-training-stats-toggle').tap();
+    const clear = page.locator('.trainer-results-clear');
+    const confirm = page.getByRole('alertdialog');
+    await clear.tap();
+    await confirm.waitFor();
+    await page.keyboard.press('Escape');
+    await confirm.waitFor({ state: 'hidden' });
+    await clear.tap();
+    await confirm.locator('[data-confirm-accept]').tap();
+    await clear.waitFor({ state: 'hidden' });
+    expect(await page.getByRole('dialog').isVisible()).toBe(true);
+  } finally {
+    await page.close();
+  }
+}, 15_000);

@@ -6,38 +6,32 @@
   margin: 10px 0 6px;
 }
 .actions button[data-hardware-control], .tools button[data-hardware-control] {
-  appearance: none;
-  background: none;
-  padding: 0;
-  border: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  cursor: pointer;
-  color: var(--foreground);
-  font: inherit;
   white-space: nowrap;
   min-height: 34px;
 }
-.actions button[data-hardware-control] { font-size: 13px; font-weight: 550; }
-.actions button[data-hardware-control]:first-child {
-  background: var(--accent);
-  color: var(--accent-foreground);
-  padding-inline: 12px;
-  border-radius: 10px;
+.actions button[data-hardware-control] { font-size: 13px; }
+.actions :global(.btn-primary) { padding: 4px 12px; }
+.actions button:not(:global(.btn-primary)), .tools button[data-hardware-control] {
+  background: none;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  color: var(--foreground);
+  font-weight: 550;
 }
-.actions button[data-hardware-control]:hover, .tools button[data-hardware-control]:hover, .actions button[data-hardware-control]:focus-visible, .tools button[data-hardware-control]:focus-visible {
-  color: var(--accent);
-}
-.actions button[data-hardware-control]:first-child:is(:hover, :focus-visible) {
-  background: var(--primary);
-  color: var(--primary-foreground);
+.actions button:not(:global(.btn-primary)):is(:hover, :focus-visible),
+.tools button[data-hardware-control]:is(:hover, :focus-visible) {
+  outline: none;
+  color: var(--muted-foreground);
 }
 @container (max-width: 392px) {
   .actions { gap: 4px 10px; justify-content: space-between; }
   .actions button[data-hardware-control] { font-size: 12px; gap: 4px; }
-  .actions button[data-hardware-control]:not(:first-child) svg { display: none; }
+  .actions button[data-hardware-control]:not(:global(.btn-primary)) svg { display: none; }
 }
 .layer {
   margin: 0;
@@ -51,6 +45,7 @@
   height: 100%;
   padding: 0;
 }
+.layer input[type="range"] { --accent: var(--primary); }
 .layer::backdrop { background: transparent; }
 .scrim {
   display: grid;

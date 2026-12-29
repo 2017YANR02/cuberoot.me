@@ -22,7 +22,8 @@ import { TimerKeymapSettings, TimerGoalSettings, TimerRoundSettings, TimerSettin
 import { warmupSound, play, playInspectionBeep } from '../_lib/sound';
 import { isVoiceAvailable } from '../_lib/sound/voice';
 import { resetTimerSyncSeed } from '@cuberoot/shared/timer/sync-seed';
-import { exportJson, exportSpeedstacks, restoreTimerJson, inspectImportJson, listBackups, migrateSessions, currentTimerDatabase, timerUndoAction, undoTimerImport, loadAll, pushBackup, restoreBackup } from '../_lib/storage/db';
+import { reanalyzeAll } from '../_lib/storage/reanalyze';
+import { flushTimerWrites, exportJson, exportSpeedstacks, restoreTimerJson, inspectImportJson, listBackups, migrateSessions, currentTimerDatabase, timerUndoAction, undoTimerImport, loadAll, pushBackup, restoreBackup } from '../_lib/storage/db';
 
 
 
@@ -48,7 +49,8 @@ import { useMetronome, setMetronome, tapTempo } from '@/lib/metronome';
 import { CountryInput } from '@/components/CountryInput';
 
 import SharedBoolToggle from '@/components/BoolToggle';
-import { TimerResetSettings, TimerExportSettings } from '@cuberoot/timer-ui';
+import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
+import { TIMER_REANALYZE_SETTING_FIELD_IDS, TimerReanalyzeSettings, TimerResetSettings, TimerExportSettings, type TimerExportFormat } from '@cuberoot/timer-ui';
 import { tr } from '@/i18n/tr';
 
 
@@ -71,6 +73,9 @@ interface Props {
   mergeSlotRef: (element: HTMLDivElement | null) => void;
   /** Called after the local DB is wholesale-replaced (cloud restore) so the host can refresh. */
   onDataReplaced?: () => void;
+  reanalyzeBusy: boolean;
+  setReanalyzeBusy: (busy: boolean) => void;
+  onStagesUpdated: () => void;
 }
 
 interface SettingsSectionProps {
@@ -96,7 +101,7 @@ function SettingsSection({ category, activeCategory, title, children, headerCont
   );
 }
 
-export default function SettingsPanel({ migrate, onViewGroup, assessment, layoutAction, onClose, event, actions, presenceControl, playersControl, mergeSlotRef, onDataReplaced, liveShare }: Props) {
+export default function SettingsPanel({ migrate, onViewGroup, assessment, layoutAction, onClose, event, actions, presenceControl, playersControl, mergeSlotRef, onDataReplaced, reanalyzeBusy, setReanalyzeBusy, onStagesUpdated, liveShare }: Props) {
   const preferences = useSettings();
   const s = assessment ? assessmentSettings(preferences) : preferences;
   const fixedInspection = assessment ? embeddedInspectionSec() : undefined;
@@ -113,6 +118,20 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
   const [activeCategory, setActiveCategory] = useState<TimerSettingCategoryId>(migrate ? 'data' : 'timer');
   const [undoAction, setUndoAction] = useState(timerUndoAction);
   const undo = undoAction && timerUndoCopy(undoAction, tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh');
+  async function reanalyzeStages() {
+    setReanalyzeBusy(true);
+    try {
+      const result = await reanalyzeAll();
+      if (result.updated) {
+        await flushTimerWrites();
+        setUndoAction(timerUndoAction());
+        onStagesUpdated();
+      }
+      return result;
+    } finally {
+      setReanalyzeBusy(false);
+    }
+  }
   const [undoFailed, setUndoFailed] = useState(false);
   const dataReplaced = () => {
     setUndoAction(timerUndoAction());
@@ -158,73 +177,54 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
     const a = document.createElement('a');
     a.href = url;
     a.download = fileName;
-    a.click();
-    URL.revokeObjectURL(url);
+    try { a.click(); }
+    finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
   }
 
-  function onCubeRootExport(): void {
-    const date = new Date().toISOString().slice(0, 10);
-    downloadText(exportJson(), 'application/json', `cuberoot-timer-${date}.json`);
-    flashIoMsg(tr({ zh: 'CubeRoot 备份已导出', en: 'CubeRoot backup exported' }));
-  }
-
-  async function onCstimerExport(): Promise<void> {
+  async function onExport(format: TimerExportFormat): Promise<void> {
     try {
-      const { json, solveCount, sessionCount } = await exportCstimerJson();
-      if (solveCount === 0) {
-        alert(tr({ zh: '当前没有可导出的成绩。', en: 'No solves to export.'
+      const date = toLocalIsoDate();
+      if (format === 'cuberoot') {
+        downloadText(exportJson(), 'application/json', `cuberoot-timer-${date}.json`);
+        flashIoMsg(tr({ zh: 'CubeRoot 备份已导出', en: 'CubeRoot backup exported' }));
+        return;
+      }
+      if (format === 'speedstacks') {
+        const solves = loadAll()[event] ?? [];
+        if (!solves.length) {
+          flashIoMsg(tr({ zh: '当前项目没有可导出的成绩。', en: 'No solves to export for this event.' }));
+          return;
+        }
+        downloadText(exportSpeedstacks(solves), 'text/plain;charset=utf-8', `cuberoot-timer-${event}-${date}.ss.txt`);
+        flashIoMsg(tr({
+          zh: `已导出当前项目的 ${solves.length} 条成绩`,
+          en: `Exported ${solves.length} ${solves.length === 1 ? 'solve' : 'solves'} from this event`,
         }));
         return;
       }
-      const d = new Date();
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      downloadText(json, 'application/json', `cuberoot-export-${yyyy}-${mm}-${dd}.json`);
-      flashIoMsg(tr({
-        zh: `已导出 ${solveCount} 条成绩（${sessionCount} 个分组）`,
-        en: `Exported ${solveCount} ${solveCount === 1 ? 'solve' : 'solves'} from ${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}`,
-      }));
+      const result = format === 'cstimer' ? await exportCstimerJson() : exportSolvesCsv();
+      const { solveCount } = result;
+      if (!solveCount) {
+        flashIoMsg(tr({ zh: '当前没有可导出的成绩。', en: 'No solves to export.' }));
+        return;
+      }
+      if ('json' in result) {
+        const { sessionCount } = result;
+        downloadText(result.json, 'application/json', `cuberoot-export-${date}.json`);
+        flashIoMsg(tr({
+          zh: `已导出 ${solveCount} 条成绩（${sessionCount} 个分组）`,
+          en: `Exported ${solveCount} ${solveCount === 1 ? 'solve' : 'solves'} from ${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}`,
+        }));
+      } else {
+        downloadText(result.csv, 'text/csv;charset=utf-8', `cuberoot-solves-${date}.csv`);
+        flashIoMsg(tr({
+          zh: `已导出 ${solveCount} 条成绩`,
+          en: `Exported ${solveCount} ${solveCount === 1 ? 'solve' : 'solves'}`,
+        }));
+      }
     } catch {
-      alert(tr({ zh: '导出失败。', en: 'Export failed.'
-    }));
+      flashIoMsg(tr({ zh: '导出失败。', en: 'Export failed.' }));
     }
-  }
-
-  function onCsvExport(): void {
-    try {
-      const { csv, solveCount } = exportSolvesCsv();
-      const d = new Date();
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      downloadText(csv, 'text/csv;charset=utf-8', `cuberoot-solves-${yyyy}-${mm}-${dd}.csv`);
-      flashIoMsg(tr({
-        zh: `已导出 ${solveCount} 条成绩`,
-        en: `Exported ${solveCount} ${solveCount === 1 ? 'solve' : 'solves'}`,
-      }));
-    } catch {
-      alert(tr({ zh: '导出失败。', en: 'Export failed.'
-    }));
-    }
-  }
-
-  function onSpeedstacksExport(): void {
-    const solves = loadAll()[event] ?? [];
-    if (solves.length === 0) {
-      alert(tr({ zh: '当前项目没有可导出的成绩。', en: 'No solves to export for this event.' }));
-      return;
-    }
-    const date = new Date().toISOString().slice(0, 10);
-    downloadText(
-      exportSpeedstacks(solves),
-      'text/plain;charset=utf-8',
-      `cuberoot-timer-${event}-${date}.ss.txt`,
-    );
-    flashIoMsg(tr({
-      zh: `已导出当前项目的 ${solves.length} 条成绩`,
-      en: `Exported ${solves.length} ${solves.length === 1 ? 'solve' : 'solves'} from this event`,
-    }));
   }
 
   const settingStates = timerSettingFieldStates({
@@ -246,7 +246,7 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
     importUnresolved: false,
     cloudBusy: false,
     importBusy: false,
-    reanalyzeBusy: false,
+    reanalyzeBusy,
     syncSeedDraft: s.syncSeed ?? '',
     activeSyncSeed: s.syncSeed,
   });
@@ -365,7 +365,7 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
           title={tr({ zh: '导入与导出', en: 'Import and export'
         })}
         >
-          <TimerImportSettings web onViewGroup={onViewGroup} database={activeCategory === 'data' ? currentTimerDatabase() : undefined} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} importSessions={async (sessions, canCommit) => {
+          <TimerImportSettings web disabled={reanalyzeBusy} onViewGroup={onViewGroup} database={activeCategory === 'data' ? currentTimerDatabase() : undefined} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} importSessions={async (sessions, canCommit) => {
             const saved = await migrateSessions(sessions, canCommit);
             dataReplaced();
             return saved;
@@ -381,7 +381,7 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
             dataReplaced();
             return true;
           }} />
-          {undo && <button className="hint-btn" type="button" onClick={async () => {
+          {undo && <button className="hint-btn" type="button" disabled={reanalyzeBusy} onClick={async () => {
             if (!await confirmDialog({
               message: undo.message,
               destructive: true,
@@ -391,17 +391,12 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
             catch { setUndoFailed(true); }
           }}>{undo.label}</button>}
           {undoFailed && <p role="alert">{tr({zh:'撤销失败，已保留原记录。',en:'Undo failed. Your data was kept.'})}</p>}
-          <TimerExportSettings localize={tr} onExport={format => {
-            if (format === 'cuberoot') onCubeRootExport();
-            else if (format === 'cstimer') void onCstimerExport();
-            else if (format === 'csv') onCsvExport();
-            else onSpeedstacksExport();
-          }} />
+          <TimerExportSettings localize={tr} onExport={onExport} />
           {ioMsg !== null && (
             <p className="hint" role="status" aria-live="polite">{ioMsg}</p>
           )}
         </SettingsSection>
-        {activeCategory === 'data' && <TimerBackupSettings language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} every={s.autoBackupEvery} onEveryChange={autoBackupEvery => updateSettings({ autoBackupEvery })}
+        {activeCategory === 'data' && <TimerBackupSettings disabled={reanalyzeBusy} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} every={s.autoBackupEvery} onEveryChange={autoBackupEvery => updateSettings({ autoBackupEvery })}
           uid={user?.uid} owner={getSessionToken()} login={login} local={{ create: pushBackup, list: listBackups, restore: async (key, canCommit) => {
             if (!await restoreBackup(key, canCommit)) throw new Error('Restore failed'); dataReplaced();
           } }} cloud={{ meta: fetchBackupMeta, upload: uploadBackup, restore: async canCommit => {
@@ -410,6 +405,10 @@ export default function SettingsPanel({ migrate, onViewGroup, assessment, layout
             if (result === 'ok') { dataReplaced(); }
             return result === 'ok';
           } }} />}
+
+        {/* Keep the result available when switching categories during a write. */}
+        <TimerReanalyzeSettings active={activeCategory === 'data'} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}
+          running={settingState(TIMER_REANALYZE_SETTING_FIELD_IDS[0]).disabled} run={reanalyzeStages} />
 
         {activeCategory === 'appearance' && (
           <TimerSoloAppearanceSections language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}

@@ -207,7 +207,7 @@ const SR_ANGLE_BASE: Partial<Record<PuzzleType, {
   // sq1 identity = bird's-eye on top (spin axis z); yaw maps straight (z = sim yaw), pitch
   // offsets −90 (front-on is 90° from bird's-eye): x = pitch_sim − 90. Verified z−36/x−59 = left.
   sq1: { yaw: 0, pitch: -90, yawSign: 1, pitchSign: 1 },
-  // pyraminx. sim = in-house engine (renderer defaults to 'group'): apex-up tetra, F(green)
+  // pyraminx. sim = in-house engine: apex-up tetra, F(green)
   // flat-on at yaw 0. sr's z spins the apex axis (red flat z0 / green z120 / blue z240, true
   // degrees) and x pitches bird's-eye(0)→front-on(−90), composed z-then-x = the engine's
   // Euler(yaw→pitch) order, so both axes map 1:1: z = simYaw + 120, x = simPitch − 90.
@@ -302,14 +302,9 @@ const SIM_QUERY_PARSERS = {
   // reproduce whether the alg starts at setup or finishes at setup.
   anchor: parseAsStringEnum(['start', 'end'] as const),
   imageInverse: parseAsStringEnum(['1'] as const),
-  // Which renderer for an ENGINE_TWISTY puzzle: 'group' = the in-house Three.js engine
-  // + a live group-theory panel backed by the vendored puzzle-geometry (the default —
-  // its strict superset of the engine view, so the preferred entry point), or 'cubing'
-  // = the cubing.js TwistyPlayer. Default 'group' → omitted; 'cubing' is written
-  // explicitly. 'engine' is the retired engine-without-panel mode — still parsed so old
-  // links degrade to the engine view (treated as 'group' everywhere), no longer in the UI.
-  // 'speed' changes the physical model and keeps the active puzzle engine.
-  renderer: parseAsStringEnum([...SIM_RENDERERS]).withDefault('group'),
+  // An explicit group renderer selects the sticker CubeRoot model. Leave an
+  // omitted renderer distinct so only new simulator views default to matte.
+  renderer: parseAsStringEnum([...SIM_RENDERERS]),
   // Exact IDs are validated against the active puzzle's own catalog.
   hardware: parseAsString,
   design: parseAsString,
@@ -388,7 +383,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   const urlKeys = useMemo(() => Object.fromEntries(Object.keys(SIM_QUERY_PARSERS).map(key => [key, `${scope}${key}`])), [scope]);
   const [urlQuery, setQuery] = useQueryStates(SIM_QUERY_PARSERS, { history: 'replace', scroll: false, urlKeys });
   const [queryInitialized, setQueryInitialized] = useState(!seed);
-  const query = !queryInitialized && seedQuery ? seedQuery : urlQuery;
+  const requested = !queryInitialized && seedQuery ? seedQuery : urlQuery;
   useEffect(() => {
     // URL flush resolves before every subscriber renders. Keep the seed until
     // this document has observed the atomic update, avoiding a wrong-workspace flash.
@@ -396,11 +391,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       .every(([key, value]) => urlQuery[key as keyof typeof urlQuery] === value)) setQueryInitialized(true);
   }, [seedQuery, queryInitialized, urlQuery]);
 
-  const algParam = query.alg || '';
-  const setupParam = query.setup || '';
-  const imageMode = query.tool === 'image';
+  const algParam = requested.alg || '';
+  const setupParam = requested.setup || '';
+  const imageMode = requested.tool === 'image';
   const animationMode = !scope;
-  const drawMode = !animationMode && (query.tool === 'draw' || imageMode);
+  const drawMode = !animationMode && (requested.tool === 'draw' || imageMode);
   const captureMode = !animationMode && !drawMode;
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -431,14 +426,14 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   }, []);
   const [openPanel, setOpenPanel] = useState<'appearance' | 'algs' | null>('appearance');
   // Drawing owns its puzzle; entering a template must never replace the animation.
-  const [initialDrawPuzzle] = useState(() => normalizeDrawPuzzle(query.puzzle));
-  const drawPuzzle = imageMode ? 'fto' : normalizeDrawPuzzle(query.drawPuzzle ?? initialDrawPuzzle);
+  const [initialDrawPuzzle] = useState(() => normalizeDrawPuzzle(requested.puzzle));
+  const drawPuzzle = imageMode ? 'fto' : normalizeDrawPuzzle(requested.drawPuzzle ?? initialDrawPuzzle);
   const [drawOrder, setDrawOrder] = useState(typeof drawPuzzle === 'number' ? drawPuzzle : 3);
   useEffect(() => { if (typeof drawPuzzle === 'number') setDrawOrder(drawPuzzle); }, [drawPuzzle]);
-  const [initialImageAlg] = useState(() => imageMode || query.puzzle === 'fto' ? query.alg ?? '' : '');
+  const [initialImageAlg] = useState(() => imageMode || requested.puzzle === 'fto' ? requested.alg ?? '' : '');
 
   const puzzleParam: SimPuzzle = useMemo(() => {
-    const raw = query.puzzle;
+    const raw = requested.puzzle;
     if (!raw) return NXN_ORDER_DEFAULT;
     if (raw === 'sq1' || raw === 'sq2' || raw === 'sq4') return raw;
     if (raw === 'ivy') return 'ivy';
@@ -458,7 +453,29 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     const n = parseInt(raw, 10);
     if (!Number.isFinite(n) || n < NXN_ORDER_MIN || n > NXN_ORDER_MAX) return NXN_ORDER_DEFAULT;
     return n;
-  }, [query.puzzle]);
+  }, [requested.puzzle]);
+
+  const [storedSettings, setSettings] = useState<SimSettings>(() => {
+    const saved = resolveBackViewOptions(seed?.settings ?? { ...loadSettings(), viewMode: 'cube' as const });
+    if (!requested.anchor) return saved;
+    return { ...saved, playbackMode: requested.anchor === 'end' ? 'algorithm' : 'moves' };
+  });
+  // Resolve the actual model before sharing or snapshotting. A saved picture
+  // or room still needs the simple renderer, as do standalone drawing views.
+  const defaultMatte = animationMode && supportsSpeedCube(puzzleParam)
+    && !roomCubeActive(puzzleParam, storedSettings.roomTheme)
+    && !(typeof puzzleParam === 'number' && storedSettings.pictureCube);
+  const query = useMemo(() => {
+    if (requested.hardware === 'cuberoot' && requested.edition === 'original' && requested.renderer === 'speed') {
+      // A legacy workshop URL carries a real recipe. Keep its controls on a modeled edition.
+      if (requested.design) return { ...requested, edition: 'matte', renderer: 'speed' as const };
+      return { ...requested, hardware: null, edition: null, renderer: 'group' as const };
+    }
+    if (!requested.renderer && defaultMatte && !requested.hardware && !requested.finish) {
+      return { ...requested, renderer: 'speed' as const, hardware: 'cuberoot', edition: 'matte' };
+    }
+    return { ...requested, renderer: requested.renderer ?? 'group' };
+  }, [requested, defaultMatte]);
 
   const discipline = animationMode && query.event && puzzleForSize[asSize(query.event)] === puzzleParam
     ? query.event : undefined;
@@ -469,17 +486,17 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   const selectedRenderer = (query.renderer === 'speed' && !supportsSpeedCube(puzzleParam))
     || (puzzleParam === 'clock' && query.renderer === 'cubing') ? 'group' : query.renderer;
   const speedActive = selectedRenderer === 'speed';
-  // Only old links without a hardware ID can still specify a surface.
+  // Old links without a hardware ID can still specify a surface.
   const customFinish = query.hardware === 'cuberoot'
-    ? (query.edition === 'matte' ? 'matte' : 'uv')
+    ? (query.edition === 'uv' ? 'uv' : 'matte')
     : !query.hardware ? query.finish : null;
   const stockActive = speedActive && !customFinish && !!sizeForPuzzle(puzzleParam);
   const { choice, lines } = useFactorySelection(stockActive, puzzleParam, query);
   // Never apply workshop data to a real product, another order, or a different renderer.
   const custom = useMemo(() => {
     if (puzzleParam !== 3 || !speedActive || query.hardware !== 'cuberoot' || !query.design) return;
-    const d = query.design === '1' ? workshop.createDesign(query.edition === 'matte' || query.edition === 'uv'
-      ? query.edition : 'original') : workshop.decodeDesign(query.design, query.edition);
+    const d = query.design === '1' ? workshop.createDesign(query.edition === 'uv' ? 'uv' : 'matte')
+      : workshop.decodeDesign(query.design, query.edition);
     return d && workshop.designHardware(d);
   }, [puzzleParam, speedActive, query.hardware, query.design, query.edition]);
   // Keep the draft for this page only. A stock link cannot load it, and
@@ -524,7 +541,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   // silently resolves to the 3x3 fallback.
   useEffect(() => {
     void setQuery({
-      ...(seed ? query : {}),
+      // The drawing editor waits for an exact match with its seed before accepting edits.
+      ...(seed ? requested : {}),
+      ...(!seed && requested.hardware === 'cuberoot' && requested.edition === 'original' && {
+        renderer: query.renderer, hardware: query.hardware, edition: query.edition,
+      }),
       puzzle: String(puzzleParam),
       ...(query.stickering === 'cross_full' ? { stickering: 'Cross' } : {}),
     });
@@ -643,7 +664,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         }
         practiceCube.twister.setAnimationPaused(false);
         lesson.controller.stop();
-        lesson.disposeNxnCubes();
+        lesson.disposePuzzles();
       },
     };
   }, []);
@@ -658,6 +679,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   const backViewRef = useRef<BackView | null>(null);
   const backSizeRef = useRef<number>(140);
   const wasCompleteRef = useRef(false);
+  const moveHistoryRef = useRef<((redo: boolean) => void) | null>(null);
   const userMoveRef = useRef<((action: TwistAction | string, anchoredSetup?: { setup: string }) => string | void) | null>(null);
   // Debug "hold partial turn": closure that snaps the currently-frozen SQ1/Ivy
   // partial turn back to its pre-drag pose (NxN's frozen layer lives in the
@@ -726,11 +748,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   // Publish only after setPuzzle + settings have completed. The URL changes before
   // that parent effect; children must not replay the new puzzle on the old cube.
   const [activeCube, setActiveCube] = useState<World['cube'] | null>(null);
-  const [settings, setSettings] = useState<SimSettings>(() => {
-    const saved = resolveBackViewOptions(seed?.settings ?? { ...loadSettings(), viewMode: 'cube' as const });
-    if (!query.anchor) return saved;
-    return { ...saved, playbackMode: query.anchor === 'end' ? 'algorithm' : 'moves' };
-  });
+  // Normalize old saves and embedded presets too. Puzzles without a hand
+  // model can still use hints even if the hand preference is remembered.
+  const supportsHands = resolveCaps(puzzleKind, selectedRenderer, exploded, speedCube?.uncap).supports.hands;
+  const settings = useMemo(() => supportsHands && storedSettings.hands && storedSettings.hint
+    ? { ...storedSettings, hint: false } : storedSettings, [storedSettings, supportsHands]);
   const roomsActive = !twisty && !speedActive && roomCubeActive(puzzleParam, settings.roomTheme);
   const netMode = !blind && !showLesson && !roomsActive && !speedActive && settings.viewMode === 'net' && typeof puzzleParam === 'number';
   const clockMode = puzzleParam === 'clock' && !speedActive;
@@ -992,12 +1014,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     const drawScene = (renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) =>
       world.renderScene(renderer, camera, renderSettingsRef.current.roomTheme === 'off');
     cleanups.push(
-      () => world.disposeNxnCubes(),
-      () => world.disposeSquareFamilyCubes(),
-      () => world.disposeGhostCube(),
-      () => world.disposeDuoCube(),
-      () => world.disposeMagicCubes(),
-      () => world.disposeSphereCube(),
+      () => world.disposePuzzles(),
       () => world.hands?.dispose(),
       () => world.controller?.stop(),
       () => {
@@ -1134,8 +1151,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         commit: (positive) => {
           world.controller.clearFrozen();
           const action = new TwistAction(axis, positive, 1);
-          cube.twister.twist(action, true, true);
-          userMoveRef.current?.(action);
+          if (cube.twister.twist(action, true, true)) userMoveRef.current?.(action);
         },
       });
       return { y: turn('y'), x: turn('x') };
@@ -1177,8 +1193,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         const rule = CLICK_RULES_3X3[`${face}_${x}_${y}_${z}`];
         if (rule) {
           const action = new TwistAction(rule.sign, rule.reverse !== modInvert, 1);
-          cube.twister.twist(action, fast, true);
-          userMoveRef.current?.(action);
+          if (cube.twister.twist(action, fast, true)) userMoveRef.current?.(action);
           return;
         }
       }
@@ -1202,8 +1217,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         sign = opts.alt ? CubeGroup.wideFromClick(axis, layer, N).sign : group.name;
       }
       const action = new TwistAction(sign, reverse, 1);
-      cube.twister.twist(action, fast, true);
-      userMoveRef.current?.(action);
+      if (cube.twister.twist(action, fast, true)) userMoveRef.current?.(action);
     });
 
     world.controller.userTwist.push((action) => {
@@ -1753,7 +1767,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   // The speedcube reuses the active World and playback. Only a change of the
   // twisty path above needs to create or release the WebGL scene.
   const handleRendererChange = useCallback<SimRendererChange>((engine, model, edition, next) => {
-    if (engine === 'group' && model === 'cuberoot' && puzzleParam === 3) {
+    if (engine === 'group' && model === 'cuberoot' && puzzleParam === 3 && edition !== 'original') {
       // A select, a dial and a slider can all move before the URL has
       // flushed. Patch the latest draft without rewriting the edition.
       const draft = draftDesign.current ?? custom?.design;
@@ -1766,7 +1780,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       const design = next === 'resume' ? draft ?? workshop.createDesign()
         : next === undefined && custom ? draft : next;
       if (design) {
-        const variant = edition === 'matte' || edition === 'uv' || edition === 'original' ? edition : design.edition;
+        const variant = edition === 'matte' || edition === 'uv' ? edition : design.edition;
         draftDesign.current = { ...design, edition: variant };
         void setQuery({
           ...resetFactory,
@@ -1777,12 +1791,13 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         return;
       }
     }
+    if (model === 'cuberoot' && edition == null) edition = 'matte';
     const stock = !!model && model !== 'cuberoot';
     const physical = stock || (model === 'cuberoot' && (edition === 'uv' || edition === 'matte'));
     // Keep cutaways for factory comparisons. Never carry virtual parameters into a product.
     void setQuery({
       ...resetFactory,
-      renderer: engine === 'cubing' ? 'cubing' : physical ? 'speed' : null,
+      renderer: engine === 'cubing' ? 'cubing' : physical ? 'speed' : edition === 'original' ? 'group' : null,
       hardware: physical ? model : null, design: null,
       edition: physical ? edition ?? null : null,
       finish: null, film: null, bare: null,
@@ -1996,18 +2011,14 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
 
   const handleUndo = useCallback(() => {
     if (query.stickering === CUSTOM_STICKERING && typeof puzzleParam === 'number') { undoCustomMask(); return; }
-    const world = worldRef.current;
-    if (!world) return;
     clearPartialFreeze();
-    world.cube.twister.undo();
+    moveHistoryRef.current?.(false);
   }, [query.stickering, puzzleParam, undoCustomMask, clearPartialFreeze]);
 
   const handleRedo = useCallback(() => {
     if (query.stickering === CUSTOM_STICKERING && typeof puzzleParam === 'number') { redoCustomMask(); return; }
-    const world = worldRef.current;
-    if (!world) return;
     clearPartialFreeze();
-    world.cube.twister.redo();
+    moveHistoryRef.current?.(true);
   }, [query.stickering, puzzleParam, redoCustomMask, clearPartialFreeze]);
 
   // Swap the main view with the back-view mini window: spin the camera 180°
@@ -2042,8 +2053,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             commit: (positive) => {
               w.controller.clearFrozen();
               const action = new TwistAction('y', positive, 1);
-              cube.twister.twist(action, true, true);
-              userMoveRef.current?.(action);
+              if (cube.twister.twist(action, true, true)) userMoveRef.current?.(action);
             },
           },
         });
@@ -2085,8 +2095,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         e.preventDefault();
         world.controller.clearFrozen();
         const action = new TwistAction(k.sign, k.reverse, 1);
-        cube.twister.twist(action, false, true);
-        userMoveRef.current?.(action);
+        if (cube.twister.twist(action, false, true)) userMoveRef.current?.(action);
         return;
       }
       // Gear cube: same physical keys as 3x3 — the 6 basic faces (U R F D L B) route
@@ -2745,11 +2754,12 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       if (event) destination.searchParams.set('event', event);
       if ((speedActive || event) && supportsSpeedCube(puzzle)) {
         destination.searchParams.set('renderer', 'speed');
-        if (speedActive && customFinish && custom?.design?.edition !== 'original') {
+        if (speedActive && customFinish) {
           destination.searchParams.set('hardware', 'cuberoot');
           destination.searchParams.set('edition', customFinish);
         }
       }
+      if (requested.renderer === 'group' && !event && supportsSpeedCube(puzzle)) destination.searchParams.set('renderer', 'group');
       saveSettings({ ...settingsRef.current, scale: DEFAULT_SETTINGS.scale });
       window.location.assign(destination.href);
     } else if (drawMode) {
@@ -2828,7 +2838,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         {animationMode && (puzzleKind === 2 || puzzleKind === 3 || puzzleKind === 4) && <AppLink href={puzzleKind === 3 ? '/sim/grips' : '/sim/grips?order=' + puzzleKind} prefetch={false} className="sim-open-recon">
           {t('起手与手法', 'Grip & turn atlas')}
         </AppLink>}
-        {animationMode && resolveCaps(puzzleKind, selectedRenderer, exploded, speedCube?.uncap).supports.hands && (
+        {animationMode && supportsHands && (
           <AppLink className="sim-open-recon" href={`/sim/hand?tone=${settings.skinTone}`} prefetch={false} target="_blank" rel="noopener">
             {t('手部调试', 'Hand Studio')}
           </AppLink>
@@ -3020,6 +3030,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             onKeymapChange={setKeymap}
             onResetKeymap={() => setKeymap(resetKeymapStorage())}
             userMoveRef={userMoveRef}
+            moveHistoryRef={moveHistoryRef}
             twistyPlayerRef={twistyPlayerRef}
             twistyPlaybackPlayer={twistyPlaybackPlayer}
             skewbNotation={skewbNotation}

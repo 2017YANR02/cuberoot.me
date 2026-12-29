@@ -34,7 +34,7 @@ const moveMarks: SymbolEntry[] = [
   [['↑R', '↓F', '·U'], '转动前用 ↑ 选上起手，用 ↓ 选下起手。要回到中起手，请在指法记号键盘选择「·」。单个握姿紧贴下一转动时用右手，后面留空格时用左手。例如 ↓F 是右手下起手，↓ F 是左手下起手，再做 F。', 'Before a move, ↑ selects an up grip and ↓ a down grip. Choose · on the finger notation keyboard to return to the home grip. Attach a single grip mark to the next move for the right hand, or separate it with a space for the left. Compare ↓F and ↓ F.'],
   [['↑↑U', '↓↓U'], '同方向的两个箭头表示同一只手转半圈到起手位置。↑↑ 经上方，↓↓ 经下方。两个例子都是右手先换手，再转顶层。', 'Two matching arrows take one hand through a half turn into its grip. ↑↑ goes via the upper side and ↓↓ via the lower side. In both examples the right hand regrips before U.'],
   [['↑｜↓', '↑|↓'], '竖线分开两只手的起手，先右后左。两种竖线都可输入。这个例子是右手上起手、左手下起手。', 'A vertical bar gives both starting grips, right hand first. Both bar forms are accepted. Here the right hand takes an up grip and the left a down grip.'],
-  ["U'p", '小写 p 紧跟完整转动表示推法。双手中起手时，U′ 用右食指推可写成此例。', 'Lowercase p immediately after a complete move calls for a push. With both hands in home grip, this example uses the right index to push U counterclockwise.'],
+  ["U'p", '小写 p 紧跟完整转动表示推法。双手中起手时，U\' 用右食指推可写成此例。', 'Lowercase p immediately after a complete move calls for a push. With both hands in home grip, this example uses the right index to push U counterclockwise.'],
 ];
 
 const positions: SymbolEntry[] = [

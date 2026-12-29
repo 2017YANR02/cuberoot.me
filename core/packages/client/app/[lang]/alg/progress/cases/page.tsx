@@ -1,4 +1,5 @@
 'use client';
+import { useOwnerKey } from '@/lib/auth-store';
 
 /**
  * /alg/progress/cases — 「不熟 / 已掌握 / 未学」点开之后的那张清单。
@@ -13,7 +14,7 @@
  * 「未学」是补集,必须有整套 key 才算得出来 —— 虚拟集(LSLL 57 万)算不出,单独说明。
  */
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import PageHeading from '@/components/PageHeading';
+import ProgressHeading from '../ProgressHeading';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
 import { pairName, pairHref, targetOf } from '@cuberoot/timer-ui/practice/lsll/chain';
@@ -77,6 +78,10 @@ interface PageData {
 }
 
 export default function AlgProgressCasesPage() {
+  return <ProgressCases key={useOwnerKey()} />;
+}
+
+function ProgressCases() {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   const [filter, setFilter] = useQueryState(
@@ -98,6 +103,7 @@ export default function AlgProgressCasesPage() {
     let alive = true;
     void (async () => {
       const [ov, srs] = await Promise.all([loadMarkOverview(), loadSrsDashboard(Date.now())]);
+      if (!alive) return;
       const keys = new Set([...Object.keys(ov), ...Object.keys(srs.recs)]);
       const sets: PageData['sets'] = [];
       for (const k of keys) {
@@ -111,9 +117,9 @@ export default function AlgProgressCasesPage() {
     return () => { alive = false; };
   }, []);
 
-  /** `?set=` 限定的那一套;没限定就是全部有记录的套。 */
+  /** Unscoped totals count catalog algorithms. LSLL is available through its own row. */
   const scopedSets = useMemo(
-    () => (data ? data.sets.filter(s => !scope || `${s.puzzle}/${s.set}` === scope) : []),
+    () => (data ? data.sets.filter(s => scope ? `${s.puzzle}/${s.set}` === scope : !virtualAlgSet(s.puzzle, s.set)) : []),
     [data, scope],
   );
 
@@ -220,12 +226,7 @@ export default function AlgProgressCasesPage() {
 
   return (
     <div className="alg-root">
-      <div className="alg-cat-header">
-
-        <PageHeading backHref="/alg/progress" titleClassName="alg-cat-title">
-          <span>{tr({ zh: '公式清单', en: 'Algorithm list' })}</span>
-        </PageHeading>
-      </div>
+      <ProgressHeading backHref="/alg/progress" title={tr({ zh: '公式清单', en: 'Algorithm list' })} />
 
       <div className="alg-prog-body">
         <div className="alg-cases-toolbar">

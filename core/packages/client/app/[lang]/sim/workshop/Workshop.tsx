@@ -1,13 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Bookmark, Check, FlaskConical, Link2, RotateCcw, SlidersHorizontal, Trash2 } from '@app-foundation/icons/lucide';
+import { ArrowLeft, Bookmark, Check, FlaskConical, Link2, RotateCcw, SlidersHorizontal, Trash2 } from '@app-foundation/icons/lucide';
 import { browserClipboardTransport, useClipboardFeedback } from '@cuberoot/timer-ui/clipboard-feedback';
 import { factoryResponse, workshop, type FactoryHardware } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useT } from '@/hooks/useT';
+import { cubeRootEditions } from '../factoryLabels';
 import { Toggle } from '../SettingDrawer';
-import { PartialTurnHint, SkinToggle } from '../FactoryControls';
+import { PartialTurnToggle, SkinToggle } from '../FactoryControls';
 import Showroom from '../experience/Showroom';
 import type { SpeedCubeControls, SimRendererChange, UpdateDesign } from '../simCaps';
 import { Choice, Magnets, Properties } from './Controls';
@@ -16,7 +17,7 @@ import styles from './Workshop.module.css';
 
 type Design = workshop.Design;
 type Props = {
-  controls?: SpeedCubeControls | null;
+  controls: SpeedCubeControls;
   change: SimRendererChange;
   sound: boolean;
   onSound: (enable: boolean) => void;
@@ -53,7 +54,7 @@ function Library({ saved, current, builtins, apply }: {
   const [message, setMessage] = useState('');
   const title = name.trim();
   const replace = saved.some(s => s.name === title);
-  const edition = { original: t('简洁', 'Simple'), uv: t('亮面 UV', 'UV'), matte: t('磨砂', 'Matte') };
+  const edition = cubeRootEditions(t);
   function save(item: Scheme, deleting = false) {
     if (!writeScheme(item, deleting)) {
       setMessage(t('保存失败，请检查浏览器的存储空间和权限。', 'Save failed. Check storage space and permission.'));
@@ -75,7 +76,7 @@ function Library({ saved, current, builtins, apply }: {
           }
         }}
         onChange={e => { setName(e.target.value); setMessage(''); }}/>
-      <button type="button" data-hardware-control className={styles.primary} disabled={!title}
+      <button type="button" data-hardware-control className="btn-primary" disabled={!title}
         onClick={() => save({ name: title, design: current })}>
         <Bookmark size={15}/>{replace ? t('覆盖同名方案', 'Replace saved design') : t('保存方案', 'Save design')}
       </button>
@@ -85,12 +86,12 @@ function Library({ saved, current, builtins, apply }: {
       <span><strong>{s.name}</strong><small><span>{edition[s.design.edition]}</span><span>{s.design.size} mm</span><span>{workshop.magnetCount(s.design)} {t('颗定位磁铁', 'magnets')}</span></small></span>
       {remove === s ? <>
         <button type="button" data-hardware-control onClick={() => setRemove(undefined)}>{t('取消', 'Cancel')}</button>
-        <button type="button" data-hardware-control onClick={() => save(s, true)}>{t('确认删除', 'Confirm delete')}</button>
+        <button type="button" data-hardware-control className={styles.remove} onClick={() => save(s, true)}>{t('确认删除', 'Confirm delete')}</button>
       </> : <>
         <button type="button" data-hardware-control onClick={() => { apply(s.design); setMessage(t('已应用 ', 'Applied ') + s.name); }}>
           {t('应用', 'Apply')}
         </button>
-        <button type="button" data-hardware-control aria-label={t('删除方案 ', 'Delete design ') + s.name}
+        <button type="button" data-hardware-control className={styles.remove} aria-label={t('删除方案 ', 'Delete design ') + s.name}
           onClick={() => setRemove(s)}><Trash2 size={15}/></button>
       </>}
     </div>)}
@@ -130,7 +131,7 @@ function Inspect({ controls }: { controls: SpeedCubeControls }) {
 }
 
 function Editor({ controls, hw, d, change, sound, onSound, onOpen, plainCaps, hold, setHold, turns, enableTurns }:
-  Props & { controls: SpeedCubeControls; hw: FactoryHardware; d: Design }) {
+  Props & { hw: FactoryHardware; d: Design }) {
   const t = useT();
   const [section, setSection] = useState<typeof sections[number]>('magnets');
   const [circuit, choose] = useState<workshop.Circuit>('side');
@@ -177,7 +178,9 @@ function Editor({ controls, hw, d, change, sound, onSound, onOpen, plainCaps, ho
   const inner = factoryResponse(hw, 90, 3, true);
   return <div className={styles.workshop}>
     <div className={styles.actions}>
-      <strong>{t('设计工坊', 'Design workshop')}</strong>
+      <button type="button" data-hardware-control className="btn-primary" onClick={() => change('group', 'cuberoot', d.edition, null)}>
+        <ArrowLeft size={15}/>{t('退出工坊', 'Exit workshop')}
+      </button>
       <button type="button" data-hardware-control aria-haspopup="dialog" onClick={() => { onOpen?.(); setCompare(true); }}>
         <FlaskConical size={15}/>{t('对比实验', 'Compare')}
       </button>
@@ -195,13 +198,10 @@ function Editor({ controls, hw, d, change, sound, onSound, onOpen, plainCaps, ho
     {section === 'magnets' ? <Magnets d={d} patch={patch} circuit={circuit} choose={choose} controls={controls}/>
       : section === 'saved' ? <Library current={d} saved={saved} builtins={builtins} apply={apply}/>
       : <Properties d={d} patch={patch} dials={controls.dials} section={section}>
-        {turns ? <>
-          <div className="sim-ges-row">
-            <Toggle label={t('半转停', 'Hold partial turn')} value={hold} onChange={setHold}/>
+        {turns ? <div className="sim-ges-row">
+            <PartialTurnToggle value={hold} onChange={setHold} response={response} inner={inner} />
             <small>{t('松手辅助 ±', 'Release assist ±')}{response.assistDegrees}°</small>
-          </div>
-          {hold && <PartialTurnHint response={response} inner={inner}/>}
-        </> : <div className={styles.actions}>
+          </div> : <div className={styles.actions}>
           <button type="button" data-hardware-control onClick={enableTurns}>{t('开启手拧', 'Enable drag turns')}</button>
         </div>}
       </Properties>}
@@ -216,9 +216,6 @@ function Editor({ controls, hw, d, change, sound, onSound, onOpen, plainCaps, ho
         disabled={current === workshop.encodeDesign(defaults.balanced)}>
         <RotateCcw size={13}/>{t('重置设计', 'Reset design')}
       </button>
-      <button type="button" data-hardware-control onClick={() => change('group', 'cuberoot', d.edition, null)}>
-        {t('退出工坊', 'Exit workshop')}
-      </button>
     </div>
     {compare && <Showroom initial="lab" sound={sound} onSound={onSound} onClose={() => setCompare(false)}
       stock={{ samples, selected: samples[0], plainCaps, applySetup: choice => {
@@ -230,11 +227,12 @@ function Editor({ controls, hw, d, change, sound, onSound, onOpen, plainCaps, ho
 export default function Workshop(props: Props) {
   const t = useT();
   const { controls, change } = props;
-  const hw = controls?.factory;
-  if (controls && hw?.design) return <Editor {...props} controls={controls} hw={hw} d={hw.design}/>;
-  const edition = controls?.finish === 'uv' || controls?.finish === 'matte' ? controls.finish : 'original';
+  const hw = controls.factory;
+  if (hw?.design) return <Editor {...props} hw={hw} d={hw.design}/>;
+  const edition = controls.finish;
+  if (edition !== 'matte' && edition !== 'uv') return null;
   return <div className={styles.entry}>
-    <button type="button" data-hardware-control className={styles.primary}
+    <button type="button" data-hardware-control className="btn-primary"
       onClick={() => change('group', 'cuberoot', edition, 'resume')}>
       <SlidersHorizontal size={15}/>{t('设计工坊', 'Design workshop')}
     </button>

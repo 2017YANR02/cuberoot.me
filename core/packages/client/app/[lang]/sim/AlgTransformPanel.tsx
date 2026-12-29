@@ -1,5 +1,6 @@
 'use client';
 
+import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import MoreToggle from '@/components/MoreToggle';
 import SimMenuSelect from './SimMenuSelect';
 import { Fragment, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -179,15 +180,20 @@ export default function AlgTransformPanel({ text, setup, order, onApply, editing
         <option value="S">{t('FB 镜像', 'FB mirror')}</option>
         <option value="E">{t('UD 镜像', 'UD mirror')}</option>
       </select>
-      <SimMenuSelect
-        ariaLabel={t('转换范围', 'Transform scope')}
-        value={scope}
-        items={[
-          { value: 'solution', label: t('仅解法', 'Solution only') },
-          { value: 'both', label: t('打乱与解法', 'Scramble and solution') },
-        ]}
-        onChange={setScopeChoice}
-      />
+      <div className="sim-transform-scope">
+        <SimMenuSelect
+          ariaLabel={t('转换范围', 'Transform scope')}
+          value={scope}
+          items={[
+            { value: 'solution', label: t('仅解法', 'Solution only') },
+            { value: 'both', label: t('打乱与解法', 'Scramble and solution') },
+          ]}
+          onChange={setScopeChoice}
+        />
+        {(hasFingerMarks || hasHandNotation(text) || (scope === 'both' && hasHandNotation(setup))) &&
+          <InfoTooltip iconSize={16} ariaLabel={t('公式转换说明', 'Algorithm transformation help')}
+            content={t('含指法记号，暂不支持无损转换；原文保留。', 'Finger notation cannot yet be transformed losslessly; the original is preserved.')} />}
+      </div>
     </div>
     <div className="sim-player-tools sim-player-tools-row sim-edit-actions">
       {canUndo ? <button type="button" onClick={() => {
@@ -197,8 +203,5 @@ export default function AlgTransformPanel({ text, setup, order, onApply, editing
       }}><Undo2 size={14} />{t('撤销', 'Undo')}</button> : undoTool}
       {endTools}
     </div>
-    {(hasHandNotation(text) || (scope === 'both' && hasHandNotation(setup))) && <span className="sim-move-note" role="status">
-      {t('含指法记号，暂不支持无损转换；原文保留。', 'Finger notation cannot yet be transformed losslessly; the original is preserved.')}
-    </span>}
   </>;
 }

@@ -14,6 +14,7 @@ import { tr } from '@/i18n/tr';
 import {
   clearSession,
   createAndActivateSession,
+  currentTimerDatabase,
   deleteSession,
   getSessionSnapshot,
   renameSession,
@@ -22,9 +23,11 @@ import {
 
 interface Props {
   query?: string;
+  onSelectSolves?: () => void;
   onQueryChange?(query: string): void;
   isZh: boolean;
   event: EventId;
+  precision: 0 | 1 | 2 | 3;
   open: boolean;
   onOpenChange(open: boolean): void;
   /** Called after an active-data mutation; id is present only when active changed. */
@@ -32,14 +35,15 @@ interface Props {
 }
 
 export default function SessionSwitcher({
-  query = '', onQueryChange,
-  event,
+  query = '', onQueryChange, onSelectSolves,
+  event, precision,
   isZh,
   onOpenChange,
   onSessionsChanged,
   open,
 }: Props) {
   const [state, setState] = useState(getSessionSnapshot);
+  const sessionData = useMemo(() => open ? currentTimerDatabase().dataBySession : undefined, [open, state]);
   const labels = useMemo(
     () => ({ ...timerSessionSwitcherLabels((['en', 'zh'] as const)[Number(isZh)]),
       newSession: tr({ zh: '新建', en: 'New' }) }),
@@ -79,8 +83,10 @@ export default function SessionSwitcher({
   return (
     <SharedTimerSessionSwitcher
       language={isZh ? 'zh' : 'en'} query={query} onQueryChange={onQueryChange ?? (() => {})}
+      onSelectSolves={onSelectSolves}
       activeSessionId={state.activeSessionId}
-      event={event}
+      event={event} precision={precision}
+      sessionData={sessionData}
       host={host}
       labels={labels}
       onOpenChange={(nextOpen) => onOpenChange(nextOpen)}

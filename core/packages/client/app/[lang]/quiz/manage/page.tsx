@@ -19,7 +19,7 @@ import {
   deleteQuestion, fetchAllQuestions, fetchQuizReports, resolveQuizReport, updateQuestion,
   type CommunityQuestionRow, type QuizReportRow,
 } from '@/lib/quiz-api';
-import QuestionEditor, { draftFromRow, draftProblem } from '../_components/QuestionEditor';
+import QuestionEditor, { draftFromRow, draftProblem, toQuizDraft, type EditorDraft } from '../_components/QuestionEditor';
 import '../quiz.css';
 
 export default function QuizManagePage() {
@@ -28,7 +28,7 @@ export default function QuizManagePage() {
   const [questions, setQuestions] = useState<CommunityQuestionRow[] | null>(null);
   const [error, setError] = useState('');
   // 展开编辑的那道题:null = 都没展开。补译就在展开的编辑器里做。
-  const [editing, setEditing] = useState<{ id: number; draft: QuizDraft } | null>(null);
+  const [editing, setEditing] = useState<{ id: number; draft: EditorDraft } | null>(null);
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,7 +48,7 @@ export default function QuizManagePage() {
     setBusy(true);
     setError('');
     try {
-      const base = editing && editing.id === row.id ? editing.draft : draftFromRow(row);
+      const base = editing && editing.id === row.id ? toQuizDraft(editing.draft) : draftFromRow(row);
       applyRow(await updateQuestion(row.id, { ...base, ...patch }));
       setEditing(null);
       setNotes((prev) => {

@@ -36,7 +36,9 @@ import { ClearButton } from '@/components/ClearButton';
 import BoolToggle from '@/components/BoolToggle';
 import { BldConfigBar } from './BldConfigBar';
 import { ScrambleOutput } from './ScrambleOutput';
-import { useBldConfigHydrated } from '../_store/bld-config-store';
+import { fromChichu } from '../_lib/blddb';
+import { generationError, letteringError, trainingLetters } from '../_lib/training-codes';
+import { useBldConfigStore, useBldConfigHydrated } from '../_store/bld-config-store';
 import {
   algSetGenerator,
   codeTrans,
@@ -49,7 +51,8 @@ import {
   posChichu,
   globalState,
 } from '../_lib/state-gen';
-import { m2pSolve, prewarm } from '../_lib/m2p-bridge';
+import { createBatchSolver } from './useScrambleBatch';
+import { prewarm } from '../_lib/m2p-bridge';
 import '../3bld.css';
 import { tr } from '@/i18n/tr';
 
@@ -90,8 +93,11 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
   const hydrated = useBldConfigHydrated();
 
   // Upstream defaults: edge AE / G, corner GD / J.
-  const [floatOrder, setFloatOrder] = useState(isEdge ? 'AE' : 'GD');
-  const [ejectPos, setEjectPos] = useState(isEdge ? 'G' : 'J');
+  const scheme = useBldConfigStore(s => s.config.scheme);
+  const [orderInput, setFloatOrder] = useState<string>();
+  const [excludeInput, setEjectPos] = useState<string>();
+  const floatOrder = orderInput ?? fromChichu(isEdge ? 'AE' : 'GD', piece, scheme);
+  const ejectPos = excludeInput ?? fromChichu(isEdge ? 'G' : 'J', piece, scheme);
   // Opposite-piece scramble: edge page = "打乱角块"; corner page = "打乱棱块".
   const [oppScramble, setOppScramble] = useState(false);
   const [parityMode, setParityMode] = useState<ParityMode>(0);
@@ -114,28 +120,17 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
   }, []);
 
   // ── normalfloat ──────────────────────────────────────────────────────────
-  const normalfloat = useCallback(async (request: number): Promise<string[]> => {
-    // Upstream splits the float order to a char array and concatenates with the
-    // eject string; algSetGenerator works on the resulting string verbatim.
-    const bufferList = (isEdge ? floatOrder.trim().toLowerCase() : floatOrder.trim().toUpperCase()).split('');
-    if (bufferList.length < 2) {
-      setInfo(tr({
-        zh: '浮动顺序需要留空（排除模式）或输入 2 个缓冲编码。',
-        en: 'Leave Float order blank (exclude mode) or enter 2 buffer letters.',
-      }));
-      return [];
-    }
-    const ejectList = (isEdge ? ejectPos.toLowerCase() : ejectPos.toUpperCase()).split('');
-
-    // Both worklists start as a shuffled copy of the full alg set.
-    // Upstream passes `Array.from(bufferList + ejectList)` where `+` coerces the
-    // arrays to comma-joined strings; replicate that coercion char-for-char.
-    const coerced = Array.from(String(bufferList) + String(ejectList));
-    const algAllList1: string[][] = [shuffle(algSetGenerator(coerced))];
-    const algAllList0: string[][] = [shuffle(algSetGenerator(Array.from(String(bufferList) + String(ejectList))))];
+  const normalfloat = useCallback(async (request: number, bufferList: string[], ejectList: string[]): Promise<string[]> => {
+    const excluded = [...bufferList, ...ejectList];
+    const pieceCount = isEdge ? 12 : 8;
+    const positions = Array.from({ length: pieceCount }, (_, i) => i);
+    const reserved = excluded.map(posChichu);
+    const algAllList1: string[][] = [shuffle(algSetGenerator(excluded))];
+    const algAllList0: string[][] = [shuffle(algSetGenerator(excluded))];
 
     const out: string[] = [];
     let times = 0;
+    const solve = createBatchSolver(() => request === requestId.current);
     let lastFlush = performance.now();
 
     for (let i = 0; i < 10000; i++) {
@@ -150,18 +145,13 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
         state = codeTrans(isEdge ? 'JG' : 'ag', state);
       }
 
-      const pos: number[] = [];
-      const listtemp = bufferList.concat(ejectList);
-      for (let k = 0; k < listtemp.length; k++) {
-        pos.push(posChichu(String(listtemp[k])));
-      }
-
+      const pos = [...reserved];
       const codes = Array.from(bufferList); // codes[0] = sub buffer, codes[1] = main buffer
 
-      // ── main-buffer fill (codes[1]) ──
-      const mainBound = isEdge
-        ? Math.trunc(Math.random() * (6 - Math.floor((ejectList.length + 1) / 2) - parity))
-        : Math.trunc(Math.random() * (4 - Math.floor((ejectList.length + 1)) / 2 - parity));
+      // Reserve the odd target before packing pairs. Always consume at least
+      // one main-buffer pair, even when there are only three free pieces.
+      const pairCount = Math.floor((pieceCount - pos.length - parity) / 2);
+      const mainBound = 1 + Math.floor(Math.random() * pairCount);
       for (let j = 0; j < mainBound; j++) {
         let breakFlag = 0;
         for (let m = 0; m < algAllList1.length; m++) {
@@ -183,9 +173,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
       }
 
       // ── sub-buffer fill (codes[0]) ──
-      const subBound = isEdge
-        ? (11 - ejectList.length - codes[1].length) / 2 - parity
-        : (7 - ejectList.length - codes[1].length) / 2 - parity;
+      const subBound = Math.floor((pieceCount - pos.length - parity) / 2);
       for (let j = 0; j < subBound; j++) {
         let breakFlag = 0;
         for (let m = 0; m < algAllList0.length; m++) {
@@ -208,22 +196,17 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
 
       // ── parity-target injection ──
       if (parity === 1) {
-        const allpos = Array.from({ length: isEdge ? 11 : 7 }, (_, k) => k + 1);
-        const otherpos = allpos.filter((item) => !pos.includes(item));
-        if (otherpos.length > 0) {
-          const choosepos = otherpos[Math.trunc(Math.random() * otherpos.length)];
-          const paritycode = isEdge
-            ? globalState[24 + choosepos * 2 + Math.trunc(Math.random() * 2)]
-            : globalState[choosepos * 3 + Math.trunc(Math.random() * 3)];
-          if (paritycode) {
-            codes[Math.trunc(Math.random() * 2)] += paritycode;
-          }
-        }
+        // posChichu is zero-based. Position 0 may be the only open target.
+        const free = positions.filter(item => !pos.includes(item));
+        const target = free[Math.floor(Math.random() * free.length)];
+        const width = isEdge ? 2 : 3;
+        const sticker = (isEdge ? 24 : 0) + target * width + Math.floor(Math.random() * width);
+        codes[Math.floor(Math.random() * 2)] += globalState[sticker];
       }
 
       state = codeTrans(codes[1], state);
       state = codeTrans(codes[0], state);
-      const scr = await m2pSolve(state);
+      const scr = await solve(state);
       if (request !== requestId.current) return [];
       out.push(scr);
       times += 1;
@@ -236,18 +219,18 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
     }
 
     setScrambles([...out]);
-    const subBuffer = String(bufferList[1] ?? '').toUpperCase();
+    const subBuffer = floatOrder[1];
     setInfo(tr({
       zh: `已生成遍历副缓冲 ${subBuffer} 全部公式的 ${times} 条打乱。`,
       en: `Generated ${times} scrambles covering every alg of sub-buffer ${subBuffer}.`,
     }));
     return out;
-  }, [isEdge, floatOrder, ejectPos, oppScramble, parityMode]);
+  }, [isEdge, floatOrder, oppScramble, parityMode]);
 
   // ── ejectfloat ───────────────────────────────────────────────────────────
-  const ejectfloat = useCallback(async (request: number): Promise<string[]> => {
-    const ejectList = (isEdge ? ejectPos.toLowerCase() : ejectPos.toUpperCase()).split('');
+  const ejectfloat = useCallback(async (request: number, ejectList: string[]): Promise<string[]> => {
     const out: string[] = [];
+    const solve = createBatchSolver(() => request === requestId.current);
     let lastFlush = performance.now();
 
     for (let i = 0; i < 500; i++) {
@@ -260,7 +243,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
         else if (parity) state1 = codeTrans('JG', state1);
         const state2 = randomEdge1(parity, ejectList, globalState);
         const state = mergeState(state1, state2);
-        out.push(await m2pSolve(state));
+        out.push(await solve(state));
       } else {
         // state1 = edges (opposite piece), state2 = corners via randomCorner1.
         let state1: string = globalState;
@@ -268,7 +251,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
         else if (parity) state1 = codeTrans('ag', state1);
         const state2 = randomCorner1(parity, ejectList, globalState);
         const state = mergeState(state2, state1);
-        out.push(await m2pSolve(state));
+        out.push(await solve(state));
       }
       if (request !== requestId.current) return [];
       const now = performance.now();
@@ -284,7 +267,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
     }),
     );
     return out;
-  }, [isEdge, ejectPos, oppScramble, parityMode]);
+  }, [isEdge, oppScramble, parityMode]);
 
   const generate = useCallback(async () => {
     const request = ++requestId.current;
@@ -292,17 +275,35 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
     setScrambles([]);
     setInfo('');
     try {
-      if (floatOrder.trim() === '') {
-        await ejectfloat(request);
-      } else {
-        await normalfloat(request);
+      const order = trainingLetters(floatOrder, piece, scheme);
+      const exclude = trainingLetters(ejectPos, piece, scheme);
+      if (order === null || exclude === null) return setInfo(letteringError(scheme));
+      if (order && order.length !== 2) return setInfo(tr({
+        zh: '浮动顺序需要留空（排除模式）或输入 2 个缓冲编码。',
+        en: 'Leave Float order blank (exclude mode) or enter 2 buffer letters.',
+      }));
+      const positions = new Set(Array.from(order + exclude, posChichu));
+      if (positions.size !== order.length + exclude.length) return setInfo(tr({
+        zh: '浮动顺序与排除位置不能重复使用同一个块。', en: 'Use distinct pieces for buffers and exclusions.',
+      }));
+      const available = (isEdge ? 12 : 8) - positions.size;
+      if (available < 2) return setInfo(tr({
+        zh: '请至少留出两个可用块。', en: 'Leave at least two pieces available.',
+      }));
+      if (order && parityMode !== 0 && available < 3) return setInfo(tr({
+        zh: '有奇偶或随机模式需要至少三个可用块。', en: 'Leave at least three pieces available for parity or random mode.',
+      }));
+      if (order) await normalfloat(request, [...order], [...exclude]);
+      else await ejectfloat(request, [...exclude]);
+    } catch {
+      if (request === requestId.current) {
+        setScrambles([]);
+        setInfo(generationError());
       }
-    } catch (error) {
-      if (request === requestId.current) throw error;
     } finally {
       if (request === requestId.current) setBusy(false);
     }
-  }, [floatOrder, ejectfloat, normalfloat]);
+  }, [floatOrder, ejectPos, piece, scheme, isEdge, parityMode, ejectfloat, normalfloat]);
 
   // ── timer handoff (edge only) ─────────────────────────────────────────────
   const openJump = useCallback(() => {
@@ -320,6 +321,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
     const perc = percent;
     const otherNum = perc > 0 ? Math.trunc((scrambles.length / perc) * (100 - perc)) : 0;
     const padded = [...scrambles];
+    const solve = createBatchSolver(() => request === requestId.current);
 
     for (let i = 0; i < otherNum; i++) {
       const parity = resolveParity(jumpParity);
@@ -330,7 +332,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
       if (jumpEdge) state2 = randomEdge(parity);
       else if (parity) state2 = codeTrans('ag', state2);
       const state = mergeState(state1, state2);
-      padded.push(await m2pSolve(state));
+      padded.push(await solve(state));
       if (request !== requestId.current) return null;
     }
 
@@ -349,8 +351,11 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
       if (request !== requestId.current) return;
       setJumpOpen(false);
       setNavReady(true);
-    } catch (error) {
-      if (request === requestId.current) throw error;
+    } catch {
+      if (request === requestId.current) {
+        setJumpOpen(false);
+        setInfo(generationError());
+      }
     } finally {
       if (request === requestId.current) setBusy(false);
     }

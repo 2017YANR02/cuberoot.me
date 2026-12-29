@@ -1,39 +1,8 @@
 import { weiLongVersion, type workshop, type FactoryHardware, type MaglevSettings, type HardwareModel } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { stockTones } from './stockTones';
 
-// Centre frequency and bandwidth are in Hz, tails in ms. The optional
-// fifth column is for a lone stop heard outside a sequence of turns.
-// Resonances fitted by ear and spectral comparison. Recordings stay offline.
-// See docs/design/sim-realistic-puzzle-sources.md for the listening excerpts.
-export type Timbre = {
-  modes: readonly (readonly [hz: number, width: number, hit: number, slide: number, stop?: number])[];
-  /** Relative softening of the contact crest in the recording. */
-  flex?: number;
-  /** Duration of the final loaded glide, in milliseconds. */
-  contact: number;
-  /** Fraction of the rail noise carried by continuous sliding. */
-  glide?: number;
-  /** Longer contact interval heard in an isolated stop, where available. */
-  stop?: number;
-  slide: number;
-  impact: number;
-  tail: number;
-  aftershock: number;
-  body: number;
-  cutoff: number;
-  /** Fraction of staggered, overlapping rail contacts. */
-  roll?: number;
-  /** Strength of the distinct inner foot knock under the sliding sound. */
-  knock?: number;
-  /** Geared wheel with a pinion instead of sliding cubie feet. */
-  wheel?: boolean;
-  /** Relative level of the lighter secondary contacts as the pieces seat. */
-  settle?: number;
-  /** Variation in striking force between turns at a similar speed. */
-  variation?: number;
-  /** Local changes in pressure along the sliding tracks, from 0 to 1. */
-  texture?: number;
-};
+import { gan16Ui as ui, type Timbre } from '@cuberoot/puzzle-render-core/engine/nxn/turn-grain';
+export type { Timbre } from '@cuberoot/puzzle-render-core/engine/nxn/turn-grain';
 
 // EAQOSw3D0-E. A short scrape under a sharp double impact.
 const max: Timbre = {
@@ -56,17 +25,6 @@ const magDrive: Timbre = {
     [2690,426,.168,.196], [3310,510,.237,.304], [4010,550,.24,.31,.342],
     [4630,580,.43,.47], [5440,611,.457,.495], [6180,590,.632,.532],
     [6950,598,.436,.428], [7670,620,.55,.49], [8750,888,.477,.488,.51], [9860,870,.079,.097],
-  ],
-};
-
-const ui: Timbre = {
-  settle: 0.52, variation: 0.51,
-  contact: 12, slide: 1.55, impact: .81, tail: 11.3, aftershock: .27, body: 2.28, cutoff: 803,
-  modes: [
-    [978,222,.74,.51], [1570,236,.731,.548], [2120,390,.306,.278], [2630,380,.134,.151],
-    [3240,480,.159,.186], [3850,410,.199,.199], [4660,530,.616,.501],
-    [5500,550,.793,.771], [6110,433,.517,.56], [7020,650,.45,.39],
-    [7850,820,.301,.242], [9170,1040,.159,.159], [10750,1210,.054,.069],
   ],
 };
 

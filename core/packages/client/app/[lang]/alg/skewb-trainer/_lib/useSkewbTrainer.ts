@@ -93,8 +93,7 @@ export interface UseSkewbTrainer {
   // shared
   generate: () => void;
   // timer
-  timeCs: number;
-  timeText: string;
+  readTime: () => string;
   timerState: 'idle' | 'running';
   toggleTimer: () => void;
   resetTimer: () => void;
@@ -139,8 +138,7 @@ export function useSkewbTrainer(): UseSkewbTrainer {
   const [timeCs, setTimeCs] = useState(0);
   const [timerState, setTimerState] = useState<'idle' | 'running'>('idle');
   const [isPB, setIsPB] = useState(false);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const baseRef = useRef<number>(0); // performance.now() at start
+  const baseRef = useRef<number | null>(null); // performance.now() at start
   // per-case PB map: key = displayed alg scramble string -> best centiseconds
   const pbMapRef = useRef<Map<string, number>>(new Map());
   const [pbText, setPbText] = useState<string | null>(null);
@@ -179,11 +177,6 @@ export function useSkewbTrainer(): UseSkewbTrainer {
   useEffect(() => {
     fltQueueRef.current = [];
   }, [flt.length, flt.shuffle]);
-
-  // ── mode setter (mirrors switching the visible panel) ──
-  const setMode = useCallback((m: SkewbMode) => {
-    setModeState(m);
-  }, []);
 
   // ── FLT setters ──
   const setFltLength = useCallback((n: number) => {
@@ -291,13 +284,10 @@ export function useSkewbTrainer(): UseSkewbTrainer {
 
   // ── timer ──
   const stopTimer = useCallback(() => {
-    if (!intervalRef.current) return;
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
+    if (baseRef.current === null) return;
     // final read from wall clock (rAF-free, drift-free centiseconds)
     const finalCs = Math.floor((performance.now() - baseRef.current) / 10);
+    baseRef.current = null;
     timerGroupRef.current(null, finalCs * 10);
     setTimeCs(finalCs);
     setTimerState('idle');
@@ -317,18 +307,11 @@ export function useSkewbTrainer(): UseSkewbTrainer {
   }, [mode, algScramble]);
 
   const startTimer = useCallback(() => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
     setIsPB(false);
     setTimeCs(0);
     timerGroupRef.current = record;
     baseRef.current = performance.now();
     setTimerState('running');
-    intervalRef.current = setInterval(() => {
-      setTimeCs(Math.floor((performance.now() - baseRef.current) / 10));
-    }, 10);
   }, [record]);
 
   const toggleTimer = useCallback(() => {
@@ -337,15 +320,19 @@ export function useSkewbTrainer(): UseSkewbTrainer {
   }, [timerState, stopTimer, startTimer]);
 
   const resetTimer = useCallback(() => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
+    baseRef.current = null;
     setTimeCs(0);
     setTimerState('idle');
     setIsPB(false);
     setPbText(null);
   }, []);
+
+  // A mode change abandons the current attempt, without recording a solve.
+  const setMode = useCallback((next: SkewbMode) => {
+    if (next === mode) return;
+    resetTimer();
+    setModeState(next);
+  }, [mode, resetTimer]);
 
   // Reset PB banner + timer display when the displayed case changes (new scramble).
   useEffect(() => {
@@ -353,12 +340,9 @@ export function useSkewbTrainer(): UseSkewbTrainer {
     setPbText(null);
   }, [algScramble, fltScramble, olScramble]);
 
-  // cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
-  }, []);
+  const readTime = useCallback(() => fmtTime(baseRef.current === null
+    ? timeCs
+    : Math.floor((performance.now() - baseRef.current) / 10)), [timeCs]);
 
   return {
     mode,
@@ -394,8 +378,7 @@ export function useSkewbTrainer(): UseSkewbTrainer {
     olScramble,
 
     generate,
-    timeCs,
-    timeText: fmtTime(timeCs),
+    readTime,
     timerState,
     toggleTimer,
     resetTimer,

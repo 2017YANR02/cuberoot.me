@@ -1,3 +1,4 @@
+import { trFor } from '@/i18n/tr';
 import { usesStackmatPads, STACKMAT_PAD_HOLD_MS } from '@/components/stackmat-catalog';
 import { normalizeSoloLayout, type SoloLayout, resolveTimerWcaSourceCore, timerSupportsRealWcaScrambles, readLocalBattlePreferences, requestLocalBattleScramble, type LocalBattleScramble, summarizeLocalBattleRounds } from '@cuberoot/shared/timer';
 /**
@@ -2057,7 +2058,10 @@ export const useBattleStore = create<BattleState>((set, get) => ({
     const h = s.players[0].solveHistory;
     if (h.length === 0) return;
 
-    const isZh = get().locale === 'zh';
+    const t = trFor(s.locale === 'zh' ? 'zh' : 'en');
+    const pb = t({ zh: '🏆 新 PB!', en: '🏆 New PB!' });
+    const pb5 = t({ zh: '🥇 新 PB Ao5!', en: '🥇 New PB Ao5!' });
+    const pb12 = t({ zh: '🥇 新 PB Ao12!', en: '🥇 New PB Ao12!' });
     const lastEntry = h[h.length - 1];
     const effTime = getEffectiveTimeFromEntry(lastEntry);
     const messages: string[] = [];
@@ -2068,7 +2072,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
       for (let i = 0; i < h.length - 1; i++) {
         if (getEffectiveTimeFromEntry(h[i]) <= effTime) { isPB = false; break; }
       }
-      if (isPB) messages.push(isZh ? '🏆 新 PB!' : '🏆 New PB!');
+      if (isPB) messages.push(pb);
     }
 
     // NOTE: PB ao5 检测
@@ -2076,7 +2080,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
       const ao5 = computeAo5(h);
       if (ao5 !== null && ao5 !== Infinity) {
         if (h.length === 5) {
-          messages.push(isZh ? '🥇 新 PB Ao5!' : '🥇 New PB Ao5!');
+          messages.push(pb5);
         } else {
           let prevBest: number | null = null;
           for (let i = 5; i <= h.length - 1; i++) {
@@ -2086,7 +2090,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
             }
           }
           if (prevBest === null || ao5 < prevBest) {
-            messages.push(isZh ? '🥇 新 PB Ao5!' : '🥇 New PB Ao5!');
+            messages.push(pb5);
           }
         }
       }
@@ -2097,7 +2101,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
       const ao12 = computeAverage(h, 12);
       if (ao12 !== null && ao12 !== Infinity) {
         if (h.length === 12) {
-          messages.push(isZh ? '🥇 新 PB Ao12!' : '🥇 New PB Ao12!');
+          messages.push(pb12);
         } else {
           let prevBest: number | null = null;
           for (let i = 12; i <= h.length - 1; i++) {
@@ -2107,7 +2111,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
             }
           }
           if (prevBest === null || ao12 < prevBest) {
-            messages.push(isZh ? '🥇 新 PB Ao12!' : '🥇 New PB Ao12!');
+            messages.push(pb12);
           }
         }
       }
@@ -2116,7 +2120,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
     // NOTE: 整数里程碑
     const count = h.length;
     if ([100, 200, 500, 1000, 2000, 5000, 10000].includes(count)) {
-      messages.push(isZh ? `🎯 ${count} 次完成!` : `🎯 ${count} solves!`);
+      messages.push(t({ zh: `🎯 ${count} 次完成!`, en: `🎯 ${count} solves!` }));
     }
 
     if (messages.length > 0) {
@@ -2147,7 +2151,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
 
     if (rising >= 4) {
       const locale = s.locale;
-      const msg = locale === 'zh' ? '建议休息一下 🍵' : 'Take a break? 🍵';
+      const msg = trFor(locale === 'zh' ? 'zh' : 'en')({ zh: '建议休息一下 🍵', en: 'Take a break? 🍵' });
       window.dispatchEvent(new CustomEvent('battle-milestone', { detail: msg }));
     }
   },

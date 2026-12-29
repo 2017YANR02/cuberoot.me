@@ -26,10 +26,11 @@ const globals = globalThis as unknown as { window: unknown; localStorage: Return
 globals.window = { location: { pathname: '/' }, addEventListener() {} };
 globals.localStorage = makeStorage();
 
-const { useTrainerStore, TimerState } = await import('@/lib/trainer-store');
+const { useTrainerStore, TimerState, canGradeTrainerSolve, presetSessionSelection, readSessionSelection } = await import('@/lib/trainer-store');
 const { caseKey } = await import('@/lib/trainer-case-key');
 const api = await import('@cuberoot/timer-ui/practice/trainer-room-api');
 const { cstimerStyleScramble } = await import('@cuberoot/timer-ui/practice/trainer-scramble');
+const { petReact } = await import('@/lib/deskpet');
 const state = useTrainerStore.getState;
 const cases = ['A', 'B', 'C', 'D', 'E', 'F'].map(name => ({
   subgroup: 'T', name, standard: "R U R' U'", setup: "U R U' R'",
@@ -73,6 +74,20 @@ beforeEach(() => {
   boot();
 });
 afterEach(() => { release(); vi.useRealTimers(); });
+
+it('compares a clean solve to the previous penalized best and ignores DNFs and ties', () => {
+  state().nextScramble();
+  for (const [ms, penalty, celebrations] of [
+    [500, 'DNF', 0], [1000, '+2', 0], [3000, 'ok', 0], [2900, 'ok', 1], [2950, 'ok', 1],
+  ] as const) {
+    state().startTimer(1000);
+    state().stopTimer(1000 + ms, 'manual', penalty);
+    expect(petReact).toHaveBeenCalledTimes(celebrations);
+    state().setTimerState(TimerState.NOT_RUNNING);
+    vi.advanceTimersByTime(1);
+  }
+  expect(petReact).toHaveBeenCalledWith('happy');
+});
 
 describe('training surface ownership', () => {
   it('restores the same set, assigned scramble and upcoming tickets after another set', () => {
@@ -330,5 +345,74 @@ describe('async scramble ownership', () => {
     pending.resolve('F2');
     await flush();
     expect(state().currentScramble).toBe(before);
+  });
+});
+
+describe('progress-page drills', () => {
+  it.each(['pll', 'lsll:drill'])('replaces the retained %s draw and keeps the new selection after a solve', set => {
+    const virtual = set === 'lsll:drill';
+    const enter = () => {
+      release = state().activateSessionScope();
+      if (state().set === set && state().cases.length) return;
+      const selected = readSessionSelection('3x3', set);
+      state().loadSession('3x3', set, virtual ? cases.filter(c => selected.includes(caseKey(c))) : cases,
+        { defaultAll: true });
+    };
+    for (const [i, selection] of [keys.slice(0, 2), keys.slice(2, 4)].entries()) {
+      release();
+      presetSessionSelection('3x3', set, selection);
+      enter();
+      expect(state().selected).toEqual(selection);
+      expect(selection).toContain(state().currentKey);
+      if (virtual) expect(state().cases.map(caseKey)).toEqual(selection);
+      state().startTimer(1000);
+      state().stopTimer(2000);
+      expect(state().solves).toHaveLength(i + 1);
+      expect(readSessionSelection('3x3', set)).toEqual(selection);
+    }
+  });
+});
+
+describe('solve-driven memory schedule', () => {
+  it('only grades newly committed attempts, including after deletion and clearing', async () => {
+    const { useAlgSrs } = await import('@/lib/alg-srs-store');
+    useAlgSrs.getState().loadSrs('3x3', 'pll');
+    state().setMode('recap');
+    const attempt = (key: string) => {
+      state().setScope([key]);
+      expect(state().currentKey).toBe(key);
+      state().startTimer(1000);
+      state().stopTimer(2000);
+      state().setTimerState(TimerState.NOT_RUNNING);
+    };
+    state().setSrsFromSolves(false);
+    attempt(keys[0]);
+    state().setSrsFromSolves(true);
+    attempt(keys[1]);
+    expect(Object.keys(useAlgSrs.getState().recs)).toEqual([keys[1]]);
+    state().deleteSolve(0);
+    attempt(keys[2]);
+    state().clearSolves();
+    attempt(keys[3]);
+    expect(Object.keys(useAlgSrs.getState().recs)).toEqual(keys.slice(1, 4));
+    state().setMode('train');
+    expect(canGradeTrainerSolve(state())).toBe(true);
+    attempt(keys[4]);
+    state().setMode('recap');
+    expect(Object.keys(useAlgSrs.getState().recs)).toEqual(keys.slice(1, 5));
+  });
+
+  it.each(['train', 'recap'] as const)('uses the same LSLL %s policy for settings and grading', async mode => {
+    const { useAlgSrs } = await import('@/lib/alg-srs-store');
+    useAlgSrs.getState().loadSrs('3x3', 'lsll');
+    boot('lsll:zbls');
+    state().setSrsFromSolves(true);
+    state().setMode(mode);
+    state().setScope([keys[0]]);
+    expect(canGradeTrainerSolve(state())).toBe(mode === 'recap');
+    state().startTimer(1000);
+    state().stopTimer(2000);
+    expect(state().solves).toHaveLength(1);
+    expect(useAlgSrs.getState().recs[keys[0]]?.n ?? 0).toBe(mode === 'recap' ? 1 : 0);
   });
 });

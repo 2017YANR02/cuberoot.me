@@ -5,7 +5,8 @@
   grid-template-rows: minmax(140px, 1fr) auto;
   color: var(--foreground);
 }
-.unbox button[data-hardware-control], .unbox select[data-hardware-control] {
+/* Keep defaults below the chapter selection and transport button styles. */
+.unbox :where(button, select)[data-hardware-control] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -23,7 +24,7 @@
   cursor: pointer;
   color: inherit;
 }
-.unbox button[data-hardware-control]:hover, .unbox select[data-hardware-control]:hover {
+.unbox :where(button[data-hardware-control]:enabled, select[data-hardware-control]:enabled):hover {
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 .unbox select[data-hardware-control] { padding-inline: 6px; }
@@ -99,16 +100,16 @@
 }
 .shelf small { font-size: 12px; }
 .shelf button[data-hardware-control][aria-current] {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
+  background: var(--menu-row-pressed);
+  color: var(--primary);
   font-weight: 640;
 }
 .legend { padding: 15px var(--gutter) 16px 0; min-height: 99px; }
 .legend p { margin: 0; font-size: 14px; }
 .legend div { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
 .legend :is(button, select, a) { margin-top: 7px; }
-.legend :is(button, select) { background: var(--muted); padding-inline: 10px; }
-.legend > div > button[data-hardware-control]:first-child { color: var(--background); background: var(--foreground); }
+.legend :is(button, select)[data-hardware-control] { background: var(--muted); padding-inline: 10px; border-radius: 999px; }
+.legend > div > button[data-hardware-control]:first-child { color: var(--primary-foreground); background: var(--primary); }
 .legend .reader { flex-wrap: nowrap; gap: 3px; }
 .legend .reader button[data-hardware-control] { padding-inline: 0; }
 .reader .topic {
@@ -129,7 +130,7 @@
 .reader .topic select[data-hardware-control] { position: absolute; inset: 0; margin: 0; width: 100%; opacity: 0; }
 .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .legend .set { margin-left: auto; }
-.legend a { font-size: 13px; color: var(--accent); margin-inline: 4px; }
+.legend a { font-size: 13px; color: var(--primary); margin-inline: 4px; }
 .legend a:hover { text-decoration: underline; }
 @media (max-width: 800px), (max-height: 490px) {
   .unbox[data-inspect="true"] { grid-template-columns: minmax(0, 1fr); }
@@ -162,7 +163,7 @@
   padding: 0;
   margin: 2px 0 7px;
   cursor: pointer;
-  accent-color: var(--accent);
+  accent-color: var(--primary);
   display: block;
 }
 .transport { display: flex; align-items: center; gap: 10px; }
@@ -172,9 +173,13 @@
   color: var(--muted-foreground);
 }
 .transport .play { width: 38px; height: 38px; border-radius: 50%; }
-.transport .skip { margin-left: auto; padding: 0 14px; height: 38px; white-space: nowrap; }
-.transport .play, .transport .skip { background: var(--foreground); color: var(--background); }
-.transport .play:hover, .transport .skip:hover { background: var(--accent); color: var(--accent-foreground); }
+.transport .skip { margin-left: auto; padding: 0 14px; height: 38px; border-radius: 999px; white-space: nowrap; }
+.transport .play, .transport .skip { background: var(--primary); color: var(--primary-foreground); }
+.transport :is(.play, .skip):enabled:hover { opacity: .84; }
+.transport :is(.play, .skip):focus-visible {
+  outline: none;
+  color: color-mix(in srgb, var(--primary-foreground) 76%, var(--primary));
+}
 @media (max-width: 800px) {
   .chapters button[data-hardware-control] { padding-inline: 6px; }
   .caption span { display: none; }

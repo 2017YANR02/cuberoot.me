@@ -43,6 +43,24 @@ function down(
 }
 
 describe('shared timer keyboard manifest', () => {
+  it('keeps FMC as whole moves through shortcuts, history edits and imported penalties', () => {
+    const event = '333fm' as const;
+    const solve: shared.Solve = { id: 'f', ts: 1, event, scramble: '', penalty: 'ok', timeMs: 24000 };
+    expect(shared.formatSolveResult({ ...solve, penalty: '+2' })).toBe('24');
+    expect(shared.updateTimerHistorySolve([solve], 'f', { penalty: '+2' }).changed).toBe(false);
+    const menu = shared.timerHistoryQuickActionStates({
+      event, menuOpen: true, currentPenalty: 'ok', canChangePenalty: true, canComment: false, canDelete: true,
+    });
+    expect(menu.filter(item => item.penalty && item.visible).map(item => item.penalty)).toEqual(['ok', 'DNF', 'DNS']);
+    const gestures = shared.timerGestureActionStates({ event, hasLastSolve: true, hasPreviousScramble: true });
+    expect(gestures.find(item => item.id === 'toggle-plus2')?.enabled).toBe(false);
+    expect(down(key('Digit2'), { event }).command.id).toBe('none');
+    expect(down(key('Space'), { event }).command.id).toBe('none');
+    expect(shared.timerKeyUpDecision({
+      input: key('Space'), event, target: PLAIN_TARGET, modalOpen: false, timingEnabled: true,
+    }).command.id).toBe('none');
+  });
+
   it.each([
     key('ControlLeft', { ctrlKey: true }),
     key('KeyC', { ctrlKey: true }),
@@ -496,11 +514,11 @@ describe('Web migration consumes the shared contract', () => {
       compilerOptions: { target: ts.ScriptTarget.ES2022 },
     }).outputText;
     for (const mode of [undefined, 'manual']) {
-      for (const blocked of ['none', 'layout', 'unready', 'mismatch', 'timing-disabled', 'external', 'competition']) {
+      for (const blocked of ['none', 'layout', 'unready', 'mismatch', 'timing-disabled', 'external', 'competition', 'fmc']) {
         const timer = { armFromCube: vi.fn(() => true), onPressDown: vi.fn() };
         const context = {
           assessmentRef: { current: blocked === 'competition' ? { competition: {}, blocked: true } : undefined },
-          isPllChain: false,
+          manualEntryOnly: blocked === 'fmc', isPllChain: false,
           multiEnabledRef: { current: false },
           externalTimerActiveRef: { current: blocked === 'external' },
           layoutEditingRef: { current: blocked === 'layout' },
@@ -516,7 +534,7 @@ describe('Web migration consumes the shared contract', () => {
         };
         const press = runInNewContext(code, context) as () => boolean;
         const allowed = mode === 'manual' ? blocked === 'none'
-          : !['layout', 'unready', 'external', 'competition'].includes(blocked);
+          : !['layout', 'unready', 'external', 'competition', 'fmc'].includes(blocked);
         expect(press(), String(mode) + ':' + blocked).toBe(allowed);
         expect(timer.armFromCube).toHaveBeenCalledTimes(allowed && mode === 'manual' ? 1 : 0);
         expect(timer.onPressDown).toHaveBeenCalledTimes(allowed && !mode ? 1 : 0);

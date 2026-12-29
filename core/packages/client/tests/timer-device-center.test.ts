@@ -21,6 +21,31 @@ describe('TimerDeviceCenter', () => {
     host.remove();
   });
 
+  it('sends every simultaneous connection to UIKit and updates only the disconnected row', async () => {
+    const nativeMenu = vi.fn(async () => undefined);
+    const onSelect = vi.fn();
+    const present = async (cube: boolean) => {
+      await act(async () => root.render(createElement(TimerDeviceCenter, {
+        ariaLabel: 'Devices', menuLabel: 'Devices', triggerLabel: 'Devices', nativeMenu,
+        items: [
+          { id: 'smart-cube', label: 'Smart cube', active: cube, onSelect },
+          { id: 'smart-timer', label: 'Smart timer', active: true, onSelect },
+          { id: 'stackmat', label: 'Stackmat', onSelect },
+        ],
+      })));
+      const trigger = host.querySelector('button')!;
+      await act(async () => trigger.click());
+      expect(nativeMenu).toHaveBeenLastCalledWith(trigger, { groups: [{ label: '', items: [
+        expect.objectContaining({ id: 'smart-cube', checked: cube }),
+        expect.objectContaining({ id: 'smart-timer', checked: true }),
+        expect.objectContaining({ id: 'stackmat', checked: false }),
+      ] }] });
+    };
+    await present(true);
+    await present(false);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it('only renders registered items and invokes the selected host action', async () => {
     const onSmartCube = vi.fn();
     const onStackmat = vi.fn();
@@ -122,8 +147,9 @@ describe('TimerDeviceCenter', () => {
   });
 
   it('closes on Escape and outside pointer-down, returning focus to the trigger', async () => {
+    const onMenuOpenChange = vi.fn();
     await act(async () => root.render(createElement(TimerDeviceCenter, {
-      ariaLabel: 'Timer devices',
+      onMenuOpenChange, ariaLabel: 'Timer devices',
       items: [{ id: 'smart-cube', kind: 'smart-cube', label: 'Smart cube', onSelect: vi.fn() }],
       menuLabel: 'Available timer devices',
       triggerLabel: 'Devices',
@@ -131,13 +157,39 @@ describe('TimerDeviceCenter', () => {
 
     const trigger = document.body.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     await act(async () => trigger.click());
+    expect(onMenuOpenChange).toHaveBeenLastCalledWith(true);
     await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     await vi.waitFor(() => expect(document.body.querySelector('[role="menu"]')).toBeNull());
     expect(document.activeElement).toBe(trigger);
+    expect(onMenuOpenChange).toHaveBeenLastCalledWith(false);
 
     await act(async () => trigger.click());
     await act(async () => document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     await vi.waitFor(() => expect(document.body.querySelector('[role="menu"]')).toBeNull());
+    expect(onMenuOpenChange.mock.calls).toEqual([[true], [false], [true], [false]]);
+    await act(async () => trigger.click());
+    await act(async () => root.render(null));
+    expect(onMenuOpenChange.mock.calls.slice(-2)).toEqual([[true], [false]]);
+  });
+
+  it('consumes the outside press that dismisses the menu before it reaches a timing surface', async () => {
+    const start = vi.fn();
+    await act(async () => root.render(createElement(TimerDeviceCenter, {
+      ariaLabel: 'Devices', menuLabel: 'Timer devices', triggerLabel: 'Devices',
+      items: [{ id: 'smart-cube', label: 'Cube', onSelect: vi.fn() }],
+    })));
+    const surface = document.createElement('div');
+    surface.className = 'timing-surface';
+    surface.addEventListener('pointerdown', start);
+    host.append(surface);
+    const trigger = host.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!;
+    await act(async () => trigger.click());
+    const touch = () => surface.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    await act(async () => { touch(); });
+    expect(start).not.toHaveBeenCalled();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    touch();
+    expect(start).toHaveBeenCalledOnce();
   });
 
   it('keeps the fake-cube utility below Stackmat and reachable while a cube is connected', async () => {

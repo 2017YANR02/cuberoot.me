@@ -23,7 +23,7 @@ const g = globalThis as unknown as { window?: unknown; localStorage?: ReturnType
 g.window = { location: { pathname: '/' }, addEventListener() {} };
 g.localStorage = makeLocalStorage();
 
-const { useTrainerStore } = await import('@/lib/trainer-store');
+const { useTrainerStore, trainerScreenEntries } = await import('@/lib/trainer-store');
 const { caseKey } = await import('@/lib/trainer-case-key');
 type AlgCase = import('@cuberoot/shared').AlgCase;
 
@@ -167,23 +167,50 @@ describe('trainer-store recap queue', () => {
     expect(new Set(seen).size).toBe(16);
   });
 
-  // 三条一屏:屏上摆的是 current + peek + peek2,所以「刷完没」要看 peek2 而不是 current,
-  // 「继续下一轮」也得一次翻过去三条 —— 否则新一屏会带上刚做完的那两条。
-  it('三条一屏:整屏三条都是本轮的,弹窗与继续都按屏算', () => {
-    boot(['A', 'B', 'C', 'D', 'E', 'F']);
+  it.each([1, 2, 3, 4, 5, 6, 41, 472])('三条一屏完整展示 %i 题后再确认，继续时从首题开始', (size) => {
+    const names = Array.from({ length: size }, (_, i) => 'case' + i);
+    boot(names);
+    const st = useTrainerStore.getState();
+    st.setMode('recap');
+    st.setRecapOrder('seq');
+    st.setTiming(false);
+    st.setMultiScramble(true);
+    const shown = () => trainerScreenEntries(useTrainerStore.getState(), 3).map(row => row.name);
+    const visited = [];
+    for (let i = 0; i < size; i += 3) {
+      expect(useTrainerStore.getState().recapRoundDone).toBe(false);
+      expect(shown()).toEqual(names.slice(i, i + 3));
+      visited.push(...shown());
+      st.nextScramble(3);
+    }
+    expect(visited).toEqual(names);
+    expect(useTrainerStore.getState().recapRoundDone).toBe(true);
+    expect(shown()).toEqual(names.slice(Math.floor((size - 1) / 3) * 3));
+    st.continueRecapRound();
+    expect(curRecap()).toEqual({ pos: 1, total: size });
+    expect(shown()).toEqual(names.slice(0, 3));
+  });
+
+  it('三条一屏在轮末回看和关闭提示后仍按屏上实际条数前进', () => {
+    boot(['A', 'B', 'C', 'D', 'E']);
     const st = useTrainerStore.getState();
     st.setMode('recap');
     st.setRecapOrder('seq');
     st.setMultiScramble(true);
-    const screenNext = () => { for (let i = 0; i < 3; i++) useTrainerStore.getState().nextScramble(); };
-    expect(curRecap()).toEqual({ pos: 1, total: 6 });   // 屏上 1、2、3
-    screenNext();
-    expect(curRecap()).toEqual({ pos: 4, total: 6 });   // 屏上 4、5、6 = 本轮最后一屏
-    screenNext();
+    st.nextScramble(3);
+    st.prevScramble();
+    const shown = () => trainerScreenEntries(useTrainerStore.getState(), 3).map(row => row.name);
+    expect(shown()).toEqual(['C', 'D', 'E']);
+    st.nextScramble(3);
     expect(useTrainerStore.getState().recapRoundDone).toBe(true);
-    expect(curRecap()).toEqual({ pos: 4, total: 6 });   // 停在原地,没把新一轮的混进这一屏
-    useTrainerStore.getState().continueRecapRound();
-    expect(curRecap()).toEqual({ pos: 1, total: 6 });   // 新一屏 = 新一轮的 1、2、3
+    st.dismissRecapRound();
+    st.nextScramble(3);
+    expect(shown()).toEqual(['A', 'B', 'C']);
+    st.setShowRecapRoundEnd(false);
+    st.nextScramble(3);
+    expect(shown()).toEqual(['D', 'E']);
+    st.nextScramble(3);
+    expect(shown()).toEqual(['A', 'B', 'C']);
   });
 
   it('重开一轮:进度归 1,成绩不动', () => {

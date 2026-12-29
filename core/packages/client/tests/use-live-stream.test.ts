@@ -21,6 +21,16 @@ function resultRow(overrides: Partial<LiveResultRow> = {}): LiveResultRow {
 }
 
 describe('applyResultPatch', () => {
+  it.each([
+    ['a', [5, 4, 3, 1, 2]],
+    ['3', [4, 3, 5, 1, 2]],
+  ] as const)('sorts live %s updates by valid scores before breaking ties by number', (roundFormat, order) => {
+    const rows = [[-1, -1], [-2, -2], [-1, 800], [0, 700]].map(([a, b], i) =>
+      resultRow({ i, n: i + 1, a, b }));
+    const next = applyResultPatch(rows, { kind: 'result.new', result: resultRow({ n: 5 }), roundFormat });
+    expect(next.map(row => row.n)).toEqual(order);
+  });
+
   it('preserves server PR ranks across a cubing.com result.all snapshot', () => {
     const previous = resultRow({ pS: 42, pA: 8 });
     const [updated] = mergeLiveRoundRows([previous], [resultRow()]);

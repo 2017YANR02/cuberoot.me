@@ -140,6 +140,19 @@ function createSvgElement<K extends keyof SVGElementTagNameMap>(
   return el;
 }
 
+// The imperative SVG is redrawn on every drag. Reuse the React-rendered
+// badge without creating a React root for each bar and each frame.
+function drawRecordBadge(group: SVGGElement, x: number, y: number): void {
+  const badge = chartContainer?.querySelector('[hidden] > .record-badge');
+  if (!badge) return;
+  const box = createSvgElement('foreignObject', {
+    x: x - 15, y: y - 8, width: 30, height: 16, 'pointer-events': 'none',
+  });
+  box.style.cssText = 'text-align:center;line-height:0';
+  box.appendChild(badge.cloneNode(true));
+  group.appendChild(box);
+}
+
 // ── 坐标映射 ──
 
 /** centiseconds → SVG Y 坐标 */
@@ -232,18 +245,21 @@ function calcViewBox(): void {
         hasData = true;
       }
     }
+    const target = state.getTargetAvg(state.seedOn + p);
+    if (target > 0 && target < DNF_VALUE) {
+      minVal = Math.min(minVal, target);
+      maxVal = Math.max(maxVal, target);
+      hasData = true;
+    }
   }
 
-  // NOTE: 包含 Target Avg 虚线在可见范围内
-  const tavg = state.getTargetAvg(state.seedOn);
-  if (tavg > 0 && tavg < DNF_VALUE) {
-    minVal = Math.min(minVal, tavg);
-    maxVal = Math.max(maxVal, tavg);
-    hasData = true;
+  // Include the reference lines even on the empty chart for slower events.
+  const records = getAvgWR12(state.event);
+  if (records) {
+    minVal = hasData ? Math.min(minVal, ...records) : 0;
+    maxVal = Math.max(maxVal, ...records);
   }
-
-  // NOTE: 如果没数据，使用默认范围
-  if (!hasData) {
+  if (!hasData && !records) {
     minVal = 0;
     maxVal = 1000;
   }
@@ -296,8 +312,8 @@ export function render(opts?: RenderOptions): void {
 function drawGrid(): void {
   if (!gGrid) return;
   const state = useCalcStore.getState();
-  const isMove = state.event === '333fm';
-  // TODO: MBF 赛事的 Y 轴标签和格式化待实现（需要 isMbfForEvent）
+  const isMbf = isMbfForEvent(state.event);
+  const numericAxis = state.event === '333fm' || isMbf;
 
   // NOTE: 水平网格线 + Y 轴标签
   for (let i = 0; i <= GRID_LINE_COUNT; i++) {
@@ -313,7 +329,7 @@ function drawGrid(): void {
     gGrid.appendChild(line);
 
     // Y 轴标签
-    const labelText = formatTime(val, true, isMove);
+    const labelText = formatTime(val, true, numericAxis);
     const label = createSvgElement('text', {
       x: BAR_START - 8, y: y + 3,
       'text-anchor': 'end', fill: PAL.axis,
@@ -324,8 +340,9 @@ function drawGrid(): void {
   }
 
   // NOTE: Target Avg 虚线
-  const tavg = state.getTargetAvg(state.seedOn);
-  if (tavg > 0 && tavg < DNF_VALUE) {
+  const targets = new Set(state.playerEnabled.map((enabled, p) => enabled ? state.getTargetAvg(state.seedOn + p) : 0));
+  for (const tavg of targets) {
+    if (tavg <= 0 || tavg >= DNF_VALUE) continue;
     const ty = valToYCap(tavg);
     const dash = createSvgElement('line', {
       x1: BAR_START, y1: ty, x2: gp.vbW, y2: ty,
@@ -341,7 +358,7 @@ function drawGrid(): void {
       'text-anchor': 'end', fill: PAL.target,
       'font-size': 10, 'font-weight': '600',
     });
-    tLabel.textContent = formatTime(tavg, false, false, true);
+    tLabel.textContent = formatTime(tavg, false, numericAxis, !isMbf);
     gGrid.appendChild(tLabel);
   }
 
@@ -492,12 +509,12 @@ function drawBars(): void {
 function drawGhostBars(): void {
   if (!gBars) return;
   const state = useCalcStore.getState();
-  const tavg = state.getTargetAvg(state.seedOn);
 
   let pSlot = 0;
   for (let p = 0; p < 2; p++) {
     if (!state.playerEnabled[p]) continue;
     const row = state.times[state.seedOn + p];
+    const tavg = state.getTargetAvg(state.seedOn + p);
     const ghost = CalcEngine.getGhostBar(row, tavg);
     if (ghost && ghost.value > 0 && ghost.value < DNF_VALUE) {
       const x = getBarX(ghost.slotIndex, pSlot);
@@ -578,22 +595,8 @@ function drawBarLabels(): void {
       label.textContent = labelText;
       gLabels.appendChild(label);
 
-      // NOTE: WR badge — 白字红底圆角框
       if (isWR(state.event, 'single', val)) {
-        const wrY = Math.max(Y_MARGIN_TOP, y) - 14;
-        const wrW = 22, wrH = 12, wrR = 3;
-        gLabels.appendChild(createSvgElement('rect', {
-          x: x - wrW / 2, y: wrY - wrH / 2,
-          width: wrW, height: wrH, rx: wrR,
-          fill: PAL.danger,
-        }));
-        const badge = createSvgElement('text', {
-          x, y: wrY + 3.5,
-          'text-anchor': 'middle', fill: PAL.onColor,
-          'font-size': 8, 'font-weight': '700',
-        });
-        badge.textContent = 'WR';
-        gLabels.appendChild(badge);
+        drawRecordBadge(gLabels, x, Math.max(8, y - 21));
       }
     }
     pSlot++;
@@ -606,12 +609,12 @@ function drawBarLabels(): void {
 function drawGhostLabels(): void {
   if (!gLabels) return;
   const state = useCalcStore.getState();
-  const tavg = state.getTargetAvg(state.seedOn);
 
   let pSlot = 0;
   for (let p = 0; p < 2; p++) {
     if (!state.playerEnabled[p]) continue;
     const row = state.times[state.seedOn + p];
+    const tavg = state.getTargetAvg(state.seedOn + p);
     const ghost = CalcEngine.getGhostBar(row, tavg);
     if (ghost && ghost.value > 0 && ghost.value < DNF_VALUE) {
       const x = getBarX(ghost.slotIndex, pSlot) + gp.barW / 2;
@@ -662,70 +665,56 @@ function drawStats(): void {
     if (!state.playerEnabled[p]) continue;
     const row = state.times[state.seedOn + p];
 
-    // NOTE: PA 竖柱 — 填了 4+ 把时内联计算 BPA/WPA（原版 chart.js#936-957）
-    // 不依赖 result.complete，4 把时就显示
-    if (!mo3) {
-      const filled = row.filter((t: number) => t > 0 && t < DNF_VALUE);
-      const filledCount = filled.length;
-      if (filledCount >= 4) {
-        // NOTE: 内联计算 BPA/WPA — 假设第 5 把 = 0（最好）和 = DNF（最差）
-        const sorted4 = [...filled.slice(0, 4)].sort((a: number, b: number) => a - b);
-        const bpaArr = [...sorted4, 0].sort((a: number, b: number) => a - b);
-        const wpaArr = [...sorted4, DNF_VALUE].sort((a: number, b: number) => a - b);
-        const bpa = Math.round((bpaArr[1] + bpaArr[2] + bpaArr[3]) / 3);
-        const wpaDnf = wpaArr.filter((t: number) => t >= DNF_VALUE).length;
-        const wpa = wpaDnf >= 2 ? DNF_VALUE : Math.round((wpaArr[1] + wpaArr[2] + wpaArr[3]) / 3);
+    // A DNF worst case has no finite drag handle, but the best case remains useful.
+    const { bpa, wpa } = CalcEngine.compute(row, mo3) ?? {};
+    if (bpa != null && bpa < DNF_VALUE && wpa != null) {
+      const col = SHADES[p] || SHADES[0];
+      const darkCol = darken(col, 0.7);
+      const fadedCol = fade(col, 0.25);
 
-        if (bpa < DNF_VALUE && wpa < DNF_VALUE) {
-          const col = SHADES[p] || SHADES[0];
-          const darkCol = darken(col, 0.7);
-          const fadedCol = fade(col, 0.25);
+      const barCx = getBarX(sc - 1, pSlot) + gp.barW + 30;
+      const paBarW = 20;
+      const paTopY = wpa >= DNF_VALUE ? gp.chartTop : valToYCap(wpa);
+      const paBotY = valToYCap(bpa);
+      const paBarH = Math.max(3, paBotY - paTopY);
 
-          const barCx = getBarX(sc - 1, pSlot) + gp.barW + 30;
-          const paBarW = 20;
-          const paTopY = valToYCap(wpa);
-          const paBotY = valToYCap(bpa);
-          const paBarH = Math.max(3, paBotY - paTopY);
+      const paRect = createSvgElement('rect', {
+        x: barCx - paBarW / 2, y: paTopY,
+        width: paBarW, height: paBarH,
+        fill: fadedCol, stroke: darkCol,
+        'stroke-width': 1.5, rx: 3,
+        class: wpa < DNF_VALUE ? 'chart-pa-bar' : 'chart-pa-open',
+        'data-player': p,
+        'data-pa-cx': barCx, 'data-pa-w': paBarW,
+        'data-wpa-y': paTopY, 'data-bpa-y': paBotY,
+        cursor: wpa < DNF_VALUE ? 'ns-resize' : 'default', 'pointer-events': wpa < DNF_VALUE ? 'all' : 'none',
+      });
+      gStats.appendChild(paRect);
 
-          const paRect = createSvgElement('rect', {
-            x: barCx - paBarW / 2, y: paTopY,
-            width: paBarW, height: paBarH,
-            fill: fadedCol, stroke: darkCol,
-            'stroke-width': 1.5, rx: 3,
-            class: 'chart-pa-bar',
-            'data-player': p,
-            'data-pa-cx': barCx, 'data-pa-w': paBarW,
-            'data-wpa-y': paTopY, 'data-bpa-y': paBotY,
-            cursor: 'ns-resize', 'pointer-events': 'all',
-          });
-          gStats.appendChild(paRect);
+      if (wpa < DNF_VALUE) paBarInfos.push({
+        playerIdx: p, cx: barCx, w: paBarW,
+        wpaY: paTopY, bpaY: paBotY, bpa, wpa,
+      });
 
-          paBarInfos.push({
-            playerIdx: p, cx: barCx, w: paBarW,
-            wpaY: paTopY, bpaY: paBotY, bpa, wpa,
-          });
+      // WPA 数值标签（竖柱上方）
+      const wpaLabel = createSvgElement('text', {
+        x: barCx, y: paTopY - 5,
+        'text-anchor': 'middle', fill: darkCol,
+        'font-size': 16, 'font-weight': '600',
+        'font-family': 'Helvetica, Arial, sans-serif',
+      });
+      wpaLabel.textContent = formatTime(wpa);
+      gStats.appendChild(wpaLabel);
 
-          // WPA 数值标签（竖柱上方）
-          const wpaLabel = createSvgElement('text', {
-            x: barCx, y: paTopY - 5,
-            'text-anchor': 'middle', fill: darkCol,
-            'font-size': 16, 'font-weight': '600',
-            'font-family': 'Helvetica, Arial, sans-serif',
-          });
-          wpaLabel.textContent = formatTime(wpa);
-          gStats.appendChild(wpaLabel);
-
-          // BPA 数值标签（竖柱下方）
-          const bpaLabel = createSvgElement('text', {
-            x: barCx, y: paBotY + 12,
-            'text-anchor': 'middle', fill: darkCol,
-            'font-size': 16, 'font-weight': '600',
-            'font-family': 'Helvetica, Arial, sans-serif',
-          });
-          bpaLabel.textContent = formatTime(bpa);
-          gStats.appendChild(bpaLabel);
-        }
-      }
+      // BPA 数值标签（竖柱下方）
+      const bpaLabel = createSvgElement('text', {
+        x: barCx, y: paBotY + 12,
+        'text-anchor': 'middle', fill: darkCol,
+        'font-size': 16, 'font-weight': '600',
+        'font-family': 'Helvetica, Arial, sans-serif',
+      });
+      bpaLabel.textContent = formatTime(bpa);
+      gStats.appendChild(bpaLabel);
     }
     pSlot++;
   }
@@ -760,11 +749,11 @@ function drawNeedBadges(): void {
 
   for (let p = 0; p < 2; p++) {
     if (!state.playerEnabled[p]) continue;
-    const tavg = state.getTargetAvg(state.seedOn);
+    const tavg = state.getTargetAvg(state.seedOn + p);
     if (!tavg || tavg <= 0 || tavg >= DNF_VALUE) continue;
 
     const times = state.times[state.seedOn + p];
-    const filled = times.filter((t: number) => t > 0 && t < DNF_VALUE);
+    const filled = times.filter(t => t > 0);
     if (filled.length < 4) continue;
 
     const th = CalcEngine.computeThresholds(times, tavg);
@@ -899,7 +888,7 @@ function drawAverages(): void {
   for (let p = 0; p < 2; p++) {
     if (!state.playerEnabled[p]) continue;
     const row = state.times[state.seedOn + p];
-    const result = CalcEngine.compute(row, mo3);
+    const result = CalcEngine.compute(row, mo3, isMbfForEvent(state.event));
 
     if (result && result.complete && result.avg !== undefined && result.avg < DNF_VALUE) {
       const avgY = valToYCap(result.avg);
@@ -950,22 +939,8 @@ function drawAverages(): void {
 
       gAvg.appendChild(avgBadgeGroup);
 
-      // NOTE: WR badge — 白字红底圆角框
       if (isWR(state.event, 'average', result.avg)) {
-        const wrX = rx - 12, wrY = cy - fontSize / 2 - 4;
-        const wrW = 22, wrH = 12, wrR = 3;
-        gAvg.appendChild(createSvgElement('rect', {
-          x: wrX, y: wrY - wrH / 2,
-          width: wrW, height: wrH, rx: wrR,
-          fill: PAL.danger,
-        }));
-        const wrLabel = createSvgElement('text', {
-          x: wrX + wrW / 2, y: wrY + 3.5,
-          'text-anchor': 'middle', fill: PAL.onColor,
-          'font-size': 8, 'font-weight': '700',
-        });
-        wrLabel.textContent = 'WR';
-        gAvg.appendChild(wrLabel);
+        drawRecordBadge(gAvg, rx - 1, Math.max(8, cy - fontSize / 2 - 10));
       }
     } else if (result && result.complete && result.avg !== undefined && result.avg >= DNF_VALUE) {
       // DNF average — 纯文字

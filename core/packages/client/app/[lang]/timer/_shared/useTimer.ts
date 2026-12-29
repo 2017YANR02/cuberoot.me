@@ -29,7 +29,7 @@ export interface TimerHandle {
   /** Capture the canonical clock without depending on rendering cadence. */
   snapshot: () => TimerMachineState;
   phase: TimerPhase;
-  /** Live elapsed ms while running; final ms after stop. */
+  /** Final ms after stop. Running ticks may instead be routed to the readout. */
   displayMs: number;
   /** Live inspection ms while inspecting or arming (0 otherwise). */
   inspectionDisplayMs: number;
@@ -40,6 +40,8 @@ export interface TimerHandle {
   /** Cancel a pointer press while preserving an active inspection. */
   cancelPress: () => void;
   reset: () => void;
+  /** Clear a completed readout and return an undo valid only until the next clock transition. */
+  discardStopped: () => (() => boolean) | undefined;
   /** End the running attempt once, preserving elapsed time and recording DNF. */
   abortRun: () => boolean;
   /** Start immediately for a synchronized countdown, optionally backdated. */
@@ -70,6 +72,7 @@ export function useTimer(
   onStart?: (startedAtMs: number, cubeStart?: TimerMachineState['cubeStart']) => void,
   configOverride?: () => Partial<TimerMachineConfig> & { holdMs?: number },
   sound: Parameters<typeof useTimerSoundFeedback>[0] = timerSound,
+  onRunningTick?: (elapsedMs: number) => void,
 ): TimerHandle {
   const onSoundTransition = useTimerSoundFeedback(sound);
   const initial = useRef<TimerMachineState>(initialTimerMachineState());
@@ -133,12 +136,13 @@ export function useTimer(
     stopInspectionTick();
     stopTick();
     setInspectionDisplayMs(0);
-    setDisplayMs(Math.max(0, performance.now() - startedAtMs));
+    const tick = onRunningTick ?? setDisplayMs;
+    tick(Math.max(0, performance.now() - startedAtMs));
     tickRef.current = window.setInterval(() => {
       const startedAt = machineRef.current.startedAtMs;
-      if (startedAt !== null) setDisplayMs(Math.max(0, performance.now() - startedAt));
+      if (startedAt !== null) tick(Math.max(0, performance.now() - startedAt));
     }, TICK_MS);
-  }, [stopHoldTimer, stopInspectionTick, stopTick]);
+  }, [onRunningTick, stopHoldTimer, stopInspectionTick, stopTick]);
 
   const runEffects = useCallback((
     effects: TimerMachineEffect[],
@@ -241,6 +245,22 @@ export function useTimer(
     dispatch({ type: 'reset' });
   }, [dispatch]);
 
+  const discardStopped = useCallback(() => {
+    const stopped = machineRef.current;
+    if (stopped.phase !== 'stopped' || stopped.lastMs === null) return;
+    const timeMs = stopped.lastMs;
+    reset();
+    const cleared = machineRef.current;
+    return () => {
+      // Replaying a stop would record a duplicate solve. Identity also guards
+      // against another attempt starting and resetting back to idle.
+      if (machineRef.current !== cleared) return false;
+      commitState(stopped);
+      setDisplayMs(timeMs);
+      return true;
+    };
+  }, [commitState, reset]);
+
   const abortRun = useCallback(() => {
     return dispatch({ type: 'abort-run', nowMs: performance.now() }).accepted === true;
   }, [dispatch]);
@@ -255,9 +275,10 @@ export function useTimer(
     stopHoldTimer();
   }, [stopHoldTimer, stopInspectionTick, stopTick]);
 
+  const snapshot = useCallback(() => machineRef.current, []);
   return {
     phase,
-    snapshot: () => machineRef.current,
+    snapshot,
     displayMs,
     inspectionDisplayMs,
     lastMs,
@@ -265,6 +286,7 @@ export function useTimer(
     onPressUp,
     cancelPress,
     reset,
+    discardStopped,
     abortRun,
     startNow,
     stopExternal,

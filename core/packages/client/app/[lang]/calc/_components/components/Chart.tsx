@@ -4,6 +4,7 @@
 // 通过 useEffect 驱动 initChart/render，通过 useCalcStore 订阅状态变更
 
 import { useEffect, useRef } from 'react';
+import { RecordBadge } from '@/components/RecordBadge';
 import { useCalcStore } from '../stores/calc_store';
 import {
   initChart, destroyChart,
@@ -11,7 +12,7 @@ import {
 } from './chart_renderer';
 import { initDrag, onAfterRender as dragAfterRender } from './chart_drag_handler';
 
-export function Chart({ readOnly = false }: { readOnly?: boolean }) {
+export function Chart({ readOnly = false, recordsReady }: { readOnly?: boolean; recordsReady: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   // NOTE: 挂载 SVG + 拖动交互
@@ -42,10 +43,12 @@ export function Chart({ readOnly = false }: { readOnly?: boolean }) {
   useEffect(() => {
     chartRender();
     if (!readOnly) dragAfterRender();
-  }, [times, seedOn, event, playerEnabled, names, targetAvgs, readOnly]);
+  }, [times, seedOn, event, playerEnabled, names, targetAvgs, readOnly, recordsReady]);
 
   return (
-    <div id="chart-container" ref={containerRef} />
+    <div id="chart-container" ref={containerRef}>
+      <span hidden><RecordBadge record="WR" /></span>
+    </div>
   );
 }
 

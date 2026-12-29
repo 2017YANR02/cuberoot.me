@@ -4,10 +4,10 @@
  */
 'use client';
 
-import { useMemo, useState, useRef } from 'react';
+import { useMemo, useState } from 'react';
 import { useT } from '@/hooks/useT';
 import { Trash2, ClipboardCheck } from '@app-foundation/icons/lucide';
-import { parseTimeList, summarize, rollingStats, DNF } from '@cuberoot/shared/timer/average-calculator';
+import { parseTimeList, summarize, rollingStats, DNF, DNS } from '@cuberoot/shared/timer/average-calculator';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { shouldAutoAdvance } from '../engine/auto_advance';
 import './average_mode.css';
@@ -43,41 +43,29 @@ export default function AverageMode({ event }: Props) {
   const isFmc = event === '333fm';
 
   const [raw, setRaw] = useState('');
-  const taRef = useRef<HTMLTextAreaElement | null>(null);
+  const isMultiBlind = event === '333mbf' || event === '333mbo';
 
-  // NOTE: 输入变化 → 立即检查最后一行是否构成完整成绩 → 立即追加 \n 跳到下一行.
-  //       规则与 H2H 输入网格的 cell auto-advance 完全一致 (engine/auto_advance.ts).
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const val = e.target.value;
-    if (val.endsWith('\n')) {
-      setRaw(val);
-      return;
-    }
-    const lastLine = val.split('\n').pop() ?? '';
-    if (shouldAutoAdvance(lastLine)) {
-      const next = val + '\n';
-      setRaw(next);
-      requestAnimationFrame(() => {
-        const ta = taRef.current;
-        if (ta) ta.selectionStart = ta.selectionEnd = next.length;
-      });
-      return;
-    }
-    setRaw(val);
+    const { value, selectionStart, selectionEnd } = e.currentTarget;
+    // Deletion and edits above the last line must leave the caret where the browser put it.
+    const appended = value.length > raw.length && value.startsWith(raw)
+      && selectionStart === value.length && selectionEnd === value.length
+      && !(e.nativeEvent as InputEvent).isComposing;
+    setRaw(appended && !isFmc && shouldAutoAdvance(value.slice(value.lastIndexOf('\n') + 1))
+      ? value + '\n' : value);
   };
 
-  const values = useMemo(() => parseTimeList(raw, event), [raw, event]);
+  const values = useMemo(() => isMultiBlind ? [] : parseTimeList(raw, event), [raw, event, isMultiBlind]);
   const summary = useMemo(() => summarize(values), [values]);
   const rolling = useMemo(() => rollingStats(values), [values]);
   const PRESET_DEMO = isFmc ? DEMO_FMC : DEMO_DEFAULT;
-  // NOTE: 内部统一用 average 编码 (333fm 时步数×100, 其他事件 cs);
-  //       走 formatWcaResult 'average' 一次性拿到 333fm/MBLD 的格式.
+  // Only positive move counts are scaled by 100. DNF and DNS are event-independent.
   const ev = event ?? '333';
   const fmt = (v: number) => Number.isFinite(v)
     ? formatWcaResult(v, ev, 'average')
     : '—';
   const fmtSingle = (v: number) => Number.isFinite(v)
-    ? formatWcaResult(isFmc ? v / 100 : v, ev, 'single')
+    ? formatWcaResult(isFmc && v > 0 ? v / 100 : v, ev, 'single')
     : '—';
 
   const reverseRolling = useMemo(() => [...rolling].reverse(), [rolling]);
@@ -88,6 +76,10 @@ export default function AverageMode({ event }: Props) {
       : summary.bestMo3;
     return v === best;
   };
+
+  if (isMultiBlind) {
+    return <p role="status">{t('简易版不支持多盲，请切换到对比版。', 'For Multi-Blind, switch to Compare mode.')}</p>;
+  }
 
   return (
     <div className="avg-mode">
@@ -123,7 +115,6 @@ export default function AverageMode({ event }: Props) {
           </div>
           <textarea
             autoComplete="off"
-            ref={taRef}
             className="avg-input"
             value={raw}
             onChange={handleChange}
@@ -136,14 +127,9 @@ export default function AverageMode({ event }: Props) {
                 const ta = e.currentTarget;
                 const start = ta.selectionStart;
                 const end = ta.selectionEnd;
-                const before = raw.slice(0, start);
-                // 已经在行尾换行符上则不再追加
-                if (start === end && before.endsWith('\n')) return;
-                const next = before + '\n' + raw.slice(end);
-                setRaw(next);
-                requestAnimationFrame(() => {
-                  ta.selectionStart = ta.selectionEnd = start + 1;
-                });
+                if (start === end && ta.value[start - 1] === '\n') return;
+                ta.setRangeText('\n', start, end, 'end');
+                setRaw(ta.value);
               }
             }}
             placeholder={isFmc ? '28\nDNF\n31\n...' : '12.34\n13.85\nDNF\n11.22\n...'}
@@ -185,7 +171,7 @@ export default function AverageMode({ event }: Props) {
                   {reverseRolling.map((r) => (
                     <tr key={r.i}>
                       <td className="avg-td-num">{r.i + 1}</td>
-                      <td className={r.value === DNF ? 'avg-cell-dnf' : ''}>{fmtSingle(r.value)}</td>
+                      <td className={r.value === DNF || r.value === DNS ? 'avg-cell-dnf' : ''}>{fmtSingle(r.value)}</td>
                       <td className={isPb('mo3', r.mo3) ? 'avg-cell-pb' : ''}>{fmt(r.mo3)}</td>
                       <td className={isPb('ao5', r.ao5) ? 'avg-cell-pb' : ''}>{fmt(r.ao5)}</td>
                       <td className={isPb('ao12', r.ao12) ? 'avg-cell-pb' : ''}>{fmt(r.ao12)}</td>

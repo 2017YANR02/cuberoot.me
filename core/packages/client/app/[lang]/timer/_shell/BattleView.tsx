@@ -1,4 +1,5 @@
 'use client';
+import { useBattleToolbar, useBattleMenuPressGuard, type BattlePlayersControl } from './useBattleToolbar';
 import PageBackLink from '@/components/PageBackLink';
 import { usesStackmatPads, STACKMAT_PAD_HOLD_MS } from '@/components/stackmat-catalog';
 
@@ -381,7 +382,7 @@ export function TimerArea({ playerId, rotated, hideScramble, cellClass, layoutEd
     if (!el || layoutEditing || padMode || inputBlocked) return;
 
     const onDown = (e: PointerEvent) => {
-      if (shouldIgnoreTimerTarget(e.target)) return;
+      if (e.defaultPrevented || shouldIgnoreTimerTarget(e.target)) return;
       const curr = useBattleStore.getState();
       const p = curr.players[playerId];
       if (p.pointerId !== null) return;
@@ -490,7 +491,7 @@ export function TimerArea({ playerId, rotated, hideScramble, cellClass, layoutEd
         onChange: penalty => store.handlePenalty(playerId, penalty),
       } : undefined} timing={{
         phase: player.isTiming ? 'running' : player.isInspecting ? 'inspecting' : 'idle',
-        colorClass: "",
+        colorClass: `tf-${settings.timerFont}`,
         surfaceRef: surfaceRef,
         digits: <BattleTimeReadout playerId={playerId} className={timeClasses} inputBlocked={inputBlocked || layoutEditing}
           live={player.isTiming || player.isInspecting} html={renderTimeContent()} />,
@@ -498,7 +499,7 @@ export function TimerArea({ playerId, rotated, hideScramble, cellClass, layoutEd
         cornerAspect: timerCubePreviewAspect(battleToTimerEvent(store.puzzleIds[playerId]), store.scrambles[playerId]),
         cornerSlot: cube?.facelets && store.showImage ? <div className="timer-live-cube" data-no-timer>
           <LiveCubeState deviceName={cube.status.deviceName} facelets={cube.facelets} moves={cube.live.moves} algAnchored={cube.live.algAnchored}
-            liveSource={cube.live.anchor} mode={settings.liveCubeView} finish={settings.liveCubeFinish} useGyro={settings.gyroEnabled}
+            liveSource={cube.live.anchor} mode={settings.liveCubeView} finish={settings.liveCubeFinish} turnSound={settings.liveCubeTurnSound} useGyro={settings.gyroEnabled}
             quatRef={cube.quatRef} calibrateToken={calibrateToken}
             sensorBasis={sensorBasisForBrand(cube.status.brand)} mirror={mirrorForBrand(cube.status.brand)} />
         </div> : !hideScramble && store.showImage
@@ -570,7 +571,7 @@ function useBattleSettingsProps(onClose: () => void): React.ComponentProps<typeo
     hideTime: { value: !store.showTime, onChange: () => store.toggleShowTime() },
     source: <TimerBattleSourceSettings language={tr({ en: 'en' as const, zh: 'zh' as const })}
       value={settings.scrambleSource === 'wca' ? 'wca' : 'random'} onChange={scrambleSource => updateSettings({ scrambleSource })}>
-      <WcaSourceConfig isZh={isZh} event={battleToTimerEvent(store.puzzleIds[0])} settings={settings} updateSettings={updateSettings} />
+      <WcaSourceConfig showDifficulty={false} isZh={isZh} event={battleToTimerEvent(store.puzzleIds[0])} settings={settings} updateSettings={updateSettings} />
     </TimerBattleSourceSettings>, children: <> <TimerDisplayModeSetting /> <TimerBattleAppearanceSettings language={tr({ en: 'en' as const, zh: 'zh' as const })} playerCount={store.playerCount}
       value={{ bgColors: store.bgColors, bgImages: store.bgImages, bgOpacity: store.bgOpacity, scrambleScale: store.scrambleScale }}
       onChange={patch => {
@@ -597,7 +598,7 @@ interface BattleViewProps {
  * Web adapter for the shared local battle layout, player controls and dialogs.
  * The battle store, RAF timer nodes, WCA source and device transports stay here.
  */
-  playersControl?: React.ReactNode;
+  playersControl?: BattlePlayersControl;
   onPracticeSelect?(content: TimerPracticeContent, event: EventId): void;
   presenceControl?: React.ReactNode;
   onPresenceChange?: (report: TimerPresenceReport) => void;
@@ -634,7 +635,12 @@ export default function BattleView({ playerCount, playersControl, presenceContro
     setConnectAttempt(null);
   }, [resolveMac]);
   useEffect(() => () => { macResolverRef.current?.(null); }, []);
-  const overlayOpen = settingsOpen || vsHistoryOpen || layoutEditing || cubeSlot !== null;
+  const toolbar = useBattleToolbar();
+  const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
+  const blockingOverlay = deviceMenuOpen || settingsOpen || vsHistoryOpen || layoutEditing || cubeSlot !== null
+    || store.eventPickerOpen.some(Boolean);
+  const overlayOpen = blockingOverlay || toolbar.active !== null;
+  useBattleMenuPressGuard(toolbar.active !== null || store.eventPickerOpen.some(Boolean));
   const cubes = useBattleCubes({
     suspended: overlayOpen,
     onNeedMac: (slot, deviceName, isWrongKey) => new Promise(resolve => {
@@ -830,7 +836,7 @@ export default function BattleView({ playerCount, playersControl, presenceContro
         updateSettings: updateBattleLayoutSettings,
       }} toolbar={{
       language: i18n.language === 'zh' ? 'zh' : 'en',
-      devices: cubeSupported && <TimerDeviceCenter triggerRef={cubeButtonRef}
+      devices: cubeSupported && <TimerDeviceCenter onMenuOpenChange={setDeviceMenuOpen} triggerRef={cubeButtonRef}
         ariaLabel={tr({ en: 'Timer devices', zh: '计时设备' })} menuLabel={tr({ en: 'Timer devices', zh: '计时设备' })}
         triggerLabel={tr({ en: 'Devices', zh: '设备' })}
         items={cubes.handles.slice(0, playerCount).map((cube, slot) => ({
@@ -843,8 +849,9 @@ export default function BattleView({ playerCount, playersControl, presenceContro
       eventControl: <BattleEventButton playerId={0} />,
       onSettings: handleSettingsClick,
       onHistory: () => setVsHistoryOpen(true),
-      controls: <>{playersControl}<TimerBattlePracticeControls event={battleToTimerEvent(store.puzzleIds[0])}
-        language={language} disabled={layoutBusy || overlayOpen}
+      controls: <>{playersControl?.(toolbar.menu('players'))}<TimerBattlePracticeControls event={battleToTimerEvent(store.puzzleIds[0])}
+        language={language} disabled={layoutBusy || blockingOverlay}
+        contentMenu={toolbar.menu('content')} sourceMenu={toolbar.menu('source')}
         source={settings.scrambleSource === 'wca' ? 'wca' : 'random'}
         onSourceChange={scrambleSource => updateSettings({ scrambleSource })}
         onPracticeSelect={onPracticeSelect} />{presenceControl}</>,

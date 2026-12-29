@@ -146,14 +146,21 @@
 .sim-mask-admin-btn {
   font: inherit;
   font-size: 12px;
-  padding: 2px 8px;
-  border: 1px solid var(--border-default);
-  border-radius: 4px;
-  background: transparent;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
   color: var(--foreground);
   cursor: pointer;
 }
 
+.sim-mask-admin-actions .sim-mask-admin-btn:enabled {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+.sim-mask-admin-btn:enabled:hover { opacity: .84; }
+.sim-mask-admin-btn:enabled:active { opacity: .68; }
 .sim-mask-admin-btn:disabled,
 .sim-mask-admin-icon:disabled {
   color: var(--faint-foreground);

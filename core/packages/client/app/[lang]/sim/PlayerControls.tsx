@@ -6,7 +6,9 @@ import { useCopy } from '@/hooks/useCopy';
 import { SimFormulaMatch, useSimFormulaMatch } from './SimFormulaMatch';
 import { simHandProfile } from './formulaLibrary';
 import { formulaLesson, homePose, withFormulaLessons } from './grips/techniqueLessons';
-import { planCoaxialPlayback, upperCornerPair, type FingerPair } from './coaxialPlayback';
+import { HandStream } from './engine/handStream';
+import { gateHandsReach, gripsAtStep, handMotion, playFingerPair, precedesUpperLanding, restoreHandGrips } from './handMotion';
+import { planCoaxialPlayback, type FingerPair } from './coaxialPlayback';
 import { hasWrittenWristArc, landingGripMarks, parseNxnItems, type NxnPlayItem } from './nxnPlayItems';
 import { readFtoPlayback, saveFtoPlayback } from './ftoPlaybackResume';
 import { cornerPinchMoves } from './engine/hands/cornerPinch';
@@ -34,7 +36,6 @@ import { trackFeatureUse } from '@/lib/analytics-signal';
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { useTranslation } from 'react-i18next';
 import { useT } from '@/hooks/useT';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { FlipHorizontal2, FlipVertical2, Eraser, Link2, Keyboard, Grid3x3, PencilLine } from '@app-foundation/icons/lucide';
@@ -135,12 +136,12 @@ import StickeringSelect from './StickeringSelect';
 
 import type { PickGrain, CustomTreatment, CustomBrush } from '@/components/sim-embed/customStickering';
 import type { FollowingTurn } from './engine/hands/nextFingerPreparation';
-import { ordinaryUnderlinedU2Prime, settledGripName, finalFrontPress, frontCornerExit, simulateGrips, type GripSimStep, type HandSide, type MarkedMotionProblem } from './engine/hands/handsRig';
+import { ordinaryUnderlinedU2Prime, settledGripName, simulateGrips, type MarkedMotionProblem } from './engine/hands/handsRig';
 import { flattenAlg, stm, stripGripMarks, GRIP_MARK_SPLIT, parseGripMark, findGripMarks } from '@cuberoot/shared/alg-notation';
 import { canonicalFtoEifAlgorithm, invertFtoEifAlgorithm, reduceFtoEifAlgorithm } from '@cuberoot/shared/fto-notation';
 import { stripFtnBlocks } from './engine/hands/ftn';
 export { SIM_FIXED_PUZZLE_OPTIONS } from './puzzleOptions';
-import { formulaTurnTicks, elapsedMsToSimTicks, SIM_TICKS_PER_SECOND, simSpeedToTps, uniformSimTimeline } from '@/lib/sim_timing';
+import { elapsedMsToSimTicks, SIM_TICKS_PER_SECOND, simSpeedToTps, uniformSimTimeline } from '@/lib/sim_timing';
 import SimAlgEditor, { type SimAlgHighlightSpan } from './SimAlgEditor';
 import ReconAutofill from '@/components/ReconAutofill';
 import { SimPlaybackControls } from './SimAnimationPanel';
@@ -204,140 +205,6 @@ function isLeftHandedAPerm(items: readonly NxnPlayItem[]): boolean {
   const sequence = moves.join(' ');
   return sequence === "U l2 B2 l' U' l B2 l' U l' U'" || sequence === "U l U' l B2 l' U l B2 l2' U'";
 }
-
-function playFingerPair(world: World, cube: import('./engine/nxn/cube').default,
-  pair: FingerPair | undefined, frames: number, carryReleased = false) {
-  if (!pair || !world.hands) return 'separate';
-  const ready = world.hands.prepareLayerPair(pair);
-  if (ready !== 'ready') return ready;
-  const start = tweenClock();
-  const quarterFrames = frames / Math.max(...pair.moves.map(move => move.times));
-  for (const move of pair.moves) cube.twister.twist(move, false, false, quarterFrames * move.times, 'linear', start);
-  world.hands.beginLayerPair(carryReleased);
-  return 'started';
-}
-
-function canLandGripDuring(order: number, action: TwistAction) {
-  return order === 3 && (action.sign === 'U' || action.sign === 'D' || action.sign === 'F');
-}
-
-function precedesUpperLanding(order: number, action: TwistAction, next?: NxnPlayItem) {
-  return canLandGripDuring(order, action) && next?.kind === 'grip'
-    && (next.grip === 'up' || next.grip === 'down' || next.grip === 'home');
-}
-
-function followingHandTurn(cube: import('./engine/nxn/cube').default, next?: NxnPlayItem,
-  nextIndex?: number, prepareUpperCorner?: boolean): FollowingTurn | undefined {
-  if (next?.kind === 'move' && next.wristStroke === undefined) {
-    const turns = cube.table.convert(next.action);
-    if (turns.length) return { step: nextIndex === undefined ? undefined : nextIndex + 1, axis: turns[0].group.axis as FollowingTurn['axis'], layers: turns.map(t => t.group.layer),
-      dir: turns[0].twist > 0 ? 1 : -1, quarters: Math.abs(turns[0].twist), annotation: next.lesson ? next.lesson.annotation : next.annotation, entry: next.lesson?.entry,
-      push: next.push, pin: next.pin, explicitPath: next.ftn !== undefined, prepareUpperCorner, wideColumnHold: next.wideColumnHold };
-  }
-}
-
-function gripsAtStep(cube: import('./engine/nxn/cube').default,
-  items: readonly NxnPlayItem[], target: number, strokes: ReturnType<typeof planCoaxialPlayback>) {
-  const sim: GripSimStep[] = [];
-  for (let i = 0; i < target; i++) {
-    const it = items[i];
-    if (it.kind === 'grip') { sim.push({ grip: it.grip, side: it.side }); continue; }
-    if (it.wristConnection === 'land-down') sim.push({ grip: 'down', side: 'R' });
-    const paired = strokes.starts.get(i);
-    const complete = paired && paired.end <= target ? paired : undefined;
-    const rotates = cube.table.convert(complete?.action ?? it.action);
-    if (complete) i = complete.end - 1;
-    if (!rotates.length) continue;
-    sim.push({
-      axis: rotates[0].group.axis as 'x' | 'y' | 'z',
-      layers: rotates.map((r) => r.group.layer),
-      quarters: rotates[0].twist,
-      writtenArc: !!complete || hasWrittenWristArc(it),
-    });
-    if (rotates.length === cube.order) sim.push(...landingGripMarks(items, i + 1));
-  }
-  return simulateGrips(sim, cube.order);
-}
-
-function restoreHandGrips(world: World, cube: import('./engine/nxn/cube').default,
-  items: readonly NxnPlayItem[], target: number, strokes: ReturnType<typeof planCoaxialPlayback>): void {
-  const hands = world.hands;
-  if (!hands?.isEnabled) return;
-  const g = gripsAtStep(cube, items, target, strokes);
-  const next = items[target] ?? items[target - 1];
-  const opening = items[target];
-  const unmarked = opening?.kind === 'move' && !opening.pin && !opening.annotation?.finger
-    && !opening.annotation?.contact && opening.ftn === undefined;
-  const previous = items[target - 1];
-  const columns = (opening?.kind === 'move' ? opening.wideColumnHold : undefined)
-    ?? (previous?.kind === 'move' && previous.wideColumnHold && cube.table.convert(previous.action).length === 1
-      ? previous.wideColumnHold : undefined);
-  const heldCorner = cube.order === 3 && upperCornerPair(items, target - 1, strokes);
-  const lastSingle = target === items.length && !strokes.ends.has(target) && !strokes.fingerPairs.has(target - 2);
-  const frontExit = cube.order === 3 && lastSingle && previous?.kind === 'move' && previous.action.sign === 'F'
-    ? finalFrontPress(followingHandTurn(cube, previous))
-    : cube.order === 3 && upperCornerPair(items, target, strokes)
-      ? frontCornerExit(followingHandTurn(cube, previous), followingHandTurn(cube, opening, target, true)) : undefined;
-  hands.setGrips(g.R, g.L, g.wristAngles, next?.kind === 'move' && !!next.push, unmarked ? opening.action.value : undefined,
-    heldCorner ? 'upper-corner' : frontExit ?? (previous?.kind === 'move' && (previous.upperFrontRelay ?? (previous.wristConnection === 'hold-front-index'))), columns);
-  if (previous?.kind === 'move' && previous.wristStroke === undefined && canLandGripDuring(cube.order, previous.action) && opening) {
-    const turn = cube.table.convert(previous.action)[0];
-    hands.seatUpperLanding({ axis: turn.group.axis as FollowingTurn['axis'], layers: [turn.group.layer], quarters: Math.abs(turn.twist), dir: turn.twist > 0 ? 1 : -1,
-      landingGrips: landingGripMarks(items, target), annotation: previous.lesson?.annotation ?? previous.annotation,
-      entry: previous.lesson?.entry, push: previous.push, pin: previous.pin, explicitPath: previous.ftn !== undefined }, followingHandTurn(cube, opening, target));
-  }
-  if (previous?.kind === 'move' && previous.wristStroke !== undefined)
-    hands.prepareFrontUpperGrip(cube, previous.wristStroke, true, true);
-}
-
-/** 手部转前闸(与 isRegripping 同款节拍):登记 quarters/push 提示(连拨、
- *  推法分类用,FINGERTRICKS.md),该步若需前置就位(F 族越顶 / U'p / D2' 小指)
- *  则启动/等待伸指动画并返回 true —— 调用方本轮不发 twist,下轮再问;
- *  false = 无需前置或已到位。 */
-function gateHandsReach(world: World | null, cube: import('./engine/nxn/cube').default, action: TwistAction,
-  { push = false, pin, annotation: written, ftn, lesson, wristStroke, wristConnection, upperFrontRelay, wideColumnHold }: Pick<Extract<NxnPlayItem, { kind: 'move' }>, 'push' | 'pin' | 'annotation' | 'ftn' | 'lesson' | 'wristStroke' | 'wristConnection' | 'upperFrontRelay' | 'wideColumnHold'>,
-  next?: NxnPlayItem & { prepareUpperCorner?: boolean; landingGrips?: FollowingTurn['landingGrips'] }, pinch?: { hand: HandSide; step: number; reverse?: boolean }, nextIndex?: number, writtenArc = false, reverseGrips?: FollowingTurn['landingGrips']): boolean {
-  const hands = world?.hands;
-  if (!hands?.isEnabled) return false;
-  if (wristConnection === 'land-down') {
-    if (hands.prepareFrontUpperDown(cube)) return true;
-  } else if (hands.prepareFrontUpperGrip(cube, wristStroke, wristStroke !== undefined && !action.reverse)) return true;
-  if (wristStroke !== undefined) return false;
-  if (hands.prepareLessonEntry(lesson?.entry)) return true;
-  const annotation = lesson ? lesson.annotation : written;
-  // The pinch has its own preparation path. Ordinary turns use prepareTwist's
-  // target-aware retreat gate after the move and its marks have been resolved.
-  if (pinch && (hands.isReachRetreating || hands.prepareCornerPinch(cube, pinch.step, pinch.hand, pinch.reverse))) return true;
-  const rotates = cube.table.convert(action);
-  if (!rotates.length) return false;
-  const following = followingHandTurn(cube, next, nextIndex, next?.prepareUpperCorner);
-  let nextSupport;
-  if (following?.annotation?.finger === 'middle') nextSupport = { ...following, annotation: following.annotation };
-  else if (following?.axis === 'x' && following.layers.length === 1 && annotation?.finger === 'middle') {
-    if (following.layers[0] === cube.order - 1) nextSupport = 'right-weld' as const;
-    if (following.layers[0] === 0) nextSupport = 'left-weld' as const;
-  }
-  const plainNext = next?.kind === 'move' && !next.push && !next.pin && !next.annotation?.finger
-    && !next.annotation?.contact && next.ftn === undefined ? next.action.value : undefined;
-  const waiting = hands.prepareTwist(
-    rotates[0].group.axis as 'x' | 'y' | 'z',
-    rotates.map((r) => r.group.layer),
-    rotates[0].twist > 0 ? 1 : -1,
-    Math.abs(rotates[0].twist),
-    push,
-    pin,
-    plainNext === "U'" && action.value === "L'" ? "U'" : plainNext === 'U',
-    annotation, nextSupport, ftn !== undefined, undefined, wideColumnHold, writtenArc,
-  );
-  if (!waiting) hands.stageFollowing({ axis: rotates[0].group.axis as FollowingTurn['axis'],
-    layers: rotates.map(t => t.group.layer), dir: rotates[0].twist > 0 ? 1 : -1, quarters: Math.abs(rotates[0].twist),
-    landingGrips: rotates.length === cube.order ? reverseGrips ?? next?.landingGrips
-      : precedesUpperLanding(cube.order, action, next) ? next?.landingGrips : undefined,
-    annotation, push, pin, explicitPath: ftn !== undefined, parkFrontIndex: wristConnection === 'hold-front-index', upperFrontRelay, wideColumnHold }, following, next?.kind === 'grip' || next?.kind === 'move' && next.wristStroke !== undefined);
-  return waiting;
-}
-
-
 
 /** Convert Square-family text while preserving per-line `// comments` and newlines. */
 function convertSquareText(text: string, convert: (s: string) => string): string {
@@ -866,6 +733,7 @@ interface Props {
   keymap: Record<string, KeyMove>;
   onKeymapChange: (km: Record<string, KeyMove>) => void;
   onResetKeymap: () => void;
+  moveHistoryRef?: RefObject<((redo: boolean) => void) | null>;
   userMoveRef?: RefObject<((action: TwistAction | string, anchoredSetup?: { setup: string }) => string | void) | null>;
   /** TwistyPlayer instance for pyraminx/skewb/megaminx — used by the explicit
    *  scramble play button to drive jumpToStart + play after the alg is set. */
@@ -938,7 +806,7 @@ export default function PlayerControls({
   order, puzzleKind,
   settings, onSettingsChange, canUseCustomLogo, transCore = null,
   keymap, onKeymapChange, onResetKeymap,
-  userMoveRef, twistyPlayerRef, twistyPlaybackPlayer = null, toPlaybackText,
+  userMoveRef, moveHistoryRef, twistyPlayerRef, twistyPlaybackPlayer = null, toPlaybackText,
   skewbNotation, onSkewbNotationChange,
   kilominxNotation = 'cstimer', onKilominxNotationChange,
   onCopyLink,
@@ -1041,11 +909,7 @@ export default function PlayerControls({
     algAutoSpaceSafe ? true : cornerKind === 'gear' ? 'simple' : false;
   // "Derive scramble from solution" (cubedb-style) is 3x3-only — the solver is.
   const is3x3 = !isSquarePuzzle && !isIvy && !corner && !isTwistyMode && order === 3;
-  const tr = useT();
-
-  const { i18n } = useTranslation();
-  const isZh = i18n.language.startsWith('zh');
-  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const t = useT();
 
   const authUser = useAuthUser();
   const authLogin = authActions.login;
@@ -1102,8 +966,10 @@ export default function PlayerControls({
   const previewRef = useRef<{
     start: number; end: number; seek(value: number): void; resume(ticks: number, instant: boolean): boolean;
   } | null>(null);
+  const [preparation, setPreparation] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [pendingHandStep, setPendingHandStep] = useState<'forward' | 'back' | null>(null);
+  const stopForPanel = useCallback(() => { setPendingHandStep(null); setPlaying(false); }, []);
   useEffect(() => { setHandPlaybackError(null); }, [puzzleKind, htmlDraft, algDraft, step, handsOn]);
   useEffect(() => { setPendingHandStep(null); }, [puzzleKind, htmlDraft, algDraft, setupDraft, step, handsOn, active]);
   useEffect(() => {
@@ -1127,6 +993,10 @@ export default function PlayerControls({
   const [optimalScrambleBusy, setOptimalScrambleBusy] = useState(false);
   const [optimalScrambleStatus, setOptimalScrambleStatus] = useState<string | null>(null);
   const optimalScrambleAbortRef = useRef<AbortController | null>(null);
+  // A different tool can hide the editor without unmounting it.
+  useEffect(() => () => {
+    optimalScrambleAbortRef.current?.abort();
+  }, [active, puzzleKind, renderer]);
 
   // 播放/单步 TPS = 抽屉 TPS 的每个公式 token 标称 tick 数。
   // 手动拖动 / 键盘 / 播放 / 单步全用这一个速度(2026-07-09 用户要求统一为单一旋钮;
@@ -1455,7 +1325,7 @@ export default function PlayerControls({
   const profile = selectedVariant && simHandProfile(selectedVariant);
   // A relay depends on the grip at this step, including in an edited formula.
   // Isolated move demonstrations retain their authored direction.
-  const formulaRelay = is3x3 && nxnItems.filter(item => item.kind === 'move').length > 1;
+  const formulaRelay = is3x3 && nxnItems.filter(item => item.kind === 'move' && !item.inspectionAxis).length > 1;
   useEffect(() => {
     if (!settings.hands || !engineReady || !world) return;
     const enable = () => {
@@ -1521,30 +1391,24 @@ export default function PlayerControls({
     puzzleKind === 3 && handsOn && !pinchHand && !leftHandedA ? nxnItems : [], nxnParsed.items
   ), [puzzleKind, handsOn, pinchHand, leftHandedA, nxnItems, nxnParsed.items]);
 
-  const followingItem = useCallback((index: number) => {
-    const item = nxnItems[index], stroke = strokes.starts.get(index);
-    if (item?.kind === 'grip') return { ...item, landingGrips: landingGripMarks(nxnItems, index) };
-    if (item?.kind === 'move' && stroke) return { ...item, action: stroke.action };
-    if (is3x3 && !leftHandedA && !pinchHand && item?.kind === 'move' && upperCornerPair(nxnItems, index, strokes))
-      return { ...item, prepareUpperCorner: true };
-    return item;
-  }, [is3x3, leftHandedA, pinchHand, nxnItems, strokes]);
+  const handStream = useRef<HandStream | null>(null);
+  // Load the solver alongside the displayed hands. Changing TPS or dragging
+  // across the high-speed threshold must not start a fresh model download.
+  const streamEnabled = active && engineReady && handsOn && is3x3 && (formulaRelay || playbackFrames <= 10)
+    && !pinchHand && !leftHandedA && !settings.fullBody && !settings.handsSkeleton && settings.animatePlayback !== false;
+  useEffect(() => {
+    if (!streamEnabled || typeof Worker === 'undefined') return;
+    try { handStream.current = new HandStream(); }
+    catch { return; } // Local buffering remains available when workers are disabled.
+    return () => {
+      handStream.current?.dispose();
+      handStream.current = null;
+    };
+  }, [streamEnabled]);
 
-  const playGripMark = useCallback((cube: import('./engine/nxn/cube').default, mark: Extract<NxnPlayItem, { kind: 'grip' }>, nextIndex: number) => {
-    const hands = world?.hands;
-    hands?.regrip(mark.grip, mark.side);
-    const next = followingItem(nextIndex);
-    if (!hands?.isRegripping || next?.kind !== 'move' || next.annotation?.finger || next.annotation?.contact || next.pin
-      || next.ftn !== undefined || next.push || next.lesson || next.wristStroke !== undefined || pinchHand || strokes.fingerPairs.has(nextIndex)) return;
-    const turns = cube.table.convert(next.action);
-    if (turns.length) hands.prepareRegripLanding(turns[0].group.axis as FollowingTurn['axis'], turns.map(t => t.group.layer),
-      turns[0].twist > 0 ? 1 : -1, Math.abs(turns[0].twist));
-  }, [world, followingItem, pinchHand, strokes]);
-
-  const canHoldAfterPair = useCallback((end: number) => {
-    const next = nxnItems[end];
-    return !next || next.kind === 'move' && next.wristStroke === undefined && !strokes.fingerPairs.has(end) && !strokes.pushes.has(end);
-  }, [nxnItems, strokes]);
+  const motion = useMemo(() => handMotion(world, nxnItems, strokes, is3x3, leftHandedA, pinchHand),
+    [world, nxnItems, strokes, is3x3, leftHandedA, pinchHand]);
+  const { followingItem, playGripMark, canHoldAfterPair } = motion;
 
   const nativeSetupError = useMemo(() => {
     if (!isPgInteractionPuzzleId(puzzleKind)) return '';
@@ -1652,16 +1516,16 @@ export default function PlayerControls({
   const layerError = (spans: typeof invalidAlgLayers) => {
     const move = spans?.find(span => span.bad)?.text;
     if (!move) return '';
-    if (checkedOrder === 4) return tr(`四阶层号应为 1 至 4，无法执行 ${move}。`, `Layer numbers on a 4×4 run from 1 to 4. Cannot play ${move}.`);
+    if (checkedOrder === 4) return t(`四阶层号应为 1 至 4，无法执行 ${move}。`, `Layer numbers on a 4×4 run from 1 to 4. Cannot play ${move}.`);
     return /[MESmes]/.test(move)
-      ? tr(`二阶没有独立中层，无法执行 ${move}。`, `A 2×2 has no middle slice for ${move}.`)
-      : tr(`二阶只有两层，无法执行 ${move}。`, `${move} exceeds the two layers of a 2×2.`);
+      ? t(`二阶没有独立中层，无法执行 ${move}。`, `A 2×2 has no middle slice for ${move}.`)
+      : t(`二阶只有两层，无法执行 ${move}。`, `${move} exceeds the two layers of a 2×2.`);
   };
   const slashError = (step?: number) => step
-    ? tr(`第 ${step} 步的 / 会切到角块，请先对齐上下层。`, `The slash at step ${step} cuts through a corner. Align both layers first.`)
+    ? t(`第 ${step} 步的 / 会切到角块，请先对齐上下层。`, `The slash at step ${step} cuts through a corner. Align both layers first.`)
     : '';
   const setupError = layerError(invalidSetupLayers) || nativeSetupError || slashError(sq1Plan?.setupBlocked) || describeInvalid(setupValidationSpans);
-  const algError = layerError(invalidAlgLayers) || (nxnParsed.annotationError ? tr('指法标记冲突、只覆盖部分动作，或当前序列尚不支持带标记播放。', 'Finger marks conflict, cover only part of a move, or are unsupported in this sequence.') : '') || nativeAlgError || slashError(sq1Plan?.algBlocked) || describeInvalid(algValidationSpans);
+  const algError = layerError(invalidAlgLayers) || (nxnParsed.annotationError ? t('指法标记冲突、只覆盖部分动作，或当前序列尚不支持带标记播放。', 'Finger marks conflict, cover only part of a move, or are unsupported in this sequence.') : '') || nativeAlgError || slashError(sq1Plan?.algBlocked) || describeInvalid(algValidationSpans);
   useEffect(() => { if (!cornerCanPlay || !squareFamilyCanPlay) setPlaying(false); }, [cornerCanPlay, squareFamilyCanPlay]);
 
   // One move list for whichever corner-turn engine puzzle is active (empty otherwise).
@@ -1822,7 +1686,15 @@ export default function PlayerControls({
         : nxnItems.length;
 
   const jumpToStep = useCallback(async (n: number) => {
-    if (activeCube instanceof Cube) cancelWeiLongPractice(activeCube);
+    if (activeCube instanceof Cube) {
+      // A seek replaces both the visible turn and any frames being prepared.
+      if (stopPlaybackRef.current) {
+        stopPlaybackRef.current();
+        stopPlaybackRef.current = null;
+        setPlaying(false);
+      }
+      cancelWeiLongPractice(activeCube);
+    }
     setScrubPosition(null);
     playedPairs.current.clear();
     setPendingHandStep(null);
@@ -2081,7 +1953,6 @@ export default function PlayerControls({
 
   const restoreFromDemo = useCallback(() => { jumpToStep(stepRef.current); }, [jumpToStep]);
 
-  const animatingScrambleRef = useRef(false);
   const scrambleReqIdRef = useRef(0);
   const twistyReplayReqIdRef = useRef(0);
   const [scramblePreview, setScramblePreview] = useState(false);
@@ -2120,7 +1991,6 @@ export default function PlayerControls({
       setPendingHandStep(null);
       setHandPlaybackError(null);
       appliedDraftRef.current = null;
-      animatingScrambleRef.current = false;
       ++scrambleReqIdRef.current;
       ++replayRequestRef.current;
       twistyPlaybackPlayer?.pause();
@@ -2146,7 +2016,6 @@ export default function PlayerControls({
       setReplayPending(true);
       scrambleReqIdRef.current++;
       appliedDraftRef.current = null;
-      animatingScrambleRef.current = false;
       if (!engineReady) return;
       replayedCubeRef.current = activeCube;
       prevAlgTextRef.current = algDraft;
@@ -2166,15 +2035,10 @@ export default function PlayerControls({
       setStep(stepRef.current);
       return;
     }
-    if (animatingScrambleRef.current) {
-      animatingScrambleRef.current = false;
-      setStep(0);
-      return;
-    }
     // 解法框正被编辑(光标在框里):魔方跟随光标 —— 事件里的 caret sync 因 actions
     // 未更新而跳过了,这里用本轮的新 actions 落实(打一个 U,魔方立刻转 U;删掉则回退)。
     const algEl = algElRef.current;
-    if (algEl instanceof HTMLTextAreaElement && document.activeElement === algEl) {
+    if (algEl instanceof HTMLTextAreaElement && document.activeElement === algEl && kbVariant !== 'qwerty') {
       const n = caretStepOf(algEl.value, algEl.selectionStart ?? algEl.value.length);
       if (n !== null) {
         // 「动画」开着且这次是纯末尾追加一招(魔方已停在前 n−1 步):在当前状态上
@@ -2374,7 +2238,7 @@ export default function PlayerControls({
           });
         }
         // 倒播的 F' 同样先伸指到位再转(push 提示随逆招失义,分类自会回落)。
-        if (gateHandsReach(world, cube, inv, { push: it.push, wristStroke: it.wristStroke }, undefined, pinchHand ? { hand: pinchHand, step: previousStep, reverse: true } : undefined, undefined, !!paired, reverseGrips)) {
+        if (gateHandsReach(world, cube, inv, { inspectionAxis: it.inspectionAxis, push: it.push, wristStroke: it.wristStroke }, undefined, pinchHand ? { hand: pinchHand, step: previousStep, reverse: true } : undefined, undefined, !!paired, reverseGrips)) {
           const problem = world.hands?.getMarkedMotionProblem() ?? null;
           setHandPlaybackError(problem);
           setPendingHandStep(problem ? null : 'back');
@@ -2438,17 +2302,22 @@ export default function PlayerControls({
     timing.frames = playbackFrames;
     const beatMs = playbackFrames * 1000 / SIM_TICKS_PER_SECOND;
     const formulaCube = animatePlayback && world?.cube === activeCube && activeCube instanceof Cube ? activeCube : undefined;
-    const poll = (preparationTicks = 0) => {
-      const s = stepRef.current;
+    const poll = (preparationTicks = 0, rehearsal?: import('./engine/world').Rehearsal) => {
+      const s = rehearsal?.step ?? stepRef.current;
+      const publish = (commit: () => void) => rehearsal ? rehearsal.publish(commit) : commit();
+      const moveTo = (step: number) => {
+        if (rehearsal) rehearsal.step = step;
+        publish(() => { stepRef.current = step; setStep(step); });
+      };
       if (s >= total) {
         if (animatePlayback && world && world.cube === activeCube && world.hands?.isEnabled
           && !isSquarePuzzle && !isIvy && !corner
-          && ((world.cube as import('./engine/nxn/cube').default).busy || world.hands.finishingPlayback)) return;
-        setPlaying(false);
+          && ((rehearsal?.cube ?? world.cube as Cube).busy || world.hands.finishingPlayback)) return;
+        if (!rehearsal) setPlaying(false);
         return false as const;
       }
       if (!world || world.cube !== activeCube || world.puzzleKind !== puzzleKind || replayPendingRef.current) return;
-      clearFrozen();
+      if (!rehearsal) clearFrozen();
       // A user turn between playback beats can change the shape after planning.
       // Never bisect a piece on instant playback or retry a blocked slash forever.
       if (puzzleKind === 'sq1' && squareActions[s].kind === 'slice') {
@@ -2460,10 +2329,7 @@ export default function PlayerControls({
         }
       }
       const paired = strokes.starts.get(s);
-      let nextStep = paired?.end ?? s + 1;
-      // Preparation shares the beat with the turn. Preserve a visible stroke
-      // if an exceptional grip change takes longer than its entire allowance.
-      const turnFrames = (moves: number) => formulaTurnTicks(moves, preparationTicks);
+      const nextStep = paired?.end ?? s + 1;
       if (!animatePlayback) {
         // 瞬切:走跟「下一步」按钮同一条 instant 落子路径(fast+force / applyMoveInstant),
         // 不产生 tween；由播放器时钟推进。
@@ -2511,61 +2377,42 @@ export default function PlayerControls({
           started = cube.twister.twist(cornerActions[s][0], false, false);
         }
       } else {
-        const cube = world.cube as import('./engine/nxn/cube').default;
-        // 换手动画播完才接下一步(镜像「转动动画完成才接下一步」的节拍约定)。
-        if (world.hands?.isRegripping || world.hands?.layerPairReturning) return;
-        const it = nxnItems[s];
-        if (it.kind === 'grip') {
-          if (cube.busy || world.hands?.waitForRegrip()) return;
-          playGripMark(cube, it, nextStep);
-          if (nextStep === nxnItems.length) world.hands?.finishAfterLastGrip();
-          started = true;
-        } else {
-          // NxN twist(force=false) returns true even for a same-axis/same-face turn
-          // (it runs in parallel or cancel+restarts), so gate on the cube's own lock
-          // state to keep playback strictly one-turn-at-a-time.
-          if (cube.busy) return;
-          // 前置就位:转动开始前指尖先到位(16ms 轮询幂等重入)。
-          const fingerPair = !paired || paired.end === s + 2 ? strokes.fingerPairs.get(s) : undefined;
-          const pairState = playFingerPair(world, cube, fingerPair, turnFrames(2), canHoldAfterPair(s + 2));
-          if (pairState === 'wait') return;
-          if (pairState === 'started' && fingerPair) {
-            playedPairs.current.set(s + 2, fingerPair);
-            oppositePushEnd.current = s + 2;
-            stepRef.current = s + 2;
-            setStep(s + 2);
-            return;
-          }
-          const push = strokes.pushes.get(s);
-          const quarters = push?.upper.times === 2 ? 2 : 1;
-          const simultaneous = push && world.hands?.prepareOppositePush(push.dir, quarters, canHoldAfterPair(s + 2));
-          if (simultaneous === 'wait') return;
-          if (simultaneous === 'ready' && push) {
-            const start = tweenClock();
-            const easing = quarters === 2 ? 'linear' : undefined;
-            started = cube.twister.twist(push.upper, false, false, turnFrames(2), easing, start)
-              && cube.twister.twist(push.lower, false, false, turnFrames(2) / quarters, easing, start);
-            nextStep = s + 2;
-            oppositePushEnd.current = nextStep;
-          } else {
-            oppositePushEnd.current = -1;
-            const action = paired?.action ?? it.action;
-            if (gateHandsReach(world, cube, action, it, followingItem(nextStep), pinchHand ? { hand: pinchHand, step: s } : undefined, nextStep, !!paired)) {
-              const problem = world.hands?.getMarkedMotionProblem();
-              if (problem) { setHandPlaybackError(problem); setPlaying(false); return false as const; }
-              return;
-            }
-            started = cube.twister.twist(action, false, false, turnFrames(nextStep - s), it.lesson?.easing);
-          }
+        const cube = rehearsal?.cube ?? world.cube as Cube;
+        const move = motion.next(cube, s, preparationTicks);
+        if (!move) return;
+        if ('problem' in move) {
+          setHandPlaybackError(move.problem);
+          setPlaying(false);
+          return false as const;
         }
+        publish(() => {
+          if (move.pair) playedPairs.current.set(move.end, move.pair);
+          oppositePushEnd.current = move.pair || move.push ? move.end : -1;
+        });
+        moveTo(move.end);
+        return;
       }
       // Busy (previous turn still animating) → wait for the next poll, keep step.
       if (!started) return;
-      stepRef.current = nextStep;
-      setStep(nextStep);
+      moveTo(nextStep);
     };
     if (formulaCube && world) {
-      stopPlaybackRef.current = world.startHandPlayback(formulaCube, poll, playbackFrames);
+      const buffered = settings.hands && !pinchHand && !leftHandedA && !replayPendingRef.current
+        ? world.bufferHandPlayback(formulaCube, playbackFrames, stepRef.current, total, poll,
+          () => restoreHandGrips(world, formulaCube, nxnItems, stepRef.current, strokes),
+          setPreparation, () => setPlaying(false), handStream.current ? {
+            worker: handStream.current, items: nxnItems, written: nxnParsed.items, relay: formulaRelay,
+            commit: ({ step, pair, push }) => {
+              const fingers = pair && strokes.fingerPairs.get(step - 2);
+              if (fingers) playedPairs.current.set(step, fingers);
+              oppositePushEnd.current = pair || push ? step : -1;
+              stepRef.current = step;
+              setStep(step);
+            },
+            problem: setHandPlaybackError,
+          } : undefined)
+        : undefined;
+      stopPlaybackRef.current = buffered ?? world.startHandPlayback(formulaCube, poll, playbackFrames);
     } else if (!animatePlayback) {
       let deadline = tweenClock() + beatMs;
       let timer: number;
@@ -2613,13 +2460,20 @@ export default function PlayerControls({
       world?.hands?.cancelOppositePushPreparation();
       timing.frames = mapFrames(settings.speed);
     };
-  }, [soundInstant, active, showLesson, activeCube, engineReady, puzzleKind, playing, nxnItems, squareActions, ivyActions, cornerActions, corner, world, clearFrozen, playbackFrames, isSquarePuzzle, isIvy, settings.animatePlayback, settings.hands, settings.speed, strokes, followingItem, playGripMark, canHoldAfterPair, pinchHand]);
+  }, [soundInstant, active, showLesson, activeCube, engineReady, puzzleKind, playing, nxnItems, squareActions, ivyActions, cornerActions, corner, world, clearFrozen, playbackFrames, isSquarePuzzle, isIvy, settings.animatePlayback, settings.hands, settings.speed, settings.fullBody, settings.humanoit, settings.handsSkeleton, strokes, motion, pinchHand, leftHandedA, nxnParsed.items, formulaRelay, streamEnabled]);
+
+  const pauseForEdit = useCallback(() => {
+    stopPlaybackRef.current?.();
+    stopPlaybackRef.current = null;
+    setPlaying(false);
+    setCaretChar(null);
+    setPendingHandStep(null);
+    twistyPlaybackPlayer?.pause();
+  }, [twistyPlaybackPlayer]);
 
   const replaceDrafts = async (nextSetup: string, nextAlg: string, restoreStep = 0) => {
     await restoreScramblePreview();
-    setPlaying(false);
-    twistyPlaybackPlayer?.pause();
-    setCaretChar(null);
+    pauseForEdit();
     appliedDraftRef.current = null;
     stepRef.current = restoreStep;
     setStep(restoreStep);
@@ -2638,7 +2492,10 @@ export default function PlayerControls({
   const tool = (transform: (s: string) => string) => () => {
     // Algorithm tools edit the solution; setup remains a separate playback anchor.
     if ((marked || hasHandNotation(algDraft))) return;
-    editDrafts(setupDraft, transform(algDraft));
+    const next = transform(algDraft);
+    // Some parsers signal invalid input with an empty result. Keep the draft
+    // and any previous undo action until the user finishes the expression.
+    if (next.trim() && next !== algDraft) editDrafts(setupDraft, next);
   };
 
   // Per-puzzle "消步" (cancel redundant moves) + invert. SQ1 has its own token
@@ -2679,11 +2536,20 @@ export default function PlayerControls({
   }, [isSq1, squareFamilySpec, isIvy, corner, isTwistyMode, squareFormat, order, puzzleKind]);
 
   const invertForPuzzle = useCallback((s: string): string => {
+    if (algError) return s;
     if (isPgInteractionPuzzleId(puzzleKind)) {
       try { return parseNativePuzzleAlg(puzzleKind, s).invert().toString(); } catch { return s; }
     }
+    // The cube parser splits compact NxN strings such as DR into two moves.
+    // Twisty families and Sarah grips/macros must remain single editor tokens.
+    if (isTwistyMode || (puzzleKind === 'skewb' && skewbNotation === 'sarah')) {
+      try { return new Alg(s).invert().toString(); } catch { return s; }
+    }
     if (corner) {
       try {
+        // Playback may skip unknown moves. Never silently drop them on edit.
+        if (corner.parseGroups) corner.parseGroups(s);
+        if (puzzleKind === 'megaminx' && s.trim().split(/\s+/).some(token => !corner.parse(token).length)) return s;
         return corner.invertText?.(s) ?? corner.toString(corner.invert(corner.parse(s)));
       } catch { return s; }
     }
@@ -2701,7 +2567,7 @@ export default function PlayerControls({
       );
     }
     return invertCubeAlg(s); // The tool entry rejects hand notation instead of discarding it.
-  }, [isSq1, squareFamilySpec, corner, squareFormat, puzzleKind, invertCubeAlg]);
+  }, [algError, isSq1, squareFamilySpec, corner, squareFormat, puzzleKind, invertCubeAlg, isTwistyMode, skewbNotation]);
 
   // 消步 = 实时消步开关(settings.liveReduce);开启时手势 / 键盘追加自动消步。
   // 拨到开还顺手把当前解法消一次步(兼顾原一次性按钮:手敲 / 粘贴后开开关即整理)。
@@ -2738,6 +2604,36 @@ export default function PlayerControls({
       : onCopyLink(currentSetup, currentAlg));
   }, [copy, copyWith, flushAlgCommit, onCopyLink, setupDraft, algDraft, marked, htmlDraft, puzzleKind, onVariantSelect, selectedVariant, library.ready, algRef]);
 
+  // Engine history includes setup and replay twists and may split a single
+  // visible turn. Keep editor history at the boundary where moves are reduced.
+  type MoveDraft = { setup: string; alg: string; step: number };
+  type MoveEdit = { before: MoveDraft; after: MoveDraft };
+  const moveHistory = useRef<{ undo: MoveEdit[]; redo: MoveEdit[] }>({ undo: [], redo: [] });
+  useEffect(() => {
+    moveHistory.current = { undo: [], redo: [] };
+  }, [activeCube, puzzleKind, formulaSelection, playbackMode, renderer]);
+  useEffect(() => {
+    if (!moveHistoryRef || !active) return;
+    moveHistoryRef.current = (redo) => {
+      pauseForEdit();
+      const { undo: past, redo: future } = moveHistory.current;
+      const source = redo ? future : past;
+      const edit = source.at(-1);
+      if (!edit) return;
+      const from = redo ? edit.before : edit.after;
+      if (from.alg !== algDraftRef.current || from.setup !== setupDraftRef.current) {
+        moveHistory.current = { undo: [], redo: [] };
+        return;
+      }
+      source.pop();
+      (redo ? past : future).push(edit);
+      const to = redo ? edit.after : edit.before;
+      ++scrambleReqIdRef.current;
+      void replaceDrafts(to.setup, to.alg, to.step);
+    };
+    return () => { moveHistoryRef.current = null; };
+  });
+
   const appendUserMove = useCallback((action: TwistAction | string, anchoredSetup?: { setup: string }) => {
     if (restorePreviewRef.current) {
       restoreScramblePreview();
@@ -2758,8 +2654,14 @@ export default function PlayerControls({
     if (!algEl) return;
     // A Clock turn is relative to the visible face, including any previous y2.
     // Like FTO, insert at the current step, keeping unplayed moves after it.
-    const insertAtStep = isFtoEngine || puzzleKind === 'clock';
-    const nextToken = insertAtStep ? findWhitespaceTokenPositions(algEl.value)[stepRef.current] : undefined;
+    const nxn = !isSquarePuzzle && !isIvy && !isTwistyMode && !corner;
+    const tokens = findWhitespaceTokenPositions(algEl.value);
+    // Only split ordinary one-token-per-turn text. Grouped notation and
+    // finger annotations cannot be sliced at a whitespace boundary safely.
+    const plainTurns = nxn && !marked && !/[()[\]{}:,/]/.test(algEl.value)
+      && tokens.length === nxnItems.length && nxnItems.every(item => item.kind === 'move');
+    const insertAtStep = isFtoEngine || puzzleKind === 'clock' || plainTurns;
+    const nextToken = insertAtStep ? tokens[stepRef.current] : undefined;
     const remaining = nextToken ? algEl.value.slice(nextToken.start) : '';
     const current = isMagicPuzzle(puzzleKind)
       ? magicMovesToString(cornerActions.slice(0, stepRef.current).flat() as MagicMove[])
@@ -2798,7 +2700,10 @@ export default function PlayerControls({
     }
     const caret = next.length;
     const playedSteps = insertAtStep ? findWhitespaceTokenPositions(next).length : undefined;
-    if (isFtoEngine && playbackMode === 'algorithm') {
+    if (nxn && playbackMode === 'algorithm' && !anchoredSetup) {
+      const endpoint = [setupDraftRef.current, invertCubeAlg(remaining), moveText, remaining].join(' ').trim();
+      anchoredSetup = { setup: simplifyForPuzzle(endpoint) };
+    } else if (isFtoEngine && playbackMode === 'algorithm') {
       // Preserve the start pose by moving the endpoint through suffix⁻¹ · drag · suffix.
       const endpoint = [setupDraftRef.current, invertFtoEifAlgorithm(remaining), moveText, remaining].join(' ').trim();
       anchoredSetup = { setup: reduceFtoEifAlgorithm(endpoint) ?? endpoint };
@@ -2809,6 +2714,24 @@ export default function PlayerControls({
       } catch { /* Keep incomplete text in the editor. */ }
     }
     next += remaining;
+    const { undo, redo } = moveHistory.current;
+    redo.length = 0;
+    const before = { setup: setupDraftRef.current, alg: algEl.value, step: stepRef.current };
+    const after = {
+      setup: anchoredSetup?.setup ?? before.setup, alg: next,
+      step: playedSteps ?? caretStepOf(next, caret) ?? before.step + 1,
+    };
+    const last = undo.at(-1);
+    if (last && (last.after.alg !== before.alg || last.after.setup !== before.setup)) {
+      undo.length = 0;
+    }
+    // R R → R2 or R M' → r is one visible step, not two undo stops.
+    if (undo.length && last && last.after.step === before.step && before.step === after.step && after.step > last.before.step) {
+      last.after = after;
+    } else {
+      undo.push({ before, after });
+      if (undo.length > 200) undo.shift();
+    }
     algEl.value = next;
     trackFeatureUse('sim_move');
     algEl.selectionStart = algEl.selectionEnd = caret;
@@ -2850,7 +2773,7 @@ export default function PlayerControls({
     // The native player uses the exact editor spelling to recognize its later
     // URL echo, including a batch of turns or a live-reduction setting change.
     return next;
-  }, [checkLights, soundInstant, marked, recordMarkup, settings.animatePlayback, commitAlgDebounced, onSetupChange, onAlgChange, isSquarePuzzle, isSq1, squareFamilySpec, isIvy, isTwistyMode, world, settings.liveReduce, simplifyForPuzzle, squareFormat, puzzleKind, cornerActions, isFtoEngine, resumeFto, playbackMode, restoreScramblePreview]);
+  }, [nxnItems, invertCubeAlg, corner, caretStepOf, checkLights, soundInstant, marked, recordMarkup, settings.animatePlayback, commitAlgDebounced, onSetupChange, onAlgChange, isSquarePuzzle, isSq1, squareFamilySpec, isIvy, isTwistyMode, world, settings.liveReduce, simplifyForPuzzle, squareFormat, puzzleKind, cornerActions, isFtoEngine, resumeFto, playbackMode, restoreScramblePreview]);
 
   useEffect(() => {
     if (!userMoveRef) return;
@@ -2860,13 +2783,12 @@ export default function PlayerControls({
 
   // QWERTY: keymap → twist + append (hard keys + the on-screen keymap keypad).
   const applyMove = useCallback((k: KeyMove) => {
-    if (isSquarePuzzle || isIvy || isTwistyMode) return;
+    if (!world || !engineReady || isSquarePuzzle || isIvy || isTwistyMode) return;
     clearFrozen();
     if (corner) {
       // corner-registry engines (gear/dino/…): route the keys the puzzle's own
       // grammar parses (gear: U R F D L B + x/y/z rotations); everything else is
       // a silent no-op.
-      if (!world) return;
       const text = new TwistAction(k.sign, !!k.reverse, 1).value;
       let moves: unknown[] = [];
       try { moves = corner.parse(text); } catch { return; }
@@ -2877,33 +2799,13 @@ export default function PlayerControls({
       }
       return;
     }
-    let action: TwistAction | null = new TwistAction(k.sign, !!k.reverse, 1);
-    let moveText = action.value;
-    if (world && world.cube.order === 1) {
-      action = normalizeTo1x1(action);
-      if (!action) return;
-      moveText = action.value;
-    }
-    if (world) {
-      const cube = world.cube as import('./engine/nxn/cube').default;
-      // 「动画」关 → fast=true 瞬切(键盘 / 屏幕键转动也无动画),与拖层一致。
-      const instant = settings.animatePlayback === false;
-      if (cube.twister.twist(action, instant, true)) {
-        if (instant) soundInstant(action);
-        if (checkLights(action)) return;
-      }
-    }
-    const algEl = algElRef.current;
-    if (!algEl) return;
-    if (document.activeElement !== algEl) algEl.focus();
-    const current = algEl.value;
-    const next = current.trimEnd() + (current.trim() ? ' ' : '') + moveText + ' ';
-    algEl.value = next;
-    algEl.selectionStart = algEl.selectionEnd = next.length;
-    appliedDraftRef.current = { text: next };
-    setAlgDraft(next);
-    onAlgChange(next);
-  }, [checkLights, soundInstant, world, clearFrozen, isSquarePuzzle, isIvy, corner, isTwistyMode, onAlgChange, settings.animatePlayback, appendUserMove]);
+    const keyAction = new TwistAction(k.sign, !!k.reverse, 1);
+    const cube = world.cube as import('./engine/nxn/cube').default;
+    const action = cube.order === 1 ? normalizeTo1x1(keyAction) : keyAction;
+    if (!action || !cube.twister.twist(action, settings.animatePlayback === false, true)) return;
+    // Use the same reduction, annotation and delayed URL update as a gesture.
+    if (appendUserMove(action) !== undefined) algElRef.current?.focus();
+  }, [world, engineReady, clearFrozen, isSquarePuzzle, isIvy, corner, isTwistyMode, settings.animatePlayback, appendUserMove]);
 
   // QWERTY 键盘展开时,实体按键按 keymap 走(捕获阶段,连解法框聚焦时也接管);
   // 打乱框聚焦时放行(让字符正常落进打乱框)。capture + stopPropagation 同时挡掉
@@ -2912,6 +2814,19 @@ export default function PlayerControls({
     if (!active || kbVariant !== 'qwerty' || isTwistyMode) return;
     const onKey = (e: KeyboardEvent) => {
       if (showLesson) return;
+      // The keymap focuses the editor programmatically after a move, which
+      // creates no browser text undo entry. Keep normal typing undo elsewhere.
+      const redo = e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey);
+      const edit = (redo ? moveHistory.current.redo : moveHistory.current.undo).at(-1);
+      const from = redo ? edit?.before : edit?.after;
+      if (e.target === algElRef.current && moveHistoryRef?.current && !e.altKey
+        && from && from.alg === algDraftRef.current && from.setup === setupDraftRef.current
+        && (((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' || e.code === 'KeyY')) || e.code === 'Backspace')) {
+        e.preventDefault();
+        e.stopPropagation();
+        moveHistoryRef.current(redo);
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('[role="dialog"], [role="listbox"], [role="menu"]')) return;
@@ -2929,14 +2844,16 @@ export default function PlayerControls({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [active, showLesson, kbVariant, keymap, playbackKeymap, applyMove, isTwistyMode]);
+  }, [active, showLesson, kbVariant, moveHistoryRef, keymap, playbackKeymap, applyMove, isTwistyMode]);
 
   const handleScramble = useCallback(async () => {
     // A new setup may replace an invalid setup draft, but keep the last valid
     // board intact while the solution is invalid instead of publishing half a state.
     if (!nativeAlgValid) return;
-    ++twistyReplayReqIdRef.current;
+    pauseForEdit();
     const reqId = ++scrambleReqIdRef.current;
+    await restoreScramblePreview();
+    if (reqId !== scrambleReqIdRef.current) return;
     // Twisty puzzles (pyraminx/skewb/megaminx) — no cuber world. Route to
     // tnoodleRandomScramble (cubing.js + pool), then write setup so the player
     // lands on the final scrambled state immediately. Animation is reserved for
@@ -2960,16 +2877,16 @@ export default function PlayerControls({
         : puzzleKind === 'skewb' && skewbNotation === 'sarah'
           ? skewbScrambleToSarah(twistyScramble)
           : twistyScramble;
-      // Keep the solution and selected anchor intact. The setup state is at the
-      // start for start anchoring, or at the end for end anchoring. Seeking the
-      // wrong endpoint would add/remove the solution from the new scramble.
+      if (!editorScramble) return;
+      // Anchor describes the setup, not the cursor. Always show step zero.
+      moveHistory.current = { undo: [], redo: [] };
+      pauseForEdit();
       const settleOnSetup = () => {
         if (reqId !== scrambleReqIdRef.current) return;
         const p = twistyPlayerRef?.current as unknown as {
           experimentalSetupAlg?: string;
           experimentalSetupAnchor?: string;
           jumpToStart?: (opts?: unknown) => void;
-          jumpToEnd?: (opts?: unknown) => void;
           pause?: () => void;
         } | null;
         try { p?.pause?.(); } catch { /* */ }
@@ -2980,8 +2897,7 @@ export default function PlayerControls({
           }
         } catch { /* */ }
         try {
-          if (playbackMode === 'algorithm') p?.jumpToEnd?.({ flash: false });
-          else p?.jumpToStart?.({ flash: false });
+          p?.jumpToStart?.({ flash: false });
         } catch { /* */ }
       };
       settleOnSetup();
@@ -3045,16 +2961,13 @@ export default function PlayerControls({
     if (reqId !== scrambleReqIdRef.current || world.cube !== activeCube) return;
     if (!scramble || (isSq1 && !planSq1Playback(scramble, '', false).setupValid)) return;
     clearFrozen(); // release any debug held-partial turn first
-    // Random scramble always lands on its final state immediately. The adjacent
-    // play button owns its explicit animation path.
-    animatingScrambleRef.current = true;
-    const tw = world.cube.twister as unknown as {
-      setupAsync?: (e: string) => Promise<void>;
-      setup: (e: string) => void;
-    };
-    if (tw.setupAsync) await tw.setupAsync(scramble);
-    else tw.setup(scramble);
-    if (reqId !== scrambleReqIdRef.current || world.cube !== activeCube) return;
+    // Rebuild through the same seek as editing the setup. In end-anchor
+    // mode step zero includes the inverse of the complete solution.
+    moveHistory.current = { undo: [], redo: [] };
+    pauseForEdit();
+    appliedDraftRef.current = null;
+    stepRef.current = 0;
+    setStep(0);
     const editorScramble = puzzleKind === 'skewb' && skewbNotation === 'sarah'
       ? skewbScrambleToSarah(scramble)
       : scramble;
@@ -3064,7 +2977,8 @@ export default function PlayerControls({
     }
     setSetupDraft(editorScramble);
     onSetupChange(editorScramble);
-  }, [world, activeCube, clearFrozen, order, discipline, isSq1, squareFamilySpec, isIvy, corner, isTwistyMode, isEngineTwisty, puzzleKind, squareFormat, kilominxNotation, skewbNotation, playbackMode, nativeAlgValid, onSetupChange, twistyPlayerRef]);
+    if (setupDraft === editorScramble) await jumpToStep(0);
+  }, [pauseForEdit, restoreScramblePreview, setupDraft, jumpToStep, world, activeCube, clearFrozen, order, discipline, isSq1, squareFamilySpec, isIvy, corner, isTwistyMode, isEngineTwisty, puzzleKind, squareFormat, kilominxNotation, skewbNotation, playbackMode, nativeAlgValid, onSetupChange, twistyPlayerRef]);
 
   // ▶ Play button: animate the CURRENT scramble (the text already in the box) from
   // solved, on demand. This is the explicit animation entry point for a normal random scramble:
@@ -3156,7 +3070,7 @@ export default function PlayerControls({
     // Animate from solved: reset the cube instantly, then queue the scramble moves
     // via push() (the engine's tweened playback — the same primitive the auto-animate
     // scramble uses). setupDraft is unchanged, so the setup-sync effect never fires
-    // and won't snap the cube mid-animation — no animatingScrambleRef needed here.
+    // and won't snap the cube mid-animation.
     clearFrozen();
     tw.setup('');
     tw.push(engScramble);
@@ -3293,7 +3207,7 @@ export default function PlayerControls({
     <ResetDefaultsButton
       onReset={() => {
         onSettingsChange(DEFAULT_SETTINGS);
-        if (speedCube) onRendererChange?.('group');
+        if (caps.hasModelChoice) onRendererChange?.('group');
         getNativePgSoftwareView(twistyPlayerRef?.current)?.resetView?.();
         if (world) resetWorldView(world, DEFAULT_SETTINGS);
       }}
@@ -3317,7 +3231,7 @@ export default function PlayerControls({
     }}>{t('撤销', 'Undo')}</button>}</Tooltip>
   );
   const endTools = <>
-    <Tooltip content={t('清空公式', 'Clear algorithm')}>{tip => <button {...tip} onClick={() => editDrafts(setupDraft, '')}><Eraser size={13} />{t('清空公式', 'Clear algorithm')}</button>}</Tooltip>
+    <Tooltip content={t('清空公式', 'Clear algorithm')}>{tip => <button {...tip} className="sim-danger" onClick={() => editDrafts(setupDraft, '')}><Eraser size={13} />{t('清空公式', 'Clear algorithm')}</button>}</Tooltip>
     <Tooltip content={t('重置为还原态', 'Reset to solved')}>{tip => <button {...tip} type="button" onClick={() => editDrafts('', '')}>{t('重置', 'Reset')}</button>}</Tooltip>
     <Tooltip content={t('复制本页链接(含打乱 / 解法)', 'Copy this page link (with scramble / solution)')}>{tip => <button {...tip}
       onClick={handleCopyLink}
@@ -3345,7 +3259,7 @@ export default function PlayerControls({
     });
     const waitForHandStep = (pocket || puzzleKind === 4 || pinchHand || leftHandedA) && handsOn && settings.animatePlayback !== false;
     const playbackBar = (
-      <SimPlaybackControls settings={settings} onSettingsChange={onSettingsChange}
+      <SimPlaybackControls preparation={preparation} settings={settings} onSettingsChange={onSettingsChange}
         onResetView={resolveCaps(puzzleKind, renderer).flat ? undefined : resetView}
         backViewButton={backViewButton} canvasTools={canvasTools}
         fullscreenButton={fullscreenButton} settingsButtonRef={playbackSettingsButtonRef}
@@ -3480,7 +3394,7 @@ export default function PlayerControls({
           )}
           {puzzleKind === 'pyraminx_duo' && (
             <div className="sim-player-status">
-              {tr('使用 U、L、R、B 及其逆转（加撇号），每次转动 120°。', 'Use U, L, R, B and their inverses (with a prime); each turn is 120°.')}
+              {t('使用 U、L、R、B 及其逆转（加撇号），每次转动 120°。', 'Use U, L, R, B and their inverses (with a prime); each turn is 120°.')}
             </div>
           )}
           {puzzleKind === 'ghost' && (
@@ -3491,10 +3405,10 @@ export default function PlayerControls({
                 world.cube.twister.finish();
                 const text = ghostMovesToString(ghostAlignmentMoves(world.cube.pose));
                 if (text) { world.cube.twister.push(text); appendUserMove(text); }
-              }}>{tr('对齐切层', 'Align layers')}</button>
+              }}>{t('对齐切层', 'Align layers')}</button>
               <span>{cornerCanPlay
-                ? tr('先对齐再转侧层；字母表示内部转轴。', 'Align before side turns; letters refer to internal axes.')
-                : tr('记号无效或切层未对齐。还原态先输入 U29° D35°。', 'Invalid notation or misaligned layers. From solved, start with U29° D35°.')}</span>
+                ? t('先对齐再转侧层；字母表示内部转轴。', 'Align before side turns; letters refer to internal axes.')
+                : t('记号无效或切层未对齐。还原态先输入 U29° D35°。', 'Invalid notation or misaligned layers. From solved, start with U29° D35°.')}</span>
             </div>
           )}
         </>}
@@ -3594,10 +3508,10 @@ export default function PlayerControls({
             {handPlaybackError === 'model-unavailable'
               ? t('手部模型加载失败，已停在这一步。', 'The hand model could not load. Playback stopped here.')
               : handPlaybackError === 'invalid-start'
-              ? tr('当前手指未能到达标记要求的接触位置，已停在这一步。', 'The finger could not reach the required contact position. Playback stopped at this move.')
+              ? t('当前手指未能到达标记要求的接触位置，已停在这一步。', 'The finger could not reach the required contact position. Playback stopped at this move.')
               : stoppedPush
                 ? t('这个推法需要双手中起手，且该步只带推法后缀。', 'This push requires both hands in home grip and a move marked only with p.')
-              : tr('当前起手还没有适合这一步标记的手部动作。可调整起手或标记后继续。', 'No hand gesture is available for this mark in the current grip. Adjust the grip or mark to continue.')}
+              : t('当前起手还没有适合这一步标记的手部动作。可调整起手或标记后继续。', 'No hand gesture is available for this mark in the current grip. Adjust the grip or mark to continue.')}
             {' '}<button type="button" className="skewb-guide-restore" onClick={() => {
               world?.setHandsWanted(false);
               onSettingsChange({ ...settings, hands: false });
@@ -3726,7 +3640,7 @@ export default function PlayerControls({
           order={puzzleKind} selectedPush={stoppedPush?.token ?? selectedPush}
           stage={lessonSlot} mountView={mountLesson} rate={simSpeedToTps(settings.speed)}
           renderPlaybackBar={renderPlaybackBar} onActive={onLessonActive}
-          onOpen={() => { setPendingHandStep(null); setPlaying(false); }} />
+          onOpen={stopForPanel} />
       )}
 
       {active && !showLesson && renderPlaybackBar()}
@@ -3769,7 +3683,7 @@ export default function PlayerControls({
       </div>
 
       <SimAppearancePanel
-        onExperienceOpen={() => { setPendingHandStep(null); setPlaying(false); }}
+        onExperienceOpen={stopForPanel}
         plainCaps={requiresPlainCaps(discipline)}
         handLoad={handLoad}
         open={appearanceOpen}

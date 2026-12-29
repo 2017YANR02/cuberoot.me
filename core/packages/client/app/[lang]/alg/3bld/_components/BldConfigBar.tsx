@@ -12,6 +12,7 @@ import BoolToggle from '@/components/BoolToggle';
 import { useBldConfigStore } from '../_store/bld-config-store';
 import { CYCLE_BREAK_LABELS } from '@cuberoot/shared/bld/training-labels';
 import { ORIENTATION_LABELS } from '../_lib/scheme-presets';
+import { fromChichu, toChichu, schemeLetters, type BlddbPiece } from '../_lib/blddb';
 import { tr } from '@/i18n/tr';
 
 // 8 corner buffer letters / 12 edge buffer letters (upstream chichu buffers).
@@ -48,11 +49,18 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
 
   const flags = { ...ALL, ...(show ?? {}) };
 
-  const upper = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, '');
+  // Stored buffer and order are physical Chichu stickers, independent of the UI alphabet.
+  const display = (value: string, piece: BlddbPiece) => fromChichu(value, piece, config.scheme);
+  const read = (value: string, piece: BlddbPiece) => {
+    const valid = schemeLetters(piece, config.scheme);
+    return toChichu([...value.toUpperCase()].filter(c => valid.includes(c)).join(''), piece, config.scheme);
+  };
+  const corner = display(config.cBuf, 'corner');
+  const edge = display(config.eBuf, 'edge');
 
   const summary = tr({
-    zh: `角 ${config.cBuf} / 棱 ${config.eBuf} / ${config.scheme === 'chichu' ? '彳亍' : 'Speffz'}`,
-    en: `C ${config.cBuf} / E ${config.eBuf} / ${config.scheme === 'chichu' ? 'Chichu' : 'Speffz'}`,
+    zh: `角 ${corner} / 棱 ${edge} / ${config.scheme === 'chichu' ? '彳亍' : 'Speffz'}`,
+    en: `C ${corner} / E ${edge} / ${config.scheme === 'chichu' ? 'Chichu' : 'Speffz'}`,
   });
 
   return (
@@ -86,7 +94,7 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
                   value={config.cBuf}
                   onChange={(e) => setConfig({ cBuf: e.target.value })}
                 >
-                  {CORNER_BUFFERS.map((b) => <option key={b} value={b}>{b}</option>)}
+                  {CORNER_BUFFERS.map((b) => <option key={b} value={b}>{display(b, 'corner')}</option>)}
                 </select>
               </div>
               <div className="bld-field">
@@ -98,8 +106,8 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
                     autoComplete="off"
                     id="bld-corder"
                     className="bld-input"
-                    value={config.cOrder}
-                    onChange={(e) => setConfig({ cOrder: upper(e.target.value) })}
+                    value={display(config.cOrder, 'corner')}
+                    onChange={(e) => setConfig({ cOrder: read(e.target.value, 'corner') })}
                     spellCheck={false}
                     autoCapitalize="characters"
                   />
@@ -126,7 +134,7 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
                   value={config.eBuf}
                   onChange={(e) => setConfig({ eBuf: e.target.value })}
                 >
-                  {EDGE_BUFFERS.map((b) => <option key={b} value={b}>{b}</option>)}
+                  {EDGE_BUFFERS.map((b) => <option key={b} value={b}>{display(b, 'edge')}</option>)}
                 </select>
               </div>
               <div className="bld-field">
@@ -138,8 +146,8 @@ export function BldConfigBar({ show }: BldConfigBarProps): JSX.Element {
                     autoComplete="off"
                     id="bld-eorder"
                     className="bld-input"
-                    value={config.eOrder}
-                    onChange={(e) => setConfig({ eOrder: upper(e.target.value) })}
+                    value={display(config.eOrder, 'edge')}
+                    onChange={(e) => setConfig({ eOrder: read(e.target.value, 'edge') })}
                     spellCheck={false}
                     autoCapitalize="characters"
                   />

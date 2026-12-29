@@ -16,7 +16,7 @@
  *
  * 握姿持久化:x 轴单层 weld(R/L)提交(层角走满 ±90° 倍数后 drop)把该旋转
  * 烘进 per-hand 的 grip 基座 —— 手停在转完的位置,不自动回家(真实指法如此)。
- * 整体转体随层等角度抱转，提交后右手先回握、左手支撑，再交换。
+ * 公式转体按轴向交换支撑，观察阶段只转魔方。手动拖动按实际层角跟随。
  * 整体转动不写入 grip。回 home / 换手由解法框记号驱动:↑ 上手
  * (拇指起手在 U 面)、↓ 下手(D 面)、· 回 home 握;手别由空白定(FINGERTRICKS
  * §2:记号紧贴后续字符 = 右手,后随空白/串尾 = 左手),见 regrip() / simulateGrips()。
@@ -88,7 +88,18 @@ import {
   upperThumbClearance,
 } from './pocketFingerContact';
 import { rollPocketBottomRing, applyPocketFaceStroke, pocketBottomRelay, pocketFrontThumb, pocketBackRelay, pocketBackClearance, pocketWithdrawal } from './pocketFaceContact';
+import { handFrames } from './handFrames';
 import { FRONT_MIDDLE_CLEARANCE, MARKED_CLEARANCE, MARKED_FINGER_PROFILES, backNailSupportLift, backThumbBracePose, frontDownThumb, upperParkedIndex, widePinchRest } from './markedFingerPoses';
+
+// Reuse the same easing functions when a worker sends a solved turn.
+export const handCurves = {
+  wideFrontNailEasing,
+  wholeHalf: (t: number) => THREE.MathUtils.smoothstep(t, 0, 1),
+  marked: middleSliceTiming(3, -1, 'markedNail'),
+  middle: middleSliceTiming(3, 1),
+  middlePrime: middleSliceTiming(3, -1),
+  relay: middleSliceTiming(3, 2, 'relay'),
+};
 
 /** 只读 duck-type,避免运行时 import NxN Cube(rig 只碰 groups 的 angle)。 */
 export interface HandsCubeLike {
@@ -202,6 +213,22 @@ function frontHandoffRelease(angle: number) {
 
 function middleHalfStroke(): Extract<HandGesture, { kind: 'flick' }> {
   return { kind: 'flick', hand: 'L', finger: 'ring', finger2: 'middle', style: 'middleSlicePad' };
+}
+
+/** Exchange the supporting hand on each quarter, including a half turn.
+ * The carrying pads follow the exact cube angle. The free hand travels to
+ * the adjacent face before the other hand lets go. */
+function rotationGrip(axis: Axis, angle: number, side: HandSide) {
+  const dir = Math.sign(angle);
+  const t = Math.abs(angle / HALF_PI) % 1;
+  // Pitch: the right thumb finds the incoming face. Yaw: the thumb on
+  // the departing face feeds the cube into the opposite hand.
+  const rightFirst = axis === 'x' || (axis === 'y' ? dir < 0 : dir > 0);
+  const receiver = rightFirst ? 'R' : 'L';
+  const phase = THREE.MathUtils.clamp(t * 2 - (side === receiver ? 0 : 1), 0, 1);
+  const shift = THREE.MathUtils.smootherstep(phase, 0, 1);
+  const open = Math.sin(Math.PI * phase);
+  return { angle: dir * HALF_PI * (t - shift), open };
 }
 
 // Open around the corner while changing grips. The thumb opposes the other
@@ -796,17 +823,9 @@ export function simulateGrips(steps: GripSimStep[], order: number, initial?: { R
     }
     if (s.quarters === 0 || s.layers.length === 0) continue;
     const cls = classifyLayers(s.layers, order);
-    if (cls === 'whole') {
-      if (s.layers.length === order && s.axis !== 'z') {
-        const angle = s.quarters * HALF_PI;
-        q.setFromAxisAngle(AXIS_VEC[s.axis], angle);
-        for (const side of ['L', 'R'] as const) {
-          grips[side].premultiply(q);
-          if (s.axis === 'x') wristAngles[side] = wrapWristAngle(wristAngles[side] + angle);
-        }
-      }
-      continue;
-    }
+    // A rotation exchanges contacts during the turn and returns to the
+    // original grips. Explicit landing marks are applied by the next step.
+    if (cls === 'whole') continue;
     for (const side of ['L', 'R'] as const) {
       const seat = layerSeatAfterYaw(grips[side], wristAngles[side]);
       if (seat) grips[side].copy(gripQuat(seat));
@@ -1446,8 +1465,9 @@ interface HandState {
   weldAngle: number;
   /** weld 的未压缩层角(提交烘入判定用;flick 借力通道恒 0,不烘)。 */
   weldRawAngle: number;
-  /** true = 本次 weld 是整体转体(同步层角、提交后依次回握)。 */
+  /** 整体转体。公式动作以 rotationOpen 编排交接，手动拖动则在松手后回握。 */
   weldWhole: boolean;
+  rotationOpen?: number;
   /** drop 后的回位:从该四元数 slerp 回 identity。 */
   recoverQuat: THREE.Quaternion;
   recoverT: number; // 0..1,1=已回位
@@ -1733,10 +1753,35 @@ export default class HandsRig extends THREE.Group {
   }
 
   /** Reuse the real preflight on an isolated pair of bones. It never turns the displayed cube. */
+  async readyForPlayback() {
+    this.warmFollowingPreview();
+    await Promise.all([this, this.preview].map(rig => new Promise<void>((resolve, reject) => {
+      if (!rig) return resolve();
+      const check = () => {
+        const phase = rig.getLoadState().hands;
+        if (phase !== 'ready' && phase !== 'error') return;
+        unsubscribe();
+        if (phase === 'ready') resolve();
+        else reject(new Error('Hand model unavailable'));
+      };
+      const unsubscribe = rig.subscribeLoadState(check);
+      check();
+    })));
+  }
+
   warmFollowingPreview() {
     if (this.posePreview || this.disposed || this.loadedHands !== 'both') return;
     this.preview ??= new HandsRig('both', true);
     this.preview.setLibraryRelay(this.libraryRelay);
+    // Bind the preview to the actual order before it loads its skeleton.
+    // Rebinding on the first turn would rebuild the hand and its contact surfaces.
+    const preview = this.preview, order = this.cube?.order;
+    if (!order) return;
+    if (preview.cube?.order !== order || preview.cube.instancedRenderer !== this.cube?.instancedRenderer) {
+      const group = () => Array.from({ length: order }, () => ({ angle: 0 }));
+      preview.attachCube({ order, instancedRenderer: this.cube?.instancedRenderer, table: { groups: { x: group(), y: group(), z: group() } }, twister: {} });
+      preview.setEnabled(true);
+    }
   }
 
   private restPlan?: { turn: FollowingTurn; next?: FollowingTurn; nextGesture?: HandGesture; continuesWithoutLookahead: boolean; captureUpperIndex?: HandSide; wristBrace?: ReleasedFinger; earlyBrace?: WideSupport; leadSampled?: boolean; sampled: boolean };
@@ -2362,11 +2407,6 @@ export default class HandsRig extends THREE.Group {
     this.warmFollowingPreview();
     const preview = this.preview;
     if (!preview) return;
-    if (preview.cube?.order !== order || preview.cube.instancedRenderer !== this.cube?.instancedRenderer) {
-      const group = () => Array.from({ length: order }, () => ({ angle: 0 }));
-      preview.attachCube({ order, instancedRenderer: this.cube?.instancedRenderer, table: { groups: { x: group(), y: group(), z: group() } }, twister: {} });
-      preview.setEnabled(true);
-    }
     const grips = { R: hands.R.grip, L: hands.L.grip, wristAngles: { R: hands.R.gripAngle, L: hands.L.gripAngle } };
     for (const seat of [this.singleMarkSeat, this.leftRelaySeat && { ...this.leftRelaySeat, hand: 'L' as const }]) {
       if (!seat) continue;
@@ -2440,6 +2480,8 @@ export default class HandsRig extends THREE.Group {
     return { motion: motion.freshApproach(), next };
   }
 
+  private samplingApproach = false;
+
   private resolveFollowing(ahead: NonNullable<HandsRig['following']>, preview: HandsRig, steps = 2) {
     if (ahead.resolved || !preview.hands || !this.cube) return;
     const { current, next } = ahead;
@@ -2451,7 +2493,11 @@ export default class HandsRig extends THREE.Group {
       // The opposed thumb rolls around a bevel at the end of its approach.
       // Sample that short arc before interpolating its bones in the live grip.
       const thumbApproach = this.cube.order === 3 && preview.hands[next.dir < 0 ? 'R' : 'L'].flickStyle === 'homeThumbLift';
-      preview.tick(thumbApproach ? 6 : 32, false, false);
+      // Only the isolated rig samples a path. Keep the final contact frame
+      // fully posed even when the preceding sample already reached its target.
+      preview.samplingApproach = waiting;
+      try { preview.tick(thumbApproach ? 6 : 32, false, false); }
+      finally { preview.samplingApproach = false; }
       if (preview.getMarkedMotionProblem()) { ahead.resolved = true; break; }
       const profile = preview.markedMotion?.plan, hint = preview.pendingHint;
       const g: HandGesture = profile ? { kind: 'flick', hand: profile.hand, finger: profile.profile.finger, style: 'marked' }
@@ -3239,7 +3285,7 @@ export default class HandsRig extends THREE.Group {
 
   private emitDiagnostic(event: HandDiagnosticFrame['event'], gripRequest?: HandDiagnosticFrame['gripRequest'], preparedGesture?: HandGesture): void {
     const hands = this.hands;
-    if (!hands || !this.diagnosticListeners.size) return;
+    if (!hands || this.samplingPlayback || !this.diagnosticListeners.size) return;
     const state = (side: HandSide): HandDiagnosticFrame['hands'][HandSide] => {
       const h = hands[side];
       return {
@@ -3331,6 +3377,7 @@ export default class HandsRig extends THREE.Group {
   /** 手模异步加载，完成前记录握姿并等待播放，完成后从 fade=0 淡入。 */
   private hands: Record<HandSide, HandState> | null = null;
   private cube: HandsCubeLike | null = null;
+  inspectionAxis?: Axis;
   /** SMPL-X 全身(设置「全身人物」;懒加载,onepiece 单网格傀儡 —— 肘臂腕手
    *  同一块皮,手区逐骨同步活手,见 smplxBody.ts)。 */
   private body: SmplxBody | null = null;
@@ -3396,13 +3443,13 @@ export default class HandsRig extends THREE.Group {
   private thumbTapReach = 0;
   private thumbGripClearance = 0;
 
-  constructor(private readonly loadedHands: 'both' | 'left' | 'left-thumb' = 'both', private readonly posePreview = false) {
+  constructor(private readonly loadedHands: 'both' | 'left' | 'left-thumb' = 'both', private readonly posePreview = false, private readonly headless = false) {
     super();
     this.name = "handsRig";
     // 皮肤(前臂 + 烘焙失败时的手部回退):物理材质 + 顶点明暗(几何侧烘)+
     // 程序噪声 bump/roughness(毛孔颗粒);手本体正常路径用 initAsync 里的
     // 烘焙贴图材质(handMats)。低强度高光保留皮肤油脂感，不用织物 sheen 模拟透光。
-    const detail = posePreview ? null : makeSkinDetailTexture();
+    const detail = posePreview || headless ? null : makeSkinDetailTexture();
     const skin = new THREE.MeshPhysicalMaterial({
       color: SKIN_TONES[DEFAULT_SKIN_TONE],
       roughness: 0.85, // 有 roughnessMap 时为乘数:0.85 × 贴图(均值 ~0.66)≈ 实效 0.56
@@ -3424,7 +3471,7 @@ export default class HandsRig extends THREE.Group {
     // MANO 手模异步加载；缺失时由设置反馈并提供重试。
     void this.initAsync();
 
-    if (posePreview) return;
+    if (posePreview || headless) return;
 
     // 手部补光使用 layer 1。柔和的半球漫射
     // 保留背光侧肤色，左前主光交代关节曲面；不依赖魔方塑料材质的低强度灯光。
@@ -3485,7 +3532,7 @@ export default class HandsRig extends THREE.Group {
     // MANO 同路径烘焙(转换器 @2 起给盒式投影无重叠 UV 图集 —— 烘焙器在 3D
     // 域求值特征,对图集布局无要求,只要求单射)。
     try {
-      for (const model of this.posePreview ? [] : models) {
+      for (const model of this.posePreview || this.headless ? [] : models) {
         const maps = await bakeHandTextures(model, 1024, this.abort.signal);
         if (this.disposed) {
           maps.albedo.dispose(); maps.bump.dispose(); maps.rough.dispose();
@@ -3527,7 +3574,7 @@ export default class HandsRig extends THREE.Group {
     }
     // 21 关键点骨架叠加(MediaPipe Hands 默认画风)—— 静态几何挂关节组,
     // 姿态自动跟随;网格进 model.meshes 复用补光层 / dispose。
-    if (!this.posePreview) for (const model of models) addHandSkeleton(model, this.skelMatMap[model.side === 1 ? 'L' : 'R']);
+    if (!this.posePreview && !this.headless) for (const model of models) addHandSkeleton(model, this.skelMatMap[model.side === 1 ? 'L' : 'R']);
     // 肘锚 = home 腕点沿「手局部 −x(腕→肘,即手轴的反向延长)」推远:静止时
     // 前臂就是手的自然延长线(腕部不打折 —— 固定世界锚曾让前臂垂直下垂 /
     // 斜插,2026-07-11 用户两次抓的);锚仍是固定点(距离 ≫ 臂长),腕转 /
@@ -3836,7 +3883,7 @@ export default class HandsRig extends THREE.Group {
           lightHandMaterial(mat, model, this, this.shadowSlabs);
           subdivideHand(model);
         }
-        if (!this.posePreview) addHandSkeleton(model, this.skelMatMap[side]);
+        if (!this.posePreview && !this.headless) addHandSkeleton(model, this.skelMatMap[side]);
         for (const mesh of model.meshes) mesh.layers.enable(1);
       }
       this.add(model.group);
@@ -3868,6 +3915,27 @@ export default class HandsRig extends THREE.Group {
     return rebound;
   }
 
+  private samplingPlayback = false;
+
+  playbackSurface() {
+    if (!this.hands || !this.enabled || this.bodyWanted || this.loadedHands !== 'both'
+      || this.skelMatMap.L.line.visible || this.cube?.order !== 3
+      || !this.hands.R.model.forearm || !this.hands.L.model.forearm) return;
+    return handFrames([this.hands.R.model, this.hands.L.model]);
+  }
+
+  /** Use the live sticker height and calibrated grip bindings with private
+   * moving layers. Restore the live binding before yielding to the UI. */
+  samplePlayback(cube: HandsCubeLike, run: () => void) {
+    const live = this.cube;
+    this.samplingPlayback = true;
+    this.cube = { instancedRenderer: live?.instancedRenderer, order: cube.order, table: cube.table, twister: cube.twister };
+    try { run(); } finally {
+      this.cube = live;
+      this.samplingPlayback = false;
+    }
+  }
+
   /** rig 在标准二至四阶上活动;其它拼图/关开关时传 null。 */
   attachCube(cube: HandsCubeLike | null): void {
     if (this.cube === cube) return;
@@ -3882,6 +3950,7 @@ export default class HandsRig extends THREE.Group {
       this.hands.L.home = homeLeft(cube.order);
     }
     this.detachHalfTurnDirection();
+    this.inspectionAxis = undefined;
     this.cube = cube;
     if (cube?.twister) {
       cube.twister.halfTurnDirection = this.animatedHalfTurnDirection;
@@ -4104,6 +4173,7 @@ export default class HandsRig extends THREE.Group {
 
   /** 瞬时设定两手握姿基座(跳步 / 拖进度条的静态摆位,配 simulateGrips)。 */
   setGrips(qR: THREE.Quaternion, qL: THREE.Quaternion, wristAngles?: Record<HandSide, number>, homePush = false, openingMove?: string, indexSeat: IndexSeat = false, columnGrip?: HandSide): void {
+    this.inspectionAxis = undefined;
     // Seeking or replaying starts a new sequence. A seat from the previous
     // sequence would skip its preflight and change when the free digit moves.
     this.fingerSeats.clear();
@@ -5690,15 +5760,16 @@ export default class HandsRig extends THREE.Group {
       // Start the loaded nail from rest and ease into the stationary grip at the end.
       if (order === 3 && axis === 'x' && layers.length === 1 && layers[0] === 1
         && twist === -1 && this.hands.L.flickStyle === 'markedRingNail' && this.pendingHint.nail)
-        return middleSliceTiming(order, twist, 'markedNail');
+        return handCurves.marked;
       return;
     }
     // Both wrists travel with a whole half turn. Accelerate from rest and
     // settle at the far side in the same formula beat.
     if (layers.length === order && Math.abs(twist) === 2)
-      return (t: number) => THREE.MathUtils.smoothstep(t, 0, 1);
+      return handCurves.wholeHalf;
     if (axis !== 'x' || (order !== 3 && order !== 4)
       || layers.length !== order - 2 || layers.includes(0) || layers.includes(order - 1)) return;
+    if (order === 3) return Math.abs(twist) === 2 ? handCurves.relay : twist > 0 ? handCurves.middle : handCurves.middlePrime;
     return middleSliceTiming(order, twist, Math.abs(twist) === 2 ? 'relay' : 'single');
   };
 
@@ -5778,6 +5849,12 @@ export default class HandsRig extends THREE.Group {
     const dt = Math.min(dtMs, 100);
     let animating = this.tickFade(dt);
     if (!this.visible) return true;
+    // Both timed turns and scrub previews hold a target until the layers drop.
+    // Do not infer a wrist gesture from these angles or bake it into the next grip.
+    if (this.inspectionAxis) {
+      if (this.cube?.table.groups[this.inspectionAxis].every(group => group.targetAngle !== undefined)) return animating;
+      this.inspectionAxis = undefined;
+    }
     const hands = this.hands;
     if (!hands) return animating; // GLTF 加载中:fade 照走,姿态等模型
     if (this.loadedHands === 'left-thumb') {
@@ -6724,12 +6801,17 @@ export default class HandsRig extends THREE.Group {
       && !this.needsReleasedDigit(plan.next, g.hand, g.finger)) hands[g.hand].sliceSideExit = true;
     if (g.kind === "weld") {
       const whole = this.active?.cls === "whole";
-      const weldAngle = angle;
+      const rotation = whole && plan?.turn.axis === axis && plan.turn.layers.length === this.cube?.order;
       for (const s of g.hands) {
         const h = hands[s];
         h.weldAxis = axis;
         h.weldWhole = whole;
-        h.weldAngle = weldAngle;
+        const written = rotation && plan.turn.landingGrips?.find(mark => mark.side === s);
+        const carriesToMark = written && axis === 'x'
+          && Math.abs(h.gripAngle + plan.turn.dir * plan.turn.quarters * HALF_PI - gripWristAngle(written.grip)) < .01;
+        const exchange = rotation && !carriesToMark ? rotationGrip(axis, angle, s) : undefined;
+        h.rotationOpen = exchange?.open;
+        h.weldAngle = exchange?.angle ?? angle;
         h.weldRawAngle = angle;
         if (s === 'R' && this.upperCornerPhase === 'half-turn')
           h.reachT = THREE.MathUtils.smootherstep(angle, Math.PI / 4, THREE.MathUtils.degToRad(165));
@@ -7081,9 +7163,10 @@ export default class HandsRig extends THREE.Group {
     for (const side of ["R", "L"] as const) {
       const h = hands[side];
       if (h.weldAxis) {
-        // Formula rotations carry the displayed palms into the next step.
-        // Standalone drag recovery and z rotation retain their existing paths.
-        const carryWhole = completed && this.active?.dir === plan.turn.dir && h.weldWhole && h.weldAxis !== 'z' && plan.turn.layers.length === this.cube?.order;
+        const exchange = h.weldWhole && h.rotationOpen !== undefined;
+        h.rotationOpen = undefined;
+        const carryWhole = completed && this.active?.dir === plan.turn.dir && h.weldWhole && plan.turn.layers.length === this.cube?.order;
+        if (exchange && carryWhole) h.weldAngle = 0;
         if (h.weldWhole && !carryWhole && Math.abs(h.weldAngle) > .01) {
           this.wholeRegrip = true;
           this.regripFlag = true;
@@ -7099,7 +7182,10 @@ export default class HandsRig extends THREE.Group {
           if (snap === expected && h.weldAxis === 'x' && !h.weldWhole) this.upperCornerPhase = 'held';
           else this.releaseUpperCorner();
         }
-        if (carryWhole) {
+        if (carryWhole && exchange) {
+          h.recoverWristAngle = 0;
+          h.recoverQuat.identity();
+        } else if (carryWhole) {
           h.grip.premultiply(HandsRig._qTmp2.setFromAxisAngle(AXIS_VEC[h.weldAxis], snap * HALF_PI));
           if (h.weldAxis === 'x') h.gripAngle = wrapWristAngle(h.gripAngle + snap * HALF_PI);
           h.recoverWristAngle = 0;
@@ -7480,9 +7566,13 @@ export default class HandsRig extends THREE.Group {
       }
     }
     const pushFinger = h.flickStyle === 'upPush' ? 'index' : h.flickStyle === 'lowerPush' || h.flickStyle === 'lowerRingNail' ? 'ring' : null;
-    // The wrist follows the grip rotation itself. Fingers open around the
-    // corners during recovery without adding a translation to that rotation.
-    let regripOpen = 0, pinchOpen = 0;
+    // Leave room for the free palm to pass the corner. On yaw the right
+    // thumb passes outside the left thumb while they exchange support.
+    const rotationOpen = h.weldWhole ? h.rotationOpen ?? 0 : 0;
+    let regripOpen = rotationOpen, pinchOpen = rotationOpen;
+    if (rotationOpen) g.position.x -= sideSign * SIZE * .32 * rotationOpen;
+    const transfer = h.weldWhole && h.rotationOpen !== undefined ? Math.sin(2 * h.weldRawAngle) ** 2 : 0;
+    if (rotationOpen && h.weldAxis === 'y' && side === 'R') g.position.x += 50 * transfer * rotationOpen;
     if (!h.weldAxis && h.recoverT < 1) {
       const angle = 2 * Math.acos(Math.min(1, Math.abs(h.recoverQuat.w)));
       if (angle > .3) {
@@ -8379,6 +8469,15 @@ export default class HandsRig extends THREE.Group {
       const sharedCorner = h.recoverQuat.z < 0 ? name === 'index' : name === 'ring' || name === 'pinky';
       const opening = Math.max(name === 'thumb' || name === supportDigit ? pinchOpen : regripOpen,
         sharedCorner ? edgeLift : 0);
+      if (transfer && h.weldAxis === 'y' && name === 'thumb' && side === 'L') {
+        c1 -= .95 * Math.sqrt(transfer);
+        splay += .36 * Math.sqrt(transfer);
+      }
+      if (transfer && h.weldAxis === 'z' && side === 'R') {
+        // Clear the opposite fingertips while retaining the middle pad.
+        if (name === 'index') c1 -= .76 * transfer ** 4;
+        if (name === 'middle') c1 += .009 * Math.min(1, transfer * 4);
+      }
       const upper = this.wideSupport?.homeUpper ? this.wideSupport : null;
       const upperPose = upper?.homeUpperPose(name, side !== upper.hand);
       const openSeatedPose = opening > 0 && upper?.regripLanding && upperPose;
@@ -9429,7 +9528,13 @@ export default class HandsRig extends THREE.Group {
       const pinkyDetail = decayK * THREE.MathUtils.smootherstep(bottomDegrees, 90, 120)
         * (1 - THREE.MathUtils.smootherstep(bottomDegrees, 176, 180));
       h.model.poseCorrective?.(false, pinkyDetail);
-      h.halfPalm.contactSkin.apply(indexSkin, middleSkin, frontBlend, indexSkinRoll, gripStretchWeight, h.skinStroke, foldRegion);
+      // Only joints are consumed along these preview paths. The settled
+      // surface is always rebuilt before measuring the receiving sticker.
+      const previewPath = this.samplingApproach && !this.active && order === 3 && !mark && !this.wideSupport
+        && (this.upperCornerPhase === 'preparing' && this.upperCornerHand === side
+          || h.flickStyle === 'topPush' && h.flickAxis === 'z' && h.flickLayer === 'high'
+            && h.strokeLayers.length === 1 && h.flickFinger === 'index' && !h.flickFinger2 && h.reachTarget === 1);
+      if (!previewPath) h.halfPalm.contactSkin.apply(indexSkin, middleSkin, frontBlend, indexSkinRoll, gripStretchWeight, h.skinStroke, foldRegion);
       if (wideSkin || heldIndexSurface) {
         // The wide receiver is posed after both native supports have settled.
         // Rebuild from the same material base to avoid accumulating corrections.

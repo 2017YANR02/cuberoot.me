@@ -13,6 +13,7 @@ import { Plus, Play, X } from '@app-foundation/icons/lucide';
 import BoolToggle from '@/components/BoolToggle';
 import { BldConfigBar } from './BldConfigBar';
 import { ScrambleOutput } from './ScrambleOutput';
+import { fromChichu } from '../_lib/blddb';
 import { MatrixSelect } from './MatrixSelect';
 import { useBldConfigStore, useBldConfigHydrated } from '../_store/bld-config-store';
 import {
@@ -24,7 +25,7 @@ import {
   globalState,
   shuffle,
 } from '../_lib/state-gen';
-import { m2pSolve, prewarm } from '../_lib/m2p-bridge';
+import { useScrambleBatch } from './useScrambleBatch';
 import '../3bld.css';
 import { tr } from '@/i18n/tr';
 
@@ -79,13 +80,7 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
   const [twist, setTwist] = useState(false);
   const [excludeTop, setExcludeTop] = useState(false);
 
-  const [scrambles, setScrambles] = useState<string[]>([]);
-  const [info, setInfo] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    prewarm();
-  }, []);
+  const { busy, error, setError, scrambles, setScrambles, info, setInfo, run } = useScrambleBatch();
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -119,24 +114,19 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
     setModalOpen(false);
   };
 
-  const generate = async () => {
+  const generate = () => {
     if (busy) return;
     const codes = usableCodes;
     if (codes.length === 0) {
-      setInfo(tr({ zh: '请至少选择 1 个编码', en: 'Select at least one letter'
+      setError(tr({ zh: '请至少选择 1 个编码', en: 'Select at least one letter'
     }));
       return;
     }
-    setBusy(true);
-    setScrambles([]);
-    setInfo('');
-    await new Promise((r) => setTimeout(r, 0));
-
-    try {
+    return run(async solve => {
       const { count, div, indexBase } = spec;
       const inputcode = shuffle(Array.from(codes));
       let times = 0;
-      const states: string[] = [];
+      const solved: string[] = [];
 
       for (let i = 0; i < inputcode.length; i++) {
         const temparr: string[] = [buffer, inputcode[i]];
@@ -193,11 +183,10 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
 
           const state = codeTrans(codelist, otherState);
           times += 1;
-          states.push(state);
+          solved.push(await solve(state));
         }
       }
 
-      const solved = await Promise.all(states.map((s) => m2pSolve(s)));
       const shuffled = shuffle(Array.from(solved));
       setScrambles(shuffled);
       setInfo(
@@ -206,19 +195,17 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
           en: `Generated ${times} scrambles, covering all ${spec.caseLabel} cases for the selected letters.`,
         }),
       );
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   if (!hydrated) return null;
 
-  const displayCodes = usableCodes.map((c) => c.toUpperCase()).join('');
+  const displayCodes = fromChichu(usableCodes.join('').toUpperCase(), piece, config.scheme);
   const inputSummary =
     usableCodes.length > 0
       ? tr({
         zh: `已选择 ${displayCodes} 共 ${usableCodes.length} 个编码`,
-        en: `Selected ${displayCodes} (${usableCodes.length} letters)`,
+        en: `Selected ${displayCodes} (${usableCodes.length})`,
       })
       : tr({ zh: '尚未选择训练编码', en: 'No letters selected'
     });
@@ -285,6 +272,7 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
       <div className="bld-section">
         <h2 className="bld-section-title">{tr({ zh: '输出训练打乱', en: 'Output scrambles'
         })}</h2>
+        {error && <p role="alert" className="bld-modal-msg is-error">{error}</p>}
         <ScrambleOutput scrambles={scrambles} info={info || undefined} busy={busy} />
       </div>
 
@@ -310,7 +298,7 @@ export function TwoTwoTrainer({ piece }: TwoTwoTrainerProps): JSX.Element | null
               </button>
             </div>
 
-            <MatrixSelect pieceType={piece} value={draft} onChange={setDraft} />
+            <MatrixSelect pieceType={piece} scheme={config.scheme} value={draft} onChange={setDraft} />
 
             <div className="bld-modal-actions">
               <button type="button" className="bld-btn" onClick={() => setModalOpen(false)}>

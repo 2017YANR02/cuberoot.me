@@ -111,7 +111,7 @@ it('pins the project on Solo, retains progress on a +2 miss, and advances the ro
   expect(solo().solves).toEqual([]);
   await solve(18001, '+2');
   expect(api.submit).not.toHaveBeenCalled();
-  expect(container.textContent).toContain('won’t count');
+  expect(container.textContent).toContain('won\'t count');
   api.submit.mockResolvedValueOnce({ ...task, attemptCount: 7 });
   await click('Confirm result');
   expect(api.submit.mock.calls[0][1]).toMatchObject({ taskVersion: 'first', eventId: 'pyram', ms: 18001, penalty: '+2' });
@@ -241,7 +241,7 @@ it.each([
   { eventId: '333', drill: 'slow', maxMs: null, maxTps: 2, maxGapMs: 1000 },
   { eventId: '333', drill: 'f2l', maxMs: 10000, minTps: 5 },
   { eventId: '444', drill: 'centers', maxMs: null, maxGapMs: 500 },
-])('times $drill on a regular cube and preserves the learner’s choice on retry', async rule => {
+])('times $drill on a regular cube and preserves the learner\'s choice on retry', async rule => {
   const { platformDrillScramble } = await import('@cuberoot/shared/platform-drill-state');
   const { rngFor } = await import('@cuberoot/shared/timer/seeded/seeded_rng');
   const slow = { ...task, timerTask: { ...rule, targetCount: 5 },
@@ -348,7 +348,7 @@ it.each([['333', 'cross'], ['333', 'f2l'], ['444', 'edges'], ['pyram', 'v']])(
     expect(solo().lesson.scramble).toBe(continuityScramble);
     await solve(8000);
     await click('DNF');
-    expect(container.textContent).toContain('won’t count');
+    expect(container.textContent).toContain('won\'t count');
     await click('+2');
     expect(container.textContent).toContain('Qualifies');
     api.submit.mockResolvedValueOnce({ ...step, qualifiedCount: 5, attemptCount: 7, completed: true });

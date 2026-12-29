@@ -1,5 +1,7 @@
 'use client';
 
+import { parseAsStringEnum } from 'nuqs';
+import { useTrainingQueryState } from '@/lib/training-host';
 import PageHeading from '@/components/PageHeading';
 import AppLink from '@/components/AppLink';
 import TrainingStatsPanel, { TrainingSelfCheck } from '@/components/TrainingStatsPanel';
@@ -106,7 +108,7 @@ export default function CrossTrainingClient() {
     onNeedMac: requestMac,
   });
   const colors = useSubsetSelection('single', 'W');
-  const [stage, setStage] = useState<StageTrainingStage>('cross');
+  const [stage, setStage] = useTrainingQueryState('stage', parseAsStringEnum(STAGE_ORDER).withDefault('cross'));
   const [slot, setSlot] = useState<StageSlot>('best');
   const [mode, setMode] = useState<StageTrainingMode>('plan');
   const [style, setStyle] = useState<StageScrambleStyle>('current');

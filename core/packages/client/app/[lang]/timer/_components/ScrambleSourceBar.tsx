@@ -26,6 +26,7 @@ import { SCRAMBLE_222_TYPES, WCA_SCRAMBLE_222_TYPES, timerSupportsRealWcaScrambl
 
 interface Props {
   disabled?: boolean;
+  onDifficultyOpenChange?(open: boolean): void;
   event: EventId;
   isZh: boolean;
   /** 顶栏里「难度」开关的落点(SoloView 提供)。给了就把开关 portal 上去,不给就留在本条里。 */
@@ -34,7 +35,7 @@ interface Props {
   wcaSourceSlot?: HTMLElement | null;
 }
 
-export default function ScrambleSourceBar({ disabled = false, event, isZh, diffSlot, mergeSlot, wcaSourceSlot }: Props) {
+export default function ScrambleSourceBar({ disabled = false, onDifficultyOpenChange, event, isZh, diffSlot, mergeSlot, wcaSourceSlot }: Props) {
   const s = useSettings();
   const hasSteps = !!stepPuzzleOf(event);
   const src = s.scrambleSource;
@@ -55,12 +56,12 @@ export default function ScrambleSourceBar({ disabled = false, event, isZh, diffS
     <fieldset className="scramble-src-bar surface-chrome" data-no-timer disabled={disabled}>
       {src === 'random' && event === 'ivy' && <ScrambleIvyModePicker />}
       {src === 'wca' && timerSupportsRealWcaScrambles(event) && (
-        <WcaSourceConfig disabled={disabled} isZh={isZh} event={event} settings={s} updateSettings={updateSettings} toggleSlot={diffSlot} mergeSlot={mergeSlot} sourceSlot={wcaSourceSlot} />
+        <WcaSourceConfig disabled={disabled} onDifficultyOpenChange={onDifficultyOpenChange} isZh={isZh} event={event} settings={s} updateSettings={updateSettings} toggleSlot={diffSlot} mergeSlot={mergeSlot} sourceSlot={wcaSourceSlot} />
       )}
 
       {/* 随机状态来源的难度 = 直接生成该难度的状态(3×3 族;真题那边的难度筛在 WcaSourceConfig 里)。 */}
       {src === 'random' && canTrainerDifficulty(event) && (
-        <GenDiffConfig disabled={disabled} isZh={isZh} settings={s} updateSettings={updateSettings} toggleSlot={diffSlot} />
+        <GenDiffConfig disabled={disabled} onDifficultyOpenChange={onDifficultyOpenChange} isZh={isZh} settings={s} updateSettings={updateSettings} toggleSlot={diffSlot} />
       )}
 
       {/* 二阶专项打乱有自己的精确目标条件,不再叠加「按步数」状态筛选。 */}

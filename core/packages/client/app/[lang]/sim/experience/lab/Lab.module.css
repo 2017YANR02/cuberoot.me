@@ -49,7 +49,7 @@
 .legend .designChoice { grid-column: 2 / 4; }
 .legend span { grid-column: 4; }
 .screw { grid-column: 1 / -1; max-width: 100%; width: 100%; }
-.screw input[data-hardware-control] { flex: 1; min-width: 46px; width: 46px; accent-color: var(--accent); cursor: pointer; }
+.screw input[data-hardware-control] { flex: 1; min-width: 46px; width: 46px; accent-color: var(--primary); cursor: pointer; }
 .screw span { text-align: end; min-width: 4em; color: var(--foreground); }
 .legend span { min-width: 6.5em; font-size: 14px; font-weight: 600; text-align: end; }
 .a { color: var(--trace-a); }
@@ -122,7 +122,7 @@
 .fieldInfo strong { color: var(--foreground); }
 .controls { padding-top: 14px; }
 .amount { flex: 1 1 250px; display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
-.amount input[data-hardware-control] { min-width: 0; flex: 1; accent-color: var(--accent); height: 28px; cursor: pointer; }
+.amount input[data-hardware-control] { min-width: 0; flex: 1; accent-color: var(--primary); height: 28px; cursor: pointer; }
 .amount span { text-align: end; min-width: 4.5em; font-weight: 600; }
 .transport { gap: 4px; }
 .transport select[data-hardware-control] { margin-inline-start: 4px; }
@@ -140,10 +140,10 @@
   font-weight: 580;
   cursor: pointer;
 }
-.play, .step { border-radius: 9px; }
+.play, .step { border-radius: 999px; }
 .step { min-width: 34px; }
 .play { color: var(--primary-foreground); background: var(--primary); min-width: 90px; padding-inline: 10px; }
-.play:enabled:hover { background: var(--accent); color: var(--accent-foreground); }
+.play:enabled:hover { opacity: .84; }
 .step:disabled, .play:disabled { opacity: .42; cursor: default; }
 .chart {
   display: grid;
@@ -169,8 +169,8 @@
 .cursor { position: absolute; top: 0; height: 100%; width: 1.5px; background: var(--foreground); }
 .setup { padding-inline: 14px; }
 .setupHeader { gap: 0 12px; }
-.apply { color: var(--accent); margin-inline-start: auto; }
-.apply:hover, .reset:hover { color: var(--foreground); }
+.apply { color: var(--primary); margin-inline-start: auto; }
+.apply:hover, .reset:hover { text-decoration: underline; }
 .knobs { gap: 10px 12px; margin-top: 6px; }
 .knobs label { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 6px; }
 .knobs select[data-hardware-control] { min-width: 32px; text-overflow: ellipsis; }

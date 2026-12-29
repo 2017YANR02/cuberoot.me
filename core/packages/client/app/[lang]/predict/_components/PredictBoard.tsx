@@ -118,6 +118,8 @@ export interface PredictBoardProps {
   moves?: readonly string[];
   /** 已经走到第几步:比上一次多 1 = 放一步动画,其余情况瞬时跳过去。 */
   step?: number;
+  /** Schedule the next question and return its cancellation function. */
+  onReplayEnd?: () => () => void;
   /** true = 内核 0% 且关闭提示贴片;false = 内核 100% 且恢复提示贴片。 */
   transparent?: boolean;
   /** 每次成功出新题递增,让题板回到默认视角。 */
@@ -126,7 +128,7 @@ export interface PredictBoardProps {
 
 export default function PredictBoard({
   puzzle, mirror, mask, labels, bright = NO_FACELETS, dim = NO_FACELETS, onSticker,
-  moves = NO_MOVES, step = 0, transparent = true, viewResetSeq = 0,
+  moves = NO_MOVES, step = 0, onReplayEnd, transparent = true, viewResetSeq = 0,
 }: PredictBoardProps) {
   const stageDimming = useStageDimming();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -289,6 +291,24 @@ export default function PredictBoard({
     }
     mount.invalidate();
   }, [labels, step, engineMoves, ready]);
+
+  // Reaching the last step only queues the turn. Wait for the final tween,
+  // including any moves still queued on a slow device, before starting the delay.
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!ready || !mount || !onReplayEnd || step !== engineMoves.length) return;
+    const { twister } = mount.world.cube as { twister: { backlog?: number; busy?: boolean } };
+    let cancelAdvance: (() => void) | undefined;
+    const waitForIdle = () => {
+      if (twister.backlog || twister.busy) frame = requestAnimationFrame(waitForIdle);
+      else cancelAdvance = onReplayEnd();
+    };
+    let frame = requestAnimationFrame(waitForIdle);
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelAdvance?.();
+    };
+  }, [ready, step, engineMoves, onReplayEnd]);
 
   /** 三档遮罩不碰几何,所以答对一枚就换记号也不会吃掉复盘动画。 */
   useEffect(() => {

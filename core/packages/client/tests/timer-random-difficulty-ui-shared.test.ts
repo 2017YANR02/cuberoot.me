@@ -63,6 +63,22 @@ describe('shared random-difficulty timer UI', () => {
     await act(async () => document.querySelector<HTMLButtonElement>('.timer-difficulty-actions [data-primary]')!.click());
   };
 
+  it('drops the random draft and releases the timer when switching is disabled or the source unmounts', async () => {
+    const onOpenChange = vi.fn();
+    const props = { language: 'en' as const, onChange: vi.fn(), settings: DEFAULT_TIMER_RANDOM_DIFFICULTY_SETTINGS, onOpenChange };
+    await act(async () => root.render(createElement(TimerRandomDifficultyConfig, props)));
+    await open();
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+    await act(async () => root.render(createElement(TimerRandomDifficultyConfig, { ...props, disabled: true })));
+    expect(document.querySelector('.timer-difficulty-actions')).toBeNull();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    await act(async () => root.render(createElement(TimerRandomDifficultyConfig, props)));
+    await open();
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+    await act(async () => root.render(null));
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
   it('opens controls in a dialog and only persists them when applied', async () => {
     await act(async () => root.render(createElement(ConfigHarness)));
     expect(host.querySelector('select')).toBeNull();

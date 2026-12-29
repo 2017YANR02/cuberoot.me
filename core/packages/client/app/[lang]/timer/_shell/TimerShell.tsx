@@ -142,8 +142,8 @@ export default function TimerShell() {
     if (isNet) void setEventParam(null, { history: 'replace' });
   }, [isNet, setEventParam]);
 
-  const playersControl = (
-    <TimerPlayersSelect
+  const playersControl = (menu?: { open: boolean; onOpenChange(open: boolean): void }) => (
+    <TimerPlayersSelect {...menu}
       className="timer-practice-players"
       value={(isNet ? 'net' : playerCount) as TimerPlayersValue}
       onChange={(value) => {
@@ -249,7 +249,7 @@ export default function TimerShell() {
 
   return (
     <TimerConfirmProvider language={timerLanguage}><WebTimerDevices>{notice}<SoloView
-      playersControl={douyin ? null : playersControl}
+      playersControl={douyin ? null : playersControl()}
       presenceControl={presenceControl}
       onPresenceChange={setPresenceReport}
     /></WebTimerDevices></TimerConfirmProvider>

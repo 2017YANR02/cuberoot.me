@@ -5,6 +5,7 @@ type Hinge = { offsets: number[]; mobility: number[]; limit: number; cosine: num
 /** Bound the bend between neighbouring faces around the index knuckle and PIP. The
  * reference is the actual flexed grip, including its existing skin folds. */
 export class IndexSkinFold {
+  private readonly touched: Uint32Array;
   private readonly proximalHinges: Hinge[] = [];
   private readonly pipHinges: Hinge[] = [];
   private readonly knuckleHinges: Hinge[] = [];
@@ -18,6 +19,7 @@ export class IndexSkinFold {
 
   constructor(faces: BufferAttribute, welded: readonly number[], proximal: Float32Array, intermediate: Float32Array,
     mobile: ReadonlyMap<number, number>, knuckle?: { position: BufferAttribute; center: Vector3; radius: number }) {
+    this.touched = new Uint32Array(3 * welded.length);
     const knuckleVertices = new Set<number>();
     const opposite = new Map<number, number>();
     for (let i = 0; i < faces.count; i += 3) {
@@ -87,13 +89,29 @@ export class IndexSkinFold {
     }
   }
 
+  // Keep these hot reads and writes monomorphic. The general Vector3 array
+  // methods also serve JS arrays and interleaved attributes elsewhere.
+  private readPoints(positions: Float32Array, offsets: number[]) {
+    for (let k = 0; k < offsets.length; k++) {
+      const j = offsets[k];
+      this.points[k].set(positions[j], positions[j + 1], positions[j + 2]);
+    }
+  }
+
+  private displace(positions: Float32Array, offset: number, point: number, step: number) {
+    const p = this.points[point].addScaledVector(this.gradients[point], step);
+    positions[offset] = p.x;
+    positions[offset + 1] = p.y;
+    positions[offset + 2] = p.z;
+  }
+
   // Keep the compressive side of the MCP from collapsing into a line. Moving
   // in the face plane retains the crease and leaves the distal contact pinned.
   preserveKnuckleArea(positions: Float32Array, weight: number): void {
     for (let pass = 0; pass < 3; pass++) {
       for (const { offsets, mobility, minDoubleArea } of this.knuckleFaces) {
         const [a, b, c] = this.points;
-        for (let k = 0; k < 3; k++) this.points[k].fromArray(positions, offsets[k]);
+        this.readPoints(positions, offsets);
         const normal = this.cross.crossVectors(this.edge.subVectors(b, a), this.ac.subVectors(c, a));
         const area = normal.length();
         if (area >= minDoubleArea || area < 1e-12) continue;
@@ -105,7 +123,7 @@ export class IndexSkinFold {
         for (let k = 0; k < 3; k++) denominator += mobility[k] * this.gradients[k].lengthSq();
         if (!denominator) continue;
         const step = weight * (minDoubleArea - area) / denominator;
-        for (let k = 0; k < 3; k++) this.points[k].addScaledVector(this.gradients[k], step * mobility[k]).toArray(positions, offsets[k]);
+        for (let k = 0; k < 3; k++) this.displace(positions, offsets[k], k, step * mobility[k]);
       }
     }
   }
@@ -122,12 +140,24 @@ export class IndexSkinFold {
   apply(positions: Float32Array, weight: number, region: 'pip' | 'proximal' | 'knuckle',
     passes = 16, maxStepRatio = Infinity, creaseRange = .09, tighten = 0): void {
     const hinges = region === 'knuckle' ? this.knuckleHinges : region === 'proximal' ? this.proximalHinges : this.pipHinges;
+    // Pass zero always checks every hinge. Later passes need only hinges
+    // moved by a correction in this or the preceding pass, in original order.
+    const touched = this.touched;
+    touched.fill(0);
     for (let pass = 0; pass < passes; pass++) {
       let corrected = false;
       for (const hinge of hinges) {
-        for (let i = 0; i < 4; i++) this.points[i].fromArray(positions, hinge.offsets[i]);
-        this.faceNormals();
+        // Most hinges already satisfy their limit. Read just the three
+        // differences for this test, loading the points only for a correction.
+        const offsets = hinge.offsets, a = offsets[0], b = offsets[1], c = offsets[2], d = offsets[3];
+        if (pass && touched[a] < pass && touched[b] < pass && touched[c] < pass && touched[d] < pass) continue;
+        const x = positions[a], y = positions[a + 1], z = positions[a + 2];
+        this.edge.set(positions[b] - x, positions[b + 1] - y, positions[b + 2] - z);
+        this.ac.set(positions[c] - x, positions[c + 1] - y, positions[c + 2] - z);
+        this.ad.set(positions[d] - x, positions[d + 1] - y, positions[d + 2] - z);
         const [qa, qb, qc, qd] = this.gradients;
+        qc.crossVectors(this.edge, this.ac);
+        qd.crossVectors(this.ad, this.edge);
         const areaC = qc.lengthSq(), areaD = qd.lengthSq(), lengthSq = this.edge.lengthSq();
         if (!areaC || !areaD || !lengthSq) continue;
         const cosine = qc.dot(qd) / Math.sqrt(areaC * areaD);
@@ -163,10 +193,11 @@ export class IndexSkinFold {
           const limit = maxStepRatio * length;
           if (maxTravelSq > limit * limit) step *= limit / Math.sqrt(maxTravelSq);
         }
+        this.readPoints(positions, hinge.offsets);
         for (let i = 0; i < 4; i++) {
-          if (hinge.mobility[i]) this.points[i].addScaledVector(this.gradients[i], step * hinge.mobility[i])
-            .toArray(positions, hinge.offsets[i]);
+          if (hinge.mobility[i]) this.displace(positions, offsets[i], i, step * hinge.mobility[i]);
         }
+        touched[a] = touched[b] = touched[c] = touched[d] = pass + 1;
         corrected = true;
       }
       if (!corrected) break;

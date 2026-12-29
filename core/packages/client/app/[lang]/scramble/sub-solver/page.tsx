@@ -1,4 +1,5 @@
 'use client';
+import { startSearchWorker } from '../_search-worker';
 
 /**
  * /scramble/sub-solver — trangium Subsolver 移植:在限定步组内枚举 3x3 一个状态的
@@ -53,6 +54,7 @@ export default function SubSolverPage() {
 
   useEffect(() => () => {
     workerRef.current?.terminate();
+    workerRef.current = null;
     if (flushTimerRef.current !== null) clearInterval(flushTimerRef.current);
   }, []);
 
@@ -98,10 +100,19 @@ export default function SubSolverPage() {
     bufRef.current = [];
     setRunning(true);
 
-    const worker = createBatchSolverWorker();
-    workerRef.current = worker;
-    worker.onmessage = (e: MessageEvent<BatchSolverMessage>) => {
-      const msg = e.data;
+    const input: BatchSolverInput = {
+      puzzle: BATCH_PUZZLE_PRESETS['3x3x3'],
+      ignore: '',
+      solve: alg,
+      preAdjust: '',
+      postAdjust: '',
+      subgroups: [{ subgroup: Array.from(moves).join(' '), prune: String(depths.prune), search: String(depths.search) }],
+      sorting: [],
+      esq: '',
+      rankesq: '',
+      showPost: false,
+    };
+    const onMessage = (msg: BatchSolverMessage) => {
       if (msg.type === 'stop') {
         if (msg.value !== null) setError(msg.value);
         setFinished(true);
@@ -118,20 +129,11 @@ export default function SubSolverPage() {
         setDepth(msg.value);
       }
     };
-
-    const input: BatchSolverInput = {
-      puzzle: BATCH_PUZZLE_PRESETS['3x3x3'],
-      ignore: '',
-      solve: alg,
-      preAdjust: '',
-      postAdjust: '',
-      subgroups: [{ subgroup: Array.from(moves).join(' '), prune: String(depths.prune), search: String(depths.search) }],
-      sorting: [],
-      esq: '',
-      rankesq: '',
-      showPost: false,
+    const onFailure = () => {
+      stopSearch();
+      setError(t('搜索中断，请重试。', 'Search interrupted. Please try again.'));
     };
-    worker.postMessage(input);
+    if (!startSearchWorker(workerRef, createBatchSolverWorker, input, onMessage, onFailure)) return;
     flushTimerRef.current = setInterval(flush, 150);
   };
 
