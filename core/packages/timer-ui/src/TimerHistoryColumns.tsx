@@ -10,7 +10,7 @@ import type { ReactNode } from 'react';
 
 export interface TimerHistoryColumnsHeaderProps {
   picker?: ReactNode;
-  resultLabel: string;
+  resultLabel: ReactNode;
 }
 
 /** Shared header shell; the host injects the already-shared persisted picker. */
@@ -21,7 +21,7 @@ export function TimerHistoryColumnsHeader({
   return (
     <div data-site-surface="heading" className={['timer-history-columns-head', picker ? 'has-rolling' : ''].filter(Boolean).join(' ')}>
       <span className="idx">#</span>
-      <span>{resultLabel}</span>
+      {typeof resultLabel === 'string' ? <span>{resultLabel}</span> : resultLabel}
       {picker && <div className="timer-history-columns-picker">{picker}</div>}
     </div>
   );

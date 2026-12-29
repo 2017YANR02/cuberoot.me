@@ -1099,7 +1099,7 @@
           <text wx:if="{{!summary.count}}" class="nt-hint">{{copy.empty}}</text>
           <text wx:elif="{{!summary.filteredCount}}" class="nt-hint">{{copy.noMatches}}</text>
           <view wx:else class="nt-results-table {{selecting ? 'is-selecting' : ''}}" style="--results-rolling-columns: {{summary.rolling.length + 1}}">
-            <view class="nt-results-row nt-results-columns"><text>#</text><text>{{event === '333mbld' ? copy.resultsPanel.result : copy.resultsPanel.time}}</text><text wx:for="{{summary.rolling}}" wx:key="key">{{item.key}}</text></view>
+            <view class="nt-results-row nt-results-columns"><text>#</text><button bindtap="sortResults" data-column="result" disabled="{{selecting}}" aria-pressed="{{historySort === 'result'}}">{{historySort === 'result' ? '↑' : '↕'}} {{event === '333mbld' ? copy.resultsPanel.result : copy.resultsPanel.time}}</button><button wx:for="{{summary.rolling}}" wx:key="key" bindtap="sortResults" data-column="{{item.key}}" disabled="{{selecting}}" aria-pressed="{{historySort === item.key}}">{{historySort === item.key ? '↑' : '↕'}} {{item.key}}</button></view>
             <view wx:for="{{summary.rows}}" wx:key="id" class="nt-result-swipe">
             <button class="nt-results-record {{item.selected ? 'is-selected' : ''}} {{revealedResult === item.id ? 'is-revealed' : ''}}" aria-pressed="{{item.selected}}" data-id="{{item.id}}" bindtouchstart="beginResultSwipe" bindtouchend="endResultSwipe" bindtap="editResult" hover-class="press-feedback">
               <view class="nt-results-row">

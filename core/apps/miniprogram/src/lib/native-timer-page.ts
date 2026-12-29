@@ -38,6 +38,7 @@ import { METHOD_REGISTRY, scheduleTimer333StepSolve, TIMER_333_COMPARISON_COPY, 
 import { createNativeStageSolver, nativeStageSolverAvailability, nativeStageSolverCandidateRow, nativeStageSolverCandidateRows, NativeStageSolverRuntimeError, nativeStageSolverFaceCells, nativeStageSolverFrame, nativeStageSolverPlayback, nativeStageSolverPosition,
   type NativeStageSolverMoves, type NativeStageSolverPlayback } from './native-stage-solver';
 import { startNativeTimerSolverComparison } from './native-timer-solver-comparison';
+import type { TimerHistorySort } from '@cuberoot/shared/timer/history';
 import { NativeTimer, nativeTimerEvents } from './native-timer';
 import { createNativeTimerScrambleSource } from './native-timer-scramble-source';
 import { nativeTimerProject, nativeTimerProjectGroups } from './native-timer-projects';
@@ -403,7 +404,7 @@ interface NativePage {
   locale?: MiniProgramLocale;
   events?: ReturnType<typeof nativeTimerEvents>;
   data: {
-    sessionManager?: boolean; sessionOrder?: number; revealedResult?: string;
+    historySort?: TimerHistorySort | ''; sessionManager?: boolean; sessionOrder?: number; revealedResult?: string;
     solutionHints?: boolean; phase?: string; cubeConnected?: boolean; display?: string;
     soloReadoutSize?: number; soloReadoutTextSize?: number;
     appearanceStyle?: string; appearanceScheme?: 'light' | 'dark';
@@ -1475,7 +1476,7 @@ function refresh(page: NativePage, history = false) {
   if (page.selection && (page.sheet !== 'history' || page.selection.event !== t.event || page.selection.sessionId !== t.activeSessionId)) {
     page.selection = undefined;
   }
-  const summary = history ? t.summary(page.historyLimit, page.sheet === 'history') : undefined;
+  const summary = history ? t.summary(page.historyLimit, page.sheet === 'history', page.data.historySort || undefined) : undefined;
   const targetMs = t.settings.targetMsByEvent[t.event] ?? null;
   const targetPulse = t.state.phase === 'stopped' && targetMs !== null
     ? (t.displayMilliseconds() <= targetMs ? 'good' : 'bad') : '';
@@ -4275,6 +4276,14 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       if (p.sheet !== 'recap' || !p.recap) return;
       const data = e.currentTarget.dataset.kind === 'link' ? p.recap.shareUrl() : p.recap.copyText;
       miniProgramApi().setClipboardData({ data });
+    },
+    sortResults(e: WechatMiniprogram.TouchEvent) {
+      const p = this as unknown as NativePage, timer = p.nativeTimer;
+      if (!timer || p.selection || p.sheet !== 'history') return;
+      const column = e.currentTarget.dataset.column;
+      if (column !== 'result' && !timer.settings.statsRollingColumns.includes(column)) return;
+      this.setData({ historySort: column === p.data.historySort ? '' : column });
+      refresh(p, true);
     },
     beginResultSwipe(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage, touch = e.touches[0];

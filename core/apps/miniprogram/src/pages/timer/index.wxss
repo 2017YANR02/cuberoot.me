@@ -701,7 +701,9 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.nt-results-columns { color: var(--cr-muted); font-size: 11px; }
+.nt-results-columns { color: var(--cr-muted); font-size: 11px; padding-block: 0; }
+.nt-results-columns button { width: 100%; min-height: 38px; text-align: right; font-size: 11px; color: inherit; }
+.nt-results-columns button[aria-pressed="true"] { color: var(--cr-text); }
 .nt-result-swipe { position: relative; overflow: hidden; }
 .nt-result-swipe .nt-swipe-delete { position: absolute; inset: 0 0 0 auto; width: 76px; color: var(--cr-danger); background: var(--cr-accent-soft); }
 .nt-results-record.is-revealed { transform: translateX(-76px); }

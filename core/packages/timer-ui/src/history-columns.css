@@ -20,6 +20,26 @@
 }
 
 .timer-history-columns-head .idx { text-align: center; }
+.timer-history-workspace--minimal .timer-history-columns-head { padding-block: 0; }
+.timer-history-columns-head .timer-history-sort {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 38px;
+  gap: 3px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.timer-history-sort svg { opacity: .65; }
+.timer-history-columns-head .timer-history-sort:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  color: var(--foreground);
+}
+.timer-history-sort[aria-pressed="true"] svg { opacity: 1; color: var(--accent); }
 
 .timer-history-columns-picker,
 .timer-history-rolling-cells {

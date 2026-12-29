@@ -1,7 +1,30 @@
 import type { TimerSessionMeta } from './persistence';
 import type { TimerHistoryTagId } from './history-tags';
 import { effectiveMs, timerEventUsesStopwatch, type Penalty, type Solve } from './types';
-import { formatSolveResult } from './stats';
+import { compareMbld, formatSolveResult } from './stats';
+import type { RollingStatKey, RollingStatProjection } from './rolling-stats';
+
+export type TimerHistorySort = 'result' | RollingStatKey;
+
+/** Sort only the visible rows. Rolling windows and sequence numbers always
+ * reference the complete chronological history, including filtered-out solves. */
+export function sortTimerHistory(
+  rows: readonly Solve[], column: TimerHistorySort, projection: RollingStatProjection,
+  indices: ReadonlyMap<string, number>,
+): Solve[] {
+  if (column === 'result') {
+    return [...rows].sort(rows[0]?.event === '333mbld' ? compareMbld : (a, b) => effectiveMs(a) - effectiveMs(b));
+  }
+  const points = projection.get(column);
+  const value = (solve: Solve) => points?.[indices.get(solve.id) ?? -1]?.value ?? null;
+  return [...rows].sort((a, b) => {
+    const left = value(a), right = value(b);
+    if (left === right) return 0;
+    if (left === null) return 1;
+    if (right === null) return -1;
+    return left - right;
+  });
+}
 
 /** The summary opens Times from the timer and dismisses either results tab. */
 export function toggleTimerResultsPanel(expanded: boolean, openTimes: () => void, close: () => void): void {

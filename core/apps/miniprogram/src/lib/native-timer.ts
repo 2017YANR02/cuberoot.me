@@ -10,7 +10,7 @@ import { timerSessionScramble, activeTimerSolves, decodeTimerStoreData, serializ
 import { parseCstimerExport } from '@cuberoot/shared/timer/import-cstimer';
 import { planTimerImport, appendTimerImportSessions, type TimerImportPlan } from '@cuberoot/shared/timer/import-timer';
 import { createTimerSourceRevision, advanceTimerSourceRevision, timerManualSourceIdentity } from '@cuberoot/shared/timer/source-revision';
-import { updateTimerHistorySolve, deleteTimerHistorySolve, filterTimerHistorySolves, createTimerHistoryFilters } from '@cuberoot/shared/timer/history';
+import { sortTimerHistory, type TimerHistorySort, updateTimerHistorySolve, deleteTimerHistorySolve, filterTimerHistorySolves, createTimerHistoryFilters } from '@cuberoot/shared/timer/history';
 import { histPush, histBack, histForward, type ScrambleHistory } from '@cuberoot/shared/timer/scramble-history';
 import { projectRollingStats, rollingStatColumnsForEvent, rollingStatCurrent, rollingStatBest, ROLLING_STAT_PRESETS } from '@cuberoot/shared/timer/rolling-stats';
 import type { createWcaScramblePool, WcaSourceSpec, WcaDispensedScramble } from '@cuberoot/shared/timer/wca-scramble-pool';
@@ -643,7 +643,7 @@ export class NativeTimer {
   displayMilliseconds(now = this.now()) {
     return this.state.startedAtMs === null ? this.state.lastMs ?? 0 : Math.max(0, now - this.state.startedAtMs);
   }
-  summary(limit = 100, includeHistoryColumns = false) {
+  summary(limit = 100, includeHistoryColumns = false, sort?: TimerHistorySort) {
     const solves = this.solves;
     const filtered = this.matchingSolves(solves);
     const f = (value: number | null) => formatEventMs(this.event, value, this.settings.precision);
@@ -657,7 +657,7 @@ export class NativeTimer {
       rolling: columns.map(key => ({ key, value: f(rollingStatCurrent(solves, key)) })),
       filteredCount: filtered.length, best: mbld ? bestAttempt ? formatMbldResult(bestAttempt) : '-' : f(bestSingle(solves, this.event)),
       ao5: mbld ? '-' : f(averageOfN(solves, 5)), ao12: mbld ? '-' : f(averageOfN(solves, 12)),
-      rows: filtered.slice(0, limit).map(s => {
+      rows: (sort && projection ? sortTimerHistory(filtered, sort, projection, indices) : filtered).slice(0, limit).map(s => {
         const index = indices.get(s.id)!;
         return { id: s.id, number: index + 1, result: formatSolveResult(s, this.settings.precision),
           penalty: s.penalty, hasComment: Boolean(s.comment),

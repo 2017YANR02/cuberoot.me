@@ -8,7 +8,7 @@ import type { TimerOverlayControlProps } from './timer-overlay-control';
 import { Fragment, useId, useContext, useEffect, useMemo, useRef, useState, useLayoutEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import LazyVisible from './recon/LazyVisible';
 import { HistoryPositionContext } from './TimerResultsTabs';
-import { X, CheckSquare, Trash2, MoreVertical } from 'lucide-react';
+import { X, CheckSquare, Trash2, MoreVertical, ArrowUp, ChevronsUpDown } from 'lucide-react';
 import { eventInfo, timerBulkDeleteConfirmation, type Solve, type Penalty } from '@cuberoot/shared/timer';
 import { timerPracticeLabels } from '@cuberoot/shared/timer/practice-stats';
 import {
@@ -17,6 +17,8 @@ import {
   TIMER_HISTORY_QUICK_ACTION_IDS,
   computeTimerHistoryTags,
   filterTimerHistorySolves,
+  sortTimerHistory,
+  type TimerHistorySort,
   pruneTimerHistoryCompareSelection,
   resolveTimerHistoryComparePair,
   formatSolveResult,
@@ -168,6 +170,7 @@ export function TimerHistoryWorkspace({
   const [localQuery, setLocalQuery] = useState('');
   const query = searchQuery ?? localQuery;
   const setQuery = (value: string) => { setLocalQuery(value); onSearchQueryChange?.(value); };
+  const [sortColumn, setSortColumn] = useState<TimerHistorySort | null>(null);
   const [compareMode, setCompareMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -183,6 +186,7 @@ export function TimerHistoryWorkspace({
   useEffect(() => {
     if (compareContextRef.current === historyContextKey) return;
     compareContextRef.current = historyContextKey;
+    setSortColumn(null);
     setCompareMode(false);
     setSelectedIds([]);
     setCompareOpen(false);
@@ -364,7 +368,29 @@ export function TimerHistoryWorkspace({
     solves, query, dateFrom, dateTo, timeMin, timeMax,
     penaltySet, showCases, ollFilter, pllFilter, tagSet, tagsById,
   ]);
-  const filteredReversed = historyFilterResult.solves;
+  const activeSort = minimal && (sortColumn === 'result' || (sortColumn && rollingProjection.has(sortColumn)))
+    ? sortColumn : null;
+  const filteredReversed = useMemo(() => activeSort
+    ? sortTimerHistory(historyFilterResult.solves, activeSort, rollingProjection, idToRealIdx)
+    : historyFilterResult.solves, [activeSort, historyFilterResult.solves, rollingProjection, idToRealIdx]);
+
+  const sortHeading = (column: TimerHistorySort, label: string) => {
+    const active = column === activeSort;
+    const Icon = active ? ArrowUp : ChevronsUpDown;
+    const action = active ? tr({ zh: '恢复原顺序', en: 'Restore original order' })
+      : tr({ zh: '从好到差排序', en: 'Sort best first' });
+    return <button key={column} className="timer-history-sort" type="button"
+      aria-pressed={active} aria-label={`${label} ${action}`} title={action}
+      onClick={e => {
+        const panel = e.currentTarget.closest(HISTORY_ROOT);
+        if (panel) panel.scrollTop = 0;
+        setSortColumn(active ? null : column);
+      }}>
+      <Icon size={12} aria-hidden />{label}
+    </button>;
+  };
+  const resultLabel = isFmc ? tr({ zh: '步数', en: 'Moves' }) : panelEvent === '333mbld'
+    ? tr({ zh: '成绩', en: 'Result' }) : tr({ zh: '时间', en: 'Time' });
   const activeFilterCount = historyFilterResult.activeStructuredFilterCount;
   const matchCount = filteredReversed.length;
   const hasAnyFilter = historyFilterResult.hasAnyFilter;
@@ -994,11 +1020,9 @@ export function TimerHistoryWorkspace({
         {filteredReversed.length > 0 && !visibleCompareMode && !selectMode && (
           <TimerHistoryColumnsHeader
             picker={visibleStatColumns.length > 0
-              ? minimal ? <div className="rolling-stats-column-pickers rolling-stats-column-pickers--header">{visibleStatColumns.map(key => <span key={key}>{key}</span>)}</div> : <TimerRollingStatsPicker columns={rollingStatColumns} triggerColumns={visibleStatColumns} labels={rollingPickerLabels} onColumnsChange={onRollingColumnsChange} viewportBottomInset={viewportBottomInset} />
+              ? minimal ? <div className="rolling-stats-column-pickers rolling-stats-column-pickers--header">{visibleStatColumns.map(key => sortHeading(key, key))}</div> : <TimerRollingStatsPicker columns={rollingStatColumns} triggerColumns={visibleStatColumns} labels={rollingPickerLabels} onColumnsChange={onRollingColumnsChange} viewportBottomInset={viewportBottomInset} />
               : undefined}
-            resultLabel={panelEvent === '333fm' ? tr({ zh: '步数', en: 'Moves' }) : panelEvent === '333mbld'
-              ? tr({ zh: '成绩', en: 'Result' })
-              : tr({ zh: '时间', en: 'Time' })}
+            resultLabel={minimal ? sortHeading('result', resultLabel) : resultLabel}
           />
         )}
         {historyDayGroups.map((group, groupIndex) => (
