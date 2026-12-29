@@ -3,6 +3,17 @@ import { expect, it, vi } from 'vitest';
 
 const script = readFileSync(new URL('../src-tauri/src/tools-input.js', import.meta.url), 'utf8');
 
+it('watches every shared web asset embedded by Rust in macOS development', () => {
+  const root = new URL('../src-tauri/', import.meta.url);
+  const host = new URL('src/lib.rs', root);
+  const sharedAssets = [...readFileSync(host, 'utf8').matchAll(/include_str!\("([^"]+\/packages\/app-ui\/src\/[^"]+\.(?:js|css))"\)/g)]
+    .map(([, path]) => new URL(path, host).href);
+  const config = JSON.parse(readFileSync(new URL('tauri.macos.conf.json', root), 'utf8'));
+  const watched = config.build.additionalWatchFolders.map((path: string) => new URL(path, root).href);
+  expect(sharedAssets.length).toBeGreaterThan(0);
+  expect(sharedAssets.filter(path => !watched.includes(path))).toEqual([]);
+});
+
 it.each(['', '-apple-store', '-no-generative-ai'])('forwards account side clicks only after trusted account init (%s)', suffix => {
   const parent = { postMessage: vi.fn() };
   const frame = Object.assign(new EventTarget(), { name: 'cuberoot-mobile-account' + suffix, parent });

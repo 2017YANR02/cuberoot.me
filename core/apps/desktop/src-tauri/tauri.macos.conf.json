@@ -2,8 +2,11 @@
   "build": {
     "additionalWatchFolders": [
       "../../../packages/app-ui/src/embedded-layout.css",
+      "../../../packages/app-ui/src/installed-page-loading.css",
       "../../../packages/app-ui/src/embedded-layout.js",
       "../../../packages/app-ui/src/embedded-layout.table-scroll.js",
+      "../../../packages/app-ui/src/embedded-downloads.js",
+      "../../../packages/app-ui/src/embedded-page-preview.js",
       "../../../packages/app-ui/src/embedded-search-overlay.js",
       "../../../packages/app-ui/src/embedded-top-row.js",
       "../../../packages/app-ui/apple",
