@@ -8,6 +8,7 @@ export function useWeeklyArenaClock() {
   const [clock, setClock] = useState<{ now: number; offset: number } | null>(null);
   const [meta, setMeta] = useState<Awaited<ReturnType<typeof getWeeklyArenaMeta>> | null>(null);
   const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     let current = new AbortController();
     const load = () => {
@@ -24,7 +25,7 @@ export function useWeeklyArenaClock() {
     };
     const stop = pollWhileVisible(load, 30_000);
     return () => { stop(); current.abort(); };
-  }, []);
+  }, [revision]);
   const offset = clock?.offset;
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -32,7 +33,7 @@ export function useWeeklyArenaClock() {
     const update = () => setTick(performance.now() + offset);
     return pollWhileVisible(update, 1000);
   }, [offset]);
-  return { meta, now: tick || clock?.now || 0, failed };
+  return { meta, now: tick || clock?.now || 0, failed, retry: () => setRevision(value => value + 1) };
 }
 
 export function weeklyArenaCountdown(endsAt: string, now: number) {

@@ -32,6 +32,7 @@ import { ArenaBoardToggle, type ArenaCube, type Readout } from './CompetitionAre
 import { CompetitionReplayDialog, replaySolve } from './CompetitionReconstruction';
 import { useCompetitionCube, type CompetitionCubeTransport } from './useCompetitionCube';
 import { canResetCompetitionCube } from './competition-cube-reset';
+import { CompetitionLoadError } from './CompetitionLoadError';
 import { useWeeklyArenaClock, weeklyArenaCountdown } from './useWeeklyArena';
 import { WeeklyArenaBoard, WeeklyArenaDetailDialog, WEEKLY_BOARD_PAGE, WEEKLY_CONTINENTS, useWeeklyRegions, useWeeklyScopeLabel, weeklySeconds } from './WeeklyArenaBoard';
 import { WeeklyArenaTestSession } from './weekly-arena-test-session';
@@ -65,7 +66,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
   const searchParams = useSearchParams();
   const search = searchParams.toString();
   const accountHref = competitionLoginHref(useCompetitionPath(isZh), WEEKLY_ARENA_PATH + (search ? `?${search}` : ''));
-  const { meta, now, failed: metaFailed } = useWeeklyArenaClock();
+  const { meta, now, failed: metaFailed, retry: retryMeta } = useWeeklyArenaClock();
   const [query, setQuery] = useQueryStates(parsers, { history: 'replace' });
   const [focus, setFocus] = useState(false);
   const [pinnedWeek, setPinnedWeek] = useState('');
@@ -381,7 +382,8 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
   const selectedWeek = historical ? week : '';
   const boardView = <WeeklyArenaBoard data={standings} me={personalForScope ?? (me ? { ...me, rank: null, prevCompetitor: null } : null)}
     loggedIn={loggedIn} accountHref={accountHref} zones={zones} scope={scope} selection={selection}
-    offset={offset} current={!historical} failed={metaFailed || (board?.key === boardKey && board.failed)} locked={locked}
+    offset={offset} current={!historical} failed={board?.key === boardKey && board.failed} locked={locked}
+    retry={() => { setBoard(value => value && { ...value, failed: false }); setBoardReload(value => value + 1); }}
     filter={filter} page={value => setPage({ scope: scopeKey, offset: value })} detail={row => setSelected({ week, project, row })} syncLocation={() => void syncLocation()} />;
 
   return <main className="competition-arena weekly-arena" data-focus={focus || undefined} data-weekly-stage={readout.stage}>
@@ -421,7 +423,9 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
       </div>
       <WeeklyHardware cube={cube} locked={locked} mayCalibrate={mayCalibrate} focus={focus} setFocus={setFocus} />
     </header>
-    <div ref={grid} className="weekly-grid">
+    {metaFailed && !meta ? <div className="competition-arena-loading">
+      <CompetitionLoadError message={t('周擂台赛暂时无法加载', 'Could not load Weekly Arena')} retry={retryMeta} />
+    </div> : <div ref={grid} className="weekly-grid">
       {!narrow && !focus && <div ref={boardElement} className="weekly-board-desktop" id="weekly-desktop-board">{boardView}</div>}
       {!narrow && !focus && <ResizeDivider className="weekly-divider" aria-controls="weekly-desktop-board"
         label={t('调整榜单宽度', 'Resize standings')} getSize={() => boardElement.current?.getBoundingClientRect().width ?? 356}
@@ -449,8 +453,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
         feedback={feedback} advance={advance} advancing={advancing} onEndInterrupted={() => void endInterrupted()} confirmRestore={interrupted}
         onReplay={(id, number) => void openReplay(week, id, number, true)}
         onShowReplay={(solve, number) => setReplay({ solve, number })} />
-    </div>
-    {metaFailed && !meta && <p className="weekly-error" role="alert">{t('周擂台赛暂时无法加载', 'Could not load Weekly Arena')}</p>}
+    </div>}
     {!locked && selected && <WeeklyArenaDetailDialog key={selected.row.entryId} week={selected.week} row={selected.row} project={selected.project}
       error={notice} onClose={() => { replayRequest.current?.abort(); setSelected(undefined); setNotice(''); }}
       onReplay={(id, number) => void openReplay(selected.week, id, number, false)} />}

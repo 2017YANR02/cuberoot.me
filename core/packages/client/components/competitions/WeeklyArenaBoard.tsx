@@ -18,6 +18,7 @@ import { CompactSelect } from '@/components/CompactSelect';
 import { RegionPicker } from '@/components/RegionPicker/RegionPicker';
 import { WcaPersonIdentity } from '@/components/WcaPersonIdentity';
 import { useModalDismiss } from '@/hooks/useModalDismiss';
+import { CompetitionLoadError } from './CompetitionLoadError';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { displayCuberName } from '@/lib/cuber-name-display';
@@ -123,11 +124,11 @@ export function useWeeklyScopeLabel(regions: RegionMap) {
 
 type BoardProps = {
   data: WeeklyArenaLeaderboard | null; me: WeeklyArenaMe | null; loggedIn: boolean; accountHref: string; zones: RegionMap; scope: WeeklyArenaScope;
-  selection: string; offset: number; current: boolean; failed: boolean; locked: boolean; filter(country: string, region: string): void;
+  selection: string; offset: number; current: boolean; failed: boolean; retry(): void; locked: boolean; filter(country: string, region: string): void;
   page(offset: number): void; detail(row: WeeklyArenaRow): void; syncLocation(): void;
 };
 
-export function WeeklyArenaBoard({ data, me, loggedIn, accountHref, zones, scope, selection, offset, current, failed, locked, filter, page, detail, syncLocation }: BoardProps) {
+export function WeeklyArenaBoard({ data, me, loggedIn, accountHref, zones, scope, selection, offset, current, failed, retry, locked, filter, page, detail, syncLocation }: BoardProps) {
   const t = useT();
   const isZh = useLang() === 'zh';
   const label = useWeeklyScopeLabel(zones);
@@ -307,8 +308,9 @@ export function WeeklyArenaBoard({ data, me, loggedIn, accountHref, zones, scope
           </tr>;
         })}</tbody>
       </table>}
-      {!data?.rows.length && <p className="weekly-board-empty" role="status">
-        {failed ? t('榜单暂时无法加载', 'Could not load standings') : data ? t('这个范围还没有选手上榜', 'No ranked cubers in this region yet') : t('正在加载榜单…', 'Loading standings…')}
+      {failed ? <CompetitionLoadError message={t('榜单暂时无法加载', 'Could not load standings')} retry={retry} />
+        : !data?.rows.length && <p className="weekly-board-empty" role="status">
+        {data ? t('这个范围还没有选手上榜', 'No ranked cubers in this region yet') : t('正在加载榜单…', 'Loading standings…')}
       </p>}
     </div>
     {data && data.totalQualified > WEEKLY_BOARD_PAGE && <nav className="weekly-pagination" aria-label={t('榜单分页', 'Standings pages')}>
@@ -331,6 +333,7 @@ export function WeeklyArenaDetailDialog({ week, row, project, error, onClose, on
   const panel = useRef<HTMLElement>(null);
   const [data, setData] = useState<WeeklyArenaDetails | null>(null);
   const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
   const { motionRef, close } = useDialogMotion(onClose, { sheet: true });
   const backdrop = useModalDismiss(close);
   useEffect(() => {
@@ -340,13 +343,15 @@ export function WeeklyArenaDetailDialog({ week, row, project, error, onClose, on
   }, []);
   useEffect(() => {
     const request = new AbortController();
+    setFailed(false);
+    setData(null);
     void getWeeklyArenaDetails(week, row.entryId, request.signal).then(result => {
       if (!request.signal.aborted) setData(result);
     }).catch(() => {
       if (!request.signal.aborted) setFailed(true);
     });
     return () => request.abort();
-  }, [week, row.entryId]);
+  }, [week, row.entryId, revision]);
   const entry = data?.entry ?? row;
 
   return createPortal(<div className="weekly-modal-backdrop" ref={motionRef} {...backdrop}>
@@ -382,7 +387,8 @@ export function WeeklyArenaDetailDialog({ week, row, project, error, onClose, on
             onClick={() => onReplay(attempt.attemptId, attempt.attemptNumber)}>{content}</button>
             : <div {...attrs}>{content}</div>}</li>;
         })}
-      </ol> : <p role="status">{failed ? t('成绩明细暂时无法加载', 'Could not load solves') : t('正在加载成绩…', 'Loading solves…')}</p>}
+      </ol> : failed ? <CompetitionLoadError message={t('成绩明细暂时无法加载', 'Could not load solves')}
+        retry={() => setRevision(value => value + 1)} /> : <p role="status">{t('正在加载成绩…', 'Loading solves…')}</p>}
       {error && <p className="weekly-error" role="alert">{error}</p>}
     </section>
   </div>, document.body);

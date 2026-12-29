@@ -20,6 +20,7 @@ import {
   generateCompetitionBrackets, getCompetitionBrackets,
   type CompetitionBracketMatch, type CompetitionBracketStanding, type CompetitionRegistration, type OnlineCompetition,
 } from '@/lib/online-competition-api';
+import { CompetitionLoadError } from './CompetitionLoadError';
 import { CompetitionBracketTree } from './CompetitionBracketTree';
 import { CompetitionRank, CompetitionReport, type ReportData } from './CompetitionReport';
 import { competitionBracketRound } from './competition-results';
@@ -36,6 +37,7 @@ export function useCompetitionBrackets(id: string | null, finalized: boolean) {
   const refresh = useCallback(() => setRevision(value => value + 1), []);
   useEffect(() => {
     const competitionId = id;
+    setError('');
     if (!competitionId) return;
     let active = true;
     let pending = false;
@@ -45,7 +47,7 @@ export function useCompetitionBrackets(id: string | null, finalized: boolean) {
       try {
         const result = await getCompetitionBrackets(competitionId);
         if (active) { setSnapshot({ id: competitionId, brackets: result }); setError(''); }
-      } catch (cause) { if (active) setError(competitionErrorMessage(cause, t('对阵加载失败，请刷新后重试。', 'Could not load the bracket. Refresh to try again.'))); }
+      } catch (cause) { if (active) setError(competitionErrorMessage(cause, t('对阵加载失败。', 'Could not load the bracket.'))); }
       finally { pending = false; }
     };
     void load();
@@ -136,7 +138,8 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
     <LiquidGlassChips ariaLabel={t('赛事分区', 'Competition sections')} items={tabs} value={tab} onChange={setTab} />
     {tab !== 'blocked' && divisions.length > 1 && <CompactSelect className="competition-bracket-division" ariaLabel={t('对阵组别', 'Bracket division')}
       label={divisions.find(item => item.value === primaryDivision)?.label} value={primaryDivision ?? ''} items={divisions} onChange={setDivision} showArrow />}
-    {(generationError || error) && <p role="alert" className="competition-error">{generationError || error}</p>}
+    {generationError && <p role="alert" className="competition-error">{generationError}</p>}
+    {error && <CompetitionLoadError message={error} retry={refresh} />}
     {!brackets && !error && <LoadingIndicator>{t('读取对阵…', 'Loading bracket…')}</LoadingIndicator>}
     {brackets && !brackets.generated && <p className="competition-muted">{t('报名截止后生成对阵。', 'The bracket is generated after registration closes.')}</p>}
     {manage && allowGeneration && !brackets?.generated && <button className="competition-primary" type="button" disabled={busy} onClick={() => void generate()}>{t('生成对阵', 'Generate bracket')}</button>}
