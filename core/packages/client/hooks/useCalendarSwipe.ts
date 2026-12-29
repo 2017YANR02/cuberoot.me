@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, type RefObject, type MouseEvent as ReactMouseEvent } from 'react';
+import { bindHorizontalWheel } from '@cuberoot/timer-ui/horizontal-swipe';
 import { trackpadPinchFactor } from '@/lib/cube-trackpad';
 
 type TrackpadPinch = (factor: number, event: MouseEvent) => boolean;
@@ -124,11 +125,20 @@ export function useCalendarSwipe(container: RefObject<HTMLElement | null>, previ
       void animate(element, offset, 0, 140).finished.then(() => { if (!disposed) reset(); }, () => {});
     };
     cancelRef.current = cancel;
+    const ignore = 'input, textarea, select, button:not([data-calendar-day]), [contenteditable], .fc-popover, .fc-event-resizer, .cal-mobile-months';
+    const detachWheel = bindHorizontalWheel(root, () => ({
+      threshold: 60,
+      accepts: target => !gesture && !settling && safariScale === null && !target.closest(ignore),
+      onSwipe: direction => {
+        if (direction === 'left') navigation.current.next();
+        else navigation.current.previous();
+      },
+    }));
     const start = (event: TouchEvent) => {
       if (settling) return;
       gesture = null;
       if (event.touches.length !== 1) return;
-      if ((event.target as Element).closest('input, textarea, select, button:not([data-calendar-day]), [contenteditable], .fc-popover, .fc-event-resizer, .cal-mobile-months')) return;
+      if ((event.target as Element).closest(ignore)) return;
       const touch = event.touches[0];
       gesture = { id: touch.identifier, x: touch.clientX, y: touch.clientY, at: performance.now(), horizontal: false };
     };
@@ -241,6 +251,7 @@ export function useCalendarSwipe(container: RefObject<HTMLElement | null>, previ
     }
     return () => {
       disposed = true;
+      detachWheel();
       dragTransition.current = () => {};
       root.removeEventListener('touchstart', start, true);
       root.removeEventListener('touchmove', move, true);

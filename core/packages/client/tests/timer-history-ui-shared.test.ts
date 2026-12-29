@@ -330,6 +330,28 @@ describe('shared TimerHistoryRow DOM and interaction contract', () => {
     expect(document.querySelector('.timer-history-quick-sheet')).toBeNull();
   });
 
+  it('reveals one delete control on desktop swipe, never deletes on momentum or in selection mode', async () => {
+    const onDelete = vi.fn();
+    const menu = { labels: labelsEn, variant: 'popup' as const, onDelete };
+    const row = await renderRow(menu);
+    const wheel = async (target: HTMLElement, deltaX: number) => {
+      await act(async () => target.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX })));
+    };
+    await wheel(row, 15);
+    expect(host.querySelector('.timer-history-swipe-delete')).toBeNull();
+    await wheel(row, 20);
+    await wheel(row, 100);
+    expect(onDelete).not.toHaveBeenCalled();
+    const button = host.querySelector<HTMLButtonElement>('.timer-history-swipe-delete')!;
+    await act(async () => button.click());
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(onDelete).toHaveBeenCalledWith(makeSolve());
+    for (const selectionMode of ['compare', 'select'] as const) {
+      await wheel(await renderRow(menu, { selectionMode }), 90);
+      expect(host.querySelector('.timer-history-swipe-delete')).toBeNull();
+    }
+  });
+
   it('uses the same menu DOM as a long-press sheet, respects bottom chrome, and cancels on drift', async () => {
     vi.useFakeTimers();
     const onActivate = vi.fn();

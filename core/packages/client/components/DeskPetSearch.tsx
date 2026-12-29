@@ -9,6 +9,7 @@ import { Spinner } from '@/components/Spinner/Spinner';
 // only coordinates selection and page-session snapshots. Lazy-loaded by DeskPet.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from 'react';
+import { useHorizontalSwipe } from '@cuberoot/timer-ui/horizontal-swipe';
 import { SidebarToggle } from '@app-foundation/navigation-ui';
 import '@app-foundation/navigation-ui/navigation.css';
 import { Check, Lock, LockOpen, ArrowLeft, ArrowRight, Pencil, Trash2, RotateCcw, Maximize2, Coffee, Sun, Home, Sparkles, Shuffle, Trophy, ChartLine, History, GitBranch, MessageSquare, SquarePen, Pin, Search, AudioLines, Settings, PawPrint, Bell, Ellipsis, X } from '@app-foundation/icons/lucide';
@@ -541,12 +542,15 @@ export default function DeskPetSearch({
   const blurComposer = () => {
     boxRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')?.blur();
   };
-  const toggleSidebar = () => {
-    setSidebarOpen(current => {
-      if (!current) blurComposer();
-      return !current;
-    });
+  const showSidebar = (expand: boolean) => {
+    if (expand === sidebarOpen) return;
+    if (expand) blurComposer();
+    setSidebarOpen(expand);
   };
+  const sidebarSwipe = useHorizontalSwipe({
+    accepts: target => open && !activeModal && !target.closest('dialog, [role="dialog"], .deskpet-divider'),
+    onSwipe: direction => showSidebar(direction === 'right'),
+  });
   const openModal = (modal: 'pet' | 'feedback' | 'donate') => {
     blurComposer();
     if (mobile) setSidebarOpen(false);
@@ -736,13 +740,13 @@ export default function DeskPetSearch({
       aria-modal={returnTo ? true : undefined} aria-label={returnTo === 'competition' ? t('路线', 'Routes') : returnTo ? t('复盘对话', 'Replay conversation') : undefined}
       data-no-timer data-mobile-panel={mobile && sidebarOpen} ref={workspaceRef} style={open ? undefined : { display: 'none' }} inert={!open}>
       <style>{CSS}</style>
-      <div className="deskpet-navigation af-navigation" data-mobile-layout="rail" data-sidebar-open={sidebarOpen}>
+      <div ref={sidebarSwipe} data-sidebar-swipe className="deskpet-navigation af-navigation" data-mobile-layout="rail" data-sidebar-open={sidebarOpen}>
         <div className="deskpet-navigation-header">
           <button className="deskpet-mobile-control deskpet-mobile-control--back" type="button" aria-label={returnLabel ?? t('返回', 'Back')} onClick={onClose}><ArrowLeft size={21} /></button>
           <ClearButton variant="standalone" className="deskpet-workspace-close"
             ariaLabel={returnLabel ?? t('关闭窗口', 'Close window')} onClick={onClose} />
           <span className="deskpet-sidebar-toggle-wrap" data-navigation-panel-toggle>
-            <SidebarToggle collapsed={!sidebarOpen} showLabel={t('展开侧栏', 'Expand sidebar')} hideLabel={t('收起侧栏', 'Collapse sidebar')} onToggle={toggleSidebar} />
+            <SidebarToggle collapsed={!sidebarOpen} showLabel={t('展开侧栏', 'Expand sidebar')} hideLabel={t('收起侧栏', 'Collapse sidebar')} onToggle={() => showSidebar(!sidebarOpen)} />
             {sidebarToggleUnread && <span className="deskpet-chat-unread" aria-hidden />}
           </span>
           <button type="button" className="deskpet-conversation-title" onClick={newChat}

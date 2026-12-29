@@ -34,6 +34,7 @@ import {
   type TimerOverlayControlProps,
   type TimerOverlayOpenReason,
 } from './timer-overlay-control';
+import { useHorizontalSwipe } from './useHorizontalSwipe';
 import { usePopoverDismiss } from './usePopoverDismiss';
 
 const DELETE_WIDTH = 52;
@@ -426,19 +427,30 @@ export function TimerHistoryRow({
     setDragging(false);
     setReveal(0);
   }, []);
+  const swipeRef = useHorizontalSwipe({
+    wheelOnly: true,
+    threshold: DELETE_WIDTH / 2,
+    accepts: () => canSwipe && !quickMenuOpen && !touchStartRef.current,
+    onSwipe: direction => setReveal(direction === 'left' ? DELETE_WIDTH : 0),
+  });
   useEffect(() => { dismissSwipe(); }, [canSwipe, solve.id, dismissSwipe]);
   useEffect(() => {
     if (!deleteOpen) return;
     const outside = (event: Event) => {
       if (!rowRef.current?.parentElement?.contains(event.target as Node)) dismissSwipe();
     };
+    const otherRow = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest('.timer-history-swipe')) outside(event);
+    };
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') dismissSwipe();
     };
+    document.addEventListener('wheel', otherRow, { capture: true, passive: true });
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('scroll', dismissSwipe, true);
     document.addEventListener('keydown', escape);
     return () => {
+      document.removeEventListener('wheel', otherRow, true);
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('scroll', dismissSwipe, true);
       document.removeEventListener('keydown', escape);
@@ -612,7 +624,7 @@ export function TimerHistoryRow({
   return (
     <>
       {canSwipe ? (
-        <div className="timer-history-swipe">
+        <div className="timer-history-swipe" ref={swipeRef}>
           <div className="timer-history-swipe-track" style={{
             transform: reveal ? `translateX(-${reveal}px)` : undefined,
             transition: dragging ? 'none' : undefined,

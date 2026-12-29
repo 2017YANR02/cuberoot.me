@@ -1,4 +1,5 @@
 'use client';
+import { useHorizontalSwipe } from '@cuberoot/timer-ui/horizontal-swipe';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { userErrorMessage } from '@/lib/user-error';
@@ -274,7 +275,11 @@ export default function MusicPage() {
   const [actionMessage, setActionMessage] = useState<'uploaded' | 'uploadedWithoutCover' | 'downloaded' | 'deleted' | 'error' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const current = player.tracks.find((track) => track.id === player.currentId) ?? null;
-  const artworkTouch = useRef<{ x: number; y: number } | null>(null);
+  const artworkSwipe = useHorizontalSwipe({
+    threshold: 64,
+    accepts: () => !!current,
+    onSwipe: direction => { if (direction === 'left') void nextMusic(); else void previousMusic(); },
+  });
   const trackList = useRef<HTMLDivElement>(null);
   const [readSizes, setReadSizes] = useState<Record<string, number>>({});
 
@@ -563,19 +568,7 @@ export default function MusicPage() {
 
         <section className="music-now" aria-labelledby="music-now-title">
           {sharedTrack && player.status === 'ready' && !player.tracks.some(track => track.id === sharedTrack) && <p className="music-state" role="status">{tr({ zh: '分享的歌曲已不可用，请从曲库选择其他歌曲。', en: 'The shared track is unavailable. Choose another track from the library.' })}</p>}
-          <div className="music-artwork-wrap"
-            onTouchStart={(event) => { artworkTouch.current = event.touches.length === 1 ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null; }}
-            onTouchCancel={() => { artworkTouch.current = null; }}
-            onTouchEnd={(event) => {
-              const start = artworkTouch.current;
-              artworkTouch.current = null;
-              const end = event.changedTouches[0];
-              if (!start || !end || !current) return;
-              const dx = end.clientX - start.x;
-              if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(end.clientY - start.y) * 1.5) {
-                if (dx < 0) void nextMusic(); else void previousMusic();
-              }
-            }}><Cover track={current} /></div>
+          <div className="music-artwork-wrap" ref={artworkSwipe}><Cover track={current} /></div>
           <div className="music-now-copy" aria-live="polite">
             <h2 id="music-now-title">{current?.title ?? tr({ zh: '选择一首歌', en: 'Choose a track' })}</h2>
             <p>{current ? (current.artist || tr({ zh: '未知艺术家', en: 'Unknown artist' })) : tr({ zh: '你的 CubeRoot 曲库', en: 'Your CubeRoot library' })}</p>

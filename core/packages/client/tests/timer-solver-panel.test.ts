@@ -73,6 +73,31 @@ it('swipes once, ignores inputs and vertical scrolling, and cancels a drag when 
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); setHostViewportLayout(null); vi.unstubAllGlobals(); });
 
+it('navigates the desktop solution rail once per swipe and leaves the puzzle and blocked tools alone', async () => {
+  await act(async () => root.render(createElement(Harness)));
+  await click('.solver-panel-head');
+  const rail = document.querySelector<HTMLElement>('.solver-panel-body')!;
+  const cube = document.createElement('canvas');
+  rail.append(cube);
+  const time = vi.spyOn(performance, 'now').mockReturnValue(0);
+  try {
+    const swipe = (target: Element, deltaX: number) =>
+      target.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX }));
+    expect(swipe(cube, -90)).toBe(true);
+    time.mockReturnValue(350);
+    await act(async () => reportBlocking?.(true));
+    expect(swipe(rail, -90)).toBe(true);
+    await act(async () => reportBlocking?.(false));
+    time.mockReturnValue(700);
+    expect(swipe(rail, -90)).toBe(false);
+    swipe(rail, -110);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(previous).not.toHaveBeenCalled();
+  } finally {
+    time.mockRestore();
+  }
+});
+
 it('starts collapsed on first desktop visit, keeps one solver while docking/fullscreen, persists collapse, and does not reopen after browser Back', async () => {
   await act(async () => root.render(createElement(Harness)));
   expect(document.querySelector('.solver-panel-body')).toBeNull(); expect(fixture.mounts).toBe(0);

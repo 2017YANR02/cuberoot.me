@@ -2,7 +2,7 @@
 
 // Ported from packages/client-vite/src/components/MonthGrid.tsx — no external deps.
 
-import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
+import type { CSSProperties, HTMLAttributes, ReactNode, RefAttributes } from 'react';
 
 export type WeekStart = 'mon' | 'sun';
 
@@ -70,7 +70,7 @@ export interface MonthGridProps {
   className?: string;
   today?: Date;
   /** 透传到外层 .calendar div(动画/触摸/点击拦截/style 等);不要在这里设 className,用上面的 className prop */
-  outerProps?: Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'children'>;
+  outerProps?: RefAttributes<HTMLDivElement> & Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'children'>;
 }
 
 export default function MonthGrid({

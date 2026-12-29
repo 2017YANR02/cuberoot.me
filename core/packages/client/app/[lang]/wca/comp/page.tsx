@@ -1,4 +1,5 @@
 'use client';
+import { useHorizontalSwipe } from '@cuberoot/timer-ui/horizontal-swipe';
 import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import MoreToggle from '@/components/MoreToggle';
@@ -1118,36 +1119,12 @@ function CalendarPageInner() {
     return () => window.removeEventListener('keydown', onKey);
   }, [selectedComp, dayListDate, onThisDayDate, pickerOpen, viewMode, gotoMonth]);
 
-  // NOTE: 手机端日历区横向滑动换月。touchstart/end 距离阈值 60px、水平占优、500ms 内即视为 swipe；
-  // swipe 后用 onClickCapture 吞掉合成 click，避免触发底下 event-bar 的弹窗。
-  const swipeStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
-  const swipeFiredRef = useRef(false);
-  const onCalendarTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) { swipeStartRef.current = null; return; }
-    const t = e.touches[0];
-    swipeStartRef.current = { x: t.clientX, y: t.clientY, t: Date.now() };
-  };
-  const onCalendarTouchEnd = (e: React.TouchEvent) => {
-    const start = swipeStartRef.current;
-    swipeStartRef.current = null;
-    if (!start) return;
-    const ch = e.changedTouches[0];
-    if (!ch) return;
-    const dx = ch.clientX - start.x;
-    const dy = ch.clientY - start.y;
-    const dt = Date.now() - start.t;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 500) {
-      gotoMonth(dx > 0 ? -1 : 1);
-      swipeFiredRef.current = true;
-    }
-  };
-  const onCalendarClickCapture = (e: React.MouseEvent) => {
-    if (swipeFiredRef.current) {
-      e.preventDefault();
-      e.stopPropagation();
-      swipeFiredRef.current = false;
-    }
-  };
+  const calendarSwipe = useHorizontalSwipe({
+    threshold: 60,
+    maxTouchMs: 500,
+    accepts: () => !selectedComp && !dayListDate && !onThisDayDate && !pickerOpen,
+    onSwipe: direction => gotoMonth(direction === 'right' ? -1 : 1),
+  });
 
   // ── 渲染 ──
 
@@ -1699,9 +1676,7 @@ function CalendarPageInner() {
           className={navDir ? `calendar--slide-${navDir}` : undefined}
           outerProps={{
             onAnimationEnd: () => setNavDir(null),
-            onTouchStart: onCalendarTouchStart,
-            onTouchEnd: onCalendarTouchEnd,
-            onClickCapture: onCalendarClickCapture,
+            ref: calendarSwipe,
           }}
           weekRowStyle={(_w, wi) => {
             const week = weeks[wi];
@@ -1792,9 +1767,7 @@ function CalendarPageInner() {
           className={`calendar--compact${navDir ? ` calendar--slide-${navDir}` : ''}`}
           outerProps={{
             onAnimationEnd: () => setNavDir(null),
-            onTouchStart: onCalendarTouchStart,
-            onTouchEnd: onCalendarTouchEnd,
-            onClickCapture: onCalendarClickCapture,
+            ref: calendarSwipe,
             style: compactColTemplate ? ({ ['--compact-cols' as string]: compactColTemplate } as CSSProperties) : undefined,
           }}
           dayCellProps={(day, { inView }) => inView ? {

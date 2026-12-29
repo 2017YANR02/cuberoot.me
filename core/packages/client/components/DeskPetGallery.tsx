@@ -1,4 +1,5 @@
 'use client';
+import { useHorizontalSwipe } from '@cuberoot/timer-ui/horizontal-swipe';
 
 // Gallery and story player, opened from the existing search toolbar.
 
@@ -263,7 +264,10 @@ export default function DeskPetGallery({ character, characters, selected, setSel
   };
   const top = useRef<HTMLDivElement>(null);
   const last = useRef<string | null>(null);
-  const start = useRef<[number,number] | null>(null);
+  const storySwipe = useHorizontalSwipe({
+    accepts: target => !!current && !getRootBeastScene(current.state) && !!target.closest('.deskpet-story-art'),
+    onSwipe: direction => step(direction === 'left' ? 1 : -1),
+  });
   useLayoutEffect(() => {
     if (current) {
       if (!last.current) window.scrollTo(0,0);
@@ -287,18 +291,7 @@ export default function DeskPetGallery({ character, characters, selected, setSel
     {current ? <>
       <button data-story-button type="button" className="deskpet-story-back" aria-label={tr({zh:'返回图鉴',en:'Back to gallery'})}
         onClick={() => setSelected(null)}><ArrowLeft size={19}/></button>
-      <div onTouchStart={event => {
-        const touch=event.touches[0];
-        start.current=!getRootBeastScene(current.state) && event.touches.length===1 && (event.target as Element).closest('.deskpet-story-art')
-          ? [touch.clientX,touch.clientY] : null;
-      }} onTouchCancel={() => {start.current=null;}} onTouchEnd={event => {
-        if (!start.current) return;
-        const [x,y]=start.current;
-        start.current=null;
-        const touch=event.changedTouches[0];
-        const dx=touch.clientX-x;
-        if (Math.abs(dx)>48 && Math.abs(dx)>Math.abs(touch.clientY-y)*1.5) step(dx<0?1:-1);
-      }}>
+      <div ref={storySwipe}>
         {scene ? <PlaytimePreview key={scene.state} scene={scene} onStep={step} locked={locked} shareButton={shareButton}/>
           : <div className="deskpet-story">
             <div className="deskpet-story-art">
