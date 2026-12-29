@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { getSettings, updateSettings } from '@/app/[lang]/timer/_lib/settings';
 import { TimerPlayersSelect } from '@cuberoot/timer-ui';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { createElement } from 'react';
@@ -430,5 +431,34 @@ it('unmounting a battle abandons active clocks, inspection and pending holds wit
   } finally {
     vi.useRealTimers();
     useBattleStore.setState({ inspectionTime: 0 });
+  }
+});
+
+it('starts each graphic clock at zero before its first animation frame and keeps the pad node', () => {
+  const { timerDisplayMode } = getSettings();
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  vi.useFakeTimers();
+  try {
+    updateSettings({ timerDisplayMode: 'stackmat-g5' });
+    act(() => root.render(createElement(TimerArea, { playerId: 0, hideScramble: true })));
+    const readout = host.querySelector('.timer-stackmat-readout');
+    const timing = (isTiming: boolean) => act(() => {
+      const players = [...useBattleStore.getState().players];
+      players[0] = { ...players[0], isTiming, startTime: performance.now() };
+      useBattleStore.setState({ players });
+    });
+    timing(true);
+    act(() => { vi.advanceTimersByTime(1234); });
+    expect(readout?.getAttribute('aria-label')).toMatch(/^1\.[0-9]+$/);
+    timing(false);
+    timing(true);
+    expect(host.querySelector('.timer-stackmat-readout')).toBe(readout);
+    expect(readout?.getAttribute('aria-label')).toBe('0.000');
+  } finally {
+    act(() => root.unmount());
+    useBattleStore.getState().leaveBattle();
+    updateSettings({ timerDisplayMode });
+    vi.useRealTimers();
   }
 });

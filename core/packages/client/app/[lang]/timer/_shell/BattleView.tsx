@@ -3,7 +3,8 @@ import { useBattleToolbar, useBattleMenuPressGuard, type BattlePlayersControl } 
 import PageBackLink from '@/components/PageBackLink';
 import { usesStackmatPads, STACKMAT_PAD_HOLD_MS } from '@/components/stackmat-catalog';
 
-import TimerReadout from '../_components/TimerReadout';
+import { SoloDigits } from '../_components/TimerReadout';
+import { createRunningClock, type RunningClock } from '../_shared/runningClock';
 import TimerDisplayModeSetting from '../_components/TimerDisplayModeSetting';
 import { LOCAL_BATTLE_SCRAMBLE_COPY, formatInspectionDisplay, timerSupportsLocalBattleSmartCube, type EventId, type TimerPracticeContent } from '@cuberoot/shared/timer';
 import { useBattleCubes, type BattleCubes, type BattleCubeHandle } from '../_battle/useBattleCubes';
@@ -36,7 +37,7 @@ import {
 } from '@/app/[lang]/timer/_battle/engine/battle_store';
 import { PENALTY, PUZZLES } from '@/app/[lang]/timer/_battle/engine/constants';
 import { loadScrambleEngine } from '@/app/[lang]/timer/_battle/engine/engine_loader';
-import { formatTimeHtml as formatTime } from '@/app/[lang]/timer/_shared/format';
+import { formatTimeHtml as formatTime, formatTimePlain } from '@/app/[lang]/timer/_shared/format';
 import { computeAo5 } from '@/app/[lang]/timer/_shared/stats-core';
 import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
 import { parseAsString, useQueryState } from 'nuqs';
@@ -214,14 +215,14 @@ export function useKeyboardControls(suppressed: boolean, blockedPlayers: readonl
 }
 
 // One battle clock, with a display sink for plain digits or the SVG readout.
-function useTimerAnimation(playerId: number, write: (html: string) => void) {
+function useTimerAnimation(playerId: number, write: (html: string) => void, graphicClock?: RunningClock) {
   const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
     const update = (state: ReturnType<typeof useBattleStore.getState>) => {
       const p = state.players[playerId];
       if (p.isTiming && !rafRef.current) {
-        // 开始 RAF 循环
+        let lastGraphicFrame = -1;
         const tick = () => {
           const curr = useBattleStore.getState();
           const cp = curr.players[playerId];
@@ -230,8 +231,14 @@ function useTimerAnimation(playerId: number, write: (html: string) => void) {
             return;
           }
           const elapsed = performance.now() - cp.startTime;
-          const timeStr = curr.showTime ? formatTime(elapsed, curr.timerPrecision) : '';
-          write(timeStr);
+          if (graphicClock) {
+            // Only repaint the SVG digits at 30 Hz. Stop times come from the unthrottled battle clock.
+            const frame = Math.floor(elapsed * 30 / 1000);
+            if (lastGraphicFrame !== frame) graphicClock.update(elapsed);
+            lastGraphicFrame = frame;
+          } else {
+            write(curr.showTime ? formatTime(elapsed, curr.timerPrecision) : '');
+          }
           rafRef.current = requestAnimationFrame(tick);
         };
         rafRef.current = requestAnimationFrame(tick);
@@ -250,11 +257,11 @@ function useTimerAnimation(playerId: number, write: (html: string) => void) {
       }
       rafRef.current = null;
     };
-  }, [playerId, write]);
+  }, [playerId, write, graphicClock]);
 }
 
 // Inspection uses the same display sink as the running clock.
-export function useInspectionDisplay(playerId: number, write: (html: string) => void) {
+export function useInspectionDisplay(playerId: number, write: (html: string) => void, graphicClock?: RunningClock) {
   const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -270,7 +277,8 @@ export function useInspectionDisplay(playerId: number, write: (html: string) => 
           }
           const elapsedMs = performance.now() - cp.inspectionStart;
           const limit = cp.timerState?.inspectionSec ?? curr.inspectionTime;
-          write(formatBattleInspection(elapsedMs, limit));
+          if (graphicClock) graphicClock.update(elapsedMs);
+          else write(formatBattleInspection(elapsedMs, limit));
           rafRef.current = requestAnimationFrame(tick);
         };
         rafRef.current = requestAnimationFrame(tick);
@@ -289,7 +297,7 @@ export function useInspectionDisplay(playerId: number, write: (html: string) => 
       }
       rafRef.current = null;
     };
-  }, [playerId, write]);
+  }, [playerId, write, graphicClock]);
 }
 
 // Keep frame updates inside the readout; the battle engine still owns the clock.
@@ -298,15 +306,21 @@ function BattleTimeReadout({ playerId, live, html, className, inputBlocked }: { 
   const player = useBattleStore(s => s.players[playerId]);
   const graphic = timerDisplayMode !== 'digits';
   const timeRef = useRef<HTMLDivElement>(null);
-  const [liveText, setLiveText] = useState('');
+  // A new attempt must render zero synchronously, without remounting the active pad controls.
+  const clock = useMemo(() => createRunningClock(), [player.isTiming, player.startTime, player.inspectionStart]);
   const write = useCallback((value: string) => {
-    if (graphic) setLiveText(value.replace(/<[^>]*>/g, ''));
-    else if (timeRef.current) timeRef.current.innerHTML = value;
-  }, [graphic]);
-  useTimerAnimation(playerId, write);
-  useInspectionDisplay(playerId, write);
+    if (timeRef.current) timeRef.current.innerHTML = value;
+  }, []);
+  useTimerAnimation(playerId, write, graphic ? clock : undefined);
+  useInspectionDisplay(playerId, write, graphic ? clock : undefined);
   if (!graphic) return <div className={className} ref={timeRef} dangerouslySetInnerHTML={{ __html: html }} />;
-  return <div className={className}><TimerReadout text={live ? liveText : html.replace(/<[^>]*>/g, '')} padHost={{
+  const format = () => {
+    if (!live) return html.replace(/<[^>]*>/g, '');
+    const state = useBattleStore.getState();
+    if (player.isInspecting) return formatBattleInspection(clock.read(), player.timerState?.inspectionSec ?? state.inspectionTime);
+    return state.showTime ? formatTimePlain(clock.read(), state.timerPrecision) : '';
+  };
+  return <div className={className}><SoloDigits clock={clock} format={format} padHost={{
     down: () => useBattleStore.getState().playerDown(playerId), up: () => useBattleStore.getState().playerUp(playerId),
     cancel: () => useBattleStore.getState().playerCancel(playerId), running: () => useBattleStore.getState().players[playerId].isTiming,
     playerId, enabled: !inputBlocked, indicator: player.canStart ? 'ready' : player.isReady ? 'holding' : 'idle',
