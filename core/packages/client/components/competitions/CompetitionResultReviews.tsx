@@ -12,6 +12,7 @@ import { competitionRulingState, CompetitionSeatRuling } from './CompetitionSeat
 import { CompetitionEvidenceFiles } from './CompetitionEvidenceFiles';
 import { CompetitionReplayButton, replaySolve } from './CompetitionReconstruction';
 import { attemptValue } from './competition-results';
+import { CompetitionLoadError } from './CompetitionLoadError';
 import { competitionErrorMessage } from './competition-error';
 
 const duelKey = (item: CompetitionDuelReview) => `${item.matchId}:${item.gameNumber}:${item.side}`;
@@ -111,13 +112,15 @@ export function CompetitionWeeklyReviews() {
   const [error, setError] = useState(false);
   useEffect(() => {
     let active = true;
+    setError(false);
     void getWeeklyArenaReviews().then(({ reviews }) => { if (active) setRows(reviews); })
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
   }, [revision]);
   const current = rows?.find(row => row.id === selected) ?? rows?.[0];
   const target = (row: WeeklyArenaReview) => `${displayCuberName(row.name, lang === 'zh')} ${row.week} ${t(`第 ${row.attemptNumber} 把`, `Attempt ${row.attemptNumber}`)}`;
-  if (error) return <p role="alert">{t('周赛复核队列暂不可用。', 'The weekly review queue is temporarily unavailable.')}</p>;
+  if (error) return <CompetitionLoadError message={t('周赛复核队列暂不可用。', 'The weekly review queue is temporarily unavailable.')}
+    retry={() => setRevision(value => value + 1)} />;
   if (!current) return <p role="status">{rows ? t('暂无待复核的周赛成绩。', 'No weekly results awaiting review.') : t('正在加载…', 'Loading…')}</p>;
   const replay = replaySolve(current.id, current.replay);
   return <CompetitionWorkspaceSplit kind="review" label={t('调整周赛复核队列宽度', 'Resize weekly review queue')}
