@@ -2,9 +2,10 @@ import { transformVideoPoint, type VideoImageTransform } from '@cuberoot/timer-u
 import { VIDEO_RECON_ASSETS } from './worker-assets';
 import type { SourceCrop } from './source-crop';
 
-export type HandRequest = { file: File; start: number; end: number };
+export type HandRequest = { id: number; file: File; start: number; end: number };
 export type HandFrame = { time: number; duration: number; hands: Float32Array[] };
-export type HandPacket = { frames: HandFrame[]; progress: number } | { error: true };
+export type HandCommand = HandRequest | { reset: true };
+export type HandPacket = { id: number } & ({ frames: HandFrame[]; progress: number } | { error: true });
 export type HandStatus = 'off' | 'ready' | 'error' | number;
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -62,6 +63,7 @@ export class HandSkeleton {
   private frames: HandFrame[] = [];
   private worker?: Worker;
   private range?: HandRequest;
+  private sequence = 0;
   private restart?: ReturnType<typeof setTimeout>;
   constructor(private readonly update: (status: HandStatus) => void) {}
 
@@ -81,7 +83,7 @@ export class HandSkeleton {
     }
     if (this.range?.file === file && this.range.start === start && this.range.end === end) return;
     this.reset();
-    this.range = { file, start, end };
+    this.range = { id: ++this.sequence, file, start, end };
     this.update(0);
     this.scan(this.range);
   }
@@ -90,29 +92,28 @@ export class HandSkeleton {
   trim(start: number, end: number) {
     const file = this.range?.file;
     if (!file || this.range?.start === start && this.range.end === end) return;
-    this.reset();
-    const request = this.range = { file, start, end };
+    clearTimeout(this.restart);
+    this.frames = [];
+    this.worker?.postMessage({ reset: true } satisfies HandCommand);
+    const request = this.range = { id: ++this.sequence, file, start, end };
     this.update(0);
     this.restart = setTimeout(() => this.scan(request), 250);
   }
 
   private scan(request: HandRequest) {
+    if (request !== this.range) return;
     const fail = () => {
       this.reset();
       this.update('error');
     };
     try {
-      const worker = this.worker = new Worker(VIDEO_RECON_ASSETS + 'workers/hand-skeleton.js');
+      const worker = this.worker ??= new Worker(VIDEO_RECON_ASSETS + 'workers/hand-skeleton.js');
       worker.onerror = () => { if (worker === this.worker) fail(); };
       worker.onmessage = ({ data }: MessageEvent<HandPacket>) => {
-        if (worker !== this.worker) return;
+        if (worker !== this.worker || this.range?.id !== data.id) return;
         if ('error' in data) return fail();
         this.frames.push(...data.frames);
-        if (data.progress === 100) {
-          worker.terminate();
-          this.worker = undefined;
-        }
-        this.update(this.worker ? data.progress : 'ready');
+        this.update(data.progress === 100 ? 'ready' : data.progress);
       };
       worker.postMessage(request);
     } catch { fail(); }
