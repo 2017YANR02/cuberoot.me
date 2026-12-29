@@ -2291,7 +2291,7 @@ it.each(['escape', 'dismiss', 'back'])('returns desktop search focus to the orig
   expect(document.activeElement).toBe(iframe);
   await act(async () => command('search'));
   await act(async () => {
-    if (close === 'escape') command('escape');
+    if (close === 'escape') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     else if (close === 'back') backListener?.();
     else overlay.click();
   });
