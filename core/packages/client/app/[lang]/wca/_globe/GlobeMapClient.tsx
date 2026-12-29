@@ -964,8 +964,8 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
     }
     map.easeTo({ center: [c.lng, c.lat], zoom: 8, duration: 800 });
     setSearchOpen(false);
-    setSearchQuery(c.name);
-  }, [monthRange,setMonthRange,includePast]);
+    setSearchQuery(localizeCompName(c.id, c.name));
+  }, [monthRange, setMonthRange, includePast, localizeCompName]);
 
   const [drawMode, setDrawMode] = useState<DrawMode>('none');
   const [drawPoints, setDrawPoints] = useState<[number, number][]>([]);
