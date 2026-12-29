@@ -208,6 +208,19 @@ describe('installed app multiplayer modes', () => {
     expect(player.querySelector('.timer-display.running')).not.toBeNull();
   });
 
+  it('starts a local player on a single tap with zero hold delay before any timeout runs', async () => {
+    localStorage.setItem('battle_startDelay', '0');
+    await act(async () => root.render(<LocalBattleMode {...baseProps} playerCount={2} />));
+    vi.useFakeTimers();
+    const surface = host.querySelector<HTMLElement>('[data-player-id="0"] .timing-surface')!;
+    await act(async () => {
+      dispatchPointer(surface, 'pointerdown', 11);
+      dispatchPointer(surface, 'pointerup', 11);
+    });
+    expect(surface.querySelector('.timer-display.running')).not.toBeNull();
+    expect(host.querySelector('[data-player-id="1"] .timer-display.idle')).not.toBeNull();
+  });
+
   it('cancels a held local key when the device dialog opens and blocks new presses', async () => {
     const render = (inputBlocked: boolean) => root.render(
       <LocalBattleMode {...baseProps} inputBlocked={inputBlocked} playerCount={2} />,

@@ -113,20 +113,12 @@ export function useTimerController({
     }
   }, []);
 
-  const apply = useCallback((action: TimerMachineAction): TimerMachineTransition => {
+  const apply = useCallback(function applyAction(action: TimerMachineAction): TimerMachineTransition {
     configRef.current.trainingStartMode = trainingStartModeRef.current?.();
     const transition = transitionTimer(machineRef.current, action, configRef.current);
     machineRef.current = transition.state;
     setMachine(transition.state);
 
-    if (transition.effects.includes('hold-started')) {
-      clearHoldTimeout();
-      holdTimeoutRef.current = window.setTimeout(() => {
-        const ready = transitionTimer(machineRef.current, { type: 'hold-ready' }, configRef.current);
-        machineRef.current = ready.state;
-        setMachine(ready.state);
-      }, holdMs);
-    }
     if (transition.effects.includes('hold-cancelled') || transition.effects.includes('run-started')) {
       clearHoldTimeout();
     }
@@ -135,6 +127,15 @@ export function useTimerController({
     }
     onTransitionRef.current?.(transition);
     if (transition.solve) onCompleteRef.current(transition.solve);
+    if (transition.effects.includes('hold-started')) {
+      clearHoldTimeout();
+      const ready = () => {
+        holdTimeoutRef.current = undefined;
+        applyAction({ type: 'hold-ready' });
+      };
+      if (holdMs === 0) ready();
+      else holdTimeoutRef.current = window.setTimeout(ready, holdMs);
+    }
     return transition;
   }, [clearHoldTimeout, holdMs]);
 

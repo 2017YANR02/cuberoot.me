@@ -489,14 +489,16 @@ export function LocalBattleMode({
       if (effect.effect === 'hold-started') {
         const existing = holdTimersRef.current.get(effect.playerId);
         if (existing !== undefined) window.clearTimeout(existing);
-        holdTimersRef.current.set(effect.playerId, window.setTimeout(() => {
+        const ready = () => {
           holdTimersRef.current.delete(effect.playerId);
           dispatch({
             type: 'player-timer',
             playerId: effect.playerId,
             action: { type: 'hold-ready' },
           });
-        }, holdMs));
+        };
+        if (holdMs === 0) ready();
+        else holdTimersRef.current.set(effect.playerId, window.setTimeout(ready, holdMs));
       }
       if (effect.effect === 'hold-cancelled' || effect.effect === 'run-started') {
         const existing = holdTimersRef.current.get(effect.playerId);

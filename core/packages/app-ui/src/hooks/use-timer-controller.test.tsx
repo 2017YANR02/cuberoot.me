@@ -10,6 +10,8 @@ import {
 } from './use-timer-controller';
 
 function Probe({
+  holdMs = 10,
+  onTransition,
   canStart,
   enabled,
   inspectionSec,
@@ -20,6 +22,8 @@ function Probe({
   canManualArmTraining,
   onController,
 }: {
+  holdMs?: number;
+  onTransition?: Parameters<typeof useTimerController>[0]['onTransition'];
   canStart: boolean;
   enabled: boolean;
   inspectionSec: number;
@@ -33,7 +37,8 @@ function Probe({
   const controller = useTimerController({
     canStart,
     enabled,
-    holdMs: 10,
+    holdMs,
+    onTransition,
     inspectionSec,
     onComplete: onComplete ?? (() => undefined),
     onStart,
@@ -88,6 +93,25 @@ describe('mobile timer controller source invalidation', () => {
       controller.pressDown();
     });
   };
+
+  it('arms synchronously and signals one start on an immediate zero-delay release', async () => {
+    const phases: string[] = [];
+    const start = vi.fn();
+    await act(async () => root.render(
+      <Probe canStart enabled holdMs={0} inspectionSec={0} onStart={start}
+        onTransition={({ state }) => phases.push(state.phase)}
+        onController={value => { controller = value; }} />,
+    ));
+    phases.length = 0;
+    await act(async () => {
+      controller.pressDown(50);
+      controller.pressUp(51);
+    });
+    expect(phases).toEqual(['holding', 'ready', 'running']);
+    expect(controller.machine.phase).toBe('running');
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(controller.machine.startedAtMs).toBe(51);
+  });
 
   it('rejects fresh external starts while disabled but lets an active timer finish', async () => {
     await render(false, 0);
