@@ -7,6 +7,7 @@ import { captureTimerLiveAttempt, timerLiveCompletedAttempt, timerLiveSolveDetai
 import { applyOrientation } from '@cuberoot/shared/smart-cube/orientation';
 import { apiUrl as liveApiUrl, websocketApiUrl } from '@/lib/api-base';
 import { browserClipboardTransport, createTimerSound } from '@cuberoot/timer-ui';
+import { useAutomaticTimerSession } from './useAutomaticTimerSession';
 import type { SoloSession } from './SoloSession';
 import { assessmentInspectionSec } from './assessmentInspection';
 import { assessmentSettings } from './assessmentSettings';
@@ -585,7 +586,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     if (getActiveSessionId() !== sessionId) return;
     setByEvent(current => ({ ...current, [solve.event]: upsertNetRecordedSolve(current[solve.event] ?? [], solve) }));
   }), [testing]);
-  useEffect(() => {
+  // Flush any batched result to its own session before a route change selects the next one.
+  useLayoutEffect(() => {
     if (testing || byEvent === storedSession.current) return;
     saveAll(byEvent);
     storedSession.current = byEvent;
@@ -632,12 +634,12 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // Session actions reload byEvent. Ordinary toolbar renders can reuse the same metadata.
   const sessionSnapshot = useMemo(() => getSessionSnapshot(), [byEvent]);
   const activeSessionId = sessionSnapshot.activeSessionId;
+  useAutomaticTimerSession(event, !guided && settings.autoSessionForEvent, reloadActiveSession);
   const selectEvent = useCallback((nextEvent: EventId) => {
     if (nextEvent === event) return;
-    const selected = selectSessionForEvent(nextEvent, settings.autoSessionForEvent);
-    if (selected.activeSessionId !== activeSessionId) reloadActiveSession();
+    if (!guided && !settings.autoSessionForEvent) selectSessionForEvent(nextEvent, false);
     void setEvent(nextEvent);
-  }, [activeSessionId, event, reloadActiveSession, setEvent, settings.autoSessionForEvent]);
+  }, [event, guided, setEvent, settings.autoSessionForEvent]);
 
   const handleSessionsChanged = useCallback((activeSessionId?: string) => {
     reloadActiveSession();
