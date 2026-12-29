@@ -296,6 +296,27 @@ describe('installed App GAN lifecycle integration', () => {
     ]);
   });
 
+  it('warns only about live face turns during manual smart cube inspection', async () => {
+    await act(async () => root.unmount());
+    const data = createTimerStoreData(Date.now(), 'inspection', 'en');
+    data.settings = { ...data.settings, event: '333ni', manualScrambles: 'R', inspectionSec: 15,
+      bluetoothAutoReady: 'scrambled' };
+    data.database.sessions[0].scrambleSettings = timerSessionScramble(data.settings, 'manual');
+    memory.data = data;
+    root = createRoot(container);
+    await act(async () => root.render(<App host={host} />));
+    await settle();
+    await act(async () => setRadio({ ...radio, phase: 'connected', deviceName: 'GAN16ui', facelets: SOLVED_3X3 }));
+    await act(async () => move('R', 1100));
+    await pressKey('Space');
+    expect(phase).toBe('inspecting');
+    await act(async () => options.onMove('x', 1150, radio.facelets));
+    await act(async () => options.onMove('U', 1160, radio.facelets, { delayed: true }));
+    expect(container.querySelector('.inspection-illegal-warn')).toBeNull();
+    await act(async () => move('U', 1200));
+    expect(container.querySelector('.inspection-illegal-warn')?.textContent).toContain('WCA 4d');
+  });
+
   it('retains in-app fullscreen after OS denial and exposes an iOS edge return to the timer', async () => {
     const request = vi.fn().mockRejectedValue(new DOMException('Denied'));
     Object.defineProperty(document.documentElement, 'requestFullscreen', { configurable: true, value: request });

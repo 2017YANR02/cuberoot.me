@@ -4408,6 +4408,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     solve: solveMobileSmartCubeAnchor,
     onChange: setSmartCubeAnchor,
   }));
+  const [illegalTurns, setIllegalTurns] = useState(0);
+  useEffect(() => { setIllegalTurns(0); }, [timer.machine.inspectionStartedAtMs]);
   const cubeTimerOptions = useMemo<SmartCubeSoloTimerControllerOptions<InstalledSmartCubeMoveMetadata>>(() => ({
     armFromCube: (timestamp, clock) => {
       const armed = timerRef.current.armFromCube(timestamp, clock);
@@ -4535,6 +4537,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
       if (reviewCube) { reviewCube.move(move, timestamp, facelets, clock); return; }
       const outcome = smartCubeSoloController.move({ facelets, metadata, move, timestamp, clock });
+      // A legitimate first-turn start is not an inspection violation.
+      if (!outcome.started && !outcome.recorded && !isRecoveredMove(metadata)
+        && timerRef.current.machine.inspectionStartedAtMs !== null && !trainingTimingMode()
+        && timerSupportsSmartCubeAutoTiming(activeEventRef.current)
+        && /[UDFBLRMESudfblr]/.test(move)) {
+        setIllegalTurns(count => count + 1);
+      }
       if (outcome.guidancePenultimate && storeRef.current?.settings.autoCalibrateGyro && smartCubeQuatRef.current) {
         resetSmartCubeOrientation();
       }
@@ -7337,6 +7346,12 @@ cubeFooter: timer.machine.phase === 'running' && liveSolve && <div ref={setLiveS
 children: <>
                 <TimerTrainingTimingStatus mode={trainingTimingMode()} phase={timer.machine.phase}
                   matched={smartCubeGuidance.match === true} language={language} />
+                {timer.machine.phase === 'inspecting' && illegalTurns > 0 && (
+                  <div className="inspection-illegal-warn" role="alert">
+                    {({ zh: `观察期间违规转面 ${illegalTurns} 次，WCA 4d 应判 DNF`,
+                      en: `Illegal face turns during inspection: ${illegalTurns} (WCA 4d, DNF)` })[language]}
+                  </div>
+                )}
                 <span aria-live="polite" className="sr-only">{timerInstruction}</span>
                 {timer.machine.phase === 'running' && <LiveTimerTargetTime machine={timer.machine} targetMs={targetMs} localize={value => value[language]} />}
                 {timer.machine.phase === 'running' && (
