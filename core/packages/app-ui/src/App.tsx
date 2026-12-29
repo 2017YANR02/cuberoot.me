@@ -2112,6 +2112,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   ]);
 
   useEffect(() => {
+    // Battle training invalidates the solo slot. Returning to the same
+    // event and source does not trigger the source-change effect above.
+    if (timerMode === 1 && !practice && storeLoaded && !timerContextMutationBusy
+      && !scrambleHistoryRef.current.list.length) nextScramble(scrambleSource, activeEvent, 'reset');
+  }, [timerMode, practice, storeLoaded, timerContextMutationBusy, nextScramble, scrambleSource, activeEvent]);
+
+  useEffect(() => {
     const previousView = previousTimerWorkViewRef.current;
     previousTimerWorkViewRef.current = view;
     if (previousView === 'timer' || view !== 'timer') return;
@@ -5304,7 +5311,16 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     selectTimerEvent(entry?.timer?.event ?? event);
   };
 
+  // A formula entry can also have a legacy timer event. Prefer the same
+  // workspace as the solo picker, even when the battle puzzle differs.
+  const practiceRoute = (entry: TimerPracticeContent) => entry.set === 'lsll'
+    ? '/timer?content=lsll&source=random' : entry.fullPoolPath ?? entry.randomPairPath;
+
   const openBattlePractice = (entry: TimerPracticeContent, event: EventId) => {
+    if (!sourceControlsEnabled) return;
+    invalidateCurrentScramble();
+    const route = practiceRoute(entry);
+    if (route) { openToolsRoute(route); return; }
     if (!entry.timer) {
       const params = timerBattleTrainingQuery(entry, event);
       if (params) openToolsRoute(`/timer?${params}`);
@@ -5344,9 +5360,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
     if (activeMethod === 'recognize' && entry.recognizePath) { openPractice(entry, 'recognize'); return; }
     if (activeMethod === 'memo' && entry.runPath) { openPractice(entry, 'memo'); return; }
-    if (entry.set === 'lsll') { openToolsRoute('/timer?content=lsll&source=random'); return; }
-    if (entry.fullPoolPath) { openToolsRoute(entry.fullPoolPath); return; }
-    if (entry.randomPairPath) { openToolsRoute(entry.randomPairPath); return; }
+    const route = practiceRoute(entry);
+    if (route) { openToolsRoute(route); return; }
     if (!entry.timer) { openPractice(entry, 'train', !!entry.selectPath); return; }
     invalidateCurrentScramble();
     setPractice(null);

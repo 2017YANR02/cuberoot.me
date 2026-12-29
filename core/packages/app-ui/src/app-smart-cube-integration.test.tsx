@@ -601,6 +601,51 @@ describe('installed App GAN lifecycle integration', () => {
     expect(container.querySelector('.scramble-moves')?.textContent?.trim()).toBe(scramble);
   });
 
+  it.each([
+    ['2', '333', 'OLL'], ['net', '333', 'PLL'], ['2', '333', 'LSLL'],
+    ['net', '333', 'ZBLL'], ['2', '333', 'CMLL'], ['2', '222', 'EG1'], ['2', '222', 'CLL'],
+  ])('opens the installed workspace from %s-player %s battle content %s', async (players, puzzle, name) => {
+    localStorage.setItem('battle_puzzle', puzzle);
+    const openExternal = vi.fn(async () => {});
+    const onlineHost: InstalledAppHost = { ...host, openExternal, getNetworkStatus: async () => true,
+      netBattle: {
+        client: {} as NonNullable<InstalledAppHost['netBattle']>['client'],
+        sessions: { load: async () => null, save: async () => {}, clear: async () => {} },
+      },
+    };
+    await act(async () => root.render(<App host={onlineHost} />));
+    await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Assistant"]')!.click());
+    const source = container.querySelector<HTMLIFrameElement>('.web-surface[aria-label="Assistant"]:not([hidden]) iframe')!.contentWindow;
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { origin: 'https://cuberoot.me', source,
+        data: { type: 'cuberoot:mobile:practice', href: 'https://cuberoot.me/timer?players=' + players } }));
+    });
+    await act(async () => vi.dynamicImportSettled());
+    await settle();
+    const picker = container.querySelector<HTMLButtonElement>('.timer-practice-control--content button')!;
+    await act(async () => picker.click());
+    const items = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    const pick = async (label: string) => {
+      const item = items().find(node => node.textContent?.trim() === label);
+      expect(item, items().map(node => node.textContent).join(',')).toBeDefined();
+      await act(async () => item!.click());
+    };
+    await pick(puzzle === '222' ? 'EG' : name === 'CMLL' ? 'Roux' : ['LSLL', 'ZBLL'].includes(name) ? 'ZB' : 'CFOP');
+    await pick(name);
+    await act(async () => vi.dynamicImportSettled());
+    await settle();
+    const workspace = container.querySelector('.installed-practice:not([hidden])');
+    expect(workspace?.querySelector('.timer-practice-control--content button')?.textContent).toContain(name);
+    if (name === 'OLL') {
+      await act(async () => workspace!.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click());
+      await settle();
+      expect(container.querySelector('.installed-practice')).toBeNull();
+      expect(container.querySelector('.scramble-moves')?.textContent?.trim()).toMatch(/^[RF]/);
+    }
+    expect(openExternal).not.toHaveBeenCalled();
+    expect((memory.data as TimerStoreData).settings.event).toBe('333');
+  });
+
   it.each(['players=2', 'players=3', 'players=4', 'players=net', 'hints=true&scramble=R+U&stage=cross',
     'event=333&coachSession=example&source=random'])('handles an embedded timer destination in the App (%s)', async query => {
     const openExternal = vi.fn(async () => {});
