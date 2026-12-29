@@ -55,6 +55,18 @@ it('compares full calendar periods after narrowing the overview and shows faster
   expect(document.querySelector('.dsp-day')?.textContent).toBe(dayKeyOf(old.ts));
 });
 
+it('navigates from the displayed practice day immediately after older days are deleted', async () => {
+  const days = [1, 4, 19, 20].map(day => solve(day, 10000));
+  await open(days);
+  await click('By day');
+  const previous = document.querySelector<HTMLButtonElement>('[aria-label="Previous day with solves"]')!;
+  for (let index = 0; index < 3; index++) await act(async () => previous.click());
+  await open(days.slice(2));
+  expect(document.querySelector('.dsp-day')?.textContent).toBe(dayKeyOf(days[2].ts));
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Next day with solves"]')!.click());
+  expect(document.querySelector('.dsp-day')?.textContent).toBe(dayKeyOf(days[3].ts));
+});
+
 it('explains why a small non-3x3 session has no case breakdown', async () => {
   await open([solve(20, 10000)]);
   await click('Cases');

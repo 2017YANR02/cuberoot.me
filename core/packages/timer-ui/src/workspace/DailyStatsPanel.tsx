@@ -120,7 +120,7 @@ export default function DailyStatsPanel({ solves, event }: Props) {
             <button
               type="button"
               className="dsp-nav"
-              onClick={() => setBack(b => b + 1)}
+              onClick={() => setBack(daily.offset + 1)}
               disabled={!daily.canPrevious}
               aria-label={tr({ zh: '上一次练的那天', en: 'Previous day with solves' })}
               title={tr({ zh: '上一次练的那天', en: 'Previous day with solves' })}
@@ -131,7 +131,7 @@ export default function DailyStatsPanel({ solves, event }: Props) {
             <button
               type="button"
               className="dsp-nav"
-              onClick={() => setBack(b => Math.max(0, b - 1))}
+              onClick={() => setBack(daily.offset - 1)}
               disabled={!daily.canNext}
               aria-label={tr({ zh: '下一次练的那天', en: 'Next day with solves' })}
               title={tr({ zh: '下一次练的那天', en: 'Next day with solves' })}
