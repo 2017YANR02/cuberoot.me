@@ -91,6 +91,7 @@ import { getSettings, updateSettings } from '@/app/[lang]/timer/_lib/settings';
 import { TrainingHostProvider } from '@/lib/training-host';
 import { trainingQueryKey } from '@/lib/timer-training-location';
 import { TimerState, useTrainerStore } from '@/lib/trainer-store';
+import * as evidence from '@/lib/training-evidence';
 import { useTrainerMarks } from '@/lib/trainer-marks';
 import { caseKey } from '@/lib/trainer-case-key';
 import * as roomApi from '@cuberoot/timer-ui/practice/trainer-room-api';
@@ -140,11 +141,18 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function renderTrainer(hosted: boolean, invite?: string, multi = false, strict = false, inputBlocked = false) {
+const assignment = { organizationSlug: 'cube-school', assignmentId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' };
+
+async function renderTrainer(surface: boolean | 'assignment', invite?: string, multi = false, strict = false, inputBlocked = false) {
+  const hosted = !!surface;
   const key = trainingQueryKey('room', hosted);
   const initial = new URLSearchParams(hosted ? { event: '333', players: '2', room: '9876', training: '/alg/3x3/pll/run' } : {});
   if (invite) initial.set(key, invite);
   if (multi) initial.set(trainingQueryKey('multi', hosted), '1');
+  if (surface === 'assignment') {
+    initial.set('trainingOrg', assignment.organizationSlug);
+    initial.set('trainingAssignment', assignment.assignmentId);
+  }
   navigation.search = initial.toString();
   navigation.pathname = hosted ? '/zh/timer' : '/zh/alg/3x3/pll/run';
   window.history.replaceState({}, '', `${navigation.pathname}?${initial}`);
@@ -322,7 +330,8 @@ it('keeps keyboard timing disabled and pauses next-case shortcuts and recall whi
 
 it.each(['bluetooth', 'stackmat'] as const)('records only the owning %s timer and advances once', async kind => {
   timers.active = true;
-  await renderTrainer(true);
+  const submit = vi.spyOn(evidence, 'submitTrainingEvidence').mockImplementation(() => {});
+  await renderTrainer('assignment');
   await act(async () => { await changePractice('train', '0'); });
   const other = kind === 'bluetooth' ? 'stackmat' : 'bluetooth';
   const state = useTrainerStore.getState;
@@ -338,6 +347,7 @@ it.each(['bluetooth', 'stackmat'] as const)('records only the owning %s timer an
   });
   expect(state().timerState).toBe(TimerState.NOT_RUNNING);
   expect(state().solves).toHaveLength(count);
+  expect(submit).not.toHaveBeenCalled();
   await act(async () => {
     timers[kind]({ state: 'RUNNING' });
     timers[kind]({ state: 'STOPPED', solveTime: 1234 });
@@ -347,6 +357,51 @@ it.each(['bluetooth', 'stackmat'] as const)('records only the owning %s timer an
   expect(state().solves).toHaveLength(count + 1);
   expect(state().solves.at(-1)?.ms).toBe(1234);
   expect(state().hist.idx).toBe(idx + 1);
+  expect(submit).toHaveBeenCalledExactlyOnceWith(assignment, expect.objectContaining({
+    durationMs: 1234, payload: expect.objectContaining({ puzzle: '3x3', set: 'pll', mode: 'train' }),
+  }));
+});
+
+it('submits one homework attempt per cube finish even when a queue advances before rendering', async () => {
+  const submit = vi.spyOn(evidence, 'submitTrainingEvidence').mockImplementation(() => {});
+  cubeConnection.connected = true;
+  await renderTrainer('assignment', undefined, false, true);
+  await act(async () => { await changePractice('train', '1'); });
+  const state = useTrainerStore.getState;
+  await act(async () => {
+    // Both the single cube and queue report a stop immediately followed by idle.
+    for (const [clock, penalty] of [['manual:cube-a', 'ok'], ['virtual:cube-b', 'DNF']] as const) {
+      state().startTimer(1000);
+      state().stopTimer(1420, clock, penalty);
+      state().setTimerState(TimerState.NOT_RUNNING);
+    }
+  });
+  expect(submit).toHaveBeenCalledTimes(2);
+  const drafts = submit.mock.calls.map(([, draft]) => draft);
+  expect(drafts.map(draft => draft.metrics.success)).toEqual([true, false]);
+  expect(drafts[0].sourceEventId).not.toBe(drafts[1].sourceEventId);
+  await act(async () => state().clearSolves());
+  expect(submit).toHaveBeenCalledTimes(2);
+});
+
+it('submits one homework attempt when rapid Space taps start and finish before the next render', async () => {
+  const submit = vi.spyOn(evidence, 'submitTrainingEvidence').mockImplementation(() => {});
+  const original = getSettings().holdMs;
+  try {
+    updateSettings({ holdMs: 0 });
+    await renderTrainer('assignment');
+    await act(async () => {
+      for (const type of ['keydown', 'keyup', 'keydown', 'keyup']) {
+        window.dispatchEvent(new KeyboardEvent(type, { code: 'Space' }));
+      }
+    });
+    expect(useTrainerStore.getState().timerState).toBe(TimerState.NOT_RUNNING);
+    expect(submit).toHaveBeenCalledExactlyOnceWith(assignment, expect.objectContaining({
+      source: 'alg-trainer', activity: 'algorithm_attempt',
+    }));
+  } finally {
+    updateSettings({ holdMs: original });
+  }
 });
 
 it('updates only the live digits across animation frames and cancels the clock at stop', async () => {

@@ -257,7 +257,7 @@ export interface UseTrainerCubeOpts {
   currentAttempt?: object;
 }
 export interface EvidenceInput {
-  timerState: TimerState; solves: TrainerSolve[]; puzzle: AlgPuzzle | null | undefined; setSlug: string; mode: TrainerMode;
+  puzzle: AlgPuzzle | null | undefined; setSlug: string; sessionId: string;
 }
 type ExternalTimerInput = 'bluetooth' | 'stackmat';
 export interface PracticeCube {
@@ -557,7 +557,7 @@ export function StandardTrainer<C extends PracticeCube>({
   const deleteSolve = useTrainerStore(s => s.deleteSolve);
   const clearSolves = useTrainerStore(s => s.clearSolves);
 
-  useEvidence({ timerState, solves, puzzle, setSlug, mode });
+  useEvidence({ puzzle, setSlug, sessionId });
   // 偏好(pre-AUF / 计时 / 模式 / 字体)只在挂载后补水 —— SSG 壳渲染默认值,避免水合不一致
   useEffect(() => { hydratePrefs(); }, [hydratePrefs]);
 

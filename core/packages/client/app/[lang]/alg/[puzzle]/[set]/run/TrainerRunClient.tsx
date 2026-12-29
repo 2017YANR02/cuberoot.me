@@ -2,9 +2,9 @@
 import '@/lib/practice-ui';
 import { getSettings, updateSettings } from '@/app/[lang]/timer/_lib/settings';
 import dynamic from 'next/dynamic';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useTrainingSearchParams, useTrainingParams as useParams } from '@/lib/training-host';
-import { TimerState } from '@/lib/trainer-store';
+import { TimerState, useTrainerStore } from '@/lib/trainer-store';
 import { StandardTrainer, type EvidenceInput } from '@cuberoot/timer-ui/practice/StandardTrainer';
 import { ensureDoubleZbllOffline } from '@/lib/double-zbll';
 import '@/app/[lang]/alg/alg.css';
@@ -50,43 +50,37 @@ function TrainerPdfButton({ options, title }: { options: Parameters<typeof train
   return <AlgPdfButton build={() => trainerSheetFromCases(options)} title={title} />;
 }
 
-function useEvidence({ timerState, solves, puzzle, setSlug, mode }: EvidenceInput) {
-  const trainingSearch = useTrainingSearchParams();
-  const trainingDestinationRef = useRef<ReturnType<typeof parseTrainingAssignmentDestination>>(null);
-  const previousTrainingTimerStateRef = useRef(timerState);
-  const previousTrainingSolveCountRef = useRef(solves.length);
-  useEffect(() => {
-    const destination = parseTrainingAssignmentDestination(trainingSearch?.toString() ?? '');
-    trainingDestinationRef.current = destination;
-    return startTrainingEvidenceOutbox(destination);
-  }, [trainingSearch]);
+function useEvidence({ puzzle, setSlug, sessionId }: EvidenceInput) {
+  const search = useTrainingSearchParams()?.toString() ?? '';
+  const destination = useMemo(() => parseTrainingAssignmentDestination(search), [search]);
+  useEffect(() => startTrainingEvidenceOutbox(destination), [destination]);
 
   useEffect(() => {
-    const previousTimerState = previousTrainingTimerStateRef.current;
-    const previousSolveCount = previousTrainingSolveCountRef.current;
-    previousTrainingTimerStateRef.current = timerState;
-    previousTrainingSolveCountRef.current = solves.length;
-
-    if (previousTimerState !== TimerState.RUNNING || timerState !== TimerState.STOPPING) return;
-    if (solves.length !== previousSolveCount + 1) return;
-    const solve = solves.at(-1);
-    if (!puzzle || !solve || solve.bottomKey || solve.i !== previousSolveCount || !Number.isFinite(solve.ms)) return;
-    submitTrainingEvidence(trainingDestinationRef.current, {
-      schemaVersion: 1,
-      source: 'alg-trainer',
-      sourceEventId: createTrainingEvidenceEventId('alg-trainer'),
-      occurredAt: new Date().toISOString(),
-      activity: 'algorithm_attempt',
-      durationMs: Math.min(86_400_000, Math.max(0, Math.round(solve.ms))),
-      metrics: { success: solve.penalty !== 'DNF' },
-      payloadVersion: 1,
-      payload: {
-        puzzle,
-        set: setSlug,
-        caseKey: solve.caseKey,
-        mode,
-      },
+    if (!puzzle || !destination) return;
+    // Devices and quick key releases can already be idle by the next render.
+    // Observe the store write that appends the solve, before React batches it away.
+    return useTrainerStore.subscribe((current, previous) => {
+      if (current.puzzle !== puzzle || current.set !== sessionId
+        || previous.timerState !== TimerState.RUNNING || current.timerState !== TimerState.STOPPING
+        || current.solves.length !== previous.solves.length + 1) return;
+      const solve = current.solves.at(-1);
+      if (!solve || solve.bottomKey || solve.i !== previous.solves.length || !Number.isFinite(solve.ms)) return;
+      submitTrainingEvidence(destination, {
+        schemaVersion: 1,
+        source: 'alg-trainer',
+        sourceEventId: createTrainingEvidenceEventId('alg-trainer'),
+        occurredAt: new Date().toISOString(),
+        activity: 'algorithm_attempt',
+        durationMs: Math.min(86_400_000, Math.max(0, Math.round(solve.ms))),
+        metrics: { success: solve.penalty !== 'DNF' },
+        payloadVersion: 1,
+        payload: {
+          puzzle,
+          set: setSlug,
+          caseKey: solve.caseKey,
+          mode: current.mode,
+        },
+      });
     });
-  }, [mode, puzzle, setSlug, solves, timerState]);
-
+  }, [destination, puzzle, sessionId, setSlug]);
 }
