@@ -200,16 +200,19 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
             ?? (item["colors"] as? [String]).flatMap { $0.isEmpty ? nil : timerColorSwatch($0) }
         let textIcon = image == nil ? item["textLabel"] as? String : nil
         let title = textIcon.map { "\($0)  \(label)" } ?? label
+        let accessibilityLabel = item["accessibilityLabel"] as? String ?? label
         let disabled = item["disabled"] as? Bool == true
         if !disabled, let children = item["children"] as? [[String: Any]], !children.isEmpty {
-            return UIMenu(title: title, image: image, children: children.compactMap {
+            let menu = UIMenu(title: title, image: image, children: children.compactMap {
                 element($0, selection: selection, choose: choose)
             })
+            menu.accessibilityLabel = accessibilityLabel
+            return menu
         }
         let checked = item["checked"] as? Bool ?? (selection == id)
         let action = UIAction(title: title, image: image, attributes: disabled ? .disabled : [],
                         state: checked ? .on : .off) { _ in choose(id) }
-        if let name = item["accessibilityLabel"] as? String { action.accessibilityLabel = name }
+        action.accessibilityLabel = accessibilityLabel
         return action
     }
 }
