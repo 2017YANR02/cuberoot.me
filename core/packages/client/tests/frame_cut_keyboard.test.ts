@@ -11,8 +11,9 @@ vi.mock('@/components/Tooltip', () => ({ Tooltip: () => null }));
 it('keeps a single clip keyboard binding through frame changes and edits at the live playhead', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const root = createRoot(document.createElement('div'));
-  const add = vi.spyOn(window, 'addEventListener');
-  const remove = vi.spyOn(window, 'removeEventListener');
+  const target: EventTarget = window;
+  const add = vi.spyOn(target, 'addEventListener');
+  const remove = vi.spyOn(target, 'removeEventListener');
   const segments = [{ start: 0, end: 120 }];
   const props = { file: new File([], 'test.mp4'), total: 120, current: 0, segments, edit: vi.fn(), seek: vi.fn(),
     time: (n: number) => n / 30, onBusy: vi.fn(), folder: async () => null, notify: vi.fn() };
