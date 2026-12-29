@@ -87,6 +87,7 @@ vi.mock('@/app/[lang]/alg/_trainer/TrainerLiveCube', () => ({ default: () => nul
 vi.mock('@cuberoot/timer-ui/practice/TrainerSplitScreen', () => ({ default: () => null }));
 
 import TrainerRunClient from '@/app/[lang]/alg/[puzzle]/[set]/run/TrainerRunClient';
+import { getSettings, updateSettings } from '@/app/[lang]/timer/_lib/settings';
 import { TrainingHostProvider } from '@/lib/training-host';
 import { trainingQueryKey } from '@/lib/timer-training-location';
 import { TimerState, useTrainerStore } from '@/lib/trainer-store';
@@ -368,6 +369,33 @@ it('updates only the live digits across animation frames and cancels the clock a
   expect(cubeEnabled).not.toHaveBeenCalled();
   await act(async () => useTrainerStore.getState().setTimerState(TimerState.NOT_RUNNING));
   expect(callbacks.size).toBe(0);
+});
+
+it.each([0, 500])('releases a %d ms Space hold when the toolbar takes input', async holdMs => {
+  const original = getSettings().holdMs;
+  const dispatch = (type: string) => window.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ' }));
+  const state = () => useTrainerStore.getState().timerState;
+  try {
+    updateSettings({ holdMs });
+    await renderTrainer(true);
+    await act(async () => { dispatch('keydown'); });
+    expect(state()).toBe(holdMs === 0 ? TimerState.READY : TimerState.AWAITING_READY);
+    await renderTrainer(true, undefined, false, false, true);
+    await act(async () => { dispatch('keyup'); });
+    await renderTrainer(true);
+    expect(state()).toBe(TimerState.NOT_RUNNING);
+
+    // Down and up can arrive before React has rendered READY or STOPPING.
+    const tap = () => act(async () => { dispatch('keydown'); dispatch('keyup'); });
+    await tap();
+    if (holdMs === 0) {
+      expect(state()).toBe(TimerState.RUNNING);
+      await tap();
+    }
+    expect(state()).toBe(TimerState.NOT_RUNNING);
+  } finally {
+    updateSettings({ holdMs: original });
+  }
 });
 
 it('gates cube, key and touch input behind a hosted toolbar menu without discarding the session', async () => {

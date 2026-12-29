@@ -1305,7 +1305,7 @@ export function StandardTrainer<C extends PracticeCube>({
     }
   }, [hardwareConnected, manualTiming, isMemo, splitActive, timing, setTiming]);
   useSpaceHoldTimer({
-    state: timerState,
+    state: () => useTrainerStore.getState().timerState,
     delayMs: settings.holdMs,
     enabled: sessionReady && timing && !hardwareConnected && (!recapRoundDone || timerState === TimerState.STOPPING) && !isMemo && !splitActive && !overlayOpen,
     getTimerReady: delay => useTrainerStore.getState().getTimerReady(delay),

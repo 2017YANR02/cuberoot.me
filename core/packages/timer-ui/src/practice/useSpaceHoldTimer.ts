@@ -1,7 +1,7 @@
 // Ported from packages/client-vite/src/hooks/useSpaceHoldTimer.ts
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { shouldIgnoreTimerTarget } from '@cuberoot/timer-ui';
 
 const NOT_RUNNING = 0;
@@ -11,7 +11,8 @@ const RUNNING = 3;
 const STOPPING = 4;
 
 export interface SpaceHoldTimerOptions {
-  state: number;
+  /** External stores can advance before a rapid keyup gets the next render. */
+  state: number | (() => number);
   delayMs: number;
   enabled?: boolean;
   getTimerReady: (delayMs: number) => void;
@@ -29,10 +30,12 @@ export interface SpaceHoldTimerHandlers {
 
 export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHandlers {
   const {
-    state, delayMs, enabled = true,
+    state: source, delayMs, enabled = true,
     getTimerReady, startTimer, stopTimer, setNotRunning,
     onOtherKeyDown,
   } = opts;
+
+  const readState = useCallback(() => typeof source === 'function' ? source() : source, [source]);
 
   // Only cancel presses owned by this hook. A connected device or the stage
   // gesture wheel may drive the same timer state independently.
@@ -40,14 +43,20 @@ export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHa
   const cancel = useCallback(() => {
     if (!pressed.current) return;
     pressed.current = null;
-    if (enabled && state !== RUNNING) setNotRunning();
-  }, [enabled, state, setNotRunning]);
+    const state = readState();
+    if (state !== RUNNING && state !== NOT_RUNNING) setNotRunning();
+  }, [readState, setNotRunning]);
+
+  useLayoutEffect(() => {
+    if (!enabled) cancel();
+  }, [enabled, cancel]);
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     if (!enabled || shouldIgnoreTimerTarget(e.target)) return;
     if (e.code === 'Space') {
       e.preventDefault();
       if (e.repeat) return;
+      const state = readState();
       if (state !== NOT_RUNNING && state !== RUNNING) return;
       pressed.current = 'keyboard';
       if (state === NOT_RUNNING) {
@@ -58,14 +67,15 @@ export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHa
       return;
     }
     onOtherKeyDown?.(e);
-  }, [enabled, state, delayMs, getTimerReady, stopTimer, onOtherKeyDown]);
+  }, [enabled, readState, delayMs, getTimerReady, stopTimer, onOtherKeyDown]);
 
   const release = useCallback((target: EventTarget | null) => {
     pressed.current = null;
     if (!enabled) return;
+    const state = readState();
     if (state === READY && !shouldIgnoreTimerTarget(target)) startTimer();
     else if (state === READY || state === AWAITING_READY || state === STOPPING) setNotRunning();
-  }, [enabled, state, startTimer, setNotRunning]);
+  }, [enabled, readState, startTimer, setNotRunning]);
 
   const handleKeyUp = useCallback((e: KeyboardEvent) => {
     if (e.code !== 'Space' || pressed.current !== 'keyboard') return;
@@ -86,6 +96,7 @@ export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHa
 
   const onTouchStart = useCallback((e: React.TouchEvent) => {
     if (!enabled || shouldIgnoreTimerTarget(e.target)) return;
+    const state = readState();
     if (state !== NOT_RUNNING && state !== RUNNING) return;
     pressed.current = 'touch';
     if (state === RUNNING) {
@@ -93,7 +104,7 @@ export function useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHa
     } else if (state === NOT_RUNNING) {
       getTimerReady(delayMs);
     }
-  }, [enabled, state, delayMs, getTimerReady, stopTimer]);
+  }, [enabled, readState, delayMs, getTimerReady, stopTimer]);
 
   const onTouchEnd = useCallback((e: React.TouchEvent) => {
     if (pressed.current === 'touch') release(e.target);
