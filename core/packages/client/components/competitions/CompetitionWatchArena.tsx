@@ -56,6 +56,10 @@ export function CompetitionWatchArena({ competition, matches, bracketError, retr
   </CompetitionArenaFrame>;
 }
 
+const matchEnded = (match: Awaited<ReturnType<typeof getCompetitionWatchMatch>>) => match.status === 'completed';
+const seatEnded = (response: Awaited<ReturnType<typeof getCompetitionSoloWatch>>) =>
+  response.seats[0]?.status === 'finished' || response.seats[0]?.status === 'closed';
+
 function WatchedMatch({ competition, id, target, actions }: {
   competition: OnlineCompetition; id: string; target?: CompetitionBracketMatch; actions?: ReactNode;
 }) {
@@ -65,7 +69,7 @@ function WatchedMatch({ competition, id, target, actions }: {
   const [focusedSide, setFocusedSide] = useState<'a' | 'b'>('a');
   const eventId = competition.id;
   const load = useCallback((matchId: string) => getCompetitionWatchMatch(eventId, matchId), [eventId]);
-  const { snapshot, error, refresh } = useCompetitionSnapshot(id, load, competition.finalizedAt ? 0 : 2500);
+  const { snapshot, error, refresh } = useCompetitionSnapshot(id, load, competition.finalizedAt ? 0 : 2500, matchEnded);
   const match = snapshot?.value;
   const live = match?.live;
   const cubes = useCompetitionWatchCube(live);
@@ -201,7 +205,7 @@ export function CompetitionSoloWatchArena({ competition, id }: { competition: On
   const lang = useLang();
   const eventId = competition.id;
   const load = useCallback((entry: string) => getCompetitionSoloWatch(eventId, entry), [eventId]);
-  const { snapshot, error, refresh } = useCompetitionSnapshot(id, load, competition.finalizedAt ? 0 : 2500);
+  const { snapshot, error, refresh } = useCompetitionSnapshot(id, load, competition.finalizedAt ? 0 : 2500, seatEnded);
   const seat = snapshot?.value.seats[0];
   const live = seat?.live;
   const cubes = useCompetitionWatchCube(live);

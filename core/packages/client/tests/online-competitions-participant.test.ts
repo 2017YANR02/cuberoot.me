@@ -13,6 +13,10 @@ import { CompetitionAo5Arena, CompetitionDuelArena } from '@/components/competit
 import { OnlineCompetitions } from '@/components/competitions/OnlineCompetitions';
 import { CompetitionPoolQueue } from '@/components/competitions/CompetitionPoolQueue';
 import { CompetitionReportShare } from '@/components/competitions/CompetitionReport';
+import { CompetitionWatchArena, CompetitionSoloWatchArena } from '@/components/competitions/CompetitionWatchArena';
+import { CompetitionDuelReviews } from '@/components/competitions/CompetitionResultReviews';
+import { useCompetitionSnapshot } from '@/components/competitions/useCompetitionSnapshot';
+import { useWeeklyArenaClock } from '@/components/competitions/useWeeklyArena';
 import { WeeklyArena } from '@/components/competitions/WeeklyArena';
 import type { CompetitionCubeTransport, SubscribeCompetitionReplayTurns } from '@/components/competitions/useCompetitionCube';
 import type { CompetitionCameraState } from '@/components/competitions/CompetitionVideoRoom';
@@ -64,6 +68,8 @@ const api = vi.hoisted(() => ({
   getCompetitionAttempts: vi.fn(),
   listCompetitionDisputes: vi.fn(),
   getCompetitionSettlement: vi.fn(),
+  getCompetitionWatchMatch: vi.fn(),
+  getCompetitionSoloWatch: vi.fn(),
   recordCompetitionSettlement: vi.fn(),
   reviewCompetitionSelfAttempt: vi.fn(),
   uploadCompetitionEvidence: vi.fn(),
@@ -1124,6 +1130,88 @@ describe('online competition views', () => {
     expect(api.recordCompetitionSettlement).toHaveBeenCalledWith('paid', {
       amountMinor: 1200, direction: 'payout', providerReference: 'receipt', transferredAt: '2026-11-05T03:05:02.000Z',
     });
+  });
+
+  it.each(['duel', 'finished', 'closed'])('pauses hidden spectators and stops polling after %s', async kind => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      const competition = fixture('watch');
+      const read = kind === 'duel' ? api.getCompetitionWatchMatch : api.getCompetitionSoloWatch;
+      const snapshot = (done: boolean) => ({
+        serverNow: new Date().toISOString(), status: done ? 'completed' : 'ready', startsAt: null,
+        project: '333', device: 'smart', round: 1, side: 'winners', number: 1, bestOf: 3, history: [],
+        players: ['a', 'b'].map(side => ({ side, name: side, score: 0 })),
+        seats: [{ id: 'one', name: 'A', project: '333', status: done ? kind : 'waiting', results: [] }],
+      });
+      read.mockReset().mockResolvedValueOnce(snapshot(false)).mockResolvedValue(snapshot(true));
+      await act(async () => root.render(kind === 'duel' ? createElement(CompetitionWatchArena, {
+        competition, selection: 'one', onSelect() {}, bracketError: '', retryBracket() {},
+      }) : createElement(CompetitionSoloWatchArena, { competition, id: 'one' })));
+      expect(read).toHaveBeenCalledTimes(1);
+      visibility.mockReturnValue('hidden');
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(8000); });
+      expect(read).toHaveBeenCalledTimes(1);
+      visibility.mockReturnValue('visible');
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(read).toHaveBeenCalledTimes(2);
+      await act(async () => { await vi.advanceTimersByTimeAsync(8000); document.dispatchEvent(new Event('visibilitychange')); });
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally { visibility.mockRestore(); }
+  });
+
+  it('queues one fresh snapshot when resuming during an in-flight read, and freezes the weekly clock in the background', async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      const serverNow = new Date().toISOString();
+      const first = Promise.withResolvers<{ serverNow: string }>();
+      const read = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue({ serverNow });
+      weeklyApi.getWeeklyArenaMeta.mockResolvedValue({ serverNow });
+      function Clock() {
+        useCompetitionSnapshot('match', read);
+        return createElement('time', null, String(useWeeklyArenaClock().now));
+      }
+      await act(async () => root.render(createElement(Clock)));
+      const clock = host.textContent;
+      visibility.mockReturnValue('hidden');
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(5000); });
+      expect(host.textContent).toBe(clock);
+      visibility.mockReturnValue('visible');
+      weeklyApi.getWeeklyArenaMeta.mockResolvedValue({ serverNow: new Date().toISOString() });
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(Number(host.textContent)).toBe(Number(clock) + 5000);
+      expect(read).toHaveBeenCalledTimes(1);
+      await act(async () => first.resolve({ serverNow }));
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally { visibility.mockRestore(); }
+  });
+
+  it('suspends Weekly Arena clocks, boards and post-event reviews until foregrounding', async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      const now = new Date();
+      const weekKey = currentUtcWeekKey(now);
+      const dates = utcWeekWindow(weekKey)!;
+      const current = { weekKey, status: 'active', startsAt: dates.startsAt.toISOString(), endsAt: dates.endsAt.toISOString() };
+      weeklyApi.getWeeklyArenaMeta.mockResolvedValue({ current, serverNow: now.toISOString(), history: [], projects: WEEKLY_ARENA_SMART_PROJECTS });
+      weeklyApi.getWeeklyArenaLeaderboard.mockReset().mockResolvedValue({ season: current, rows: [], totalQualified: 0 });
+      api.listCompetitionDuelReviews.mockClear();
+      await act(async () => root.render(createElement(NuqsTestingAdapter, { hasMemory: true, children:
+        createElement('div', null, createElement(WeeklyArena), createElement(CompetitionDuelReviews, {
+          competitionId: 'event', tableLabel: String, onSaved() {},
+        })),
+      })));
+      const reads = [weeklyApi.getWeeklyArenaMeta, weeklyApi.getWeeklyArenaLeaderboard, api.listCompetitionDuelReviews];
+      for (const read of reads) expect(read).toHaveBeenCalledTimes(1);
+      visibility.mockReturnValue('hidden');
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(32000); });
+      for (const read of reads) expect(read).toHaveBeenCalledTimes(1);
+      visibility.mockReturnValue('visible');
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      for (const read of reads) expect(read).toHaveBeenCalledTimes(2);
+    } finally { visibility.mockRestore(); }
   });
 
   it('opens supervision from the 1v1 management roster using the assigned match', async () => {

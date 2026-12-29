@@ -1,3 +1,4 @@
+import { pollWhileVisible } from './competition-polling';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
@@ -26,14 +27,21 @@ export function CompetitionDuelReviews({ competitionId, tableLabel, onSaved }: {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
-    const load = () => {
-      void listCompetitionDuelReviews(competitionId).then(({ reviews }) => {
-        if (active) { setRows(reviews); setError(false); }
-      }).catch(() => { if (active) setError(true); });
+    let pending: symbol | null = null;
+    const load = async (urgent: boolean) => {
+      if (pending && !urgent) return;
+      const request = pending = Symbol();
+      try {
+        const { reviews } = await listCompetitionDuelReviews(competitionId);
+        if (active && request === pending) { setRows(reviews); setError(false); }
+      } catch {
+        if (active && request === pending) setError(true);
+      } finally {
+        if (request === pending) pending = null;
+      }
     };
-    load();
-    const timer = setInterval(load, 8000);
-    return () => { active = false; clearInterval(timer); };
+    const stop = pollWhileVisible(load, 8000);
+    return () => { active = false; stop(); };
   }, [competitionId, revision]);
   const current = rows.find(item => duelKey(item) === selection) ?? rows[0];
   const target = (item: CompetitionDuelReview) => {

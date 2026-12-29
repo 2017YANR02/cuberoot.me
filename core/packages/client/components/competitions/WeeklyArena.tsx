@@ -1,5 +1,6 @@
 'use client';
 
+import { pollWhileVisible } from './competition-polling';
 import { competitionLoginHref, useCompetitionPath } from './useCompetitionPath';
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -173,9 +174,8 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
         if (!signal.aborted) setBoard(value => ({ key: boardKey, data: value?.key === boardKey ? value.data : null, failed: true }));
       });
     };
-    fetchBoard();
-    const timer = !historical || withinGrace ? window.setInterval(fetchBoard, 10_000) : null;
-    return () => { request.abort(); if (timer !== null) window.clearInterval(timer); };
+    const stop = pollWhileVisible(fetchBoard, !historical || withinGrace ? 10_000 : 0);
+    return () => { request.abort(); stop(); };
   }, [week, scope, offset, boardKey, historical, withinGrace, boardReload]);
   useEffect(() => {
     if (!week || !loggedIn) return;

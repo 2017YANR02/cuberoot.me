@@ -1,5 +1,6 @@
 'use client';
 
+import { pollWhileVisible } from './competition-polling';
 import { useEffect, useState } from 'react';
 import { getWeeklyArenaMeta } from '@/lib/weekly-arena-api';
 
@@ -21,18 +22,15 @@ export function useWeeklyArenaClock() {
         setFailed(false);
       }).catch(() => { if (!signal.aborted) setFailed(true); });
     };
-    load();
-    const timer = window.setInterval(load, 30_000);
-    return () => { window.clearInterval(timer); current.abort(); };
+    const stop = pollWhileVisible(load, 30_000);
+    return () => { stop(); current.abort(); };
   }, []);
   const offset = clock?.offset;
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (offset == null) return;
     const update = () => setTick(performance.now() + offset);
-    update();
-    const timer = window.setInterval(update, 1000);
-    return () => window.clearInterval(timer);
+    return pollWhileVisible(update, 1000);
   }, [offset]);
   return { meta, now: tick || clock?.now || 0, failed };
 }
