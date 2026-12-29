@@ -24,8 +24,9 @@ function SliderView(props: { slider: SliderOpt; onChange: (n: number) => void })
   const handleChange = (v: number) => {
     if (slider.l - 1 <= v && v <= slider.r) props.onChange(v);
   };
+  const anyLabel = t('Any');
   const marks = React.useMemo(() => {
-    const obj = [{ value: slider.l - 1, label: t('Any') }];
+    const obj = [{ value: slider.l - 1, label: anyLabel }];
     for (let i = slider.l; i <= slider.r; i++) {
       let suffix = '';
       if (i === slider.l && slider.extend_l) suffix = '-';
@@ -33,8 +34,7 @@ function SliderView(props: { slider: SliderOpt; onChange: (n: number) => void })
       obj.push({ value: i, label: i.toString() + suffix });
     }
     return obj;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slider.l, slider.r, slider.extend_l, slider.extend_r]);
+  }, [slider.l, slider.r, slider.extend_l, slider.extend_r, anyLabel]);
 
   return (
     <div className="roux-sel-slider">
@@ -43,12 +43,13 @@ function SliderView(props: { slider: SliderOpt; onChange: (n: number) => void })
         <input
           type="range"
           className="roux-sel-range"
+          aria-label={t('Level')}
+          aria-valuetext={marks.find(mark => mark.value === slider.value)?.label}
           min={slider.l - 1}
           max={slider.r}
           step={1}
           value={slider.value}
           onChange={(e) => handleChange(Number(e.target.value))}
-          onFocus={(e) => e.target.blur()}
         />
         <div className="roux-sel-marks">
           {marks.map((m) => (

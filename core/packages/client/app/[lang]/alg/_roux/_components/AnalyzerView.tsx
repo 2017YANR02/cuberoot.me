@@ -84,7 +84,6 @@ function ScrambleView(props: {
         <button
           type="button"
           className="roux-btn roux-btn-primary"
-          onFocus={(evt) => evt.currentTarget.blur()}
           onClick={handleGen}
         >
           {t('Gen')}
@@ -92,7 +91,6 @@ function ScrambleView(props: {
         <button
           type="button"
           className="roux-btn roux-btn-primary"
-          onFocus={(evt) => evt.currentTarget.blur()}
           onClick={handleBegin}
         >
           {t('GO')}

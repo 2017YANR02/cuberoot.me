@@ -163,6 +163,11 @@
 .roux-icon-btn-active {
   color: var(--accent);
 }
+.roux-root :is(.roux-btn, .roux-icon-btn, .roux-sel-mark):focus-visible {
+  outline: none;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
 
 /* ---- modal --------------------------------------------------------------- */
 .roux-modal-overlay {
@@ -306,6 +311,9 @@
 .roux-sel-range {
   width: 100%;
   cursor: pointer;
+}
+.roux-root .roux-sel-range:focus-visible {
+  --timer-range-track: var(--foreground);
 }
 .roux-sel-marks {
   display: flex;

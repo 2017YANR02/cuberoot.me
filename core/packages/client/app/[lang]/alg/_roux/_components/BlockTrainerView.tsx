@@ -253,7 +253,6 @@ function BlockTrainerView(props: { state: AppState; dispatch: React.Dispatch<Act
           <div className="roux-block-space-btn-wrap">
             <button
               type="button"
-              onFocus={(evt) => evt.currentTarget.blur()}
               className="roux-btn roux-btn-primary roux-block-space-btn"
               onClick={handleSpace}
             >

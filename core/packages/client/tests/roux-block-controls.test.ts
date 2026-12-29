@@ -11,6 +11,40 @@ vi.mock('@/app/[lang]/alg/_roux/_components/CubeSim', () => ({ default: () => nu
 vi.mock('@/app/[lang]/alg/_roux/i18n', () => ({ useRT: () => ({ t: (s: string) => s }) }));
 vi.mock('@/lib/theme', () => ({ useEffectiveTheme: () => 'dark' }));
 
+it('keeps keyboard focus on the action and level slider without dispatching trainer shortcuts', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const dispatch = vi.fn();
+  const state = getInitialState('fbdr');
+  state.case.desc = [createAlg('fbdr', "R U' R'", 'fbdr', "R U R'")];
+  const press = (key: string) => document.activeElement!.dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+  );
+  try {
+    act(() => root.render(createElement(BlockTrainerView, { state, dispatch })));
+    const action = host.querySelector<HTMLButtonElement>('.roux-block-space-btn')!;
+    const level = host.querySelector<HTMLInputElement>('input[type=range]')!;
+    action.focus();
+    expect(document.activeElement).toBe(action);
+    expect(press(' ')).toBe(true);
+    expect(press('Enter')).toBe(true);
+    level.focus();
+    expect(document.activeElement).toBe(level);
+    expect(level.getAttribute('aria-label')).toBe('Level');
+    expect(press('ArrowRight')).toBe(true);
+    expect(dispatch).not.toHaveBeenCalled();
+    level.blur();
+    expect(press(' ')).toBe(false);
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'key', content: '#space' });
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 it('offers custom scrambles and toggles the current favorite at 390px', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', (query: string) => ({

@@ -196,7 +196,6 @@ export default function FavListView(props: { state: AppState; dispatch: React.Di
                   <button
                     type="button"
                     className="roux-icon-btn roux-icon-btn-active roux-fav-icon"
-                    onFocus={(e) => e.currentTarget.blur()}
                     onClick={() => play(i)}
                     aria-label={t('Replay')}
                   >
@@ -205,7 +204,6 @@ export default function FavListView(props: { state: AppState; dispatch: React.Di
                   <button
                     type="button"
                     className="roux-icon-btn roux-icon-btn-active roux-fav-icon"
-                    onFocus={(e) => e.currentTarget.blur()}
                     onClick={() => setDialogID(i)}
                     aria-label={t('Delete')}
                   >

@@ -308,7 +308,6 @@ export function CmllTrainerView(props: { state: AppState; dispatch: React.Dispat
             <div className="roux-cmll-showcell">
               <button
                 type="button"
-                onFocus={(evt) => (evt.target as HTMLButtonElement).blur()}
                 className="roux-btn roux-btn-outline roux-cmll-fullbtn"
                 onClick={handleClick}
               >
@@ -335,7 +334,6 @@ export function CmllTrainerView(props: { state: AppState; dispatch: React.Dispat
         <div className="roux-cmll-nextrow">
           <button
             type="button"
-            onFocus={(evt) => (evt.target as HTMLButtonElement).blur()}
             className="roux-btn roux-btn-primary roux-cmll-nextbtn"
             onClick={handleNext}
           >
@@ -466,7 +464,6 @@ export function OllcpTrainerView(props: { state: AppState; dispatch: React.Dispa
             <div className="roux-cmll-showcell">
               <button
                 type="button"
-                onFocus={(evt) => (evt.target as HTMLButtonElement).blur()}
                 className="roux-btn roux-btn-outline roux-cmll-fullbtn"
                 onClick={handleClick}
               >
@@ -493,7 +490,6 @@ export function OllcpTrainerView(props: { state: AppState; dispatch: React.Dispa
         <div className="roux-cmll-nextrow">
           <button
             type="button"
-            onFocus={(evt) => (evt.target as HTMLButtonElement).blur()}
             className="roux-btn roux-btn-primary roux-cmll-nextbtn"
             onClick={handleNext}
           >
