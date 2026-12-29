@@ -388,6 +388,10 @@ function buildCopy(language: MiniProgramLocale) {
     restore: labels.restore, 'battle-history': labels.battleHistory, import: labels.dataImport, statistics: labels.statistics, detail: labels.detail, recap: labels.recap, replay: labels.replayInput.title,
   } };
 }
+function entryPenalties(kind: ReturnType<typeof timerManualEntryKind>) {
+  return kind === 'fmc' ? TIMER_HISTORY_PENALTIES.filter(value => value !== '+2') : TIMER_HISTORY_PENALTIES;
+}
+
 const timerCopy = new Map<MiniProgramLocale, ReturnType<typeof buildCopy>>();
 function copy(language = getMiniProgramLocale()) {
   let labels = timerCopy.get(language);
@@ -462,6 +466,7 @@ interface NativePage {
   inlineScramble?: string;
   inlineDigits?: string;
   manualDraft?: TimerManualEntryDraft;
+  checkingDraft?: TimerManualEntryDraft;
   manualCheck?: ReturnType<typeof setTimeout>;
   manualEditing?: boolean;
   manualSelectionEnd?: number;
@@ -1545,7 +1550,7 @@ function refresh(page: NativePage, history = false) {
     puzzleHintTitle: timerSupportsSmallPuzzleHints(t.event) ? timerSmallPuzzleHintCopy(t.event, language).title
       : t.event === 'sq1' ? labels.sq1Hint : t.event === 'mega' ? labels.megaHint : '',
     source: t.currentSource, officialAvailable: t.officialAvailable, randomDifficultyStatus: t.randomDifficultyStatus,
-    entryPenalties: TIMER_HISTORY_PENALTIES.map(value => value === 'ok' ? 'OK' : value), timingEnabled: t.timingEnabled, manualInput, entryKind,
+    entryPenalties: entryPenalties(entryKind).map(value => value === 'ok' ? 'OK' : value), timingEnabled: t.timingEnabled, manualInput, entryKind,
     manualSelectionEnd: page.manualEditing ? page.manualSelectionEnd ?? 0 : -1,
     manualInputFocused: t.currentSource === 'manual' && !!page.manualEditing,
     manualEditing: t.currentSource === 'manual' && (Boolean(page.manualEditing) || !t.scramble),
@@ -1636,7 +1641,7 @@ function generate(page: NativePage, event?: string) {
 }
 export function createNativeTimerPageOptions({ solutionHints = true } = {}): WechatMiniprogram.Page.Options<Record<string, unknown>, WechatMiniprogram.Page.CustomOption> {
   return {
-    data: { inlineKeys: TIMER_QUICK_KEYS, inlineKeysOpen: false, inlineTime: '', nativeTimerPage: true, solutionHints, appearanceStyle: '', appearanceScheme: 'light', settingsSliderAccent: '#a94f31', settingsSliderTrack: '#e5e5e5', cloudError: '', copy: copy(), display: '0.000', phase: 'idle', scramble: '', generating: true, sheet: '', settingsCategory: 'timer', settingsCategoryIndex: 0, playerCountIndex: 0, netCode: '', summary: { rows: [] } },
+    data: { inlineKeys: [...TIMER_QUICK_KEYS, '+2', 'DNF', 'DNS'], inlineKeysOpen: false, inlineTime: '', nativeTimerPage: true, solutionHints, appearanceStyle: '', appearanceScheme: 'light', settingsSliderAccent: '#a94f31', settingsSliderTrack: '#e5e5e5', cloudError: '', copy: copy(), display: '0.000', phase: 'idle', scramble: '', generating: true, sheet: '', settingsCategory: 'timer', settingsCategoryIndex: 0, playerCountIndex: 0, netCode: '', summary: { rows: [] } },
     onLoad() {
       ensureNativeTimer(this as unknown as NativePage);
     },
@@ -3734,6 +3739,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const p = this as unknown as NativePage, draft = p.manualDraft;
       const key = manualFields.find(field => field === e.currentTarget.dataset.field);
       if (p.sheet !== 'manual' || !draft || !key) return;
+      p.checkingDraft = undefined;
       draft[key] = e.detail.value;
       const validation = validateTimerManualEntry(draft);
       const labels = timerManualEntryCopy(getMiniProgramLocale());
@@ -3749,7 +3755,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const solution = draft.fmcSolution;
       p.manualCheck = setTimeout(() => {
         p.manualCheck = undefined;
-        void checkTimerFmcSolvedness(scramble, fmc).then(result => {
+        void checkTimerFmcSolvedness(scramble, fmc).catch(() => 'unchecked' as const).then(result => {
           if (!p.active || p.sheet !== 'manual' || p.manualDraft !== draft
             || draft.fmcSolution !== solution || (draft.scramble.trim() || draft.currentScramble) !== scramble) return;
           const text = result === 'solved' ? labels.fmcSolved(fmc.count) : result === 'unsolved'
@@ -3761,8 +3767,10 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     changeEntryPenalty(e: WechatMiniprogram.PickerChange) {
       const p = this as unknown as NativePage;
       const index = Number(e.detail.value);
-      const value = TIMER_HISTORY_PENALTIES[index];
-      if (p.sheet !== 'manual' || !p.manualDraft || !value) return;
+      if (p.sheet !== 'manual' || !p.manualDraft) return;
+      const value = entryPenalties(timerManualEntryKind(p.manualDraft.event))[index];
+      if (!value) return;
+      p.checkingDraft = undefined;
       p.manualDraft.penalty = value;
       this.setData({ entryPenaltyIndex: index, formError: '' });
     },
@@ -3775,9 +3783,16 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       if (!this.data.inlineKeysOpen || t?.inputMode !== 'manual' || timerManualEntryKind(t.event) !== 'time' || t.busy || t.loading || !t.canUseCurrentScramble) return;
       const key = e.currentTarget.dataset.key;
       const digits = p.inlineDigits ?? '';
+      if (!key) return;
       if (key !== '✓') {
-        p.inlineDigits = key === '⌫' ? digits.slice(0, -1) : digits + key;
-        this.setData({ inlineTime: timerQuickTimeText(p.inlineDigits) });
+        const raw = digits === 'DNF' || digits === 'DNS' ? '' : digits;
+        const penalized = raw.endsWith('+2');
+        const time = penalized ? raw.slice(0, -2) : raw;
+        if (key === '⌫') p.inlineDigits = penalized ? time : time.slice(0, -1);
+        else if (key === '+2') p.inlineDigits = penalized ? time : time + key;
+        else if (key === 'DNF' || key === 'DNS') p.inlineDigits = key;
+        else p.inlineDigits = time + key + (penalized ? '+2' : '');
+        this.setData({ inlineTime: timerQuickTimeText(p.inlineDigits ?? '') });
         return;
       }
       if (!digits) return;
@@ -3789,12 +3804,35 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       refresh(p, true);
       this.setData({ inlineTime: '', inlineKeysOpen: true });
     },
-    saveDraft() {
+    async saveDraft() {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || t.busy) return;
       const value = p.draft ?? '';
       if (p.sheet === 'manual') {
-        const entry = p.manualDraft ? validateTimerManualEntry(p.manualDraft) : null;
+        const draft = p.manualDraft;
+        const entry = draft ? validateTimerManualEntry(draft) : null;
+        if (draft && entry?.value?.penalty === 'ok' && entry.fmc && draft.fmcSolution.trim()) {
+          const labels = timerManualEntryCopy(getMiniProgramLocale());
+          if (entry.fmc.kind !== 'parsed') {
+            this.setData({ formError: labels.error('fmc-solution-invalid') });
+            return;
+          }
+          if (p.checkingDraft === draft) return;
+          // A changed field invalidates this exact snapshot, including a count override.
+          const pending = { ...draft };
+          p.manualDraft = p.checkingDraft = pending;
+          if (p.manualCheck) clearTimeout(p.manualCheck);
+          p.manualCheck = undefined;
+          const fmc = entry.fmc;
+          this.setData({ entryPreview: labels.fmcChecking(fmc.count) });
+          const status = await checkTimerFmcSolvedness(entry.value.scramble, fmc).catch(() => 'unchecked' as const);
+          if (!p.active || p.sheet !== 'manual' || p.nativeTimer !== t || p.manualDraft !== pending || p.checkingDraft !== pending) return;
+          p.checkingDraft = undefined;
+          if (status !== 'solved') {
+            this.setData({ formError: status === 'unsolved' ? labels.fmcUnsolved(fmc.count) : labels.fmcUnchecked(fmc.count), entryPreview: '' });
+            return;
+          }
+        }
         const saved = entry ? entry.value && t.saveManualEntry(entry.value) : t.manualEntry(value);
         if (!saved) {
           this.setData({ formError: timerManualEntryCopy(getMiniProgramLocale()).error(entry?.error ?? 'time-invalid') }); return;

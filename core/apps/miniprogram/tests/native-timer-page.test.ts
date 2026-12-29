@@ -133,7 +133,8 @@ function fixture(useWca = false, now?: () => number, solutionHints = true) {
     changeDetailPenalty(event: WechatMiniprogram.PickerChange): void;
     resultAction(event: WechatMiniprogram.TouchEvent): void;
     draftInput(event: WechatMiniprogram.Input): void;
-    saveDraft(): void;
+    saveDraft(): Promise<void>;
+    changeEntryPenalty(event: WechatMiniprogram.PickerChange): void;
     seekSolverStep(event: WechatMiniprogram.TouchEvent): void;
     copySolverScramble(): void;
     copySolverSteps(): void;
@@ -240,6 +241,49 @@ describe('native timer source sheet lifecycle', () => {
     expect(timer.records).toContainEqual(expect.objectContaining({ timeMs: 9870, scramble: 'R2 F2' }));
     page.toggleInlineKeys();
     expect(page.data.inlineKeysOpen).toBe(false);
+  });
+
+  it('edits and commits quick penalties with the displayed numeric time', () => {
+    const { page, timer } = fixture();
+    timer.settings.manualInput = true;
+    timer.settings.timingEnabled = false;
+    timer.setManualScrambles('R U\nF U\nB U');
+    page.toggleInlineKeys();
+    const press = (key: string) => page.pressInlineKey(event({ key }));
+    for (const key of ['1', '2', '+2', '3', '4']) press(key);
+    expect(page.data.inlineTime).toBe('12.34+2');
+    press('⌫');
+    expect(page.data.inlineTime).toBe('12.34');
+    press('+2'); press('✓');
+    expect(timer.records[0]).toMatchObject({ penalty: '+2', timeMs: 12340 });
+    for (const key of ['DNF', 'DNS']) {
+      press(key); press('✓');
+      expect(timer.records.at(-1)).toMatchObject({ penalty: key, timeMs: 0 });
+    }
+    timer.dispose();
+  });
+
+  it.each(['DNF', 'DNS', 'ok'])('rejects unsolved FMC submissions then accepts %s', async penalty => {
+    vi.useFakeTimers();
+    const { page, timer } = fixture();
+    try {
+      page.openSheet(event({ sheet: 'project' }));
+      page.selectProject(event({ id: '333fm' }));
+      vi.advanceTimersByTime(20);
+      timer.setManualScrambles('R U');
+      page.openSheet(event({ sheet: 'manual' }));
+      expect(page.data.entryPenalties).toEqual(['OK', 'DNF', 'DNS']);
+      const edit = (field: string, value: string) => page.changeManualEntry({ currentTarget: { dataset: { field } }, detail: { value } } as unknown as WechatMiniprogram.Input);
+      edit('scramble', 'R U'); edit('fmcSolution', "R' U'");
+      await page.saveDraft();
+      expect(timer.records).toHaveLength(0);
+      expect(page.data.formError).toBeTruthy();
+      if (penalty === 'ok') edit('fmcSolution', "U' R'");
+      else page.changeEntryPenalty({ detail: { value: penalty === 'DNF' ? '1' : '2' } } as unknown as WechatMiniprogram.PickerChange);
+      await Promise.all([page.saveDraft(), page.saveDraft()]);
+      expect(timer.records).toHaveLength(1);
+      expect(timer.records[0].penalty).toBe(penalty);
+    } finally { timer.dispose(); vi.clearAllTimers(); vi.useRealTimers(); }
   });
 
   it('uses the canonical special project score formats during native entry', () => {

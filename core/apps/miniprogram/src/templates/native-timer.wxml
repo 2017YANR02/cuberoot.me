@@ -243,12 +243,12 @@
       </button>
       <template wx:if="{{layoutEditing}}" is="nt-layout-handles" data="{{region: 'timerGap', copy: copy}}" />
     </view>
-    <block wx:elif="{{manualInput && entryKind === 'time'}}">
+    <view class="nt-manual-keypad" wx:elif="{{manualInput && entryKind === 'time'}}">
       <button class="nt-manual-input {{inlineKeysOpen ? 'nt-manual-focused' : ''}}" aria-label="{{copy.manualEntry}} {{inlineTime}}" disabled="{{generating || layoutEditing || !canUseCurrentScramble}}" catchtap="toggleInlineKeys" hover-class="press-feedback">{{inlineTime}}</button>
       <view class="nt-quick-keys" wx:if="{{inlineKeysOpen}}">
         <button wx:for="{{inlineKeys}}" wx:key="*this" data-key="{{item}}" catchtap="pressInlineKey" aria-label="{{item === '✓' ? copy.save : item === '⌫' ? copy.entry.backspace : item}}" disabled="{{generating || !canUseCurrentScramble || (!inlineTime && (item === '✓' || item === '⌫'))}}" hover-class="press-feedback">{{item}}</button>
       </view>
-    </block>
+    </view>
     <button wx:elif="{{entryKind !== 'time'}}" class="nt-clock nt-manual-entry" bindtap="openSheet" data-sheet="manual" disabled="{{generating || layoutEditing || !canUseCurrentScramble}}" hover-class="press-feedback">{{copy.manualEntry}}</button>
   </view>
   <view data-timer-surface="stage" class="nt-solo-below">
@@ -1339,8 +1339,8 @@
         </block>
         <block wx:else>
           <view class="nt-entry-field"><text>{{copy.entry.time}}</text><input value="{{manualDraft.time}}" data-field="time" bindinput="changeManualEntry" placeholder="{{copy.entry.timePlaceholder}}" /></view>
-          <view class="nt-setting"><text>{{copy.entry.penalty}}</text><picker value="{{entryPenaltyIndex}}" range="{{entryPenalties}}" bindchange="changeEntryPenalty"><view class="nt-control">{{entryPenalties[entryPenaltyIndex]}}</view></picker></view>
         </block>
+        <view wx:if="{{entryKind !== 'mbld'}}" class="nt-setting"><text>{{copy.entry.penalty}}</text><picker value="{{entryPenaltyIndex}}" range="{{entryPenalties}}" bindchange="changeEntryPenalty"><view class="nt-control">{{entryPenalties[entryPenaltyIndex]}}</view></picker></view>
         <text wx:if="{{entryPreview}}" class="nt-hint">{{entryPreview}}</text>
         <view class="nt-entry-field"><text>{{copy.entry.scramble}}</text><textarea class="nt-draft" value="{{manualDraft.scramble}}" data-field="scramble" bindinput="changeManualEntry" placeholder="{{manualDraft.currentScramble}}" maxlength="-1" /></view>
         <view class="nt-entry-field"><text>{{entryKind === 'fmc' ? copy.entry.fmcComment : copy.entry.comment}}</text><input value="{{manualDraft.comment}}" data-field="comment" bindinput="changeManualEntry" placeholder="{{copy.entry.commentPlaceholder}}" /></view>
