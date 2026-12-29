@@ -11,15 +11,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Flag } from './Flag';
 import { ClearButton } from './ClearButton';
 import AppLink from './AppLink';
-import { extractCompIdFromUrl } from './CompPicker';
+import { CompPickerSummary, extractCompIdFromUrl } from './CompPicker';
 import { loadCompetitionSearch, searchComps, isCancelledComp, type Comp } from '@/lib/comp-search';
 import { compLinkProps } from '@/lib/comp-link';
 import { personFlagIso2 } from '@/lib/country-flags';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { useFlagData } from '@/hooks/useFlagData';
-import { localizeCompName } from '@/lib/comp-localize';
-import { localizeCity } from '@/lib/city-localize';
-import { formatDateRangeIso } from '@/lib/wca-date';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { searchPersons, getPerson, WCA_ID_REGEX, type WcaPersonLite } from '@/lib/wca-api';
 import { loadPersonsIndex, searchLocalPersons, isPersonsIndexReady } from '@cuberoot/shared/persons-index';
@@ -238,7 +235,6 @@ export function CompCuberPicker({
               <div className="cuber-search-section-label">{tr({ zh: '比赛', en: 'Competitions'
             })}</div>
               {compResults.map(c => {
-                const displayName = localizeCompName(c.id, c.name, !!isZh);
                 const cancelled = isCancelledComp(c);
                 return (
                   <AppLink
@@ -250,15 +246,7 @@ export function CompCuberPicker({
                     className={`comp-picker-item${cancelled ? ' is-cancelled' : ''}`}
                     onClick={() => setOpen(false)}
                   >
-                    <Flag iso2={c.country} />
-                    <span className="comp-picker-main">
-                      <span className="comp-picker-name">{displayName}</span>
-                      <span className="comp-picker-meta">
-                        <span className="comp-picker-id">{c.id}</span>
-                        {c.city ? <>&ensp;{localizeCity(c.city, !!isZh, c.country)}</> : null}
-                        {' '}{formatDateRangeIso(c.start_date, c.end_date)}
-                      </span>
-                    </span>
+                    <CompPickerSummary comp={c} isZh={!!isZh} />
                   </AppLink>
                 );
               })}

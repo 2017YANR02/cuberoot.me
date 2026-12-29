@@ -123,7 +123,7 @@ export function CompCard({ comp, isZh, lang, pill, registrationTiming, dimmed, f
   const displayName = compactDetails && isZh && comp.country.toUpperCase() === 'CN' && !name.endsWith('联赛')
     ? name.replace(/(?:公开赛|赛)$/, '') : name;
   const city = !compactDetails && comp.city ? (isZh ? localizeCity(comp.city, true, comp.country) : comp.city) : '';
-  const dateStr = formatDateRangeIso(comp.start_date, comp.end_date || comp.start_date).replace(/20\d\d-/g, '');
+  const dateStr = formatDateRangeIso(comp.start_date, comp.end_date || comp.start_date);
   const events = useMemo(
     () => [...new Set((comp.events ?? []).map(toWcaEventId).filter(Boolean))]
       .sort((a, b) => (EVENT_RANK.get(a) ?? 99) - (EVENT_RANK.get(b) ?? 99)),
