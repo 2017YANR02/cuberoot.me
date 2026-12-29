@@ -62,12 +62,16 @@ function CompetitionDistributions() {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   const router = useRouter();
-  const navigate = (to: string) => router.push(localizedCompetitionHref(to));
   const [comps, setComps] = useState<Comp[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [country, setCountry] = useState('');
   const [event, setEvent] = useState('');
+  const openMonth = (year: number, month: number) => {
+    const params = new URLSearchParams({ year: String(year), month: String(month) });
+    if (country) params.set('country', country);
+    router.push(localizedCompetitionHref('/wca/comp?' + params));
+  };
   const [granularity, setGranularity] = useState<'month' | 'year'>('month');
   const [view, setView] = useState({ start: 0, end: 1 });
 
@@ -115,17 +119,18 @@ function CompetitionDistributions() {
 
   const series = useMemo(() => {
     if (years.length === 0) return [] as { year: number; month: number; count: number }[];
+    const minY = Math.min(...years);
     const maxY = Math.max(...years);
     const out: { year: number; month: number; count: number }[] = [];
     if (granularity === 'month') {
-      for (let y = 2003; y <= maxY; y++) {
-        for (let m = (y === 2003 ? 8 : 1); m <= 12; m++) {
+      for (let y = minY; y <= maxY; y++) {
+        for (let m = 1; m <= 12; m++) {
           const key = `${y}-${String(m).padStart(2, '0')}`;
           out.push({ year: y, month: m, count: yearMonthGrid.get(key) ?? 0 });
         }
       }
     } else {
-      for (let y = 2003; y <= maxY; y++) {
+      for (let y = minY; y <= maxY; y++) {
         let total = 0;
         for (let m = 1; m <= 12; m++) {
           total += yearMonthGrid.get(`${y}-${String(m).padStart(2, '0')}`) ?? 0;
@@ -252,7 +257,7 @@ function CompetitionDistributions() {
         <div className="cs-summary">
           {tr({
             zh: `共 ${totalComps.toLocaleString()} 场比赛 ${years.length} 年 ${uniqueCountryCount.toLocaleString()} 个国家`,
-            en: `${totalComps.toLocaleString()} comps ${years.length} yrs ${uniqueCountryCount.toLocaleString()} countries`,
+            en: `${totalComps.toLocaleString()} ${totalComps === 1 ? 'competition' : 'competitions'} ${years.length} ${years.length === 1 ? 'year' : 'years'} ${uniqueCountryCount.toLocaleString()} ${uniqueCountryCount === 1 ? 'country' : 'countries'}`,
           })}
         </div>
       </div>
@@ -291,7 +296,7 @@ function CompetitionDistributions() {
                   const count = yearMonthGrid.get(key) ?? 0;
                   const clickable = count > 0;
                   const onClick = clickable
-                    ? () => navigate(`/wca/comp?year=${y}&month=${month}`)
+                    ? () => openMonth(y, month)
                     : undefined;
                   return (
                     <rect
@@ -338,10 +343,7 @@ function CompetitionDistributions() {
             granularity={granularity}
             view={view}
             onViewChange={setView}
-            onPointClick={(year, month) => {
-              if (granularity === 'month') navigate(`/wca/comp?year=${year}&month=${month}`);
-              else navigate(`/wca/comp?year=${year}&month=1`);
-            }}
+            onPointClick={(year, month) => openMonth(year, month || 1)}
           />
         </section>
       )}
