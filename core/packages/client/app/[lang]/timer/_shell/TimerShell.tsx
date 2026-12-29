@@ -45,6 +45,7 @@ import { parseTrainingAssignmentDestination } from '@/lib/training-evidence';
 import { useIsAdmin } from '@/lib/auth-store';
 import TimerPresencePanel from '../_components/TimerPresencePanel';
 import { useTimerPresence, type TimerPresenceReport } from '../_lib/presence';
+import type { BattlePlayersMenu } from './useBattleToolbar';
 import { TimerPlayersSelect, type TimerPlayersValue } from '@cuberoot/timer-ui';
 import './timer-training-workspace.css';
 import './timer-toolbar-spacing.css';
@@ -144,10 +145,10 @@ export default function TimerShell() {
     if (isNet) void setEventParam(null, { history: 'replace' });
   }, [isNet, setEventParam]);
 
-  const playersControl = (menu?: { open: boolean; onOpenChange(open: boolean): void }) => (
+  const playersControl = (menu?: BattlePlayersMenu) => (
     <TimerPlayersSelect {...menu}
       className="timer-practice-players"
-      value={(isNet ? 'net' : playerCount) as TimerPlayersValue}
+      value={menu?.value ?? (isNet ? 'net' : playerCount as TimerPlayersValue)}
       onChange={(value) => {
         if (value === 'net' && installedCommunityDisabled()) return;
         // 切离联机模式顺手清 ?room(否则 room 参数会把 players=1 又拽回联机);

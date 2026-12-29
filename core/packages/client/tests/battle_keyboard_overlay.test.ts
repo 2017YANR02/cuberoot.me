@@ -107,6 +107,46 @@ describe('battle overlay keyboard suppression', () => {
     }
   });
 
+  it.each([[2, 3], [2, 4], [4, 2]])('retains an active roster when navigation requests %i to %i', async (from, to) => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const render = (playerCount: number) => act(async () => root.render(createElement(NuqsTestingAdapter, {
+      children: createElement(BattleView, {
+        playerCount,
+        playersControl: menu => createElement(TimerPlayersSelect, {
+          ariaLabel: 'Players', value: 2, playerLabel: String, onlineLabel: 'Online', ...menu,
+        }),
+      }),
+    })));
+    const trigger = () => host.querySelector<HTMLButtonElement>('.shell-players-select button')!;
+    const active = (isInspecting: boolean, isTiming: boolean) => act(() => {
+      const players = [...useBattleStore.getState().players];
+      players[from - 1] = { ...players[from - 1], isInspecting, isTiming, inspectionStart: performance.now() };
+      useBattleStore.setState({ players });
+    });
+    try {
+      await render(from);
+      expect(trigger().disabled).toBe(false);
+      active(true, false);
+      expect(trigger().disabled).toBe(true);
+      await render(to);
+      for (const inspecting of [true, false]) {
+        active(inspecting, !inspecting);
+        expect(trigger().disabled).toBe(true);
+        expect(trigger().textContent).toContain(String(from));
+        expect(host.querySelectorAll('.player-area')).toHaveLength(from);
+        expect(useBattleStore.getState().playerCount).toBe(from);
+      }
+      active(false, false);
+      expect(trigger().disabled).toBe(false);
+      expect(host.querySelectorAll('.player-area')).toHaveLength(to);
+      expect(useBattleStore.getState().playerCount).toBe(to);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
   it.each([2, 3, 4])('guards player count, content and scramble source menus for %i players', async playerCount => {
     const host = document.body.appendChild(document.createElement('div'));
     const root = createRoot(host);

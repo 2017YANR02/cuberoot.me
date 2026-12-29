@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
 type Menu = { open: boolean; onOpenChange(open: boolean): void };
-export type BattlePlayersControl = (control: Menu) => ReactNode;
+export type BattlePlayersMenu = Menu & { disabled?: boolean; value?: 2 | 3 | 4 };
+export type BattlePlayersControl = (control: BattlePlayersMenu) => ReactNode;
 
 /** Opening a second picker may be followed by a late close from the first one. */
 export function useBattleToolbar(eventLocked = false) {

@@ -618,10 +618,10 @@ interface BattleViewProps {
   onPresenceChange?: (report: TimerPresenceReport) => void;
 }
 
-export default function BattleView({ playerCount, playersControl, presenceControl, onPresenceChange, onPracticeSelect }: BattleViewProps) {
+export default function BattleView({ playerCount: requestedCount, playersControl, presenceControl, onPresenceChange, onPracticeSelect }: BattleViewProps) {
   const { i18n } = useTranslation();
   const store = useBattleStore();
-  const { mode } = store;
+  const { mode, playerCount } = store;
   useTimerBattleOrientation(playerCount, store.setLayout, mode === '1v1');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [vsHistoryOpen, setVsHistoryOpen] = useState(false);
@@ -716,10 +716,11 @@ export default function BattleView({ playerCount, playersControl, presenceContro
   const layoutBusy = store.players.slice(0, playerCount).some(player =>
     player.isTiming || player.isInspecting || player.isReady || player.canStart || player.pointerId !== null);
 
-  // NOTE: 人数由 URL 驱动(TimerShell),store 跟随同步
+  // History navigation can still change the requested count while the picker
+  // is disabled. Render the accepted roster and retry once all pads are free.
   useEffect(() => {
-    useBattleStore.getState().setPlayerCount(playerCount);
-  }, [playerCount]);
+    if (!layoutBusy) useBattleStore.getState().setPlayerCount(requestedCount);
+  }, [requestedCount, layoutBusy]);
 
   // All local players use one event; old comma-separated URLs use their first event.
   const [eventsParam, setEventsParam] = useQueryState('event', parseAsString.withOptions({ history: 'replace' }));
@@ -868,7 +869,7 @@ export default function BattleView({ playerCount, playersControl, presenceContro
       eventControl: <BattleEventButton playerId={0} />,
       onSettings: handleSettingsClick,
       onHistory: () => setVsHistoryOpen(true),
-      controls: <>{playersControl?.(toolbar.menu('players'))}<TimerBattlePracticeControls event={battleToTimerEvent(store.puzzleIds[0])}
+      controls: <>{playersControl?.({ ...toolbar.menu('players'), disabled: layoutBusy, value: playerCount as 2 | 3 | 4 })}<TimerBattlePracticeControls event={battleToTimerEvent(store.puzzleIds[0])}
         language={language} disabled={layoutBusy || blockingOverlay}
         contentMenu={toolbar.menu('content')} sourceMenu={toolbar.menu('source')}
         source={settings.scrambleSource === 'wca' ? 'wca' : 'random'}
