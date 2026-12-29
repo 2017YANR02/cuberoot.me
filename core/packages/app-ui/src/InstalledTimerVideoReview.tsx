@@ -1,7 +1,7 @@
 import type { NativeReviewProcessing, ReviewResult } from '@cuberoot/timer-ui/video/review';
 import { reviewForStorage } from './review-for-storage';
 import { LocalVideoReview } from './LocalVideoReview';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AppearancePreferences } from '@cuberoot/shared/appearance';
 import { isVideoReviewSnapshot, VIDEO_SHARE_MAX_BYTES, videoShareId } from '@cuberoot/shared/timer/video-share';
 import { TimerRoomDialog, useTimerConfirm } from '@cuberoot/timer-ui';
@@ -76,7 +76,11 @@ export function InstalledTimerVideoReview({processing, ...props}: ReviewProps & 
   if (processing) return <LocalVideoReview {...props} onSave={onSave} processing={processing} />;
   return <EmbeddedReview {...props} onSave={onSave} />;
 }
-function EmbeddedReview({cubeComparison, language, origin, scramble, appearance, shareTransport, onSave, onClose, onDismissChange}: ReviewProps) {
+function EmbeddedReview({cubeComparison, language, origin, scramble, appearance, shareTransport, onSave, onClose, onDismissChange, onDialogVisibilityChange}: ReviewProps) {
+  useLayoutEffect(() => {
+    onDialogVisibilityChange?.(true);
+    return () => onDialogVisibilityChange?.(false);
+  }, [onDialogVisibilityChange]);
   const title = { zh: '视频复盘', en: 'Video review' }[language];
   const expectedOrigin = useMemo(() => new URL(origin).origin, [origin]);
   const [src] = useState(() => {

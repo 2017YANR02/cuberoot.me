@@ -288,6 +288,7 @@ it('bridges EmbeddedReview clipboard allow, onSave, shareTransport, timeout retr
   let authToken: string | null = 'secret-host-token';
   const copy = vi.fn(async () => {});
   const origin = 'https://cuberoot.me';
+  const visibility = vi.fn();
   const validReview: ReviewResult = {
     text: 'R U // cross',
     scramble: "U' R'",
@@ -314,6 +315,7 @@ it('bridges EmbeddedReview clipboard allow, onSave, shareTransport, timeout retr
       scramble: "U' R'",
       appearance: null,
       onSave,
+      onDialogVisibilityChange: visibility,
       onClose,
       onDismissChange: next => { dismiss = next; },
       shareTransport: {
@@ -324,6 +326,7 @@ it('bridges EmbeddedReview clipboard allow, onSave, shareTransport, timeout retr
         copy,
       },
     })));
+    expect(visibility.mock.calls).toEqual([[true]]);
     const iframe = () => document.querySelector('iframe')!;
     expect(iframe().getAttribute('allow')).toContain('clipboard-write');
     expect(iframe().src).toContain('shareHost=1');
@@ -335,6 +338,7 @@ it('bridges EmbeddedReview clipboard allow, onSave, shareTransport, timeout retr
     const retryBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Retry')!;
     await act(async () => { retryBtn.click(); });
     expect(document.body.textContent).toContain('Loading video review');
+    expect(visibility.mock.calls).toEqual([[true]]);
 
     const fakeWindow = { postMessage: vi.fn() } as unknown as Window;
     Object.defineProperty(iframe(), 'contentWindow', { value: fakeWindow, configurable: true });
@@ -436,6 +440,7 @@ it('bridges EmbeddedReview clipboard allow, onSave, shareTransport, timeout retr
     vi.useRealTimers();
     vi.unstubAllGlobals();
   }
+  expect(visibility.mock.calls).toEqual([[true], [false]]);
 });
 
 it('shows importing feedback, forwards transform to reconstruct & player, and supports reliable PNG download & copy', async () => {
