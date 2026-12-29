@@ -652,6 +652,8 @@
 /* ── 顶栏地点搜索 ── */
 .globe-page .globe-search {
     position: relative;
+    /* The results extend over later rows when the toolbar wraps. */
+    z-index: 2;
     isolation: isolate;
     display: inline-flex;
     align-items: center;
@@ -687,6 +689,7 @@
     background: rgba(255, 255, 255, 0.1);
 }
 .globe-page .globe-search-results {
+    min-width: min(222px, 54vw);
     position: absolute;
     left: 0;
     right: 0;
@@ -1534,6 +1537,7 @@
 
 @media (max-width: 640px) {
     .globe-page .globe-title-compact { font-size: 0.85rem; }
+    .globe-page .globe-topbar-spacer { display: none; }
     .globe-page .globe-topbar { padding: max(0.4rem, var(--sat)) max(0.55rem, var(--sar)) 0.4rem max(0.55rem, var(--sal)); gap: 0.35rem; }
 }
 
