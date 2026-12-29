@@ -87,6 +87,11 @@ static void cancelSwipe(void){
     gesture=(PadSwipe){.blocked=true};
 }
 static void pollSwipe(void){
+    if(!extensionID){
+        if(gesture.moving)cancelSwipe();
+        owner=NULL;
+        return;
+    }
     if(!swipeLink.running){
         readyForSwipe=false;
         if(gesture.moving)cancelSwipe();
@@ -119,7 +124,8 @@ static void handlePad(void *device,PadSample sample){
     }
     lastSample=now();
     if(sample.n<3)owner=NULL;
-    if(sample.n>=3&&!gesture.start.n&&(!readyForSwipe||!overWindows()))cancelSwipe();
+    // Do not commit a late lift after the cursor has left the extension.
+    if(!gesture.blocked&&(!readyForSwipe||!overWindows()))cancelSwipe();
     bool wasMoving=gesture.moving;
     int old=gesture.position,code=swipeStep(&gesture,sample);
     if(!code)return;

@@ -2,6 +2,8 @@
 #import "../desktop-bridge/windows-keys.h"
 #import "../desktop-bridge/virtual-display.h"
 
+void MiniSetSwipeDisplay(CGDirectDisplayID display);
+
 // Stable identities distinguish the login desktop from per-session outputs.
 typedef NS_ENUM(unsigned, MiniOutput) {
     MiniOutputWindows = 878, MiniOutputStudio = 879, MiniOutputPrimary = 880

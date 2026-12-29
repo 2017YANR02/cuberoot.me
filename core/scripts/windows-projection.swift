@@ -180,6 +180,27 @@ private final class VideoReader {
 private final class ProjectionWindow: NSWindow {
     var stop: (() -> Void)?
     var switchMode: (() -> Void)?
+    // Extending the Windows desktop creates a display on the PC. It does
+    // not give the video receiver exclusive use of the Mac's workspace.
+    static func previewFrame(on screen: NSScreen, avoiding workspace: NSWindow?) -> CGRect {
+        let area = screen.visibleFrame.insetBy(dx: 16, dy: 16)
+        let video = CGSize(width: 16, height: 9)
+        let maxWidth = min(960, area.width * 0.48)
+        var slot = area
+        if let workspace, workspace.isVisible, workspace.screen == screen {
+            let frame = workspace.frame
+            let left = frame.minX - area.minX - 16
+            let right = area.maxX - frame.maxX - 16
+            if max(left, right) >= 480 {
+                slot.size.width = max(left, right)
+                if right >= left { slot.origin.x = area.maxX - right }
+            }
+        }
+        slot.size.height -= 48 // Leave space for the native title bar.
+        let width = min(maxWidth, slot.width)
+        let box = CGRect(x: slot.maxX - width, y: slot.minY, width: width, height: slot.height)
+        return AVMakeRect(aspectRatio: video, insideRect: box).integral
+    }
     @objc func toggleMode() { switchMode?() }
     @objc func disconnect() { stop?() }
     override var canBecomeKey: Bool { true }
@@ -188,6 +209,9 @@ private final class ProjectionWindow: NSWindow {
     }
     override func cancelOperation(_ sender: Any?) { stop?() }
     override func performClose(_ sender: Any?) { stop?() }
+    override func close() {
+        if let stop { stop() } else { super.close() }
+    }
 }
 
 final class WindowsProjection: ObservableObject {
@@ -241,14 +265,23 @@ final class WindowsProjection: ObservableObject {
         received = 0
         last = Date()
         message = localized("正在连接 Windows…", "Connecting to Windows…")
-        let panel = ProjectionWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        // Background scene changes can arrive with no main window.
+        let workspace = NSApp.windows.first { $0.isMainWindow && $0.screen == screen }
+            ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain && $0.screen == screen }
+        let windowed = direct || workspace != nil || screen == NSScreen.screens.first
+        let frame = windowed ? ProjectionWindow.previewFrame(on: screen, avoiding: workspace) : screen.frame
+        let style: NSWindow.StyleMask = windowed ? [.titled, .closable, .miniaturizable, .resizable] : .borderless
+        let panel = ProjectionWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
         panel.title = "Alienware M17 R4"
-        panel.level = .statusBar
+        if windowed {
+            panel.collectionBehavior = [.fullScreenPrimary]
+            panel.contentMinSize = CGSize(width: 480, height: 270)
+            panel.contentAspectRatio = CGSize(width: 16, height: 9)
+        }
         panel.backgroundColor = .black
         panel.stop = { [weak self] in self?.stop() }
         if direct {
-            // On the Mini the projection can cover the only physical screen.
             panel.switchMode = { [weak self] in
                 self?.stop()
                 self?.startOnMini(mirror: !mirror)
@@ -270,16 +303,33 @@ final class WindowsProjection: ObservableObject {
         panel.contentView?.wantsLayer = true
         fx?.view.drawableSize = size
         window = panel
+        // Present once. Minimize, resize, Spaces and keyboard focus then
+        // belong to the user, even if the decoder switches to its fallback.
+        var presented = false
+        let present = { [weak panel, weak workspace] in
+            guard !presented, let panel else { return }
+            presented = true
+            if windowed {
+                if let workspace, workspace.isVisible, panel.frame.intersects(workspace.frame) {
+                    panel.order(.below, relativeTo: workspace.windowNumber)
+                } else {
+                    panel.orderFront(nil)
+                }
+            } else {
+                panel.makeKeyAndOrderFront(nil)
+            }
+        }
         let renderer = layer.sampleBufferRenderer
         let source = pipe.fileHandleForReading
         DispatchQueue.global(qos: .userInteractive).async { [weak self] in
-            var count = 0, previous = 0
+            var count = 0, previous = 0, firstSample = true
             var began = ProcessInfo.processInfo.systemUptime
             let reader = VideoReader { [weak self] sample in
-                if direct && count == 0 && previous == 0 {
+                if firstSample {
+                    firstSample = false
                     DispatchQueue.main.async { [weak self] in
-                        guard let self, self.process === task, let panel = self.window, !panel.isVisible else { return }
-                        panel.makeKeyAndOrderFront(nil)
+                        guard self?.process === task else { return }
+                        present()
                     }
                 }
                 if let fx, !fx.stats.0 { fx.decode(sample) }
@@ -314,10 +364,6 @@ final class WindowsProjection: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             guard let self, let panel = self.window else { return }
             guard let target = Self.studioDisplay else { self.stop(); return }
-            if !direct && self.scaler != nil && !panel.isVisible && Date().timeIntervalSince(self.last) > 0.6 {
-                panel.setFrame(target.frame, display: true)
-                panel.makeKeyAndOrderFront(nil)
-            }
             if renderer.status == .failed || (self.received == 0 && Date().timeIntervalSince(self.last) > 18) {
                 self.stop(error: localized("未能播放 Windows 画面，请重新连接。", "Could not play the Windows desktop. Reconnect to try again."))
                 return
@@ -331,11 +377,9 @@ final class WindowsProjection: ObservableObject {
             if (layer.isReadyForDisplay || (self.scaler?.stats.1 ?? 0) > 0) && self.received == 0 {
                 self.received = 1
                 self.message = localized("按 Esc 停止投屏并恢复原模式。", "Press Esc to stop and restore the previous mode.")
-                panel.setFrame(target.frame, display: true)
-                panel.makeKeyAndOrderFront(nil)
-                NSApp.activate(ignoringOtherApps: true)
+                present()
             }
-            if panel.isVisible && panel.frame != target.frame { panel.setFrame(target.frame, display: true) }
+            if !windowed && panel.isVisible && panel.frame != target.frame { panel.setFrame(target.frame, display: true) }
         }
     }
 
@@ -346,7 +390,8 @@ final class WindowsProjection: ObservableObject {
         process = nil
         scaler?.close()
         scaler = nil
-        window?.orderOut(nil)
+        window?.stop = nil
+        window?.close()
         window = nil
         active = false
         message = error

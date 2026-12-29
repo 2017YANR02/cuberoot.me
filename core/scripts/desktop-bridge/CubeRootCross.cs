@@ -1509,8 +1509,11 @@ partial class Cross : Form {
             try{Finish(true);}finally{DestroySyntheticPointerDevice(device);}
         }
     }
+    // The direct Studio extension (10) owns the primary pipe just like
+    // the Pro. A standby Mini (12) has no swipe channel of its own.
+    bool SwipeEnabled {get{return PointerSurface&&!projecting&&unchecked(Environment.TickCount-lastBeat)<1700;}}
     int SwipeDirection(){
-        if(!ViewerVisible||MiniVisible||!InputEnabled||changingDesk||Control.MouseButtons!=MouseButtons.None||
+        if(!SwipeEnabled||changingDesk||Control.MouseButtons!=MouseButtons.None||
            Control.ModifierKeys!=Keys.None||!DesktopAvailable())return 0;
         var desks=Desks.Read();
         if(desks==null||!desks.ids.Contains(localDesk)||!desks.ids.Contains(macDesk))return 0;
@@ -1526,7 +1529,7 @@ partial class Cross : Form {
         while(!quitting){
             var read=pipe.ReadAsync(buffer,0,buffer.Length);
             while(pad.active&&!read.Wait(10)){
-                if(unchecked(Environment.TickCount-last)>300||!ViewerVisible||!InputEnabled||MiniVisible){
+                if(unchecked(Environment.TickCount-last)>300||!SwipeEnabled){
                     pad.Finish(true);direction=0;
                 }else pad.Hold();
             }
@@ -1538,8 +1541,8 @@ partial class Cross : Form {
                 if(value==250){
                     pad.Finish(true);
                     direction=(int)Invoke((Func<int>)SwipeDirection);
-                }else if(value==251||value==252||!ViewerVisible||!InputEnabled||MiniVisible){
-                    pad.Finish(value!=251||!ViewerVisible||!InputEnabled||MiniVisible);
+                }else if(value==251||value==252||!SwipeEnabled){
+                    pad.Finish(value!=251||!SwipeEnabled);
                     direction=0;
                 }else if(direction!=0&&value>=1&&value<=241){
                     while(i+1<count&&buffer[i+1]>=1&&buffer[i+1]<=241)value=buffer[++i];

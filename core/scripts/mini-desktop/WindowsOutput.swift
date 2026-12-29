@@ -236,6 +236,9 @@ final class MiniWindowsOutput: NSObject, SCStreamDelegate, SCStreamOutput {
     private func sendMode() {
         // Legacy receivers understand only the original view-only heartbeat.
         let mode: UInt8 = supportsInput ? (granted && pointerReady ? 11 : 10) : 2
+        // Swiping must work from either desktop. local-pointer only exists
+        // while the Alienware is already showing its Windows desktop.
+        if studioExtension { MiniSetSwipeDisplay(mode == 11 ? display.displayID : 0) }
         wire.async { [weak self] in self?.write(Data([0, 0, 0, mode])) }
     }
     private let warm: Bool
@@ -557,6 +560,7 @@ final class MiniWindowsOutput: NSObject, SCStreamDelegate, SCStreamOutput {
     }
     func stop() {
         guard !closed else { return }
+        if studioExtension { MiniSetSwipeDisplay(0) }
         updatePointer(false)
         closed = true
         timer?.invalidate()
