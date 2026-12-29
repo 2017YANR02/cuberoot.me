@@ -14,6 +14,7 @@ import {
   createGanV4HardwareInfoCommand,
   createGanV4HistoryCommand,
   createGanV4DecodeState,
+  createGanV4IdleStateChecks,
   decodeGanV4Frame,
   extractGanV4MacFromAdvertisement,
   matchesGanV4Name,
@@ -654,19 +655,28 @@ export async function connectGanV4(
     let initialCommands: readonly Uint8Array[];
 
     if (protocol.family === 'v4') {
+      const requestSnapshot = () => sendCommand(createGanV4FaceletsCommand());
+      const checks = createGanV4IdleStateChecks<ReturnType<typeof setTimeout>>({
+        schedule: (callback, delay) => setTimeout(callback, delay),
+        cancel: handle => clearTimeout(handle),
+        requestState: () => { void requestSnapshot().catch(() => {}); },
+      });
+      protocolCleanup = checks.dispose;
       const decodeState = createGanV4DecodeState({
         requestHistory: (startMoveCounter, numberOfMoves) => {
           void sendCommand(createGanV4HistoryCommand(startMoveCounter, numberOfMoves)).catch(() => {});
         },
         onWedged: () => {
-          void sendCommand(createGanV4FaceletsCommand()).catch(() => {});
+          // A wedged serial buffer would treat even the fresh snapshot as another gap.
+          decodeState.sync.reset();
+          void requestSnapshot().catch(() => {});
         },
         onState: publishState,
       });
       decodeNotification = (frame): void => {
-        for (const move of decodeGanV4Frame(frame, decodeState, publishGyro)) {
-          publishMove(move.mv, move.ts);
-        }
+        const moves = decodeGanV4Frame(frame, decodeState, publishGyro);
+        for (const move of moves) publishMove(move.mv, move.ts);
+        if (moves.length > 0 || frame[0] === 0x01) checks.afterMoves();
       };
       badFrameCount = () => decodeState.badFrames;
       recordDecodeFailure = () => { decodeState.badFrames++; };
@@ -674,7 +684,7 @@ export async function connectGanV4(
       calibration = createDeviceStateReset({
         sendReset: begin => sendCommand(createGanV4ResetCommand(), begin),
         prepareSnapshot: () => { decodeState.sync.reset(); },
-        requestSnapshot: () => sendCommand(createGanV4FaceletsCommand()),
+        requestSnapshot,
       });
       batteryCommand = createGanV4BatteryCommand;
       initialCommands = [
@@ -789,7 +799,7 @@ export async function connectGanV4(
     notificationsEnabled = true;
     diagnostic.info('notifications-enabled', { type: subscriptionType });
     for (const command of initialCommands) await sendCommand(command);
-    if (protocol.family !== 'v4' && !closing && lastBattery === null) {
+    if (!closing && lastBattery === null) {
       cancelBatteryRetry = scheduleGanBatteryRetry({ get battery() { return lastBattery; } },
         pending => sendCommand(batteryCommand(), pending).catch(() => {}));
     }

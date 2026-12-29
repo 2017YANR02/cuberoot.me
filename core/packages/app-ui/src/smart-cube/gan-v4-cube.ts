@@ -1,3 +1,4 @@
+import { scheduleGanBatteryRetry } from '@cuberoot/shared/smart-cube/gan-v2';
 import { createDeviceStateReset } from '@cuberoot/shared/smart-cube/device-reset';
 import { createGanV4ResetCommand } from '@cuberoot/shared/smart-cube/gan-v4';
 import {
@@ -56,6 +57,7 @@ export class GanV4CubeConnection {
   private idleStateChecks: ReturnType<typeof createGanV4IdleStateChecks> | null = null;
   private sendCommand: ((command: Uint8Array) => Promise<void>) | null = null;
   private setupDone: Promise<void> = Promise.resolve();
+  private cancelBatteryRetry?: () => void;
   private recoveryTimeout: ReturnType<typeof setTimeout> | null = null;
 
   private clearRecoveryTimeout(): void {
@@ -87,6 +89,7 @@ export class GanV4CubeConnection {
     const current = () => this.generation === generation && this.deviceId === device.id;
     await this.transport.connect(device.id, () => {
       if (!current()) return;
+      this.cancelBatteryRetry?.();
       this.calibration?.dispose();
       this.calibration = null;
       this.generation++;
@@ -222,6 +225,10 @@ export class GanV4CubeConnection {
     await sendCommand(createGanV4HardwareInfoCommand());
     await sendCommand(createGanV4FaceletsCommand());
     await sendCommand(createGanV4BatteryCommand());
+    if (current() && decodeState.battery === null) {
+      this.cancelBatteryRetry = scheduleGanBatteryRetry(decodeState, pending =>
+        sendCommand(createGanV4BatteryCommand(), () => !protocolErrorReported && pending()).catch(() => {}));
+    }
   }
 
   async requestState(): Promise<void> {
@@ -236,6 +243,7 @@ export class GanV4CubeConnection {
   }
 
   async disconnect(): Promise<void> {
+    this.cancelBatteryRetry?.();
     this.calibration?.dispose();
     this.calibration = null;
     const deviceId = this.deviceId;

@@ -109,6 +109,7 @@ function createBleRig(options: {
   const cipher = protocol.createCipher(deviceName);
   const commandHeaders: Array<[number, number]> = [];
   const commandOpcodes: number[] = [];
+  const queries: number[] = [];
   const discoveryServices: Array<string[] | undefined> = [];
   const events: string[] = [];
   const pendingWriteCompletions: Array<() => void> = [];
@@ -198,6 +199,7 @@ function createBleRig(options: {
     writeBLECharacteristicValue(callbacks) {
       const plain = cipher.decrypt(new Uint8Array(callbacks.value));
       commandOpcodes.push(plain[0]);
+      if (plain[0] === 0xdd) queries.push(plain[3]);
       commandHeaders.push([plain[0], plain[1]]);
       activeWrites++;
       maxConcurrentWrites = Math.max(maxConcurrentWrites, activeWrites);
@@ -213,7 +215,7 @@ function createBleRig(options: {
   return {
     api,
     commandHeaders,
-    commandOpcodes,
+    commandOpcodes, queries,
     discoveryServices,
     events,
     holdWrites() {
@@ -516,6 +518,64 @@ describe('WeChat GAN BLE transport', () => {
     await rejected;
     expect(rig.events).not.toContain('connection:open');
     expect(rig.events).toContain('adapter:close');
+  });
+
+  it.each([false, true])('rechecks GAN v4 battery only after an unanswered second (reply %s)', async reply => {
+    vi.useFakeTimers();
+    const rig = createBleRig();
+    const connection = await connectGanV4({ api: rig.api });
+    if (reply) {
+      const frame = ganFrame(0xef);
+      frame.set([0xef, 1, 91]);
+      rig.emit(frame);
+    }
+    await vi.advanceTimersByTimeAsync(999);
+    expect(rig.queries).toEqual([0xed, 0xef]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(rig.queries).toEqual(reply ? [0xed, 0xef] : [0xed, 0xef, 0xef]);
+    await connection.disconnect();
+  });
+
+  it('checks a quiet GAN v4 after moves and cancels queued checks on disconnect', async () => {
+    vi.useFakeTimers();
+    const rig = createBleRig();
+    const connection = await connectGanV4({ api: rig.api });
+    rig.emit(solvedFaceletFrame());
+    const move = ganFrame(1);
+    move[6] = 1;
+    move[8] = 2;
+    rig.emit(move);
+    await vi.advanceTimersByTimeAsync(649);
+    expect(rig.queries).toEqual([0xed, 0xef]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(rig.queries).toEqual([0xed, 0xef, 0xed]);
+    await connection.disconnect();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(rig.queries).toEqual([0xed, 0xef, 0xed]);
+  });
+
+  it('reseeds GAN v4 from a fresh snapshot after a wedged counter gap', async () => {
+    vi.useFakeTimers();
+    const rig = createBleRig(), onMove = vi.fn(), onState = vi.fn();
+    const connection = await connectGanV4({ api: rig.api, onMove, onState });
+    rig.emit(solvedFaceletFrame());
+    const move = ganFrame(1);
+    move[8] = 2;
+    for (let n = 2; n <= 18; n++) {
+      move[6] = n;
+      rig.emit(move);
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rig.queries).toEqual([0xed, 0xef, 0xed]);
+    expect(onMove).not.toHaveBeenCalled();
+    const snapshot = solvedFaceletFrame();
+    snapshot[2] = 18;
+    rig.emit(snapshot);
+    expect(onState).toHaveBeenCalledTimes(2);
+    move[6] = 19;
+    rig.emit(move);
+    expect(onMove).toHaveBeenCalledTimes(1);
+    await connection.disconnect();
   });
 
   it('connects, decrypts moves and battery, then disconnects idempotently', async () => {

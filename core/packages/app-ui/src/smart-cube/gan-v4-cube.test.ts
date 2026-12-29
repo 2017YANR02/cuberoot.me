@@ -40,6 +40,29 @@ function fakeTransport() {
 
 describe('GanV4CubeConnection', () => {
   afterEach(() => vi.useRealTimers());
+  it.each(['missing', 'received', 'disconnected'])('rechecks a missing first battery reply once (%s)', async status => {
+    vi.useFakeTimers();
+    const fake = fakeTransport();
+    const connection = new GanV4CubeConnection(fake.transport, {
+      onDisconnect: vi.fn(), onMove: vi.fn(), onProtocolError: vi.fn(),
+    });
+    await connection.connect({ id: 'AB:CD:EF:01:23:45', name: 'GAN16ui' });
+    const cipher = createGanV4Cipher(Uint8Array.of(0xab, 0xcd, 0xef, 1, 0x23, 0x45));
+    if (status === 'received') {
+      const frame = new Uint8Array(20);
+      frame.set([0xef, 1, 91]);
+      fake.notification()!(new DataView(cipher.encrypt(frame).buffer as ArrayBuffer));
+    }
+    if (status === 'disconnected') await connection.disconnect();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fake.writes).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(1);
+    if (status === 'missing') expect(cipher.decrypt(fake.writes[3])).toEqual(createGanV4BatteryCommand());
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fake.writes).toHaveLength(status === 'missing' ? 4 : 3);
+    await connection.disconnect();
+  });
+
   it('cancels the old history deadline after an explicit hardware reset succeeds', async () => {
     vi.useFakeTimers();
     const fake = fakeTransport(), onProtocolError = vi.fn();
