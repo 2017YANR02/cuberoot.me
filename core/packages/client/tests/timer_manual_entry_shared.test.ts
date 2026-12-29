@@ -165,6 +165,10 @@ describe('shared timer manual-entry rules', () => {
     expect(override.fmc).toEqual({ kind: 'invalid', token: 'Q' });
   });
 
+  it.each(['0', '0x1a', '2e1', '26.0', '+26', '2.5', '9007199254740991'])('rejects invalid FMC count %s', fmcMoveCount => {
+    expect(validateTimerManualEntry(draft({ event: '333fm', fmcMoveCount })).value).toBeNull();
+  });
+
   it('validates MBLD and derives points plus 9f12c DNF at exact boundaries', () => {
     const valid = validateTimerManualEntry(draft({
       event: '333mbld', mbldSolved: '2', mbldAttempted: '4', time: '58:02',
@@ -215,6 +219,7 @@ describe('shared timer manual-entry modal', () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     await act(async () => root.unmount());
     host.remove();
   });
@@ -359,10 +364,43 @@ describe('shared timer manual-entry modal', () => {
     expect(host.querySelector<HTMLButtonElement>('.timer-manual-entry__action--primary')!.disabled).toBe(true);
 
     await act(async () => setValue(solution, "U R U' R'"));
-    expect(host.querySelector<HTMLButtonElement>('.timer-manual-entry__action--primary')!.disabled).toBe(false);
     await vi.waitFor(() => expect(host.textContent).toContain('solved:4'));
+    expect(host.querySelector<HTMLButtonElement>('.timer-manual-entry__action--primary')!.disabled).toBe(false);
     await act(async () => host.querySelector<HTMLButtonElement>('.timer-manual-entry__action--primary')!.click());
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ timeMs: 4_000, penalty: 'ok' }));
+  });
+
+  it.each(['DNF', 'DNS'])('allows an FMC %s without a move count or solution', async penalty => {
+    const onSubmit = vi.fn();
+    await act(async () => root.render(createElement(TimerManualEntryModal, {
+      currentScramble: 'R', event: '333fm', labels, onClose: vi.fn(), onSubmit,
+    })));
+    expect(host.querySelector('input[value="+2"]')).toBeNull();
+    await act(async () => host.querySelector<HTMLInputElement>(`input[value="${penalty}"]`)!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.timer-manual-entry__action--primary')!.click());
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ timeMs: 0, penalty }));
+  });
+
+  it('blocks a previously solved FMC draft when the scramble changes, even with a count override', async () => {
+    const onSubmit = vi.fn();
+    await act(async () => root.render(createElement(TimerManualEntryModal, {
+      currentScramble: 'R', event: '333fm', labels, onClose: vi.fn(), onSubmit,
+    })));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await act(async () => setValue(host.querySelector<HTMLTextAreaElement>('textarea')!, "R'"));
+    const save = host.querySelector<HTMLButtonElement>('.timer-manual-entry__action--primary')!;
+    expect(save.disabled).toBe(true);
+    await act(async () => vi.advanceTimersByTimeAsync(199));
+    expect(save.disabled).toBe(true);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(save.disabled).toBe(false);
+    await act(async () => setValue(host.querySelector<HTMLInputElement>('input[inputmode="numeric"]')!, '26'));
+    await act(async () => setValue(host.querySelector<HTMLTextAreaElement>('textarea[placeholder="R"]')!, 'U'));
+    expect(save.disabled).toBe(true);
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(host.textContent).toContain('unsolved:1');
+    await act(async () => save.click());
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it('shows and submits a rule-derived MBLD DNF', async () => {

@@ -4,10 +4,10 @@ import {
   TIMER_QUICK_KEYS,
   timerQuickTimeText,
   timerManualEntryKind,
+  timerManualEntryPenalties,
   createTimerManualEntryDraft,
   validateTimerManualEntry,
   type EventId,
-  type Penalty,
   type TimerFmcSolvedness,
   type TimerManualEntryCopy,
   type TimerManualEntryDraft,
@@ -166,7 +166,9 @@ export function TimerManualEntryModal({
   const [draft, setDraft] = useState<TimerManualEntryDraft>(() => (
     createTimerManualEntryDraft(event, currentScramble)
   ));
-  const [fmcStatus, setFmcStatus] = useState<FmcLiveStatus>('idle');
+  const [verified, setVerified] = useState<{
+    scramble: string; solution: string; status: TimerFmcSolvedness;
+  }>();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -186,25 +188,28 @@ export function TimerManualEntryModal({
   const validation = useMemo(() => validateTimerManualEntry(draft), [draft]);
   const effectiveScramble = draft.scramble.trim() || draft.currentScramble;
 
+  // Key the verdict to both fields so a previously solved draft cannot
+  // authorize a new solution before its debounce or asynchronous check runs.
+  const solution = validation.fmc?.kind === 'parsed' ? validation.fmc.normalized : '';
+  const count = validation.fmc?.kind === 'parsed' ? validation.fmc.count : 0;
+  const fmcStatus: FmcLiveStatus = !solution ? 'idle'
+    : verified?.scramble === effectiveScramble && verified.solution === solution ? verified.status : 'checking';
+  const canSave = !!validation.value && (!solution || validation.value.penalty !== 'ok' || fmcStatus === 'solved');
   useEffect(() => {
-    const parsed = validation.fmc;
-    if (!parsed || parsed.kind !== 'parsed') {
-      setFmcStatus('idle');
-      return;
-    }
+    if (!solution) return;
     let cancelled = false;
-    setFmcStatus('checking');
-    void checkTimerFmcSolvedness(effectiveScramble, parsed)
-      .then((status) => {
-        if (!cancelled) setFmcStatus(status);
-      })
-      .catch(() => {
-        if (!cancelled) setFmcStatus('unchecked');
-      });
+    const timer = setTimeout(() => {
+      void checkTimerFmcSolvedness(effectiveScramble, { kind: 'parsed', normalized: solution, count })
+        .catch(() => 'unchecked' as const)
+        .then(status => {
+          if (!cancelled) setVerified({ scramble: effectiveScramble, solution, status });
+        });
+    }, 200);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [effectiveScramble, validation.fmc]);
+  }, [effectiveScramble, solution, count]);
 
   useEffect(() => {
     previousFocusRef.current = document.activeElement instanceof HTMLElement
@@ -404,11 +409,11 @@ export function TimerManualEntryModal({
           </div>
         )}
 
-        {validation.kind === 'time' && (
+        {validation.kind !== 'mbld' && (
           <fieldset className="timer-manual-entry__section timer-manual-entry__penalty">
             <legend className="timer-manual-entry__label">{labels.penalty}</legend>
             <div className="timer-manual-entry__radios">
-              {(['ok', '+2', 'DNF', 'DNS'] as Penalty[]).map((penalty) => (
+              {timerManualEntryPenalties(validation.kind).map((penalty) => (
                 <label className="timer-manual-entry__radio" key={penalty}>
                   <input
                     checked={draft.penalty === penalty}
@@ -456,9 +461,9 @@ export function TimerManualEntryModal({
         <div className="timer-manual-entry__actions">
           <button
             className="timer-manual-entry__action timer-manual-entry__action--primary"
-            disabled={validation.value === null}
+            disabled={!canSave}
             onClick={() => {
-              if (validation.value) onSubmit(validation.value);
+              if (canSave && validation.value) onSubmit(validation.value);
             }}
             type="button"
           >

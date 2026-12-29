@@ -161,7 +161,7 @@ function englishError(error: TimerManualEntryError): string {
     case 'time-invalid': return 'Invalid time';
     case 'plus-two-under-two': return '+2 time must be ≥ 2 seconds';
     case 'fmc-required': return 'Enter a solution or a move count';
-    case 'fmc-move-count-invalid': return 'Move count must be a non-negative integer';
+    case 'fmc-move-count-invalid': return 'Move count must be a positive integer';
     case 'fmc-solution-invalid': return 'The solution contains invalid notation';
     case 'mbld-attempted-invalid': return 'Attempted must be a whole number of at least 2';
     case 'mbld-solved-invalid': return 'Solved must be a whole number of at least 0';
@@ -176,7 +176,7 @@ function chineseError(error: TimerManualEntryError): string {
     case 'time-invalid': return '时间格式无效';
     case 'plus-two-under-two': return '+2 时间须 ≥ 2 秒';
     case 'fmc-required': return '请输入解法或步数';
-    case 'fmc-move-count-invalid': return '步数必须是非负整数';
+    case 'fmc-move-count-invalid': return '步数必须是正整数';
     case 'fmc-solution-invalid': return '解法包含无法识别的记号';
     case 'mbld-attempted-invalid': return '尝试个数必须是不小于 2 的整数';
     case 'mbld-solved-invalid': return '还原个数必须是不小于 0 的整数';
@@ -284,6 +284,11 @@ export function timerManualEntryKind(event: EventId): TimerManualEntryKind {
   return 'time';
 }
 
+export function timerManualEntryPenalties(kind: TimerManualEntryKind): readonly Penalty[] {
+  if (kind === 'mbld') return [];
+  return kind === 'fmc' ? ['ok', 'DNF', 'DNS'] : ['ok', '+2', 'DNF', 'DNS'];
+}
+
 export function createTimerManualEntryDraft(
   event: EventId,
   currentScramble: string,
@@ -302,7 +307,7 @@ export function createTimerManualEntryDraft(
   };
 }
 
-/** Strict non-negative integer input used by the two MBLD count boxes. */
+/** Strict integer syntax for MBLD and FMC count boxes. */
 function parseCount(input: string): number | null {
   const value = input.trim();
   if (!/^\d+$/.test(value)) return null;
@@ -445,32 +450,24 @@ export function validateTimerManualEntry(draft: TimerManualEntryDraft): TimerMan
 
   if (kind === 'fmc') {
     const fmc = parseTimerFmcSolution(draft.fmcSolution);
+    const penalty = draft.penalty === 'DNF' || draft.penalty === 'DNS' ? draft.penalty : 'ok';
     const override = draft.fmcMoveCount.trim();
-    if (override !== '') {
-      const moveCount = Number(override);
-      if (!Number.isFinite(moveCount) || moveCount < 0 || !Number.isInteger(moveCount)) {
-        return { error: 'fmc-move-count-invalid', fmc, kind, mbld: null, value: null };
-      }
-      return {
-        error: null,
-        fmc,
-        kind,
-        mbld: null,
-        value: baseValue(draft, kind, moveCount * 1000, 'ok'),
-      };
+    const count = override ? parseCount(override) : fmc.kind === 'parsed' ? fmc.count : null;
+    if (override && (!count || !Number.isSafeInteger(count * 1000))) {
+      return { error: 'fmc-move-count-invalid', fmc, kind, mbld: null, value: null };
     }
-    if (fmc.kind === 'invalid') {
+    if (!override && fmc.kind === 'invalid') {
       return { error: 'fmc-solution-invalid', fmc, kind, mbld: null, value: null };
     }
-    if (fmc.kind === 'empty') {
-      return { error: 'fmc-required', fmc, kind, mbld: null, value: null };
+    if (!count && penalty === 'ok') {
+      return { error: fmc.kind === 'empty' ? 'fmc-required' : 'fmc-move-count-invalid', fmc, kind, mbld: null, value: null };
     }
     return {
       error: null,
       fmc,
       kind,
       mbld: null,
-      value: baseValue(draft, kind, fmc.count * 1000, 'ok'),
+      value: baseValue(draft, kind, (count ?? 0) * 1000, penalty),
     };
   }
 
