@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "download_failed",
+      "value": "文件下载失败。"
+    },
+    {
       "name": "bluetooth_reason",
       "value": "用于搜索和连接智能魔方及蓝牙计时器"
     },

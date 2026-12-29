@@ -8,6 +8,7 @@ import { display, window as appWindow } from '@kit.ArkUI';
 
 import { DeepLinkInbox } from '../bridge/DeepLinkInbox';
 import { HarmonyBridge } from '../bridge/HarmonyBridge';
+import { DirectDownloads } from '../web/DirectDownloads';
 import { RawfileResponder, readAppRawfileText } from '../web/RawfileResponder';
 
 function isLiveProduct(productName: string): boolean {
@@ -79,6 +80,7 @@ struct Index {
   private readonly controller: webview.WebviewController = new webview.WebviewController();
   private readonly bridge: HarmonyBridge = new HarmonyBridge();
   private netConnection: connection.NetConnection | undefined = undefined;
+  private downloads: DirectDownloads | undefined = undefined;
   private rawfiles: RawfileResponder | undefined = undefined;
   private webReady: boolean = false;
   private fullscreenHandler: FullScreenExitHandler | undefined = undefined;
@@ -205,6 +207,7 @@ struct Index {
 
   private restartRenderer(): void {
     this.setFullscreen();
+    this.downloads?.cancel();
     const now = Date.now();
     this.renderExits = this.renderExits.filter((time: number): boolean => now - time < RENDER_RESTART_WINDOW_MS);
     if (this.renderExits.length >= MAX_RENDER_RESTARTS) return;
@@ -234,6 +237,9 @@ struct Index {
     try { display.on('change', this.updateFold); } catch (_) {}
     try { display.on('foldStatusChange', this.updateFold); } catch (_) {}
     try { display.on('foldDisplayModeChange', this.updateFold); } catch (_) {}
+    this.downloads = new DirectDownloads(context, () => {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.download_failed') });
+    });
     this.rawfiles = new RawfileResponder(context);
     this.bridge.bind(context, () => this.hasInternet(), (name: string, detail: Object) => this.dispatch(name, detail),
       this.controller, (background: string) => { this.shellColor = background; });
@@ -248,6 +254,7 @@ struct Index {
 
   aboutToDisappear(): void {
     this.setFullscreen();
+    this.downloads?.cancel();
     this.webReady = false;
     try { this.mainWindow?.off('windowSizeChange', this.updateFold); } catch (_) {}
     this.mainWindow = undefined;
@@ -342,7 +349,10 @@ struct Index {
         Web({ src: LOCAL_ENTRY, controller: this.controller })
           .id('cubeRootWeb')
           .onAreaChange(this.updateFold)
-          .onControllerAttached(() => this.enableCookies())
+          .onControllerAttached(() => {
+            this.enableCookies();
+            this.downloads?.attach(this.controller);
+          })
           .width('100%')
           .height('100%')
           .backgroundColor(this.shellColor)

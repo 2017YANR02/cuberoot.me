@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "download_failed",
+      "value": "Could not download the file."
+    },
+    {
       "name": "module_desc",
       "value": "module description"
     },

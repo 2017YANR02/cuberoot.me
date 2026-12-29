@@ -228,3 +228,59 @@ test('ArkWeb fullscreen handles Back before web navigation and restores the norm
   assert.match(indexSource, /restartRenderer\(\): void \{\s*this\.setFullscreen\(\)/);
   assert.match(indexSource, /aboutToDisappear\(\): void \{\s*this\.setFullscreen\(\)/);
 });
+
+test('ArkWeb attachments use the original request, a private cache file and the selected document only', async () => {
+  const source = read('../entry/src/main/ets/web/DirectDownloads.ets')
+    .replace(/^import .*$/gm, '').replace('export class', 'class');
+  const events = [];
+  const hooks = {};
+  class WebDownloadDelegate {
+    onBeforeDownload(fn) { hooks.before = fn; }
+    onDownloadUpdated(fn) { hooks.update = fn; }
+    onDownloadFinish(fn) { hooks.finish = fn; }
+    onDownloadFailed(fn) { hooks.fail = fn; }
+  }
+  const Downloads = runInNewContext(stripTypeScriptTypes(source) + '\nDirectDownloads', {
+    webview: { WebDownloadDelegate }, util: { generateRandomUUID: () => 'random' },
+    picker: {
+      DocumentSaveOptions: class {},
+      DocumentViewPicker: class {
+        async save(options) { events.push(options.newFileNames[0]); return ['file://picked']; }
+      },
+    },
+    fileIo: {
+      OpenMode: { READ_WRITE: 1, TRUNC: 2 },
+      async open(uri) { events.push(uri); return { fd: 5 }; },
+      async copyFile(src, fd) { events.push([src, fd]); },
+      async close() { events.push('close'); },
+      async unlink(path) { events.push(['delete', path]); },
+    },
+  });
+  const downloads = new Downloads({ cacheDir: '/cache' }, () => events.push('error'));
+  downloads.attach({ setDownloadDelegate: d => assert.ok(d instanceof WebDownloadDelegate) });
+  const item = {
+    getGuid: () => 'A', getTotalBytes: () => -1, getReceivedBytes: () => 3,
+    getUrl: () => 'https://cuberoot.me/asset', getMimeType: () => 'text/csv',
+    getSuggestedFileName: () => '比赛.csv', start: path => events.push(path),
+    cancel: () => events.push('cancel'),
+  };
+  for (const invalid of [
+    { getUrl: () => 'https://cuberoot.me.evil.invalid/x' },
+    { getSuggestedFileName: () => '../bad.csv' },
+    { getSuggestedFileName: () => 'bad.exe' },
+    { getMimeType: () => 'text/html' },
+    { getTotalBytes: () => 32 * 1024 * 1024 + 1 },
+  ]) {
+    hooks.before({ ...item, ...invalid });
+    assert.deepEqual(events.splice(0), ['cancel', 'error']);
+  }
+  hooks.before(item);
+  hooks.update({ ...item, getReceivedBytes: () => 32 * 1024 * 1024 + 1 });
+  hooks.finish(item);
+  assert.deepEqual(events.splice(0), ['/cache/random', 'cancel', ['delete', '/cache/random'], 'error']);
+  hooks.before(item);
+  hooks.finish(item);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, ['/cache/random', '比赛.csv', 'file://picked', ['/cache/random', 5], 'close', ['delete', '/cache/random']]);
+  assert.match(indexSource, /\.onControllerAttached\([\s\S]*?this\.downloads\?\.attach\(this\.controller\)/);
+});
