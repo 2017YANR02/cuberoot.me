@@ -50,6 +50,7 @@ function measure(cube: SpeedPuzzle) {
         } else instance.copy(mesh.matrixWorld);
         for (let j = 0; j < p.count; j++) {
           radiusSq = Math.max(radiusSq, point.fromBufferAttribute(p, j).applyMatrix4(instance).lengthSq());
+          bounds.expandByPoint(point);
         }
       }
     } else if (batch.isInstancedMesh) {
@@ -67,7 +68,8 @@ function measure(cube: SpeedPuzzle) {
   const { x, y, z } = bounds.getSize(point);
   const span = spherical ? 2 * Math.sqrt(radiusSq) : Math.max(x, y, z);
   if (!Number.isFinite(span) || span <= 0) throw new Error('Factory puzzle has no visible geometry');
-  return { span, center: spherical ? new Vector3() : bounds.getCenter(new Vector3()) };
+  const center = spherical ? new Vector3() : bounds.getCenter(new Vector3());
+  return { span, center, baseOffset: (center.y - bounds.min.y) / span };
 }
 
 /** Isolated solved specimen. Install all the player's factory geometry, but
@@ -79,6 +81,7 @@ export function createSampleCube(choice: FactoryChoice, invalidate: () => void, 
   let size = choice.product.event;
   let cube = physicalPuzzle(size);
   let fitted: string | undefined;
+  let baseOffset = 0;
   let disposed = false;
   const texture = (src: string) => loadLogoTexture(src, () => {
     if (!disposed) invalidate();
@@ -111,7 +114,8 @@ export function createSampleCube(choice: FactoryChoice, invalidate: () => void, 
     if (fitted !== outfit) {
       cube.removeFromParent();
       setSpeedCube(cube, { ...options, spread: 0 });
-      const { center, span } = measure(cube);
+      const { center, span, baseOffset: offset } = measure(cube);
+      baseOffset = offset;
       mount.scale.setScalar(1 / span);
       mount.position.copy(center).multiplyScalar(-1 / span);
       mount.add(cube);
@@ -158,5 +162,6 @@ export function createSampleCube(choice: FactoryChoice, invalidate: () => void, 
     dispose();
     throw error;
   }
-  return { root, get cube() { return cube; }, configure, displayPose, dispose };
+  // Support height of the closed, upright model, independent of its yaw.
+  return { root, get cube() { return cube; }, get baseOffset() { return baseOffset; }, configure, displayPose, dispose };
 }
