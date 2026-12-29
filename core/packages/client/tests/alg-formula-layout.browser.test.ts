@@ -11,7 +11,8 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { AlgEntry, AlgCase } from '@cuberoot/shared/alg';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({}) }));
-vi.mock('@/i18n/tr', () => ({ tr: (value: { en: string }) => value.en }));
+vi.mock('@/i18n/tr', () => ({ tr: (value: { zh: string; en: string }) =>
+  document.documentElement.lang === 'zh' ? value.zh : value.en }));
 vi.mock('@/components/CubeKeyboardSection', () => ({ default: () => null }));
 vi.mock('@/components/AlgMirrorPanel', () => ({ default: () => null, hasMirror: () => false, supportsAlgMirrorPreview: () => false }));
 vi.mock('@/components/AlgPlayer', () => ({ default: () => null }));
@@ -41,8 +42,15 @@ beforeAll(async () => {
 });
 afterAll(async () => { await browser?.close(); vi.unstubAllGlobals(); });
 
-const css = ['components/page-heading.css', 'app/[lang]/alg/alg.css', 'components/alg-formula-row.css', 'components/alg-tag-label.css', 'components/alg-input.css', '../timer-ui/src/compact-select.css']
-  .map(path => readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', path), 'utf8')).join('\n');
+// globals.css supplies the responsive heading size used by both setup and formula rows.
+const css = [
+  fileURLToPath(import.meta.resolve('@cuberoot/shared/timer/classic-appearance.css')),
+  fileURLToPath(import.meta.resolve('@cuberoot/app-ui/appearance.css')),
+  'components/AlgPlayer/alg-sim-player.css',
+  'components/page-heading.css', 'app/[lang]/alg/alg.css', 'components/alg-formula-row.css',
+  'components/alg-tag-label.css', 'components/alg-input.css',
+  fileURLToPath(import.meta.resolve('@cuberoot/timer-ui/compact-select.css')),
+].map(path => readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', path), 'utf8')).join('\n');
 const entries: AlgEntry[] = [
   { alg: "U' R U R' U2 R U' R'", tags: ['beginner', 'mainstream'] },
   { alg: "F2 L' U' L U F2 U R U' R' F R U R' U' F' L U2 L' U2 R U' R'", tags: ['mainstream'] },
@@ -277,11 +285,13 @@ for (const width of [390, 1280]) it(`shares icon and text sizes between the port
 });
 
 // Exercise the actual metadata-rich list, not a second hand-written read fixture.
-for (const width of [390, 1280]) it(`keeps PLL read/edit row geometry and icons at ${width}px`, async () => {
+for (const width of [390, 1280]) for (const locale of ['zh', 'en']) for (const colorScheme of ['dark', 'light'] as const)
+it(`keeps PLL read/edit row geometry and icons at ${width}px in ${locale} ${colorScheme}`, async () => {
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  const page = await browser.newPage({ viewport: { width, height: 1000 } });
+  const page = await browser.newPage({ viewport: { width, height: 1000 }, locale, colorScheme });
+  document.documentElement.lang = locale;
   await page.route('**/*', route => route.abort());
   const caseObj = { id: 1, name: 'Gc', subgroup: '', setup: '', algs: [entries], meta: {} } as AlgCase;
   const show = async (editing: boolean) => {
@@ -295,11 +305,14 @@ for (const width of [390, 1280]) it(`keeps PLL read/edit row geometry and icons 
           h('span', { className: 'alg-admin-setup-input-row' }, h(AlgInput, { initialText: "R U R'", className: 'alg-admin-setup-textarea', multiline: false, rows: 1 }))),
         editorAlgorithms: (_afterPlayer, beforeAlgorithms) => h(AlgEditor, {
           initialValue: [entries], selectedAlgorithms: { 0: entries[0].alg },
-          renderOrientation: rows => h('div', { className: 'alg-case-detail-ori-algs alg-player-list-options' }, beforeAlgorithms, rows),
+          // Match AdminCaseEditor: the player still occupies the first column while editing.
+          renderOrientation: rows => h('div', { className: 'alg-case-detail-ori-main alg-player-list-layout' },
+            h('div', { className: 'alg-case-detail-ori-player alg-player-list-player' }),
+            h('div', { className: 'alg-case-detail-ori-algs alg-player-list-options' }, beforeAlgorithms, rows)),
         }),
       }))));
-    await page.setContent(`<style>${css}</style><style>
-      body { margin: 16px; font-family: Arial, sans-serif; }
+    await page.setContent(`<html lang="${locale}"><style>${css}</style><style>
+      body { margin: 16px; font-family: Arial, sans-serif; background: var(--background); color: var(--foreground); }
       .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; }
     </style>${host.innerHTML}`);
     return page.locator('.alg-formula-row:visible').evaluateAll(rows => rows.map(row => {
@@ -308,7 +321,7 @@ for (const width of [390, 1280]) it(`keeps PLL read/edit row geometry and icons 
       const iconSizes = [...row.querySelectorAll('.alg-formula-body .alg-tag-symbol svg')].map(icon => {
         const b = icon.getBoundingClientRect(); return [b.width, b.height];
       });
-      return { width: box.width, height: box.height, x: box.x - row.getBoundingClientRect().x,
+      return { width: box.width, height: box.height, left: box.x, x: box.x - row.getBoundingClientRect().x,
         y: box.y - row.closest('.alg-case-detail-ori-algs')!.getBoundingClientRect().y,
         rowHeight: row.getBoundingClientRect().height, iconSizes, text: value.textContent };
     }));
@@ -316,8 +329,14 @@ for (const width of [390, 1280]) it(`keeps PLL read/edit row geometry and icons 
   try {
     const reading = await show(false);
     expect(reading).toHaveLength(3);
+    const heading = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--page-heading-font-size').trim());
+    expect(heading).toBeTruthy();
+    expect(await page.locator('.alg-formula-text:visible').first().evaluate(el => getComputedStyle(el).fontSize)).toBe(heading);
     expect(await show(true)).toEqual(reading);
-  } finally { await act(async () => root.unmount()); host.remove(); await page.close(); }
+  } finally {
+    document.documentElement.removeAttribute('lang');
+    await act(async () => root.unmount()); host.remove(); await page.close();
+  }
 });
 
 it('keeps an open toolbar clickable when the pointer crosses the preceding row', async () => {
