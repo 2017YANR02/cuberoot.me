@@ -219,7 +219,7 @@ import { getLastPickedCase, type TrainerKind } from '../_lib/scramble/training';
 import { makeManualSolve } from '../_lib/manual-entry';
 import { useTimer, type TimerPhase } from '../_shared/useTimer';
 import { inspectionPenalty } from '../_shared/inspection';
-import { formatMs, bestSingle, bestAverageOfN, bestMbldSolve, compareMbld, timerSessionSummary } from '../_lib/stats';
+import { bestSingle, bestAverageOfN, bestMbldSolve, compareMbld, timerSessionSummary } from '../_lib/stats';
 import type { EventId, Penalty, Solve } from '../_lib/types';
 import { eventInfo, isBldEvent, isTimerCustomCube, isTimerEventId } from '../_lib/types';
 import {
