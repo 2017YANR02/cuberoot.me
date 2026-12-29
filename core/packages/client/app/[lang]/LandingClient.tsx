@@ -980,11 +980,11 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
           aria-label={tr({ zh: '商店', en: 'Shop' })} prefetch={false}>
           <HomeToolbarIcon name="shopping-bag" />
         </Link>
+        </>}
         <Link href="/download" className="landing-auth-icon"
           aria-label={tr({ zh: '下载', en: 'Download' })} prefetch={false}>
           <HomeToolbarIcon name="download" />
         </Link>
-        </>}
 
         <Link href="/membership" className="landing-auth-icon landing-membership-icon"
           prefetch={false}>

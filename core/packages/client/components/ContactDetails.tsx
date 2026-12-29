@@ -18,7 +18,6 @@ import { tr, useLang } from '@/i18n/tr';
 import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
 import { useModalBackdrop } from '@/hooks/useModalDismiss';
-import { useIsAdmin } from '@/lib/auth-store';
 import './ContactDetails.css';
 
 const ICON_SIZE = 16;
@@ -137,7 +136,6 @@ function CopyValueButton({ copyKey, value }: { copyKey: string; value: string })
 
 export default function ContactDetails() {
   const lang = useLang();
-  const isAdmin = useIsAdmin();
   const [websiteOpen, setWebsiteOpen] = useState(false);
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
   const [selectedPlatform, setSelectedPlatform] = useState<ContactPlatform | null>(null);
@@ -155,7 +153,7 @@ export default function ContactDetails() {
             {APP_PLATFORMS.map((platform) => (
               <span className="contact-app-platform-row" key={platform.label.en}>
                 <span className="contact-app-platform-label">
-                  {'downloadHref' in platform && isAdmin ? (
+                  {'downloadHref' in platform ? (
                     <AppLink className="contact-app-download" href={platform.downloadHref} prefetch={false}>
                       {tr(platform.label)}
                     </AppLink>
