@@ -23,7 +23,8 @@ import { CompCell, CompetitionFlag } from '@/components/CompCell/CompCell';
 import { compLinkProps } from '@/lib/comp-link';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { personResultRecord } from '@/lib/person-achievements';
-import { countPersonalRecords } from '../../logic/progress';
+import { resultTrend } from '../../logic/result-trend';
+import { chronologicalResults, countPersonalRecords } from '../../logic/progress';
 import { computeAoxr, aoxrKey } from '../../logic/aoxr';
 import { AoxrValue, aoxrHint } from './AoxrValue';
 import { useAoxrWorldRecords } from '../../logic/use-aoxr-records';
@@ -110,14 +111,10 @@ export default function ByEventView({ profile, results, comps, reconLookup, even
 
   // 保持表格输入稳定：头像、排名历史等无关补充数据不能让数百轮成绩重新计算和渲染。
   const compById = useMemo(() => new Map((comps ?? []).map((c) => [c.id, c])), [comps]);
-  const eventResults = useMemo(() => (results ?? [])
-    .filter((r) => r.event_id === eventId)
-    .slice()
-    .sort((a, b) => {
-      const da = compById.get(a.competition_id)?.start_date ?? '';
-      const db = compById.get(b.competition_id)?.start_date ?? '';
-      return da.localeCompare(db) || wcaResultRowKey(a).localeCompare(wcaResultRowKey(b));
-    }), [results, eventId, compById]);
+  const eventResults = useMemo(() => chronologicalResults(
+    (results ?? []).filter(r => r.event_id === eventId), comps ?? [],
+  ), [results, eventId, comps]);
+  const { map: changeMap, refresh: refreshChanges } = useRowChangeMap(profile.person.wca_id);
 
   if (!results || !comps) return <ContentSkeleton variant="table" />;
 
@@ -158,6 +155,7 @@ export default function ByEventView({ profile, results, comps, reconLookup, even
             <BestChart
               eventId={eventId}
               rows={eventResults}
+              changeMap={changeMap}
               compById={compById}
               isZh={isZh}
             />
@@ -187,6 +185,8 @@ export default function ByEventView({ profile, results, comps, reconLookup, even
           personName={profile.person.name}
           personCountry={profile.person.country_iso2}
           rows={eventResults}
+          changeMap={changeMap}
+          refreshChanges={refreshChanges}
           compById={compById}
           results={results}
           comps={comps}
@@ -206,9 +206,11 @@ export default function ByEventView({ profile, results, comps, reconLookup, even
 // 轮次显示元数据已抽到 utils/wca_round_meta.ts 共用 (ByCompList / 复盘页同场比赛表也用)
 
 const EventRoundsList = memo(function EventRoundsList({
-  wcaId, personName, personCountry, rows, compById, results, comps, eventId, reconLookup, isZh, showAttemptRanks, reconFilter, femaleRecordLookup,
+  wcaId, personName, personCountry, rows, changeMap, refreshChanges, compById, results, comps, eventId, reconLookup, isZh, showAttemptRanks, reconFilter, femaleRecordLookup,
 }: {
   wcaId: string;
+  changeMap: ReturnType<typeof useRowChangeMap>['map'];
+  refreshChanges: () => void;
   femaleRecordLookup: ReadonlyMap<string, string>;
   personName?: string | null;
   personCountry?: string;
@@ -223,7 +225,6 @@ const EventRoundsList = memo(function EventRoundsList({
   showAttemptRanks: boolean;
 }) {
   const t = useT();
-  const { map: changeMap, refresh: refreshChanges } = useRowChangeMap(wcaId);
   const viewer = useAuthUser();
   const myWcaId = viewer?.wcaId;
   const admin = hasAdminAccess(viewer);
@@ -882,29 +883,18 @@ function formatResultStdDev(sd: number, eventId: string, kind: 'single' | 'avera
 
 // ─── 最佳成绩 折线图 ─────────────────────────────────────────────────
 function BestChart({
-  eventId, rows, compById, isZh,
+  eventId, rows, changeMap, compById, isZh,
 }: {
   eventId: string;
   rows: WcaResultRow[];
+  changeMap: ReturnType<typeof useRowChangeMap>['map'];
   compById: Map<string, WcaCompetition>;
   isZh: boolean;
 }) {
   const t = useT();
-  const isMbld = eventId === '333mbf';
-  const isFmc  = eventId === '333fm';
-
-  // PR 检测 + axis 值映射(toAxisValue 把 FMC moves / MBLD score 转成统一刻度)
-  let bestSingle = Infinity;
-  let bestAvg = Infinity;
-  const points = rows.map((r) => {
-    const sAxis = r.best > 0 ? toAxisValue(r.best, eventId, 'single') : null;
-    const avgVal = effectiveAverage(r, eventId); // MBLD 用非官方 Mo3
-    const aAxis = avgVal > 0 ? toAxisValue(avgVal, eventId, 'average') : null;
-    let prS = false, prA = false;
-    if (sAxis !== null && sAxis < bestSingle) { prS = true; bestSingle = sAxis; }
-    if (aAxis !== null && aAxis < bestAvg)    { prA = true; bestAvg = aAxis; }
-    return { r, sAxis, aAxis, prS, prA };
-  }).filter((p) => p.sAxis !== null || p.aAxis !== null);
+  const isMbld = isMbldEvent(eventId);
+  const isFmc = eventId === '333fm';
+  const points = useMemo(() => resultTrend(rows, changeMap), [rows, changeMap]);
 
   if (points.length === 0) return <div className="wp-empty">{t('暂无成绩', 'No data')}</div>;
 
@@ -953,11 +943,12 @@ function BestChart({
     },
     yAxis: {
       type: 'value',
+      minInterval: isFmc || isMbld ? 1 : 0.01,
       splitLine: { show: false }, // 去掉横向网格白线
       axisLabel: {
         formatter: (val: number) => {
-          if (isFmc || isMbld) return String(val.toFixed(0));
-          return formatTime(val);
+          if (isFmc || isMbld || val === 0) return String(val);
+          return formatWcaResult(Math.round(val * 100), eventId, 'single', { zero: 'empty' });
         },
       },
     },
@@ -1006,33 +997,6 @@ function BestChart({
       <ReactECharts option={option} style={{ height: '100%', width: '100%' }} opts={{ renderer: 'canvas' }} />
     </div>
   );
-}
-
-// 把 raw 值映射到 chart Y 轴(秒为主).
-// FMC single = 步数;FMC avg = moves×100 → 步数;MBLD = points (越高越好,反向).
-function toAxisValue(v: number, eventId: string, kind: 'single' | 'average'): number {
-  if (eventId === '333fm') {
-    if (kind === 'single') return v;
-    return v / 100;
-  }
-  if (eventId === '333mbf') {
-    // 0DDTTTTTMM: diff = 99 - DD, score = solved - missed = diff
-    const s = String(v).padStart(10, '0');
-    const dd = parseInt(s.slice(1, 3), 10);
-    const diff = 99 - dd;
-    // chart Y 轴用"被减分"作为时间替代:轴反向时不爽 — 直接 100 - score 让"越往下越好"
-    return 100 - diff;
-  }
-  return v / 100; // centiseconds → seconds
-}
-
-function formatTime(sec: number): string {
-  if (sec >= 60) {
-    const m = Math.floor(sec / 60);
-    const s = sec - m * 60;
-    return `${m}:${s.toFixed(2).padStart(5, '0')}`;
-  }
-  return sec.toFixed(2);
 }
 
 // ─── 历史成绩排名 折线图 ──────────────────────────────────────────────
