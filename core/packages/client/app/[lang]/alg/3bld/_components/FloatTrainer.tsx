@@ -26,11 +26,13 @@ import {
   useRef,
   useState,
   type JSX,
+  type ReactNode,
 } from 'react';
 import Link from '@/components/AppLink';
 import { persistItem } from '@/lib/safe-storage';
 import { useTranslation } from 'react-i18next';
 import { Play, Timer, X } from '@app-foundation/icons/lucide';
+import { useModalDismiss } from '@/hooks/useModalDismiss';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { ClearButton } from '@/components/ClearButton';
 import BoolToggle from '@/components/BoolToggle';
@@ -80,6 +82,17 @@ function resolveParity(mode: ParityMode): 0 | 1 {
   }
 }
 
+function TimerDialog({ close, children }: { close: () => void; children: ReactNode }) {
+  const dismiss = useModalDismiss(close);
+  return (
+    <div className="bld-modal-backdrop" {...dismiss}>
+      <div className="bld-modal bld-float-dialog" role="dialog" aria-modal="true" aria-labelledby="bld-float-title">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
@@ -109,6 +122,8 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
 
   // Timer handoff popup (edge only).
   const [jumpOpen, setJumpOpen] = useState(false);
+  const [navReady, setNavReady] = useState(false);
+  const [jumpError, setJumpError] = useState('');
   const [percent, setPercent] = useState(100);
   const [jumpCorner, setJumpCorner] = useState(false);
   const [jumpEdge, setJumpEdge] = useState(true);
@@ -273,6 +288,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
     const request = ++requestId.current;
     setBusy(true);
     setScrambles([]);
+    setNavReady(false);
     setInfo('');
     try {
       const order = trainingLetters(floatOrder, piece, scheme);
@@ -307,6 +323,8 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
 
   // ── timer handoff (edge only) ─────────────────────────────────────────────
   const openJump = useCallback(() => {
+    setJumpError('');
+    setNavReady(false);
     setPercent(100);
     setJumpCorner(oppScramble);
     setJumpEdge(true);
@@ -314,10 +332,16 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
     setJumpOpen(true);
   }, [oppScramble, parityMode]);
 
+  const cancelJump = useCallback(() => {
+    requestId.current++;
+    setBusy(false);
+    setJumpOpen(false);
+  }, []);
+
   // Build the final scramble list: pad with `otherNum` non-training-set scrambles
   // so the training set is `percent`% of the total, then shuffle. Verbatim
-  // edgefloat.js #gotoTimer handler. Writes to localStorage; caller navigates.
-  const buildAndStoreTimerList = useCallback(async (request: number): Promise<number | null> => {
+  // edgefloat.js #gotoTimer handler.
+  const buildTimerList = useCallback(async (request: number): Promise<string[] | null> => {
     const perc = percent;
     const otherNum = perc > 0 ? Math.trunc((scrambles.length / perc) * (100 - perc)) : 0;
     const padded = [...scrambles];
@@ -336,30 +360,31 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
       if (request !== requestId.current) return null;
     }
 
-    if (request !== requestId.current) return null;
-    const finalList = shuffle(padded);
-    persistItem(BLD_TIMER_SCRAMBLES_KEY, JSON.stringify(finalList));
-    return finalList.length;
+    return shuffle(padded);
   }, [percent, scrambles, jumpParity, jumpCorner, jumpEdge]);
 
-  const [navReady, setNavReady] = useState(false);
   const confirmJump = useCallback(async () => {
     const request = ++requestId.current;
     setBusy(true);
+    setJumpError('');
     try {
-      await buildAndStoreTimerList(request);
-      if (request !== requestId.current) return;
+      const list = await buildTimerList(request);
+      if (!list || request !== requestId.current) return;
+      if (!persistItem(BLD_TIMER_SCRAMBLES_KEY, JSON.stringify(list))) {
+        setJumpError(tr({
+          zh: '无法保存打乱，请允许本地存储或腾出空间后重试。',
+          en: 'Could not save scrambles. Allow local storage or free up space and try again.',
+        }));
+        return;
+      }
       setJumpOpen(false);
       setNavReady(true);
     } catch {
-      if (request === requestId.current) {
-        setJumpOpen(false);
-        setInfo(generationError());
-      }
+      if (request === requestId.current) setJumpError(generationError());
     } finally {
       if (request === requestId.current) setBusy(false);
     }
-  }, [buildAndStoreTimerList]);
+  }, [buildTimerList]);
 
   const title = useMemo(
     () =>
@@ -467,7 +492,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
       </div>
 
       <div className="bld-section">
-        <div className="bld-generate-row" style={{ marginBottom: 0 }}>
+        <div className="bld-generate-row bld-float-actions" style={{ marginBottom: 0 }}>
           <button
             type="button"
             className="bld-btn bld-btn-primary"
@@ -511,20 +536,14 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
 
       {/* timer handoff popup (edge only) */}
       {isEdge && jumpOpen && (
-        <div
-          className="bld-modal-backdrop"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setJumpOpen(false);
-          }}
-        >
-          <div className="bld-modal" role="dialog" aria-modal="true">
+        <TimerDialog close={cancelJump}>
             <div className="bld-modal-header">
-              <h3 className="bld-modal-title">{tr({ zh: '练习计时', en: 'Practice timer'
+              <h3 id="bld-float-title" className="bld-modal-title">{tr({ zh: '练习计时', en: 'Practice timer'
             })}</h3>
               <button
                 type="button"
                 className="bld-modal-close"
-                onClick={() => setJumpOpen(false)}
+                onClick={cancelJump}
                 aria-label={tr({ zh: '关闭', en: 'Close'
                 })}
               >
@@ -539,6 +558,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
               </label>
               <input
                 id="bld-percent"
+                disabled={busy}
                 type="range"
                 min={20}
                 max={100}
@@ -552,12 +572,14 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
               <BoolToggle
                 className="bld-check"
                 value={jumpCorner}
+                disabled={busy}
                 onChange={setJumpCorner}
                 label={tr({ zh: '其他打乱含角块', en: 'Pad scrambles include corners' })}
               />
               <BoolToggle
                 className="bld-check"
                 value={jumpEdge}
+                disabled={busy}
                 onChange={setJumpEdge}
                 label={tr({ zh: '其他打乱含棱块', en: 'Pad scrambles include edges' })}
               />
@@ -568,6 +590,7 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
             })}</label>
               <select
                 id="bld-jumpparity"
+                disabled={busy}
                 className="bld-select"
                 value={jumpParity}
                 onChange={(e) => setJumpParity(Number(e.target.value) as ParityMode)}
@@ -580,8 +603,9 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
               </select>
             </div>
 
+            {jumpError && <div className="bld-modal-msg is-error" role="alert">{jumpError}</div>}
             <div className="bld-modal-actions">
-              <button type="button" className="bld-btn" onClick={() => setJumpOpen(false)}>
+              <button type="button" className="bld-btn" onClick={cancelJump}>
                 {tr({ zh: '取消', en: 'Cancel' })}
               </button>
               <button
@@ -591,12 +615,12 @@ export function FloatTrainer({ piece }: FloatTrainerProps): JSX.Element {
                 disabled={busy}
               >
                 <Timer size={15} />
-                {tr({ zh: '生成并进入计时器', en: 'Build & go to timer'
-                })}
+                {busy
+                  ? tr({ zh: '正在准备打乱', en: 'Preparing scrambles' })
+                  : tr({ zh: '准备打乱', en: 'Prepare scrambles' })}
               </button>
             </div>
-          </div>
-        </div>
+        </TimerDialog>
       )}
     </div>
   );

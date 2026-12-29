@@ -18,7 +18,9 @@ vi.mock('@/app/[lang]/alg/3bld/_store/bld-config-store', () => ({
 vi.mock('@/hooks/useDocumentTitle', () => ({ useDocumentTitle() {} }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' } }) }));
 vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
-vi.mock('@/components/AppLink', () => ({ default: () => null }));
+vi.mock('@/components/AppLink', () => ({
+  default: ({ href, children }: React.PropsWithChildren<{ href: string }>) => React.createElement('a', { href }, children),
+}));
 vi.mock('@/components/BoolToggle', () => ({ default: () => null }));
 vi.mock('@/components/ClearButton', () => ({ ClearButton: () => null }));
 vi.mock('@/app/[lang]/alg/3bld/_components/BldConfigBar', () => ({ BldConfigBar: () => null }));
@@ -32,7 +34,7 @@ beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   mocks.solve.mockReset().mockResolvedValue('R U');
-  mocks.persist.mockReset();
+  mocks.persist.mockReset().mockReturnValue(true);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -78,7 +80,7 @@ it('does not overwrite the next trainer timer list when an old padded handoff re
   await changeInput('#bld-percent', '50');
   let deliver!: (value: string) => void;
   mocks.solve.mockImplementationOnce(() => new Promise<string>(resolve => { deliver = resolve; }));
-  await click('Build & go to timer');
+  await click('Prepare scrambles');
   expect(mocks.solve).toHaveBeenCalledTimes(batchSize + 1);
   expect(mocks.persist).not.toHaveBeenCalled();
 
@@ -87,11 +89,53 @@ it('does not overwrite the next trainer timer list when an old padded handoff re
   mocks.solve.mockClear();
   await generateToCompletion();
   await click('Practice timer');
-  await click('Build & go to timer');
+  await click('Prepare scrambles');
   expect(mocks.persist).toHaveBeenCalledExactlyOnceWith(BLD_TIMER_SCRAMBLES_KEY, JSON.stringify(mocks.solve.mock.calls.map(() => 'R U')));
 
   await act(async () => deliver('OLD'));
   expect(mocks.persist).toHaveBeenCalledExactlyOnceWith(BLD_TIMER_SCRAMBLES_KEY, JSON.stringify(mocks.solve.mock.calls.map(() => 'R U')));
+});
+
+it.each(['Cancel', 'Escape', 'Close', 'Backdrop'])('cancels a pending timer batch via %s and allows retry', async method => {
+  await generateToCompletion();
+  await click('Practice timer');
+  await changeInput('#bld-percent', '50');
+  let deliver!: (value: string) => void;
+  mocks.solve.mockClear().mockImplementationOnce(() => new Promise<string>(resolve => { deliver = resolve; }));
+  await click('Prepare scrambles');
+  expect(mocks.solve).toHaveBeenCalledTimes(1);
+
+  if (method === 'Cancel') await click('Cancel');
+  else if (method === 'Escape') act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+  else if (method === 'Close') act(() => host.querySelector<HTMLButtonElement>('.bld-modal-close')!.click());
+  else act(() => {
+    const backdrop = host.querySelector<HTMLElement>('.bld-modal-backdrop')!;
+    backdrop.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    backdrop.click();
+  });
+
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.body.style.overflow).not.toBe('hidden');
+  await click('Practice timer');
+  await act(async () => deliver('OLD'));
+  expect(mocks.solve).toHaveBeenCalledTimes(1);
+  expect(mocks.persist).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  await click('Prepare scrambles');
+  expect(mocks.persist).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('a[href="/alg/3bld/timer"]')).not.toBeNull();
+});
+
+it('reports a failed storage write inside the dialog and only offers the saved list after retry', async () => {
+  await generateToCompletion();
+  await click('Practice timer');
+  mocks.persist.mockReturnValueOnce(false);
+  await click('Prepare scrambles');
+  expect(host.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain('free up space');
+  expect(host.querySelector('a[href="/alg/3bld/timer"]')).toBeNull();
+  await click('Prepare scrambles');
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+  expect(host.querySelector('a[href="/alg/3bld/timer"]')).not.toBeNull();
 });
 
 it('stops scheduling the remaining eject-mode solves after departure', async () => {
