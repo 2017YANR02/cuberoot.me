@@ -297,6 +297,7 @@ private final class DifficultyEditor: UIViewController {
         panel.alignment = .leading
         panel.spacing = max(0, rowGap - 4)
         var previousGroup: String?
+        var firstLabel: UILabel?
         var row = UIStackView()
         for option in options {
             guard let group = option["group"] as? String, let key = option["id"] as? String,
@@ -308,10 +309,17 @@ private final class DifficultyEditor: UIViewController {
                 panel.addArrangedSubview(row)
                 let label = UILabel()
                 label.text = group
-                label.font = .systemFont(ofSize: 12, weight: .medium)
+                label.font = .preferredFont(forTextStyle: .caption1)
+                label.adjustsFontForContentSizeCategory = true
                 label.textColor = .secondaryLabel
-                label.widthAnchor.constraint(equalToConstant: 34).isActive = true
+                label.setContentCompressionResistancePriority(.required, for: .horizontal)
                 row.addArrangedSubview(label)
+                // Match the widest localized title. The overlay scrolls if the palette outgrows its viewport.
+                if let firstLabel {
+                    label.widthAnchor.constraint(equalTo: firstLabel.widthAnchor).isActive = true
+                } else {
+                    firstLabel = label
+                }
                 previousGroup = group
             }
             let tile = UIButton(type: .custom)

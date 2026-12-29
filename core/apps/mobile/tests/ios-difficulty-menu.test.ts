@@ -3,6 +3,16 @@ import { expect, it } from 'vitest';
 
 const swift = readFileSync(new URL('../ios/App/App/TimerDifficultyPlugin.swift', import.meta.url), 'utf8');
 
+it('aligns Chinese and English palette labels to the widest Dynamic Type title without clipping', () => {
+  const palette = swift.slice(swift.indexOf('private func showColors('), swift.indexOf('private func showOverlay('));
+  expect(palette).toContain('label.text = group');
+  expect(palette).toContain('label.adjustsFontForContentSizeCategory = true');
+  expect(palette).toContain('label.setContentCompressionResistancePriority(.required, for: .horizontal)');
+  expect(palette).toContain('label.widthAnchor.constraint(equalTo: firstLabel.widthAnchor)');
+  expect(palette).not.toContain('label.widthAnchor.constraint(equalToConstant:');
+  expect(swift).toContain('container.contentSize = fitted');
+});
+
 // The client suite checks the serialized tree. Keep the UIKit end of the
 // bridge recursive and ordered even when only Swift changes in this job.
 it('passes the full difficulty tree to UIKit and keeps direct actions selectable', () => {
