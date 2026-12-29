@@ -269,6 +269,7 @@ export function createNativeTimerSound(
 
   return {
     playCubeTurn, turnAudio,
+    playBattleAlert: (seconds: 8 | 12) => play(seconds === 8 ? 'warn-8' : 'warn-12'),
     onTransition(result: TimerMachineTransition) {
       if (!disposed && options.isVisible()) feedback.onTransition(result);
     },

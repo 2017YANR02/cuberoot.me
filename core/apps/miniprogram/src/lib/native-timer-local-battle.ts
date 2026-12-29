@@ -19,6 +19,7 @@ export interface NativeTimerLocalBattleOptions {
   settings?(): Partial<Settings>;
   now?(): number;
   onChange?(): void;
+  onInspectionAlert?(seconds: 8 | 12): void;
 }
 
 let roundSequence = 0;
@@ -31,6 +32,7 @@ export function createNativeTimerLocalBattle(options: NativeTimerLocalBattleOpti
   const settings = () => ({ ...defaults, ...options.settings?.() });
   const notify = () => { if (!disposed) options.onChange?.(); };
   const holds = new Map<number, ReturnType<typeof setTimeout>>();
+  const inspections = new Map<number, ReturnType<typeof setTimeout>[]>();
   const touches = new Map<number, number>();
   let state = initialLocalBattleState(options.playerCount, options.initialEvent);
   let request: AbortController | undefined;
@@ -48,7 +50,33 @@ export function createNativeTimerLocalBattle(options: NativeTimerLocalBattleOpti
     notify();
   });
 
+  function clearInspection(id: number) {
+    inspections.get(id)?.forEach(handle => clearTimeout(handle));
+    inspections.delete(id);
+  }
+
+  function watchInspection(id: number) {
+    clearInspection(id);
+    const { inspectionStartedAtMs: start, inspectionSec: limit } = state.players[id].timer;
+    if (start === null || !limit) return;
+    const deadline = (limit + 2) * 1000;
+    const handles: ReturnType<typeof setTimeout>[] = [];
+    inspections.set(id, handles);
+    for (const seconds of [8, 12] as const) {
+      if (seconds * 1000 >= deadline) continue;
+      handles.push(setTimeout(() => {
+        if (now() - start < deadline) options.onInspectionAlert?.(seconds);
+      }, Math.max(0, start + seconds * 1000 - now())));
+    }
+    handles.push(setTimeout(() => {
+      clearHold(id);
+      touches.delete(id);
+      playerTimer(id, { type: 'stop-external', timeMs: 0, inspectionMs: deadline });
+    }, Math.max(0, start + deadline - now())));
+  }
+
   function newRound() {
+    for (const id of inspections.keys()) clearInspection(id);
     roundTimestamp = Date.now();
     roundId = `local-${roundTimestamp}-${++roundSequence}`;
     completed = false;
@@ -106,6 +134,8 @@ export function createNativeTimerLocalBattle(options: NativeTimerLocalBattleOpti
       }
       return;
     }
+    if (effect.effect === 'inspection-started') watchInspection(effect.playerId);
+    if (['run-started', 'run-stopped', 'reset', 'arm-cancelled'].includes(effect.effect)) clearInspection(effect.playerId);
     if (effect.effect === 'hold-started') {
       clearHold(effect.playerId);
       const ready = () => {
@@ -120,7 +150,10 @@ export function createNativeTimerLocalBattle(options: NativeTimerLocalBattleOpti
 
   function dispatch(action: LocalBattleAction): boolean {
     if (disposed) return false;
-    const transition = transitionLocalBattle(state, action, settings());
+    const config = settings();
+    // A player who timed out cannot join another synchronized hold this round.
+    if (state.players.some(player => player.result) && !completed) config.syncStart = false;
+    const transition = transitionLocalBattle(state, action, config);
     if (!transition.accepted) return false;
     state = transition.state;
     if (action.type === 'next-round' || action.type === 'set-player-count'
@@ -217,6 +250,7 @@ export function createNativeTimerLocalBattle(options: NativeTimerLocalBattleOpti
       request?.abort();
       request = undefined;
       for (const playerId of holds.keys()) clearHold(playerId);
+      for (const id of inspections.keys()) clearInspection(id);
       touches.clear();
     },
   };

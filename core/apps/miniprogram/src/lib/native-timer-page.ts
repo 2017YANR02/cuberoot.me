@@ -1200,6 +1200,7 @@ function startLocalBattle(p: NativePage, count: number) {
     },
     settings: () => timer.settings,
     onChange: () => refreshLocalBattle(p),
+    onInspectionAlert: seconds => timer.playBattleAlert(seconds),
     requestScramble: async (event, signal) => {
       if (p.battleSource === 'wca' && timerSupportsRealWcaScrambles(event)) {
         const spec = { event, ...resolveTimerWcaSourceCore(timer.settings), optimal: timer.settings.wcaUseOptimal };

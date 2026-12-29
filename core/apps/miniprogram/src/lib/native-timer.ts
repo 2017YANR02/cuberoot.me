@@ -563,6 +563,7 @@ export class NativeTimer {
     if (this.settings.liveCubeTurnSound && move && /^(?:\d+)?[URFDLBMESurfdlb]/.test(move)) this.sound?.playCubeTurn();
   }
 
+  playBattleAlert(seconds: 8 | 12) { this.sound?.playBattleAlert(seconds); }
   playSoundPreview(kind: 'start' | 'inspection') {
     this.sound?.warmupSound();
     if (kind === 'inspection') this.sound?.playInspectionBeep();

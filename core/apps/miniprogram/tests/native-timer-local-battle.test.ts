@@ -16,6 +16,50 @@ function memory() {
 }
 
 describe('native local battle', () => {
+  it.each([2, 3, 4])('expires all %i inspecting players and unlocks the next round', async playerCount => {
+    vi.useFakeTimers();
+    const alerts = vi.fn();
+    const battle = createNativeTimerLocalBattle({ ...memory(), playerCount, requestScramble: async () => ({ scramble: 'R U' }),
+      settings: () => ({ inspectionSec: 15 }), onInspectionAlert: alerts });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      for (let id = 0; id < playerCount; id++) { battle.down(id); battle.up(id); }
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(alerts).toHaveBeenCalledWith(8);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(alerts).toHaveBeenCalledWith(12);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(battle.snapshot().active).toBe(true);
+      battle.down(0);
+      await vi.advanceTimersByTimeAsync(1);
+      await battle.flush();
+      expect(battle.snapshot()).toMatchObject({ completed: true, active: false });
+      expect(battle.snapshot().rounds).toHaveLength(1);
+      expect(battle.snapshot().players.every(p => p.penalty === 'dnf')).toBe(true);
+      expect(battle.down(0)).toBe(true);
+      battle.dispose();
+      await vi.advanceTimersByTimeAsync(17000);
+      expect(alerts).toHaveBeenCalledTimes(playerCount * 2);
+    } finally { battle.dispose(); }
+  });
+
+  it('continues after a synchronized player times out without stopping a running clock', async () => {
+    vi.useFakeTimers();
+    const battle = createNativeTimerLocalBattle({ ...memory(), requestScramble: async () => ({ scramble: 'R U' }),
+      settings: () => ({ syncStart: true, inspectionSec: 15, holdMs: 0 }) });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      battle.down(0); battle.up(0);
+      await vi.advanceTimersByTimeAsync(17000);
+      battle.down(1); battle.up(1);
+      battle.down(1); battle.up(1);
+      await vi.advanceTimersByTimeAsync(18000);
+      expect(battle.snapshot().players[1].phase).toBe('running');
+      battle.down(1);
+      expect(battle.snapshot().completed).toBe(true);
+    } finally { battle.dispose(); }
+  });
+
   it('arms immediately when hold delay is zero', async () => {
     vi.useFakeTimers();
     const { storage } = memory();
