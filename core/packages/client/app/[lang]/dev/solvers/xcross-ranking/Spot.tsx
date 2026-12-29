@@ -20,21 +20,22 @@ type Props = {
   rounds: Opportunity[];
   fixed?: Slot[];
   close: () => void;
-  practice: (moves: number[]) => void;
+  practice: (moves: number[], goal?: Slot) => void;
 };
 
 export function Spot(props: Props) {
   const [answers, setAnswers] = useState<boolean[]>([]);
   const [run, setRun] = useState(0);
-  return <Round key={run + '-' + answers.length} {...props} index={answers.length} stars={answers.filter(Boolean).length}
+  return <SpotRound key={run + '-' + answers.length} {...props} q={props.rounds[answers.length]}
+    index={answers.length} total={props.rounds.length} stars={answers.filter(Boolean).length}
     next={ok => setAnswers([...answers, ok])} retry={() => { setRun(n => n + 1); setAnswers([]); }} />;
 }
 
-function Round({ pos, plan, fixed, rounds, index, stars, close, practice, next, retry }: Props & {
-  index: number; stars: number; next: (ok: boolean) => void; retry: () => void;
+export function SpotRound({ pos, plan, fixed, q, index, total, stars, close, practice, next, retry }: Omit<Props, 'plan' | 'rounds'> & {
+  plan?: Plan; q: Opportunity; index: number; total: number; stars: number;
+  next: (ok: boolean) => void; retry: () => void;
 }) {
   const t = useT();
-  const q = rounds[index];
   const { aim, guard, picks, at } = q;
   const player = useRef<AlgPlayerHandle>(null);
   const [ready, setReady] = useState(false);
@@ -50,15 +51,15 @@ function Round({ pos, plan, fixed, rounds, index, stars, close, practice, next, 
   const [step, setStep] = useState(0);
   const finish = useCallback(() => setEnded(true), []);
   const settled = ended && turn !== undefined;
-  const start = plan.states[at];
-  const prefix = plan.moves.slice(0, at);
+  const start = plan?.states[at] ?? pos.start;
+  const prefix = plan?.moves.slice(0, at) ?? [];
   const before = formatMoves(prefix);
   const after = useMemo(() => turn === undefined ? start : applyMove(start, turn), [start, turn]);
   const moving = turn !== undefined && !settled;
   const picked = selected?.moves.length ? selected : undefined;
   const right = picked?.moves.find(m => m.turn === turn);
   const won = !!right && settled;
-  const last = index + 1 === rounds.length;
+  const last = index + 1 === total;
   const score = stars + Number(won && fresh);
   const sample = picks.find(p => p.moves.length)!;
   const name = (id: number) => pieceName(pos, id, t);
@@ -128,8 +129,8 @@ function Round({ pos, plan, fixed, rounds, index, stars, close, practice, next, 
   const protect = guard ? t('还要保住描边的那一组。', ' Keep the outlined pieces together.') : '';
   const target = picked?.partners.map(name).join(t('或', ' or '));
   const question = picked && target
-    ? t(`试着接上${target}。可以只动角，也可以只动棱。`,
-      `Connect to the ${target}. Move only the corner or only the edge.`)
+    ? t(`让${target}留在原地。看角上多出的那种颜色，转它朝着的面。`,
+      `Keep the ${target} still. Turn the face of the corner's extra sticker.`)
     : t('只转一面，让底色朝下，侧面对准中心。', 'Use one face to point the bottom sticker down and match the side centre.');
   const reason = picked && settled && turn !== undefined ? afterTurn(pos, q, picked, turn, start, after, t) : '';
   const piece = picked?.piece ?? sample.piece;
@@ -137,7 +138,7 @@ function Round({ pos, plan, fixed, rounds, index, stars, close, practice, next, 
     ? right?.partner ?? picked.partners.find(e => coordinate(start, e) !== coordinate(after, e)) ?? piece : piece;
   const shared = settled ? sharedView(start, after, [tracked, ...show]) : undefined;
 
-  return <Board pos={pos} player={player} focused={focused} state={state} pieces={show}
+  return <Board pos={pos} ready={ready} player={player} focused={focused} state={state} pieces={show}
     onFocus={() => setFocused(v => !v)} cue={picked ? 'turn' : 'find'}
     cube={<AlgPlayer ref={player} engine="sim" puzzle="3x3" set="" fillPane controlMode="none" hideResetView interactionMode="view"
       setup={[pos.setup, before].filter(Boolean).join(' ')} orientation={pos.orientation}
@@ -147,9 +148,9 @@ function Round({ pos, plan, fixed, rounds, index, stars, close, practice, next, 
       onCubeletTap={!picked ? tap => pick(picks.find(p => stickers(p.piece).includes(tap.stickerId ?? ''))) : undefined} />}
     footer={<span>{before ? t(`本关从打乱做 ${before}`, `Start with ${before} after scrambling`) : t('从打乱开始', 'From the scramble')}</span>}>
     <div className="xc-instruction-top">
-      <span>{t('练眼力', 'Spot it')} {index + 1} / {rounds.length}</span>
+      <span>{plan ? t('练眼力', 'Spot it') : t('找一转', 'One turn')} {index + 1} / {total}</span>
       {score > 0 && <span className="xc-star"><Star size={16} fill="currentColor" />{t(`一次成功 ${score}`, `First try ${score}`)}</span>}
-      <button data-xc-control type="button" className="xc-quiet xc-trial" onClick={close}><ArrowLeft size={16} />{t('回到原题', 'Back')}</button>
+      <button data-xc-control type="button" className="xc-quiet xc-trial" onClick={close}><ArrowLeft size={16} />{plan ? t('回到原题', 'Back') : t('回到课堂', 'Lessons')}</button>
     </div>
     <div className="xc-body xc-investigation xc-spot" aria-live="polite">
       {last && won && <Image className="xc-pet" unoptimized src="/deskpet/rootbeast-3d/catch-star.webp?v=1" width={70} height={70} alt="" />}
@@ -191,8 +192,8 @@ function Round({ pos, plan, fixed, rounds, index, stars, close, practice, next, 
         <button data-xc-control type="button" className="xc-primary" onClick={last ? close : () => next(fresh)}>
           {last ? t('完成练习', 'Finish') : t('下一关', 'Next')}<ArrowRight size={17} />
         </button>
-        {!complete(after, plan.targets.length as Stage, fixed) && <button data-xc-control type="button" className="xc-quiet"
-          onClick={() => practice([...prefix, turn!])}>{t('接着拧', 'Take over')}</button>}
+        {!complete(after, (plan?.targets.length ?? 1) as Stage, !plan && picked?.slot ? [picked.slot] : fixed) && <button data-xc-control type="button" className="xc-quiet"
+          onClick={() => practice([...prefix, turn!], plan ? undefined : picked?.slot)}>{plan ? t('接着拧', 'Take over') : t('从这里跟练', 'Learn from here')}</button>}
         {last && <button data-xc-control type="button" className="xc-quiet" onClick={retry}><RotateCcw size={16} />{t('再来一轮', 'Play again')}</button>}
       </> : settled ? <button data-xc-control type="button" className="xc-primary" onClick={undo}><Undo2 size={17} />{t('退回去再试', 'Undo and retry')}</button>
         : <>

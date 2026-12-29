@@ -1,6 +1,8 @@
 import { applyMove, MOVE_NAMES } from '@cuberoot/puzzle-solvers/kociemba/cube';
 import { CUBE_COLOR_LETTER_FOR_FACE, CUBE_COLOR_NAMES, type CubeFace } from '@cuberoot/puzzle-render-core/support/cube-colors';
 import { alignment, atHome, coordinate, cross, crossHome, faces, filled, isCorner, joined, location, relative, slots, type Position, type State } from './geometry';
+import { contact } from './contacts';
+import { skipping, type Consequence, type Shortcut } from './consequence';
 import type { Method, Plan } from './planner';
 import type { Beat, Choice } from './decisions';
 
@@ -22,16 +24,20 @@ export function colorName(pos: Position, face: CubeFace, t: Translate) {
   return t(zh, en);
 }
 // Name a bottom corner using the same two side colours, in the same order,
-// as its matching edge. The physical sticker order stays in geometry.ts.
-export function readingOrder(id: number): CubeFace[] {
-  const slot = slots.find(s => s.corner === id);
-  return slot ? ['D', ...faces(slot.edge)] : faces(id);
+// as its matching edge. A quarter yaw exchanges the two side axes.
+// Preserve the original colour name as the child changes front.
+export function readingOrder(id: number, yaw: number): CubeFace[] {
+  const slot = slots.find(s => s.corner === id || s.edge === id);
+  if (!slot) return faces(id);
+  const pair = faces(slot.edge);
+  if (yaw % 2) pair.reverse();
+  return id === slot.corner ? ['D', ...pair] : pair;
 }
 export function pieceColors(pos: Position, id: number) {
-  return readingOrder(id).map(f => CUBE_COLOR_LETTER_FOR_FACE[pos.colors[f]]).join('');
+  return readingOrder(id, pos.yaw).map(f => CUBE_COLOR_LETTER_FOR_FACE[pos.colors[f]]).join('');
 }
 export function pieceName(pos: Position, id: number, t: Translate) {
-  const names = readingOrder(id).map(face => colorName(pos, face, t));
+  const names = readingOrder(id, pos.yaw).map(face => colorName(pos, face, t));
   return t(names.join('') + (isCorner(id) ? '角' : '棱'), names.join('-') + (isCorner(id) ? ' corner' : ' edge'));
 }
 export function direction(f: string, t: Translate) {
@@ -104,6 +110,13 @@ export function introduction(pos: Position, plan: Plan, id: number, t: Translate
     `Tap the ${name}. Plan the cross separately and watch which pieces the last edge moves.`);
   if (plan.method === 'preserve') return t(`先点${name}。已经有完整的槽，尽量避开它做十字。`,
     `Tap the ${name}. There is a solved slot to protect while building the cross.`);
+  const earlyHalf = plan.targets.find(s => (id === s.edge || id === s.corner)
+    && !atHome(pos.start, id) && plan.states.slice(1, 4).some(state => atHome(state, id)));
+  if (earlyHalf && plan.bonds[0]?.from > 3) {
+    const other = pieceName(pos, id === earlyHalf.edge ? earlyHalf.corner : earlyHalf.edge, t);
+    return t(`先点${name}。它可以先回${side(earlyHalf.name, t)}槽。另一块${other}稍后跟着十字一起回来。`,
+      `Tap the ${name}. It can go home to the ${side(earlyHalf.name, t)} slot first. Bring the ${other} back as you build the cross.`);
+  }
   const coming = plan.bonds.find(b => b.from <= 3 && (b.edge === id || b.slot.corner === id));
   if (coming) {
     const other = pieceName(pos, id === coming.edge ? coming.slot.corner : coming.edge, t);
@@ -114,8 +127,86 @@ export function introduction(pos: Position, plan: Plan, id: number, t: Translate
     return t(`点一下${name}。底下已有几条棱的相对位置是对的，可以留到最后一起对齐。`,
       `Tap the ${name}. Several bottom edges already have the right spacing. They can line up together later.`);
   }
-  return t(`在魔方上点一下${name}，看看它离自己的位置还有多远。`,
-    `Tap the ${name} on the cube. How far is it from home?`);
+  const colour = colorName(pos, faces(id)[0], t);
+  const face = location(pos.start, id)[0];
+  if (cross.includes(id)) return t(`在${place(pos.start, id, t)}找到${name}。它的${colour}色现在朝 ${face}。想让它朝下，另一面要对着哪个中心？`,
+    `Find the ${name} at the ${place(pos.start, id, t)}. Its ${colour} sticker faces ${face}. When it faces down, which centre should the other sticker match?`);
+  return t(`点一下${name}。它的${colour}色朝 ${face}，转哪一面会带走它？`,
+    `Tap the ${name}. Its ${colour} sticker faces ${face}. Which turn will take it along?`);
+}
+
+export function difference(pos: Position, proof: Consequence, t: Translate) {
+  const [id, second] = proof.ids;
+  const a = pieceName(pos, id, t), b = second !== undefined && pieceName(pos, second, t);
+  const suffix = proof.suffix.map(m => MOVE_NAMES[m]).join(' ');
+  switch (proof.effect) {
+    case 'keep':
+      return t(`直接转 ${suffix} 会拆开${a}和${b}。先挪一下，两块就能一起留下。`,
+        `Starting with ${suffix} would split the ${a} and ${b}. The setup keeps them together.`);
+    case 'connect':
+      return t(`接下来都转 ${suffix}。省掉这一步，${a}就接不上${b}了。`,
+        `Both paths continue with ${suffix}. Skip the setup and the ${a} misses the ${b}.`);
+    case 'home':
+      return t(`后面同样转 ${suffix}，只有先挪这一步，${a}才能到家。`,
+        `With ${suffix} next, only the path with the setup brings the ${a} home.`);
+    case 'line':
+      return t(`同样转 ${suffix}，先挪一步才能让${a}和${b}排好顺序。`,
+        `After ${suffix}, only the path with the setup lines up the ${a} and ${b}.`);
+    case 'dodge':
+      return t(`省掉这一步，${suffix} 会带走${a}。先挪开，它就安全了。`,
+        `Without the setup, ${suffix} takes the ${a} away. Park it clear of the turn first.`);
+    case 'reach':
+      return t(`原来转 ${suffix} 碰不到${a}。先把它送过去，这一转就能带上它。`,
+        `On its own, ${suffix} misses the ${a}. The setup puts it on the turning face.`);
+  }
+}
+
+export function explainShortcut(pos: Position, shortcut: Shortcut, t: Translate) {
+  const { turn, dropped, gained, missed } = shortcut;
+  const lead = t(`直接转 ${MOVE_NAMES[turn]} 也能接上。`, `${MOVE_NAMES[turn]} would join them too. `);
+  if (dropped) return lead + t(`可这样会拆开${pieceName(pos, dropped.slot.corner, t)}和${pieceName(pos, dropped.edge, t)}，多绕一下就能都留住。`,
+    `But it splits the ${pieceName(pos, dropped.slot.corner, t)} and ${pieceName(pos, dropped.edge, t)}. The longer start keeps both connections.`);
+  const before = crossHome(shortcut.plain).length, after = crossHome(shortcut.stop).length;
+  if (after - before > 1) return lead + t(`看看底层。走课堂这条路，十字棱能多放好 ${after - before} 条。`,
+    `Check the bottom. The longer start solves ${after - before} more cross edges.`);
+  if (after > before && gained.length) return lead + t(`这条路能多放好一条十字棱。留意${pieceName(pos, gained[0], t)}的位置。`,
+    `The longer route solves one more cross edge. Watch the ${pieceName(pos, gained[0], t)}.`);
+  if (missed !== undefined) return lead + t(`落点变了，照原路走到底，${pieceName(pos, missed, t)}就回不了家。也可以从这里另找一条路。`,
+    `Following the same remaining moves would miss the ${pieceName(pos, missed, t)}. You can explore another finish.`);
+  return lead + t('这是一条更短的路。试试从这里接着拧。', 'That gives a shorter route. Try continuing from there.');
+}
+
+/** Face the reference sticker while keeping the bottom down. The side
+ * centres in that frame are F, R, B, L in rightward order. */
+export function spacing(pos: Position, id: number, reference: number, t: Translate) {
+  const target = faces(id)[1], origin = faces(reference)[1];
+  const ring = 'FRBL';
+  const delta = (ring.indexOf(target) - ring.indexOf(origin) + 4) % 4;
+  const a = colorName(pos, target, t), b = colorName(pos, origin, t);
+  const ref = pieceName(pos, reference, t);
+  if (delta === 2) return t(`${a}、${b}两个中心相对。${pieceName(pos, id, t)}也要放在${ref}的对面。`,
+    `The ${a} and ${b} centres are opposite. Place the ${pieceName(pos, id, t)} opposite the ${ref} too.`);
+  const way = delta === 1 ? t('右', 'right') : t('左', 'left');
+  return t(`正对${b}中心时，${a}中心在${way}边。把${ref}当作前面，${pieceName(pos, id, t)}也要放在它${way}边。`,
+    `Facing the ${b} centre, ${a} is on the ${way}. Face the ${ref} and place the ${pieceName(pos, id, t)} on its ${way} too.`);
+}
+
+/** A cross turn may make a one-turn connection possible somewhere
+ * else. Check the last move in isolation before telling the learner
+ * which other piece it brought into reach. */
+export function joinAfterEdge(plan: Plan, beat: Beat) {
+  const { to, aim, focus } = beat;
+  if ((aim !== 'edge' && aim !== 'bottom') || focus.length !== 1 || to >= plan.moves.length) return;
+  const before = plan.states[to - 1], after = plan.states[to];
+  for (const b of plan.bonds) {
+    if (b.from !== to + 1 || contact(before, b).turn !== undefined
+      || joined(before, b.slot, b.edge) || contact(after, b).turn !== plan.moves[to]) continue;
+    const ids = [b.edge, b.slot.corner];
+    const moved = ids.filter(id => coordinate(before, id) !== coordinate(after, id));
+    if (moved.length === 1 && !focus.includes(moved[0])) {
+      return { moved: moved[0], other: ids.find(id => id !== moved[0])!, turn: plan.moves[to - 1] };
+    }
+  }
 }
 
 export function caption(pos: Position, plan: Plan, beat: Beat, t: Translate) {
@@ -127,7 +218,16 @@ export function caption(pos: Position, plan: Plan, beat: Beat, t: Translate) {
   const first = MOVE_NAMES[beat.moves[0]];
   const target = slot ? name(slot.edge) : '';
   const joinedNow = slot && joined(a, slot);
-  const decision = (ask: string, why: string) => ({ ask, why });
+  const decision = (ask: string, why: string) => {
+    const next = joinAfterEdge(plan, beat);
+    if (!next) return { ask, why };
+    const home = atHome(b, e) ? t(`${who}到家了。`, `The ${who} is home. `)
+      : t(`${who}落到底层了。`, `The ${who} reached the bottom. `);
+    const turn = MOVE_NAMES[next.turn], moved = name(next.moved), other = name(next.other);
+    const where = place(b, next.moved, t);
+    return { ask, why: home + t(`刚才的 ${turn} 还把${moved}带到${where}。再看${other}，它们现在只差一转就能接上。`,
+      `${turn} also brought the ${moved} to the ${where}. Look at the ${other}. Now they are one turn from a match.`) };
+  };
   switch (aim) {
     case 'shelter': {
       const { ordinary, changed: [parked] } = beat.shelter!;
@@ -205,9 +305,27 @@ export function caption(pos: Position, plan: Plan, beat: Beat, t: Translate) {
     case 'pair':
     case 'block': {
       const corner = name(slot!.corner);
-      return decision(t(`${who}在${place(a, e, t)}，${corner}在${place(a, slot!.corner, t)}。怎样让它们两面都同色？`,
+      const other = slot!.neighbours.find(id => id !== e && joined(b, slot!, id));
+      const attached = other !== undefined && joined(a, slot!, other);
+      const gain = crossHome(b).find(id => !atHome(a, id));
+      const nextSide = plan.bonds.find(link => link.slot === slot && link.from > to);
+      const another = nextSide && nextSide.edge !== slot!.edge ? name(nextSide.edge) : undefined;
+      const second = other !== undefined && aim === 'block' && (attached || !joined(b, slot!));
+      const held = attached && second
+        ? t(`${corner}还连着${name(other)}。`, `Keep the ${corner} with the ${name(other)}. `) : '';
+      return decision(held + t(`${who}在${place(a, e, t)}，${corner}在${place(a, slot!.corner, t)}。怎样让它们两面都同色？`,
         `The ${who} is at the ${place(a, e, t)}, its ${corner} at the ${place(a, slot!.corner, t)}. Join them with both colours matching.`),
-      aim === 'pair' ? t('两面的颜色都连续，已经配好一对。接下来可以把它们当一块追踪。', 'Both colours line up. Follow these two pieces as a single pair now.')
+      second ? t(`${corner}两边分别接住${who}和${name(other)}。三块连成一个直角。`,
+        `The ${corner} connects the ${who} and the ${name(other)}. These three now form an L.`)
+        : gain !== undefined && aim === 'pair' ? t(`两面同色，配好了一对。刚才还顺手放好了${name(gain)}。`,
+          `Both colours line up. That made a pair and brought the ${name(gain)} home too.`)
+        : aim === 'pair' ? t('两面的颜色都连续，已经配好一对。接下来可以把它们当一块追踪。', 'Both colours line up. Follow these two pieces as a single pair now.')
+        : joined(b, slot!) ? t(`柱块接上了，${target}也和角连在一起。接下来把它们当一块。`,
+          `The block is joined and the ${target} is already attached. Track them as one.`)
+        : another ? t(`柱块搭好了。记住角的另一边，等它接上${another}就成了直角。`,
+          `You built a block. When the other side of this corner meets the ${another}, it will form an L.`)
+        : atHome(b, slot!.edge) ? t(`柱块搭好了。${target}已经在${where}槽，想想稍后怎样让角去接它。`,
+          `The block is ready. The ${target} is already home at the ${where}. Bring the corner to it.`)
         : t(`把角和十字棱连成柱块。现在去找${target}，它在${place(b, slot!.edge, t)}。`,
           `The corner now forms a block with a cross edge. Look for the ${target} at the ${place(b, slot!.edge, t)}.`));
     }
@@ -216,11 +334,34 @@ export function caption(pos: Position, plan: Plan, beat: Beat, t: Translate) {
       return decision(t(`${focus.length} 条棱都差同一个底层转动。让${colour}色对上中心。`, `All ${focus.length} edges need the same bottom turn. Line up ${colour} with its centre.`),
         t('顺序早就排好了。只转底层，它们之间的距离不会变。', 'Their spacing was already correct. Turning the bottom preserves it.'));
     }
+    case 'bottom': {
+      const colour = colorName(pos, 'D', t);
+      if (crossHome(a).length) return decision(t(`怎样把${who}放到底层，先让${colour}色朝下？`,
+        `Bring the ${who} to the bottom with ${colour} facing down.`),
+        t(`${who}的底色已经朝下。再看看它和别的底棱之间隔了几格。`,
+          `The bottom sticker is facing down. Check how far this edge is from the other bottom edges.`));
+      return decision(t(`先给十字定个起点。怎样让${who}落到底层，${colour}色朝下？`,
+        `Start the cross with the ${who}. Can you bring it down with ${colour} facing down?`),
+      t(`看${who}的侧色。先让其他棱按它的顺序排好，最后再对中心。`,
+        `Follow the side sticker on the ${who}. Space the other edges around it before matching the centres.`));
+    }
+    case 'half':
+      return decision(t(`先把${who}放进${where}槽，它的颜色要对着哪几个中心？`,
+        `Focus on just the ${who} in the ${where} slot. Which centres match its stickers?`),
+      t(`${who}已经归位。接下来只需要盯住${name(focus[1])}，想办法让它来找${who}。`,
+        `The ${who} is home. Now track the ${name(focus[1])} and bring it to its partner.`));
     case 'relative': {
       const d = alignment(b, e)!;
-      const reference = focus.find(id => id !== e && coordinate(a, id) === coordinate(b, id)) ?? focus[1];
-      return decision(t(`以${name(reference)}为参照。把${who}放到${there}，${colorName(pos, 'D', t)}色朝下。`,
-        `Use the ${name(reference)} as a reference. Place the ${who} at the ${there}, ${colorName(pos, 'D', t)} down.`),
+      const reference = focus[1];
+      const shifted = coordinate(a, reference) !== coordinate(b, reference);
+      const colour = colorName(pos, 'D', t);
+      if (shifted) {
+        return decision(t(`想把${who}放到${there}。${name(reference)}也要跟它排好，只差同一转就能对准中心。`,
+          `Take the ${who} to the ${there}. Space it with the ${name(reference)} so the same bottom turn lines up both.`),
+        t(`看两条棱的侧色。${colour}色都朝下了，转 ${MOVE_NAMES[d]} 就能一起对准中心。`,
+          `Both edges have ${colour} down. Check the side stickers. A single ${MOVE_NAMES[d]} would line them up.`));
+      }
+      return decision(spacing(pos, e, reference, t) + t(`${colour}色朝下。`, ` Keep ${colour} down.`),
       t(`${focus.length} 条棱排好了，都只差 ${MOVE_NAMES[d]}。先记住这个转动，等其他棱跟上。`,
         `These ${focus.length} edges all need ${MOVE_NAMES[d]}. Save that turn until the others catch up.`));
     }
@@ -243,7 +384,7 @@ export function caption(pos: Position, plan: Plan, beat: Beat, t: Translate) {
         const dest = place(b, slot.corner, t);
         return decision(t(`想让${who}和${corner}下一转就接上。先把棱带到${there}，把角带到${dest}。`,
           `Set up the ${who} and ${corner} to meet in one turn. Bring the edge to the ${there} and the corner to the ${dest}.`),
-        t('现在只差一转了。看看转哪一面，能只动其中一块，让两种颜色都接上。', 'One turn away. Which face moves just one of them so both colours line up?'));
+        t('还差一转。角上多出的颜色朝哪面？转那一面，让角来接棱。', 'One turn away. Turn the face of the extra sticker so the corner meets the edge.'));
       }
       const direct = nextMove !== undefined && atHome(plan.states[to + 1], e) && !atHome(b, e);
       const skipped = nextMove !== undefined && applyMove(a, nextMove);
@@ -268,6 +409,18 @@ export function caption(pos: Position, plan: Plan, beat: Beat, t: Translate) {
           `Turning the ${side} face now would take the ${who} with it. How can you park it at the ${there} first?`),
         t(`${who}已离开要转的那一面。现在转${side}面，它会留在${there}。`,
           `The ${who} is out of the way. It will stay at the ${there} when the ${side} face turns.`));
+      }
+      const proof = skipping(plan, from, to);
+      if (proof && proof.ids[0] === e) {
+        const outcome = proof.effect === 'connect'
+          ? t(`想让${who}接上${name(proof.ids[1])}。`, `You want the ${who} to meet the ${name(proof.ids[1])}. `)
+          : proof.effect === 'line' ? t(`想让${who}跟${name(proof.ids[1])}排好顺序。`, `Line up the ${who} with the ${name(proof.ids[1])}. `)
+          : proof.effect === 'keep' ? t(`${who}和${name(proof.ids[1])}要一起走。`, `Keep the ${who} with the ${name(proof.ids[1])}. `)
+          : proof.effect === 'home' ? t(`先给${who}找一条回家的路。`, `Make a path home for the ${who}. `)
+          : t(`下一转还要用到${who}。`, `You will need the ${who} on the next face. `);
+        return decision(outcome + t(`怎样先把${proof.ids.length > 1 ? who : '它'}送到${there}，让${colorName(pos, faces(e)[0], t)}色朝${direction(f, t)}？`,
+          `How can you move the ${who} to the ${there}, with ${colorName(pos, faces(e)[0], t)} facing the ${direction(f, t)}?`),
+          difference(pos, proof, t));
       }
       const future = plan.bonds.find(link => link.from > to && (link.slot.corner === e || link.edge === e));
       const mate = future && name(future.edge === e ? future.slot.corner : future.edge);

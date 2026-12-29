@@ -84,9 +84,12 @@ export const moveTable = (id: number) => isCorner(id) ? CORNER_STEP : EDGE_STEP;
 
 /** Current faces in the order of the piece's HOME stickers. */
 export function location(s: State, id: number) {
-  const n = isCorner(id) ? 3 : 2;
-  const coord = coordinate(s, id);
-  const place = faces(Math.floor(coord / n) + (isCorner(id) ? cornerBase : 0));
+  return locationAt(coordinate(s, id), isCorner(id));
+}
+
+export function locationAt(coord: number, corner: boolean) {
+  const n = corner ? 3 : 2;
+  const place = faces(Math.floor(coord / n) + (corner ? cornerBase : 0));
   return place.map((_, i) => place[(i + coord) % n]);
 }
 
@@ -110,6 +113,17 @@ const dTurns = [9, 10, 11];
 export function alignment(s: State, id: number) {
   const coord = coordinate(s, id);
   return coord === home(id) ? -1 : dTurns.find(m => moveTable(id)[m][coord] === home(id));
+}
+
+export function inOrder(state: State, a: number, b: number) {
+  const d = alignment(state, a);
+  return d !== undefined && d === alignment(state, b);
+}
+
+/** Preserve every established spacing, including a smaller second
+ * group that would be hidden by looking only at the largest one. */
+export function brokenSpacing(before: State, after: State) {
+  return cross.find((e, i) => cross.slice(i + 1).some(f => inOrder(before, e, f) && !inOrder(after, e, f)));
 }
 
 /** Cross edges in correct relative order share the SAME finishing D move. */

@@ -115,7 +115,7 @@ const TABLES: Table[] = [
   { name: 'record_notification_preferences', domain: 'account', origin: '0238', purpose: { zh: '账号共享的纪录订阅筛选；本人纪录自动纳入', en: 'Account-wide record subscriptions; own records are always included' } },
   { name: 'record_notification_snapshots', domain: 'comp', origin: '0238', purpose: { zh: '首次成绩同步静默基线', en: 'Quiet baseline for first competition synchronization' } },
   { name: 'record_notification_events', domain: 'comp', origin: '0238', purpose: { zh: '跨成绩来源去重的纪录事件及待投递状态', en: 'Source-independent record event deduplication and pending delivery' } },
-  { name: 'auth_app_links', domain: 'account', origin: '0441', purpose: { zh: 'App 绑定请求有效期 10 分钟，分开核验浏览器授权和 App 确认，仅暂存已验证资料与必要的加密凭据', en: 'Ten-minute App binding requests separate browser proof from App confirmation and hold only verified profile fields and required encrypted credentials' } },
+  { name: 'auth_app_links', domain: 'account', origin: '0441', purpose: { zh: 'App 绑定请求有效期 10 分钟，分别核验浏览器授权、自动返回凭据和原账号确认', en: 'Ten-minute requests verify browser authorization, proof of return and confirmation by the original account' } },
   { name: 'auth_identity_pending', domain: 'account', origin: '0232', purpose: { zh: '首次身份认证的 15 分钟尝试；票据只存摘要，另存已验证身份资料及必要加密凭据，明确创建或绑定后单次核销，不提前创建账号', en: '15-minute first-time identity attempts; tickets are hashed, with verified identity data and required encrypted credentials stored separately; consumed once after explicit creation or linking without creating an account in advance' } },
   { name: 'platform_organizer_applications', domain: 'platform', origin: '0229', purpose: { zh: '主办方申请、关联组织与平台审批记录', en: 'Organizer applications, linked organizations and platform reviews' } },
   { name: 'weekly_arena_seasons', domain: 'platform', origin: '0372', naturalKey: true, purpose: { zh: 'UTC ISO 周的赛期和封榜状态', en: 'UTC ISO week windows and finalization' } },
@@ -260,7 +260,7 @@ const TABLES: Table[] = [
   { name: 'wca_users', domain: 'comp', origin: 'snapshot', purpose: { zh: 'WCA OAuth 登录用户(身份 / 头像 / admin)', en: 'WCA OAuth users (identity, avatar, admin flag)' } },
 
   // ── accounts & auth ────────────────────────────────────
-  { name: 'app_users', domain: 'account', origin: '0064', evolved: [68, 71, 72, 172, 186, 194, 200, 201, 206, 210, 214, 371], purpose: { zh: '站内统一账号；微信、WCA、邮箱和手机等身份最终都归到同一用户', en: 'Canonical site accounts shared by Weixin, WCA, email, phone, and other identities' } },
+  { name: 'app_users', domain: 'account', origin: '0064', evolved: [68, 71, 72, 172, 186, 194, 200, 201, 206, 210, 214, 371, 442], purpose: { zh: '站内统一账号；微信、WCA、邮箱和手机等身份最终都归到同一用户', en: 'Canonical site accounts shared by Weixin, WCA, email, phone, and other identities' } },
   { name: 'account_last_devices', domain: 'account', origin: '0199', purpose: { zh: '每个账号最近使用设备的粗粒度类型、系统、浏览器和时间；不保存原始 User-Agent、IP 或设备指纹', en: 'Coarse latest-device type, OS, browser, and time per account; raw User-Agent, IP, and device fingerprints are not stored' } },
   { name: 'user_friendships', domain: 'account', origin: '0175', purpose: { zh: '好友申请与已接受的双向好友关系；每对账号只保留一条规范记录', en: 'Pending requests and accepted two-way friendships, with one canonical row per account pair' } },
   { name: 'friend_chat_conversations', domain: 'account', origin: '0249', purpose: { zh: '每对账号唯一的私聊会话，记录最新消息序号和双方已读位置；任一参与账号注销时级联删除', en: 'One private conversation per account pair, with the latest message sequence and both read positions; cascades on either participant account deletion' }, cols: [{ name: 'user_low_id, user_high_id' }, { name: 'last_sequence, last_message_at' }, { name: 'low_read_sequence, high_read_sequence' }] },
@@ -703,6 +703,8 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 443, slug: 'app_link_return', desc: { zh: '临时保存 App 语言、返回方式和一次性回执摘要，旧版保留网页确认。', en: 'Keep the app language, return mode and a one-time receipt hash for pending links. Older apps keep browser confirmation.' } },
+  { n: 442, slug: 'store_membership_contact', desc: { zh: '商店会员的续费提醒联系方式仅随账号保存，注销时删除。', en: 'Keep store renewal contacts private to the account and delete them on account deletion.' } },
   { n: 441, slug: 'app_identity_links', desc: { zh: '增加 App 绑定临时表，由发起账号单次确认第三方身份。', en: 'Store temporary third-party authorization for one-time confirmation by the initiating App account.' } },
   { n: 400, slug: 'restore_approved_platform_video_lessons', desc: { zh: '补发已上线课程中通过审核的历史视频课时，沿用原观看权限和顺序。', en: 'Restore first publication for approved video lessons in live courses, preserving viewing permissions and order.' } },
   { n: 401, slug: 'platform_course_visibility', desc: { zh: '整门课程的学员访问开关，独立于审核状态。', en: 'Course-wide learner visibility independent of publication review.' } },

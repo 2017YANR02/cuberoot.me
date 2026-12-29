@@ -134,11 +134,11 @@ export function CollaborativeAccessState({
         <span className="collab-state-icon" aria-hidden="true">
           {isSheet ? <Sheet size={24} /> : <FileText size={24} />}
         </span>
-        <h1>{isSheet ? t('缺少表格链接参数', 'Missing spreadsheet link') : t('缺少文档链接参数', 'Missing document link')}</h1>
+        <h1>{isSheet ? t('未找到表格', 'Spreadsheet not found') : t('未找到文档', 'Document not found')}</h1>
         <p>
           {isSheet
-            ? t('当前地址不包含表格 ID，请从文档列表选择要打开的表格。', 'This URL does not include a spreadsheet ID. Choose a file from your document list.')
-            : t('当前地址不包含文档 ID，请从文档列表选择要打开的文档。', 'This URL does not include a document ID. Choose a file from your document list.')}
+            ? t('表格链接无效或不完整，请从文档列表选择要打开的表格。', 'This spreadsheet link is invalid or incomplete. Choose a file from your document list.')
+            : t('文档链接无效或不完整，请从文档列表选择要打开的文档。', 'This document link is invalid or incomplete. Choose a file from your document list.')}
         </p>
         <div className="collab-state-actions">
           <AppLink href="/docs" prefetch={false} className="collab-state-primary">

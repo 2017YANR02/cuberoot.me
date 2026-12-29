@@ -1,13 +1,8 @@
-import { alignment, cross, type Position, type State } from './geometry';
+import { cross, inOrder, type Position } from './geometry';
 import { pieceName, side, type Translate } from './explain';
 import type { Plan } from './planner';
 
 export type Milestone = { at: number; ids: number[]; kind: string; caption: string };
-
-function together(state: State, a: number, b: number) {
-  const d = alignment(state, a);
-  return d !== undefined && d === alignment(state, b);
-}
 
 /** Compare on the same observable criterion for both routes. A contact
  * that disappears on a later turn cannot yet be treated as one unit. */
@@ -19,7 +14,7 @@ export function milestone(pos: Position, p: Plan, t: Translate): Milestone {
     let ids = cross.slice(0, 2);
     for (const [i, a] of cross.entries()) for (const b of cross.slice(i + 1)) {
       let start = p.moves.length;
-      while (start && together(p.states[start - 1], a, b)) start--;
+      while (start && inOrder(p.states[start - 1], a, b)) start--;
       if (start < at) { at = start; ids = [a, b]; }
     }
     const [a, b] = ids.map(name);

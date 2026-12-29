@@ -1,12 +1,16 @@
 import {
-  INV_MOVE, formatMoves, parseMoves,
+  applyMove, INV_MOVE, formatMoves, parseMoves,
 } from '@cuberoot/puzzle-solvers/kociemba/cube';
 import type { MovesResult } from '@cuberoot/timer-ui/stage-solver/rust-cross-client';
 import {
-  atHome, complete, coordinate, cornerBase, cross, crossHome, filled, joined,
+  alignment, atHome, complete, coordinate, cornerBase, cross, crossHome, filled, joined,
   relative, slots, slotsHome, trace, type Position, type Slot, type Stage, type State,
 } from './geometry';
-import { commute, extendPlan, findDetour, triggerAt, type Insertion, type Detour } from './insertions';
+import { commute, extendPlan, fold, findDetour, triggerAt, type Insertion, type Detour } from './insertions';
+import { contact } from './contacts';
+import { buildBlocks } from './bricks';
+import { orderPuzzle } from './order';
+import { decisions, type Beat } from './decisions';
 
 export interface Keyhole {
   from: number;
@@ -44,6 +48,8 @@ export interface Lesson {
   shortest: Plan;
   alternative?: Plan;
   simpleCross?: Plan;
+  /** At most one short, replayed continuation per distinct opening. */
+  openings?: Plan[];
   fixed?: Slot[];
   bridge?: { base: Plan; result: 'edit' | 'free' | 'other' };
 }
@@ -191,6 +197,46 @@ export function inspect(start: State, moves: number[], targets: Slot[], insertio
   return { ...path, score: effort(path) };
 }
 
+/** Judge the same questions the student will get. A plan which repeatedly
+ * asks them to fill a slot and then empties it, or has a run of unexplained
+ * setups, can look deceptively good when counting only moves and bonds. */
+function teachingCost(p: Plan, minimum: number) {
+  const steps = decisions(p);
+  function retained({ aim, focus, slot }: Beat, s: State) {
+    if (aim === 'slot') return filled(s, slot!);
+    if (aim === 'edge' || aim === 'align') return focus.every(e => atHome(s, e));
+    if (aim === 'relative') {
+      const offset = alignment(s, focus[0]);
+      return offset !== undefined && focus.every(e => offset === alignment(s, e));
+    }
+    return true;
+  }
+  // Reserve the third extra move for an appreciable teaching benefit.
+  const extra = p.moves.length - minimum;
+  let penalty = extra * 0.42 + (extra >= 3 ? 1.3 : 0);
+  for (const [i, step] of steps.entries()) {
+    if (step.moves.length > 2 && !step.shelter && !triggerAt(step.moves, 0)
+      && step.aim !== 'split' && step.aim !== 'setup') penalty += 1.9;
+    if ((step.aim === 'block' || step.aim === 'pair') && step.moves.length > 1) {
+      const quick = contact(p.states[step.from], { slot: step.slot!, edge: step.focus[0] });
+      if (quick.turn !== undefined) penalty += 0.9;
+    }
+    if (step.aim === 'position') {
+      const wouldSplit = p.bonds.some(b => b.from <= step.from && step.to < p.moves.length
+        && !joined(applyMove(p.states[step.from], p.moves[step.to]), b.slot, b.edge));
+      penalty += (step.slot || wouldSplit ? 1.1 : 3.2) + (i === 0 ? 1.6 : 0);
+      if (steps[i - 1]?.aim === 'position') penalty += 2;
+    }
+    if (steps.some((other, j) => j > i && !retained(step, p.states[other.to]))) penalty += 2.6;
+  }
+  const first = p.bonds[0];
+  if (first && first.from > 1 && !p.keyholes.length) {
+    penalty += 2.3;
+    if (first.from > 2) penalty += triggerAt(p.moves, 0) ? 1.15 : 2.5;
+  }
+  return penalty + 0.1 * steps.length;
+}
+
 function compare(a: Plan, b: Plan) {
   return a.score - b.score || a.moves.length - b.moves.length || formatMoves(a.moves).localeCompare(formatMoves(b.moves), 'en');
 }
@@ -202,11 +248,15 @@ function zeroPlan(start: State, stage: Stage, fixed?: Slot[]) {
 /** The exact distance is kept separate from the teaching choice. A useful
  * option can be absent from a short solver list, even after broadening it to
  * all slots. Also build routes from an easier Cross (or XCross) at its gaps. */
-export function choosePlans(start: State, stage: Stage, raw: MovesResult, bases: Plan[] = [], fixed?: Slot[]) {
+export function choosePlans(start: State, stage: Stage, raw: MovesResult, bases: Plan[] = [], fixed?: Slot[],
+  onKeyhole?: (p: Plan) => void) {
   const result = new Map<string, Plan>();
   if (complete(start, stage, fixed)) return [zeroPlan(start, stage, fixed)];
   const max = raw.len + (stage === 0 ? 2 : 3);
   function add(moves: number[], targets: Slot[], insertion?: Insertion) {
+    // A commutation or a block extension can expose a repeated face.
+    // Count its single combined turn before ranking and replaying.
+    if (moves.some((m, i) => i && Math.floor(m / 3) === Math.floor(moves[i - 1] / 3))) moves = fold(moves);
     if (moves.length > max || moves.length < raw.len || targets.length !== stage) return;
     if (fixed && !fixed.every(s => targets.includes(s))) return;
     const key = formatMoves(moves);
@@ -221,14 +271,74 @@ export function choosePlans(start: State, stage: Stage, raw: MovesResult, bases:
     if (targets.some(t => !t)) continue;
     add(parseMoves(item.m), targets as Slot[]);
   }
+  if (stage === 1 && crossHome(start).length < 4) buildBlocks(start, max, fixed, add);
   // Bound the extra work independently of the solver's output size.
-  for (const base of bases.slice(0, 48)) extendPlan(base, max, add);
+  for (const base of bases.slice(0, 48)) {
+    if (!onKeyhole || stage !== 1) { extendPlan(base, max, add); continue; }
+    // An intact five-turn keyhole is often cut off by the normal
+    // teaching budget. Reserve ONE optional exercise. It never enters
+    // the pool ranked for the recommendation or an adaptive hint.
+    extendPlan(base, raw.len + 5, (moves, targets, proof) => {
+      if (moves.length <= max) { add(moves, targets, proof); return; }
+      if (proof.before === base.moves.length || parseMoves(proof.insert).length < 5 ||
+          (fixed && !fixed.every(s => targets.includes(s)))) return;
+      const p = inspect(start, moves, targets, proof);
+      if (!p || p.crossAt !== moves.length || hasIdleTurn(p)) return;
+      const key = p.keyholes[0];
+      if (!key || orderPuzzle(p)?.kind !== 'borrow' ||
+          !p.states.slice(key.from + 5).every(s => filled(s, key.slot))) return;
+      onKeyhole(p);
+    });
+  }
   for (const plan of [...result.values()]) {
     for (const swapped of commute(plan.moves)) add(swapped, plan.targets);
   }
-  const plans = [...result.values()].sort(compare);
+  const plans = [...result.values()];
+  for (const p of plans) p.score += teachingCost(p, raw.len);
+  // Teach a genuine XCross/XXCross if we found one in budget. A plan
+  // that adds a pair after the cross remains available for comparison.
+  plans.sort((a, b) => Number(a.crossAt < a.moves.length) - Number(b.crossAt < b.moves.length) || compare(a, b));
   if (!plans.some(p => p.moves.length === raw.len)) throw new Error('No verified minimum');
   return plans;
+}
+
+/** The selected link must be visible now, or made by a genuine setup
+ * and join. A connection reached much later is not an inspection clue. */
+export function firstLink(plan: Plan) {
+  const link = plan.bonds.find(b => b.from <= 2 && !plan.states.every(s => filled(s, b.slot)));
+  if (!link || plan.keyholes[0]?.from === 0) return;
+  if (link.from === 2) {
+    const before = contact(plan.states[0], link);
+    if (before.reason === 'joined' || before.reason === 'one') return;
+  }
+  return link;
+}
+
+function openingPlans(plans: Plan[], exercise?: Plan) {
+  const choices = new Map<string, Plan>();
+  let keyhole: Plan | undefined, wait: Plan | undefined, split: Plan | undefined;
+  for (const p of plans) {
+    if (p.crossAt < p.moves.length) continue;
+    if (p.keyholes.length && !keyhole) keyhole = p;
+    if (!wait && orderPuzzle(p)?.kind === 'wait') wait = p;
+    if (!split && p.detour?.kind === 'split') split = p;
+    const link = firstLink(p);
+    const key = link ? link.slot.name + '/' + link.edge : p.method;
+    if ((p === plans[0] || link) && !choices.has(key)) choices.set(key, p);
+  }
+  // Keep different starting pieces AND techniques, without filling
+  // the selector with near-identical endings for one corner.
+  const list = [...choices.values()].slice(0, 3);
+  if (keyhole && !list.some(p => p.keyholes.length)) list.push(keyhole);
+  if (wait && !list.some(p => orderPuzzle(p)?.kind === 'wait')) list.push(wait);
+  if (split && !list.some(p => p.detour?.kind === 'split')) list.push(split);
+  for (const p of choices.values()) {
+    if (list.length >= 5) break;
+    if (!list.includes(p)) list.push(p);
+  }
+  // The optional drill must not displace a shorter opening.
+  if (exercise && !keyhole) list.push(exercise);
+  return list.length > 1 ? list : undefined;
 }
 
 export function makeLesson(pos: Position, stage: Stage, results: MovesResult[], fixed?: Slot[],
@@ -237,9 +347,14 @@ export function makeLesson(pos: Position, stage: Stage, results: MovesResult[], 
     const guide = zeroPlan(pos.start, stage, fixed);
     return { pos, stage, fixed, min: 0, count: 1, guide, shortest: guide };
   }
-  let plans: Plan[] = [], simpleCross: Plan | undefined;
+  let plans: Plan[] = [], simpleCross: Plan | undefined, exercise: Plan | undefined;
+  function reserve(p: Plan) {
+    if (!exercise || p.moves.length < exercise.moves.length ||
+      (p.moves.length === exercise.moves.length && compare(p, exercise) < 0)) exercise = p;
+  }
   for (let index = 0; index <= stage; index++) {
-    plans = choosePlans(pos.start, index as Stage, results[index], plans, index === stage ? fixed : undefined);
+    plans = choosePlans(pos.start, index as Stage, results[index], plans, index === stage ? fixed : undefined,
+      stage === 1 && index === stage ? reserve : undefined);
     collect?.(index as Stage, plans);
     if (index === 0) simpleCross = plans[0];
   }
@@ -247,5 +362,6 @@ export function makeLesson(pos: Position, stage: Stage, results: MovesResult[], 
   const shortest = plans.find(p => p.moves.length === min)!;
   const other = plans.filter(p => p !== guide && p !== shortest && p.method !== guide.method);
   const alternative = other.find(p => (p.method === 'crossFirst') !== (guide.method === 'crossFirst')) ?? other[0];
-  return { pos, stage, fixed, min, count: plans.length, guide, shortest, alternative, simpleCross };
+  const openings = stage && guide.moves.length === guide.crossAt ? openingPlans(plans, exercise) : undefined;
+  return { pos, stage, fixed, min, count: plans.length, guide, shortest, alternative, simpleCross, openings };
 }

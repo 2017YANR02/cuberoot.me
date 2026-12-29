@@ -295,6 +295,15 @@ export const CATALOG: UtilEntry[] = [
     usage: 'const { record } = useTrainingStats("color:relations"); record(true, 1500);',
   },
   {
+    name: 'useAlgWriteFeedback',
+    sig: 'useAlgWriteFeedback()',
+    imp: "import { useAlgWriteFeedback } from '@/hooks/useAlgWriteFeedback';",
+    category: 'hook',
+    zh: '为社区公式提供操作确认、错误提示和排序失败提示。',
+    en: 'Show confirmations and error messages for community algorithm changes and reordering.',
+    usage: 'const { confirm, dialog, report, reorderFailed } = useAlgWriteFeedback();',
+  },
+  {
     name: 'useTimeAttackOrder',
     sig: 'useTimeAttackOrder(puzzle, setSlug, scope, canonicalKeys)',
     imp: "import { useTimeAttackOrder } from '@/hooks/useTimeAttackOrder';",
@@ -481,6 +490,15 @@ export const CATALOG: UtilEntry[] = [
     category: 'hook',
     zh: 'Web/App 共用 timer-ui 实现。已有键盘与滚动生命周期的弹窗复用此 hook,仅接入外部遮罩关闭。必须在遮罩上按下并点击才关闭,内部拖到外部不关闭。',
     en: 'Shared timer-ui backdrop dismissal for Web/App dialogs with an existing keyboard and scroll lifecycle. Pressing and clicking the backdrop closes; dragging from inside to outside does not.',
+  },
+  {
+    name: 'useNativeDialogBackdrop',
+    sig: 'useNativeDialogBackdrop(close: () => void, disabled?: boolean): backdropProps',
+    imp: "import { useNativeDialogBackdrop } from '@/hooks/useModalDismiss';",
+    usage: 'const backdropProps = useNativeDialogBackdrop(close, saving);\n<dialog {...backdropProps}>...</dialog>',
+    category: 'hook',
+    zh: '原生对话框只有在外部遮罩上按下并点击才会关闭。点击内边距或从内部拖出时保持打开。',
+    en: 'Dismiss a native dialog only when a click starts and ends on its backdrop. Ignore clicks on padding and drags from inside.',
   },
   {
     name: 'useSingleLineSolve',

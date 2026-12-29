@@ -17,22 +17,25 @@ import { buildOn, changeToStudy, simplerPlan, type Proposal } from './bridge';
 import { Diagram, targets } from './Diagram';
 import { DeqingLesson, DeqingNotation } from './DeqingLesson';
 import { deqing, firstEight, lastTwo } from './deqing';
+import { rehearsalStarts } from './coach';
 import { Guided } from './Guided';
 import { LetterSettings } from './FaceLetters';
 import { EdgeWalk } from './EdgeWalk';
 import { Practice } from './Practice';
 import { Spot } from './Spot';
+import { Challenge } from './XCrossChallenge';
 import { opportunities } from './opportunities';
 import { Reference } from './Reference';
 import { Review } from './Review';
+import { commonTurns, refineOpening } from './refine';
 import { MethodInfo, nextScramble, ScrambleEditor, ScrambleInfo } from './ScrambleTools';
 import { annotate, drills, readDrill, type Drill } from './drills';
 import { decisions } from './decisions';
 import { hold, turnPlan, turnSlots } from './holding';
-import { bottoms, filled, fixedSlots, slotCombo, slotsHome, stages, trace, type Stage } from './geometry';
+import { bottoms, filled, fixedSlots, slotCombo, slotsHome, stages, trace, type Slot, type Stage } from './geometry';
 import { methodTitle, side } from './explain';
 import { inspect, type Lesson, type Plan } from './planner';
-import { useLesson, type Contents } from './useLesson';
+import { useLesson, type Contents, type Replan } from './useLesson';
 import './ranking.css';
 
 const progressKey = 'cuberoot.cross-classroom.progress.v1';
@@ -42,6 +45,7 @@ const queries = {
   stage: parseAsStringEnum([...stages]).withDefault('cross'),
   lesson: parseAsString.withDefault(''),
   turn: parseAsInteger.withDefault(0),
+  seed: parseAsInteger.withDefault(0),
   slot: parseAsString.withDefault(''),
   via: parseAsString.withDefault(''),
   keep: parseAsString.withDefault(''),
@@ -101,18 +105,29 @@ function LessonList({ stage, current, done, choose, shuffle, busy }: {
   </section>;
 }
 
-function Session({ contents, original, onYaw, current, done, mark, choose, custom, shuffle, turn, build }: {
-  contents: Contents; current?: Drill; done: string[]; mark: (independent?: boolean) => void;
+function Session({ contents: source, replan, original, onYaw, current, done, mark, choose, custom, shuffle, turn, build, challenge }: {
+  contents: Contents; replan: Replan; current?: Drill; done: string[]; mark: (independent?: boolean) => void;
   original: Lesson; onYaw: (n: number) => void;
   build: (base: Plan) => void;
+  challenge: () => void;
   choose: (exercise: Drill, turn?: number) => void; custom: (scramble: string, goal?: Stage, slot?: string) => void; shuffle: () => void;
   turn: number;
 }) {
   const t = useT();
+  const [branch, setBranch] = useState(0);
+  const contents = useMemo(() => {
+    const initial = source.lesson;
+    const guide = !initial.bridge && initial.openings?.[branch];
+    if (!guide || guide === initial.guide) return source;
+    const alternative = initial.guide === initial.shortest ? initial.alternative : initial.guide;
+    return annotate({ ...initial, guide, alternative: alternative === guide ? undefined : alternative });
+  }, [branch, source]);
   const { lesson } = contents;
   const [view, setView] = useState<'guide' | 'review' | 'practice' | 'edges'>(turn ? 'practice' : 'guide');
   const [firstEdge, setFirstEdge] = useState<number>();
   const [prefix, setPrefix] = useState<number[]>([]);
+  const [partnerSlot, setPartnerSlot] = useState<Slot>();
+  const [round, setRound] = useState<number>();
   const [cursor, setCursor] = useState<{ index: number; offset?: number }>({ index: -1 });
   function go(index: number, offset?: number) { setCursor({ index, offset }); }
   const [finished, setFinished] = useState(false);
@@ -126,9 +141,11 @@ function Session({ contents, original, onYaw, current, done, mark, choose, custo
   const [own, setOwn] = useState<Plan>();
   const { yaw } = lesson.pos;
   const mine = useMemo(() => own && yaw ? turnPlan(own, lesson.pos, yaw) : own, [own, lesson.pos, yaw]);
+  const revision = useMemo(() => own && refineOpening(own, original.min, original.fixed), [own, original]);
+  const revised = useMemo(() => revision && yaw ? turnPlan(revision, lesson.pos, yaw) : revision, [revision, lesson.pos, yaw]);
   const [showMine, setShowMine] = useState(false);
-  const [studyingKey, setStudyingKey] = useState<'guide' | 'shortest' | 'alternative'>('guide');
-  const studying = lesson[studyingKey] ?? lesson.guide;
+  const [studyingKey, setStudyingKey] = useState<'guide' | 'shortest' | 'alternative' | 'revised'>('guide');
+  const studying = (studyingKey === 'revised' ? revised : lesson[studyingKey]) ?? lesson.guide;
   const challenges = useMemo(() => opportunities(studying), [studying]);
   const base = useMemo(() => simplerPlan(lesson), [lesson]);
   const change = useMemo(() => changeToStudy(lesson, base), [lesson, base]);
@@ -139,6 +156,12 @@ function Session({ contents, original, onYaw, current, done, mark, choose, custo
   const [usingBase, setUsingBase] = useState(false);
   const active = useMemo(() => studying !== lesson.guide ? annotate({ ...lesson, guide: studying, bridge: undefined })
     : usingBase && adapted ? adapted : contents, [studying, lesson, usingBase, adapted, contents]);
+  const starts = useMemo(() => rehearsalStarts(active.lesson, active.beats), [active]);
+  const rehearsal = round !== undefined && starts.length > 1 ? {
+    current: round + 1, total: starts.length, next: () => setRound(round + 1),
+  } : undefined;
+  const given = useMemo(() => round === undefined ? prefix : studying.moves.slice(0, starts[round]),
+    [prefix, round, studying, starts]);
   function improve() {
     setStudyingKey('guide');
     go(-1);
@@ -149,14 +172,16 @@ function Session({ contents, original, onYaw, current, done, mark, choose, custo
     setView('guide');
   }
   function study(plan: Plan) {
-    const alternate = annotate({ ...lesson, guide: plan, bridge: undefined }).notes;
-    if (current && alternate && current !== alternate) { choose(alternate); return; }
-    go(-1);
+    const { notes: alternate, beats } = annotate({ ...lesson, guide: plan, bridge: undefined });
+    if (plan !== revised && current && alternate && current !== alternate) { choose(alternate); return; }
+    const from = plan === revised && mine ? commonTurns(mine, plan) : 0;
+    const part = from ? beats.findIndex(b => b.to > from) : -1;
+    go(part, part >= 0 && beats[part].moves.length > 1 ? from - beats[part].from : undefined);
     setPreview(false);
     setUsingBase(false);
     setShowMine(false);
     setFinished(false);
-    setStudyingKey(plan === lesson.guide ? 'guide' : plan === lesson.shortest ? 'shortest' : 'alternative');
+    setStudyingKey(plan === revised ? 'revised' : plan === lesson.guide ? 'guide' : plan === lesson.shortest ? 'shortest' : 'alternative');
     setView('guide');
   }
   const empty = !lesson.guide.moves.length;
@@ -179,13 +204,26 @@ function Session({ contents, original, onYaw, current, done, mark, choose, custo
   function upgradePlan(plan: Plan) {
     build(yaw ? turnPlan(plan, original.pos, 4 - yaw) : plan);
   }
-  const practice = (moves: number[] = []) => { setSpot(false); setPrefix(moves); setShowMine(false); setView('practice'); };
-  function record(moves: number[], independent: boolean) {
+  const practice = (moves: number[] = [], slot?: Slot) => {
+    setSpot(false);
+    setPartnerSlot(slot);
+    setRound(undefined);
+    setPrefix(moves);
+    setShowMine(false);
+    setView('practice');
+  };
+  function record(moves: number[], independent: boolean, chosen?: Slot) {
     const start = lesson.pos.start;
     const placed = lesson.fixed?.slice() ?? slotsHome(trace(start, moves).at(-1)!);
-    placed.sort((a, b) => Number(filled(start, a)) - Number(filled(start, b)));
+    // A lucky second slot must not replace the block the learner protected.
+    placed.sort((a, b) => Number(b === chosen) - Number(a === chosen)
+      || Number(filled(start, a)) - Number(filled(start, b)));
     const plan = inspect(start, moves, placed.slice(0, lesson.stage));
     if (plan) {
+      if (studyingKey === 'revised') {
+        setStudyingKey('guide');
+        go(-1);
+      }
       setOwn(yaw ? turnPlan(plan, original.pos, 4 - yaw) : plan);
       mark(independent);
     }
@@ -222,6 +260,9 @@ function Session({ contents, original, onYaw, current, done, mark, choose, custo
         aria-pressed={spot} onClick={() => { setHelp(false); setSpot(v => !v); }}>
         <ScanSearch size={16} />{t('练眼力', 'Spot it')}
       </button>}
+      {review && lesson.stage === 1 && <button type="button" className="xc-quiet xc-spot-start" onClick={challenge}>
+        <Star size={16} />{t('五关挑战', 'Challenge')}
+      </button>}
       {!empty && !spot && <button className="xc-quiet" type="button" aria-label={switchLabel} onClick={() => {
         setHelp(false);
         if (review) back();
@@ -240,7 +281,8 @@ function Session({ contents, original, onYaw, current, done, mark, choose, custo
     </div>
     <div hidden={help}>
     {spot ? <Spot pos={lesson.pos} plan={studying} rounds={challenges} fixed={lesson.fixed} close={() => setSpot(false)} practice={practice} />
-      : review ? <Review contents={contents} finished={finished} mine={mine} showMine={showMine} studying={studying} study={study}
+      : review ? <Review contents={contents} finished={finished} mine={mine} revised={revised} showMine={showMine} studying={studying} study={study}
+        rehearse={starts.length > 1 ? () => { practice(); setRound(0); } : undefined}
         practice={() => practice()} next={advance} nextLabel={nextLabel} build={upgradePlan}
         preferBuild={!current || current.id === 'carry' || current.id === 'leave'}
         base={base} improve={change ? improve : undefined}
@@ -248,11 +290,19 @@ function Session({ contents, original, onYaw, current, done, mark, choose, custo
       : view === 'edges' ? <EdgeWalk lesson={lesson} first={firstEdge} close={back} practice={practice} solved={mark}
           compare={moves => { record(moves, false); setShowMine(true); setView('review'); }}
           build={moves => upgradePlan(inspect(lesson.pos.start, moves, [])!)} />
-      : view === 'practice' ? <Practice lesson={lesson} resume={back} startFromHere={scr => custom(scr, lesson.stage, slotCombo(original.fixed))} solved={record} next={advance} prefix={prefix}
+      : view === 'practice' ? <Practice key={round ?? 'free'} initial={partnerSlot} lesson={active.lesson}
+          replan={replan} resume={back} startFromHere={scr => custom(scr, lesson.stage, slotCombo(original.fixed))}
+          solved={record} next={advance} prefix={given} rehearsal={rehearsal}
           inCourse={!!current} vary={vary}
           compare={() => { setShowMine(true); setView('review'); }} />
       : preview && adapted ? <PlanChallenge contents={adapted} start={(part, offset) => { go(part, offset); setPreview(false); }} />
-      : <Guided contents={active} {...cursor} go={go} practice={practice} solved={mark}
+      : <Guided key={branch + '/' + studyingKey} contents={active} {...cursor} go={go} practice={practice} solved={mark}
+          changeOpening={!lesson.bridge && lesson.openings && studying === lesson.guide ? index => {
+            setBranch(index);
+            setUsingBase(false);
+            setPreview(false);
+            go(-1);
+          } : undefined}
           improve={change && studying === lesson.guide ? { slot: change.extra, show: improve } : undefined}
           trySlot={trySlot} edges={id => { setFirstEdge(id); setView('edges'); }}
           finish={() => { setFinished(true); setView('review'); }} />}
@@ -264,7 +314,8 @@ function Classroom() {
   const t = useT();
   const [nav, setNav] = useQueryStates(queries, { history: 'replace', shallow: true });
   const match = !nav.scramble && nav.lesson === 'deqing';
-  const stage = match ? 1 : stages.indexOf(nav.stage) as Stage;
+  const playing = !nav.scramble && nav.lesson === 'challenge';
+  const stage = match || playing ? 1 : stages.indexOf(nav.stage) as Stage;
   const turn = !nav.scramble && nav.turn > 0 && nav.turn <= 3 ? nav.turn : 0;
   const { done, mark } = useProgress();
   const [editor, setEditor] = useState<'new' | 'edit'>();
@@ -273,8 +324,8 @@ function Classroom() {
   const [shuffling, setShuffling] = useState(false);
   const generation = useRef(0);
   const top = useRef<HTMLDivElement>(null);
-  const current = nav.scramble || match ? undefined : drills.find(d => d.id === nav.lesson && d.stage === stage) ?? drills.find(d => d.stage === stage)!;
-  const { contents: prepared, invalid, error, progress } = useLesson(current, nav.scramble, nav.bottom, stage, retry, turn, nav.slot);
+  const current = nav.scramble || match || playing ? undefined : drills.find(d => d.id === nav.lesson && d.stage === stage) ?? drills.find(d => d.stage === stage)!;
+  const { contents: prepared, invalid, error, progress, replan } = useLesson(current, nav.scramble, nav.bottom, stage, retry, turn, nav.slot);
   const contents = useMemo(() => {
     if (!prepared || current || !nav.via) return prepared;
     return annotate(buildOn(prepared.lesson, nav.via, nav.keep));
@@ -293,10 +344,16 @@ function Classroom() {
     setRetry(n => n + 1);
     if ((top.current?.getBoundingClientRect().top ?? 0) < 0) top.current?.scrollIntoView({ block: 'start' });
   }
+  function challenge() {
+    reset();
+    const seed = 1 + Math.floor(Math.random() * 0x7ffffffe);
+    void setNav({ stage: 'xcross', lesson: 'challenge', seed, bottom: contents?.lesson.pos.bottom ?? nav.bottom,
+      scramble: null, turn: null, via: null, keep: null, slot: null });
+  }
   function custom(scramble: string, bottom = nav.bottom, goal = stage, combo = '', proposed?: Proposal) {
     reset();
     void setNav({ stage: stages[goal], scramble, bottom, slot: slotCombo(fixedSlots(combo, goal)) || null,
-      lesson: null, turn: null, via: proposed?.via || null, keep: proposed?.keep || null });
+      lesson: null, turn: null, seed: null, via: proposed?.via || null, keep: proposed?.keep || null });
   }
   function build(base: Plan) {
     if (!contents || base.targets.length > 1) return;
@@ -305,11 +362,11 @@ function Classroom() {
     const keepGoal = contents.lesson.stage === base.targets.length + 1;
     void setNav({ stage: stages[base.targets.length + 1], scramble: pos.scramble, bottom: pos.bottom,
       slot: keepGoal ? slotCombo(contents.lesson.fixed) || null : null,
-      lesson: null, turn: null, via: formatMoves(base.moves), keep: slotCombo(base.targets) || null });
+      lesson: null, turn: null, seed: null, via: formatMoves(base.moves), keep: slotCombo(base.targets) || null });
   }
   function choose(drill: Pick<Drill, 'stage' | 'id'>, rotation = 0) {
     reset();
-    void setNav({ stage: stages[drill.stage], lesson: drill.id, turn: rotation, slot: null, bottom: null, scramble: null,
+    void setNav({ stage: stages[drill.stage], lesson: drill.id, turn: rotation, seed: null, slot: null, bottom: null, scramble: null,
       via: null, keep: null });
   }
   function selectStage(index: Stage) {
@@ -344,7 +401,7 @@ function Classroom() {
             getLabel={i => i === 0 ? t('十字', 'Cross') : i === 1 ? 'XCross' : 'XXCross'} />
         </div>
         <MoreToggle type="button" className="xc-custom" expanded={!!editor} aria-controls="xc-editor"
-          onClick={() => editor ? setEditor(undefined) : showEditor(current || match ? 'new' : 'edit')}>
+          onClick={() => editor ? setEditor(undefined) : showEditor(current || match || playing ? 'new' : 'edit')}>
           <Pencil size={16} />{t('输入打乱', 'My scramble')}
         </MoreToggle>
       </DevTopbar>
@@ -356,9 +413,11 @@ function Classroom() {
         bottom={activePosition?.bottom ?? nav.bottom} stage={stage}
         random={shuffle} shuffling={shuffling} apply={custom} dismiss={() => setEditor(undefined)} />
     </MoreTogglePanel>
-    {match ? <DeqingLesson blueLesson={() => choose({ stage: 1, id: 'split' })} />
+    {playing ? <Challenge key={nav.seed + nav.bottom} seed={nav.seed} bottom={nav.bottom} fresh={challenge}
+      learn={id => choose({ stage: 1, id })} open={(scramble, slot) => custom(scramble, nav.bottom, 1, slot && slotCombo([slot]))} />
+      : match ? <DeqingLesson blueLesson={() => choose({ stage: 1, id: 'split' })} />
       : contents && held ? <Session key={`${current?.id}-${turn}-${nav.scramble}-${nav.bottom}-${stage}-${nav.slot}-${nav.via}-${nav.keep}-${retry}`} turn={turn}
-      contents={held} original={contents.lesson} onYaw={setYaw} build={build} current={current} done={done}
+      contents={held} challenge={challenge} original={contents.lesson} replan={replan} onYaw={setYaw} build={build} current={current} done={done}
       mark={solo => mark(current?.id ?? contents.notes?.id, solo)}
       choose={choose} custom={(scramble, goal, slot) => custom(scramble, contents.lesson.pos.bottom, goal, slot)} shuffle={() => void shuffle()} />
       : <div className="xc-loading" role={invalid || error ? 'alert' : 'status'}>
@@ -371,7 +430,10 @@ function Classroom() {
         </div>
       </div>}
     <LessonList stage={stage} current={current ?? contents?.notes} done={done} choose={choose} busy={shuffling} shuffle={() => void shuffle()} />
-    {!match && (stage === 1 || activePosition?.scramble === deqing.pos.scramble) &&
+    {!playing && stage === 1 && <button className="xc-quiet xc-bonus" type="button" onClick={challenge}>
+      <Star size={16} /><strong>{t('XCross 五关挑战', 'XCross challenge')}</strong>{t('换新题，试试眼力', 'Try five new puzzles')}<ArrowRight size={16} />
+    </button>}
+    {!playing && !match && (stage === 1 || activePosition?.scramble === deqing.pos.scramble) &&
       <button className="xc-quiet xc-bonus" type="button" onClick={() => choose({ stage: 1, id: 'deqing' })}>
         <Play size={16} />{t('实战加练', 'From a solve')}<strong>{t('4.11 秒里的第 9 步', 'Move 9 in a 4.11 s solve')}</strong><ArrowRight size={16} />
       </button>}

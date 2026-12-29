@@ -24,6 +24,7 @@ import { watch } from './observe';
 import { Predict } from './Predict';
 import { predictions } from './forecast';
 import { hasIdleTurn, type Plan } from './planner';
+import { compareRevision } from './refine';
 import { milestone, type Milestone } from './milestones';
 import type { Contents } from './useLesson';
 
@@ -65,12 +66,14 @@ function FrontChoice({ pos, alg, onYaw }: { pos: Position; alg: string; onYaw: (
     onChange={n => { if (n !== pos.yaw) onYaw(n); }} />;
 }
 
-export function Review({ contents, finished, mine, showMine, practice, next, nextLabel, vary, studying, study, onYaw, build, preferBuild, base, improve }: {
+export function Review({ contents, finished, mine, revised, showMine, practice, rehearse, next, nextLabel, vary, studying, study, onYaw, build, preferBuild, base, improve }: {
   contents: Contents;
   finished: boolean;
   mine?: Plan;
+  revised?: Plan;
   showMine: boolean;
   practice: () => void;
+  rehearse?: () => void;
   vary?: () => void;
   studying: Plan;
   study: (plan: Plan) => void;
@@ -86,7 +89,7 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
   const { lesson } = contents;
   const { pos, guide, shortest, min, alternative } = lesson;
   const handle = useRef<AlgPlayerHandle>(null);
-  const [selected, setSelected] = useState(showMine && mine ? 'mine' : studying === guide ? 'guide'
+  const [selected, setSelected] = useState(showMine && mine ? 'mine' : studying === revised ? 'revised' : studying === guide ? 'guide'
     : studying === shortest ? 'short' : 'other');
   const [frame, setFrame] = useState(0);
   const [peek, setPeek] = useState(0);
@@ -94,7 +97,7 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
   const [request, setRequest] = useState(0);
   const [ready, setReady] = useState(false);
   const [tracking, setTracking] = useState(false);
-  const [showLinks, setShowLinks] = useState(false);
+  const [showLinks, setShowLinks] = useState(!!revised && showMine);
   const [jump, setJump] = useState<Milestone>();
   const options = [
     { value: 'guide', label: t('教学', 'Guide'), plan: guide },
@@ -103,14 +106,17 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
     ...(alternative ? [{ value: 'other', label: outcome(alternative, t) === 'Cross+1' ? 'Cross+1' : t('另一种', 'Other'), plan: alternative }] : []),
     ...(base ? [{ value: 'base', label: lesson.bridge ? t('原解', 'Original') : outcome(base, t), plan: base }] : []),
   ];
-  const plan = options.find(x => x.value === selected)?.plan ?? guide;
-  const compare = guide !== shortest && (selected === 'short' || selected === 'guide');
-  const points = useMemo(() => compare ? [
+  const plan = selected === 'revised' && revised ? revised : options.find(x => x.value === selected)?.plan ?? guide;
+  const adjustment = useMemo(() => mine && revised && (plan === mine || plan === revised)
+    ? compareRevision(pos, mine, revised, t) : undefined, [mine, plan, pos, revised, t]);
+  const compare = !!adjustment || (guide !== shortest && (selected === 'short' || selected === 'guide'));
+  const points = useMemo(() => adjustment?.points ?? (compare ? [
     { key: 'guide', plan: guide, point: milestone(pos, guide, t), name: t('教学', 'Guide') },
     { key: 'short', plan: shortest, point: milestone(pos, shortest, t), name: t('最短', 'Min') },
-  ] : [], [compare, pos, guide, shortest, t]);
+  ] : []), [adjustment, compare, pos, guide, shortest, t]);
   const comparing = compare && showLinks;
-  const highlighted = useMemo(() => comparing && frame === jump?.at ? jump.ids.flatMap(stickers) : [], [comparing, jump, frame]);
+  const focusPoint = comparing ? jump ?? adjustment?.points.find(p => p.plan === plan)?.point : undefined;
+  const highlighted = useMemo(() => frame === focusPoint?.at ? focusPoint.ids.flatMap(stickers) : [], [focusPoint, frame]);
   const { beats, notes } = useMemo(() => plan === guide ? contents : annotate({ ...lesson, guide: plan, bridge: undefined }),
     [plan, guide, lesson, contents]);
   const rounds = useMemo(() => predictions(plan, beats, notes?.steps), [plan, beats, notes]);
@@ -130,24 +136,26 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
   const buildFirst = canBuild && !learn && (preferBuild || plan === mine);
   const buildLabel = t('多做一对', 'Add a pair');
   const why = note ? t(note.why.zh, note.why.en) : active >= 0 ? caption(pos, plan, beats[active], t).why : '';
-  const intro = plan === mine ? compareMine(plan, guide, t)
+  const intro = adjustment ? adjustment.intro : plan === mine ? compareMine(plan, guide, t)
     : plan === base && lesson.bridge ? t('这是刚才的走法。切回教学，比较从哪一步开始改变，以及哪些块还走原路。', 'This is your starting route. Switch to Guide to see where it changes and which pieces keep their path.')
     : plan === base && guide.detour ? t(`这里直接转 ${MOVE_NAMES[guide.detour.ordinary]}。十字能完成，${side(guide.detour.slot.name, t)}槽却没跟上。切回教学，看看怎么改这一转。`,
       `Use a plain ${MOVE_NAMES[guide.detour.ordinary]}. The cross works, but the ${side(guide.detour.slot.name, t)} slot misses. Switch to Guide to change that turn.`)
       : plan === base ? t('先看简化的路线，再切回教学，比较哪里多做了动作。', 'Watch the simpler plan. Switch to Guide to see where the extra work fits.')
         : notes ? t(notes.review.zh, notes.review.en) : takeaway(pos, plan, t);
-  const conclusion = empty ? t('这个打乱已经达到目标。看看底色和侧面的中心都对上了吗？', 'The scramble already meets this goal. Check the bottom and the side centres.') : why || intro;
-  const details = frame === jump?.at ? jump.caption : lesson.stage === 0
+  const conclusion = empty ? t('这个打乱已经达到目标。看看底色和侧面的中心都对上了吗？', 'The scramble already meets this goal. Check the bottom and the side centres.')
+    : frame === plan.moves.length && plan !== base ? intro : why || intro;
+  const details = frame === jump?.at ? jump.caption : adjustment ? adjustment.intro : lesson.stage === 0
     ? t('点图看两条棱从哪一步起排好了顺序，后面一直没打乱。', 'Choose a diagram to see when two edges first keep the correct spacing until the end.')
     : lesson.stage === 1
     ? t('点图看哪两块最早连在一起，而且从那一刻起再也没分开。', 'Choose a diagram to see the first two pieces that stay together until the finish.')
     : t('点图看两个槽各自的角从何时起，都和一条棱连到最后。', 'Choose a diagram to see when both corners have an edge they keep until the end.');
   const heading = empty ? t('已经完成', 'Already solved') : plan === mine ? t('我的走法', 'My solution')
+    : plan === revised ? t('保留你的思路', 'Your idea, fewer moves')
     : notes ? t(notes.title.zh, notes.title.en) : methodTitle(plan, t);
 
   const opened = useRef(false);
   useEffect(() => {
-    if (!ready || opened.current) return;
+    if (!ready || opened.current || focusPoint) return;
     const id = requestAnimationFrame(() => {
       opened.current = true;
       const atEnd = (finished && plan === studying) || empty;
@@ -157,15 +165,16 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
       lookAt(handle.current, plan.states[step], focus);
     });
     return () => cancelAnimationFrame(id);
-  }, [ready, finished, plan, studying, beats, empty]);
+  }, [ready, finished, plan, studying, beats, empty, focusPoint]);
   useEffect(() => {
-    if (!ready || !jump) return;
+    if (!ready || !focusPoint) return;
     const id = requestAnimationFrame(() => {
-      handle.current?.seekStep?.(jump.at);
-      lookAt(handle.current, plan.states[jump.at], jump.ids[0]);
+      opened.current = true;
+      handle.current?.seekStep?.(focusPoint.at);
+      lookAt(handle.current, plan.states[focusPoint.at], focusPoint.ids[0]);
     });
     return () => cancelAnimationFrame(id);
-  }, [ready, plan, jump]);
+  }, [ready, plan, focusPoint]);
 
   if (tracking) return <Predict pos={pos} plan={plan} rounds={rounds} close={() => {
     setTracking(false);
@@ -174,7 +183,7 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
     setRequest(0);
     setFrame(0);
   }} />;
-  return <Board pos={pos} player={handle} state={state} plan={visible} focused={focused} onFocus={() => setFocused(v => !v)}
+  return <Board pos={pos} ready={ready} player={handle} state={state} plan={visible} focused={focused} onFocus={() => setFocused(v => !v)}
     cue={[selected, request, peek, pos.yaw].join('/')}
     cube={<AlgPlayer key={pos.yaw} ref={handle} puzzle="3x3" engine="sim" set="" fillPane setup={pos.setup} orientation={pos.orientation}
       alg={alg} moveDurationMs={590} stepMarkers={beats.slice(0, -1).map(x => x.to)}
@@ -193,10 +202,10 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
           <span className="xc-route-name">{label}</span><span className="xc-route-short">{brief}</span>
         </span> };
       })}
-        value={selected} ariaLabel={t('比较解法', 'Compare solutions')} onChange={value => {
+        value={selected === 'revised' ? 'mine' : selected} ariaLabel={t('比较解法', 'Compare solutions')} onChange={value => {
           const target = options.find(o => o.value === value)!.plan;
           setJump(undefined);
-          setShowLinks(false);
+          setShowLinks(value === 'mine' && !!revised);
           setSelected(value);
           setFrame(0);
           handle.current?.seekStep?.(0);
@@ -215,11 +224,11 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
         {compare && <MoreToggle expanded={showLinks} aria-controls="xc-plan-diagrams" onToggle={() => {
           setShowLinks(!showLinks);
           setJump(undefined);
-        }}>{showLinks ? t('看步骤', 'Steps') : t('差在哪？', 'What changes?')}</MoreToggle>}
+        }}>{showLinks ? t('看步骤', 'Steps') : adjustment ? t('看改法', 'Compare edit') : t('差在哪？', 'What changes?')}</MoreToggle>}
       </div>
       {comparing ? <div className="xc-moments" id="xc-plan-diagrams">
         {points.map(({ key, plan: route, point, name }) => <button data-xc-control type="button" key={key} className="xc-quiet"
-          disabled={!ready} aria-pressed={selected === key && frame === point.at && !!jump}
+          disabled={!ready} aria-pressed={selected === key && frame === point.at && !!focusPoint}
           onClick={() => { setSelected(key); setPeek(n => n + 1); setJump({ ...point }); }}>
           <Diagram pos={pos} state={route.states[point.at]} pieces={point.ids} focus={point.ids[0]} size={75} />
           <span><b>{name} {t(`${route.moves.length} 步`, `${route.moves.length}`)}</b>
@@ -259,7 +268,7 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
       </button>
       <FrontChoice pos={pos} alg={alg} onYaw={n => {
         setJump(undefined);
-        setShowLinks(false);
+        if (!adjustment) setShowLinks(false);
         opened.current = false;
         setReady(false);
         setRequest(0);
@@ -268,7 +277,12 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
       }} />
     </div>}
     <div className="xc-actions">
-      {plan === base && improve
+      {adjustment && revised && studying !== revised
+        ? <button data-xc-control type="button" className="xc-primary" onClick={() => study(revised)}>
+          {adjustment.common ? t(`从第 ${adjustment.common + 1} 步改起`, `Try from move ${adjustment.common + 1}`)
+            : t('试试这个开局', 'Try this opening')}<ArrowRight size={17} />
+        </button>
+        : plan === base && improve
         ? <button data-xc-control type="button" className="xc-primary" onClick={improve}>
           {base.targets.length ? t('从 XCross 改起', 'Build on XCross') : t('从十字改起', 'Build on this cross')}<ArrowRight size={17} />
         </button>
@@ -276,8 +290,11 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
         ? <button data-xc-control type="button" className="xc-primary" onClick={() => study(plan)}>{t('跟练这条', 'Learn this plan')}<ArrowRight size={17} /></button>
         : buildFirst ? <button data-xc-control type="button" className="xc-primary" onClick={() => build(plan)}>{buildLabel}<ArrowRight size={17} /></button>
         : <button data-xc-control type="button" className="xc-primary" onClick={next}>{nextLabel}<ArrowRight size={17} /></button>}
+      {rehearse && plan === studying && <button data-xc-control type="button" className="xc-quiet" onClick={rehearse}>
+        {t('从收尾练起', 'Finish in stages')}
+      </button>}
       {!empty && <button data-xc-control type="button" className="xc-quiet" onClick={practice}>{t('自己拧一次', 'Free solve')}</button>}
-      {canBuild && !buildFirst
+      {canBuild && (!buildFirst || (adjustment && studying !== revised))
         ? <button data-xc-control type="button" className="xc-quiet" onClick={() => build(plan)}>{buildLabel}</button>
         : vary && <button data-xc-control type="button" className="xc-quiet" onClick={vary}>{t('换个方向练', 'Try a variation')}</button>}
     </div>

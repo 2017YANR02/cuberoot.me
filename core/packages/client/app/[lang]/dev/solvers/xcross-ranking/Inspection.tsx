@@ -11,9 +11,11 @@ import { Diagram } from './Diagram';
 import { pieceName, side } from './explain';
 import { atHome, complete, cross, slotCombo, slots, stickers, type Position, type Slot, type Stage } from './geometry';
 import { backstory, landings, scan, trialResult, type Landing } from './scout';
+import { orderPuzzle } from './order';
+import { OrderLesson } from './OrderLesson';
 import type { Plan } from './planner';
 
-type View = 'edges' | 'slots' | 'back';
+type View = 'edges' | 'slots' | 'back' | 'order';
 export type Improvement = { slot: Slot; show: () => void };
 type Props = {
   pos: Position; plan: Plan; first: number; close: () => void;
@@ -36,14 +38,18 @@ export function Inspection(props: Props) {
   if (plan.targets.length) items.push({ value: 'slots', label: t('四个槽', 'Slots') });
   if (drops.length) items.push({ value: 'back', label: t('倒着想', 'Work back') });
 
-  return <Investigation key={view + which} {...props} view={view} drops={drops} which={which}
-    changeSlot={setWhich} active={active} focus={setChoice} picks={picks}
-    tabs={<LiquidGlassChips items={items} value={view} ariaLabel={t('从哪里开始观察', 'Inspection strategy')}
+  const puzzle = useMemo(() => orderPuzzle(plan), [plan]);
+  if (puzzle) items.push({ value: 'order', label: puzzle.kind === 'borrow' ? t('借位', 'Keyhole') : t('换顺序', 'Order') });
+  const tabs = <LiquidGlassChips items={items} value={view} ariaLabel={t('从哪里开始观察', 'Inspection strategy')}
       onChange={v => {
         if (v === 'back' && view === 'slots') setWhich(Math.max(0, drops.findIndex(d => d.slot === slots[active])));
         setChoice(undefined);
         setView(v);
-      }} />} />;
+      }} />;
+  if (view === 'order' && puzzle) return <OrderLesson pos={props.pos} plan={plan} puzzle={puzzle} close={props.close} tabs={tabs} />;
+
+  return <Investigation key={view + which} {...props} view={view} drops={drops} which={which}
+    changeSlot={setWhich} active={active} focus={setChoice} picks={picks} tabs={tabs} />;
 }
 
 function reverseView(drop: Landing) {

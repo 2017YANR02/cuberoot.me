@@ -38,14 +38,15 @@ export function CollaborativeSharePanel({ id, kind, details, reload, close }: {
   const owner = details.document.role === 'owner';
   const dirty = JSON.stringify(sharing) !== JSON.stringify(details.sharing ?? DEFAULT_DOCUMENT_SHARING);
   useEffect(() => {
-    if (query.trim().length < 2 || person) { setPeople([]); return; }
+    setPeople([]);
+    if (!details.canManage || query.trim().length < 2 || person) return;
     let active = true;
     const timer = window.setTimeout(() => {
-      void searchDocumentPeople(query.trim()).then(result => { if (active) setPeople(result); })
+      void searchDocumentPeople(id, query.trim()).then(result => { if (active) setPeople(result); })
         .catch(cause => { if (active) setError((cause as Error).message); });
     }, 250);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [query, person]);
+  }, [id, details.canManage, query, person]);
   const mutate = async (action: () => Promise<void>) => {
     setBusy(true); setError(''); resetCopy();
     try { await action(); await reload(); }
