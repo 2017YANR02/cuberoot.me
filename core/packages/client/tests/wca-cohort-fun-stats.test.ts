@@ -146,3 +146,29 @@ describe.each(['333mbf', '333mbo'])('cohort-ranks %s average coercion', event =>
     }
   });
 });
+
+it('cancels pending cohort requests on each filter change and on unmount', async () => {
+  const signals: AbortSignal[] = [];
+  vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+    signals.push(init.signal!);
+    return new Promise<Response>((_, reject) => {
+      init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+    });
+  });
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    for (const patch of [{ event: '333' }, { cohort: '2022' }, { event: '444' }, { country: 'China' }]) {
+      Object.assign(queryState.current, patch);
+      const previous = signals.at(-1);
+      await act(async () => root.render(createElement(CohortRanksPage)));
+      if (previous) expect(previous.aborted).toBe(true);
+      expect(signals.at(-1)?.aborted).toBe(false);
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+    }
+    expect(signals).toHaveLength(4);
+  } finally {
+    await act(async () => root.unmount());
+  }
+  expect(signals.at(-1)?.aborted).toBe(true);
+});

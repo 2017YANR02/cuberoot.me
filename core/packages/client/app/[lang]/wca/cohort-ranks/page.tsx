@@ -81,7 +81,7 @@ function CohortRanksPageInner() {
   const countries = useCountries();
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     setLoading(true); setError(null); setData(null);
     const qs = new URLSearchParams();
     qs.set('v', '2');
@@ -91,12 +91,12 @@ function CohortRanksPageInner() {
     qs.set('page', String(page));
     qs.set('size', String(size));
     if (country) qs.set('country', country);
-    fetch(apiUrl(`/v1/wca/cohort-ranks?${qs.toString()}`))
+    fetch(apiUrl(`/v1/wca/cohort-ranks?${qs.toString()}`), { signal: controller.signal })
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then(result => { if (active) setData(result); })
-      .catch(e => { if (active) setError(userErrorMessage(e, { zh: '排名加载失败，请重试。', en: 'Could not load rankings.' })); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .then(result => { if (!controller.signal.aborted) setData(result); })
+      .catch(e => { if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '排名加载失败，请重试。', en: 'Could not load rankings.' })); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [cohort, event, type, country, page, size, retryRevision]);
 
   const years = useMemo(() => {
