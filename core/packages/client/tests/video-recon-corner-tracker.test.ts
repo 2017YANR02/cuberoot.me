@@ -1,3 +1,6 @@
+import { measureFrame } from '@/lib/video-recon/multi/pixels';
+import { createColorModel } from '@/lib/video-recon/multi/color-model';
+import { traceVideo } from '@/lib/video-recon/multi/motion';
 import { expect, it } from 'vitest';
 import { cubeGeometry } from '@/lib/video-recon/multi/cube-geometry';
 import { playTurns } from '@/lib/video-recon/multi/geometry';
@@ -189,4 +192,16 @@ it.each([
   expect(result?.moves.map((m) => m.token)).toEqual(same ? moves : actions);
   expect(playTurns(puzzle, puzzle.parse(result!.scramble))).toEqual(frames[0]);
   if (!same) expect(result!.moves[2].end).toBeLessThan(result!.moves[3].start);
+});
+
+it('recovers a measured solved view followed by 1.5 seconds of occlusion', () => {
+  const classify = createColorModel(puzzle.palette);
+  const blank = new Uint8ClampedArray(152 * 152 * 4);
+  const sequence = [...images.slice(0, -1), images.at(-1)!, images.at(-1)!];
+  const clip = Array.from({ length: 69 }, (_, i) => measureFrame({
+    width: 152, height: 152, time: 10 + i / 30, data: sequence[Math.floor(i / 4)] ?? blank,
+  }, 152, classify));
+  const result = traceVideo(puzzle, clip, () => {});
+  expect(result.anchor).toBeGreaterThanOrEqual(16);
+  expect(result.anchor).toBeLessThan(24);
 });

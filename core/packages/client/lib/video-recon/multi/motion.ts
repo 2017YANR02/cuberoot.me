@@ -71,7 +71,11 @@ export function traceVideo(
   // The solver may set the puzzle down or move a hand over it immediately
   // after the last turn. Retain the strongest late solved view.
   if (end.score < .38 || end.alignment < .58) {
-    for (let i = last - 3; i >= 2 && terminal.time - frames[i].time < .7; i -= 5) {
+    // A camera timer can retain two seconds of hand motion after release.
+    // Search farther only if the first probes lacked a usable solved view.
+    for (let i = last - 3; i >= 2; i -= 5) {
+      const age = terminal.time - frames[i].time;
+      if (age > 2.5 || (age >= .7 && finish.score >= .38 && finish.alignment >= .58)) break;
       const frame = frames[i];
       frame.region ??= regionAt(frames, i);
       const candidate = locateSolved(model, frame);
