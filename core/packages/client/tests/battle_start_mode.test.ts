@@ -400,3 +400,22 @@ describe('共享打乱的显隐', () => {
     expect(isScrambleHidden(mk([{ hasFinished: true }]), [0])).toBe(false);
   });
 });
+
+it.each([false, true])('starts on immediate release with no delay (sync %s)', syncStart => {
+  resetTwoPlayer(syncStart);
+  const { startDelay, playerDown, playerUp } = useBattleStore.getState();
+  useBattleStore.setState({ startDelay: 0 });
+  try {
+    playerDown(0);
+    if (syncStart) {
+      expect(useBattleStore.getState().players[0].canStart).toBe(false);
+      playerDown(1);
+    }
+    playerUp(0);
+    const { players } = useBattleStore.getState();
+    expect(players[0].isTiming).toBe(true);
+    expect(players[1].isTiming).toBe(syncStart);
+  } finally {
+    useBattleStore.setState({ startDelay });
+  }
+});

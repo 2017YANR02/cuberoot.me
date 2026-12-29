@@ -630,11 +630,17 @@ function applyLocalAction(get: () => BattleState, set: (patch: Partial<BattleSta
     if (effect.effect === 'hold-cancelled' || effect.effect === 'run-started') get().cancelReadyTimer(effect.playerId);
     if (effect.effect === 'hold-started') {
       get().cancelReadyTimer(effect.playerId);
+      const delay = usesStackmatPads(getSettings()) ? STACKMAT_PAD_HOLD_MS : s.startDelay;
+      const ready = () => applyLocalAction(get, set, { type: 'player-timer', playerId: effect.playerId, action: { type: 'hold-ready' } });
+      if (delay === 0) {
+        ready();
+        continue;
+      }
       const timers = [...get().readyTimers];
       timers[effect.playerId] = setTimeout(() => {
         const next = [...get().readyTimers]; next[effect.playerId] = null; set({ readyTimers: next });
-        applyLocalAction(get, set, { type: 'player-timer', playerId: effect.playerId, action: { type: 'hold-ready' } });
-      }, usesStackmatPads(getSettings()) ? STACKMAT_PAD_HOLD_MS : s.startDelay);
+        ready();
+      }, delay);
       set({ readyTimers: timers });
     }
     if (effect.effect === 'run-stopped') {
@@ -1114,7 +1120,8 @@ export const useBattleStore = create<BattleState>((set, get) => ({
       const target = solo ? 0 : playerId;
       const p = s.players[target];
       if (!p.isReady || p.canStart) return;
-      const timer = setTimeout(() => {
+      const delay = usesStackmatPads(getSettings()) ? STACKMAT_PAD_HOLD_MS : s.startDelay;
+      const ready = () => {
         const curr = get();
         if (curr.players[target].isReady) {
           const newPlayers = [...curr.players];
@@ -1123,9 +1130,10 @@ export const useBattleStore = create<BattleState>((set, get) => ({
           timers[target] = null;
           set({ players: newPlayers, readyTimers: timers });
         }
-      }, usesStackmatPads(getSettings()) ? STACKMAT_PAD_HOLD_MS : s.startDelay);
+      };
+      if (delay === 0) return ready();
       const timers = [...s.readyTimers];
-      timers[target] = timer;
+      timers[target] = setTimeout(ready, delay);
       set({ readyTimers: timers });
       return;
     }
