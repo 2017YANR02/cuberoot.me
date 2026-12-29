@@ -1,3 +1,4 @@
+import { tabBar } from '../app.json';
 import { sessionAvatarUrl } from '@cuberoot/shared/account-avatar';
 import { getStoredSession, type SessionUser } from './auth';
 import { isDouyinMiniProgram, miniProgramApi } from './platform';
@@ -30,11 +31,12 @@ async function createTabIcon(url: string): Promise<string> {
 }
 
 // Only the App entry calls this function, so all pages share the active request.
+const accountIndex = tabBar.list.findIndex(tab => tab.pagePath === 'pages/account/index');
 let target: { url: string; scheme: string } | undefined;
 export function syncNavigationAvatar(scheme: 'light' | 'dark') {
   const pages = getCurrentPages();
   const page = pages[pages.length - 1];
-  if (!page || !['pages/timer/index', 'pages/tools/index', 'pages/account/index'].includes(page.route)) return;
+  if (!page || accountIndex < 0 || !tabBar.list.some(tab => tab.pagePath === page.route)) return;
   if (isDouyinMiniProgram()) {
     page.selectComponent?.('#bottom-nav')?.refreshAvatar?.();
     return;
@@ -47,11 +49,11 @@ export function syncNavigationAvatar(scheme: 'light' | 'dark') {
   const api = miniProgramApi();
   const fallback = 'assets/tabbar/user-round' + (scheme === 'dark' ? '-dark' : '');
   // Clear the previous account immediately, including while its successor loads.
-  api.setTabBarItem({ index: 2, iconPath: fallback + '.png', selectedIconPath: fallback + '-selected.png',
+  api.setTabBarItem({ index: accountIndex, iconPath: fallback + '.png', selectedIconPath: fallback + '-selected.png',
     fail: () => { if (target === current && !url) target = undefined; } });
   if (!url) return;
   const retry = () => { if (target === current) target = undefined; };
   void createTabIcon(url).then(path => {
-    if (target === current) api.setTabBarItem({ index: 2, iconPath: path, selectedIconPath: path, fail: retry });
+    if (target === current) api.setTabBarItem({ index: accountIndex, iconPath: path, selectedIconPath: path, fail: retry });
   }).catch(retry);
 }

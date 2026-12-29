@@ -1,4 +1,4 @@
-import { BUILD_ASSETS } from './build-assets.mjs';
+import { BUILD_ASSETS, isWechatSource } from './build-assets.mjs';
 import { BUILD_STATE_VERSION } from './build-state.mjs';
 
 function wxApiAccess(methods) {
@@ -169,6 +169,8 @@ export const EXPECTED_APP_PAGES = [
   'pages/smart-cube/index',
   'pages/external-timer/index',
   'pages/tools/index',
+  'pages/chat/index',
+  'pages/competition/index',
   'pages/training/index',
   'pages/account/index',
   'pages/account-detail/index',
@@ -191,6 +193,8 @@ export const EXPECTED_APP_SUBPACKAGES = [
 export const EXPECTED_TAB_BAR = [
   { pagePath: 'pages/timer/index', text: '计时' },
   { pagePath: 'pages/tools/index', text: '工具' },
+  { pagePath: 'pages/chat/index', text: '助手' },
+  { pagePath: 'pages/competition/index', text: '赛事' },
   { pagePath: 'pages/account/index', text: '我的' },
 ];
 
@@ -322,6 +326,7 @@ export function collectReleaseFailures({
   sitemapConfig,
   confirmedStableVersion = '',
   releaseConfirmations = {},
+  douyinPages = [],
   sourceFiles = [],
   uploadFiles = [],
   builtFiles = [],
@@ -426,7 +431,8 @@ export function collectReleaseFailures({
     for (const { path } of sourceFiles) {
       const normalizedPath = String(path).replaceAll('\\', '/');
       if (!normalizedPath.startsWith('src/') || normalizedPath.endsWith('.ts')) continue;
-      requiredFiles.add(normalizedPath.slice('src/'.length));
+      const asset = normalizedPath.slice('src/'.length);
+      if (isWechatSource(asset, douyinPages)) requiredFiles.add(asset);
     }
 
     const availableFiles = new Set(builtFiles.map((path) => String(path).replaceAll('\\', '/')));
@@ -445,7 +451,7 @@ export function collectReleaseFailures({
   }
 
   if (JSON.stringify(appConfig?.tabBar?.list) !== JSON.stringify(EXPECTED_TAB_BAR)) {
-    failures.push('底部导航必须保持“计时、工具、我的”三个正式入口及既定顺序。');
+    failures.push('底部导航必须保持“计时、工具、助手、赛事、我的”五个正式入口及既定顺序。');
   }
 
   const sourceMaps = builtFiles

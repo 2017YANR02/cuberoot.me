@@ -18,7 +18,7 @@ async function fixture() {
 }
 
 describe('Native tab assets', () => {
-  it('generates all six local PNGs using the source tabs and existing theme', async () => {
+  it('generates both local PNGs for each WeChat tab using the source tabs and existing theme', async () => {
     const directory = await fixture();
     const config = JSON.parse(await readFile(new URL('../src/app.json', import.meta.url), 'utf8'));
     const theme = JSON.parse(await readFile(new URL('../src/theme.json', import.meta.url), 'utf8'));
@@ -27,7 +27,7 @@ describe('Native tab assets', () => {
       ...config.tabBar, color: theme.light.tabBarColor, selectedColor: theme.light.tabBarSelectedColor,
     });
     expect(config.tabBar).toEqual(original);
-    expect(tabs).toHaveLength(3);
+    expect(tabs.map(tab => tab.pagePath)).toEqual(['timer', 'tools', 'chat', 'competition', 'account'].map(page => `pages/${page}/index`));
     const paths = new Set();
     for (const [index, tab] of tabs.entries()) {
       expect(tab).toMatchObject(original.list[index]);
@@ -43,9 +43,9 @@ describe('Native tab assets', () => {
         expect(channels[3].max).toBeGreaterThan(0);
         expect(channels[3].min).toBe(0);
       }
-      expect(buffers[0].equals(buffers[1])).toBe(false);
+      expect(buffers[0].equals(buffers[1])).toBe(tab.pagePath === 'pages/chat/index');
     }
-    expect(paths.size).toBe(6);
+    expect(paths.size).toBe(tabs.length * 2);
     await buildDouyinTimerIcons(directory, theme.light.tabBarSelectedColor);
     for (const icon of ['project-magic', 'project-unofficial-666bf', 'project-puzzle-radiofathom']) {
       const path = join(directory, `assets/tabbar/${icon}.png`);

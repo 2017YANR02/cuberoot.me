@@ -1,6 +1,15 @@
 import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
+import { posix, resolve } from 'node:path';
 import { TIMER_INSPECTION_VOICE_COPY, TIMER_INSPECTION_VOICE_PHRASES } from '@cuberoot/shared/timer/sound-feedback';
+
+// Both the builder and the WeChat package audit use paths relative to src/.
+export function isDouyinSource(path, pages) {
+  return path.startsWith('douyin/') || pages.some(page => path.startsWith(posix.dirname(page) + '/'));
+}
+
+export function isWechatSource(path, douyinPages) {
+  return !path.startsWith('custom-tab-bar/') && !isDouyinSource(path, douyinPages);
+}
 
 const contactAssetNames = [
   'author.png',

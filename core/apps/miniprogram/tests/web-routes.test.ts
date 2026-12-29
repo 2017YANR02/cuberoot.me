@@ -144,7 +144,7 @@ describe('mini program web routes', () => {
     expect(resolveWebTool('cubing-lab')).toMatchObject({ id: 'cubing-lab', href: '/cubing-lab', action: 'web' });
     expect(resolveWebTool('lettering')).toMatchObject({ id: 'lettering', key: 'lettering', href: '/lettering', action: 'web' });
     expect(new Set(listWebTools().map((tool) => tool.id))).toHaveProperty('size', 68);
-    expect(Object.values(WEB_ROUTES).filter((route) => route.publicEntry)).toHaveLength(67);
+    expect(Object.values(WEB_ROUTES).filter((route) => route.publicEntry)).toHaveLength(68);
     expect(resolveWebTool('documents')).toMatchObject({ id: 'documents', href: '/docs', title: '协作文档' });
     expect(resolveWebTool('spreadsheets')).toBeNull();
     expect(resolveWebRoute('paper-odyssey')).toMatchObject({

@@ -190,6 +190,46 @@ if (surface === 'tools') {
     }, shellOrigin);
   };
   const passiveCapture = { capture: true, passive: true };
+  // Let the Assistant's own toggle handle focus, animation and sidebar state.
+  // Observe swipes without cancelling native scrolling, selection or pinch zoom.
+  let sidebarSwipe;
+  const cancelSwipe = () => { sidebarSwipe = undefined; };
+  window.addEventListener('touchstart', event => {
+    cancelSwipe();
+    if (event.touches.length !== 1 || !document.documentElement.hasAttribute('data-installed-chat-tab')
+      || !window.matchMedia('(max-width: 767px)').matches) return;
+    const target = event.target;
+    const nav = target.closest?.('.deskpet-navigation');
+    if (!nav || target.closest('input, textarea, select, [contenteditable], [role="slider"], [role="dialog"], [role="menu"], canvas, video')
+      || window.getSelection()?.isCollapsed === false) return;
+    // Keep wide tables, code blocks and image strips independently scrollable.
+    for (let node = target; node && node !== nav; node = node.parentElement) {
+      if (node.scrollWidth > node.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(node).overflowX)) return;
+    }
+    const toggle = nav.querySelector('.deskpet-navigation-header .af-nav-toggle');
+    if (!toggle) return;
+    const { clientX, clientY } = event.touches[0];
+    sidebarSwipe = { toggle, clientX, clientY, open: toggle.getAttribute('aria-expanded') === 'true' };
+  }, passiveCapture);
+  window.addEventListener('touchmove', event => {
+    if (!sidebarSwipe) return;
+    if (event.touches.length !== 1 || event.defaultPrevented) return cancelSwipe();
+    const dx = Math.abs(event.touches[0].clientX - sidebarSwipe.clientX);
+    const dy = Math.abs(event.touches[0].clientY - sidebarSwipe.clientY);
+    if (dy >= 10 && dx < dy * 1.5) cancelSwipe();
+  }, passiveCapture);
+  window.addEventListener('touchcancel', cancelSwipe, passiveCapture);
+  window.addEventListener('touchend', event => {
+    const swipe = sidebarSwipe;
+    cancelSwipe();
+    if (!swipe || event.touches.length || event.defaultPrevented || !swipe.toggle.isConnected
+      || swipe.toggle.getAttribute('aria-expanded') !== String(swipe.open)
+      || window.getSelection()?.isCollapsed === false) return;
+    const dx = event.changedTouches[0].clientX - swipe.clientX;
+    const dy = Math.abs(event.changedTouches[0].clientY - swipe.clientY);
+    if ((swipe.open ? -dx : dx) >= Math.max(48, dy * 1.5)) swipe.toggle.click();
+  }, passiveCapture);
+
   window.addEventListener('pointerdown', event => {
     cancelWater();
     const rules = lastInit?.waterGesture;

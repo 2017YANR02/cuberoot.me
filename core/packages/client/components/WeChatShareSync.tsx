@@ -12,6 +12,7 @@ import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { configureWeChatShare, isInWeChat } from '@/lib/wechat-share';
 import { syncMiniProgramPageShare } from '@/lib/page-share';
+import { listenForMiniProgramTabSession } from '@/lib/miniprogram-tab-session';
 import { miniProgramTab, openMiniProgramTab, mayUseMiniProgramBridge } from '@/lib/miniprogram-bridge';
 
 export default function WeChatShareSync() {
@@ -19,10 +20,20 @@ export default function WeChatShareSync() {
   const lastTimerUrl = useRef<string | null>(null);
   useEffect(() => {
     const tab = miniProgramTab();
+    if (tab === 'chat' || tab === 'competition') return listenForMiniProgramTabSession(tab);
+  }, []);
+  useEffect(() => {
+    const tab = miniProgramTab();
     if (!tab || !mayUseMiniProgramBridge()) return;
     const isTimer = (path: string) => /^\/(?:zh\/|en\/)?timer\/?$/.test(path);
     if (tab === 'timer' && isTimer(location.pathname)) lastTimerUrl.current = `${location.pathname}${location.search}${location.hash}`;
-    const destinationTab = (path: string) => isTimer(path) ? 'timer' : 'tools';
+    const fiveTabs = document.documentElement.hasAttribute('data-miniprogram-assistant-tab');
+    const destinationTab = (path: string) => {
+      if (isTimer(path)) return 'timer';
+      if (fiveTabs && /^\/(?:zh\/|en\/)?chat\/?$/.test(path)) return 'chat';
+      if (fiveTabs && /^\/(?:zh\/|en\/)?wca\/comp(?:\/|$)/.test(path)) return 'competition';
+      return 'tools';
+    };
     const intercept = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       const link = (event.target as Element)?.closest?.('a[href]');
@@ -35,7 +46,7 @@ export default function WeChatShareSync() {
       if (url.origin !== location.origin || url.pathname.startsWith('/auth/')) return;
       const nativeTarget = link.dataset.miniProgramTarget;
       const target = nativeTarget === 'account' ? 'account' : destinationTab(url.pathname);
-      if (target === tab || (tab === 'web' && target !== 'timer')) return;
+      if (target === tab || (tab === 'web' && target !== 'timer' && target !== 'chat' && target !== 'competition')) return;
       event.preventDefault();
       event.stopPropagation();
       void openMiniProgramTab(target, target === 'account' ? undefined : `${url.pathname}${url.search}${url.hash}`).then(handled => {
@@ -46,7 +57,7 @@ export default function WeChatShareSync() {
     // Also cover imperative router navigation (for example a pet action).
     if (tab === 'timer' && !isTimer(location.pathname)) {
       const destination = `${location.pathname}${location.search}${location.hash}`;
-      void openMiniProgramTab('tools', destination).then(handled => {
+      void openMiniProgramTab(destinationTab(location.pathname), destination).then(handled => {
         if (handled) location.replace(lastTimerUrl.current ?? (location.pathname.startsWith('/zh/') ? '/zh/timer' : '/timer'));
       });
     }

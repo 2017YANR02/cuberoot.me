@@ -14,7 +14,7 @@ import { publicPageSharePath, type PageShareMessage } from '@cuberoot/shared/pag
 import { nativeWebDestination } from './native-web-destination';
 
 type DiscoveryRouteKey = Exclude<SiteDirectoryEntryId, 'algdb' | 'alg' | 'github'> | 'alg';
-export type WebRouteKey = DiscoveryRouteKey | 'search' | 'home' | 'training' | 'account' | 'account-security' | 'account-link' | 'privacy' | 'renewal-terms' | 'logout' | 'wca-records' | 'achievements' | 'creator' | 'logo' | 'paper-odyssey' | 'gallery' | 'live-scripts';
+export type WebRouteKey = DiscoveryRouteKey | 'chat' | 'search' | 'home' | 'training' | 'account' | 'account-security' | 'account-link' | 'privacy' | 'renewal-terms' | 'logout' | 'wca-records' | 'achievements' | 'creator' | 'logo' | 'paper-odyssey' | 'gallery' | 'live-scripts';
 
 interface WebRouteDefinition {
   title: string;
@@ -107,6 +107,7 @@ function createWebRoutes(): Record<WebRouteKey, WebRouteDefinition> {
         path: localizedWebsitePath(entry.href),
         publicEntry: true,
         ...(entry.id === 'timer' ? { nativeTabPath: '/pages/timer/index' } : {}),
+        ...(entry.id === 'competitions' && !isDouyinMiniProgram() ? { nativeTabPath: '/pages/competition/index' } : {}),
         ...(!entry.internal ? { sessionHandoff: false } : {}),
       };
     }
@@ -156,6 +157,13 @@ function createWebRoutes(): Record<WebRouteKey, WebRouteDefinition> {
       description: tr({ en: 'Livestream script library', zh: '直播话术库' }),
       path: localizedWebsitePath('/teachers/scripts'),
       publicEntry: false,
+    },
+    chat: {
+      title: tr({ en: 'Assistant', zh: '助手' }),
+      description: tr({ en: 'CubeRoot Assistant', zh: '魔方根助手' }),
+      path: localizedWebsitePath('/chat'),
+      publicEntry: true,
+      nativeTabPath: '/pages/chat/index',
     },
     search: {
       title: tr({ en: 'Site search', zh: '全站搜索' }),

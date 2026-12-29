@@ -320,11 +320,15 @@ describe('mini program release check', () => {
     ]));
   });
 
-  it('rejects incomplete build output', () => {
+  it('requires all WeChat assets but excludes Douyin-only files', () => {
     const failures = collectReleaseFailures({
+      douyinPages: ['pages/players/index'],
       ...validInput,
       sourceFiles: [
         ...validInput.sourceFiles,
+        { path: 'src/douyin/app.json', source: '{}' },
+        { path: 'src/custom-tab-bar/index.wxml', source: '' },
+        { path: 'src/pages/players/index.wxss', source: '' },
         { path: 'src/assets/logo.png', source: '' },
         { path: 'src/templates/web-route-view.wxml', source: '<template />' },
       ],
@@ -432,7 +436,7 @@ describe('mini program release check', () => {
 
     expect(failures).toEqual(expect.arrayContaining([
       `src/app.json 页面清单或顺序已漂移，应为：${EXPECTED_APP_PAGES.join('、')}。`,
-      '底部导航必须保持“计时、工具、我的”三个正式入口及既定顺序。',
+      '底部导航必须保持“计时、工具、助手、赛事、我的”五个正式入口及既定顺序。',
     ]));
   });
 

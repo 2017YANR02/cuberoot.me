@@ -56,6 +56,28 @@ describe('shared web-view page state', () => {
     vi.unstubAllGlobals();
   });
 
+  it('opens the two new tabs and routes competition links without replacing the conversation', () => {
+    const switchTab = vi.fn();
+    Object.assign(wx, { switchTab });
+    const makePage = (key?: 'chat' | 'competitions') => ({ ...createWebViewPageOptions(key), ...createContext() }) as any;
+    const chat = makePage('chat'), competitions = makePage('competitions'), adapter = makePage();
+    chat.onLoad({});
+    competitions.onLoad({});
+    expect(chat.data.src).toBe('https://cuberoot.me/zh/chat#wechat_redirect');
+    expect(competitions.data.src).toBe('https://cuberoot.me/zh/wca/comp#wechat_redirect');
+    adapter.onLoad({ nativeTab: 'competition', path: encodeURIComponent('/zh/wca/comp/Test2026?tab=results') });
+    expect(switchTab).toHaveBeenCalledWith({ url: '/pages/competition/index' });
+    competitions.onShow();
+    expect(competitions.data.src).toBe('https://cuberoot.me/zh/wca/comp/Test2026?tab=results#wechat_redirect');
+    adapter.onLoad({ nativeTab: 'chat', path: '/zh/contact' });
+    expect(switchTab).toHaveBeenCalledWith({ url: '/pages/chat/index' });
+    chat.onShow();
+    expect(chat.data.src).toBe('https://cuberoot.me/zh/chat#wechat_redirect');
+    chat.onUnload();
+    competitions.onUnload();
+    adapter.onUnload();
+  });
+
   it('keeps lucky draw in the generic website route', () => {
     const options = createWebViewPageOptions() as any;
     const page = { ...options, ...createContext() };
@@ -166,13 +188,15 @@ describe('shared web-view page state', () => {
     expect(open().data.src).toBe('https://cuberoot.me/zh/timer#wechat_redirect');
   });
 
-  it('discards an optional ticket arriving after a public tab was hidden', async () => {
+  it.each([['home', '/zh'], ['chat', '/zh/chat'], ['competitions', '/zh/wca/comp']] as const)(
+    'shows %s immediately and discards an optional ticket after the tab is hidden', async (route, path) => {
     let finish!: (response: unknown) => void;
     const request = vi.fn(({ success }) => { finish = success; });
     Object.assign(wx, { request, getStorageSync: (key: string) => key === 'cuberoot:session'
       ? { token: 't'.repeat(20), user: { name: 'Member', wcaId: null } } : null });
-    const page = { ...createWebViewPageOptions('home'), ...createContext() } as any;
+    const page = { ...createWebViewPageOptions(route), ...createContext() } as any;
     page.onLoad({});
+    expect(new URL(page.data.src).pathname).toBe(path);
     page.onShow();
     page.onHide();
     finish({ statusCode: 200, data: { ticket: 'A'.repeat(43), expiresIn: 90 } });

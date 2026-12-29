@@ -544,7 +544,12 @@ export default function SiteAssistantDialog({workspaceOwner,temporary=false,save
   });
   const micLabel = tr(listening ? {zh:'停止听写',en:'Stop dictation'} : {zh:'语音输入',en:'Voice input'});
   useEffect(()=>{if(!active)stop();},[active,stop]);
-  useEffect(()=>{if(!active)return;const previous=document.activeElement as HTMLElement;input.current?.focus({preventScroll:true});return()=>{if(!embedded)previous?.focus();};},[active,embedded]);
+  useEffect(()=>{
+    if(!active || embedded)return;
+    const previous=document.activeElement as HTMLElement;
+    input.current?.focus({preventScroll:true});
+    return ()=>previous?.focus();
+  },[active,embedded]);
   // Keep the conclusion and first ranked rows visible when a long profile
   // table arrives. Respect manual scrolling and the explicit jump to latest.
   const showTurnStart=!!latest?.replayReport||!!latest?.result?.sources.some(source=>source.id.startsWith('person-data:peers:'));
@@ -604,7 +609,14 @@ export default function SiteAssistantDialog({workspaceOwner,temporary=false,save
     return ()=>cancelAnimationFrame(frame);
   },[active,practiceChatId,turns]);
   const isEditing=editing!==null;
-  useEffect(()=>{if(!active)return;if(isEditing)editInput.current?.focus();else if(!window.matchMedia?.('(pointer: coarse)').matches)input.current?.focus();},[isEditing,active]);
+  // Closing the sidebar reactivates the conversation. Focus the editor only
+  // when editing starts, so returning to a draft doesn't reopen the keyboard.
+  useEffect(()=>{if(isEditing)editInput.current?.focus();},[isEditing]);
+  useEffect(()=>{
+    if(!active || isEditing || window.matchMedia?.('(pointer: coarse)').matches
+      || (embedded && window.matchMedia?.('(max-width: 767px)').matches))return;
+    input.current?.focus({preventScroll:true});
+  },[active,embedded,isEditing]);
   const scrollLatest=()=>{
     follow.current=true;setShowLatest(false);setUnreadContent(false);
     const node=messages.current;

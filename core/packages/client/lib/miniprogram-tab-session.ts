@@ -3,7 +3,7 @@
 import { beginMiniProgramSession } from './web-session';
 
 /** Receive a public tab's one-time ticket without navigating away from the page. */
-export function listenForMiniProgramTabSession(tab: 'tools' | 'timer') {
+export function listenForMiniProgramTabSession(tab: 'tools' | 'timer' | 'chat' | 'competition') {
   let generation = 0;
   let stopLogoutListener: (() => void) | undefined;
   async function syncSession() {

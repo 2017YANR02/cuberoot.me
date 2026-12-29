@@ -4,6 +4,8 @@
     "pages/smart-cube/index",
     "pages/external-timer/index",
     "pages/tools/index",
+    "pages/chat/index",
+    "pages/competition/index",
     "pages/training/index",
     "pages/account/index",
     "pages/account-detail/index",
@@ -47,6 +49,14 @@
       {
         "pagePath": "pages/tools/index",
         "text": "工具"
+      },
+      {
+        "pagePath": "pages/chat/index",
+        "text": "助手"
+      },
+      {
+        "pagePath": "pages/competition/index",
+        "text": "赛事"
       },
       {
         "pagePath": "pages/account/index",

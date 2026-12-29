@@ -16,6 +16,9 @@
     "runtime": {
       ".": "react-dom",
       "./app.css": "asset",
+      "./competition-navigation.svg": "asset",
+      "./chat-navigation.png": "asset",
+      "./timer-navigation.svg": "asset",
       "./installed-page-loading.css": "asset",
       "./embedded-page-preview.js": "asset",
       "./embedded-layout.css": "asset",
@@ -51,6 +54,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./app.css": "./src/app.css",
+    "./competition-navigation.svg": "./src/competition-navigation.svg",
+    "./chat-navigation.png": "./src/chat-navigation.png",
+    "./timer-navigation.svg": "./src/timer-navigation.svg",
     "./installed-page-loading.css": "./src/installed-page-loading.css",
     "./embedded-page-preview.js": "./src/embedded-page-preview.js",
     "./embedded-layout.css": "./src/embedded-layout.css",

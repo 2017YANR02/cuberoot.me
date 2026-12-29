@@ -85,14 +85,19 @@ const routeAttempts = new WeakMap<WebViewPageContext, number>();
 const sharedDestinations = new WeakMap<WebViewPageContext, string>();
 const shareMetadata = new WeakMap<WebViewPageContext, PageShareMessage>();
 const preferencesAtOpen = new WeakMap<WebViewPageContext, string>();
-const nativeTabs = new WeakMap<WebViewPageContext, 'tools' | 'timer' | 'web'>();
+const tabByRoute = { home: 'tools', timer: 'timer', chat: 'chat', competitions: 'competition' } as const;
+type TabRoute = keyof typeof tabByRoute;
+function isTabRoute(key?: WebRouteKey): key is TabRoute {
+  return !!key && Object.prototype.hasOwnProperty.call(tabByRoute, key);
+}
+const nativeTabs = new WeakMap<WebViewPageContext, typeof tabByRoute[TabRoute] | 'web'>();
 const logoutTransitions = new WeakMap<WebViewPageContext, number>();
 const publicTicketRequests = new WeakMap<WebViewPageContext, number>();
 const pendingTabHandoffs = new WeakSet<WebViewPageContext>();
 // Only reuse a web session in the same mounted tab after its destination loaded.
 const loadedTabSessions = new WeakMap<WebViewPageContext, string>();
 const sessionsAtOpen = new WeakMap<WebViewPageContext, string | null>();
-const pendingTabPaths: Partial<Record<'home' | 'timer', string>> = {};
+const pendingTabPaths: Partial<Record<TabRoute, string>> = {};
 const stalePreferencePages = new WeakSet<WebViewPageContext>();
 const disposedPages = new WeakSet<WebViewPageContext>();
 const visiblePages = new WeakSet<WebViewPageContext>();
@@ -392,7 +397,9 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
   const withWebPreferences = (url: string) => withNativePreferences(url, tab, timerInspectionSec);
   const publicTab = !isDouyinMiniProgram() && !sessionRequiredPages.has(context) && (
     (tab === 'tools' && /^\/(?:zh\/?|en\/?)?$/.test(pathname)) ||
-    (tab === 'timer' && /^\/(?:zh\/|en\/)?timer\/?$/.test(pathname))
+    (tab === 'timer' && /^\/(?:zh\/|en\/)?timer\/?$/.test(pathname)) ||
+    (tab === 'chat' && /^\/(?:zh\/|en\/)?chat\/?$/.test(pathname)) ||
+    (tab === 'competition' && /^\/(?:zh\/|en\/)?wca\/comp(?:\/|$)/.test(pathname))
   );
   const previousToken = sessionsAtOpen.get(context);
   if (publicTab && stored.status === 'unavailable') {
@@ -558,8 +565,7 @@ function sessionResumeDestination(
   fixedRouteKey: WebRouteKey | undefined,
   routeKey: string,
 ): RequiredSessionDestination {
-  if (fixedRouteKey === 'timer') return { tab: true, url: '/pages/timer/index' };
-  if (fixedRouteKey === 'home') return { tab: true, url: '/pages/tools/index' };
+  if (isTabRoute(fixedRouteKey)) return { tab: true, url: '/pages/' + tabByRoute[fixedRouteKey] + '/index' };
   if (fixedRouteKey === 'training') return { tab: false, url: '/pages/training/index' };
   return {
     tab: false,
@@ -620,7 +626,8 @@ export function createWebViewPageOptions(
     data: createWebViewPageData(),
 
     onLoad(options) {
-      if (!fixedRouteKey && ['tools', 'timer', 'account'].includes(options.nativeTab ?? '')) {
+      const extraTab = !isDouyinMiniProgram() && (options.nativeTab === 'chat' || options.nativeTab === 'competition');
+      if (!fixedRouteKey && (extraTab || ['tools', 'timer', 'account'].includes(options.nativeTab ?? ''))) {
         if (isDouyinMiniProgram() && options.nativeTab !== 'account' && options.path !== undefined) {
           let path = options.path;
           try { if (!path.startsWith('/')) path = decodeURIComponent(path); } catch { path = ''; }
@@ -632,17 +639,19 @@ export function createWebViewPageOptions(
           let path = options.path ?? '/';
           try { if (!path.startsWith('/')) path = decodeURIComponent(path); } catch { path = '/'; }
           pendingTabPaths.home = publicPageSharePath(path) ?? '/';
-        } else if (options.nativeTab === 'timer' && options.path) {
+        } else if (options.path) {
           let path = options.path;
           try { if (!path.startsWith('/')) path = decodeURIComponent(path); } catch { path = ''; }
           const safe = publicPageSharePath(path);
-          // A plain tab switch keeps the existing timer; explicit scramble options are applied.
-          if (safe && /^\/(?:zh\/|en\/)?timer\/?[?#]/.test(safe)) pendingTabPaths.timer = safe;
+          // Keep mounted tabs on a plain switch. Only forward paths owned by the requested tab.
+          if (safe && options.nativeTab === 'timer' && /^\/(?:zh\/|en\/)?timer\/?[?#]/.test(safe)) pendingTabPaths.timer = safe;
+          if (safe && options.nativeTab === 'chat' && /^\/(?:zh\/|en\/)?chat\/?[?#]/.test(safe)) pendingTabPaths.chat = safe;
+          if (safe && options.nativeTab === 'competition' && /^\/(?:zh\/|en\/)?wca\/comp(?:[/?#]|$)/.test(safe)) pendingTabPaths.competitions = safe;
         }
         miniProgramApi().switchTab({ url: `/pages/${options.nativeTab}/index` });
         return;
       }
-      nativeTabs.set(this, fixedRouteKey === 'home' ? 'tools' : fixedRouteKey === 'timer' ? 'timer' : 'web');
+      nativeTabs.set(this, isTabRoute(fixedRouteKey) ? tabByRoute[fixedRouteKey] : 'web');
       cancelScheduledRetry(this);
       pausedRouteResumes.delete(this);
       disposedPages.delete(this);
@@ -661,7 +670,7 @@ export function createWebViewPageOptions(
       } else {
         sessionRequiredPages.delete(this);
       }
-      if ((fixedRouteKey === 'home' || fixedRouteKey === 'timer') && pendingTabPaths[fixedRouteKey] !== undefined) {
+      if (isTabRoute(fixedRouteKey) && pendingTabPaths[fixedRouteKey] !== undefined) {
         sharedDestinations.set(this, localizedWebsitePath(pendingTabPaths[fixedRouteKey]!));
         delete pendingTabPaths[fixedRouteKey];
       }
@@ -678,7 +687,7 @@ export function createWebViewPageOptions(
       visiblePages.add(this);
       refreshWebLocale(this);
       startNetworkRecovery(this);
-      if ((fixedRouteKey === 'home' || fixedRouteKey === 'timer') && pendingTabPaths[fixedRouteKey] !== undefined) {
+      if (isTabRoute(fixedRouteKey) && pendingTabPaths[fixedRouteKey] !== undefined) {
         sharedDestinations.set(this, localizedWebsitePath(pendingTabPaths[fixedRouteKey]!));
         delete pendingTabPaths[fixedRouteKey];
         void openWebRoute(this, fixedRouteKey);
@@ -746,7 +755,7 @@ export function createWebViewPageOptions(
         finishWebLogout(logout);
         logoutTransitions.delete(this);
       }
-      if (token && (tab === 'tools' || tab === 'timer')) loadedTabSessions.set(this, token);
+      if (token && tab && tab !== 'web') loadedTabSessions.set(this, token);
     },
     handleWebViewError(event) {
       loadedTabSessions.delete(this);

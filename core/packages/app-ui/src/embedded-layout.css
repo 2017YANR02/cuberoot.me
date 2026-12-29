@@ -563,6 +563,13 @@ html:root .landing-page.landing-page--navigation {
 :root[data-embedded-bottom-nav] :is(.deskpet-detail-column, .deskpet-sidebar-backdrop) {
   bottom: var(--embedded-nav-clearance);
 }
+/* On phones the workspace uses contain: layout, so both fixed layers
+   already end at the workspace's inset bottom edge. */
+@media (max-width: 767px) {
+  :root[data-embedded-bottom-nav] .deskpet-search-workspace :is(.deskpet-detail-column, .deskpet-sidebar-backdrop) {
+    bottom: 0;
+  }
+}
 /* The desktop chat sidebar is fixed to the viewport. Reserve the inset only
    when its resized edge reaches the centered 540px labeled capsule (app.css). */
 @media (min-width: 768px) and (pointer: fine) {

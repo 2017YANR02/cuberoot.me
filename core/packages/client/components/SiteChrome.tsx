@@ -42,7 +42,7 @@ export function MiniProgramTabSearch() {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const tab = miniProgramTab();
-    if (window.parent !== window || tab !== 'tools') return;
+    if (window.parent !== window || tab !== 'tools' || document.documentElement.hasAttribute('data-miniprogram-assistant-tab')) return;
     let active = true;
     void isConfirmedMiniProgramWebView().then(confirmed => {
       if (active) setVisible(confirmed);

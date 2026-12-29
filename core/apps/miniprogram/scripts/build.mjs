@@ -3,7 +3,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import process from 'node:process';
-import { BUILD_ASSETS } from './build-assets.mjs';
+import { BUILD_ASSETS, isWechatSource, isDouyinSource } from './build-assets.mjs';
 import { buildWechatBundle } from './build-wechat-bundle.mjs';
 import { nativePdfPlugin } from './build-pdf-runtime.mjs';
 import { buildAccountIcons, buildTabIcons } from './build-tab-icons.mjs';
@@ -111,12 +111,11 @@ async function buildProject() {
     } : {}),
   });
   const douyinPages = JSON.parse(await readFile(douyinApp, 'utf8')).pages;
-  const isQueryPage = path => douyinPages.some(page => path.startsWith(dirname(page) + '/'));
   const sourceFiles = (await walkFiles(sourceRoot)).filter(file => {
     const path = normalizedRelativePath(sourceRoot, file);
-    const querySource = path.startsWith('douyin/') || isQueryPage(path);
+    if (!douyin) return isWechatSource(path, douyinPages);
     const wallpaperAsset = ['templates/native-appearance.wxml', 'templates/wallpaper-editor.wxml', 'templates/wallpaper.wxss'].includes(path);
-    return douyin ? querySource || wallpaperAsset : !querySource && !path.startsWith('custom-tab-bar/');
+    return isDouyinSource(path, douyinPages) || wallpaperAsset;
   });
   const appConfigPath = douyin ? douyinApp : join(sourceRoot, 'app.json');
   const sourceJsonFiles = [

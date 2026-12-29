@@ -24,7 +24,9 @@ export const THEME_BOOTSTRAP = `(() => {
         sessionStorage.setItem('cuberoot.native-timer-inspection', String(snapshot.timerInspectionSec));
       }
       if (sessionStorage.getItem('cuberoot.native-preferences.applied') !== incoming) {
-        if (['tools', 'timer', 'web'].includes(snapshot.tab)) sessionStorage.setItem('cuberoot.native-tab', snapshot.tab);
+        if (['tools', 'timer', 'chat', 'competition', 'web'].includes(snapshot.tab)) sessionStorage.setItem('cuberoot.native-tab', snapshot.tab);
+        if (snapshot.assistantTab === true) sessionStorage.setItem('cuberoot.native-assistant-tab', '1');
+        else sessionStorage.removeItem('cuberoot.native-assistant-tab');
         var preferences = (${decodeMiniProgramPreferences.toString()})(snapshot.preferences);
         if (preferences) {
           document.cookie = 'lang=' + preferences.locale + '; max-age=31536000; path=/; samesite=lax';
@@ -51,6 +53,7 @@ export const THEME_BOOTSTRAP = `(() => {
     if (followsWorkbench) de.setAttribute('data-workbench-appearance', '');
     var nativeTab = sessionStorage.getItem('cuberoot.native-tab');
     if (nativeTab) de.setAttribute('data-miniprogram-tab', nativeTab);
+    if (nativeTab && sessionStorage.getItem('cuberoot.native-assistant-tab') === '1') de.setAttribute('data-miniprogram-assistant-tab', '');
     var schemes = ${PALETTE_SCHEMES};
     var pal = followsWorkbench ? null : localStorage.getItem('palette');
     var eff;

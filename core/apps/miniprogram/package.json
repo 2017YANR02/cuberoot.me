@@ -33,6 +33,7 @@
     "verify": "tsc --noEmit && vitest run"
   },
   "devDependencies": {
+    "@cuberoot/app-ui": "workspace:*",
     "@cuberoot/event-icon": "workspace:*",
     "@napi-rs/canvas": "^0.1.100",
     "@types/node": "^22.0.0",

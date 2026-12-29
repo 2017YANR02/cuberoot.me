@@ -93,6 +93,7 @@ async function runReleaseCheck() {
     sitemapConfig,
     confirmedStableVersion: process.env.WECHAT_MINI_LIB_VERSION ?? '',
     releaseConfirmations: releaseConfirmationsFromEnv(process.env),
+    douyinPages: (await readJsonObjectFile(join(sourceRoot, 'douyin/app.json'), { label: 'src/douyin/app.json' })).pages,
     sourceFiles,
     uploadFiles,
     builtFiles: outputFiles.map((file) => normalizedRelativePath(outputRoot, file)),

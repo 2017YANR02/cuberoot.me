@@ -503,6 +503,7 @@ html[data-discrete-transition="appearance"] body {
   .miniprogram-tab-search { display: none; }
 }
 
+:root[data-miniprogram-assistant-tab][data-miniprogram-tab="tools"] .landing-page > .landing-search,
 :root[data-mini-search-toggle] .landing-page > .landing-search { display: none; }
 :root[data-mini-search-toggle] .miniprogram-search-host > .landing-search {
   right: calc(64px + env(safe-area-inset-right));

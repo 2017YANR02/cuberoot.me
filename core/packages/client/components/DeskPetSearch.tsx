@@ -41,6 +41,7 @@ const CSS = `
 .deskpet-search-workspace{position:fixed;left:0;right:0;top:0;height:100dvh;z-index:100010;overflow:hidden;
   background:var(--background);}
 .deskpet-mobile-control{display:none;}
+:root[data-miniprogram-tab="chat"] .deskpet-search-workspace:not([role="dialog"]) :is(.deskpet-mobile-control--back,.deskpet-workspace-close,.deskpet-home-logo){display:none;}
 .deskpet-search-workspace:has(.landing-search-panel,.appearance-menu,.deskpet-detail-column,.site-assistant-embedded){z-index:100025;}
 .deskpet-search-workspace .donate-overlay{z-index:100035;}
 /* Accent options are portaled to body, outside the sidebar's stacking context. */
@@ -176,7 +177,7 @@ body:has(.deskpet-navigation .appearance-menu) .accent-color-menu{z-index:100030
 }
 @media (max-width:767px){
   .deskpet-search-workspace{contain:layout;}
-  .deskpet-navigation.af-navigation{--af-nav-header-height:calc(56px + var(--sat));--af-nav-panel-width:min(320px,84vw);}
+  .deskpet-navigation.af-navigation{--af-nav-header-height:calc(56px + var(--sat));--af-nav-panel-width:min(288px,76vw);}
   .deskpet-navigation .deskpet-divider,
   .deskpet-navigation-header .deskpet-workspace-close{display:none;}
   .deskpet-navigation-header{padding:var(--sat) max(8px,env(safe-area-inset-right,0px)) 0 calc(7px + env(safe-area-inset-left,0px));gap:2px;}

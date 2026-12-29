@@ -96,7 +96,7 @@ export async function openMiniProgramHome(tab: 'tools' | 'account' = 'tools'): P
   return openMiniProgramTab(tab, tab === 'tools' ? '/' : undefined);
 }
 
-export async function openMiniProgramTab(tab: 'tools' | 'timer' | 'account', path?: string): Promise<boolean> {
+export async function openMiniProgramTab(tab: 'tools' | 'timer' | 'chat' | 'competition' | 'account', path?: string): Promise<boolean> {
   if (!mayUseMiniProgramBridge()) return false;
   const miniProgram = await loadMiniProgramNavigationApi();
   if (!miniProgram || !await confirmMiniProgramEnvironment(miniProgram)) return false;
@@ -218,7 +218,7 @@ export async function notifyMiniProgramLogout(): Promise<boolean> {
       } catch { return false; }
     };
     const tab = miniProgramTab();
-    if ((tab === 'tools' || tab === 'timer') && restart()) return true;
+    if ((tab === 'tools' || tab === 'timer' || tab === 'chat' || tab === 'competition') && restart()) return true;
     if (!miniProgram.navigateBack) return restart();
     try {
       miniProgram.navigateBack({ delta: 1, fail: restart });

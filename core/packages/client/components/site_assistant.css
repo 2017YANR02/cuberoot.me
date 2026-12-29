@@ -494,6 +494,12 @@ body:has(.site-assistant-compose [aria-describedby]) > .site-tooltip { z-index:1
   order:1; min-height:0; overflow:auto; overscroll-behavior:contain; border-radius:20px;
   padding:6px; box-sizing:border-box; font-size:.875rem; color:var(--foreground);
 }
+/* Search results overlay other text, including the prompt list. Give the
+   shared menu material an opaque palette surface on every backdrop. */
+body[data-site-scenery] .site-assistant-dialog .assistant-suggestion-anchor .assistant-suggestions[data-site-surface="popover"] {
+  --site-frost-tint: var(--popover);
+  --af-glass-tint: var(--popover);
+}
 .assistant-suggestion-anchor > .assistant-search-close { position:absolute; top:8px; right:9px; z-index:2; }
 .assistant-suggestions summary,.assistant-quick-links a {
   display:flex; align-items:center; gap:10px; padding:0 12px; min-height:42px;
