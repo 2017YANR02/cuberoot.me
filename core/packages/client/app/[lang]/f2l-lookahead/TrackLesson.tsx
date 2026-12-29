@@ -28,7 +28,7 @@ function selectionTip(option: ReturnType<typeof trackingOptions>['options'][numb
   return t(`${name}这组${start}，有 ${turns.length} 步要追。`, `The ${name} pair ${start} with ${turns.length} turn${turns.length === 1 ? '' : 's'} to track.`);
 }
 
-function Trace({ replay, slot }: { replay: Replay; slot: Slot }) {
+function Trace({ replay, slot, yaw }: { replay: Replay; slot: Slot; yaw: number }) {
   const t = useT();
   const { moves, states } = replay.line;
   const marks = pieces(slot).map(id => movingSteps(replay.line, id));
@@ -44,7 +44,7 @@ function Trace({ replay, slot }: { replay: Replay; slot: Slot }) {
       {states.map((s, i) => <button className="la-trace-row" type="button" key={i} aria-current={i === replay.step ? 'step' : undefined}
         onClick={() => replay.go(i)}>
         <b>{i ? MOVE_NAMES[moves[i - 1]] : t('起点', 'Start')}</b>
-        {pieces(slot).map((id, j) => <span key={id} data-moved={marks[j].includes(i - 1) || undefined}>{readingOrder(id).map(face => location(s, id)[faces(id).indexOf(face)]).join('')}</span>)}
+        {pieces(slot).map((id, j) => <span key={id} data-moved={marks[j].includes(i - 1) || undefined}>{readingOrder(id, yaw).map(face => location(s, id)[faces(id).indexOf(face)]).join('')}</span>)}
       </button>)}
     </div>
   </div>;
@@ -136,6 +136,6 @@ export default function TrackLesson({ exercise }: { exercise: Exercise }) {
       </>}
       </>}
     </LessonBoard>
-    {answer && <Trace replay={replay} slot={slot} />}
+    {answer && <Trace replay={replay} slot={slot} yaw={pos.yaw} />}
   </>;
 }
