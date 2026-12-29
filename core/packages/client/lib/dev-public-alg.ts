@@ -1,12 +1,12 @@
+import { recognitionPuzzle } from '@cuberoot/shared/timer/training-set-metadata';
 import { apiUrl, SITE_READER_HEADERS } from './api-base';
 import { SQ1_CS_VERSION, type AlgFile } from '@cuberoot/shared/alg';
 
 // Only serve named public training sets. Never forward credentials or admin parameters.
-const threeByThree = new Set([
-  'pll', 'oll', 'f2l', 'adv-f2l', 'cmll', 'oh-cmll', 'zbll', 'coll', 'ollcp', 'ell', '2-look-oll', '2-look-pll', '1lll',
-]);
+const otherThreeByThree = new Set(['adv-f2l', 'oh-cmll', '2-look-oll', '2-look-pll']);
 function allowed(puzzle: string, set: string) {
-  return puzzle === '3x3' ? threeByThree.has(set) : puzzle === 'sq1' && set === 'cs';
+  if (puzzle === 'sq1') return set === 'cs' || set === 'pbl';
+  return recognitionPuzzle(set) === puzzle || (puzzle === '3x3' && otherThreeByThree.has(set));
 }
 
 export function publicTrainingSet(value: unknown, set: string, puzzle = '3x3'): value is AlgFile {

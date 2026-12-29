@@ -13,7 +13,7 @@ import {
 import {
   battlePracticeHref, timerPracticeContents, selectedTimerPracticeContent,
 } from '@/lib/timer-practice-navigation';
-import { allowsRandomPracticePool, decodeTimerPracticeSearch } from '@/lib/timer-practice-url';
+import { allowsRandomPracticePool, decodeTimerPracticeSearch, encodeTimerPracticeSearch } from '@/lib/timer-practice-url';
 import { timerTrainingExitHref } from '@/lib/timer-training-location';
 
 describe('timer practice content navigation', () => {
@@ -80,6 +80,22 @@ describe('timer practice content navigation', () => {
         training: '/alg/3x3/oll/select',
         'train.mode': 'recap',
       });
+    }
+  });
+
+  it.each([
+    ['222', ['cll', 'eg1', 'eg2']],
+    ['333', ['f2l', 'zbls', 'ollcp', 'cmll']],
+    ['sq1', ['pbl']],
+  ] as const)('keeps recognition on the selected puzzle for %s', (event, sets) => {
+    for (const set of sets) {
+      const path = '/recognize/' + set;
+      for (const entries of [timerPracticeContents(event), sharedPracticeContents(event)]) {
+        expect(entries.find(entry => entry.set === set)?.recognizePath, set).toBe(path);
+      }
+      const query = encodeTimerPracticeSearch(new URLSearchParams({ training: path }));
+      expect(query.get('event') ?? '333', set).toBe(event);
+      expect(decodeTimerPracticeSearch(query).get('training'), set).toBe(path);
     }
   });
 

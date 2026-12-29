@@ -6,7 +6,7 @@ import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH } from '../wca_events';
 import { stageLabel, variantLabel } from './scramble-variants';
 import { timerEventIdFromSelector, timerPuzzleSelection } from './event-catalog';
 import { PUZZLE_EVENT, resolveAlgPuzzle } from './training-events';
-import { RECOGNITION_TRAINING_SETS, VIRTUAL_ALG_SET_METADATA } from './training-set-metadata';
+import { recognitionPuzzle, RECOGNITION_TRAINING_SETS, VIRTUAL_ALG_SET_METADATA } from './training-set-metadata';
 
 export interface TrainingTitle { zh: string; en: string }
 
@@ -141,7 +141,8 @@ export const TRAINING_DIRECTORY: readonly TrainingDirectoryGroup[] = [
     },
     items: [
       ...ALG_CATALOG[puzzle].map(meta => ({
-        path: `/alg/${puzzle}/${meta.slug}/select`, title: { zh: meta.zh, en: meta.en },
+        path: `/alg/${puzzle}/${meta.slug}/select`,
+        title: { zh: meta.zh, en: puzzle === 'sq1' && meta.slug === 'pbl' ? meta.short ?? meta.en : meta.en },
       })),
       ...VIRTUAL_ALG_SET_METADATA.filter(meta => meta.puzzle === puzzle).map(meta => ({
         path: `/alg/${puzzle}/${meta.slug}/run`, title: meta.meta,
@@ -168,7 +169,7 @@ export function trainingEventForTarget(target: TrainingTarget): string | null {
     case 'skewb': return 'skewb';
     case 'sq1-tool':
     case 'sq1-shape-guide': return 'sq1';
-    case 'recognize': return target.params.algSetId === 'sq1-shape' ? 'sq1' : '333';
+    case 'recognize': return PUZZLE_EVENT[recognitionPuzzle(target.params.algSetId) ?? '3x3'];
     case 'legacy': return ['alg-trainers', 'algTrainer'].includes(target.params.tool) ? null : '333';
     case 'cross':
     case 'roux':

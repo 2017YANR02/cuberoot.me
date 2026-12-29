@@ -5,6 +5,8 @@
  */
 import { loadAlg, type AlgCase } from '@cuberoot/shared/alg';
 import { displaySq1CsName, SQ1_SHAPE_NAMES } from '@cuberoot/shared/recon/alg-case-display';
+import { recognitionChoices as sq1ShapeAnswerChoices } from './recognition-choices';
+export { sq1ShapeAnswerChoices };
 import type { KeyStep, RecognizeButton, RecognizeImage, RecognizeSet } from './recognize-sets';
 
 export const SQ1_SHAPE_RECOGNIZE_ID = 'sq1-shape' as const;
@@ -41,37 +43,6 @@ let questions: Sq1ShapeQuestion[] = [];
 let byName = new Map<string, Sq1ShapeQuestion>();
 let buttons: RecognizeButton[] = [];
 let inFlight: Promise<void> | null = null;
-
-function seededOrder(value: string): number {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index++) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
-/** A stable, compact answer set with the correct shape included. */
-export function sq1ShapeAnswerChoices(
-  allButtons: readonly RecognizeButton[],
-  currentName: string,
-  count = 6,
-): RecognizeButton[] {
-  const correct = allButtons.find((button) => button.value === currentName);
-  if (!correct || allButtons.length <= count) return [...allButtons];
-
-  const candidates = allButtons
-    .filter((button) => button.value !== currentName)
-    .map((button) => ({ button, order: seededOrder(`${currentName}\u0000${button.value}`) }))
-    .sort((a, b) => a.order - b.order || a.button.value.localeCompare(b.button.value))
-    .slice(0, Math.max(0, count - 1))
-    .map(({ button }) => button);
-
-  return [correct, ...candidates]
-    .map((button) => ({ button, order: seededOrder(`${currentName}\u0001${button.value}`) }))
-    .sort((a, b) => a.order - b.order || a.button.value.localeCompare(b.button.value))
-    .map(({ button }) => button);
-}
 
 export function ensureSq1ShapeQuestions(): Promise<void> {
   if (questions.length > 0) return Promise.resolve();

@@ -1,36 +1,22 @@
-/**
- * 公式库那几套(COLL / ELL / ZBLL / 1LLL)的观察训练器 —— 题库不在前端静态 JSON 里,
- * 而是 `alg_cases` 表,走 `loadAlg` 现拉。除此之外和 PLL / OLL 完全同一条代码路径:
- * 题面、答题、摊牌全按 {@link RecognizeSet} 那份契约给,页面和 store 不认识「DB 集」这回事。
- *
- * ## 三处和 PLL / OLL 不同的地方
- *
- * - **不随机 AUF**。PLL / OLL 的 case 名对 AUF 不变(朝向是题面的一部分,名字不动);
- *   这四套的名字带角块换位 / 棱块排列,随手拧一下顶层就换了个 case —— 只能照 DB 里的
- *   `setup` 原样出题。
- * - **大套装答子组**。ZBLL 472 个 case、1LLL 3397 个,一个 case 一个按钮既排不下也不是
- *   人真正在做的事:ZBLL 答「顶层形状 + 角块换位」(40 个子组),1LLL 答 OLL 编号。
- *   答案映射走 `answerFor`,摊牌照样给完整 case 名和公式。
- * - **一轮抽题**。上面两套整套过一遍没人做得完,每轮随机抽 {@link ROUND_LIMIT} 题。
- *
- * 题图不自己拼参数:直接问 `cubeThumbParams` 要 —— 公式库列表里那张图和这里的题图必须
- * 是同一张(COLL 压灰棱、ELL / ZBLL 全彩俯视),两处各写一份迟早会分叉。
- */
+/** Live banks share the library projection and fixed setups. ZBLL and 1LLL
+ * accept a subgroup answer. The other banks require the exact case. */
 import { loadAlg, type AlgCase } from '@cuberoot/shared/alg';
+import { RECOGNITION_TRAINING_SETS, type RecognizeSetId } from '@cuberoot/shared/timer/training-set-metadata';
+import { invertSq1Alg } from '@cuberoot/shared/sq1-notation';
+import { recognitionChoices } from './recognition-choices';
 import { cubeThumbParams } from '@cuberoot/puzzle-render-core/alg-thumb-plan';
 import { displayZbllToken, OLL_NAME_BY_NUMBER, primaryCaseName } from '@cuberoot/shared/recon/alg-case-display';
 import type { KeyStep, RecognizeButton, RecognizeImage, RecognizeSet } from './recognize-sets';
-import { shuffle } from './pll-helpers';
 
 /** ZBLL / 1LLL 一轮抽几题。整套过一遍是 472 / 3397 题,没人做得完。 */
 export const ROUND_LIMIT = 60;
 
-export type DbRecognizeSetId = 'coll' | 'ell' | 'zbll' | '1lll';
+export type DbRecognizeSetId = Exclude<RecognizeSetId, 'pll' | 'oll' | 'sq1-shape'>;
 
 interface DbSpec {
   id: DbRecognizeSetId;
-  /** `/alg/3x3/<slug>` 的那个 slug,同时也是 `loadAlg` 的 set 名。 */
-  slug: string;
+  exactChoices?: boolean;
+  groupLabel?: (c: AlgCase) => string;
   /** 一轮抽几题;不给 = 整套。 */
   roundLimit?: number;
   /** case → 要答的东西。不给 = 答 case 名本身。 */
@@ -69,20 +55,30 @@ const ollNumberStep = (pending: string | null, key: string, answers: Set<string>
   return { kind: 'pending', pending: next };
 };
 
+function exact(id: DbRecognizeSetId, title: string): DbSpec {
+  return { id, exactChoices: true, prompt: { zh: `这是哪个 ${title} 情况？`, en: `Which ${title} case is this?` } };
+}
+
 const SPECS: Record<DbRecognizeSetId, DbSpec> = {
+  cll: exact('cll', 'CLL'),
+  eg1: exact('eg1', 'EG1'),
+  eg2: exact('eg2', 'EG2'),
+  f2l: exact('f2l', 'F2L'),
+  cmll: exact('cmll', 'CMLL'),
+  zbls: { ...exact('zbls', 'ZBLS'), roundLimit: ROUND_LIMIT, groupLabel: c => c.subgroup },
+  ollcp: { ...exact('ollcp', 'OLLCP'), roundLimit: ROUND_LIMIT,
+    groupLabel: c => `${OLL_NAME_BY_NUMBER[Number(c.subgroup)] ?? 'OLL'} (${c.subgroup})` },
+  pbl: { ...exact('pbl', 'SQ1 PBL'), roundLimit: ROUND_LIMIT, groupLabel: c => c.subgroup.split('/')[1] },
   coll: {
     id: 'coll',
-    slug: 'coll',
     prompt: { zh: '这是哪个 COLL？', en: 'Which COLL is this?' },
   },
   ell: {
     id: 'ell',
-    slug: 'ell',
     prompt: { zh: '这是哪个 ELL？', en: 'Which ELL is this?' },
   },
   zbll: {
     id: 'zbll',
-    slug: 'zbll',
     roundLimit: ROUND_LIMIT,
     // 顶层形状 + 角块换位 = 选哪条公式真正要认的东西;棱块排列决定组内第几条,不进答案。
     answerFor: (c) => c.subgroup,
@@ -99,7 +95,6 @@ const SPECS: Record<DbRecognizeSetId, DbSpec> = {
   },
   '1lll': {
     id: '1lll',
-    slug: '1lll',
     roundLimit: ROUND_LIMIT,
     answerFor: (c) => c.subgroup,
     buttonsFor: (cases) => uniqueInOrder(cases.map((c) => c.subgroup))
@@ -115,7 +110,6 @@ const SPECS: Record<DbRecognizeSetId, DbSpec> = {
 };
 
 interface Loaded {
-  cases: AlgCase[];
   byName: Map<string, AlgCase>;
   buttons: RecognizeButton[];
   answers: Set<string>;
@@ -124,7 +118,15 @@ interface Loaded {
 const loaded: Partial<Record<DbRecognizeSetId, Loaded>> = {};
 const inFlight: Partial<Record<DbRecognizeSetId, Promise<void>>> = {};
 
-const answerOf = (spec: DbSpec, c: AlgCase): string => (spec.answerFor ? spec.answerFor(c) : c.name);
+// ZBLS names such as EO and Line occur in several different F2L groups.
+const caseKey = (spec: DbSpec, c: AlgCase) => spec.id === 'zbls' ? String(c.id) : c.name;
+const answerOf = (spec: DbSpec, c: AlgCase) => spec.answerFor?.(c) ?? caseKey(spec, c);
+
+function caseLabel(spec: DbSpec, c: AlgCase) {
+  if (spec.id === 'zbls' && !c.name.includes(' ')) return `${c.subgroup} ${c.name}`;
+  if (spec.id === 'ollcp') return c.name.replace(/^OLLCP(\d+) (\d+)$/, '$1-$2');
+  return primaryCaseName(RECOGNITION_TRAINING_SETS[spec.id].puzzle, spec.id, c);
+}
 
 /** 拉一次题库(已拉过 / 拉取中都不会重复发请求)。失败交给训练器提示并允许重试。 */
 export function ensureDbRecognizeCases(id: DbRecognizeSetId): Promise<void> {
@@ -132,16 +134,15 @@ export function ensureDbRecognizeCases(id: DbRecognizeSetId): Promise<void> {
   const pending = inFlight[id];
   if (pending) return pending;
   const spec = SPECS[id];
-  const p = loadAlg('3x3', spec.slug, { practiceCache: true })
+  const p = loadAlg(RECOGNITION_TRAINING_SETS[id].puzzle, id, { practiceCache: true })
     .then((file) => {
       const cases = file.cases;
       if (!cases.length) throw new Error('Empty recognition set: ' + id);
       loaded[id] = {
-        cases,
-        byName: new Map(cases.map((c) => [c.name, c])),
+        byName: new Map(cases.map((c) => [caseKey(spec, c), c])),
         buttons: spec.buttonsFor
           ? spec.buttonsFor(cases)
-          : cases.map((c) => ({ value: c.name, label: primaryCaseName('3x3', spec.slug, c) })),
+          : cases.map((c) => ({ value: caseKey(spec, c), label: caseLabel(spec, c) })),
         answers: new Set(cases.map((c) => answerOf(spec, c))),
       };
     })
@@ -155,29 +156,37 @@ const firstAlg = (c: AlgCase | undefined): string =>
 
 function makeSet(spec: DbSpec): RecognizeSet {
   const data = () => loaded[spec.id];
+  const puzzle = RECOGNITION_TRAINING_SETS[spec.id].puzzle;
   const caseOf = (name: string) => data()?.byName.get(name);
   return {
     id: spec.id,
     storageKey: `cuberoot-session-store-${spec.id}`,
     load: () => ensureDbRecognizeCases(spec.id),
-    allKeys: () => {
-      const all = data()?.cases ?? [];
-      const keys = all.map((c) => `${c.name}/`);
-      return spec.roundLimit ? shuffle(keys).slice(0, spec.roundLimit) : keys;
-    },
+    allKeys: () => Array.from(data()?.byName.keys() ?? [], key => `${key}/`),
+    compareCases: spec.exactChoices,
+    compactChoices: spec.exactChoices,
+    scopeGroup: spec.groupLabel && (name => {
+      const target = caseOf(name);
+      return target ? spec.groupLabel!(target) : name;
+    }),
+    roundLimit: spec.roundLimit,
     // AUF 会换掉 case 名(见文件头注),所以只有「不 AUF」这一个选项。
     turnOptions: [''],
     includeNoAuf: true,
     image: (c): RecognizeImage => {
       const target = caseOf(c.name);
-      const p = cubeThumbParams('3x3', spec.slug, target?.sticker ?? { kind: 'raw', tag: '', attrs: {} });
-      return { setup: target?.setup ?? '', view: p.view, mask: p.mask, hideGreySides: p.hideGreySides, size: 260 };
+      if (puzzle === 'sq1') {
+        return { renderer: 'sq1-pbl', setup: target?.setup || invertSq1Alg(firstAlg(target)), view: 'iso', size: 260 };
+      }
+      const p = cubeThumbParams(puzzle, spec.id, target?.sticker);
+      return { setup: target?.setup ?? '', view: puzzle === '2x2' ? 'iso' : p.view, mask: p.mask,
+        puzzleSize: p.puzzleSize, scheme: p.scheme, hideGreySides: p.hideGreySides, size: 260 };
     },
     // 名字不自己拼:走公式库那条(`meta.ollcp` 优先,其次 set 的展示变换),
     // 摊牌写的字和库里卡片上的字一模一样。
     label: (name) => {
       const target = caseOf(name);
-      return target ? primaryCaseName('3x3', spec.slug, target) : name.trim();
+      return target ? caseLabel(spec, target) : name.trim();
     },
     // 答案就是 case 名的集合(COLL / ELL),提示行写的必须是按钮上那个展示名(`T4`),
     // 不是 DB 原名(`T 4`)。
@@ -186,10 +195,19 @@ function makeSet(spec: DbSpec): RecognizeSet {
       if (!target) return name.trim();
       return spec.answerLabelFor
         ? spec.answerLabelFor(answerOf(spec, target))
-        : primaryCaseName('3x3', spec.slug, target);
+        : caseLabel(spec, target);
     },
     solution: (name) => firstAlg(caseOf(name)),
-    buttons: () => data()?.buttons ?? [],
+    buttons: current => {
+      const all = data()?.buttons ?? [];
+      const target = current && caseOf(current.name);
+      if (!spec.exactChoices || !current || !target) return all;
+      return recognitionChoices(all, current.name, 6, name => {
+        const other = caseOf(name);
+        return other?.subgroup === target.subgroup
+          || (spec.id === 'pbl' && other?.name.split('/')[1] === target.name.split('/')[1]);
+      });
+    },
     prompt: spec.prompt,
     step: (pending, key) =>
       spec.step ? spec.step(pending, key, data()?.answers ?? new Set()) : { kind: 'ignore' },
@@ -200,12 +218,9 @@ function makeSet(spec: DbSpec): RecognizeSet {
   };
 }
 
-export const DB_RECOGNIZE_SETS: Record<DbRecognizeSetId, RecognizeSet> = {
-  coll: makeSet(SPECS.coll),
-  ell: makeSet(SPECS.ell),
-  zbll: makeSet(SPECS.zbll),
-  '1lll': makeSet(SPECS['1lll']),
-};
+export const DB_RECOGNIZE_SETS = Object.fromEntries(
+  Object.values(SPECS).map(spec => [spec.id, makeSet(spec)]),
+) as Record<DbRecognizeSetId, RecognizeSet>;
 
 export const isDbRecognizeSetId = (v: string): v is DbRecognizeSetId =>
   Object.prototype.hasOwnProperty.call(DB_RECOGNIZE_SETS, v);

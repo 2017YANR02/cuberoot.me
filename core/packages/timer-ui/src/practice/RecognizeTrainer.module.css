@@ -92,7 +92,7 @@
 .correct { color: var(--signal-success); }
 .mistakes { color: var(--destructive); }
 .primaryAction:global(.btn-primary), .actions > *, .doneActions > *, .status button,
-.scopeActions > button, .scopeFooter > button {
+.scopeFooter > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -170,6 +170,50 @@
 }
 .answer code { font-size: .9375rem; text-wrap: balance; }
 .answer:empty { display: none; }
+.caseReview {
+  display: grid;
+  justify-items: center;
+  column-gap: clamp(8px, 3vw, 32px);
+  max-width: 100%;
+  color: var(--muted-foreground);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.caseReview[data-paired] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.caseReview:active { cursor: grabbing; }
+.caseReview:focus-visible { outline: none; color: var(--accent); }
+.caseReview figure { margin: 0; min-width: 0; width: 100%; }
+.caseReview figcaption, .caseReview > span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  font-size: .875rem;
+  line-height: 1.4;
+}
+.caseReview figcaption { flex-wrap: wrap; gap: 2px 5px; }
+.caseReview figcaption strong { font-size: 1.0625rem; color: var(--foreground); }
+.caseReview[data-paired] figure { display: flex; flex-direction: column; justify-content: flex-end; }
+.caseReview[data-paired] .image { flex: none; }
+.sq1Pair { width: 100%; height: 100%; min-height: 0; }
+.image:has(.sq1Pair) { grid-template-rows: minmax(0, 1fr); }
+.trainer[data-set="pbl"] .answer code { font-size: .8125rem; max-width: 35rem; }
+.caseReview > span { grid-column: 1 / -1; font-size: .8125rem; }
+.caseReview .image {
+  --case-size: min(250px, 30vh, 42vw);
+  margin-inline: auto;
+  grid-template-rows: minmax(0, 1fr);
+  pointer-events: none;
+}
+.caseReview .image > :global(.puzzle-art) { max-height: 100%; }
+@media (max-height: 600px) {
+  .caseReview .image { --case-size: min(200px, 34vh, 40vw); }
+  .caseReview figcaption { font-size: .8125rem; gap: 3px; }
+  .caseReview figcaption strong { font-size: 1rem; }
+}
 .response {
   width: 100%;
   gap: 10px;
@@ -205,112 +249,192 @@
     justify-items: center;
   }
   .image { --case-size: min(205px, 41vh, 28vw); }
+  /* Reserve room for both figures so the keys keep their positions. */
+  .play[data-compare] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); }
+  .caseReview { column-gap: 8px; }
+  .caseReview .image { --case-size: min(205px, 35vh, 20vw); }
+  .play[data-compare] .question { gap: 2px; }
+  .caseReview figcaption strong { font-size: .875rem; }
+  @media (max-height: 420px) {
+    .caseReview .image { --case-size: min(28vh, 20vw); }
+  }
   .question { align-self: safe center; }
   .response { max-height: 100%; }
   .hint, .answer code { font-size: .8125rem; }
   .actions > * { padding-inline: 12px; font-size: .875rem; }
   .trainer { gap: 4px; }
 }
+/* Leave the interactive puzzle, set and mode triggers together in recognition. */
+:global(.timer-training-workspace__toolbar):has(+ :global(.timer-training-workspace__content) .host)
+  :global(.timer-training-workspace__navigation) {
+  column-gap: 14px;
+}
+
 .scope {
   box-sizing: border-box;
   width: min(100%, 880px);
   margin-inline: auto;
-  padding: 0;
+  padding-block: 8px 12px;
+  font-variant-numeric: tabular-nums;
 }
-
-.scopeActions,
-.scopeFooter {
+.scopeHeader, .scopeTitle, .scopeActions, .scopeFooter, .scopeLabel {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+}
+.scopeHeader {
+  justify-content: space-between;
   gap: 8px;
+  margin-bottom: 16px;
 }
-
-.scopeActions {
-  margin-bottom: 20px;
+.scopeTitle {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
 }
-
-.scopeActions > span,
-.scopeCase > span {
+.scopeTitle h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.scopeTitle > span, .scopeCase > span {
   color: var(--muted-foreground);
-  font-size: 0.85rem;
+  font-size: .8125rem;
 }
-
+.scopeActions { gap: 8px; flex: none; }
+.scopeActions > button {
+  justify-content: center;
+  font-size: .875rem;
+  padding-inline: 14px;
+  min-height: 36px;
+}
+.scopeActions > .clear { padding-inline: 8px; }
 .scopeGroups {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
-  gap: 20px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+  gap: 16px 36px;
 }
-
 .scopeGroup {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
-
-.scopeCase {
+.scopeCase, .scopeDirection {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  flex-direction: column;
   justify-content: center;
-  gap: 4px 8px;
-  flex: 0 0 48px;
-  padding-inline: 4px;
+  min-width: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: var(--muted-foreground);
+  cursor: pointer;
 }
-
+.scopeCase {
+  flex: 0 0 44px;
+  min-height: 56px;
+  padding: 0;
+  gap: 3px;
+  line-height: 1.3;
+  border-radius: 16px;
+}
+.scopeCase:not([aria-pressed='false']) { color: var(--foreground); }
 .scopeDirections {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   flex: 1;
   min-width: 0;
-  gap: 4px;
+  gap: 6px;
 }
-
 .scopeDirection {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex-direction: column;
+  padding: 3px 0 7px;
+  border-radius: 14px;
+  font-size: .75rem;
+}
+.scopeDirection[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.scopeThumb {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: min(100%, 64px);
+  aspect-ratio: 1;
   min-width: 0;
-  padding: 4px 0;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: 0.75rem;
-  cursor: pointer;
+  line-height: 0;
 }
-
-.scopeDirection[aria-pressed='true'],
-.scopeCase[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--foreground);
+.scopeThumb > *, .scopeThumb :global(.puzzle-art) svg { max-width: 100%; max-height: 100%; }
+[aria-pressed='false'] > .scopeThumb { opacity: .45; }
+.scopeLabel { justify-content: center; gap: 3px; line-height: 1.35; overflow-wrap: anywhere; max-width: 100%; }
+.scopeLabel svg { flex: none; color: var(--foreground); }
+.scopeItems, .scopeBanks {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
 }
-
-.scopeDirection > span:first-child,
-.scopeDirection img {
-  max-width: 100%;
-  height: auto;
+.scopeItems .scopeDirection { justify-content: flex-start; gap: 5px; padding: 8px 4px; }
+.scopeBanks {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr));
+  grid-auto-flow: dense;
 }
-
-.scopeCheck {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  color: var(--accent);
+.scopeBanks .scopeGroup {
+  gap: 0;
+  scroll-margin-bottom: min(190px, 45vh);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
-
+.scopeBanks .scopeCase {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  justify-items: start;
+  gap: 1px 10px;
+  padding: 8px;
+  text-align: left;
+  font-size: .9375rem;
+}
+.scopeBanks .scopeCase .scopeThumb { grid-row: span 2; width: 48px; }
+.scopeBanks .scopeCase[aria-pressed='false'] { opacity: .7; }
+.scopeBanks .scopeCase[aria-pressed='mixed'] > span:last-child { color: var(--accent); }
+.scopeBanks :global(.more-toggle) { min-width: 44px; min-height: 44px; justify-content: center; }
+.scopeGroup:has([aria-expanded='true']) { background: var(--muted); }
+.scopeGroup [aria-expanded='true'] { color: var(--accent); }
+.scopeGroup [aria-expanded='true']:focus-visible { color: var(--foreground); }
+.scopeBanks .scopeItems { grid-column: 1 / -1; padding-block: 6px 14px; }
+@media (hover: hover) {
+  .scopeCase:hover, .scopeDirection:hover {
+    background: color-mix(in srgb, var(--foreground) 11%, transparent);
+  }
+  .scopeDirection:hover > .scopeThumb { opacity: 1; }
+}
 .scopeFooter {
   position: sticky;
-  bottom: 0;
-  justify-content: flex-end;
-  margin-top: 20px;
-  padding: 10px 0;
-  background: var(--background);
+  bottom: 12px;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 24px auto 0;
+  padding: 6px;
+  border-radius: 28px;
 }
-
-.scopeFooter > span {
-  margin-right: auto;
+.scopeFooter > button:disabled { opacity: .45; cursor: default; }
+@media (pointer: coarse) {
+  .scopeActions > button { min-height: 44px; }
+}
+@media (max-width: 520px) {
+  .scopeTitle { flex-direction: column; }
+  .scopeActions { gap: 4px; }
+  .scopeActions > button { padding-inline: 10px; }
+  .scopeFooter > button { padding-inline: 14px; font-size: .9375rem; }
+  .scopeGroups { row-gap: 10px; }
+  .scopeItems { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+  .scopeBanks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .scopeBanks .scopeCase { padding: 6px; gap: 2px 5px; font-size: .875rem; }
+  .scopeBanks .scopeCase .scopeThumb { width: clamp(30px, 9vw, 44px); }
+  .scopeDirections, .scopeGroup { gap: 4px; }
 }

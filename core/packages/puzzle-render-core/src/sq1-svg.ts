@@ -17,6 +17,8 @@ export interface Sq1RenderOptions extends MaskRenderOptions {
   compactFaces?: boolean;
   /** Put the top and bottom layers left-to-right instead of top-to-bottom. */
   sideBySide?: boolean;
+  /** Whole-puzzle yaw in degrees. Opposite faces are viewed from opposite sides. */
+  viewRotation?: number;
 }
 
 export const SQ1_FACE_KEYS = ['L', 'B', 'R', 'F', 'U', 'D'] as const;
@@ -187,10 +189,11 @@ export function renderSq1Svg(
     }
   }
 
+  const yaw = opts?.viewRotation ?? 0;
   // Top face — initial rotation 90+15° puts piece 0 at the bottom-left going CW.
-  drawFace(parts, pieces.slice(0, 12), sideBySide ? H / 4 + faceInset : W / 2, sideBySide ? W / 2 : H / 4 + faceInset, 90 + 15, scheme, opts);
+  drawFace(parts, pieces.slice(0, 12), sideBySide ? H / 4 + faceInset : W / 2, sideBySide ? W / 2 : H / 4 + faceInset, 90 + 15 + yaw, scheme, opts);
   // Bottom face — mirrored angle.
-  drawFace(parts, pieces.slice(12, 24), sideBySide ? 3 * H / 4 - faceInset : W / 2, sideBySide ? W / 2 : 3 * H / 4 - faceInset, -(90 + 15), scheme, opts);
+  drawFace(parts, pieces.slice(12, 24), sideBySide ? 3 * H / 4 - faceInset : W / 2, sideBySide ? W / 2 : 3 * H / 4 - faceInset, -(90 + 15) - yaw, scheme, opts);
 
   const viewBox = sideBySide
     ? `${faceInset} 0 ${H - 2 * faceInset} ${W}`

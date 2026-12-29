@@ -73,7 +73,7 @@ export const allPllKeys = (pllMap: Record<string, unknown>): string[] => {
   return keys;
 };
 
-const keyToCase = (
+export const keyToCase = (
   key: string, dTurn: string, colorShift: number, crossColor: string
 ): PllCaseInstance => {
   const split = key.lastIndexOf('/');

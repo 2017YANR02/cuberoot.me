@@ -10,7 +10,7 @@
  * - **一轮多少题**:PLL 把 21 个 case 按对称性展开成 73 个朝向(H 只有 1 个,N/E/Z 各 2 个);
  *   OLL 57 个 case 各出一次、AUF 随机,再展开成 228 就没人做得完了。
  *
- * COLL / ELL / ZBLL / 1LLL 的题库在 `alg_cases` 表里,定义在 `recognize-db-sets`,
+ * 其余公式识别题库在 `alg_cases` 表里,定义在 `recognize-db-sets`,
  * 按同一份契约拼出来,这里只把它们并进 {@link RECOGNIZE_SETS}。
  */
 import ollMap from '@cuberoot/shared/data/oll.json';
@@ -40,7 +40,7 @@ export type KeyStep =
   | { kind: 'answer'; answer: string };
 
 export interface RecognizeButton {
-  /** 提交的答案 —— 必须等于 case 的 DB 名(`Aa` / `OLL 27`)。 */
+  /** 提交的答案 —— 与 answerFor 匹配的唯一标识，重名情况用 ID。 */
   value: string;
   label: string;
   /** 副标(OLL 的编号);没有就不渲染。 */
@@ -48,7 +48,9 @@ export interface RecognizeButton {
 }
 
 export interface RecognizeImage {
-  renderer?: 'visualcube' | 'sq1-top-layer';
+  renderer?: 'visualcube' | 'sq1-top-layer' | 'sq1-pbl';
+  puzzleSize?: number;
+  scheme?: string;
   setup: string;
   view: 'iso' | 'plan' | 'pll-iso' | 'oll' | 'pll' | 'f2l';
   size: number;
@@ -64,8 +66,15 @@ export interface RecognizeSet {
   id: RecognizeSetId;
   /** localStorage key。两个集合各存各的,换一边不会把另一边的进度冲掉。 */
   storageKey: string;
-  /** 一轮评估的全部题面键(`case 名/整体旋转`)。 */
+  /** Exact answers can be compared in place, with one shared camera. */
+  compareCases?: boolean;
+  /** Subgroups for selection only, independent of what counts as a correct answer. */
+  scopeGroup?: (name: string) => string;
+  compactChoices?: boolean;
+  /** 完整题库，选择范围和校验都必须在抽题前进行。 */
   allKeys: () => string[];
+  /** 从选定范围内不重复抽取的每轮题量上限。 */
+  roundLimit?: number;
   /** 每题从中随机取一个的 AUF;`''` = 不 AUF,排在第一个(`includeNoAuf` 靠位置切掉它)。 */
   turnOptions: string[];
   includeNoAuf: boolean;
@@ -113,6 +122,7 @@ const pllStep = (pending: string | null, key: string): KeyStep => {
 
 export const PLL_SET: RecognizeSet = {
   id: 'pll',
+  compareCases: true,
   // 改名会把老用户的训练记录变成孤儿 —— 这个 key 是 PLL 训练器从 Vite 时代用到现在的。
   storageKey: 'cuberoot-session-store',
   allKeys: () => allPllKeys(typedPllMap),

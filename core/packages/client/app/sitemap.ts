@@ -1,3 +1,4 @@
+import { FORMULA_RECOGNITION_IDS } from '@cuberoot/shared/timer/training-set-metadata';
 import { ALL_NEWS } from '@/lib/regulation-posts';
 import regulationReferences from './[lang]/regulation/_data/references-index.json';
 import { readdirSync } from 'node:fs';
@@ -82,8 +83,7 @@ const EXTRA = [
   ...LLM_TOOLS_META.map((t) => `dev/llm/${t.slug}`),
   ...Object.keys(ABOUT_REGISTRY).map((id) => `wca/about/${id}`),
   ...PLATFORM_SITEMAP_PATHS,
-  'recognize/pll',
-  'recognize/oll',
+  ...FORMULA_RECOGNITION_IDS.map(id => `recognize/${id}`),
   'alg/3x3/zbll/simple',
   'recognize/pll/guide',
   'recognize/oll/guide',

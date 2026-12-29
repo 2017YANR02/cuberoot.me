@@ -20,9 +20,10 @@ interface OnScreenKeyboardProps {
   onAnswer: (value: string) => 'correct' | 'wrong' | null;
   className?: string;
   correction?: string;
+  wrongChoice?: string;
 }
 
-export default function OnScreenKeyboard({ buttons, onAnswer, className, correction }: OnScreenKeyboardProps) {
+export default function OnScreenKeyboard({ buttons, onAnswer, className, correction, wrongChoice }: OnScreenKeyboardProps) {
   const [feedback, setFeedback] = useState<ButtonFeedback>({ key: null, type: null });
   const keyboardRef = useRef<HTMLDivElement>(null);
   // Scroll only the keys, including when the device rotates during correction.
@@ -66,15 +67,13 @@ export default function OnScreenKeyboard({ buttons, onAnswer, className, correct
   return (
     <div ref={keyboardRef} className={`on-screen-keyboard${className ? ` ${className}` : ''}`}>
       {buttons.map(({ value, label, sub }) => {
-        const feedbackClass = feedback.key === value && feedback.type
-          ? ` kbd-btn--${feedback.type}`
-          : '';
+        const status = value === wrongChoice ? 'wrong' : feedback.key === value ? feedback.type : null;
         return (
           <button
             key={value}
             data-correction={correction === value || undefined}
             type="button"
-            className={`kbd-btn${feedbackClass}`}
+            className={status ? `kbd-btn kbd-btn--${status}` : 'kbd-btn'}
             onClick={() => handleClick(value)}
           >
             {label}

@@ -23,7 +23,7 @@ export function assistantFeatureLinks(statistics: readonly Pick<StatEntry, 'id' 
   for (const tool of STACK_TOOLS_META) links.push(['/dev/stack/' + tool.slug, tool.name, tool.name]);
   for (const tool of LLM_TOOLS_META) links.push(['/dev/llm/' + tool.slug, tool.name, tool.name]);
   for (const [set, title] of Object.entries(RECOGNITION_TRAINING_SETS)) {
-    if (set === 'sq1-shape') continue; // The exported /recognize/[algSetId] wrapper has six sets.
+    if (set === 'sq1-shape') continue; // SQ1 shape naming has its own route.
     links.push(['/recognize/' + set, title.zh, title.en]);
   }
   const solvers = solverDestinations();

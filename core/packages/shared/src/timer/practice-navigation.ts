@@ -2,6 +2,7 @@ import type { AlgPuzzle } from '../alg_catalog';
 import { pocketTrainingPreset, pocketTrainingSets, SCRAMBLE_222_TYPE_CATALOG, isScramble222Type, type Scramble222Type } from './scramble-222';
 import { TIMER_333_SCRAMBLE_TYPES, TIMER_333_PRACTICE_GROUPS, timerEventIdFromSelector, timerFullPracticeContent } from './event-catalog';
 import { eventInfo, type EventId } from './types';
+import { recognitionPuzzle } from './training-set-metadata';
 import { resolveAlgPuzzle } from './training-events';
 import {
   TRAINING_DIRECTORY, resolveTrainingTarget, trainingDirectoryForEvent, trainingEventForTarget, trainingPuzzleForEvent,
@@ -88,7 +89,7 @@ function practiceCatalog(event: string, capabilities: { pllChain?: boolean }) {
         continue;
       }
       const recognized = target?.kind === 'recognize'
-        ? formulas.find(content => content.puzzle === '3x3' && content.set === target.params.algSetId) : undefined;
+        ? formulas.find(content => content.puzzle === recognitionPuzzle(target.params.algSetId) && content.set === target.params.algSetId) : undefined;
       if (recognized) {
         recognized.recognizePath = item.path;
         continue;

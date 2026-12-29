@@ -1,4 +1,5 @@
 'use client';
+import { recognitionPuzzle } from '@cuberoot/shared/timer/training-set-metadata';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import AlgSetupModeSelect from '@/components/AlgSetupModeSelect';
 import { requires3x3AlgCaseSetup } from '@cuberoot/shared/alg';
@@ -209,13 +210,6 @@ function SvThumbImages({
   );
 }
 
-/**
- * 有识别训练器(`/recognize/<set>`)的 3x3 公式集 —— 入口就挂在这一套自己的页面上,
- * 而不是堆在 `/alg/3x3` 的「训练专区」里(一整排 chip 看不出各自属于哪套)。
- * 名单与 `lib/recognize-sets` 的 RECOGNIZE_SETS 对齐;这里只要 id,不 import 那份
- * 模块是为了不把 oll/pll 题库和打乱生成器拽进公式库页的 bundle。
- */
-const RECOGNIZE_SETS_3X3 = new Set(['oll', 'pll', 'coll', 'ell', 'zbll', '1lll']);
 const ZBLL_DIAGRAM_MODES = ['full', 'simplified', 'dual'] as const;
 type ZbllDiagramMode = (typeof ZBLL_DIAGRAM_MODES)[number];
 
@@ -1632,7 +1626,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
           )}
           {/* 识别训练:只认图形不还原,和上面的「训练」是同一套 case 的另一种练法,
               所以入口就在这套自己的页首(以前是 /alg/3x3 底部一排不分套的 chip)。 */}
-          {!collection && puzzleParam === '3x3' && RECOGNIZE_SETS_3X3.has(set) && (
+          {!collection && recognitionPuzzle(set) === puzzleParam && (
             <span className="alg-recognition-links">
               <Link href={`/recognize/${set}`} className="alg-recog-cta" prefetch={false}>
                 {tr({ zh: '识别', en: 'Recognition' })}

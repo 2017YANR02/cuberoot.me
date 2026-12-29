@@ -6,43 +6,32 @@ import { usePracticeActive, useTrainingHost } from './PracticeHost';
 //
 // 集合之间的差异(题库 / 题图 / 答题输入 / 摊牌文案)全在 lib/recognize-sets,这里只跑流程。
 import { ClientLoadStatus } from './PracticeHost';
-import { useEffect, useCallback, useState, useRef, type ReactNode } from 'react';
+import { useEffect, useCallback, useMemo, useState, useRef, type ReactNode } from 'react';
 
 import OnScreenKeyboard from './OnScreenKeyboard';
 import Link from './PracticeHost';
 import { PageBackLink, Sq1ToolNav } from './PracticeHost';
 
 import { sessionStoreFor, useSessionHydrated } from './session-store';
-import { allPllCaseNames, caseToKey, isHelpKey } from './pll-helpers';
+import { isHelpKey, shuffle } from './pll-helpers';
+import { RecognitionReview } from './RecognitionReview';
 import { recognizeSetFor } from './recognize-sets';
 import type { PllCaseInstance } from './scramble-generator';
-import { VisualCube } from './PracticeHost';
-import { CaseThumb } from './PracticeHost';
+import { RecognitionScope } from './RecognitionScope';
+import { RecognitionFigure } from './RecognitionFigure';
 import { tr } from './messages';
 import styles from './RecognizeTrainer.module.css';
-import { ArrowLeft, Check, Pause, Play } from 'lucide-react';
+import { ArrowLeft, Pause, Play } from 'lucide-react';
 import { RECOGNITION_TRAINING_SETS } from '@cuberoot/shared/timer/training-set-metadata';
 import { PracticeProgress } from './PracticeProgress';
 
 type BilingualText = { zh: string; en: string };
 
-function FollowUpPractice({ set, instance, guess, returnFocus }: {
-  set: string; instance: PllCaseInstance; guess: string; returnFocus: () => void;
+function OllFollowUp({ instance, returnFocus }: {
+  instance: PllCaseInstance; returnFocus: () => void;
 }) {
-  // Only share public case names and the viewing angle. Color preferences,
-  // times and history stay in this browser.
   const { name: answer, dTurn: turn } = instance;
-  if (set === 'pll' && allPllCaseNames.has(answer)) {
-    const pair = allPllCaseNames.has(guess) && guess !== answer ? [answer, guess].sort() : [answer];
-    const query = new URLSearchParams({ pair: pair.join('-'), angle: caseToKey(instance) + '/' + turn });
-    return <Link className="btn-secondary" href={`/cubing-lab/peek?${query}`}
-      target="_blank" rel="noopener noreferrer" onClick={returnFocus}>
-      {pair.length === 2
-        ? tr({ zh: `对比 ${pair.join(' / ')}`, en: `Compare ${pair.join(' / ')}` })
-        : tr({ zh: '练习易混的 PLL', en: 'Compare a similar PLL' })}
-    </Link>;
-  }
-  if (set === 'oll' && /^OLL [1-9]\d?$/.test(answer)) {
+  if (/^OLL [1-9]\d?$/.test(answer)) {
     const query = new URLSearchParams({ oll: answer.slice(4) });
     if (['U', 'U2', "U'"].includes(turn)) query.set('auf', turn);
     return <Link className="btn-secondary" href={`/cubing-lab/echo?${query}`}
@@ -86,7 +75,7 @@ function TrainerShell({
   );
 }
 
-export default function RecognizeTrainer({
+function RecognitionSession({
   algSetId,
   guideHref,
   pageTitle,
@@ -108,7 +97,7 @@ export default function RecognizeTrainer({
   const useStore = sessionStoreFor(recog.id);
 
   const hydrated = useSessionHydrated(useStore);
-  // DB 题库(COLL / ELL / ZBLL / 1LLL)现拉;PLL / OLL 没有 load,一上来就是就绪的。
+  // PLL 和 OLL 随包提供，其余题库按需加载。
   const [dataReady, setDataReady] = useState(!recog.load);
   const [dataError, setDataError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -139,12 +128,11 @@ export default function RecognizeTrainer({
   const currentCaseFn = useStore((s) => s.currentCase);
   const selectedKeys = useStore((s) => s.selectedKeys);
   const setSelectedKeys = useStore((s) => s.setSelectedKeys);
-  const [scopeDraft, setScopeDraft] = useState<string[] | null>(null);
+  const [scopeOpen, setScopeOpen] = useState(false);
   const openScope = () => {
     pausePlay();
-    setScopeDraft(selectedKeys ?? recog.allKeys());
+    setScopeOpen(true);
   };
-  useEffect(() => { setScopeDraft(null); }, [recog.id]);
 
   // 半截的前缀(`G_` / `1_`)。判定读 ref 不读 state:两次击键落在同一帧时,state 还没更新,
   // 后一次会拿到旧的 null 而把前一次白敲。state 只用来显示。
@@ -156,9 +144,16 @@ export default function RecognizeTrainer({
   }, []);
 
   const currentCase = currentCaseFn();
+  // Shuffle once per question. The same queue entry stays active through correction.
+  const buttons = useMemo(() => {
+    if (!currentCase) return [];
+    const choices = recog.buttons(currentCase);
+    return recog.compactChoices ? shuffle([...choices]) : choices;
+  }, [currentCase, recog]);
   const totalCases = queue.length + results.length - (mistake === '' ? 0 : 1);
   const completed = results.length;
-  const image = currentCase ? recog.image(currentCase, mistake !== '') : null;
+  const review = recog.compareCases && mistake ? currentCase : null;
+  const image = currentCase && !review ? recog.image(currentCase, mistake !== '') : null;
   const imageAlt = currentCase && mistake
     ? recog.label(currentCase.name)
     : recog.id === 'sq1-shape'
@@ -181,7 +176,7 @@ export default function RecognizeTrainer({
   const hint = useRef<HTMLDivElement>(null);
   const handleKeyPress = useCallback(
     (e: KeyboardEvent) => {
-      if (scopeDraft !== null || host?.inputBlocked || e.defaultPrevented || e.isComposing) return;
+      if (scopeOpen || host?.inputBlocked || e.defaultPrevented || e.isComposing) return;
       if (e.altKey || e.ctrlKey || e.metaKey || (e.shiftKey && !/^\S$/.test(e.key))) return;
       if (typeof document !== 'undefined' && (document.querySelector('.modal.show') || document.querySelector('.noteInput:focus'))) {
         return;
@@ -242,7 +237,7 @@ export default function RecognizeTrainer({
       }
       if (pending && (e.key.length === 1 || e.key === 'Enter')) e.preventDefault();
     },
-    [setPendingKey, pausePlay, resumePlay, submitAnswer, giveUpOnCase, recog, scopeDraft, host?.inputBlocked, useStore]
+    [setPendingKey, pausePlay, resumePlay, submitAnswer, giveUpOnCase, recog, scopeOpen, host?.inputBlocked, useStore]
   );
 
   useEffect(() => {
@@ -289,72 +284,16 @@ export default function RecognizeTrainer({
     );
   }
 
-  if (scopeDraft !== null && recog.id === 'pll') {
-    const allKeys = recog.allKeys();
-    const selected = new Set(scopeDraft);
-    const toggleKeys = (keys: string[]) => {
-      const remove = keys.every((key) => selected.has(key));
-      setScopeDraft(allKeys.filter((key) => keys.includes(key) ? !remove : selected.has(key)));
-    };
+  if (scopeOpen) {
     return (
       <TrainerShell backHref={backHref} title={pageTitle} intro={pageIntro} showSq1Tools={showSq1Tools}>
-        <section className={styles.scope} aria-labelledby="pll-scope-title">
-          <h2 id="pll-scope-title">{tr({ zh: '训练范围', en: 'Training scope' })}</h2>
-          <div className={styles.scopeActions}>
-            <button type="button" className="btn-secondary" onClick={() => setScopeDraft(allKeys)}>
-              {tr({ zh: '全选', en: 'Select all' })}
-            </button>
-            <button type="button" className={styles.clear} onClick={() => setScopeDraft([])}>
-              {tr({ zh: '清空', en: 'Clear' })}
-            </button>
-            <span role="status">{tr({
-              zh: `已选 ${scopeDraft.length} 个方向`,
-              en: scopeDraft.length === 1 ? '1 orientation selected' : `${scopeDraft.length} orientations selected`,
-            })}</span>
-          </div>
-          <div className={styles.scopeGroups}>
-            {recog.buttons().map(({ value: name, label }) => {
-              const keys = allKeys.filter((key) => key.startsWith(`${name}/`));
-              const count = keys.filter((key) => selected.has(key)).length;
-              return (
-                <div key={name} className={styles.scopeGroup} role="group" aria-label={label}>
-                  <button type="button" className={`btn-secondary ${styles.scopeCase}`}
-                    aria-pressed={count === keys.length}
-                    aria-label={tr({ zh: `${label} 全部方向`, en: `All ${label} orientations` })}
-                    onClick={() => toggleKeys(keys)}>
-                    <strong>{label}</strong><span>{count}/{keys.length}</span>
-                  </button>
-                  <div className={styles.scopeDirections}>
-                    {keys.map((key, index) => {
-                      const rotation = key.split('/')[1];
-                      const preview = recog.image({ name, rotation, dTurn: '', colorShift: 0, crossColor: 'w' }, false);
-                      const direction = tr({ zh: `方向 ${index + 1}`, en: `View ${index + 1}` });
-                      return (
-                        <button key={key} type="button" className={styles.scopeDirection}
-                          aria-pressed={selected.has(key)} aria-label={`${label} ${direction}`}
-                          onClick={() => toggleKeys([key])}>
-                          <VisualCube setup={preview.setup} view={preview.view} size={64} local loading="lazy" alt="" />
-                          <span>{direction}</span>
-                          {selected.has(key) && <Check className={styles.scopeCheck} size={14} aria-hidden="true" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div className={styles.scopeFooter} data-site-surface="panel">
-            {scopeDraft.length === 0 && <span role="status">{tr({ zh: '至少选择一个方向', en: 'Select at least one orientation' })}</span>}
-            <button type="button" className="btn-secondary" onClick={() => setScopeDraft(null)}>
-              {tr({ zh: '取消', en: 'Cancel' })}
-            </button>
-            <button type="button" className="btn-primary" disabled={scopeDraft.length === 0}
-              onClick={() => { if (setSelectedKeys(scopeDraft)) { setPendingKey(null); setScopeDraft(null); } }}>
-              {tr({ zh: '应用并重新开始', en: 'Apply and restart' })}
-            </button>
-          </div>
-        </section>
+        <RecognitionScope recog={recog} selectedKeys={selectedKeys} onCancel={() => setScopeOpen(false)}
+          onApply={keys => {
+            if (setSelectedKeys(keys)) {
+              setPendingKey(null);
+              setScopeOpen(false);
+            }
+          }} />
       </TrainerShell>
     );
   }
@@ -380,9 +319,9 @@ export default function RecognizeTrainer({
           </p>
         )}
         <div className={styles.doneActions}>
-          {recog.id === 'pll' && <button className="btn-secondary" type="button" onClick={openScope}>
+          <button className="btn-secondary" type="button" onClick={openScope}>
             {tr({ zh: '训练范围', en: 'Training scope' })}
-          </button>}
+          </button>
           <button className="btn-primary" type="button" onClick={startPersonalized}>
             {tr({ zh: '个性化训练（弱项加强）', en: 'Focus on weak cases' })}
           </button>
@@ -401,23 +340,22 @@ export default function RecognizeTrainer({
   const playing = gameState === 'playing';
   const caseName = currentCase && mistake ? recog.label(currentCase.name) : '';
   const solution = currentCase && mistake ? recog.solution(currentCase.name, currentCase) : '';
-  const buttons = currentCase ? recog.buttons(currentCase) : [];
   const correction = currentCase && mistake ? (recog.answerFor?.(currentCase.name) ?? currentCase.name) : undefined;
 
   return (
     <TrainerShell backHref={backHref} title={pageTitle} intro={pageIntro} showSq1Tools={showSq1Tools}>
       <div className={`${styles.trainer} training-page`} data-set={recog.id}>
         <PracticeProgress completed={completed} total={totalCases}>
-          {recognitionGuideHref && (
-            <div className={styles.guideRow}>
-              {recog.id === 'pll' && <button type="button" onClick={openScope}>
-                {tr({ zh: '训练范围', en: 'Training scope' })}
-              </button>}
+          <div className={styles.guideRow}>
+            <button type="button" onClick={openScope}>
+              {tr({ zh: '训练范围', en: 'Training scope' })}
+            </button>
+            {recognitionGuideHref && (
               <Link href={recognitionGuideHref} prefetch={false}>
                 {tr({ zh: '识别指南', en: 'Recognition guide' })}
               </Link>
-            </div>
-          )}
+            )}
+          </div>
         </PracticeProgress>
 
         {!playing ? (
@@ -431,35 +369,15 @@ export default function RecognizeTrainer({
             </button>
           </div>
         ) : (
-          <div className={styles.play} data-many={buttons.length > 28 || undefined}>
+          <div className={styles.play} data-many={buttons.length > 28 || undefined} data-compare={recog.compareCases || undefined}>
             <div className={styles.question} data-correction={!!mistake || undefined}>
-              <div className={styles.image}>
-                {image && (
-                  image.renderer === 'sq1-top-layer' && image.sticker ? (
-                    <CaseThumb
-                      puzzle="sq1"
-                      set="cs"
-                      sticker={image.sticker}
-                      alg={image.alg ?? ''}
-                      setup={image.setup}
-                      size={image.size}
-                      local
-                      sq1Layer="top"
-                      alt={imageAlt}
-                    />
-                  ) : (
-                    <VisualCube
-                      setup={image.setup}
-                      view={image.view}
-                      mask={image.mask}
-                      size={image.size}
-                      hideGreySides={image.hideGreySides}
-                      alt={imageAlt}
-                      local
-                    />
-                  )
-                )}
-              </div>
+              {review ? (
+                <RecognitionReview recog={recog} instance={review} guess={mistake} />
+              ) : image && (
+                <div className={styles.image}>
+                  <RecognitionFigure image={image} alt={imageAlt} />
+                </div>
+              )}
               <div className={styles.hint} ref={hint} tabIndex={-1} role="status" aria-live="polite">
                 {getHint()}
               </div>
@@ -475,11 +393,12 @@ export default function RecognizeTrainer({
                 <OnScreenKeyboard
                   buttons={buttons}
                   correction={correction}
+                  wrongChoice={review ? mistake : undefined}
                   onAnswer={value => {
                     setPendingKey(null);
                     return submitAnswer(value);
                   }}
-                  className={recog.id === 'sq1-shape' ? 'on-screen-keyboard--wide-labels' : undefined}
+                  className={recog.compactChoices || recog.id === 'sq1-shape' ? 'on-screen-keyboard--wide-labels' : undefined}
                 />
               )}
               <div className={styles.actions}>
@@ -491,8 +410,8 @@ export default function RecognizeTrainer({
                     onClick={() => { setPendingKey(null); giveUpOnCase(); }} aria-keyshortcuts="S ?">
                     {tr({ zh: '放弃', en: 'Give up' })}<kbd className={styles.shortcut}>S / ?</kbd>
                   </button>
-                ) : currentCase && (
-                  <FollowUpPractice set={recog.id} instance={currentCase} guess={mistake}
+                ) : recog.id === 'oll' && currentCase && (
+                  <OllFollowUp instance={currentCase}
                     returnFocus={() => hint.current?.focus({ preventScroll: true })} />
                 )}
               </div>
@@ -502,4 +421,9 @@ export default function RecognizeTrainer({
       </div>
     </TrainerShell>
   );
+}
+
+// A set switch must not reuse the previous bank's load state, input or scope draft.
+export default function RecognizeTrainer(props: Parameters<typeof RecognitionSession>[0]) {
+  return <RecognitionSession key={props.algSetId} {...props} />;
 }

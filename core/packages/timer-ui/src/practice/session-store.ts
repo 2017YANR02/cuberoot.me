@@ -58,10 +58,10 @@ interface SessionActions {
 
 const generateEvaluationQueue = (
   recog: RecognizeSet, allowedCrossColors: string[], selectedKeys: string[] | null,
-): PllCaseInstance[] =>
-  shuffle(keysToCases(
-    availableKeys(recog, selectedKeys), allowedCrossColors, recog.includeNoAuf, recog.turnOptions,
-  ));
+): PllCaseInstance[] => {
+  const keys = shuffle(availableKeys(recog, selectedKeys));
+  return keysToCases(keys.slice(0, recog.roundLimit), allowedCrossColors, recog.includeNoAuf, recog.turnOptions);
+};
 
 const availableKeys = (recog: RecognizeSet, selectedKeys: string[] | null): string[] => {
   const all = recog.allKeys();
@@ -217,8 +217,7 @@ function createSessionStore(recog: RecognizeSet) {
 
       startPersonalized: () => {
         const s = get();
-        // allKeys() draws a fresh random sample on large sets. Only restartEvaluation
-        // should resample; this round already reflects the chosen scope.
+        // Repeat the actual round, including its weak cases, without resampling the bank.
         if (!s.results.length) return;
         set({
           queue: evalResultsToNewQueue(

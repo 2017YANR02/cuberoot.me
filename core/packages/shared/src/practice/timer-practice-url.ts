@@ -3,6 +3,7 @@ import { stageAssessmentReturn } from './platform-stage-url';
 import { ALG_CATALOG } from '../alg_catalog';
 import { TIMER_333_SCRAMBLE_TYPES, timerEventIdFromSelector } from '../timer/event-catalog';
 import { isScramble222Type, pocketTrainingPreset, pocketTrainingSets } from '../timer/scramble-222';
+import { recognitionPuzzle } from '../timer/training-set-metadata';
 import { PUZZLE_EVENT, resolveAlgPuzzle } from '../timer/training-events';
 import { canonicalZbllSubgroupSlug } from './alg_zbll_subgroups';
 
@@ -161,7 +162,7 @@ export function encodeTimerPracticeSearch(search: Search): URLSearchParams {
     const preset = formula?.puzzle === '2x2' && formula.set === 'mix' ? pocketTrainingPreset(params.get('train.sets')) : undefined;
     if (preset) params.delete('train.sets');
     const content = preset ?? formula?.set ?? (isLsllSelect ? 'lsll' : recognition![1]);
-    const puzzle = formula?.puzzle ?? (recognition?.[1] === 'sq1-shape' ? 'sq1' : '3x3');
+    const puzzle = formula?.puzzle ?? recognitionPuzzle(recognition?.[1] ?? '') ?? '3x3';
     const oldEvent = params.get('event') ?? '333';
     const event = puzzleForEvent(oldEvent) === puzzle && ![...randomContents.values(), 'eg1', 'eg2'].includes(oldEvent)
       ? oldEvent : timerEventIdFromSelector(PUZZLE_EVENT[puzzle]) ?? PUZZLE_EVENT[puzzle];

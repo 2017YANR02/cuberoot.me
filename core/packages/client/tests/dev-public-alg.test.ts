@@ -30,6 +30,20 @@ it('reads the 1LLL and versioned SQ1 recognition files, including the solved sha
   expect(publicTrainingSet({ ...cs, cases: [{ ...solved, name: 'Kite / Square' }] }, 'cs', 'sq1')).toBe(false);
 });
 
+it('only routes a public recognition set under the puzzle that owns it', async () => {
+  for (const [puzzle, set] of [['2x2', 'cll'], ['sq1', 'pbl'], ['3x3', 'zbls']]) {
+    const bank = { ...file, puzzle, set };
+    network.mockResolvedValueOnce(Response.json(bank));
+    const response = await proxy(new NextRequest('http://localhost:3000/v1/alg/sets/' + puzzle + '/' + set));
+    expect(response.headers.get('x-cuberoot-alg-source'), set).toBe('live');
+    expect(publicTrainingSet(bank, set, puzzle)).toBe(true);
+  }
+  for (const route of ['3x3/cll', '2x2/pbl', 'sq1/zbls', 'sq1/sq1-shape']) {
+    await proxy(new NextRequest('http://localhost:3000/v1/alg/sets/' + route));
+  }
+  expect(network).toHaveBeenCalledTimes(3);
+});
+
 it('keeps unrelated puzzle and query combinations on normal routing', async () => {
   for (const route of ['3x3/cs', 'sq1/1lll', 'sq1/cs?v=other', `sq1/cs?v=${SQ1_CS_VERSION}&_=1`]) {
     await proxy(new NextRequest('http://localhost:3000/v1/alg/sets/' + route));

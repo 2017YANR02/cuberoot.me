@@ -1196,7 +1196,7 @@ describe('installed App GAN lifecycle integration', () => {
     expect(saved()).toHaveLength(0);
   });
 
-  it.each(['Recall', 'manual', 'virtual', 'Random state', 'Custom scrambles'])('opens recall or the installed trainer in Timer for PLL (%s)', async method => {
+  it.each(['Recall', 'Recognition', 'manual', 'virtual', 'Random state', 'Custom scrambles'])('opens recall or the installed trainer in Timer for PLL (%s)', async method => {
     const { useTrainerStore } = await import('@cuberoot/timer-ui/practice/trainer-store');
     useTrainerStore.getState().resetProfile();
     const item = { name: 'Aa', subgroup: 'Adj', sticker: { kind: 'raw', tag: '', attrs: {} },
@@ -1221,9 +1221,30 @@ describe('installed App GAN lifecycle integration', () => {
     }, { timeout: 5_000 });
     // Full-pool training leaves the solo session unchanged.
     expect((memory.data as TimerStoreData).settings.event).toBe('333');
-    if (method === 'Recall') {
+    if (method === 'Recall' || method === 'Recognition') {
       await act(async () => container.querySelector<HTMLButtonElement>('.installed-practice [aria-label="Practice method"]')!.click());
-      await clickText('[role="option"]', 'Recall');
+      await clickText('[role="option"]', method);
+      if (method === 'Recognition') {
+        await settle();
+        const start = container.querySelector<HTMLButtonElement>('.installed-practice .training-page .btn-primary')!;
+        await act(async () => start.click());
+        const { sessionStoreFor } = await import('@cuberoot/timer-ui/practice/session-store');
+        const session = sessionStoreFor('pll');
+        const answer = session.getState().currentCase()!.name;
+        const guess = answer === 'Jb' ? 'Gb' : 'Jb';
+        await clickText('.kbd-btn', guess);
+        const compare = container.querySelector('.installed-practice .training-page [role="slider"]')!;
+        expect(compare.querySelectorAll('figure [role="img"] svg')).toHaveLength(2);
+        expect([...compare.querySelectorAll('figcaption strong')].map(el => el.textContent)).toEqual([answer, guess]);
+        expect(container.querySelector('.kbd-btn[data-correction]')?.textContent).toBe(answer);
+        expect(container.querySelector('.kbd-btn--wrong')?.textContent).toBe(guess);
+        expect(container.querySelector('a[href*="/cubing-lab/peek"]')).toBeNull();
+        expect(openExternal).not.toHaveBeenCalled();
+        await act(async () => container.querySelector<HTMLButtonElement>('.kbd-btn[data-correction]')!.click());
+        expect(compare.isConnected).toBe(false);
+        expect(session.getState().results[0].mistake).toBe(guess);
+        return;
+      }
     } else {
       await act(async () => container.querySelector<HTMLButtonElement>('.installed-practice [aria-label="Scramble source"]')!.click());
       if (method === 'Random state' || method === 'Custom scrambles') {
