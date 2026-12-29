@@ -16,6 +16,7 @@ import { AttemptCells, AttemptHeaderCells } from '@/components/wca-results/Attem
 import { tr } from '@/i18n/tr';
 import { compLinkProps } from '@/lib/comp-link';
 import { eventDisplayName } from '@/lib/wca-events';
+import { trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { formatWcaResult } from '@/lib/wca-format-result';
 
@@ -60,7 +61,7 @@ export function WcaRecordRowsTable({
     });
   }, [rows]);
   const attemptCols = useMemo(
-    () => Math.min(5, rows.reduce((max, row) => Math.max(max, row.a?.length ?? 0), 0)),
+    () => Math.min(5, rows.reduce((max, row) => Math.max(max, trimEmptyAttempts(row.a ?? []).length), 0)),
     [rows],
   );
 

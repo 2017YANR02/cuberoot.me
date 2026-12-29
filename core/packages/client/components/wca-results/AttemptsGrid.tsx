@@ -4,13 +4,14 @@
 // 需要「点跳复盘 / 管理员行内编辑」用 AttemptsList,这里只要样式一致的静态版本。
 
 import { formatWcaResult } from '@/lib/wca-format-result';
-import { isAo5Bracketed } from '@/lib/wca-ao5-brackets';
+import { isAo5Bracketed, trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
 import './attempts-grid.css';
 
-export function AttemptsGrid({ attempts, eventId }: { attempts: number[]; eventId: string }) {
-  if (!attempts || attempts.length === 0) return null;
+export function AttemptsGrid({ attempts: raw, eventId }: { attempts: number[]; eventId: string }) {
+  const attempts = trimEmptyAttempts(raw ?? []);
+  if (attempts.length === 0) return null;
   return (
-    <span className="wp-attempts-flow">
+    <span className="wp-attempts-flow" style={{ '--att-cols': attempts.length } as React.CSSProperties}>
       {attempts.map((a, i) => (
         <span key={i} className={`wp-att${isAo5Bracketed(attempts, i) ? ' wp-att-trimmed' : ''}`}>
           {formatWcaResult(a, eventId, 'single', { failure: 'dnf' })}
@@ -34,9 +35,9 @@ export function AttemptHeaderCells({ count = 5 }: { count?: number }) {
 }
 
 // 数据:每把一个 <td>(列内居中;ao5 去尾那把显括号,其余等宽透明括号占位)。放进 tbody 每行的 <tr>。
-export function AttemptCells({ attempts, eventId, count = 5 }: { attempts: number[] | null | undefined; eventId: string; count?: number }) {
-  const n = Math.max(0, Math.min(5, count));
-  const arr = attempts ?? [];
+export function AttemptCells({ attempts, eventId, count }: { attempts: number[] | null | undefined; eventId: string; count?: number }) {
+  const arr = trimEmptyAttempts(attempts ?? []);
+  const n = Math.max(0, Math.min(5, count ?? arr.length));
   return <>{Array.from({ length: n }, (_, i) => {
     const a = arr[i] ?? 0;
     return (

@@ -32,6 +32,7 @@ import { useFlagData } from '@/hooks/useFlagData';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { ClearButton } from '@/components/ClearButton';
 import { SearchInput } from '@/components/SearchInput';
+import { trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
 import { AttemptHeaderCells, AttemptCells } from '@/components/wca-results/AttemptsGrid';
 import { isMbldEvent } from '@/lib/mbf-average';
 import { formatWcaResult } from '@/lib/wca-format-result';
@@ -344,7 +345,7 @@ function AllResultsPageInner() {
   const data = ranking?.mode === 'sor' ? null : ranking;
   const sorData = ranking?.mode === 'sor' ? ranking : null;
   const singleAttemptCols = useMemo(
-    () => data ? Math.min(5, data.rows.reduce((m, r) => Math.max(m, r.attempts?.length ?? 0), 0)) : 0,
+    () => data ? Math.min(5, data.rows.reduce((m, r) => Math.max(m, trimEmptyAttempts(r.attempts ?? []).length), 0)) : 0,
     [data],
   );
   useFlagData('competitions');

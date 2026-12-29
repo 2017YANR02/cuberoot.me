@@ -6,7 +6,7 @@
     /* 8.5ch floor 容下分秒格式(M:SS.dd / MM:SS.dd 带括号占位 ~7.2-8.2ch),让各行同一列
        右边缘对齐;更宽内容(被改那次的划掉旧值)→ 该列长到 max-content,表格随之变宽,
        在 .wp-table-scroll 内横向滚动,不被裁掉。 */
-    grid-template-columns: repeat(5, minmax(8.5ch, max-content));
+    grid-template-columns: repeat(var(--att-cols, 5), minmax(8.5ch, max-content));
     gap: 2px 12px;
     justify-content: start;
 }
