@@ -52,6 +52,7 @@ function resetTwoPlayer(syncStart: boolean) {
     syncStart,
     winners: [],
     battleRounds: [],
+    scoredRoundIds: new Set(),
     puzzleIds: ['333', '333', '333', '333'],
     scrambles: ["R U R' U'", "R U R' U'", null, null],
     scrambleLoadings: [false, false, false, false],
@@ -197,6 +198,32 @@ describe('各自开始(默认)', () => {
       { points: 0, hasFinished: false, history: 0 },
       { points: 0, hasFinished: false, history: 0 },
     ]);
+  });
+
+  it('only subtracts wins counted since the last scoreboard reset', async () => {
+    const playRound = async () => {
+      startSolve(0);
+      startSolve(1);
+      stopSolve(0, 3_000);
+      stopSolve(1, 2_000);
+      useBattleStore.getState().resetForNextRound();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const points = () => useBattleStore.getState().players.slice(0, 2).map(player => player.points);
+    await playRound();
+    await playRound();
+    await playRound();
+    const history = useBattleStore.getState().battleRounds;
+    resetTwoPlayer(false);
+    useBattleStore.setState({ battleRounds: structuredClone(history) });
+    useBattleStore.getState().deleteVsRound(0);
+    expect(points()).toEqual([0, 0]);
+    await playRound();
+    expect(points()).toEqual([1, 0]);
+    useBattleStore.getState().deleteVsRound(0);
+    expect(points()).toEqual([1, 0]);
+    useBattleStore.getState().deleteVsRound(1);
+    expect(points()).toEqual([0, 0]);
   });
 
   it('cannot mutate an earlier round after the latest round is deleted from history', async () => {

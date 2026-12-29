@@ -1,6 +1,6 @@
 import { trFor } from '@/i18n/tr';
 import { usesStackmatPads, STACKMAT_PAD_HOLD_MS } from '@/components/stackmat-catalog';
-import { normalizeSoloLayout, type SoloLayout, resolveTimerWcaSourceCore, timerSupportsRealWcaScrambles, readLocalBattlePreferences, requestLocalBattleScramble, type LocalBattleScramble, summarizeLocalBattleRounds } from '@cuberoot/shared/timer';
+import { normalizeSoloLayout, type SoloLayout, resolveTimerWcaSourceCore, timerSupportsRealWcaScrambles, readLocalBattlePreferences, requestLocalBattleScramble, type LocalBattleScramble } from '@cuberoot/shared/timer';
 /**
  * Battle 模块 Zustand Store
  * 1:1 翻译自 battle.js state 对象 + 全部 action 函数
@@ -464,6 +464,9 @@ export interface BattleState {
   winners: number[];
   /** Atomic multiplayer history; never reconstructed from per-player array indexes. */
   battleRounds: LocalBattleRound[];
+  // Persisted history outlives the scoreboard. Only rounds played since
+  // its last reset can contribute to (or subtract from) the visible points.
+  scoredRoundIds: ReadonlySet<string>;
   /** Visible persistence/recovery warning; failures must never look saved. */
   battleHistoryWarning: BattleHistoryWarning | null;
   // NOTE: 红灯→绿灯的延时计时器 ID,按玩家槽位存(各自开始模式下每人一条独立延时)。
@@ -703,6 +706,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
   scrambleRevisions: Array.from({ length: MAX_PLAYERS }, () => 0),
   winners: [],
   battleRounds: initialBattleHistory.rounds,
+  scoredRoundIds: new Set(),
   battleHistoryWarning: initialBattleHistory.warning,
   readyTimers: Array.from({ length: MAX_PLAYERS }, () => null),
   players: freshPlayers(),
@@ -1224,6 +1228,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
       const persisted = persistBattleRounds(finalized.sessionId, battleRounds);
       set({
         battleRounds,
+        scoredRoundIds: new Set(finalized.scoredRoundIds).add(roundId),
         battleHistoryWarning: warningAfterBattleHistoryWrite(
           finalized.battleHistoryWarning,
           persisted,
@@ -1443,6 +1448,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
     const newPlayers = freshPlayers();
     set({
       winners: [],
+      scoredRoundIds: new Set(),
       battleRounds: [],
       battleHistoryWarning: null,
       players: newPlayers,
@@ -1535,6 +1541,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
     set({
       mode,
       winners: [],
+      scoredRoundIds: new Set(),
       players: newPlayers,
       activeTab: 'timer',
       cubeHolder: 0,       // 同 setPlayerCount:solo 只有 0 号在场,别留个越界的持有者
@@ -1562,6 +1569,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
     set({
       playerCount: count,
       winners: [],
+      scoredRoundIds: new Set(),
       players: freshPlayers(),
       eventPickerOpen: Array.from({ length: MAX_PLAYERS }, () => false),
       // 人数缩了要把魔方交回 0 号:`cubeHolder` 是指进玩家数组的下标,4→2 之后
@@ -1736,6 +1744,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
     set({
       sessionId: newSessionId,
       winners: [],
+      scoredRoundIds: new Set(),
       battleRounds: history.rounds,
       battleHistoryWarning: history.warning,
       players: newPlayers,
@@ -1757,6 +1766,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
       sessions: newSessions,
       sessionId: newId,
       winners: [],
+      scoredRoundIds: new Set(),
       battleRounds: [],
       battleHistoryWarning: null,
       players: newPlayers,
@@ -1802,6 +1812,7 @@ export const useBattleStore = create<BattleState>((set, get) => ({
       sessions: newSessions,
       sessionId: newSessionId,
       winners: [],
+      scoredRoundIds: new Set(),
       battleRounds: history.rounds,
       battleHistoryWarning: history.warning,
       players: newPlayers,
@@ -1856,7 +1867,9 @@ export const useBattleStore = create<BattleState>((set, get) => ({
       set({ battleHistoryWarning: 'write-failed' });
       return;
     }
-    const newPoints = summarizeLocalBattleRounds(battleRounds, MAX_PLAYERS).map(player => player.wins);
+    const scoredRoundIds = new Set(s.scoredRoundIds);
+    const scored = scoredRoundIds.delete(round.id);
+    const currentResult = scored && isLast && s.players.slice(0, s.playerCount).every(p => p.hasFinished);
 
     const newPlayers = [...s.players];
     let legacyPersisted = true;
@@ -1892,12 +1905,12 @@ export const useBattleStore = create<BattleState>((set, get) => ({
       } catch { /* corrupted legacy history is ignored; the atomic round is still deleted */ }
     }
     for (let i = 0; i < newPlayers.length; i++) {
-      const deletedCurrentResult = isLast
+      const deletedCurrentResult = currentResult
         && round.attempts.some((attempt) => attempt.playerId === i)
         && newPlayers[i].hasFinished;
       newPlayers[i] = {
         ...newPlayers[i],
-        points: newPoints[i],
+        points: newPlayers[i].points - Number(scored && round.winners.includes(i)),
         ...(deletedCurrentResult ? {
           time: 0,
           hasFinished: false,
@@ -1909,7 +1922,8 @@ export const useBattleStore = create<BattleState>((set, get) => ({
     set({
       players: newPlayers,
       battleRounds,
-      winners: isLast ? [] : s.winners,
+      scoredRoundIds,
+      winners: currentResult ? [] : s.winners,
       battleHistoryWarning: warningAfterBattleHistoryWrite(
         s.battleHistoryWarning,
         true,
