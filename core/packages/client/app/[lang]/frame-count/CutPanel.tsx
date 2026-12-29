@@ -271,29 +271,29 @@ export function CutPanel({ file, frame, total, segments, current, history, edit,
     else if (y + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = y + row.offsetHeight - list.clientHeight;
   }, [current]);
 
-  useEffect(() => {
+  const shortcut = useEffectEvent((e: KeyboardEvent) => {
     if (!file || locked) return;
-    function shortcut(e: KeyboardEvent) {
-      if (e.repeat || !allowsVideoShortcut(e, true)) return;
-      const key = e.key.toLowerCase();
-      if (e.metaKey || e.ctrlKey) {
-        if (key !== 'z' || !(e.shiftKey ? history.future : history.past).length) return;
-        edit({ type: e.shiftKey ? 'redo' : 'undo' });
-      } else if (key === 'i') markIn();
-      else if (key === 'o') markOut();
-      else if (key === 's') split();
-      else if (e.key === 'Escape' && selection) edit({ type: 'select' });
-      else if (e.key === 'Backspace' || e.key === 'Delete') {
-        const indices = selection ?? new Set(current >= 0 ? [current] : []);
-        if (!indices.size) return;
-        edit({ type: 'delete', indices, total });
-      }
-      else return;
-      e.preventDefault();
+    if (e.repeat || !allowsVideoShortcut(e, true)) return;
+    const key = e.key.toLowerCase();
+    if (e.metaKey || e.ctrlKey) {
+      if (key !== 'z' || !(e.shiftKey ? history.future : history.past).length) return;
+      edit({ type: e.shiftKey ? 'redo' : 'undo' });
+    } else if (key === 'i') markIn();
+    else if (key === 'o') markOut();
+    else if (key === 's') split();
+    else if (e.key === 'Escape' && selection) edit({ type: 'select' });
+    else if (e.key === 'Backspace' || e.key === 'Delete') {
+      const indices = selection ?? new Set(current >= 0 ? [current] : []);
+      if (!indices.size) return;
+      edit({ type: 'delete', indices, total });
     }
+    else return;
+    e.preventDefault();
+  });
+  useEffect(() => {
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  });
+  }, []);
 
   async function exportClips() {
     if (!file || !segments.length || job.current) return;
