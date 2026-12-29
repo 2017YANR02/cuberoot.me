@@ -11,7 +11,7 @@ export default function GlobeAboutPage() {
   return <main className="report-page">
     <header className="report-header">
       <PageHeading backHref="/wca/comp?view=globe">{t('在地球上看比赛', 'Competitions on the globe')}</PageHeading>
-      <p>{t('找附近的比赛，回看选手的参赛足迹，观察世界纪录的地域变化。', 'Find nearby competitions, explore a cuber’s competition trail and follow the geography of world records.')}</p>
+      <p>{t('找附近的比赛，回看选手的参赛足迹，观察世界纪录的地域变化。', 'Find nearby competitions, explore a cuber\'s competition trail and follow the geography of world records.')}</p>
       <div className="report-links"><Link href="/wca/comp?view=globe">{t('打开地球', 'Open globe')}</Link><Link href="/wca/comp">{t('比赛日历', 'Competition calendar')}</Link></div>
     </header>
     <table className="report-table">
@@ -27,7 +27,7 @@ export default function GlobeAboutPage() {
     <h2>{t('地图上的线代表什么', 'What the map can tell you')}</h2>
     <ul className="report-limits">
       <li>{t('足迹连接的是参赛地点，不是实际旅行路线，也不表示居住地。', 'Trails connect competition locations. They do not show actual travel routes or places of residence.')}</li>
-      <li>{t('坐标、成绩和日期来自数据源，可能缺失或滞后；聚合点和热力颜色也随缩放与筛选变化。', 'Source coordinates, results and dates may be missing or delayed. Clusters and heatmap colours also change with zoom and filters.')}</li>
+      <li>{t('坐标、成绩和日期来自数据源，可能缺失或滞后；聚合点和热力颜色也随缩放与筛选变化。', 'Source coordinates, results and dates may be missing or delayed. Clusters and heatmap colors also change with zoom and filters.')}</li>
       <li>{t('地图与数据加载需要网络。视频导出取决于浏览器能力，长足迹可能耗时较多。', 'Loading maps and data requires a connection. Video export depends on browser support and may take time for long trails.')}</li>
     </ul>
     <details className="report-details">

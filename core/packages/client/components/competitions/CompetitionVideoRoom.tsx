@@ -229,7 +229,7 @@ export function CompetitionVideoRoom({ registrationId, matchId, supervisorIdenti
           : <>
             <MuteUnfocusedTable onError={() => { setToken(null); setError(denyMessage('media', maxParticipants)); }} />
             <button type="button" className="competition-secondary" onClick={() => { setToken(null); onLeave?.(); }}>
-              {tr({ zh: '退出本桌视频', en: 'Leave this table’s video' })}
+              {tr({ zh: '退出本桌视频', en: 'Leave this table\'s video' })}
             </button>
           </>}
       </> : <VideoTiles showLocalCamera={!supervising} showRemoteCamera={supervising}

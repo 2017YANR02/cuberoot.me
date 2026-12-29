@@ -233,7 +233,7 @@ export function WeeklyArenaBoard({ data, me, loggedIn, accountHref, zones, scope
             ≤ {weeklySeconds(target, scope.project)}</b></strong>}
         </div>}
       </> : own?.qualified ? <>
-        <strong>{t('你不在当前筛选榜单内', 'You’re outside this leaderboard')}</strong>
+        <strong>{t('你不在当前筛选榜单内', 'You\'re outside this leaderboard')}</strong>
         <button type="button" className="weekly-inline-link" disabled={locked} onClick={() => filter(myCountry.toLowerCase(), myRegion)}>
           {t(`切回 ${label(myCountry, myRegion)}`, `Switch to ${label(myCountry, myRegion)}`)}</button>
       </> : <>
@@ -246,7 +246,7 @@ export function WeeklyArenaBoard({ data, me, loggedIn, accountHref, zones, scope
           'Complete 20 valid solves to qualify. Your rank is based on your fastest 20 solves averaged together.')}</span>
       </>}
     {loggedIn && current && me && !location?.locked && (location?.canSyncFromProfile
-      ? <button type="button" className="weekly-inline-link" disabled={locked} onClick={syncLocation}>{t('同步并锁定本周地区', 'Sync and lock this week’s region')}</button>
+      ? <button type="button" className="weekly-inline-link" disabled={locked} onClick={syncLocation}>{t('同步并锁定本周地区', 'Sync and lock this week\'s region')}</button>
       : !locked && (!myCountry || (Object.keys(ACCOUNT_LOCATION_REQUIREMENTS[myCountry] ?? {}).length > 0 && !myRegion)) &&
         <AppLink href={accountHref}>{t('去账户补全地区', 'Complete your region in Account')}</AppLink>)}
   </div>;
@@ -298,7 +298,7 @@ export function WeeklyArenaBoard({ data, me, loggedIn, accountHref, zones, scope
               flag={row.countryCode && <Flag iso2={row.countryCode} spanClassName="country-flag" imgClassName="country-flag-ct" />}>
               <span className="competition-arena-identity-lines">
                 <button className="weekly-row-detail" type="button" disabled={locked}
-                  aria-label={t(`查看 ${name} 的最快 20 把`, `View ${name}’s fastest 20 solves`)} onClick={() => detail(row)}>{name}</button>
+                  aria-label={t(`查看 ${name} 的最快 20 把`, `View the fastest 20 solves by ${name}`)} onClick={() => detail(row)}>{name}</button>
                 <small>{row.countryCode && <>{label(row.countryCode, row.regionCode)} </>}{t(`${row.totalAttempts} 把`, `${row.totalAttempts} solves`)}</small>
               </span>
             </WcaPersonIdentity></td>

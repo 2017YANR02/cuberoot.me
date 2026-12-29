@@ -23,7 +23,7 @@ export default function CompAboutPage() {
       </tbody>
     </table>
     <h2>{t('PR2 不是第二名', 'PR2 is not second place')}</h2>
-    <p>{t('PR 表示个人纪录，PR2 表示个人历史第二好的成绩。单次和平均分别排名，相同成绩共享名次。', 'PR means personal record. PR2 marks a competitor’s second-best distinct result. Singles and averages are ranked separately, and tied results share a rank.')}</p>
+    <p>{t('PR 表示个人纪录，PR2 表示个人历史第二好的成绩。单次和平均分别排名，相同成绩共享名次。', 'PR means personal record. PR2 marks a competitor\'s second-best distinct result. Singles and averages are ranked separately, and tied results share a rank.')}</p>
     <p>{t('历史比较以赛前成绩为基础，再按轮次计入本场成绩；未来的新纪录不会把旧比赛标记改成按今天排名。', 'Historical comparisons start with pre-competition results and incorporate this competition round by round. Future records do not turn old badges into present-day rankings.')}</p>
     <h2>{t('直播成绩可能变化', 'Live results can change')}</h2>
     <p>{t('录入、判罚与来源同步可能有延迟或修正，直播结果以最终官方发布为准。Psych Sheet 是赛前参考，不是最终名次；数据缺失也不代表选手没有成绩。', 'Entry, penalties and source updates can be delayed or corrected. Final official results take precedence. A Psych Sheet is a pre-competition reference, not a final ranking; missing data does not mean no result exists.')}</p>

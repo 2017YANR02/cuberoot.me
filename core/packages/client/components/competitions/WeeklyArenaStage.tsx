@@ -73,7 +73,7 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
       <div className="weekly-stage-center">
         {!canPlay ? <div className="weekly-gate">
           <h2>{t('历史周次', 'Past week')}</h2>
-          <p>{t('可查看所选周的成绩和 3D 复盘。', 'View the selected week’s results and 3D replays.')}</p>
+          <p>{t('可查看所选周的成绩和 3D 复盘。', 'View the selected week\'s results and 3D replays.')}</p>
         </div> : !loggedIn || !connected ? <div className="weekly-gate" data-entry>
           <h2>{testMode ? t('测试智能三阶', 'Test smart 3×3') : t('加入擂台赛', 'Join the Weekly Arena')}</h2>
           {loggedIn ? <button type="button" className="competition-primary" onClick={() => cube.openDevice(true, true)}>

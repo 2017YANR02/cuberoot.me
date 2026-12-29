@@ -261,7 +261,7 @@ export default function NameStatsView({ data, isZh, queryKey = 'type', nameMode:
       {hist ? (
         <div className="ns-dist">
           <p className="ns-hint">
-            {tr({ zh: '点击柱子查看该组选手;点击纵轴切换 百分比 / 数量', en: 'Click a bar to see that group’s competitors; click the y-axis to toggle percent / count' })}
+            {tr({ zh: '点击柱子查看该组选手;点击纵轴切换 百分比 / 数量', en: 'Click a bar to see that group\'s competitors; click the y-axis to toggle percent / count' })}
           </p>
           <div className="ns-dist-card">
             <DiscreteHistogram

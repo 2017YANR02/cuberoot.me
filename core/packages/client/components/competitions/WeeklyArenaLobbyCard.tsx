@@ -38,7 +38,7 @@ export function WeeklyArenaLobbyCard() {
   const total = standing?.week === week ? standing?.total : undefined;
   return <AppLink href={WEEKLY_ARENA_PATH} prefetch={false} className="weekly-lobby-card">
     <div className="weekly-lobby-copy">
-      <h2><Trophy size={17} aria-hidden="true" />{t('本周擂台赛', 'This week’s arena')}</h2>
+      <h2><Trophy size={17} aria-hidden="true" />{t('本周擂台赛', 'This week\'s arena')}</h2>
       <p>{t('智能三阶', 'Smart 3×3')} <span>{t(`最快 ${WEEKLY_ARENA_SLOTS} 把均值`, `Fastest ${WEEKLY_ARENA_SLOTS} average`)}</span></p>
       {me ? <p className="weekly-lobby-progress">
         {me.rank == null ? <><strong>{me.entry?.validAttempts ?? 0} <span>/ {WEEKLY_ARENA_SLOTS}</span></strong> {t('把有效', 'valid solves')}</>
