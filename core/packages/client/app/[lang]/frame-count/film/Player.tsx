@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 import { timecode } from '@/lib/video-recon/engine/solve-range';
-import { simulated } from '@/lib/video-tools/round/simulation';
+import { framingKey } from '@/lib/video-tools/round/framing';
+import { showHands, simulated } from '@/lib/video-tools/round/simulation';
 import { filmCube, type FilmCube } from '@/lib/video-tools/round/cube';
 import { makePainter, type Artwork } from '@/lib/video-tools/round/paint';
 import { bounds, filmTableKey, originalFraming, playbackRange, type Clip, type Project } from '@/lib/video-tools/round/project';
@@ -30,7 +31,9 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
   const [sceneError, setSceneError] = useState(false);
   // A new clock can reuse the notation object. Tie drawing and audio to
   // the exact renderer lifetime, including seeks during an alignment scan.
-  const sceneKey = useMemo(() => ({}), [clip.source, clip.replay, clip.captions, clip.score, clip.stop, active, tableKey]);
+  const hands = showHands(clip);
+  const aligned = clip.replay?.manual?.sync?.view === framingKey(clip);
+  const sceneKey = useMemo(() => ({}), [clip.source, clip.replay, clip.captions, clip.score, clip.stop, hands, aligned, active, tableKey]);
   const [model, setModel] = useState<{ key: object; cube: FilmCube }>();
   useEffect(() => {
     setSceneError(false);
@@ -42,7 +45,11 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
       if (ctrl.signal.aborted) { cube.dispose(); return; }
       instance = cube;
       setModel({ key: sceneKey, cube });
-    }).catch(() => { if (!ctrl.signal.aborted) setSceneError(true); });
+    }).catch(error => {
+      if (ctrl.signal.aborted) return;
+      console.error(error);
+      setSceneError(true);
+    });
     return () => { ctrl.abort(); instance?.dispose(); setModel(undefined); };
   }, [sceneKey]);
   const cube = model?.key === sceneKey ? model.cube : undefined;
@@ -74,10 +81,14 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
     return () => { el.pause(); el.removeAttribute('src'); el.load(); URL.revokeObjectURL(url); };
   }, [file]);
 
-  const waiting = simulated(clip) && !scene && !sceneError;
+  const waiting = simulated(clip) && !scene && (!sceneError || hands);
   useEffect(() => {
     const el = video.current!;
-    if (!active || disabled || waiting) { el.pause(); return; }
+    if (!active || disabled || waiting) {
+      el.pause();
+      if (sceneError && playing) play(false);
+      return;
+    }
     if (!playing) return;
     let cancelled = false;
     // WebKit may discard a pre-metadata seek when the next attempt loads.
@@ -92,7 +103,7 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
       el.removeEventListener('loadedmetadata', begin);
       el.pause();
     };
-  }, [file, active, playing, from, play, disabled, waiting]);
+  }, [file, active, playing, from, play, disabled, waiting, sceneError]);
 
   useEffect(() => {
     const el = video.current!;
@@ -171,7 +182,10 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
         const clamp = (v: number) => Math.max(0, Math.min(1, v));
         edit({ x: clamp(d.left + (d.x - e.clientX) / 180), y: clamp(d.top + (d.y - e.clientY) / 180) });
       }} onLostPointerCapture={() => { drag.current = null; }} />
-    {sceneError && <p role="alert">{t('仿真场景加载失败，请检查 WebGL 或关闭仿真复盘。', 'Could not load the scene. Check WebGL or turn off simulated replay.')}</p>}
+    {hands && waiting && !sceneError && <small role="status">{t('正在准备手指动作…', 'Preparing hand movements…')}</small>}
+    {sceneError && <p role="alert">{hands
+      ? t('无法生成手指动作，请关闭「显示手指」后重试。', 'Could not animate hands. Turn off Show hands and retry.')
+      : t('仿真场景加载失败，请检查 WebGL 或关闭仿真复盘。', 'Could not load the scene. Check WebGL or turn off simulated replay.')}</p>}
     {error && <p role="alert">{t('无法播放该视频，请换用 H.264 MP4', 'Cannot play this file. Try H.264 MP4.')}</p>}
     {playing ? <button className="rf-button rf-soft" onClick={() => play(false)}><Pause size={16} />{t('停止预览', 'Stop preview')}</button> :
     <fieldset className="rf-transport" disabled={disabled}>
@@ -182,7 +196,7 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
       </div>
       <div className="rf-row">
         <button className="rf-button" aria-label={t('上一帧', 'Previous frame')} onClick={() => step(-1)}><ChevronLeft size={20} /></button>
-        <button className="rf-button" aria-label={paused ? t('播放', 'Play') : t('暂停', 'Pause')} onClick={() => {
+        <button className="rf-button" disabled={waiting} aria-label={paused ? t('播放', 'Play') : t('暂停', 'Pause')} onClick={() => {
           const el = video.current!;
           if (el.paused) void el.play().catch(() => setError(true)); else el.pause();
         }}>{paused ? <Play size={18} /> : <Pause size={18} />}</button>

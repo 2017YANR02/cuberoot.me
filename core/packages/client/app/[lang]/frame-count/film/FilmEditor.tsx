@@ -7,7 +7,7 @@ import { takeReconstruction } from '@/lib/video-tools/round/recon-handoff';
 import { useTurnSync } from './useTurnSync';
 import { framingKey } from '@/lib/video-tools/round/framing';
 import { currentSync, filmPuzzle } from '@/lib/video-tools/round/manual-timing';
-import { canSimulate } from '@/lib/video-tools/round/simulation';
+import { canShowHands, canSimulate, FilmHandsError } from '@/lib/video-tools/round/simulation';
 import { Subtitles } from './Subtitles';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Download, Film, Play, Plus, Trash2 } from '@app-foundation/icons/lucide';
@@ -286,7 +286,9 @@ export default function FilmEditor({ active, incoming, consume }: {
     } catch (error) {
       if (!controller.signal.aborted) {
         console.error(error);
-        setMessage(t('导出失败，请检查浏览器编解码支持或静音后重试', 'Export failed. Check browser codecs or retry with audio muted.'));
+        setMessage(error instanceof FilmHandsError
+          ? t('无法生成手指动作，请关闭「显示手指」后重试。', 'Could not animate hands. Turn off Show hands and retry.')
+          : t('导出失败，请检查浏览器编解码支持或静音后重试', 'Export failed. Check browser codecs or retry with audio muted.'));
       }
     } finally { progress(undefined); abort.current = null; }
   }
@@ -383,7 +385,7 @@ export default function FilmEditor({ active, incoming, consume }: {
               setLoading(true);
               try {
                 const { manualReplay } = await import('@/lib/video-tools/round/manual');
-                edit({ replay: await manualReplay(input), captions: undefined });
+                edit({ replay: { ...await manualReplay(input), hands: clip.replay?.hands }, captions: undefined });
               } finally { setLoading(false); }
             }}
             apply={captions => edit({ captions })} analyze={scramble => {
@@ -407,6 +409,9 @@ export default function FilmEditor({ active, incoming, consume }: {
           {filmPuzzle(p.event) && canSimulate(clip) && clip.replay && <BoolToggle
             label={t('仿真复盘', 'Simulated replay')} value={!!clip.replay.simulation}
             onChange={simulation => edit({ replay: { ...clip.replay!, simulation } })} />}
+          {p.event !== '333oh' && canShowHands(clip) && clip.replay && <BoolToggle
+            label={t('显示手指', 'Show hands')} value={!!clip.replay.hands}
+            onChange={hands => edit({ replay: { ...clip.replay!, hands } })} />}
           <Signature project={p} change={change} />
           {!ready && <small>{clips.length < formats[p.format] ? t('请补齐本轮视频，或调整赛制', 'Add missing clips or change the format') :
             t('填写成绩并逐把标记拍表。罚时可写 4.11+2，也可填 DNF 或 DNS。', 'Enter results and mark each stop. Use 4.11+2, DNF or DNS for penalties.')}</small>}
