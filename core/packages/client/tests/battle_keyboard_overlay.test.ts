@@ -331,6 +331,25 @@ describe('battle overlay keyboard suppression', () => {
     host.remove();
   });
 
+  it.each(['metaKey', 'ctrlKey', 'altKey'])('cancels a held shortcut when %s is added before release', key => {
+    const root = createRoot(document.createElement('div'));
+    const up = vi.spyOn(useBattleStore.getState(), 'playerUp');
+    up.mockClear();
+    try {
+      act(() => root.render(createElement(KeyboardHarness, { suppressed: false })));
+      act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q' })));
+      expect(useBattleStore.getState().players[2].isReady).toBe(true);
+      const release = new KeyboardEvent('keyup', { key: 'q', [key]: true, cancelable: true });
+      act(() => document.dispatchEvent(release));
+      expect(release.defaultPrevented).toBe(false);
+      expect(up).not.toHaveBeenCalled();
+      expect(useBattleStore.getState().players[2].isReady).toBe(false);
+    } finally {
+      act(() => root.unmount());
+      up.mockRestore();
+    }
+  });
+
   it('normalizes key case across Shift/CapsLock and clears held keys on window blur', () => {
     const host = document.createElement('div');
     document.body.append(host);
@@ -350,6 +369,8 @@ describe('battle overlay keyboard suppression', () => {
         expect(metaP.metaKey).toBe(true);
         document.dispatchEvent(ctrlQ);
         document.dispatchEvent(metaP);
+        document.dispatchEvent(new KeyboardEvent('keyup', { key: 'q', ctrlKey: true }));
+        document.dispatchEvent(new KeyboardEvent('keyup', { key: 'p' }));
       });
       expect(down).not.toHaveBeenCalled();
 
@@ -420,6 +441,10 @@ describe('battle overlay keyboard suppression', () => {
       rafCallbacks.clear();
       act(() => firstCb(performance.now()));
       expect(write).toHaveBeenLastCalledWith('+2');
+      const nextCb = [...rafCallbacks.values()][0]!;
+      rafCallbacks.clear();
+      act(() => nextCb(performance.now()));
+      expect(write).toHaveBeenCalledTimes(1);
 
       act(() => {
         const players = [...useBattleStore.getState().players];

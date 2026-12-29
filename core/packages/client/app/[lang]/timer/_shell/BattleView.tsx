@@ -184,7 +184,12 @@ export function useKeyboardControls(suppressed: boolean, blockedPlayers: readonl
       const playerId = keyToPlayer(store.playerKeys, e.key);
       if (playerId === undefined) return;
       if (blockedRef.current[playerId]) return;
-      if (!wasPressed && isBattleKeyboardExcludedTarget(e.target)) return;
+      if (!wasPressed) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) {
+        // A modifier pressed midway must not leave a green pad behind.
+        store.playerCancel(playerId);
+        return;
+      }
       if (store.mode === 'solo' && playerId !== 0) return;
       if (store.mode !== 'solo' && playerId >= store.playerCount) return;
 
@@ -268,6 +273,7 @@ export function useInspectionDisplay(playerId: number, write: (html: string) => 
     const update = (state: ReturnType<typeof useBattleStore.getState>) => {
       const p = state.players[playerId];
       if (p.isInspecting && !rafRef.current) {
+        let lastText: string | undefined;
         const tick = () => {
           const curr = useBattleStore.getState();
           const cp = curr.players[playerId];
@@ -278,7 +284,13 @@ export function useInspectionDisplay(playerId: number, write: (html: string) => 
           const elapsedMs = performance.now() - cp.inspectionStart;
           const limit = cp.timerState?.inspectionSec ?? curr.inspectionTime;
           if (graphicClock) graphicClock.update(elapsedMs);
-          else write(formatBattleInspection(elapsedMs, limit));
+          else {
+            const text = formatBattleInspection(elapsedMs, limit);
+            if (text !== lastText) {
+              lastText = text;
+              write(text);
+            }
+          }
           rafRef.current = requestAnimationFrame(tick);
         };
         rafRef.current = requestAnimationFrame(tick);
