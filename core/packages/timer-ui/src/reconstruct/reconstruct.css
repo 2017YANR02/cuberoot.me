@@ -389,10 +389,7 @@
 
 .reconstruct-playback-main,
 .reconstruct-playback-side {
-  background: var(--card);
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  padding: 12px;
+  padding: 13px;
   min-width: 0;
 }
 .reconstruct-playback-main {
