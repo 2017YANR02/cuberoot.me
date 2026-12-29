@@ -8,8 +8,8 @@ export function CompetitionTripLoader({ label, air = false }: { label: string; a
   const id = useId();
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
   return (
-    <div className="ct-express" data-air={air || undefined} role="status" aria-label={label}>
-      <svg viewBox="0 0 400 154" fill="none" aria-hidden="true" focusable="false">
+    <div className={air ? 'ct-express ct-flight-slot' : 'ct-express'} role="status" aria-label={label}>
+      <svg viewBox="0 -24 400 178" fill="none" aria-hidden="true" focusable="false">
         <defs>
           <linearGradient id={id + '-paint'} x2="0" y2="1">
             <stop stopColor="var(--ct-snow)" />
@@ -30,7 +30,6 @@ export function CompetitionTripLoader({ label, air = false }: { label: string; a
             <stop offset="1" stopColor="var(--ct-ridge)" stopOpacity=".04" />
           </linearGradient>
           <path id={id + '-cloud'} d="M0 10a7 7 0 0 1 9-6 10 10 0 0 1 18 2 6 6 0 0 1 9 4Z" />
-          <path id={id + '-star'} d="M0-6Q.8-.8 5 0Q.8.8 0 6Q-.8.8-5 0Q-.8-.8 0-6" />
           <path id={id + '-ridge'} d="M0 97Q16 98 47 74T89 68Q122 92 151 78T200 62Q231 63 257 82T317 73Q335 56 353 76T400 97V126H0Z" />
           <path id={id + '-town'} d="M0 109h20V93h6v-9h6v9h4v13h6V87h12v16h6V76l6-5 6 5v23h7V91h13v14h13V88h11v17h17v4h65V98h11V82h6V66h2v16h6v27h7V91h10v13h9v-9h14v14h23V77h11v27h9V92h7V64l10-7v47h7V87h11v14h8V84l8-6 8 6v25h35v17H0Z" />
         </defs>
@@ -50,10 +49,6 @@ export function CompetitionTripLoader({ label, air = false }: { label: string; a
         <g className="ct-town" fill="var(--ct-ridge)" opacity=".24">
           <use href={'#' + id + '-town'} x="-400" />
           <use href={'#' + id + '-town'} />
-        </g>
-        <g fill="var(--ct-sun)">
-          <g transform="translate(132 49)"><use className="ct-twinkle" href={'#' + id + '-star'} /></g>
-          <g transform="translate(264 66)"><use className="ct-twinkle" href={'#' + id + '-star'} /></g>
         </g>
 
         {/* The route doubles as the track. Each stop lights up as it passes under the cab. */}
@@ -110,41 +105,4 @@ export function CompetitionTripLoader({ label, air = false }: { label: string; a
       </svg>
     </div>
   );
-}
-
-function SkeletonLeg({ label }: { label?: string }) {
-  return <div className="ct-leg ct-skeleton-leg" aria-hidden={label ? undefined : true}>
-    <i/>
-    {label ? <CompetitionTripLoader label={label}/> : <><i/><i/></>}
-    <i/>
-  </div>;
-}
-
-export function FlightSkeleton({ label }: { label?: string }) {
-  return <div className="ct-flight-slot ct-leg ct-loading-leg">
-    <div className="ct-skeleton-line" aria-hidden="true"/>
-    {label ? <CompetitionTripLoader air label={label}/> : <div className="ct-skeleton-block"/>}
-    <div className="ct-skeleton-line" aria-hidden="true"/>
-  </div>;
-}
-
-export function TripSkeleton({ label, local }: { label: string; local: boolean }) {
-  if (local) return <CompetitionTripLoader label={label}/>;
-  return <>
-    <div className="ct-section">
-      <div className="ct-skeleton-heading" aria-hidden="true"/>
-      <div className="ct-legs">
-        <SkeletonLeg label={label}/>
-        <SkeletonLeg/>
-      </div>
-      <div className="ct-skeleton-transfer" aria-hidden="true"/>
-    </div>
-    <div className="ct-section" aria-hidden="true">
-      <div className="ct-skeleton-heading"/>
-      <FlightSkeleton/>
-      <div className="ct-skeleton-line"/>
-      <div className="ct-skeleton-transfer"/>
-    </div>
-    <div className="ct-basis" aria-hidden="true"><div className="ct-skeleton-line"/></div>
-  </>;
 }

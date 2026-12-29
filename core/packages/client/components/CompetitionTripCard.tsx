@@ -1,11 +1,13 @@
 'use client';
 
 import {
-  ArrowRight, ArrowUpRight, MapPin, PlaneTakeoff, RefreshCw,
+  ArrowRight, ArrowUpRight, MapPin, PlaneTakeoff, RefreshCw, TrainFront,
 } from '@app-foundation/icons/lucide';
 import { useEffect, useState, type ReactNode } from 'react';
-import { FlightSkeleton } from './CompetitionTripLoader';
+import { CompetitionTripLoader } from './CompetitionTripLoader';
 import { CompactSelect } from './CompactSelect';
+import { Tooltip } from './Tooltip';
+import { InfoTooltip } from './InfoTooltip/InfoTooltip';
 import LiquidGlassChips from './LiquidGlassChips';
 import MoreToggle, { MoreTogglePanel } from './MoreToggle';
 import { isValidIsoDate } from '@cuberoot/shared/iso-date';
@@ -71,7 +73,7 @@ function RailwayLinks({ query, back, nextDayDate }: { query?: CompetitionRailQue
   const label = back ? t('返程', 'Return') : t('去程', 'Outbound');
   return <div className="ct-rail-links">
     <a href={search} target="_blank" rel="noopener noreferrer">
-      <span className="sr-only">{label} </span>{native ? t('网页查票', 'Check online') : t('12306 查票', 'Check 12306')}<ArrowUpRight size={14} aria-hidden="true"/>
+      <span className="sr-only">{label} </span>{native ? t('12306 网页版', '12306 web') : '12306'}<ArrowUpRight size={14} aria-hidden="true"/>
     </a>
     {nextSearch && <a href={nextSearch} target="_blank" rel="noopener noreferrer">
       {t('查次日返程', 'Check next day')}<ArrowUpRight size={14} aria-hidden="true"/>
@@ -272,16 +274,15 @@ function Leg({ rail, back, date, href, selected, options, hidePlanTag, onSelect 
   const hasSleeperSeat = !!train?.seats?.some(seat => /卧/.test(seat.name));
   const showSleeperTag = !!train?.sleeper && !hasSleeperSeat;
   const canPick = !!options && options.length > 1 && !!onSelect;
-  return <section className="ct-leg" data-risk={risk}>
-    <div className="ct-leg-top">
+  return <section className="ct-leg" data-risk={risk} aria-label={back ? t('返程', 'Return') : t('去程', 'Outbound')}>
+    {(departure || train || status) && <div className="ct-leg-top">
       <div className="ct-leg-id">
-        <span className="ct-direction">{back ? t('返程', 'Return') : t('去程', 'Outbound')}</span>
         {departure && <span className="ct-train-date">{md(departure)}</span>}
         {train && (trainHref ? <a className="ct-code" href={trainHref} target="_blank" rel="noopener noreferrer">{train.code}</a>
           : <span className="ct-code">{train.code}</span>)}
       </div>
       {!!status && <span className="ct-badge">{status}</span>}
-    </div>
+    </div>}
     {train ? <>
       <JourneyTimes trip={train}/>
       <div className="ct-verdict">
@@ -340,16 +341,22 @@ function Leg({ rail, back, date, href, selected, options, hidePlanTag, onSelect 
   </section>;
 }
 
+function shortAirportName(label: string) {
+  return label.trim().replace(/\s+[A-Z]{3}$/, '').replace(/(?:国际)?机场$/, '') || label;
+}
+
 function JourneyTimes({ trip }: { trip: CompetitionTripTrain | TripFlight }) {
   const t = useT();
+  const from = 'airline' in trip ? shortAirportName(trip.from) : trip.from;
+  const to = 'airline' in trip ? shortAirportName(trip.to) : trip.to;
   const hours = Math.floor(trip.durationMinutes / 60), minutes = trip.durationMinutes % 60;
   const duration = [hours && t(`${hours}时`, `${hours}h`), minutes && t(`${minutes}分`, `${minutes}m`)].filter(Boolean).join(' ');
   const days = Math.round((Date.parse(day(trip.arrival)) - Date.parse(day(trip.departure))) / 86400000);
   return <div className="ct-train">
-    <div><time dateTime={trip.departure.replace(' ', 'T')+'+08:00'}>{hm(trip.departure)}</time><span>{trip.from}</span></div>
+    <div><time dateTime={trip.departure.replace(' ', 'T')+'+08:00'}>{hm(trip.departure)}</time><span>{from}</span></div>
     <div className="ct-journey"><span>{duration}</span><i aria-hidden="true"/></div>
     <div><time dateTime={trip.arrival.replace(' ', 'T')+'+08:00'}>{hm(trip.arrival)}
-      {days > 0 && <sup aria-label={t(`${days} 天后`, days === 1 ? 'Next day' : `${days} days later`)}>+{days}</sup>}</time><span>{trip.to}</span></div>
+      {days > 0 && <sup aria-label={t(`${days} 天后`, days === 1 ? 'Next day' : `${days} days later`)}>+{days}</sup>}</time><span>{to}</span></div>
   </div>;
 }
 
@@ -403,9 +410,17 @@ function FlightOptions({ trip, auto }: { trip: CompetitionTrip; auto: boolean })
   const mins = table?.transferMinutes;
   const risk = margin == null ? 'unknown' : margin < 0 ? 'miss' : margin < 30 ? 'tight' : 'ok';
   const label = t('航班时刻', 'Flight times');
+  const overnight = leg === 'previous' && flight && table && day(flight.arrival) !== table.date;
+  const notes = [
+    t('Google Flights 时刻参考，请在购票前核对经停和起降时间。', 'Google Flights timetable. Confirm stops and times before booking.'),
+    !trip.airport && !mins && t('机场接驳用时未知，仅列出航班时刻。', 'Transfer time unknown. Timetable only.'),
+    flight && margin == null && t('请核对接驳和赛程', 'Check transfers and schedule'),
+  ].filter(Boolean).join('\n');
   return <>
-    <div className="ct-status ct-plan-heading ct-flight-heading">
-      <h3 className="ct-section-title"><PlaneTakeoff size={15} aria-hidden="true"/> {label}</h3>
+    <div className="ct-status ct-plan-heading">
+      <h3 className="ct-section-title">
+        <InfoTooltip icon={PlaneTakeoff} iconSize={28} ariaLabel={label} content={notes}/>
+      </h3>
       <LiquidGlassChips<FlightLeg> className="ct-plan-chips" ariaLabel={label} value={leg} onChange={search}
         items={[
           { value: 'previous', label: t('前一天去', 'Day before') },
@@ -413,7 +428,7 @@ function FlightOptions({ trip, auto }: { trip: CompetitionTrip; auto: boolean })
           { value: 'return', label: t('返程', 'Return') },
         ]}/>
     </div>
-    {(auto || leg) && !result && <FlightSkeleton label={t('正在查询航班时刻', 'Checking flights')}/>}
+    {(auto || leg) && !result && <CompetitionTripLoader air label={t('正在查询航班时刻', 'Checking flights')}/>}
     {leg && result && 'error' in result && <div className="ct-status ct-flight-slot ct-flight-empty">
       <p className="ct-note" role="status">{result.error === 'unsupported_airport'
         ? t('暂未匹配到这条路线的机场。', 'No matching airports for this route.')
@@ -426,31 +441,29 @@ function FlightOptions({ trip, auto }: { trip: CompetitionTrip; auto: boolean })
       {flight ? <section className="ct-leg ct-flight-slot" data-risk={risk}>
         <div className="ct-leg-top">
           <div className="ct-leg-id">
-            <span className="ct-direction">{flight.airline}</span>
+            <span className="ct-train-date">{md(table.date)}</span>
             <span className="ct-code">{flight.code}</span>
-            <span className="ct-train-date">{table.date}</span>
+            <span className="ct-direction">{flight.airline}</span>
           </div>
           {margin != null && <span className="ct-badge">{marginText(margin)}</span>}
         </div>
         <JourneyTimes trip={flight}/>
-        <div className="ct-verdict">
-          <strong>{margin == null ? t('请核对接驳和赛程', 'Check transfers and schedule')
-            : margin < 0 ? t('时间不足', 'Not enough time') : margin < 30 ? t('时间较紧', 'Tight connection')
+        {(margin != null || overnight || !!mins) && <div className="ct-verdict">
+          {margin != null && <strong>{margin < 0 ? t('时间不足', 'Not enough time') : margin < 30 ? t('时间较紧', 'Tight connection')
             : back ? t('预计可赶上航班', 'Enough time to board')
             : day(flight.arrival) < trip.startDate ? t('提前一晚抵达', 'Arrives the night before')
-            : t('预计可按时到场', 'On track to arrive on time')}</strong>
-          {leg === 'previous' && day(flight.arrival) !== table.date &&
-            <p>{t('次日落地，请确认夜间接驳。', 'Arrives the next day. Check overnight transport.')}</p>}
-          {mins && <p className="ct-formula">{back
+            : t('预计可按时到场', 'On track to arrive on time')}</strong>}
+          {overnight && <p>{t('次日落地，请确认夜间接驳。', 'Arrives the next day. Check overnight transport.')}</p>}
+          {!!mins && <p className="ct-formula">{back
             ? t(`按接驳 ${mins} 分钟、提前 2 小时到机场估算。`, `Allow ${mins} min for the transfer and 2 hours at the airport.`)
             : t(`按出机场 30 分钟、接驳 ${mins} 分钟估算。`, `Allow 30 min to exit and ${mins} min for the transfer.`)}</p>}
-        </div>
+        </div>}
         <div className="ct-ticket-sub">
           {options.length > 1 && <MoreToggle expanded={open} onClick={() => setOpen(!open)}>
             {t(`切换航班（${options.length}）`, `Flights (${options.length})`)}
           </MoreToggle>}
           <div className="ct-rail-links"><a target="_blank" rel="noopener noreferrer" href={table.bookingUrl}>
-            {t('携程查票','Check Ctrip')}<ArrowUpRight size={14} aria-hidden="true"/>
+            {t('携程', 'Ctrip')}<ArrowUpRight size={14} aria-hidden="true"/>
           </a></div>
         </div>
         <MoreTogglePanel expanded={open}>
@@ -462,13 +475,12 @@ function FlightOptions({ trip, auto }: { trip: CompetitionTrip; auto: boolean })
                 <strong>{f.code}</strong><span className="ct-pick-clock">{hm(f.departure)} → {at(f.arrival,table.date)}</span>
                 {f.margin != null && <span className="ct-pick-margin" data-tight={f.margin < 30 || undefined}>{marginText(f.margin)}</span>}
               </div>
-              <div className="ct-pick-sub">{f.airline} {f.from} → {f.to}</div>
+              <div className="ct-pick-sub">{f.airline} {shortAirportName(f.from)} → {shortAirportName(f.to)}</div>
             </button>)}
           </div>
         </MoreTogglePanel>
-      </section> : <p role="status" className="ct-note ct-flight-slot ct-flight-empty">{t(`${table.date} 未查到尚未起飞的航班。`, `No remaining flights found on ${table.date}.`)}</p>}
+      </section> : <p role="status" className="ct-note ct-flight-slot ct-flight-empty">{t(`${md(table.date)} 未查到尚未起飞的航班。`, `No remaining flights found on ${md(table.date)}.`)}</p>}
     </>}
-    {leg && <p className="ct-note">{t('Google Flights 时刻参考，请在购票前核对经停和起降时间。','Google Flights timetable. Confirm stops and times before booking.')}</p>}
   </>;
 }
 
@@ -527,7 +539,8 @@ function TimeGoals({ schedule, singleDay, onPlan }: {
   </form>;
 }
 
-export function TripHeader({ trip, name, pending, onPlan, originEditor, hideMeta }: {
+export function TripHeader({ trip, name, pending, onPlan, originEditor, hideMeta, info }: {
+  info?: ReactNode;
   originEditor?: ReactNode;
   onPlan?: PlanAction;
   trip: TripPreview & Pick<CompetitionTrip, 'origin'>; name: string; pending?: boolean; hideMeta?: boolean;
@@ -537,7 +550,7 @@ export function TripHeader({ trip, name, pending, onPlan, originEditor, hideMeta
   const { schedule } = trip;
   const editable = !!(onPlan || pending);
   return <div className="ct-head">
-    {!hideMeta && <div className="ct-meta"><span>{name}</span><span>{date}</span></div>}
+    {!hideMeta && <div className="ct-meta"><span>{name}</span><span>{date}</span>{info}</div>}
     <div className="ct-bar">
       <div className="ct-cities">
         {originEditor ?? <strong>{trip.origin}</strong>}
@@ -553,24 +566,57 @@ export function TripHeader({ trip, name, pending, onPlan, originEditor, hideMeta
   </div>;
 }
 
+function isTripSource(source: AssistantSource) {
+  return source.read && isAssistantSourceHref(source.href);
+}
+
+export function TripSources({ trip, sources, name }: { trip: CompetitionTrip; sources: AssistantSource[]; name: string }) {
+  const t = useT();
+  const { rail, schedule } = trip;
+  const links = sources.filter(isTripSource);
+  const checked = rail?.checkedAt ? new Date(rail.checkedAt + 8 * 3600_000) : undefined;
+  const beijing = checked && Number.isFinite(checked.getTime()) ? checked.toISOString().slice(0, 16) : '';
+  const readAt = beijing.slice(5).replace('T', ' ');
+
+  if (!beijing && !schedule && !(rail?.arriveBy && rail.departAfter) && !links.length) return null;
+  const label = t('时间依据与来源', 'Timing & sources');
+  return <InfoTooltip className="ct-sources" iconSize={20} ariaLabel={label} content={<>
+    <strong>{label}</strong>
+    {beijing && <p className="ct-read-time">
+      {t('去哪儿时刻表', 'Qunar timetable')}{' '}
+      <time dateTime={beijing + '+08:00'}>
+        {t(`北京时间 ${readAt} 读取`, `Retrieved ${readAt} (China time)`)}
+      </time>
+    </p>}
+    {schedule?.finish === 'manual' ? <p>{t('按手动设置的北京时间规划，首日到场，末日离场。','Using your times in China, arriving on the first day and leaving on the last.')}</p>
+      : schedule && <p>{t('北京时间。首项日程前 30 分钟到场，', 'China time. Arrive 30 min before the first activity. ')}
+      {schedule.finish === 'event' ? t('所选项目决赛结束 10 分钟后离场。','Leave 10 min after your event final.')
+        : schedule.finish === 'fallback' ? t('未核实决赛时间，按全天日程结束后 10 分钟离场。', 'Final unconfirmed. Leave 10 min after the full schedule.')
+        : t('全天日程结束后 10 分钟离场。','Leave 10 min after the full schedule.')}</p>}
+    {rail?.arriveBy && rail.departAfter && <p>{t(`最晚 ${at(rail.arriveBy,trip.startDate)} 到站，返程选 ${at(rail.departAfter,trip.endDate)} 后发车。去程预留出站 10 分钟，返程预留进站 30 分钟。接驳按去程用时估算。`, `Arrive at the station by ${at(rail.arriveBy,trip.startDate)} and return after ${at(rail.departAfter,trip.endDate)}. Allow 10 min to exit and 30 min to board. Return transfer time is estimated.`)}</p>}
+    {links.length > 0 && <div className="ct-links">{links.map(link => (
+      <a key={link.id} target="_blank" rel="noopener noreferrer" href={link.href}>
+        {link.id === 'comp:' + trip.id ? name : link.title}<ArrowUpRight size={13} aria-hidden="true"/>
+      </a>
+    ))}</div>}
+  </>}/>;
+}
+
 export function CompetitionTripCard({ trip, sources, onPlan, onRefresh, refreshing, originEditor, hideMeta }: {
   originEditor?: ReactNode;
   trip: CompetitionTrip; sources: AssistantSource[]; onPlan?: PlanAction; onRefresh?: () => void; refreshing?: boolean; hideMeta?: boolean;
 }) {
   const t = useT();
   const lang = useLang();
-  const { rail, airport, schedule } = trip;
+  const { rail, airport } = trip;
   const name = localizeCompName(trip.id, trip.name, lang === 'zh', { explicitNameZh: trip.nameZh, date: trip.startDate });
-  const links = sources.filter(s => s.read && isAssistantSourceHref(s.href));
+  const links = sources.filter(isTripSource);
   const source = (id: string) => links.find(s => s.id === id)?.href;
   const local = trip.origin === trip.destination;
   const venue = trip.address;
+  const refreshLabel = refreshing ? t('刷新中…', 'Refreshing…') : t('刷新余票', 'Refresh availability');
   const hasRailLegs = !!rail && trip.origin !== rail.hub;
   const hasOtherOptions = !!airport || (!local && !airport && trip.mode !== 'rail');
-  const checked = rail?.checkedAt ? new Date(rail.checkedAt + 8 * 3600_000) : undefined;
-  const beijing = checked && Number.isFinite(checked.getTime()) ? checked.toISOString().slice(0, 16) : '';
-  const readAt = beijing.slice(5).replace('T', ' ');
-
   const allOutbound = rail?.outboundOptions?.length ? rail.outboundOptions : rail?.outbound ? [rail.outbound] : [];
   const allInbound = rail?.inboundOptions?.length ? rail.inboundOptions : rail?.inbound ? [rail.inbound] : [];
   const sameDayOptions = allOutbound.filter(item => item.plan === 'same_day');
@@ -596,10 +642,13 @@ export function CompetitionTripCard({ trip, sources, onPlan, onRefresh, refreshi
   if (!activeTransfers.length) pushTransfer(rail?.transfer);
 
   return <article className="ct-trip" aria-label={t('路线', 'Routes')}>
-    <TripHeader trip={trip} name={name} onPlan={onPlan} originEditor={originEditor} hideMeta={hideMeta}/>
+    <TripHeader trip={trip} name={name} onPlan={onPlan} originEditor={originEditor} hideMeta={hideMeta}
+      info={<TripSources trip={trip} sources={sources} name={name}/>}/>
     <section className="ct-section">
       {hasRailLegs && <div className="ct-status ct-plan-heading">
-        <h3 className="ct-section-title">{t('铁路往返方案', 'Rail options')}</h3>
+        <h3 className="ct-section-title" aria-label={t('铁路往返方案', 'Rail options')}>
+          <TrainFront size={28} aria-hidden="true"/>
+        </h3>
         {hasPlanChoice && <LiquidGlassChips
           className="ct-plan-chips"
           ariaLabel={t('出行方案', 'Travel plan')}
@@ -613,7 +662,12 @@ export function CompetitionTripCard({ trip, sources, onPlan, onRefresh, refreshi
             { value: 'night_before' as const, label: t('提前一晚', 'Night before') },
           ]}
         />}
-        {onRefresh && <button data-ct-button type="button" disabled={refreshing} onClick={onRefresh}><RefreshCw size={13} aria-hidden="true"/>{refreshing ? t('刷新中…','Refreshing…') : t('刷新余票','Refresh availability')}</button>}
+        {onRefresh && <Tooltip content={refreshLabel}>{tip => (
+          <button {...tip} data-ct-button className="ct-refresh touch-target" type="button"
+            aria-label={refreshLabel} disabled={refreshing} onClick={onRefresh}>
+            <RefreshCw size={19} aria-hidden="true"/>
+          </button>
+        )}</Tooltip>}
       </div>}
       {hasRailLegs && <div className="ct-legs">
         <Leg rail={rail} back={false} date={trip.startDate} href={source('trip:out')}
@@ -664,28 +718,6 @@ export function CompetitionTripCard({ trip, sources, onPlan, onRefresh, refreshi
           {airport.via && <Directions text={airport.via}/>}
         </div>
       </details>}
-      {!local && !airport && trip.mode !== 'rail' && <p className="ct-note">{t('机场接驳用时未知，仅列出航班时刻。','Transfer time unknown. Timetable only.')}</p>}
     </section>}
-    <details className="ct-option ct-basis">
-      <MoreToggle as="summary">
-        <span>{t('时间依据与来源', 'Timing & sources')}</span>
-        {beijing && <span className="ct-read-time">
-          <span>{t('去哪儿时刻表', 'Qunar timetable')}</span>{' '}
-          <time dateTime={beijing + '+08:00'}>
-            {t(`北京时间 ${readAt} 读取`, `Retrieved ${readAt} (China time)`)}
-          </time>
-        </span>}
-      </MoreToggle>
-      <div className="ct-content">
-        {schedule?.finish === 'manual' ? <p>{t('按手动设置的北京时间规划，首日到场，末日离场。','Using your times in China, arriving on the first day and leaving on the last.')}</p>
-          : schedule && <p>{t('北京时间。首项日程前 30 分钟到场，', 'China time. Arrive 30 min before the first activity. ')}
-          {schedule.finish === 'event' ? t('所选项目决赛结束 10 分钟后离场。','Leave 10 min after your event final.')
-            : schedule.finish === 'fallback' ? t('未核实决赛时间，按全天日程结束后 10 分钟离场。', 'Final unconfirmed. Leave 10 min after the full schedule.')
-            : t('全天日程结束后 10 分钟离场。','Leave 10 min after the full schedule.')}</p>}
-        {rail?.arriveBy && rail.departAfter && <p>{t(`最晚 ${at(rail.arriveBy,trip.startDate)} 到站，返程选 ${at(rail.departAfter,trip.endDate)} 后发车。去程预留出站 10 分钟，返程预留进站 30 分钟。接驳按去程用时估算。`, `Arrive at the station by ${at(rail.arriveBy,trip.startDate)} and return after ${at(rail.departAfter,trip.endDate)}. Allow 10 min to exit and 30 min to board. Return transfer time is estimated.`)}</p>}
-        <div className="ct-links">{links.map(link => <a key={link.id} target="_blank" rel="noopener noreferrer" href={link.href}>
-          {link.id === 'comp:' + trip.id ? name : link.title}<ArrowUpRight size={13} aria-hidden="true"/></a>)}</div>
-      </div>
-    </details>
   </article>;
 }

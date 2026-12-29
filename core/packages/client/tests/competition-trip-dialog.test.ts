@@ -55,8 +55,8 @@ it.each(['development', 'production'] as const)('mounts, replans and reopens the
     expect(document.querySelector('.ct-origin button[type=submit]')).toBeNull();
     expect(document.querySelector('.ct-cities')?.textContent).toContain('上海到东莞');
     expect(document.querySelector('.ct-meta')?.textContent).toContain('2026-12-20');
-    expect(document.querySelectorAll('.ct-skeleton-leg')).toHaveLength(2);
-    expect(document.querySelector('.ct-skeleton-leg:first-child > .ct-express[role="status"]')).not.toBeNull();
+    expect(document.querySelectorAll('.ct-trip [role="status"]')).toHaveLength(1);
+    expect(document.querySelector('.ct-express[aria-label="正在规划路线"]')).not.toBeNull();
     expect(flightRequests).toEqual([]);
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '杭州');
@@ -65,6 +65,9 @@ it.each(['development', 'production'] as const)('mounts, replans and reopens the
     await act(async () => document.querySelector<HTMLButtonElement>('button[type=submit]')!.click());
     expect(requests[0].aborted).toBe(true);
     expect(document.querySelector('article')?.textContent).toContain('杭州');
+    expect(document.querySelector('.ct-read-time')).toBeNull();
+    const info = document.querySelector<HTMLButtonElement>('.ct-toolbar button[aria-label="时间依据与来源"]')!;
+    await act(async () => info.click());
     const source = document.querySelector('.ct-read-time');
     expect(source?.textContent).toBe('去哪儿时刻表 北京时间 12-14 00:57 读取');
     expect(source?.querySelector('time')?.dateTime).toBe('2026-12-14T00:57+08:00');
@@ -195,8 +198,10 @@ it('orders rail transfer before airport, surfaces leg risk upfront and avoids du
     const summaries = [...host.querySelectorAll('.ct-option summary')].map(el => el.textContent ?? '');
     expect(summaries[0]).toContain('虎门火车站 → 赛场');
     expect(summaries[1]).toContain('深圳宝安国际机场');
-    expect(summaries[2]).toContain('时间依据与来源');
-    expect(summaries[2]).toContain('去哪儿时刻表 北京时间 12-14 21:22 读取');
+    expect(summaries).toHaveLength(2);
+    expect(legs.map(leg => leg.getAttribute('aria-label'))).toEqual(['去程', '返程']);
+    expect(legs[0].querySelector('.ct-leg-id')?.textContent).toBe('12-19D931');
+    expect(legs[1].querySelector('.ct-leg-id')?.textContent).toBe('12-20D933');
   } finally {
     await act(async () => root.unmount());
     host.remove();

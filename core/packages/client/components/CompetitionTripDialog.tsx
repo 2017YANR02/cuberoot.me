@@ -11,8 +11,8 @@ import { localizeCompName } from '@/lib/comp-localize';
 import { cachedTrip, loadTrip, tripUrl } from '@/lib/competition-trip';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { formatUserError } from '@cuberoot/shared/user-error';
-import { CompetitionTripCard, TripHeader, type TripPreview } from './CompetitionTripCard';
-import { TripSkeleton } from './CompetitionTripLoader';
+import { CompetitionTripCard, TripHeader, TripSources, type TripPreview } from './CompetitionTripCard';
+import { CompetitionTripLoader } from './CompetitionTripLoader';
 
 export default function CompetitionTripDialog({ compId, initialOrigin, preview, onClosed }: {
   compId: string; initialOrigin: string; preview?: TripPreview; onClosed: () => void;
@@ -112,16 +112,21 @@ export default function CompetitionTripDialog({ compId, initialOrigin, preview, 
 
   return createPortal(<div ref={motionRef} className="ct-backdrop" {...backdrop}>
     <section className="ct-dialog" data-site-surface="panel" data-af-glass-optics="frosted"
-      role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      role="dialog" aria-modal="true" aria-labelledby={titleId}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && event.currentTarget.querySelector('.ct-sources [aria-expanded="true"]')) {
+          event.preventDefault();
+        }
+      }}>
       <div className="ct-toolbar">
         <div className="ct-toolbar-main">
           {headerName ? <div className="ct-meta">
             <h2 id={titleId}>{headerName}</h2>
             {headerDate && <span>{headerDate}</span>}
           </div> : <h2 id={titleId}>{t('路线', 'Routes')}</h2>}
-          {headerName && <p className="ct-subtitle">{t('路线规划', 'Route planner')}</p>}
         </div>
-        <button data-ct-button type="button" autoFocus={!!initialOrigin} onClick={close} aria-label={t('关闭','Close')}><X size={18}/></button>
+        {result && <TripSources trip={result.trip} sources={result.sources} name={headerName || result.trip.name}/>}
+        <button data-ct-button className="touch-target" type="button" autoFocus={!!initialOrigin} onClick={close} aria-label={t('关闭','Close')}><X size={18}/></button>
       </div>
       <div className="ct-scroll" ref={scrollRef} aria-busy={loading || refreshing}>
         {result && error && <p className="ct-inline-error" role="status">{error}</p>}
@@ -131,7 +136,7 @@ export default function CompetitionTripDialog({ compId, initialOrigin, preview, 
           <div className="ct-trip">
             {preview ? <TripHeader trip={{ ...preview, origin: request.origin, schedule: pendingSchedule }}
               name={preview.name} originEditor={originEditor} pending hideMeta={!!headerName}/> : <div className="ct-cities">{originEditor}</div>}
-            {loading && <TripSkeleton label={t('正在规划路线', 'Planning route')} local={preview?.destination === request.origin}/>}
+            {loading && <CompetitionTripLoader label={t('正在规划路线', 'Planning route')}/>}
           </div>
           {!loading && <p className="ct-message" role="status">
               {error || t('输入出发城市，查看往返方案。', 'Enter a city to see round trips.')}
