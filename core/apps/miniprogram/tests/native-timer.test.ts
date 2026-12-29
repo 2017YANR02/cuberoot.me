@@ -430,6 +430,25 @@ describe('native timer adapter', () => {
     timer.dispose();
   });
 
+  it('warns about inspection face turns but clears the warning when the solve begins', () => {
+    const { timer, at } = fixture();
+    timer.selectEvent('333bld');
+    timer.settings.inspectionSec = 15;
+    timer.setManualScrambles('F R U');
+    timer.receiveCube({ type: 'status', phase: 'connecting', brand: 'gan-v4' });
+    timer.receiveCube({ type: 'state', facelets: smartCubeTargetFacelets(timer.scramble)! });
+    timer.receiveCube({ type: 'status', phase: 'connected', brand: 'gan-v4' });
+    start(timer);
+    expect(timer.state.phase).toBe('inspecting');
+    expect(timer.inspectionFaceTurn).toBe(false);
+    timer.receiveCube({ type: 'move', move: 'R', deviceTs: 1000 });
+    expect(timer.inspectionFaceTurn).toBe(true);
+    at(3000); start(timer);
+    expect(timer.state.phase).toBe('running');
+    expect(timer.inspectionFaceTurn).toBe(false);
+    timer.dispose();
+  });
+
   it('arms only on matching cube state, starts on first move and stops on solved state', () => {
     const { timer, at } = fixture();
     timer.setManualScrambles('F R U');

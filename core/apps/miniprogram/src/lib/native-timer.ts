@@ -105,6 +105,7 @@ export class NativeTimer {
   private cubeQuaternion?: Quat;
   private cubeGripReference?: Quat;
   private cubeDisplayReference?: Quat;
+  inspectionFaceTurn = false;
   private lastPenalty: Penalty | null = null;
   private lastSolveId = '';
   private cubeBatchReason: 'none' | 'cube-state' | 'full' | null = null;
@@ -470,7 +471,14 @@ export class NativeTimer {
       onChange: () => this.emitChange('cube-state'),
       onMove: event => {
         if (!this.visible || !this.cubeActive) return;
+        const inspection = this.state.inspectionStartedAtMs;
         const outcome = this.solo.move(event);
+        // Only warn for live turns within the same inspection. The final scramble
+        // turn and the first move that starts a timed solve are both legal.
+        if (outcome.delivered && inspection !== null && this.state.inspectionStartedAtMs === inspection
+          && this.state.phase !== 'running' && /[UDFBLRMESudfblr]/.test(event.move)) {
+          this.inspectionFaceTurn = true;
+        }
         if (this.cubeQuaternion) {
           if (outcome.guidancePenultimate && this.settings.autoCalibrateGyro) {
             this.cubeGripReference = { ...this.cubeQuaternion };
@@ -852,6 +860,7 @@ export class NativeTimer {
     const before = this.state;
     const result = transitionTimer(this.state, action, { inspectionSec: this.settings.inspectionSec });
     this.state = result.state;
+    if (this.state.inspectionStartedAtMs === null || result.effects.includes('inspection-started') || result.effects.includes('run-started')) this.inspectionFaceTurn = false;
     this.autoReady.sync();
     this.sound?.onTransition(result);
     this.metronome?.sync(this.state.phase);
