@@ -154,14 +154,20 @@ export function useTimer(
         beginInspectionEffects(state.inspectionStartedAtMs ?? performance.now());
       } else if (effect === 'hold-started') {
         stopHoldTimer();
-        holdTimerRef.current = window.setTimeout(() => {
+        const delay = currentConfig().holdMs ?? (usesStackmatPads(getSettings()) ? STACKMAT_PAD_HOLD_MS : getSettings().holdMs);
+        const ready = () => {
+          holdTimerRef.current = null;
           const transition = transitionTimer(
             machineRef.current,
             { type: 'hold-ready' },
             currentConfig(),
           );
           commitState(transition.state);
-        }, currentConfig().holdMs ?? (usesStackmatPads(getSettings()) ? STACKMAT_PAD_HOLD_MS : getSettings().holdMs));
+          onSoundTransition(transition);
+        };
+        // A tap can release before the next task, even with a zero timeout.
+        if (delay === 0) ready();
+        else holdTimerRef.current = window.setTimeout(ready, delay);
       } else if (effect === 'hold-cancelled') {
         stopHoldTimer();
       } else if (effect === 'run-started') {
@@ -187,7 +193,7 @@ export function useTimer(
         setInspectionDisplayMs(0);
       }
     }
-  }, [beginInspectionEffects, beginRunEffects, commitState, currentConfig, stopHoldTimer, stopInspectionTick, stopTick]);
+  }, [beginInspectionEffects, beginRunEffects, commitState, currentConfig, onSoundTransition, stopHoldTimer, stopInspectionTick, stopTick]);
 
   const dispatch = useCallback((action: TimerMachineAction) => {
     const transition = transitionTimer(machineRef.current, action, currentConfig());

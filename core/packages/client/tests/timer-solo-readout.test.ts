@@ -6,14 +6,14 @@ import { useTimer, type TimerHandle } from '@/app/[lang]/timer/_shared/useTimer'
 import { createRunningClock } from '@/app/[lang]/timer/_shared/runningClock';
 import { SoloDigits, SoloTarget } from '@/app/[lang]/timer/_components/TimerReadout';
 
-vi.mock('@/app/[lang]/timer/_lib/sound', () => ({ timerSound: {} }));
+vi.mock('@/app/[lang]/timer/_lib/sound', () => ({ timerSound: { play: vi.fn(), cancelVoice: vi.fn() } }));
 vi.mock('@/app/[lang]/timer/_lib/settings', () => ({
   getSettings: () => ({ inspectionSec: 0 }),
   useSettings: () => ({ timerDisplayMode: 'digits' }),
 }));
 vi.mock('@cuberoot/timer-ui/timer-readout', () => ({ TimerReadout: ({ text }: { text: string }) => text }));
-vi.mock('@cuberoot/timer-ui', () => ({
-  useTimerSoundFeedback: () => () => {},
+vi.mock('@cuberoot/timer-ui', async (original) => ({
+  ...await original<typeof import('@cuberoot/timer-ui')>(),
   TimerTargetTime: ({ displayMs }: { displayMs: number }) => ' / ' + displayMs,
 }));
 
@@ -49,6 +49,37 @@ it('updates the solo digits and target locally while the host only handles phase
     expect(vi.getTimerCount()).toBe(0);
     act(() => timer.reset());
     expect(host.textContent).toBe('0');
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([0, 300])('arms at the %ims threshold and emits the start cue once on release', async holdMs => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  const root = createRoot(document.createElement('div'));
+  const sound = { play: vi.fn(), cancelVoice: vi.fn() };
+  let timer!: TimerHandle;
+  function Shell() {
+    timer = useTimer(undefined, undefined, () => ({ holdMs }), sound);
+    return null;
+  }
+  try {
+    await act(async () => root.render(createElement(Shell)));
+    act(() => {
+      timer.onPressDown();
+      if (holdMs > 0) {
+        vi.advanceTimersByTime(holdMs - 1);
+        expect(timer.snapshot().phase).toBe('holding');
+        vi.advanceTimersByTime(1);
+      }
+      expect(timer.snapshot().phase).toBe('ready');
+      timer.onPressUp();
+    });
+    expect(timer.phase).toBe('running');
+    expect(sound.play.mock.calls).toEqual([['start']]);
   } finally {
     await act(async () => root.unmount());
     vi.useRealTimers();
