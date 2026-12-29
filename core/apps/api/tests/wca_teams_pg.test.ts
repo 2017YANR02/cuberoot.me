@@ -33,6 +33,8 @@ describe.skipIf(!databaseUrl)('multiple WCA teams against PostgreSQL', () => {
     await mocks.db.unsafe(`CREATE TABLE wca_persons(wca_id VARCHAR(10) PRIMARY KEY, name TEXT, country_id TEXT);
       CREATE TABLE wca_countries(id TEXT PRIMARY KEY, iso2 TEXT);
       CREATE TABLE wca_person_ranks(wca_id TEXT, is_avg BOOLEAN, ranks_world INTEGER[]);
+      CREATE TABLE wca_results_flat(event_id TEXT, is_avg BOOLEAN, wca_id TEXT, value INTEGER);
+      CREATE INDEX wrf_wca_id ON wca_results_flat(event_id, is_avg, wca_id, value);
       CREATE TABLE wca_person_results(wca_id TEXT, event_id TEXT, average INTEGER, best INTEGER, comp_id TEXT, round_type_id TEXT, pos INTEGER, dual_round_pos INTEGER);
       INSERT INTO wca_persons VALUES ('2019WANY36', 'Yiheng Wang', 'China'), ('2023GENG02', 'Xuanyi Geng', 'China');
       INSERT INTO wca_countries VALUES ('China', 'CN');
@@ -41,7 +43,10 @@ describe.skipIf(!databaseUrl)('multiple WCA teams against PostgreSQL', () => {
         ('2019WANY36', '222', -1, 310, 'B', 'c', 1, NULL),
         ('2019WANY36', '222', 500, 351, 'C', 'b', 1, NULL),
         ('2019WANY36', '333bf', -1, -1, 'D', 'f', 1, NULL),
-        ('2019WANY36', '222', 450, 300, 'E', 'f', 1, 2);`);
+        ('2019WANY36', '222', 450, 300, 'E', 'f', 1, 2),
+        ('2019WANY36', '333', 470, 320, 'A', '1', 1, NULL);
+      INSERT INTO wca_results_flat SELECT event_id, true, wca_id, average FROM wca_person_results WHERE average > 0;
+      INSERT INTO wca_results_flat SELECT event_id, false, wca_id, best FROM wca_person_results WHERE best > 0;`);
     await mocks.db.unsafe(await migration('0268_wca_teams'));
     await mocks.db.unsafe(await migration('0305_wca_team_members_without_wca'));
     await mocks.db.unsafe(`INSERT INTO wca_person_teams(wca_id, team_id) VALUES ('2019WANY36', 2), ('2023GENG02', 1);
@@ -92,10 +97,12 @@ describe.skipIf(!databaseUrl)('multiple WCA teams against PostgreSQL', () => {
     expect(all.total).toBe(4); // Two WCA people plus two distinct non-WCA members with the same name.
     expect(all.members).toHaveLength(1);
     expect(all.members[0].wcaId).toBe('2019WANY36');
-    expect(all.members[0].championshipCount).toBe(2);
+    expect(all.members[0]).toMatchObject({ championshipCount: 2, competitionCount: 5, bestAverage: 351, bestSingle: 277 });
     expect(all.members[0].teams.map((team: { name: string }) => team.name)).toEqual(['魔域', 'Cubicle']);
     const second = await (await call('?directory=1&size=1&page=2')).json();
-    expect(second.members[0].wcaId).toBe('2023GENG02');
+    expect(second.members[0]).toMatchObject({ wcaId: '2023GENG02', bestAverage: 367, bestSingle: 251 });
+    const searchPage = await (await call('?directory=1&q=Geng&size=1')).json();
+    expect(searchPage).toMatchObject({ total: 1, members: second.members });
     for (const filter of ['2', String(cubicle.id), 'moyu']) {
       const data = await (await call('?directory=1&team=' + filter)).json();
       expect(data.total).toBe(1);
@@ -107,6 +114,20 @@ describe.skipIf(!databaseUrl)('multiple WCA teams against PostgreSQL', () => {
     const lookup = await (await call('?persons=2019WANY36')).json();
     expect(lookup.assignments).toHaveLength(2);
     expect(all.teams.find((team: { name: string }) => team.name === 'Cubicle').count).toBe(1);
+  });
+
+  it('sorts by fastest valid average before slicing, with WCA ID breaking ties', async () => {
+    const read = async (page: number) => (await (await call('?directory=1&size=1&page=' + page)).json()).members[0];
+    try {
+      await mocks.db`INSERT INTO wca_results_flat VALUES ('333', true, '2023GENG02', 351)`;
+      expect((await read(1)).wcaId).toBe('2019WANY36');
+      await mocks.db`INSERT INTO wca_results_flat VALUES ('333', true, '2023GENG02', 350)`;
+      expect(await read(1)).toMatchObject({ wcaId: '2023GENG02', bestAverage: 350 });
+      expect(await read(2)).toMatchObject({ wcaId: '2019WANY36', bestAverage: 351 });
+      expect(await read(3)).toMatchObject({ wcaId: null, bestAverage: null, competitionCount: 0 });
+    } finally {
+      await mocks.db`DELETE FROM wca_results_flat WHERE wca_id = '2023GENG02' AND is_avg AND value IN (350, 351)`;
+    }
   });
 
   it('removes only the deselected team and leaves other people untouched', async () => {

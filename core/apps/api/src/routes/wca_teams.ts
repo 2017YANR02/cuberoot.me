@@ -24,33 +24,42 @@ wcaTeamRoutes.get('/wca/teams', async (c) => {
     const params = [...relation.params, ...(search ? [pattern, pattern] : [])];
     const [teams, members, total] = await Promise.all([
       query<{ id: number; name: string; count: number }>(`SELECT t.id, t.name, COUNT(a.member_id)::int AS count FROM wca_teams t LEFT JOIN wca_person_teams a ON a.team_id = t.id GROUP BY t.id ORDER BY t.id`),
+      // wrf_wca_id gives one ordered index lookup per member. Aggregate all rounds only for this page.
       query(`WITH members AS (
           SELECT DISTINCT ON (COALESCE(a.wca_id, '@' || a.member_id)) a.*
           FROM wca_person_teams a LEFT JOIN wca_persons s ON s.wca_id = a.wca_id
           ${where} ORDER BY COALESCE(a.wca_id, '@' || a.member_id), a.member_id
+        ), page_members AS MATERIALIZED (
+          SELECT m.*, (
+            SELECT f.value FROM wca_results_flat f
+            WHERE f.event_id = '333' AND f.is_avg AND f.wca_id = m.wca_id AND f.value > 0
+            ORDER BY f.value LIMIT 1
+          ) AS best_average
+          FROM members m
+          ORDER BY best_average NULLS LAST, m.wca_id NULLS LAST, m.member_id LIMIT ? OFFSET ?
         )
         SELECT a.member_id AS "memberId", a.wca_id AS "wcaId", COALESCE(s.name, a.name, a.wca_id) AS name, co.iso2, t.id AS "teamId", t.name AS "teamName",
           (SELECT json_agg(json_build_object('id', mt.id, 'name', mt.name) ORDER BY mt.id)
            FROM wca_person_teams ma JOIN wca_teams mt ON mt.id = ma.team_id
            WHERE ma.wca_id = a.wca_id OR (a.wca_id IS NULL AND ma.member_id = a.member_id)) AS teams,
-          best.average AS "bestAverage", best.single AS "bestSingle",
+          a.best_average AS "bestAverage", best.single AS "bestSingle",
           best.competitions AS "competitionCount", best.wins AS "championshipCount",
           NULLIF(sr.ranks_world[${cubeRankIndex}], 0) AS "singleWorldRank",
           NULLIF(ar.ranks_world[${cubeRankIndex}], 0) AS "averageWorldRank"
-        FROM members a LEFT JOIN wca_persons s ON s.wca_id = a.wca_id JOIN wca_teams t ON t.id = a.team_id
+        FROM page_members a LEFT JOIN wca_persons s ON s.wca_id = a.wca_id JOIN wca_teams t ON t.id = a.team_id
         LEFT JOIN wca_countries co ON co.id = s.country_id
         LEFT JOIN wca_person_ranks sr ON sr.wca_id = s.wca_id AND sr.is_avg = FALSE
         LEFT JOIN wca_person_ranks ar ON ar.wca_id = s.wca_id AND ar.is_avg = TRUE
         LEFT JOIN LATERAL (
-          SELECT MIN(average) FILTER (WHERE event_id = '333' AND average > 0) AS average,
-            MIN(best) FILTER (WHERE event_id = '333' AND best > 0) AS single,
+          SELECT MIN(best) FILTER (WHERE event_id = '333' AND best > 0) AS single,
             COUNT(DISTINCT comp_id)::int AS competitions,
             COUNT(*) FILTER (WHERE round_type_id IN (${finalRoundSql}) AND COALESCE(dual_round_pos, pos) = 1 AND best > 0)::int AS wins
           FROM wca_person_results r WHERE r.wca_id = s.wca_id
         ) best ON TRUE
-        ORDER BY best.average ASC NULLS LAST, a.wca_id ASC NULLS LAST, a.member_id LIMIT ? OFFSET ?`, [...params, size, (page - 1) * size]),
+        ORDER BY a.best_average NULLS LAST, a.wca_id NULLS LAST, a.member_id`, [...params, size, (page - 1) * size]),
       query<{ count: number }>(`SELECT COUNT(DISTINCT COALESCE(a.wca_id, '@' || a.member_id))::int AS count FROM wca_person_teams a LEFT JOIN wca_persons s ON s.wca_id = a.wca_id ${where}`, params),
     ]);
+    if (members.length) c.header('Cache-Control', 'public, max-age=30, s-maxage=60');
     return c.json({ teams, members, total: total[0]?.count ?? 0, page, size });
   }
   const teams = await query<{ id: number; name: string }>('SELECT id, name FROM wca_teams ORDER BY id');
