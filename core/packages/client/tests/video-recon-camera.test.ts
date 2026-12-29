@@ -33,6 +33,7 @@ describe('camera reconstruction search', () => {
       publish({ status: 'solved', inferred_scramble: 'R y', steps: [
         { frame_index: 800, geometry_option_index: 1, state_moves: [] },
         { frame_index: frame, geometry_option_index: 0, state_moves: ["y'", "R'"] },
+        { frame_index: frame + 800, geometry_option_index: 0, state_moves: ['U'] },
       ] } as MoveSearchResult, true);
       if (retry) {
         await vi.waitFor(() => expect(createSearch).toHaveBeenCalledTimes(2));

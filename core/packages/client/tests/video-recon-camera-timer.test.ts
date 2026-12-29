@@ -266,7 +266,11 @@ it.each([false, true])('recovers measured poses after a terminal source error (d
       cameraRecordingReplay: { frames: [{ timestamp: 0.5006, result: { fittedPose: fit } }] },
       cameraRecordingResult: { status: 'solved',
         config: { scramble: 'R', fps: 1000, source_fps: 30, requested_start_seconds: 0 },
-        result: { status: 'solved', steps: [{ frame_index: 501, geometry_option_index: 0, state_moves: ["R'"] }] } },
+        result: { status: 'solved', inferred_scramble: 'R', steps: [
+          { frame_index: 501, geometry_option_index: 0, state_moves: ["R'"] },
+          // A bump in the ending footage, inside or beyond the late-fit allowance.
+          { frame_index: disconnected ? 1100 : 2500, geometry_option_index: 0, state_moves: ['U'] },
+        ] } },
     }),
     setScramble: (s: string) => order.push(s),
     reviewRecordedFile: (_: string, movie: File) => { expect(movie).toBe(file); order.push('review'); },

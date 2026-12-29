@@ -4,6 +4,11 @@ import { RECONSTRUCTION_TIMEOUT_MS, type MoveSearchResult } from './move-search-
 export const TIMER_TAIL_SECONDS = 0.3;
 export const TIMER_CAMERA_END_VIEW_SECONDS = 2;
 export const TIMER_SEARCH_LIMIT_MS = RECONSTRUCTION_TIMEOUT_MS;
+/** The longer post-stop recording is for pose evidence, not additional turns. */
+export function timerLastMoveFrame(stopSeconds: number, clockFps: number) {
+  return Math.round((stopSeconds + TIMER_TAIL_SECONDS) * clockFps);
+}
+
 export type Penalty = 'none' | '+2' | 'DNF';
 export interface TimerReconstructionResult {
   status: 'collecting' | 'waiting' | 'queued' | 'searching' | 'solved' | 'failed';

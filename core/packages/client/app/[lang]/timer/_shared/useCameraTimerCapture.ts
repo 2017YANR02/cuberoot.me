@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EventId, Solve, SolveMove } from '@cuberoot/shared/timer';
 import { closeVideoCamera, requestVideoCamera, type VideoCameraInput } from '@/lib/video-recon/engine/camera-source';
 import { startCameraRecording } from '@/lib/video-recon/engine/camera-recording';
-import { TIMER_CAMERA_END_VIEW_SECONDS, TIMER_TAIL_SECONDS, type TimerReconstructionResult } from '@/lib/video-recon/engine/cube-timer';
+import { TIMER_CAMERA_END_VIEW_SECONDS, timerLastMoveFrame, type TimerReconstructionResult } from '@/lib/video-recon/engine/cube-timer';
 import type { MeasuredCubeFrame } from '@/lib/video-recon/engine/projected-cube';
 import type { TimerReplayFrame } from '@/lib/video-recon/engine/timer-replay';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
@@ -34,7 +34,7 @@ async function cameraTimerReview(result: TimerReconstructionResult, elapsedMs: n
   const stop = config.requested_start_seconds + elapsedMs / 1000;
   // Extra camera frames can confirm the ending, but turns made after the timed
   // solve (allowing for a frame arriving late) do not belong to the score.
-  const lastMoveFrame = Math.round((stop + TIMER_TAIL_SECONDS) * config.fps);
+  const lastMoveFrame = timerLastMoveFrame(stop, config.fps);
   const timedSteps = search.steps.filter(step => step.frame_index <= lastMoveFrame);
   const { observeVideoSolve, analyzeVideoSolve } = await import('@/lib/video-recon/solve-analysis');
   const { buildColorTimeline } = await import('@/lib/video-recon/engine/cube-colors');
@@ -175,7 +175,8 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
         }
         if (scramble.trim() && result?.config && result.result?.inferred_scramble) {
           const { alignKnownOpening } = await import('@/lib/video-recon/engine/known-opening');
-          const checked = await alignKnownOpening(scramble, result.result);
+          const stop = result.config.requested_start_seconds + elapsedMs / 1000;
+          const checked = await alignKnownOpening(scramble, result.result, timerLastMoveFrame(stop, result.config.fps));
           result = checked ? { ...result, config: { ...result.config, scramble }, result: checked } : undefined;
         }
         const recovered = result && await cameraTimerReview(result, elapsedMs, result.poses, languageRef.current);

@@ -2,7 +2,7 @@ import type { FrameResult } from './detector';
 import type { MoveSearchConfig, MoveSearchResult } from './move-search-types';
 import type { FittedPose } from './pose-types';
 import { createSearchConfig } from '../pose-fitter/runtime/reconstruction-policy.mjs';
-import { TIMER_TAIL_SECONDS, TIMER_SEARCH_LIMIT_MS } from './cube-timer';
+import { TIMER_TAIL_SECONDS, TIMER_SEARCH_LIMIT_MS, timerLastMoveFrame } from './cube-timer';
 import type { TimerReconstructionResult } from './cube-timer';
 import { alignKnownOpening } from './known-opening';
 
@@ -165,7 +165,7 @@ export class TimerReconstruction {
     const opening = window.knownOpening;
     if (!opening || window.stop === undefined) return;
     this.pauseDeadline(window);
-    const lastMoveFrame = Math.round((window.stop + TIMER_TAIL_SECONDS) * window.config.fps);
+    const lastMoveFrame = timerLastMoveFrame(window.stop, window.config.fps);
     const verified = await alignKnownOpening(opening.scramble, result, lastMoveFrame).catch(() => undefined);
     if (window.disposed || window.knownOpening !== opening) return;
     if (!verified) {
