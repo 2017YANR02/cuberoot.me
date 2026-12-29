@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Image as ImageIcon } from '@app-foundation/icons/lucide';
 import { parseAsString, useQueryState } from 'nuqs';
 import { apiUrl } from '@/lib/api-base';
 import { publicCompetitionPath, safeCompetitionReturn } from '@/lib/competition-return';
@@ -147,9 +148,10 @@ export default function CompetitionVerifyPage() {
   }
   const automaticCheck = !showImage && !error && !autoFailure;
   return <main className="competition-verification">
-    <header><span>CubeRoot</span></header>
-    <section data-site-surface={automaticCheck ? undefined : 'panel'}>
+    <section>
       {automaticCheck && <LightBridge active={!!challenge && 'sitekey' in challenge} />}
+      {!showImage && !autoFailure && <h1>{t('CubeRoot 安全验证', 'CubeRoot verification')}</h1>}
+      {automaticCheck && challenge && <p>{t('验证通过后将自动返回原页面。', 'You’ll return to the previous page after verification.')}</p>}
       {challenge && 'sitekey' in challenge ? <>
         {error ? <>
             <p role="alert">{error}</p>
@@ -159,10 +161,13 @@ export default function CompetitionVerifyPage() {
               <h1>{t('自动验证未完成', 'Verification could not finish')}</h1>
               <p role="alert">{t('请重试，或改用图片验证码。', 'Try again or use an image code.')}</p>
               {autoFailure.reference && <p className="competition-verification-note">{t('查询编号', 'Reference')} {autoFailure.reference}</p>}
-            </> : <Turnstile challenge={challenge} onToken={token => void submit(token)} onError={automaticFailure} />}
-            {busy ? <p role="status">{t('正在确认验证结果…', 'Checking verification…')}</p> : <div className="competition-verification-options">
+            </> : <Turnstile challenge={challenge} checking={busy} onToken={token => void submit(token)} onError={automaticFailure} />}
+            {!busy && <div className="competition-verification-options">
               {autoFailure && <button className="competition-verification-action" type="button" onClick={() => window.location.reload()}>{t('重新自动验证', 'Retry automatic verification')}</button>}
-              <button className="btn-secondary" type="button" onClick={() => void refresh(true)}>{t('改用图片验证码', 'Use an image code instead')}</button>
+              <button className="btn-secondary" type="button" onClick={() => void refresh(true)}>
+                <ImageIcon size={16} aria-hidden="true" />
+                {t('改用图片验证码', 'Use an image code instead')}
+              </button>
             </div>}
           </>}
       </> : !showImage ? <>

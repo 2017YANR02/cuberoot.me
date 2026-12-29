@@ -1,6 +1,6 @@
 'use client';
 import { fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
-import { hasTrainingSolution, timerSupportsStageSolver, timerManualEntryCopy } from '@cuberoot/shared/timer';
+import { type QuickCrossChange, hasTrainingSolution, timerSupportsStageSolver, timerManualEntryCopy } from '@cuberoot/shared/timer';
 import { useTimerLiveShare, useTimerSessionHistory, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
 import { useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { captureTimerLiveAttempt, timerLiveCompletedAttempt, timerLiveSolveDetail, type TimerLiveCompletion } from '@cuberoot/shared/timer/live-share';
@@ -642,7 +642,10 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const sessionSnapshot = useMemo(() => getSessionSnapshot(), [byEvent]);
   const activeSessionId = sessionSnapshot.activeSessionId;
   useAutomaticTimerSession(event, !guided && settings.autoSessionForEvent, reloadActiveSession);
-  const selectEvent = useCallback((nextEvent: EventId) => {
+  const pendingCross = useRef<QuickCrossChange | null>(null);
+  const selectEvent = useCallback((nextEvent: EventId, quick?: QuickCrossChange) => {
+    if (quick && nextEvent === event) updateSettings({ ...quick.settings, scrambleSource: quick.source });
+    pendingCross.current = nextEvent !== event && quick ? quick : null;
     if (nextEvent === event) return;
     if (!guided && !settings.autoSessionForEvent) selectSessionForEvent(nextEvent, false);
     void setEvent(nextEvent);
@@ -728,11 +731,15 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       if (event !== queryEvent) void setEvent(event);
       clearEntrySessionEvent(null);
     }
+    // Apply a shortcut after automatic session selection, never to the outgoing event.
+    const quick = event === '333' ? pendingCross.current : null;
+    if (quick) pendingCross.current = null;
     if (switching && saved) {
       const { scramble222Mode, scramble222Type, ivyMode: savedIvyMode, ...patch } = saved;
+      if (quick) Object.assign(patch, quick.settings, { scrambleSource: quick.source });
       // Explicit entry links take precedence over the last session. Subsequent
       // switches replace the route and all source fields together.
-      const next = first ? event : getSelectedSessionEvent(activeSessionId, event, settings.autoEventForSession);
+      const next = first || quick ? event : getSelectedSessionEvent(activeSessionId, event, settings.autoEventForSession);
       if (!first && next !== queryEvent) void setEvent(next);
       if (first && sourceParam !== null) {
         patch.scrambleSource = soloEntrySource(patch.scrambleSource, sourceParam);
@@ -747,6 +754,10 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       if (savedIvyMode) setIvyMode(savedIvyMode);
       setMode222(scramble222Mode);
       updateSettings(patch);
+      return;
+    }
+    if (quick) {
+      updateSettings({ ...quick.settings, scrambleSource: quick.source });
       return;
     }
     if (switching && !first) {

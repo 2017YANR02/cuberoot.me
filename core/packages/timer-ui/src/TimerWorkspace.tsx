@@ -31,7 +31,7 @@ export function TimerWorkspace({ active = true, portraitSolver = false, panelOpe
   /** Opt into the same bounded Solo canvas on Web and installed hosts. */
   soloLayout?: SoloLayout;
 }) {
-  const expandedSpacing = soloLayout && (['scrambleGap', 'sourceGap', 'timerGap', 'cubeGap'] as const)
+  const expandedSpacing = soloLayout && (['scrambleGap', 'sourceGap', 'hintGap', 'timerGap', 'cubeGap'] as const)
     .some(key => soloLayout[key] > DEFAULT_SOLO_LAYOUT[key]);
   const wide = useTimerWideLayout({ useHostContent: true });
   const host = useHostViewportLayout();

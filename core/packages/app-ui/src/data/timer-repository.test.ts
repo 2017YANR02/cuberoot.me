@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_TIMER_BACKUP_BYTES,
   resetTimerStoreSettings,
+  quickCrossChange,
   TIMER_SCRAMBLE_CLICK_ACTIONS,
   activeTimerSolves,
   createTimerManualEntryDraft,
@@ -823,6 +824,23 @@ describe('mobile timer repository contract', () => {
     expect(data.database.activeSessionId).toBe(firstId);
     expect(data.database.sessions.find((session) => session.id === firstId)?.event).toBe('fto');
     expect(data.settings.event).toBe('fto');
+  });
+
+  it('applies quick Cross settings to the destination session even when returning from a different puzzle', async () => {
+    const { repo } = repository();
+    const initial = await repo.load();
+    const id = initial.database.activeSessionId;
+    await repo.setSessionEvent(id, '333');
+    await repo.updateSessionSource(id, 'wca');
+    await repo.createSession('Pocket', '222');
+    await repo.updateSettings({ autoSessionForEvent: true });
+    const selected = await repo.selectEvent('333', quickCrossChange({ stage: 'xcross', colors: 'WY', level: null }, 'medium', 'random'));
+    expect(selected.database.activeSessionId).toBe(id);
+    expect(selected.database.sessions.find(s => s.id === id)?.scrambleSettings)
+      .toMatchObject({ scrambleSource: 'random', genDiffStage: 'xcross', genDiffColors: 'WY', genDiffSteps: [7] });
+    const same = await repo.selectEvent('333', quickCrossChange({ stage: 'xxxxcross', colors: 'W', level: null }, 'medium', 'random'));
+    expect(same.database.sessions.find(s => s.id === id)?.scrambleSettings)
+      .toMatchObject({ scrambleSource: 'wca', wcaDiffStage: 'xxxxcross', wcaDiffColors: 'W', wcaDiffSteps: [13] });
   });
 
   it('does not change the selected event when deleting an inactive session', async () => {

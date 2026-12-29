@@ -1,38 +1,82 @@
-.competition-verification { max-width: 480px; margin: 0 auto; padding: 32px 20px 64px; color: var(--foreground); }
-.competition-verification header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 48px; }
-.competition-verification section { padding-block: 28px; text-align: center; }
-.competition-verification section[data-site-surface="panel"] { padding-inline: 28px; border: 1px solid var(--border-default); border-radius: 20px; }
-.competition-verification h1 { margin: 0 0 16px; font-size: 26px; }
-.competition-verification p { line-height: 1.7; color: var(--muted-foreground); }
+.competition-verification {
+  --verification-gap: clamp(14px, 2.6svh, 24px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  box-sizing: border-box;
+  min-height: calc(100dvh - var(--page-safe-top, 0px) - var(--page-safe-bottom, 0px));
+  padding: var(--verification-gap) clamp(10px, 3vw, 20px);
+  color: var(--foreground);
+  text-align: center;
+}
+/* The illustration and title share one column below the native status bar. */
+:root:is([data-installed-subpage-top], [data-native-subpage-top]) [data-installed-route] main.competition-verification {
+  padding-top: calc(var(--tools-safe-top, 0px) + var(--verification-gap));
+}
+:root:is([data-installed-subpage-top], [data-native-subpage-top]) .competition-verification h1[data-embedded-top-row] {
+  margin: 0;
+  min-height: 0;
+  max-width: 100%;
+}
+.competition-verification section { width: min(100%, 360px); overflow-wrap: anywhere; }
+.competition-verification h1 { margin: 0; font-size: clamp(22px, 4vw, 26px); line-height: 1.3; font-weight: 650; }
+.competition-verification p { margin: 8px 0 0; line-height: 1.55; font-size: 15px; color: var(--muted-foreground); }
 .competition-verification-image { display: flex; justify-content: center; align-items: center; min-height: 76px; margin: 24px 0 8px; }
 .competition-verification-image img { max-width: 100%; height: auto; border-radius: 8px; }
-.competition-verification-action { appearance: none; font: inherit; cursor: pointer; border: 1px solid var(--border-default); background: var(--card); color: var(--foreground); padding: 8px 14px; border-radius: 8px; }
+.competition-verification-action, .competition-verification-options .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 0;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--foreground);
+  background: var(--secondary);
+  cursor: pointer;
+}
+.competition-verification section > .competition-verification-action { margin-top: var(--verification-gap); }
+.competition-verification-action:focus-visible, .competition-verification-options .btn-secondary:focus-visible { color: var(--accent); }
 .competition-verification-action:disabled { opacity: 0.5; cursor: default; }
 .competition-verification label { display: block; margin: 24px 0 8px; }
 .competition-verification-input { position: relative; }
-.competition-verification-code { width: 100%; box-sizing: border-box; border: 1px solid var(--input); border-radius: 8px; background: var(--background); color: var(--foreground); padding: 12px 40px; font: inherit; letter-spacing: 0.15em; text-align: center; }
+.competition-verification-code { width: 100%; box-sizing: border-box; border: 1px solid var(--input); border-radius: 12px; background: var(--background); color: var(--foreground); padding: 12px 40px; font: inherit; font-size: 18px; letter-spacing: 0.15em; text-align: center; }
 .competition-verification #competition-code-status { min-height: 1.7em; color: var(--destructive); font-size: 14px; }
-.competition-verification .competition-verification-submit { width: 100%; background: var(--primary); color: var(--primary-foreground); padding: 12px; }
-.competition-verification-note { font-size: 13px; margin-bottom: 0; }
-.competition-verification section:not([data-site-surface]) { padding-block: 0; }
+.competition-verification .competition-verification-submit, .competition-verification-options .competition-verification-action { width: 100%; background: var(--primary); color: var(--primary-foreground); }
+.competition-verification .competition-verification-note { font-size: 13px; margin-top: 14px; }
 .competition-verification-bridge {
   display: grid;
   width: min(100%, 360px, 52svh);
   aspect-ratio: 5 / 3;
-  margin: 0 auto 20px;
+  margin: 0 auto var(--verification-gap);
   border-radius: 24px;
   overflow: hidden;
   pointer-events: none;
 }
 .competition-verification-bridge > * { grid-area: 1 / 1; width: 100%; min-width: 0; height: 100%; min-height: 0; }
 .competition-verification-bridge video:not([data-playing]) { opacity: 0; }
-.competition-verification-widget { display: grid; grid-template-columns: 100%; place-items: center; min-height: 65px; margin-bottom: 20px; }
+.competition-verification-widget {
+  display: grid;
+  grid-template-columns: 100%;
+  place-items: center;
+  min-height: 65px;
+  margin-top: var(--verification-gap);
+  font-size: 15px;
+  color: var(--muted-foreground);
+}
 .competition-verification-widget > * { grid-area: 1 / 1; }
-.competition-verification-widget > div { width: 100%; display: flex; justify-content: center; }
-.competition-verification-options .btn-secondary { font-size: 14px; min-height: 44px; }
+.competition-verification-widget > div {
+  width: 100%;
+  line-height: 0;
+  clip-path: inset(1.5px 1.5px 1px round 10px);
+}
+.competition-verification-widget > div[data-size="compact"] { max-width: 150px; }
+.competition-verification-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: var(--verification-gap); }
 @media (max-height: 560px) {
-  .competition-verification { padding-block: 12px; }
-  .competition-verification header { margin-bottom: 4px; }
+  .competition-verification { --verification-gap: 12px; }
   .competition-verification-bridge { width: min(100%, 43svh); margin-bottom: 8px; }
 }
-.competition-verification-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }

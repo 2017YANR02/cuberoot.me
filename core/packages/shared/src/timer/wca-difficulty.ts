@@ -1,5 +1,3 @@
-import { TIMER_CROSS_DEFAULT_COLORS, timerCrossColors } from './cross-difficulty';
-export * from './cross-difficulty';
 import {
   LENGTH_VARIANT,
   WHOLE_VARIANT,
@@ -45,7 +43,7 @@ export const DEFAULT_TIMER_WCA_DIFFICULTY_SETTINGS: TimerWcaDifficultySettings =
   wcaDifficultyOn: false,
   wcaDiffVariant: 'std',
   wcaDiffStage: 'cross',
-  wcaDiffColors: TIMER_CROSS_DEFAULT_COLORS,
+  wcaDiffColors: 'BGORWY',
   wcaDiffSteps: [],
   wcaDiffMerged: true,
 };
@@ -88,7 +86,7 @@ export function normalizeTimerWcaDifficultySettings(
       value?.wcaDiffStage,
       DEFAULT_TIMER_WCA_DIFFICULTY_SETTINGS.wcaDiffStage,
     ),
-    wcaDiffColors: normalizeTimerColorSubsetKey(timerCrossColors(value?.wcaDiffColors, value?.wcaDifficultyOn, value?.wcaDiffSteps)),
+    wcaDiffColors: normalizeTimerColorSubsetKey(value?.wcaDiffColors),
     wcaDiffSteps: normalizeSteps(value?.wcaDiffSteps),
     wcaDiffMerged: typeof value?.wcaDiffMerged === 'boolean'
       ? value.wcaDiffMerged
@@ -291,7 +289,7 @@ export function timerWcaDifficultyUiModel(
     );
   const [stepMin, stepMax] = bounds ?? [
     TIMER_WCA_DIFFICULTY_STEP_MIN,
-    // Deep cross stages extend beyond the generic 14-move catalog fallback.
+    // Do not clip deep Cross presets while the distribution is still loading.
     dataVariant === 'std' && (dataStage === 'xxxcross' || dataStage === 'xxxxcross') ? 20 : TIMER_WCA_DIFFICULTY_STEP_MAX,
   ];
   const savedMin = settings.wcaDiffSteps[0] ?? TIMER_WCA_DEFAULT_DIFFICULTY_RANGE[0];

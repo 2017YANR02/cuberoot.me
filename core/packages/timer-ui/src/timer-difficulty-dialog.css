@@ -132,4 +132,3 @@ body .timer-room-dialog.timer-difficulty-dialog .timer-difficulty-actions button
 }
 .timer-difficulty-labels > div { position: absolute; transform: translateX(-50%); }
 .timer-difficulty-labels > [data-selected] { color: var(--foreground); font-weight: 600; }
-.timer-difficulty-levels { display: flex; justify-content: center; margin-block-start: 12px; }

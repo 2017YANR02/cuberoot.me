@@ -1,6 +1,15 @@
-.trainer-case {
+/* Only the row spans the strip. Layout handles follow the visible hint. */
+.trainer-case-row {
   display: flex;
   flex-basis: 100%;
+  min-width: 0;
+  justify-content: center;
+}
+
+.trainer-case {
+  display: flex;
+  min-width: 0;
+  padding-inline: 20px;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: center;
@@ -8,7 +17,7 @@
   margin-top: 8px;
   color: var(--muted-foreground);
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: var(--timer-scramble-src-fs, 12px);
+  font-size: calc(16px * var(--solo-hint-scale, 1));
   line-height: 1.3;
   word-spacing: normal;
 }

@@ -236,7 +236,8 @@ export default function MobileEmbedBridge() {
       const pathname = window.location.pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '').replace(/\/$/, '') || '/';
       const frameHome = pathname === (surface === 'tools' ? '/' : '/account');
       if (surface === 'tools') applyToolsSearch(chrome, frameHome);
-      document.documentElement.toggleAttribute('data-installed-chat-tab', surface === 'tools' && pathname === '/chat');
+      const chatTab = surface === 'tools' && pathname === '/chat';
+      document.documentElement.toggleAttribute('data-installed-chat-tab', chatTab);
       const usesTop = Boolean(chrome?.top && (surface === 'tools' || frameHome));
       document.documentElement.toggleAttribute('data-installed-top-bar', usesTop);
       if (usesTop && surface === 'tools' && !frameHome && parentOrigin) {
@@ -259,7 +260,9 @@ export default function MobileEmbedBridge() {
         if ((side === 'bottom' ? usesBottom : usesTop) && value != null) rootStyle.setProperty(`--installed-chrome-${side}`, `${value}px`);
         else rootStyle.removeProperty(`--installed-chrome-${side}`);
       }
-      return Boolean(chrome && frameHome);
+      // The persistent chat header lives outside [data-installed-route], so the
+      // generic first-row observer cannot acknowledge the host's top guide.
+      return Boolean(chrome && frameHome) || (chatTab && usesTop);
     };
 
     const postNavigation = () => {

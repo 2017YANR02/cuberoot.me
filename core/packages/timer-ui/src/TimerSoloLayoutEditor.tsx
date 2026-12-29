@@ -14,6 +14,7 @@ const offsetSurface = '.timer-solo-main, .trainer-stage';
 const defaultSelectors = {
   scrambleGap: '.scramble-text',
   sourceGap: '.scramble-src-row',
+  hintGap: '.trainer-case',
   timerGap: '.timer-display-wrap',
   cubeGap: '.timing-surface-cube-frame',
 };
@@ -63,7 +64,7 @@ function layoutPreview(surface: HTMLElement, before: TimerSoloLayoutSettings, po
       { element: surface, property: '--solo-timer-scale', value: settings => String(settings.timerFontScale) },
     );
     const variables = { scrambleGap: 'scramble-gap', sourceGap: 'source-gap', timerGap: 'timer-gap',
-      cubeGap: 'cube-gap', sourceScale: 'source-scale', cubeScale: 'cube-scale' } as const;
+      hintGap: 'hint-gap', hintScale: 'hint-scale', cubeGap: 'cube-gap', sourceScale: 'source-scale', cubeScale: 'cube-scale' } as const;
     for (const key of Object.keys(variables) as (keyof typeof variables)[]) {
       for (const mode of ['solo', 'battle']) overrides.push({ element: surface, property: `--${mode}-${variables[key]}`,
         value: settings => `${settings.soloLayout[key]}${key.endsWith('Gap') ? 'px' : ''}` });

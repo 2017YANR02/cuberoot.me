@@ -1,5 +1,5 @@
 import type { DifficultyHost } from './NativeDifficultyDialog';
-import { TimerDifficultyEditor, difficultyColor, difficultyStage, useDifficultyVisibility } from './TimerDifficultyEditor';
+import { TimerDifficultyEditor, difficultyColor, difficultyMethod, useDifficultyVisibility } from './TimerDifficultyEditor';
 import { TimerMenuPresence } from './TimerMenuSurface';
 import BoolToggle from './BoolToggle';
 import './compact-select.css';
@@ -10,7 +10,7 @@ import {
   timerInclusiveRange,
   timerWcaDifficultyRangePatch,
   timerWcaDraftQuery,
-  timerCrossStage, timerCrossRange, timerCrossLevel, type TimerCrossLevel,
+  timerWcaDifficultyStagesOf,
   timerWcaDifficultyUiModel,
   timerWcaSupportsDifficulty,
   type TimerWcaDifficultyCatalog,
@@ -89,7 +89,6 @@ export function TimerWcaDifficultyConfig({
   const [catalog, setCatalog] = useState<TimerWcaDifficultyCatalog>(EMPTY_CATALOG);
   const [coverage, setCoverage] = useState<TimerWcaDifficultyCoverage>('idle');
   const [draft, setDraft] = useState<Partial<TimerWcaDifficultySettings> | null>(null);
-  const [level, setLevel] = useState<TimerCrossLevel>('medium');
   const difficultyTriggerRef = useRef<HTMLButtonElement>(null);
   const settings = { ...savedSettings, ...draft };
   const onChange = (patch: Partial<TimerWcaDifficultySettings>) => {
@@ -158,18 +157,22 @@ export function TimerWcaDifficultyConfig({
     normalized.wcaDiffMerged,
   ]);
 
+  // While editing, reuse the same correction for preview, native thumb moves
+  // and Apply. A closed dialog only needs it when the signatures change.
+  const draftPatch = draft && reconcileTimerWcaDifficultySettings(normalized, model);
   useEffect(() => {
-    if (draft) return;
-    const patch = reconcileTimerWcaDifficultySettings(normalized, model);
-    if (Object.keys(patch).length) persist(patch);
+    const patch = draftPatch ?? reconcileTimerWcaDifficultySettings(normalized, model);
+    if (Object.keys(patch).length) onChange(patch);
+    // Primitive signatures prevent a host-created settings object from
+    // retriggering normalization with no semantic change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modelSignature, settingsSignature, draft]);
+  }, [modelSignature, settingsSignature]);
 
   const canPreview = draft !== null && !disabled && model.canDifficulty && !model.locked;
-  const depths = timerInclusiveRange(model.stepMin, model.stepMax);
-  const selection = () => ({
+  const selection = (value?: [number, number]) => ({
     ...draft,
-    ...timerWcaDifficultyRangePatch(settings, model, timerCrossRange(model.dataStage, level, depths)),
+    ...draftPatch,
+    ...timerWcaDifficultyRangePatch(settings, model, value),
   });
   const preview = canPreview ? timerWcaDraftQuery(wcaEventId, { ...settings, ...selection() }, savedSettings) : '';
   const cancelPreview = useRef<(() => void) | undefined>(undefined);
@@ -183,17 +186,14 @@ export function TimerWcaDifficultyConfig({
 
   const colorOption = timerColorSubsetOption(normalized.wcaDiffColors);
 
-  const toggle = () => {
-    if (draft) return setDraft(null);
-    const stage = timerCrossStage(normalized.wcaDiffVariant === 'std' ? normalized.wcaDiffStage : '').id;
-    setLevel(stage === normalized.wcaDiffStage ? timerCrossLevel(stage, normalized.wcaDiffSteps, depths) : 'medium');
-    setDraft({ wcaDifficultyOn: true, wcaDiffVariant: 'std', wcaDiffStage: stage });
-  };
+  const variantModel = (variant: string, stage?: string) => timerWcaDifficultyUiModel(wcaEventId, {
+    ...normalized, wcaDiffVariant: variant, ...(stage && { wcaDiffStage: stage }),
+  }, catalog, coverage);
 
   const difficultyToggle = (
     <button ref={difficultyTriggerRef} type="button" className="timer-difficulty-trigger" aria-haspopup="dialog"
       aria-expanded={draft !== null} data-active={(!model.locked && savedSettings.wcaDifficultyOn) || undefined}
-      onClick={toggle} disabled={disabled}>
+      onClick={() => setDraft(current => current ? null : { wcaDifficultyOn: true })} disabled={disabled}>
       {labels.difficulty}
     </button>
   );
@@ -226,11 +226,25 @@ export function TimerWcaDifficultyConfig({
           fields={normalized.wcaDifficultyOn ? [
             ...(model.showColors ? [{ ...difficultyColor(colorOption.key, language, wcaDiffColors => onChange({ wcaDiffColors }),
               labels.colorSubsetAriaLabel), disabled: model.locked }] : []),
-            difficultyStage(model.dataStage, language, wcaDiffStage => onChange({ wcaDiffStage })),
+            difficultyMethod({ method: model.uiVariant, stage: model.dataStage, methods: model.variantOptions,
+              isZh: language === 'zh', stagesDisabled: model.locked, stagesOf: timerWcaDifficultyStagesOf }, (variant, stage) => {
+                const next = variantModel(variant, stage);
+                onChange({ wcaDiffVariant: next.dataVariant, wcaDiffStage: next.dataStage });
+              }),
           ] : []}
-          level={level} onLevel={setLevel}
+          range={normalized.wcaDifficultyOn && !model.locked ? { min: model.stepMin, max: model.stepMax,
+            marks: model.marks, value: [...model.selectedRange],
+            ariaLabel: model.isLength ? labels.scrambleLengthRangeAriaLabel : labels.rangeAriaLabel } : undefined}
           notice={model.locked ? { text: labels.unindexedCompetition } : undefined}
-          onApply={() => persist(selection())}
+          onRange={value => onChange({ wcaDiffSteps: timerInclusiveRange(...value) })}
+          onPreviewRange={nativeDifficulty && canPreview ? value => {
+            // UIKit owns the moving thumb. Updating the dialog mid-drag would
+            // replace its native view, so just pass the pending range to HTTP.
+            cancelPreview.current?.();
+            const query = timerWcaDraftQuery(wcaEventId, { ...settings, ...selection(value) }, savedSettings);
+            if (query) cancelPreview.current = adapter.prepareRandom?.(query);
+          } : undefined}
+          onApply={value => persist(selection(value))}
           onClear={() => persist({ wcaDifficultyOn: false })} onClose={() => setDraft(null)} />
       )}</TimerMenuPresence>
     </>

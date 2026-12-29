@@ -23,7 +23,7 @@ import { applyOrientation } from '@cuberoot/shared/smart-cube/orientation';
 import { TimerTrainingSolution, timerTrainingSummaries, useTimerPracticeChoices } from '@cuberoot/timer-ui';
 import { createPortal } from 'react-dom';
 import { useTimerWcaCompetitionFilters, TimerPracticeContentPicker, TimerPracticeMethodPicker, TimerResultsBody, TimerResultsTabs, TimerSoloLayoutEditor } from '@cuberoot/timer-ui';
-import { practiceDestination, trainingEventForTarget, type PracticeDestination, timerBattleTrainingQuery, timerPracticeContents, selectedTimerPracticeContent, type TimerPracticeContent } from '@cuberoot/shared/timer';
+import { type QuickCrossChange, practiceDestination, trainingEventForTarget, type PracticeDestination, timerBattleTrainingQuery, timerPracticeContents, selectedTimerPracticeContent, type TimerPracticeContent } from '@cuberoot/shared/timer';
 import { TimerBattleRoundReplays } from '@cuberoot/timer-ui/battle-round-replays';
 import { SiteCorners } from "@2017yanr02/continuous-corners/react";
 import { shareOrDownloadBackup } from './file-export';
@@ -5329,9 +5329,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [announce, applyStoreSnapshot, canSwitchScramble, copy.actionFailed, copy.finishAttemptFirst, invalidateCurrentScramble, recoverLatestStoreSnapshot, sourceControlsEnabled]);
 
   const eventRequest = useRef<SnapshotRevision | null>(null);
-  const selectTimerEvent = useCallback((id: string) => {
+  const selectTimerEvent = useCallback((id: string, quick?: QuickCrossChange) => {
     const nextEvent = timerEventIdFromSelector(id);
-    if (!nextEvent || nextEvent === (pendingMenuEventRef.current ?? activeEvent)) return;
+    if (!nextEvent || (!quick && nextEvent === (pendingMenuEventRef.current ?? activeEvent))) return;
     if (timer.machine.phase === 'running') {
       announce(copy.finishAttemptFirst);
       return;
@@ -5342,11 +5342,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     timer.cancelArm();
     const revision = storeSnapshotGateRef.current.beginMutation();
     eventRequest.current = revision;
-    void repository.selectEvent(nextEvent).then((data) => {
+    const selection = quick ? repository.selectEvent(nextEvent, quick) : repository.selectEvent(nextEvent);
+    void selection.then((data) => {
       const committed = storeSnapshotGateRef.current.commitIfLatest(revision, data, (latest) => {
         invalidateCurrentScramble();
         timer.reset();
         applyStoreSnapshot(latest);
+        if (quick) {
+          setScrambleSource(quick.source);
+          setPractice(null);
+          setTimerMode(1);
+        }
       });
       if (committed && !timerSupportsSmartCubeAutoTiming(nextEvent) && smartCube.phase === 'connected') {
         void pool.disconnectAll();
@@ -5361,6 +5367,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       endTimerContextMutation();
     });
   }, [activeEvent, announce, applyStoreSnapshot, beginTimerContextMutation, copy.actionFailed, copy.finishAttemptFirst, endTimerContextMutation, invalidateCurrentScramble, recoverLatestStoreSnapshot, smartCube, timer]);
+
+  const startQuickCross = (quick: QuickCrossChange) => selectTimerEvent('333', quick);
 
   openSoloPractice.current = params => {
     const event = timerEventIdFromSelector(params.get('event') ?? '');
@@ -6800,7 +6808,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           <InstalledPractice key={practice.route + '/' + (auth.session?.user.uid ?? 'guest')}
             turn={practiceTurn} gyro={{ quatRef: smartCubeQuatRef, sensorBasis: sensorBasisForBrand(smartCube.model),
               mirror: mirrorForBrand(smartCube.model), calibrateToken: smartCubeCalibration }}
-            destination={practice} language={language} active={view === 'timer'} settings={store!.settings}
+            onDifficulty={startQuickCross} destination={practice} language={language} active={view === 'timer'} settings={store!.settings}
             owner={String(auth.session?.user.uid ?? 'guest')} token={auth.session?.token}
             facelets={smartCube.phase === 'connected' ? smartCube.facelets : null} orientation={store!.settings.preScrT}
             entries={practiceEntries} entry={selectedTimerPracticeContent(practiceEntries, practiceEvent, null, practice.target, practice.params.get('train.sets'), practice.params)}
@@ -6956,6 +6964,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         stage={{
           className: "mobile-timer-stage timer-view",
           quickPractice: <TimerQuickPractice language={language} disabled={!sourceControlsEnabled}
+            settings={store!.settings} source={activeEvent === '333' ? scrambleSource : undefined} onDifficulty={startQuickCross}
             open={openOverlay === TIMER_OVERLAY_IDS.quickPractice} onOpenChange={handleTimerOverlayOpenChange}
             onSelect={openToolsRoute} />,
           rankings: store!.settings.rankScopes.length > 0 && rankVisible && solves.length > 0
@@ -7028,10 +7037,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                       disabled={!sourceControlsEnabled}
                       language={language}
                       onChange={updateRandomDifficultySettings}
-                      onWca={patch => {
-                        updateWcaSourceSettings(patch);
-                        setScrambleSource('wca');
-                      }}
                       settings={randomDifficultySettings}
                       toggleSlot={wcaDifficultyToggleSlot}
                     />

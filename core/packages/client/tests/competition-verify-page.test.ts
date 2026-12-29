@@ -81,6 +81,14 @@ vi.mock('next/script', async () => {
 it.each(['pass', 'blocked-cookie', 'blocked-app', 'script-error', 'provider-down'] as const)('handles Turnstile %s without a redirect loop', async scenario => {
   const replace = vi.fn();
   const reload = vi.fn();
+  let resize!: (width: number) => void;
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: (entries: { contentRect: { width: number } }[]) => void) {
+      resize = width => callback([{ contentRect: { width } }]);
+    }
+    observe() { resize(0); }
+    disconnect() {}
+  });
   const render = vi.fn().mockReturnValue('widget');
   const remove = vi.fn();
   if (scenario === 'blocked-app') route.returnTo = '/zh/wca/comp/Example2026?view=results#round';
@@ -100,8 +108,18 @@ it.each(['pass', 'blocked-cookie', 'blocked-app', 'script-error', 'provider-down
     expect(host.querySelector('input')).toBeNull();
     expect(host.querySelector<HTMLVideoElement>('video[playsinline][loop]')?.muted).toBe(true);
     expect(fetcher.mock.calls[1][0]).toBe('/v1/competition-access/challenge?v=2');
+    expect(render).not.toHaveBeenCalled();
+    const width = scenario === 'script-error' ? 280 : 360;
+    await act(async () => resize(width));
     const options = render.mock.calls[0][1];
-    expect(options).toMatchObject({ sitekey: 'site', cData: 'nonce', action: 'competition_access', appearance: 'always' });
+    expect(options.size).toBe(width === 280 ? 'compact' : 'flexible');
+    expect(options).toMatchObject({ sitekey: 'site', cData: 'nonce', action: 'competition_access', appearance: 'interaction-only' });
+    expect(host.textContent).toContain('正在自动验证');
+    if (scenario === 'pass') {
+      await act(async () => options['before-interactive-callback']());
+      expect(host.textContent).not.toContain('正在自动验证');
+      await act(async () => options['after-interactive-callback']());
+    }
     await act(async () => {
       if (scenario === 'script-error') options['error-callback']('error');
       else options.callback('one-use-token');
@@ -110,7 +128,8 @@ it.each(['pass', 'blocked-cookie', 'blocked-app', 'script-error', 'provider-down
     expect(render).toHaveBeenCalledTimes(1);
     if (scenario !== 'script-error') expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({ id: 'nonce', turnstileToken: 'one-use-token' });
     if (scenario === 'pass') {
-      // Keep Cloudflare's success state visible until navigation unmounts the page.
+      // Keep the widget mounted until navigation, even if the challenge hides itself.
+      expect(host.textContent).toContain('正在确认验证结果');
       expect(remove).not.toHaveBeenCalled();
       expect(host.contains(render.mock.calls[0][0])).toBe(true);
       expect(host.querySelector('button')).toBeNull();

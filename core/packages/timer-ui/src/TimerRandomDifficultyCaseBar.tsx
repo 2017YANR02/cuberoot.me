@@ -94,32 +94,34 @@ export function TimerRandomDifficultyCaseBar({
   const labels = timerRandomDifficultyCaseLabels(spec, depth, language);
 
   return (
-    <div
-      className="trainer-case"
-      data-no-timer
-      onClick={(event) => event.stopPropagation()}
-    >
-      <span className="trainer-case-what">
-        {labels.label}
-        <span className="trainer-case-depth">{labels.depth}</span>
-      </span>
-      <button
-        className="trainer-case-reveal"
-        disabled={disabled || busy}
-        onClick={(event) => { event.stopPropagation(); void reveal(); }}
-        type="button"
+    <div className="trainer-case-row">
+      <div
+        className="trainer-case"
+        data-no-timer
+        onClick={(event) => event.stopPropagation()}
       >
-        {busy
-          ? text(COPY.solving)
-          : shown ? text(COPY.hide) : failed ? text(COPY.retry) : text(COPY.answer)}
-      </button>
-      {failed && <span className="trainer-case-error" role="status">{text(COPY.error)}</span>}
-      {shown && solution && (
-        <span className="trainer-case-sol">
-          {solution.frame && <span className="trainer-case-frame">{solution.frame}</span>}
-          {solution.notation}
+        <span className="trainer-case-what">
+          {labels.label}
+          <span className="trainer-case-depth">{labels.depth}</span>
         </span>
-      )}
+        <button
+          className="trainer-case-reveal"
+          disabled={disabled || busy}
+          onClick={(event) => { event.stopPropagation(); void reveal(); }}
+          type="button"
+        >
+          {busy
+            ? text(COPY.solving)
+            : shown ? text(COPY.hide) : failed ? text(COPY.retry) : text(COPY.answer)}
+        </button>
+        {failed && <span className="trainer-case-error" role="status">{text(COPY.error)}</span>}
+        {shown && solution && (
+          <span className="trainer-case-sol">
+            {solution.frame && <span className="trainer-case-frame">{solution.frame}</span>}
+            {solution.notation}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

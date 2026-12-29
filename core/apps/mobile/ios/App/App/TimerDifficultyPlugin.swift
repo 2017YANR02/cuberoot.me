@@ -177,18 +177,6 @@ private final class DifficultyEditor: UIViewController {
                 let notice = UIStackView(arrangedSubviews: [label, button])
                 notice.alignment = .center
                 stack.addArrangedSubview(notice)
-            case "levels":
-                guard let options = row["options"] as? [[String: String]] else { continue }
-                let levels = UISegmentedControl(items: options.map { $0["label"] ?? "" })
-                levels.selectedSegmentIndex = options.firstIndex { $0["id"] == row["value"] as? String } ?? 1
-                levels.accessibilityLabel = row["label"] as? String
-                levels.isEnabled = enabled
-                levels.addAction(UIAction { [weak self, weak levels] _ in
-                    guard let index = levels?.selectedSegmentIndex, options.indices.contains(index),
-                          let id = options[index]["id"] else { return }
-                    self?.send("field", extra: ["field": "level", "value": id])
-                }, for: .valueChanged)
-                stack.addArrangedSubview(levels)
             case "range":
                 steps = row["values"] as? [Int] ?? []
                 guard let value = row["value"] as? [Int], value.count == 2, !steps.isEmpty else { continue }

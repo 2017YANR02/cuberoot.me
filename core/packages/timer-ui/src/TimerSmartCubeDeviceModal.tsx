@@ -129,6 +129,8 @@ export function TimerSmartCubeDeviceModal({
   const connecting = action === 'connect'
     || snapshot.phase === 'requesting'
     || snapshot.phase === 'connecting';
+  // The browser picker can connect a new cube without selecting a row here.
+  const connectingRow = action === 'connect' ? connectingDeviceId : null;
   const closeBlocked = action === 'disconnect' || action === 'reset';
   closeBlockedRef.current = closeBlocked;
   const sheetDrag = useBottomSheetDrag({ sheetRef: dialogRef, onClose: () => onCloseRef.current(), disabled: anchored || closeBlocked });
@@ -413,7 +415,14 @@ export function TimerSmartCubeDeviceModal({
                     {scanning ? copy.scanning : devicePickerLabels?.scan ?? copy.scanAgain}
                   </button>
                 </div>
-                {availableDevices.length > 0 ? (
+                {connecting && !availableDevices.some(device => device.id === connectingRow) ? (
+                  <p className="timer-smart-cube-device__empty" role="status">
+                    <span className="timer-smart-cube-device__state is-connecting">
+                      <LoaderCircle size={16} aria-hidden="true" />
+                      {copy.connecting}
+                    </span>
+                  </p>
+                ) : availableDevices.length > 0 ? (
                   <ul className="timer-smart-cube-device__list">
                     {availableDevices.map((device) => (
                       <li key={device.id}>
@@ -429,8 +438,8 @@ export function TimerSmartCubeDeviceModal({
                             <span>{copy[timerSmartCubeSignalLabel(device.rssi)]}</span>
                           </span>
                           <span className="timer-smart-cube-device__device-action">
-                            {action === 'connect' && connectingDeviceId === device.id && <LoaderCircle className="is-connecting" size={16} aria-hidden="true" />}
-                            {action === 'connect' && connectingDeviceId === device.id
+                            {connectingRow === device.id && <LoaderCircle className="is-connecting" size={16} aria-hidden="true" />}
+                            {connectingRow === device.id
                               ? copy.connecting
                               : copy.connect}
                           </span>
