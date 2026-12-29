@@ -55,7 +55,7 @@ it('routes notifications, GATT operations and disconnects to the selected device
   expect(lostTwo).not.toHaveBeenCalled();
   expect(receiveOne).toHaveBeenCalledOnce();
   expect(receiveTwo.mock.calls.map(([value]) => value.getUint8(0))).toEqual([2, 4]);
-  expect(command('ble_disconnect')).toEqual({ deviceId: 'cube-a' });
+  expect(command('ble_disconnect')).toEqual({ deviceId: 'cube-a', sessionId: command('ble_connect').sessionId });
   expect(command('ble_disconnect', 1)).toBeUndefined();
 
   await two.write('cube-b', 'service', 'write', Uint8Array.of(5));
@@ -216,4 +216,35 @@ it('discovers unnamed peripherals by advertised service independently from optio
     { id: 'cube', name: 'cube' },
   ]);
   await stop();
+});
+
+it('releases all live and connecting sessions once on pagehide and ignores stale callbacks', async () => {
+  const page = new EventTarget();
+  vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
+  vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page));
+  try {
+    const transport = new TauriBleTransport();
+    const lost = vi.fn();
+    await transport.connect('cube', lost);
+    let finish!: () => void;
+    invoke.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    const pending = transport.connect('timer', lost);
+    await Promise.resolve();
+    page.dispatchEvent(new Event('pagehide'));
+    page.dispatchEvent(new Event('pagehide'));
+    expect(command('ble_disconnect')).toEqual({ deviceId: 'cube', sessionId: command('ble_connect').sessionId });
+    expect(command('ble_disconnect', 1)).toEqual({ deviceId: 'timer', sessionId: command('ble_connect', 1).sessionId });
+    expect(command('ble_disconnect', 2)).toBeUndefined();
+    finish();
+    await pending;
+    await transport.connect('cube', lost);
+    expect(command('ble_connect', 2).sessionId).not.toEqual(command('ble_connect').sessionId);
+    command('ble_connect').onDisconnect.onmessage();
+    expect(lost).not.toHaveBeenCalled();
+    await transport.disconnect('cube');
+    page.dispatchEvent(new Event('pagehide'));
+    expect(command('ble_disconnect', 3)).toBeUndefined();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -11,13 +11,13 @@ use std::{
 use btleplug::{
     api::{
         Central, CentralEvent, CentralState, CharPropFlags, Characteristic, Manager as _,
-        Peripheral as _, ScanFilter, Service, WriteType,
+        Peripheral as _, ScanFilter, Service, ValueNotification, WriteType,
     },
     platform::{Adapter, Manager, Peripheral},
 };
 use futures_util::{
     future::{select, Either},
-    StreamExt,
+    Stream, StreamExt,
 };
 use serde::Serialize;
 use tauri::{async_runtime::JoinHandle, ipc::Channel};
@@ -34,8 +34,9 @@ const GATT_TIMEOUT: Duration = Duration::from_secs(12);
 type NotifyKey = (Uuid, Uuid);
 type NotificationHandler = Box<dyn Fn(Vec<u8>) + Send + Sync>;
 
-struct Connection {
-    peripheral: Peripheral,
+struct Connection<P = Peripheral> {
+    peripheral: P,
+    session_id: String,
     operations: Mutex<()>,
     closed: AtomicBool,
     notifications: SyncMutex<HashMap<NotifyKey, NotificationHandler>>,
@@ -204,7 +205,11 @@ pub async fn ble_stop_scan(scan_id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn ble_connect(device_id: String, on_disconnect: Channel<()>) -> Result<(), String> {
+pub async fn ble_connect(
+    device_id: String,
+    session_id: String,
+    on_disconnect: Channel<()>,
+) -> Result<(), String> {
     let peripheral = BLE
         .devices
         .lock()
@@ -214,6 +219,7 @@ pub async fn ble_connect(device_id: String, on_disconnect: Channel<()>) -> Resul
         .ok_or_else(|| "Bluetooth device was not selected".to_owned())?;
     let session = Arc::new(Connection {
         peripheral,
+        session_id,
         operations: Mutex::new(()),
         closed: AtomicBool::new(false),
         notifications: SyncMutex::new(HashMap::new()),
@@ -228,52 +234,84 @@ pub async fn ble_connect(device_id: String, on_disconnect: Channel<()>) -> Resul
         connections.insert(device_id.clone(), session.clone());
     }
 
-    let connected = connect(session.clone(), on_disconnect).await;
+    let connected = connect(device_id.clone(), session.clone(), on_disconnect).await;
     if connected.is_err() {
         session.closed.store(true, Ordering::Release);
         // Keep the slot occupied until the platform finishes disposing GATT.
         let _ = bounded(session.peripheral.disconnect()).await;
-        remove_connection(&device_id, &session).await;
+        remove_connection(&BLE.connections, &device_id, &session).await;
     }
     drop(gate);
     connected
 }
 
-async fn connect(session: Arc<Connection>, on_disconnect: Channel<()>) -> Result<(), String> {
+async fn connect(
+    device_id: String,
+    session: Arc<Connection>,
+    on_disconnect: Channel<()>,
+) -> Result<(), String> {
     let peripheral = &session.peripheral;
     let id = peripheral.id();
-    let mut events = bounded(adapter().await?.events()).await?;
+    let events = bounded(adapter().await?.events())
+        .await?
+        .map(move |event| match event {
+            CentralEvent::DeviceDisconnected(device) if device == id => LinkEvent::Disconnected,
+            CentralEvent::StateUpdate(state) => LinkEvent::State(state),
+            _ => LinkEvent::Other,
+        });
     bounded(peripheral.connect()).await?;
     bounded(peripheral.discover_services()).await?;
-    let mut notifications = bounded(peripheral.notifications()).await?;
+    let notifications = bounded(peripheral.notifications()).await?;
     let mut task = session.task.lock().await;
-    let owner = session.clone();
-    *task = Some(tauri::async_runtime::spawn(async move {
-        loop {
-            match select(events.next(), notifications.next()).await {
-                Either::Left((Some(CentralEvent::DeviceDisconnected(device)), _))
-                    if device == id =>
-                {
-                    break
-                }
-                Either::Left((Some(CentralEvent::StateUpdate(CentralState::PoweredOff)), _)) => {
-                    break
-                }
-                Either::Left((Some(_), _)) => {}
-                Either::Left((None, _)) | Either::Right((None, _)) => break,
-                Either::Right((Some(value), _)) => {
-                    let handlers = owner.notifications.lock().unwrap();
-                    if let Some(forward) = handlers.get(&(value.service_uuid, value.uuid)) {
-                        forward(value.value);
-                    }
+    *task = Some(tauri::async_runtime::spawn(monitor(
+        &BLE.connections,
+        device_id,
+        session.clone(),
+        events,
+        notifications,
+        on_disconnect,
+    )));
+    Ok(())
+}
+
+enum LinkEvent {
+    Disconnected,
+    State(CentralState),
+    Other,
+}
+
+async fn monitor<P>(
+    connections: &Mutex<HashMap<String, Arc<Connection<P>>>>,
+    device_id: String,
+    owner: Arc<Connection<P>>,
+    mut events: impl Stream<Item = LinkEvent> + Unpin,
+    mut notifications: impl Stream<Item = ValueNotification> + Unpin,
+    on_disconnect: Channel<()>,
+) {
+    loop {
+        match select(events.next(), notifications.next()).await {
+            Either::Left((
+                Some(LinkEvent::Disconnected | LinkEvent::State(CentralState::PoweredOff)),
+                _,
+            ))
+            | Either::Left((None, _))
+            | Either::Right((None, _)) => break,
+            Either::Left((Some(_), _)) => {}
+            Either::Right((Some(value), _)) => {
+                let handlers = owner.notifications.lock().unwrap();
+                if let Some(forward) = handlers.get(&(value.service_uuid, value.uuid)) {
+                    forward(value.value);
                 }
             }
         }
-        if !owner.closed.load(Ordering::Acquire) {
-            let _ = on_disconnect.send(());
-        }
-    }));
-    Ok(())
+    }
+    // A reloaded webview may never acknowledge the disconnect. Release this
+    // session before notifying JS so the next connection can claim the slot.
+    if !owner.closed.swap(true, Ordering::AcqRel) {
+        owner.notifications.lock().unwrap().clear();
+        remove_connection(connections, &device_id, &owner).await;
+        let _ = on_disconnect.send(());
+    }
 }
 
 async fn connection(device_id: &str) -> Result<Arc<Connection>, String> {
@@ -285,8 +323,12 @@ async fn connection(device_id: &str) -> Result<Arc<Connection>, String> {
         .ok_or_else(|| "Bluetooth device not connected".to_owned())
 }
 
-async fn remove_connection(device_id: &str, session: &Arc<Connection>) {
-    let mut connections = BLE.connections.lock().await;
+async fn remove_connection<P>(
+    connections: &Mutex<HashMap<String, Arc<Connection<P>>>>,
+    device_id: &str,
+    session: &Arc<Connection<P>>,
+) {
+    let mut connections = connections.lock().await;
     if connections
         .get(device_id)
         .is_some_and(|current| Arc::ptr_eq(current, session))
@@ -296,11 +338,14 @@ async fn remove_connection(device_id: &str, session: &Arc<Connection>) {
 }
 
 #[tauri::command]
-pub async fn ble_disconnect(device_id: String) -> Result<(), String> {
+pub async fn ble_disconnect(device_id: String, session_id: String) -> Result<(), String> {
     let Ok(session) = connection(&device_id).await else {
         return Ok(());
     };
-    session.closed.store(true, Ordering::Release);
+    // A late pagehide from the old document must not close its replacement.
+    if session.session_id != session_id || session.closed.swap(true, Ordering::AcqRel) {
+        return Ok(());
+    }
     let _gate = session.operations.lock().await;
     if !BLE
         .connections
@@ -317,7 +362,7 @@ pub async fn ble_disconnect(device_id: String) -> Result<(), String> {
     }
     session.notifications.lock().unwrap().clear();
     let result = bounded(session.peripheral.disconnect()).await;
-    remove_connection(&device_id, &session).await;
+    remove_connection(&BLE.connections, &device_id, &session).await;
     result
 }
 
@@ -459,4 +504,67 @@ pub async fn ble_unsubscribe(
         .unwrap()
         .remove(&(item.service_uuid, item.uuid));
     bounded(session.peripheral.unsubscribe(&item)).await
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::*;
+    use futures_util::{stream, FutureExt};
+
+    fn session() -> Arc<Connection<()>> {
+        Arc::new(Connection {
+            peripheral: (),
+            session_id: "test".into(),
+            operations: Mutex::new(()),
+            closed: AtomicBool::new(false),
+            notifications: SyncMutex::new(HashMap::new()),
+            task: Mutex::new(None),
+        })
+    }
+
+    #[test]
+    fn terminal_events_release_the_slot_even_if_the_webview_is_gone() {
+        tauri::async_runtime::block_on(async {
+            for (event, end_notifications) in [
+                (Some(LinkEvent::Disconnected), false),
+                (Some(LinkEvent::State(CentralState::PoweredOff)), false),
+                (None, false),
+                (None, true),
+            ] {
+                let owner = session();
+                let id = String::from("device");
+                let connections = Mutex::new(HashMap::from([(id.clone(), owner.clone())]));
+                let keep_events_open = event.is_some() || end_notifications;
+                let events = stream::iter(event).chain(if keep_events_open {
+                    stream::pending().left_stream()
+                } else {
+                    stream::empty().right_stream()
+                });
+                let notifications = if end_notifications {
+                    stream::empty().left_stream()
+                } else {
+                    stream::pending().right_stream()
+                };
+                monitor(
+                    &connections,
+                    id.clone(),
+                    owner.clone(),
+                    events,
+                    notifications,
+                    Channel::new(|_| Err(std::io::Error::other("webview gone").into())),
+                )
+                .now_or_never()
+                .expect("terminal event must release the connection immediately");
+                assert!(owner.closed.load(Ordering::Acquire));
+                let next = session();
+                assert!(connections
+                    .lock()
+                    .await
+                    .insert(id.clone(), next.clone())
+                    .is_none());
+                remove_connection(&connections, &id, &owner).await;
+                assert!(Arc::ptr_eq(&connections.lock().await[&id], &next));
+            }
+        });
+    }
 }
