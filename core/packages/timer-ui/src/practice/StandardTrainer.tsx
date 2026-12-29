@@ -673,7 +673,8 @@ export function StandardTrainer<C extends PracticeCube>({
   const fullPool = ((randomPairParam === '1' && puzzle === '3x3' && setSlug === 'f2l')
     || (poolParam === 'all' && !virtual && (!isMix || (puzzle === '2x2' && !!pocketTrainingPreset(mixKey)))))
     && !roomParam && !scopeSlug && caseIdsParam === null;
-  const randomPair = fullPool && modeParam === 'train';
+  const vhls = puzzle === '3x3' && setSlug === 'zbls' && scopeSlug === 'vhls' && !roomParam && caseIdsParam === null;
+  const randomPair = (fullPool || vhls) && modeParam === 'train';
 
   // The timer header can change method without replacing this session or its
   // selected cases. Standalone deep links retain their original one-shot behavior,
@@ -701,9 +702,11 @@ export function StandardTrainer<C extends PracticeCube>({
     if (linkedCaseKeys !== null) return linkedCaseKeys;
     // 虚拟集的 ?scope= 决定的是「装哪一批 case」,装进来的整批就是范围,不用再筛一次
     if (virtual || !scopeSlug || cases.length === 0) return weakKeys;
+    // In the ZBLS catalog A+ and A- are the two joined, insertable pairs.
+    if (vhls) return cases.filter(c => c.subgroup === 'A+' || c.subgroup === 'A-').map(caseKey);
     const hit = casesInGroup(cases, scopeSlug);
     return hit.length > 0 ? hit.map(caseKey) : null;
-  }, [cases, scopeSlug, virtual, linkedCaseKeys, weakKeys]);
+  }, [cases, scopeSlug, virtual, linkedCaseKeys, weakKeys, vhls]);
 
   useEffect(() => {
     if (!sessionReady || cases.length === 0) return;

@@ -110,17 +110,22 @@ it.each([
       await expect.poll(() => progress.textContent()).toBe(mix ? i * 3 + '/493' : i + '/472');
     }
 
+    const more = toolbar.locator('.trainer-more-trigger');
+    await more.click();
+    await expect.poll(() => toolbar.locator('.trainer-more-panel').isVisible()).toBe(true);
     const issues = await toolbar.evaluate(bar => {
       const selectors = [
         '.shell-topbar-home', '.shell-device-center-trigger', '.pp-trigger', '.compact-select-trigger',
-        '.trainer-progress-link', '.trainer-recap-progress', '.trainer-opts-gear', '.trainer-layout-toggle',
+        '.trainer-more-trigger', '.trainer-progress-link', '.trainer-recap-progress', '.trainer-opts-gear', '.trainer-layout-toggle',
       ];
       const controls = [...bar.querySelectorAll<HTMLElement>(selectors.join(','))];
       const problems: string[] = [];
       for (const selector of selectors) {
         if (!bar.querySelector(selector)) problems.push('missing: ' + selector);
       }
-      const bounds = bar.getBoundingClientRect();
+      const row = bar.getBoundingClientRect();
+      const panel = bar.querySelector('.trainer-more-panel')!.getBoundingClientRect();
+      if (panel.top < row.bottom || panel.bottom > innerHeight) problems.push('overflow menu out of bounds');
       const rects = controls.map(el => el.getBoundingClientRect());
       const gear = bar.querySelector('.trainer-opts-gear')?.getBoundingClientRect();
       const layout = bar.querySelector('.trainer-layout-toggle')?.getBoundingClientRect();
@@ -129,6 +134,10 @@ it.each([
       }
       controls.forEach((el, index) => {
         const r = rects[index];
+        const bounds = el.closest('.trainer-more-panel') ? panel : row;
+        if (bounds === row && Math.abs((r.top + r.bottom - row.top - row.bottom) / 2) > 1) {
+          problems.push('misaligned control: ' + el.className);
+        }
         const name = el.textContent || el.className;
         // ::after hit-target expansion intentionally extends past compact
         // .touch-target boxes and inflates scrollWidth; measure real contents.
@@ -151,6 +160,7 @@ it.each([
       return problems;
     });
     expect.soft(issues).toEqual([]);
+    await more.click();
     const barTop = (await page.locator('nav').boundingBox())!.y;
     await history.waitFor();
     const button = (await history.boundingBox())!;

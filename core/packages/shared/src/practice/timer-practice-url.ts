@@ -23,7 +23,9 @@ const ALIASES = {
 } as const;
 const randomContents = new Map<string, string>(TIMER_333_SCRAMBLE_TYPES
   .filter(item => item.event !== '333')
-  .map(item => [item.event === 'cfzb' ? 'lsll' : item.event === 'll' ? '1lll' : item.event, item.event]));
+  .map(item => [item.event === 'cfzb' ? 'lsll' : item.event, item.event]));
+// Legacy manual LL links used the formula set slug. Emit ll for OLL + PLL.
+randomContents.set('1lll', 'll');
 
 function puzzleForEvent(event: string) {
   if (['333oh', '333fm', '333ni'].includes(event) || [...randomContents.values()].includes(event)) return '3x3' as const;

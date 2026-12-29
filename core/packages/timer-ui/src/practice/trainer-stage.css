@@ -539,3 +539,105 @@
   }
   .trainer-keyboard-hint, .srs-reveal-btn kbd, .srs-grade kbd { display: none; }
 }
+
+/* Keep the same progress and settings portals mounted as the toolbar resizes. */
+.timer-training-workspace__toolbar[data-has-settings] {
+  container: practice-bar / inline-size;
+  position: relative;
+  z-index: 2;
+}
+.trainer-more-trigger { display: none; }
+.trainer-more-panel { display: contents; }
+@container practice-bar (max-width: 680px) {
+  .timer-training-workspace .timer-training-workspace__toolbar[data-has-settings] .timer-training-workspace__navigation {
+    --timer-toolbar-heading: 20px;
+    --timer-topbar-label-size: clamp(14px, 4.2cqw, 18px);
+    --practice-tap: min(44px, 11cqw);
+    display: flex;
+    flex: 1 1 0;
+    flex-wrap: nowrap;
+    gap: 0;
+    min-width: 0;
+    justify-content: space-evenly;
+  }
+  .timer-training-workspace .timer-training-workspace__toolbar[data-has-settings] .timer-training-workspace__navigation:lang(en) {
+    --timer-topbar-label-size: clamp(13px, 3.7cqw, 17px);
+    --practice-tap: min(44px, 8.5cqw);
+    gap: 4px;
+  }
+  .timer-training-workspace .timer-training-workspace__navigation > .timer-practice-control,
+  .timer-training-workspace .timer-solo-practice-selectors > .timer-practice-control {
+    min-width: 0;
+    flex: 0 1 auto;
+    justify-content: center;
+  }
+  .timer-training-workspace__navigation :is(.compact-select, .pp, .pp-trigger, .compact-select-trigger) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .timer-training-workspace__navigation :is(.pp-trigger-label, .compact-select-current) {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .timer-training-workspace .timer-training-workspace__toolbar[data-has-settings] .timer-training-workspace__navigation :is(.solver-light-trigger, .shell-device-center, .shell-device-center-trigger, .pp-trigger, .compact-select-trigger),
+  .trainer-more-trigger {
+    min-block-size: 44px;
+    min-inline-size: var(--practice-tap);
+    justify-content: center;
+  }
+  .trainer-more-trigger {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .trainer-more-trigger:is(:hover, :focus-visible, [aria-expanded=true]) { color: var(--accent); }
+  .trainer-more-panel { display: none; }
+  .trainer-more-panel[data-open] {
+    /* anchored-panel: clamped (toolbar width and remaining viewport height). */
+    position: absolute;
+    inset-inline-end: max(6px, var(--sar, env(safe-area-inset-right)));
+    top: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 6px;
+    width: max-content;
+    max-width: 96cqw;
+    max-height: calc(100dvh - 64px - var(--toolbar-safe-top, 0px));
+    overflow: auto;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+    padding: 6px;
+    border-radius: 18px;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--foreground) 14%, transparent);
+  }
+  .trainer-more-panel[data-open] .timer-training-workspace__context {
+    flex: 1 1 auto;
+    justify-content: space-between;
+    padding-inline: 4px 8px;
+    gap: 0 10px;
+  }
+  .trainer-more-panel[data-open] .timer-training-workspace__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+  }
+  .timer-training-workspace .trainer-more-panel[data-open] :is(.trainer-opts-gear, .trainer-layout-toggle) {
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    border-radius: 12px;
+  }
+  .timer-training-workspace .trainer-more-panel[data-open] :is(button, a):is(:hover, :focus-visible, [aria-pressed=true]) {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+}

@@ -11,7 +11,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { tr } from '@/i18n/tr';
 import AppLink from '@/components/AppLink';
 import { parseTrainingAssignmentDestination } from '@/lib/training-evidence';
-import type { TimerOverlayId, TimerOverlayOpenChangeDetails } from '@cuberoot/timer-ui';
+import { TIMER_OVERLAY_IDS, type TimerOverlayId, type TimerOverlayOpenChangeDetails } from '@cuberoot/timer-ui';
 import { TrainerToolbar } from '@cuberoot/timer-ui/practice/TrainerStage';
 import PageBackLink from '@/components/PageBackLink';
 import { TIMER_TRAINING_HELP } from '@/lib/timer-training-help';
@@ -57,6 +57,7 @@ export default function TimerTrainingWorkspace() {
   // The hosted route changes in the query string without remounting /timer.
   const title = target ? PAGE_META[target.path.slice(1)]?.title ?? target.title : { zh: '训练', en: 'Training' };
   useDocumentTitle(title.zh, title.en);
+  const [quickSlot, setQuickSlot] = useState<HTMLDivElement | null>(null);
   const [settingsPortal, setSettingsPortal] = useState<HTMLDivElement | null>(null);
   const [contextPortal, setContextPortal] = useState<HTMLDivElement | null>(null);
   const [solutionPortal, setSolutionPortal] = useState<HTMLSpanElement | null>(null);
@@ -99,10 +100,14 @@ export default function TimerTrainingWorkspace() {
     <main className="timer-training-workspace" data-timer-training>
       <TrainerToolbar home={<PageBackLink fallback="/" className="tb-btn shell-topbar-home" data-no-timer />}
         run={target?.kind === 'alg-run' ? {
+          more: {
+            open: toolbarMenu === TIMER_OVERLAY_IDS.practiceMore,
+            onOpenChange: open => changeToolbarMenu(open, { id: TIMER_OVERLAY_IDS.practiceMore, reason: 'trigger' }),
+          },
           solutionRef: setSolutionPortal, deviceRef: setDevicePortal,
           contextRef: setContextPortal, settingsRef: setSettingsPortal,
         } : undefined}>
-        <TimerTrainingMenu onOpenChange={changeToolbarMenu} />
+        <TimerTrainingMenu quickSlot={quickSlot} onOpenChange={changeToolbarMenu} />
       </TrainerToolbar>
       {homework?.assignmentId && target?.kind.startsWith('alg-') && <div className="timer-training-homework" data-no-timer>
         <span>{target.kind === 'alg-run'
@@ -125,6 +130,7 @@ export default function TimerTrainingWorkspace() {
           {TIMER_TRAINING_HELP.paragraphs.map((paragraph, index) => <p key={index}>{tr(paragraph)}</p>)}
         </div>
       )}
+      <div className="timer-training-quick" ref={setQuickSlot} data-no-timer />
     </main>
   );
 }

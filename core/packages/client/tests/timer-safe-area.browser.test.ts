@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 // Run against the Mobile preview and/or the website's /zh/timer page.
 // Chromium controls env(), while Capacitor updates the root properties independently.
 for (const [host, url] of [['App', process.env.TIMER_APP_URL], ['Web', process.env.TIMER_WEB_URL]] as const) {
-  it.runIf(url)(`${host} keeps ZBLL controls on one desktop row and wraps without overlap`, async () => {
+  it.runIf(url)(`${host} keeps ZBLL controls on one row without overlap`, async () => {
     const browser = await chromium.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1337, height: 935 }, locale: 'zh-CN' });
@@ -32,7 +32,7 @@ for (const [host, url] of [['App', process.env.TIMER_APP_URL], ['Web', process.e
         await expect.poll(() => bar.evaluate(el => {
           const controls = Array.from(el.querySelectorAll([
             '.shell-topbar-home', '.solver-light-trigger', '.shell-device-center-trigger',
-            '.pp-trigger', '.compact-select-trigger', '.trainer-progress-link', '.trainer-opts-gear', '.trainer-layout-toggle',
+            '.pp-trigger', '.compact-select-trigger', '.trainer-progress-link', '.trainer-opts-gear', '.trainer-layout-toggle', '.trainer-more-trigger',
           ].join(','))).map(node => node.getBoundingClientRect()).filter(rect => rect.width);
           const centers = controls.map(r => r.top + r.height / 2);
           return {
@@ -43,7 +43,7 @@ for (const [host, url] of [['App', process.env.TIMER_APP_URL], ['Web', process.e
             oneRow: Math.max(...centers) - Math.min(...centers) <= 1,
           };
         }), { message: host + ' ZBLL at ' + width + 'px' }).toMatchObject({
-          visible: true, overflow: 0, overlap: false, ...(width >= 768 ? { oneRow: true } : {}),
+          visible: true, overflow: 0, overlap: false, oneRow: true,
         });
       }
     } finally {

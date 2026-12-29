@@ -434,7 +434,7 @@
 .timer-results-stats:is([aria-expanded="true"], :focus-visible) { color: var(--signal-info); }
 .timer-results-stats:disabled { opacity: 0.5; cursor: default; }
 @media (min-width: 800px) and (min-height: 500px) {
-  .timer-results-entry .shell-stat-rail:has(.shell-stat-session):has(.shell-stat) {
+  .timer-results-entry .shell-stat-rail:has(.shell-stat) {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, auto));
     gap: 6px 1.35em;
@@ -443,7 +443,7 @@
     padding: 8px 12px;
   }
   .timer-results-entry .shell-stat-session { grid-column: span 2; }
-  .timer-results-entry .shell-stat[data-count] { display: block; text-align: right; }
+  .timer-results-entry .shell-stat[data-count] { grid-column: 3; display: block; text-align: right; }
   .timer-results-entry .shell-stat[data-count] .shell-stat-val { color: var(--muted-foreground); font-weight: 400; }
   .timer-results-entry .shell-stat:not([data-count]) { display: flex; flex-direction: column; }
   .timer-results-entry .shell-stat:not([data-count]) .shell-stat-val { font-size: 1.25em; line-height: 1.35; }

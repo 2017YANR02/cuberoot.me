@@ -110,7 +110,10 @@ describe('timer practice content navigation', () => {
     });
     expect(entries.some(entry => entry.path === '/recognize/oll')).toBe(false);
     expect(entries.find(entry => entry.set === '1lll')).toMatchObject({
-      timer: { event: 'll' }, recognizePath: '/recognize/1lll',
+      recognizePath: '/recognize/1lll',
+    });
+    expect(entries.find(entry => entry.timer?.event === 'll')).toMatchObject({
+      group: { id: 'cfop' }, title: { zh: '顶层（OP）' },
     });
     for (const type of TIMER_333_SCRAMBLE_TYPES) {
       expect(entries.filter(entry => entry.timer?.event === type.event), type.event).toHaveLength(1);

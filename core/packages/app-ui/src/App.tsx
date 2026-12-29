@@ -297,6 +297,7 @@ import {
   TimerTimingSettingsSections,
   TimerWcaSourceConfig,
   TimerWcaDifficultyConfig,
+  TimerQuickPractice,
   TimerRandomDifficultyConfig,
   TimerRandomDifficultyCaseBar,
   TIMER_OVERLAY_IDS,
@@ -6802,7 +6803,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
             destination={practice} language={language} active={view === 'timer'} settings={store!.settings}
             owner={String(auth.session?.user.uid ?? 'guest')} token={auth.session?.token}
             facelets={smartCube.phase === 'connected' ? smartCube.facelets : null} orientation={store!.settings.preScrT}
-            entries={practiceEntries} entry={selectedTimerPracticeContent(practiceEntries, practiceEvent, null, practice.target, practice.params.get('train.sets'))}
+            entries={practiceEntries} entry={selectedTimerPracticeContent(practiceEntries, practiceEvent, null, practice.target, practice.params.get('train.sets'), practice.params)}
             nativeMenu={timerMenu} back={practiceBack} running={practiceRunning}
             device={smartCubeDeviceCenter}
             externalTimer={{
@@ -6954,6 +6955,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
               )}}
         stage={{
           className: "mobile-timer-stage timer-view",
+          quickPractice: <TimerQuickPractice language={language} disabled={!sourceControlsEnabled}
+            open={openOverlay === TIMER_OVERLAY_IDS.quickPractice} onOpenChange={handleTimerOverlayOpenChange}
+            onSelect={openToolsRoute} />,
           rankings: store!.settings.rankScopes.length > 0 && rankVisible && solves.length > 0
             ? <TimerRankBadge eventId={activeEvent} centis={rankCentis} type="single" country={rankCountry} isZh={language === 'zh'} scopes={store!.settings.rankScopes} wcaId={rankWcaId} host={timerRankHost} />
             : undefined,
@@ -7122,7 +7126,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           statistics: <TimerStatRail
                   disabled={timer.machine.phase === 'running' || timerContextMutationBusy}
                   language={language}
-                  sessionName={activePrintSessionName}
                   summary={stats}
                   trainingSummaries={trainingStatistics}
                   ariaExpanded={showHistoryPanel}

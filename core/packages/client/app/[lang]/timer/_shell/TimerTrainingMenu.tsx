@@ -4,9 +4,10 @@ import '@/components/training-settings.css';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { DOUYIN_BASIC_TIMER_EVENTS } from '@cuberoot/shared/douyin-content';
 
+import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { afterTimerToolbarPaint, TimerSoloControls } from '@cuberoot/timer-ui/TimerSoloPage';
-import { TIMER_OVERLAY_IDS, type TimerOverlayControlProps, TimerPracticeMethodPicker, TimerPracticeContentPicker, TimerPuzzlePicker } from '@cuberoot/timer-ui';
+import { TIMER_OVERLAY_IDS, type TimerOverlayControlProps, TimerQuickPractice, TimerPracticeMethodPicker, TimerPracticeContentPicker, TimerPuzzlePicker } from '@cuberoot/timer-ui';
 import { TIMER_EVENT_PICKER_GROUPS, timerEventIdFromSelector, type EventId } from '@cuberoot/shared/timer';
 import { useTimerSearchParams as useSearchParams } from '@/lib/timer-practice-url-adapter';
 import { parseAsString, useQueryStates } from 'nuqs';
@@ -29,7 +30,8 @@ import { selectSessionForEvent } from '../_lib/storage/db';
 type PracticeMethod = 'train' | 'memo' | 'recognize';
 
 /** One content identity, with existing timer/trainer engines as its practice methods. */
-export default function TimerTrainingMenu({ onOpenChange, assessment = false, assignedContent, currentEvent, disabled = false, showProject = false, onTimerEventChange, sourceControl, onAdvancedSettings, beforeSettings }: {
+export default function TimerTrainingMenu({ quickSlot, onOpenChange, assessment = false, assignedContent, currentEvent, disabled = false, showProject = false, onTimerEventChange, sourceControl, onAdvancedSettings, beforeSettings }: {
+  quickSlot?: HTMLDivElement | null;
   onOpenChange?: TimerOverlayControlProps['onOpenChange'];
   assessment?: boolean;
   assignedContent?: string;
@@ -215,10 +217,11 @@ export default function TimerTrainingMenu({ onOpenChange, assessment = false, as
     });
   };
 
+  const vhls = content?.set === 'zbls' && params.get('train.scope') === 'vhls';
   const chooseContent = (id: string) => {
     const entry = contents.find(item => item.id === id);
     if (!entry) return;
-    if (entry.id === content?.id && (!training || isTrainer || target?.kind === 'recognize')) return;
+    if (!vhls && entry.id === content?.id && (!training || isTrainer || target?.kind === 'recognize')) return;
     if (entry.id === 'solve') return startTimer(entry, false);
     if (method === 'recognize' && entry.recognizePath) return startTraining(entry, 'recognize', false);
     if (entry.set === 'lsll') {
@@ -254,7 +257,7 @@ export default function TimerTrainingMenu({ onOpenChange, assessment = false, as
   const casesLabel = method === 'memo' && ownsSession && selectedCount === 0
     ? params.get('train.scope') ? tr({ zh: '当前分组', en: 'Current group' }) : tr({ zh: '全部情况', en: 'All cases' })
     : linkedCaseName ? tr({ zh: `仅 ${linkedCaseName}`, en: `Only ${linkedCaseName}` }) : tr({ zh: '选定', en: 'Selected' });
-  const fullPool = isRun && ((!!content?.randomPairPath && params.get('train.randomPair') === '1')
+  const fullPool = isRun && (vhls || (!!content?.randomPairPath && params.get('train.randomPair') === '1')
     || (!!content?.fullPoolPath && params.get('train.pool') === 'all'));
   const sourceItems = [
     ...(content?.timer || content?.randomPairPath || (allowPool && content?.fullPoolPath) ? [{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) }] : []),
@@ -300,31 +303,41 @@ export default function TimerTrainingMenu({ onOpenChange, assessment = false, as
     </>
   );
 
-  return <TimerSoloControls
-    project={(showProject || training) && <TimerPuzzlePicker onOpenChange={onOpenChange}
-        showArrow={false}
-        customOrderLanguage={tr({ zh: 'zh', en: 'en' }) as 'zh' | 'en'}
-        readOnly={assessment} disabled={navigationDisabled} puzzleLabel={tr({ zh: '项目', en: 'Puzzle' })}
-        selectedEvent={event} groups={TIMER_EVENT_PICKER_GROUPS.map(group => ({
-          id: group.id, label: tr({ zh: group.nameZh, en: group.nameEn }),
-          items: group.items.map(item => ({ id: item.id, label: tr({ zh: item.nameZh, en: item.nameEn }), iconClass: item.iconClass, textLabel: item.textLabel })),
-        }))}
-        scrambleTypeLabel={tr({ zh: '内容', en: 'Content' })} combineScrambleTypes dataNoTimer
-        onSelect={id => {
-          const next = timerEventIdFromSelector(id);
-          if (!next) return;
-          if (next === '222') setType222('full');
-          navigate(null, next, false);
-        }}
-      />}
-    content={<TimerPracticeContentPicker onOpenChange={onOpenChange} readOnly={assessment} entries={contents} selectedId={content?.id} label={assignedContent ?? contentLabel}
-      disabled={navigationDisabled} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} onSelect={chooseContent} />}
-    method={hasPractice && !fixedPracticeMethod && (content?.runPath || content?.recognizePath) && <TimerPracticeMethodPicker
-      onOpenChange={open => onOpenChange?.(open, { id: TIMER_OVERLAY_IDS.practiceMethod, reason: 'trigger' })}
-      value={method} recall={!!content.runPath} recognize={!!content.recognizePath} disabled={navigationDisabled}
-      language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} onChange={chooseMethod} />}
-    source={practiceSource}
-    afterSource={beforeSettings}
-    settings={settingsControl}
-  />;
+  return <>
+    {quickSlot && !assessment && createPortal(<TimerQuickPractice language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}
+      disabled={sourceLocked} onOpenChange={onOpenChange} onSelect={path => {
+        const next = decodeTimerPracticeSearch(path.split('?')[1]);
+        const nextEvent = timerEventIdFromSelector(next.get('event') ?? '');
+        if (!nextEvent) return;
+        if (!next.has('training')) updateSettings({ scrambleSource: 'random' });
+        navigate(next.get('training'), nextEvent, false, Object.fromEntries(next));
+      }} />, quickSlot)}
+    <TimerSoloControls
+      project={(showProject || training) && <TimerPuzzlePicker onOpenChange={onOpenChange}
+          showArrow={false}
+          customOrderLanguage={tr({ zh: 'zh', en: 'en' }) as 'zh' | 'en'}
+          readOnly={assessment} disabled={navigationDisabled} puzzleLabel={tr({ zh: '项目', en: 'Puzzle' })}
+          selectedEvent={event} groups={TIMER_EVENT_PICKER_GROUPS.map(group => ({
+            id: group.id, label: tr({ zh: group.nameZh, en: group.nameEn }),
+            items: group.items.map(item => ({ id: item.id, label: tr({ zh: item.nameZh, en: item.nameEn }), iconClass: item.iconClass, textLabel: item.textLabel })),
+          }))}
+          scrambleTypeLabel={tr({ zh: '内容', en: 'Content' })} combineScrambleTypes dataNoTimer
+          onSelect={id => {
+            const next = timerEventIdFromSelector(id);
+            if (!next) return;
+            if (next === '222') setType222('full');
+            navigate(null, next, false);
+          }}
+        />}
+      content={<TimerPracticeContentPicker onOpenChange={onOpenChange} readOnly={assessment} entries={contents} selectedId={content?.id} label={assignedContent ?? contentLabel}
+        disabled={navigationDisabled} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} onSelect={chooseContent} />}
+      method={hasPractice && !fixedPracticeMethod && (content?.runPath || content?.recognizePath) && <TimerPracticeMethodPicker
+        onOpenChange={open => onOpenChange?.(open, { id: TIMER_OVERLAY_IDS.practiceMethod, reason: 'trigger' })}
+        value={method} recall={!!content.runPath} recognize={!!content.recognizePath} disabled={navigationDisabled}
+        language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} onChange={chooseMethod} />}
+      source={practiceSource}
+      afterSource={beforeSettings}
+      settings={settingsControl}
+    />
+  </>;
 }

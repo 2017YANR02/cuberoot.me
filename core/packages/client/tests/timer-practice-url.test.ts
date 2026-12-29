@@ -119,7 +119,9 @@ describe('public practice URL contract', () => {
     expect(canonical('event=444&training=/alg/3x3/zbll/run').has('event')).toBe(false);
     expect(canonical('training=/alg/2x2/eg1/run').toString()).toBe('event=222&content=eg1&source=cases');
     expect(decode('event=222&content=eg1').get('event')).toBe('eg1');
-    expect(canonical('event=ll').toString()).toBe('content=1lll');
+    expect(canonical('event=ll').toString()).toBe('content=ll');
+    expect(decode('content=ll&source=random').get('event')).toBe('ll');
+    expect(decode('content=1lll&source=cases').get('training')).toBe('/alg/3x3/1lll/run');
     expect(decode('content=1lll').get('event')).toBe('ll');
     expect(decode('event=222&content=tcll-plus').get('scramble222')).toBe('tcllp');
     expect(encode('event=222&scramble222=tcllp').toString()).toBe('event=222&content=tcll-plus');

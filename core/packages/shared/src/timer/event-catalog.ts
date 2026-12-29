@@ -1,3 +1,4 @@
+export * from './quick-practice';
 import type { Alg3x3Set } from '../alg_catalog';
 import { isTimerCustomCube, isTimerEventId, eventInfo, fromWcaSpelling, isBldEvent, toWcaSpelling, type EventId } from './types';
 
@@ -41,20 +42,20 @@ export function timerFullPracticeContent(event: EventId) {
   };
 }
 
-type Practice333Key = Exclude<Timer333ScrambleType, 'wca'> | Exclude<Alg3x3Set, 'oh-cmll' | '1lll'>
+type Practice333Key = Exclude<Timer333ScrambleType, 'wca'> | Exclude<Alg3x3Set, 'oh-cmll'>
   | 'single-f2l' | 'xcross' | 'fb' | 'ss';
 
 /** One reading order for content and scramble menus. Only real events have generators. */
 export const TIMER_333_PRACTICE_GROUPS = [
   { id: 'cfop', label: { en: 'CFOP', zh: 'CFOP' },
-    items: ['cross', 'xcross', 'single-f2l', 'f2l', '2-look-oll', 'oll', '2-look-pll', 'pll', 'pll-chain'] },
+    items: ['cross', 'xcross', 'single-f2l', 'f2l', '2-look-oll', 'oll', '2-look-pll', 'pll', 'll', 'pll-chain'] },
   { id: 'zb', label: { en: 'ZB', zh: 'ZB' }, items: ['zbls', 'zbll', 'cfzb'] },
   { id: 'roux', label: { en: 'Roux', zh: '桥式' },
     items: ['fb', 'ss', 'sbls', '2-look-cmll', 'cmll', 'lse', 'eo4a', 'lse-eolr', 'l10p'] },
   { id: 'advanced-f2l', label: { en: 'Advanced F2L', zh: 'F2L 进阶' },
     items: ['adv-f2l', 'psf2l', 'wv', 'sv', 'cls', 'vls', 'fruf'] },
   { id: 'advanced-ll', label: { en: 'Advanced last layer', zh: '顶层进阶' },
-    items: ['coll', 'cll', 'ell', 'ollcp', 'eocp', '2gll', 'zzll', 'll', 'anti-pll'] },
+    items: ['coll', 'cll', 'ell', 'ollcp', 'eocp', '2gll', 'zzll', '1lll', 'anti-pll'] },
 ] as const satisfies readonly {
   id: string; label: Record<'en' | 'zh', string>; items: readonly Practice333Key[];
 }[];

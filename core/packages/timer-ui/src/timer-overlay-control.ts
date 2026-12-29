@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 
 export const TIMER_OVERLAY_IDS = {
+  practiceMore: 'timer.practice-more',
+  quickPractice: 'timer.quick-practice',
   practiceContent: 'timer.practice-content',
   practiceMethod: 'timer.practice-method',
   drillPicker: 'timer.drill-picker',

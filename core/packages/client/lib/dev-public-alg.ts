@@ -3,7 +3,7 @@ import { apiUrl, SITE_READER_HEADERS } from './api-base';
 import { SQ1_CS_VERSION, type AlgFile } from '@cuberoot/shared/alg';
 
 // Only serve named public training sets. Never forward credentials or admin parameters.
-const otherThreeByThree = new Set(['adv-f2l', 'oh-cmll', '2-look-oll', '2-look-pll']);
+const otherThreeByThree = new Set(['adv-f2l', 'oh-cmll', '2-look-oll', '2-look-pll', 'wv', 'vls', 'eo4a', 'lse-eolr']);
 function allowed(puzzle: string, set: string) {
   if (puzzle === 'sq1') return set === 'cs' || set === 'pbl';
   return recognitionPuzzle(set) === puzzle || (puzzle === '3x3' && otherThreeByThree.has(set));

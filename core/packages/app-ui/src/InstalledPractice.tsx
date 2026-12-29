@@ -15,7 +15,7 @@ import { TrainerCubeSettings } from '@cuberoot/timer-ui/practice/TrainerCubeSett
 import { autoStopStep, caseTargetFacelets, trainerPhysicalScramble, trainerStepComplete } from '@cuberoot/timer-ui/practice/smartcube';
 import { purifyScramble } from '@cuberoot/timer-ui/practice/trainer-scramble';
 import type { TimerStoreSettings, PracticeDestination, TimerPracticeContent } from '@cuberoot/shared/timer';
-import { CompactSelect, TimerPracticeContentPicker, TimerPracticeMethodPicker } from '@cuberoot/timer-ui';
+import { CompactSelect, TimerQuickPractice, TimerPracticeContentPicker, TimerPracticeMethodPicker } from '@cuberoot/timer-ui';
 import { VisualCube } from '@cuberoot/timer-ui/recon/visual-cube';
 import { PracticeImage } from '@cuberoot/timer-ui/practice/PracticeImage';
 import { configurePracticeUI, type PracticeUI } from '@cuberoot/timer-ui/practice/PracticeHost';
@@ -340,7 +340,7 @@ function ScreenContent(props: Props) {
   const { language, destination, entry, nativeMenu, active, back, running, tools } = props;
   // Solo overlays are retired when practice replaces the solo view. Own the
   // toolbar here so a late close from one picker cannot unlock a second one.
-  type Menu = 'project' | 'content' | 'method' | 'source';
+  type Menu = 'more' | 'quick' | 'project' | 'content' | 'method' | 'source';
   const [menu, setMenu] = useState<Menu | null>(null);
   const menuProps = (id: Menu) => ({
     open: menu === id,
@@ -429,7 +429,8 @@ function ScreenContent(props: Props) {
   const randomLsll = entry?.set === 'lsll' && query.get('scope') === 'random';
   const rounds = query.get('drill') !== '1' && (query.get('scope')?.startsWith('zbls') ?? !picking);
   const randomPath = entry?.fullPoolPath ?? entry?.randomPairPath;
-  const randomPair = query.get('randomPair') === '1' || query.get('pool') === 'all';
+  const randomPair = query.get('randomPair') === '1' || query.get('pool') === 'all'
+    || (entry?.set === 'zbls' && query.get('scope') === 'vhls');
   function goBack() {
     if (locked) return;
     if (!picking && !randomLsll && !randomPair && mode === 'train' && select) route(select, mode);
@@ -448,6 +449,7 @@ function ScreenContent(props: Props) {
         <TrainerToolbar home={<button className="shell-topbar-home" aria-label={tr({ zh: '返回', en: 'Back' })} disabled={locked} onClick={goBack}>
           <img src={brandMark} alt="" width={32} height={19} /></button>}
           run={target.kind === 'alg-run' ? {
+            more: menuProps('more'),
             solutionRef: mode === 'train' ? setSolutionPortal : undefined,
             device: mode === 'train' && props.device, deviceLocked: locked,
             contextRef: context, settingsRef: settings,
@@ -512,6 +514,9 @@ function ScreenContent(props: Props) {
               inviteHref={'https://cuberoot.me/timer?' + encodeTimerPracticeSearch(invite)}
               useTrainerCube={useInstalledCube} useTimerDeviceInput={useInstalledTimerDeviceInput}
               SmartCubeRow={CubeSettings} TrainerLiveCube={CubePreview} AlgCaseMetaModal={CaseDetails} />}
+        </div>
+        <div className="timer-training-quick" data-no-timer>
+          <TimerQuickPractice {...menuProps('quick')} language={language} disabled={locked || roomLocked} onSelect={tools} />
         </div>
       </section>
     </LocalPracticeQuery>

@@ -379,6 +379,7 @@ export { TimerDifficultyDialog } from './TimerDifficultyDialog';
 export { ReconCrossToggle } from './recon/ReconCrossToggle';
 export { TimerSoloLayoutEditor, type TimerSoloLayoutSettings } from './TimerSoloLayoutEditor';
 export { TimerResultsBody, TimerResultsTabs } from './TimerResultsTabs';
+export { TimerQuickPractice } from './TimerQuickPractice';
 export { TimerPracticeContentPicker } from './TimerPracticeContentPicker';
 export { TimerPracticeMethodPicker, type TimerPracticeMethod } from './TimerPracticeMethodPicker';
 export { useTimerWcaCompetitionFilters } from './wca-competition-filters';

@@ -3433,6 +3433,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // 「难度」开关的挂点。开关的可用性归打乱来源那两个配置组件(只有它们知道当前项目 / 当前
   // 比赛能不能按难度筛),但它属于顶栏这排常驻控件 —— 所以状态留在原处,DOM 用 portal 送上来。
   // 用 state 而非 ref:portal 的目标必须在子组件渲染时已存在,ref.current 那一帧还是 null。
+  const [quickSlot, setQuickSlot] = useState<HTMLDivElement | null>(null);
   const [diffSlot, setDiffSlot] = useState<HTMLSpanElement | null>(null);
   const [wcaSourceSlot, setWcaSourceSlot] = useState<HTMLDivElement | null>(null);
   const [mergeSlot, setMergeSlot] = useState<HTMLDivElement | null>(null);
@@ -3836,7 +3837,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
               />
             )}
           </WebTimerDeviceCenter>
-          <TimerTrainingMenu onOpenChange={changeToolbarMenu} assessment={guided} assignedContent={competition?.sourceLabel ?? lesson?.contentLabel} currentEvent={event} onTimerEventChange={selectEvent}
+          <TimerTrainingMenu quickSlot={quickSlot} onOpenChange={changeToolbarMenu} assessment={guided} assignedContent={competition?.sourceLabel ?? lesson?.contentLabel} currentEvent={event} onTimerEventChange={selectEvent}
             disabled={!sourceControlsEnabled} showProject
             onAdvancedSettings={() => setSettingsOpen(true)}
             sourceControl={competition || isPllChain ? () => null : onSelectCases => <TimerScrambleSourceSelect onOpenChange={changeToolbarMenu}
@@ -3890,6 +3891,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
         }}
         stage={{
           className: "shell-main",
+          quickPractice: !guided && !douyin && <div ref={setQuickSlot} />,
           fullscreen: fullscreen,
           rankings: !assessment && settings.rankScopes.length > 0 && rankBadgePhase && solves.length > 0 ? (
             <RankBadge eventId={event} centis={rankCentis} type="single" country={rankCountry} isZh={isZh} scopes={settings.rankScopes} wcaId={authUser?.wcaId} />
@@ -3899,7 +3901,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           statistics: assessment ? assessment.statistics : <TimerStatRail
             ariaExpanded={panelTab != null}
             language={timerLanguage}
-            sessionName={trainingOrg && trainingAssignment ? tr({ zh: '本机成绩', en: 'On device' }) : activePrintSessionName}
+            sessionName={trainingOrg && trainingAssignment ? tr({ zh: '本机成绩', en: 'On device' }) : undefined}
             summary={stats}
             trainingSummaries={trainingStatistics}
             panelActions={{ openTimes: () => setPanelTab('times'), openStats: () => openResultsTab('stats'),

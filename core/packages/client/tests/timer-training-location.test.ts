@@ -154,7 +154,8 @@ describe('practice menu availability and transitions', () => {
     expect([...document.querySelectorAll('[role="option"]')].map(item => item.textContent)).toEqual([
       label('训练', 'Training'), label('识别', 'Recognition'), label('记忆', 'Recall'),
     ]);
-    await renderMenu('/alg/2x2/eg1/select', { event: 'eg1' });
+    // EG1 now has recognition. WV still offers training and recall only.
+    await renderMenu('/alg/3x3/wv/select', { event: '333' });
     await act(async () => trigger('练习方式', 'Practice method').click());
     expect(option('记忆', 'Recall')).toBeDefined();
     expect(option('识别', 'Recognition')).toBeUndefined();

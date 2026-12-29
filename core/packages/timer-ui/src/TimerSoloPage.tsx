@@ -90,7 +90,8 @@ export function TimerSoloPage({ fullscreenExit, title, resizeLabel = 'Resize pan
       actions={topbar.liveStatus && <span role="status" className="timer-live-watch-status">{topbar.liveStatus}</span>}
       className={`timer-solo-topbar${stage.fullscreen ? ' timer-solo-topbar--fullscreen' : ''}${topbar.className ? ` ${topbar.className}` : ''}`}
       controls={<>{solver && <span className="solver-trigger-slot" ref={setSolverTriggerSlot} />}{topbar.controls}</>} />
-    <TimerStageLayout {...stage} inputRef={surfaceRef} previewHostRef={timing.cornerSlot && !keepPreviewInline ? setPreviewHost : undefined}
+    <TimerStageLayout {...stage} quickPractice={timing.phase === 'idle' || timing.phase === 'stopped' ? stage.quickPractice : null}
+      inputRef={surfaceRef} previewHostRef={timing.cornerSlot && !keepPreviewInline ? setPreviewHost : undefined}
       inputHandlers={{ onContextMenu, onMouseDown, onMouseUp, onPointerDown, onPointerUp, onPointerCancel }}
       className={`timer-solo-main timer-workspace-main timer-solver-stage${stage.className ? ` ${stage.className}` : ''}`}>
       {title && <h1 className="sr-only">{title}</h1>}

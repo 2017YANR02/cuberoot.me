@@ -1719,10 +1719,11 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
 
     setScope: (keys, replaySlot, randomPair = false) => {
       const current = get();
-      const allPairs = randomPair && !keys && !current.room;
+      const drawKeys = randomPair && !current.room ? keys ?? current.cases.map(caseKey) : null;
       // Replace both previews as well, even when the old case belongs to both pools.
-      if (allPairs !== !!current.randomPairKeys) {
-        set({ randomPairKeys: allPairs ? current.cases.map(caseKey) : null,
+      if (!!drawKeys !== !!current.randomPairKeys || (drawKeys && (drawKeys.length !== current.randomPairKeys?.length
+        || drawKeys.some((key, i) => key !== current.randomPairKeys?.[i])))) {
+        set({ randomPairKeys: drawKeys,
           scope: keys, replaySlot, hist: EMPTY_HIST, recapQueue: [], recapPos: 0, recapSig: '' });
         pickFresh();
         return;

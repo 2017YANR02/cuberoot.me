@@ -1,6 +1,6 @@
 import type { AlgPuzzle } from '../alg_catalog';
 import { pocketTrainingPreset, pocketTrainingSets, SCRAMBLE_222_TYPE_CATALOG, isScramble222Type, type Scramble222Type } from './scramble-222';
-import { TIMER_333_SCRAMBLE_TYPES, TIMER_333_PRACTICE_GROUPS, timerEventIdFromSelector, timerFullPracticeContent } from './event-catalog';
+import { TIMER_OP_TITLE, TIMER_333_SCRAMBLE_TYPES, TIMER_333_PRACTICE_GROUPS, timerEventIdFromSelector, timerFullPracticeContent } from './event-catalog';
 import { eventInfo, type EventId } from './types';
 import { recognitionPuzzle } from './training-set-metadata';
 import { resolveAlgPuzzle } from './training-events';
@@ -41,7 +41,6 @@ const FORMULA_DIRECTORY = TRAINING_DIRECTORY.filter(group => group.id.startsWith
 
 /** Only naming differences between the existing timer and formula registries. */
 function formulaSetForTimer(event: EventId, type222?: Scramble222Type): string {
-  if (event === 'll') return '1lll';
   if (event === 'cfzb') return 'lsll';
   if (type222 === 'tcllp') return 'tcll-plus';
   if (type222 === 'tclln') return 'tcll-minus';
@@ -125,7 +124,7 @@ function practiceCatalog(event: string, capabilities: { pllChain?: boolean }) {
       // Only expose chains in hosts wired to the operation-completion callback.
       if (type.event === 'pll-chain' && !capabilities.pllChain) continue;
       const info = eventInfo(type.event);
-      addTimer(`timer:${type.event}`, { zh: info.nameZh, en: info.nameEn }, '3x3',
+      addTimer(`timer:${type.event}`, type.event === 'll' ? TIMER_OP_TITLE : { zh: info.nameZh, en: info.nameEn }, '3x3',
         formulaSetForTimer(type.event), { event: type.event });
     }
   } else if (puzzle === '222') {
@@ -261,7 +260,11 @@ export function selectedTimerPracticeContent(
     }
     if (puzzle && target.params.set) {
       const sameSet = (content: TimerPracticeContent) => content.puzzle === puzzle && content.set === target.params.set;
-      return entries.find(sameSet) ?? practiceCatalog(event, {}).entries.find(sameSet);
+      const entry = entries.find(sameSet) ?? practiceCatalog(event, {}).entries.find(sameSet);
+      if (entry?.set === 'zbls' && query?.get('train.scope') === 'vhls') {
+        return { ...entry, title: { zh: 'VHLS', en: 'VHLS' } };
+      }
+      return entry;
     }
     if (target.kind === 'recognize' || target.kind === 'recognize-guide') {
       const formula = entries.find(content => content.recognizePath

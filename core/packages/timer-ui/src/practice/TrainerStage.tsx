@@ -1,6 +1,9 @@
 'use client';
 
-import { useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react';
+import { Ellipsis } from 'lucide-react';
+import { usePopoverDismiss } from '../usePopoverDismiss';
+import { tr } from './messages';
+import { useId, useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react';
 import type { TimerSoloLayoutSettings } from '@cuberoot/shared/timer/solo-layout';
 import { soloLayoutStyle } from '../solo-spacing-fit';
 import { TimerSoloLayoutEditor } from '../TimerSoloLayoutEditor';
@@ -96,10 +99,38 @@ export function TrainerToolbar({ home, children, run }: {
     device?: ReactNode;
     deviceRef?: Ref<HTMLDivElement>;
     deviceLocked?: boolean;
+    more: { open: boolean; onOpenChange(open: boolean): void };
     contextRef: Ref<HTMLDivElement>;
     settingsRef: Ref<HTMLDivElement>;
   };
 }) {
+  const moreId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const more = run?.more;
+  const open = !!more?.open;
+  const label = tr({ zh: '更多训练选项', en: 'More practice options' });
+  usePopoverDismiss(open, () => more?.onOpenChange(false), panel, trigger);
+  useLayoutEffect(() => {
+    const button = trigger.current;
+    const actions = panel.current;
+    if (!open || !button || !actions) return;
+    // Portal clicks bubble through their owner's React tree, so listen on the DOM host.
+    const closeAfterAction = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest('button, a')) more?.onOpenChange(false);
+    };
+    actions.addEventListener('click', closeAfterAction);
+    // The wide toolbar uses the same portal targets. Release the timer input
+    // guard if rotation or a window resize removes the overflow trigger.
+    const observer = new ResizeObserver(() => {
+      if (!button.offsetWidth) more?.onOpenChange(false);
+    });
+    observer.observe(button);
+    return () => {
+      observer.disconnect();
+      actions.removeEventListener('click', closeAfterAction);
+    };
+  }, [open, more]);
   return <div className="timer-training-workspace__toolbar" data-has-settings={run ? '' : undefined} data-no-timer>
     {home}
     <div className="timer-training-workspace__navigation">
@@ -107,8 +138,18 @@ export function TrainerToolbar({ home, children, run }: {
       {run && (run.deviceRef || run.device) && <div className="timer-training-workspace__settings"
         inert={run.deviceLocked} ref={run.deviceRef}>{run.device}</div>}
       {children}
-      {run && <div className="timer-training-workspace__context" ref={run.contextRef} />}
-      {run && <div className="timer-training-workspace__settings timer-training-workspace__actions" ref={run.settingsRef} />}
+      {run && <>
+        <button type="button" ref={trigger} className="trainer-more-trigger" aria-label={label}
+          aria-controls={moreId} aria-expanded={open} onClick={() => run.more.onOpenChange(!open)}>
+          <Ellipsis size={22} aria-hidden="true" />
+        </button>
+        <div id={moreId} ref={panel} className="trainer-more-panel" data-open={open || undefined}
+          data-site-surface={open ? 'popover' : undefined} role={open ? 'group' : undefined}
+          aria-label={open ? label : undefined}>
+          <div className="timer-training-workspace__context" ref={run.contextRef} />
+          <div className="timer-training-workspace__settings timer-training-workspace__actions" ref={run.settingsRef} />
+        </div>
+      </>}
     </div>
   </div>;
 }
