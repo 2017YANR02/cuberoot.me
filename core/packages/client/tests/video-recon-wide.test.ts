@@ -16,7 +16,20 @@ it.each(clips)('recovers wide turns from a known order $order setup', sample => 
   const { order, size, seed, perTurn, scramble, observed, initialGrip, expected } = sample;
   const puzzle = cubeGeometry(order);
   const clip = createAnalyzer(puzzle.id, scramble, () => {}, 2);
-  for (const frame of renderLayer(puzzle, observed.split(' '), seed, size, perTurn)) clip.add(frame);
+  const tokens = observed.split(' ');
+  // The renderer starts with five still frames. For the 7x7 clip, hold the
+  // opening and each settled turn for another 100 ms at the same 30 fps.
+  const settled = new Set([4]);
+  let end = 4;
+  for (const token of tokens) {
+    end += perTurn + Number(token.endsWith('2'));
+    settled.add(end);
+  }
+  let index = 0, tick = 0;
+  for (const frame of renderLayer(puzzle, tokens, seed, size, perTurn)) {
+    const hold = settled.has(index++) ? sample.holdFrames ?? 0 : 0;
+    for (let i = 0; i <= hold; i++) clip.add({ ...frame, time: tick++ / 30 });
+  }
   const result = clip.finish();
   expect(result.status).toBe('matched');
   expect(result.initialGrip ?? '').toBe(initialGrip);

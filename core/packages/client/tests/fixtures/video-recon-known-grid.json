@@ -16,5 +16,11 @@
     "scramble": "R' U' F' U R' Uw'",
     "observed": "Uw R U' F U R",
     "initialGrip": "", "expected": "Uw R U' F U R"
+  },
+  {
+    "order": 7, "size": 224, "seed": 7376, "perTurn": 5, "holdFrames": 3,
+    "scramble": "R' U' F' U R' Uw'",
+    "observed": "Uw R U' F U R",
+    "initialGrip": "", "expected": "Uw R U' F U R"
   }
 ]
