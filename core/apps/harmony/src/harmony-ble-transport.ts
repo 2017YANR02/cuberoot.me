@@ -100,6 +100,7 @@ export class HarmonyBleTransport implements BleTransport {
       nativeBridge().bleRequestDevice(
         JSON.stringify(options.namePrefixes ?? [options.namePrefix]),
         JSON.stringify(options.services ?? []),
+        JSON.stringify(options.excludedDeviceIds ?? []),
       ),
     );
     return deviceRef(selected);
@@ -108,10 +109,12 @@ export class HarmonyBleTransport implements BleTransport {
   async scanDevices(options: BleRequestOptions, onDevices: (devices: readonly BleDeviceRef[]) => void): Promise<() => Promise<void>> {
     const id = crypto.randomUUID();
     const found = new Map<string, BleDeviceRef>();
+    const excluded = new Set(options.excludedDeviceIds?.map(id => id.toLowerCase()));
     const onScan = (event: Event) => {
       const detail = (event as CustomEvent<{ id: string; devices: NativeBleDevice[] }>).detail;
       if (detail?.id !== id) return;
       for (const entry of detail.devices) {
+        if (excluded.has(entry.id.toLowerCase())) continue;
         const device = deviceRef(entry);
         const previous = found.get(device.id);
         if (!device.name?.trim() || device.name === device.id) device.name = previous?.name || device.id;

@@ -629,11 +629,15 @@ export class HarmonyBridge {
     try { this.bluetooth.stopScan(id); return success(); } catch (_) { return failure(); }
   }
 
-  async bleRequestDevice(names: string, serviceFilter: string): Promise<string> {
+  async bleRequestDevice(names: string, serviceFilter: string, excludedIds: string): Promise<string> {
     try {
       const prefixes = this.decodePrefixes(names);
       const services = this.decodeScanServices(serviceFilter, prefixes);
-      return successValue(await this.bluetooth.requestDevice(prefixes, services));
+      const decoded = JSON.parse(excludedIds) as Object;
+      if (!Array.isArray(decoded)) return failure();
+      const excluded = decoded as string[];
+      if (excluded.some((id: string): boolean => typeof id !== 'string')) return failure();
+      return successValue(await this.bluetooth.requestDevice(prefixes, services, excluded));
     } catch (_) {
       return failure();
     }

@@ -126,16 +126,17 @@ test('HarmonyBleTransport handles scan, negotiated MTU, 32B/48B writes, notifica
 
   const seen = [];
   const stopScan = await transport.scanDevices(
-    { namePrefixes: ['QY-QYSC', 'GAN'], services: ['0000180a-0000-1000-8000-00805f9b34fb'] },
+    { namePrefixes: ['QY-QYSC', 'GAN'], excludedDeviceIds: ['EE:FF'], services: ['0000180a-0000-1000-8000-00805f9b34fb'] },
     (devices) => seen.push(devices),
   );
   fakeWindow.dispatchEvent(new CustomEvent('cuberoot:ble-scan', {
     detail: {
       id: activeScanId,
-      devices: [{ id: 'AA:BB', name: 'QY-QYSC-S-1234', rssi: -55, manufacturerData: [{ companyId: 0x0504, value: [1, 2, 3] }] }],
+      devices: [{ id: 'ee:ff', name: 'GAN', rssi: -10, manufacturerData: [] }, { id: 'AA:BB', name: 'QY-QYSC-S-1234', rssi: -55, manufacturerData: [{ companyId: 0x0504, value: [1, 2, 3] }] }],
     },
   }));
   assert.equal(seen.length, 1);
+  assert.equal(seen[0].length, 1);
   assert.equal(seen[0][0].name, 'QY-QYSC-S-1234');
   assert.deepEqual(Array.from(seen[0][0].manufacturerData.get(0x0504)), [1, 2, 3]);
   for (const name of ['', 'AA:BB']) {
@@ -265,14 +266,15 @@ test('timer import drains one file at a time across startup, page readiness, sha
 test('direct cube requests carry advertised services, never optional GATT access', async () => {
   const advertised = '0000fff0-0000-1000-8000-00805f9b34fb';
   fakeWindow.cubeRootHarmony = {
-    bleRequestDevice: async (names, services) => {
+    bleRequestDevice: async (names, services, excludedIds) => {
+      assert.deepEqual(JSON.parse(excludedIds), ['EE:FF']);
       assert.deepEqual(JSON.parse(names), ['GAN', 'MG']);
       assert.deepEqual(JSON.parse(services), [advertised]);
       return ok({ id: 'unnamed', name: '', manufacturerData: [], rssi: -23 });
     },
   };
   const device = await new HarmonyBleTransport().requestDevice({
-    namePrefixes: ['GAN', 'MG'], services: [advertised], optionalServices: ['read-only-service'],
+    namePrefixes: ['GAN', 'MG'], excludedDeviceIds: ['EE:FF'], services: [advertised], optionalServices: ['read-only-service'],
   });
   assert.equal(device.id, 'unnamed');
 });

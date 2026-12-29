@@ -10,7 +10,7 @@ interface CubeRootHarmonyBridge {
   bleRead(deviceId: string, service: string, characteristic: string): Promise<string>;
   bleStartScan(id: string, prefixes: string, services: string): Promise<string>;
   bleStopScan(id: string): Promise<string>;
-  bleRequestDevice(names: string, serviceFilter: string): Promise<string>;
+  bleRequestDevice(names: string, serviceFilter: string, excludedIds: string): Promise<string>;
   bleSubscribe(deviceId: string, service: string, characteristic: string): Promise<string>;
   bleUnsubscribe(deviceId: string, service: string, characteristic: string): Promise<string>;
   bleWrite(deviceId: string, service: string, characteristic: string, value: string): Promise<string>;

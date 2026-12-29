@@ -165,12 +165,14 @@ export class HarmonyBle {
     cleanup?.();
   }
 
-  requestDevice(prefixes: string[], services: string[]): Promise<SelectedBleDevice> {
+  requestDevice(prefixes: string[], services: string[], excludedIds: string[]): Promise<SelectedBleDevice> {
+    const excluded = new Set<string>(excludedIds.map((deviceId: string): string => deviceId.toLowerCase()));
     return new Promise((resolve, reject) => {
       let selected: SelectedBleDevice | undefined = undefined;
       const id = 'single-device';
       this.startScan(id, prefixes, services, (devices: SelectedBleDevice[]): void => {
         for (const device of devices) {
+          if (excluded.has(device.id.toLowerCase())) continue;
           if (!selected || device.rssi > selected.rssi) selected = device;
           else if (selected.id === device.id && selected.name === device.id) selected.name = device.name;
         }

@@ -227,10 +227,25 @@ test('Harmony routes railway and map searches to verified apps, preserving brows
 });
 
 test('direct lookup uses the same service allowlist and name-independent matching as the picker', () => {
-  assert.match(bridgeSource, /async bleRequestDevice\(names: string, serviceFilter: string\)[\s\S]*?decodeScanServices\(serviceFilter, prefixes\);\s*return successValue\(await this\.bluetooth\.requestDevice\(prefixes, services\)/);
-  assert.match(bleSource, /requestDevice\(prefixes: string\[\], services: string\[\]\)[\s\S]*?this\.startScan\(id, prefixes, services,/);
+  assert.match(bridgeSource, /async bleRequestDevice\(names: string, serviceFilter: string, excludedIds: string\)[\s\S]*?decodeScanServices\(serviceFilter, prefixes\);[\s\S]*?JSON\.parse\(excludedIds\)[\s\S]*?return successValue\(await this\.bluetooth\.requestDevice\(prefixes, services, excluded\)/);
+  assert.match(bleSource, /requestDevice\(prefixes: string\[\], services: string\[\], excludedIds: string\[\]\)[\s\S]*?this\.startScan\(id, prefixes, services,/);
   assert.match(bleSource, /!SUPPORTED_SERVICES\.includes\(uuid\)/);
   assert.match(bleSource, /if \(!matchesName && !matchesService && !this\.discoveredIds\.has\(result\.deviceId\)\) continue;/);
+});
+
+test('native direct lookup ranks only free cubes across repeated scan batches', async () => {
+  const method = bleSource.slice(bleSource.indexOf('  requestDevice('), bleSource.indexOf('  async connect('));
+  const scanner = runInNewContext(stripTypeScriptTypes(`class Scan { ${method} } new Scan()`), {
+    SCAN_TIMEOUT_MS: 1, setTimeout,
+  });
+  scanner.startScan = (id, _prefixes, _services, receive) => {
+    scanner.scanId = id;
+    receive([{ id: 'ee:ff', name: 'GAN', rssi: -9 }]);
+    receive([{ id: 'free', name: 'GAN', rssi: -61 }, { id: 'EE:FF', name: 'GAN', rssi: -5 }]);
+  };
+  scanner.stopScan = () => {};
+  assert.equal((await scanner.requestDevice(['GAN'], [], ['EE:FF'])).id, 'free');
+  await assert.rejects(scanner.requestDevice(['GAN'], [], ['EE:FF', 'free']), /No smart cube/);
 });
 
 test('Harmony retains actual names across split advertisements but isolates scans and unapproved IDs', () => {
