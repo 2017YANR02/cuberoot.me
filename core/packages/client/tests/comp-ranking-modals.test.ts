@@ -9,6 +9,7 @@ import {
   computeOverallAdvancers,
   computePlaces,
   computePsychTieRanks,
+  rankPsychEntries,
   computeRoundPlaceForCompetitor,
   isAvgRankedFormat,
   makeEffRank,
@@ -200,6 +201,15 @@ describe('comp-ranking single source of truth', () => {
     // When next round entrants exist, those entrants define advancers.
     const fromNext = computeOverallAdvancers(allSorted, 'a', new Set([1, 4]), false, 2);
     expect([...fromNext].sort()).toEqual([1, 4]);
+  });
+
+  it('pairs the sorted roster with tie ranks without mutating registration order', () => {
+    const entries = [{ n: 1 }, { n: 2, average: 810, single: 600 },
+      { n: 3, average: 800, single: 700 }, { n: 4, average: 800, single: 700 }];
+    const { psychRows, rankByN } = rankPsychEntries(entries, false);
+    expect(psychRows.map(row => [row.n, rankByN.get(row.n)])).toEqual([[3, 1], [4, 1], [2, 3], [1, 4]]);
+    expect(rankPsychEntries(entries, true).psychRows.map(row => row.n)).toEqual([2, 3, 4, 1]);
+    expect(entries.map(row => row.n)).toEqual([1, 2, 3, 4]);
   });
 
   it('assigns true competition tie ranks to tied PBs and no-PB newcomers in psych sheet', () => {

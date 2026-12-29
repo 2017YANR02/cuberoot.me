@@ -97,6 +97,7 @@ import {
   buildDualRows,
   computeOverallAdvancers,
   computePsychTieRanks,
+  rankPsychEntries,
   type EffRank,
   type DualRow,
 } from './comp-ranking';
@@ -3310,12 +3311,9 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
     return !isAvgRankedFormat(fmt);
   }, [data, eventId]);
 
-  const psychRows = useMemo(() => {
-    if (!eventId) return [];
-    const numbers = entrants.get(eventId);
-    if (!numbers) return [];
-    const rankKey = (v: number | undefined) => (v && v > 0 ? v : Infinity);
-    const cmp = (a: number, b: number) => a < b ? -1 : a > b ? 1 : 0;
+  // One sort supplies both the displayed order and the immutable tie ranks.
+  const { psychRows, rankByN } = useMemo(() => {
+    const numbers = entrants.get(eventId) ?? [];
     const arr = [...numbers]
       .map(n => {
         const u = data.users[String(n)];
@@ -3328,17 +3326,7 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
         return { n, u, single, average, singleTag, averageTag };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-    arr.sort((x, y) => {
-      if (singleRanked) {
-        const bySingle = cmp(rankKey(x.single), rankKey(y.single));
-        if (bySingle !== 0) return bySingle;
-        return cmp(rankKey(x.average), rankKey(y.average));
-      }
-      const byAvg = cmp(rankKey(x.average), rankKey(y.average));
-      if (byAvg !== 0) return byAvg;
-      return cmp(rankKey(x.single), rankKey(y.single));
-    });
-    return arr;
+    return rankPsychEntries(arr, singleRanked);
   }, [data, entrants, eventId, pbMap, singleRanked]);
 
   const rosterRows = useMemo(() => {
@@ -3482,7 +3470,6 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
   }
 
   // 预排名名次按选手号索引(含并列与无 PB 新人同享名次):点列头排序打散后,名次列仍显示预排名位次。
-  const rankByN = computePsychTieRanks(psychRows, singleRanked);
   const filteredPsychRows = displayRows.filter(row => matchesTeam(row.u));
   const psychWindowed = filteredPsychRows.length > 80;
   const renderPsychRows = (start: number, end: number) => filteredPsychRows.slice(start, end).map((row, offset) => {

@@ -24,6 +24,13 @@ export function computePsychTieRanks(
   entries: readonly PsychRankInput[],
   singleRanked: boolean,
 ): Map<number, number> {
+  return rankPsychEntries(entries, singleRanked).rankByN;
+}
+
+export function rankPsychEntries<T extends PsychRankInput>(
+  entries: readonly T[],
+  singleRanked: boolean,
+) {
   const rankKey = (v: number | undefined) => (v && v > 0 ? v : Infinity);
   const cmp = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
   const keyOf = (x: PsychRankInput): [number, number] =>
@@ -44,5 +51,5 @@ export function computePsychTieRanks(
     prevKey = k;
     rankOf.set(x.n, rank);
   });
-  return rankOf;
+  return { psychRows: sorted, rankByN: rankOf };
 }
