@@ -18,3 +18,16 @@ it.each([
   expect(count).toEqual(['333', false, ...dates]);
   expect(rows).toEqual([...count, 50, 50]);
 });
+
+it.each([
+  'kinch?wcaId=BAD',
+  'grand-slam?event=unknown',
+  'success-rate?event=unknown',
+  'sum-of-ranks?type=unknown',
+  'persons-directory?sort=unknown',
+])('rejects unsupported %s filters before querying', async route => {
+  query.mockReset();
+  const response = await wcaStatsExtraRoutes.request('/wca/' + route);
+  expect(response.status).toBe(400);
+  expect(query).not.toHaveBeenCalled();
+});

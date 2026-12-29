@@ -20,11 +20,21 @@ describe.skipIf(!path)('WCA rankings across page boundaries', () => {
     pg = postgres({ path, user: 'postgres', database: 'postgres', max: 1 });
     await pg.unsafe(`
       SET search_path = pg_temp;
-      CREATE TEMP TABLE wca_persons(wca_id text, name text);
-      INSERT INTO wca_persons VALUES ('a','A'),('b','B'),('c','C'),('d','D');
+      CREATE TEMP TABLE wca_persons(wca_id text, name text, country_id text, gender text);
+      INSERT INTO wca_persons VALUES ('a','A','Italy','f'),('b','B','China','m'),('c','C','China','f'),('d','D','China','m');
+      CREATE TEMP TABLE wca_kinch(wca_id text, country_id text, continent_id text,
+        world_score_x100 int, continent_score_x100 int, country_score_x100 int);
+      INSERT INTO wca_kinch VALUES ('a','Italy','_Europe',8000,8500,9000),
+        ('b','China','_Asia',7000,7800,8012),('c','China','_Asia',6500,7800,8000);
+      CREATE TEMP TABLE wca_grand_slam(wca_id text, event_id text, best_value int, avg_value int, country_id text,
+        has_wr boolean, is_only_first boolean, world_champ_comp_id text, world_champ_pos int,
+        continental_champ_comp_id text, continental_champ_pos int, national_champ_comp_id text, national_champ_pos int);
+      INSERT INTO wca_grand_slam VALUES ('a','333',480,560,'Italy',true,true,'cup',1),
+        ('b','333',500,590,'China',true,false,'cup',2),('c','222',155,220,'China',true,true,'cup',1);
       CREATE TEMP TABLE wca_countries(id text, iso2 text, continent_id text);
       INSERT INTO wca_countries VALUES ('China','CN','_Asia'),('Italy','IT','_Europe');
       CREATE TEMP TABLE wca_competitions(id text, name text, city text, country_iso2 text);
+      INSERT INTO wca_competitions(id,name) VALUES ('cup','World Cup');
       CREATE TEMP TABLE wca_success_rate(wca_id text, country_id text, solved int, attempted int, pct_x10000 int, event_id text default '333bf');
       INSERT INTO wca_success_rate(wca_id,country_id,solved,attempted,pct_x10000)
         VALUES ('a','Italy',9,9,10000),('b','China',4,5,8000),('c','China',8,10,8000),('d','China',3,5,6000);
@@ -130,5 +140,18 @@ describe.skipIf(!path)('WCA rankings across page boundaries', () => {
     } finally {
       await pg.unsafe('ROLLBACK');
     }
+  });
+
+  it.each([
+    ['kinch?country=CN&size=1', { total: 2, scope: 'country', rows: [{ wcaId: 'b', rank: 1, score: 80.12 }] }],
+    ['kinch?country=_Asia&size=1&page=2', { total: 2, scope: 'continent', rows: [{ wcaId: 'c', rank: 1, score: 78 }] }],
+    ['grand-slam?event=333&onlyFirst=1', { rows: [{ wcaId: 'a', worldChamp: { name: 'World Cup', pos: 1 } }] }],
+    ['success-rate?country=_Asia&minAttempted=6', { total: 1, rows: [{ wcaId: 'c', solved: 8, attempted: 10, percentage: 80 }] }],
+    ['sum-of-ranks?type=average', { total: 1, rows: [{ wcaId: 'a', ranks: [1, 2], totalWorldRank: 3 }] }],
+    ['persons-directory?gender=m&country=CN&dir=desc&size=1', { total: 2, rows: [{ wcaId: 'd', iso2: 'CN' }] }],
+  ] as const)('honors scope and field semantics for %s', async (route, expected) => {
+    const response = await wcaStatsExtraRoutes.request('/wca/' + route);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject(expected);
   });
 });
