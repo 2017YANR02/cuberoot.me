@@ -183,29 +183,13 @@ final class ReviewEngine {
             area.left, area.top, area.width(), area.height(), tick);
     }
 
-    // Use the same 30 Hz sampling grid for live decoding, file decoding and the selected MP4 timestamps.
-    static final class SampleClock {
-        private final double fps;
-        private long origin = -1, lastBucket = -1;
-        private int lastTick = -1;
-        SampleClock(double fps) { this.fps = fps; }
-        int select(long pts) {
-            if (origin < 0) origin = pts;
-            long bucket = (pts - origin) * 30 / 1_000_000;
-            int tick = (int)((pts + 500) / 1000);
-            if (tick <= lastTick || (fps > 30.001 && bucket <= lastBucket)) return -1;
-            lastTick = tick; lastBucket = bucket;
-            return tick;
-        }
-    }
-
     private int decode(MediaExtractor input, MediaCodec codec, int rotation, Transform transform, double fps, double start, double end,
                        JSObject crop, DoubleConsumer progress, Set<Integer> selectedTicks) {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         long startUs = Math.round(start * 1e6), endUs = Math.round(end * 1e6);
         long began = System.nanoTime(), feedNs = 0, outputWaitNs = 0, submitNs = 0;
         input.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-        SampleClock clock = new SampleClock(selectedTicks == null ? fps : 30);
+        ReviewSampling.SampleClock clock = new ReviewSampling.SampleClock(selectedTicks == null ? fps : 30);
         int count = 0;
         boolean inputDone = false;
         while (true) {
@@ -277,7 +261,7 @@ final class ReviewEngine {
             if (!input.advance()) break;
         }
         timestamps.sort(null);
-        SampleClock clock = new SampleClock(fps);
+        ReviewSampling.SampleClock clock = new ReviewSampling.SampleClock(fps);
         return timestamps.stream().mapToInt(clock::select).filter(tick -> tick >= 0).toArray();
     }
 
@@ -314,7 +298,7 @@ final class ReviewEngine {
                 .put("crop", new org.json.JSONArray(new int[]{area.left, area.top, area.width(), area.height()}));
             beginReplay(handle, replay.getPath(), meta.toString());
             tracing = true;
-            int[] ticks = cached == 0 ? null : movieTicks(input, start, end, fps);
+            int[] ticks = cached == 0 ? null : movieTicks(input, start, end, capture.frameRate());
             Set<Integer> repairTicks = null;
             double decodeStart = start, decodeEnd = end;
             if (ticks != null) {

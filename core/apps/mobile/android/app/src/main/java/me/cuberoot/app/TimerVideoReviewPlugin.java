@@ -107,8 +107,7 @@ public class TimerVideoReviewPlugin extends Plugin {
                 input.setDataSource(file.getPath());
                 MediaFormat format = ReviewEngine.selectVideo(input);
                 duration = videoDuration(format, file);
-                int reportedFps = ReviewEngine.number(format, MediaFormat.KEY_FRAME_RATE, 30);
-                fps = reportedFps > 0 ? reportedFps : 30;
+                fps = ReviewSampling.frameRate(format);
                 boolean swap = ReviewEngine.number(format, MediaFormat.KEY_ROTATION, 0) % 180 != 0;
                 width = format.getInteger(swap ? MediaFormat.KEY_HEIGHT : MediaFormat.KEY_WIDTH);
                 height = format.getInteger(swap ? MediaFormat.KEY_WIDTH : MediaFormat.KEY_HEIGHT);

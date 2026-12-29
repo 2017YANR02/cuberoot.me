@@ -79,13 +79,13 @@ public class RecordedFitTest {
         try {
             source.setDataSource(movie.getPath());
             MediaFormat format = ReviewEngine.selectVideo(source);
-            double fps = format.getInteger(MediaFormat.KEY_FRAME_RATE);
+            double fps = ReviewSampling.frameRate(format);
             double end = format.getLong(MediaFormat.KEY_DURATION) / 1e6;
             int rotation = ReviewEngine.number(format, MediaFormat.KEY_ROTATION, 0);
             ByteBuffer bytes = ByteBuffer.allocateDirect(format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE));
             ReviewEngine.Preparation models = new ReviewEngine.Preparation();
             worker.submit(() -> { models.load(app.getAssets()); fits.prepare(app.getAssets(), models); }).get(45, TimeUnit.SECONDS);
-            fits.start(worker, app.getAssets(), models, format, rotation);
+            fits.start(worker, app.getAssets(), models, format, rotation, fps);
             long began = SystemClock.elapsedRealtime();
             int samples = 0;
             while (source.getSampleTime() >= 0) {
@@ -106,7 +106,7 @@ public class RecordedFitTest {
             ReviewEngine recorded = new ReviewEngine();
             Future<JSObject> search = checkPreview(worker, recorded, () -> {
                 assertTrue("Sealed native fits", fits.sealed() != 0);
-                return recorded.run(app.getAssets(), models, fits, movie, fps, 0, end, null, "", "zh", value -> {});
+                return recorded.run(app.getAssets(), models, fits, movie, fps, 0, end, null, null, "", "zh", value -> {});
             }, end);
             JSObject live = search.get(60, TimeUnit.SECONDS);
             android.util.Log.i("CubeReview", "Fixture stop to formula: " + (SystemClock.elapsedRealtime() - stopped) + " ms");
@@ -114,7 +114,7 @@ public class RecordedFitTest {
             if (missingTail) return;
             ReviewEngine fromLibrary = new ReviewEngine();
             JSObject fromFile = checkPreview(worker, fromLibrary, () -> fromLibrary.run(app.getAssets(), models, null, movie,
-                fps, 0, end, null, "", "zh", value -> {}), end).get(60, TimeUnit.SECONDS);
+                fps, 0, end, null, null, "", "zh", value -> {}), end).get(60, TimeUnit.SECONDS);
             android.util.Log.i("CubeReview", "Fixture formula: " + live.getString("text"));
             for (String key : new String[]{"text", "scramble", "rawMoves", "timeline", "wireframes", "cubeReplay"})
                 assertEquals(key, fromFile.get(key).toString(), live.get(key).toString());

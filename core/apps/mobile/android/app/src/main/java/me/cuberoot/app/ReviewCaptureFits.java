@@ -34,6 +34,7 @@ final class ReviewCaptureFits {
     private boolean ended, closed;
     private long capture;
     private volatile int processed;
+    private volatile double frameRate;
     private String colors;
     private ReviewEngine warmed;
 
@@ -73,6 +74,7 @@ final class ReviewCaptureFits {
         });
     }
     boolean compatible(int w, int h, String key) { return w == width && h == height && key.equals(colors); }
+    double frameRate() { return frameRate; }
     long sealed() { return capture; }
     boolean contains(int tick) { return fitted.contains(tick); }
 
@@ -88,7 +90,8 @@ final class ReviewCaptureFits {
             Log.w("CubeReview", "Camera analysis preparation will retry at recording start", e);
         }
     }
-    void start(Executor worker, AssetManager assets, ReviewEngine.Preparation preparation, MediaFormat encoded, int rotation) {
+    void start(Executor worker, AssetManager assets, ReviewEngine.Preparation preparation, MediaFormat encoded, int rotation, double fps) {
+        this.frameRate = fps;
         worker.execute(() -> {
             ReviewEngine engine = warmed != null ? warmed : new ReviewEngine();
             boolean prepared = warmed != null;
@@ -113,7 +116,7 @@ final class ReviewCaptureFits {
                 }
                 MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
                 boolean eos = false;
-                ReviewEngine.SampleClock clock = new ReviewEngine.SampleClock(ReviewEngine.number(encoded, MediaFormat.KEY_FRAME_RATE, 30));
+                ReviewSampling.SampleClock clock = new ReviewSampling.SampleClock(fps);
                 while (true) {
                     synchronized (this) { if (closed) return; }
                     if (!eos) {

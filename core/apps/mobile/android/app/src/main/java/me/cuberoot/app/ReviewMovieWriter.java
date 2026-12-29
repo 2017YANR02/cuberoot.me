@@ -26,6 +26,7 @@ final class ReviewMovieWriter {
     private final AssetManager assets;
     private final ReviewEngine.Preparation preparation;
     private final Executor worker;
+    private final int fps;
     private volatile int rotation;
     private MediaMuxer muxer;
     private MediaCodec video, audio;
@@ -57,7 +58,7 @@ final class ReviewMovieWriter {
 
     ReviewMovieWriter(File file, Size size, int fps, int rotation, boolean useMic, AssetManager assets,
                       ReviewEngine.Preparation preparation, Executor worker, ReviewCaptureFits fits) throws IOException {
-        this.assets = assets; this.preparation = preparation; this.worker = worker; this.fits = fits; this.rotation = rotation;
+        this.assets = assets; this.preparation = preparation; this.worker = worker; this.fits = fits; this.rotation = rotation; this.fps = fps;
         try {
             muxer = new MediaMuxer(file.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             MediaFormat format = videoFormat(size, fps);
@@ -121,7 +122,7 @@ final class ReviewMovieWriter {
     private synchronized void addTrack(boolean isVideo, MediaFormat format) {
         if (isVideo) {
             videoTrack = muxer.addTrack(format);
-            fits.start(worker, assets, preparation, format, rotation);
+            fits.start(worker, assets, preparation, format, rotation, fps);
         } else audioTrack = muxer.addTrack(format);
         if (videoTrack >= 0 && (audio == null || audioTrack >= 0)) {
             muxer.start();
