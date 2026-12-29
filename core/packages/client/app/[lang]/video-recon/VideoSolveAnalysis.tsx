@@ -43,6 +43,10 @@ import { measuredGestureTimes } from '@/lib/video-recon/gesture-times';
 import { findTokenPositions } from '@/lib/recon-alg-utils';
 import { editedCaptionCues, type CaptionCue } from '@/lib/video-tools/recon-captions';
 
+function executionText(text: string) {
+  return findTokenPositions(text).map(token => token.text).join(' ');
+}
+
 const CaptionEditor = lazy(() => import('./ReconCaptionDialog'));
 
 export interface VerifiedVideoDraft {
@@ -99,7 +103,7 @@ export function VideoSolveAnalysis({ reviewEvent = '333', scramble, steps, measu
   const [openingSelection, setOpeningSelection] = useState<{ observation: VideoSolveObservation; rotation: string }>();
   const selection = openingSelection?.observation === observation ? openingSelection.rotation : undefined;
   const [analysis, setAnalysis] = useState<{
-    observation: VideoSolveObservation; grip?: string; language: typeof language; value?: Analysis;
+    observation: VideoSolveObservation; executionOnly: boolean; grip?: string; language: typeof language; value?: Analysis;
     draftScramble?: string; draft?: VerifiedVideoDraft; inferred?: boolean; verifiedInferredScramble?: string;
   }>();
   const imageRef = useRef<HTMLDivElement>(null);
@@ -109,7 +113,7 @@ export function VideoSolveAnalysis({ reviewEvent = '333', scramble, steps, measu
   const canCreate = !!creation;
   const [creating, setCreating] = useState<{ draft: VerifiedVideoDraft; track: ReturnType<typeof movieTrack> }>();
   const draftScramble = draftTarget?.scramble ?? (canCreate || reviewEvent !== '333' ? (inferredScramble ? '' : scramble) : undefined);
-  const current = analysis?.observation === observation && analysis.grip === selection && analysis.language === language
+  const current = analysis?.observation === observation && analysis.executionOnly === executionOnly && analysis.grip === selection && analysis.language === language
     && analysis.draftScramble === draftScramble && analysis.inferred === inferredScramble
     ? analysis : undefined;
 
@@ -140,10 +144,13 @@ export function VideoSolveAnalysis({ reviewEvent = '333', scramble, steps, measu
       }
       if (draft && value) {
         const { result } = value;
-        const gestureTimes = measuredGestureTimes(steps, measured, start, clockFps ?? fps);
+        const gestureTimes = measuredGestureTimes(steps, measured, start, fps);
         const ranges = new Map(videoNotationRanges(result, 0).map(range => [range.offset, range]));
         let offset = 0;
-        const stages = result.text.split('\n').flatMap(text => {
+        // Blind and FMC notation is one execution. Keep the original offsets
+        // until each gesture has been matched, including the opening grip.
+        const rows = executionOnly ? [result.text] : result.text.split('\n');
+        const stages = rows.flatMap(text => {
           const marks = findTokenPositions(text).map(token => {
             const range = ranges.get(offset + token.end);
             if (!range) return null;
@@ -152,17 +159,17 @@ export function VideoSolveAnalysis({ reviewEvent = '333', scramble, steps, measu
             return { start: at, end: until > at ? until : undefined, commit: until === at };
           });
           offset += text.length + 1;
-          if (/\/\/\s*(?:insp(?:ection)?|观察)\s*$/i.test(text)) return [];
-          return [{ text, marks }];
+          if (!executionOnly && /\/\/\s*(?:insp(?:ection)?|观察)\s*$/i.test(text)) return [];
+          return [{ text: executionOnly ? executionText(text) : text, marks }];
         });
-        if (stages.length === result.lines.length) draft.cues = stageCues(stages, start, end, fps);
+        if (executionOnly || stages.length === result.lines.length) draft.cues = stageCues(stages, start, end, fps);
       }
-      if (active) setAnalysis({ observation, grip: selection, language, value, draftScramble, draft, inferred: inferredScramble, verifiedInferredScramble });
+      if (active) setAnalysis({ observation, executionOnly, grip: selection, language, value, draftScramble, draft, inferred: inferredScramble, verifiedInferredScramble });
     }).catch(() => {
-      if (active) setAnalysis({ observation, grip: selection, language, draftScramble, inferred: inferredScramble });
+      if (active) setAnalysis({ observation, executionOnly, grip: selection, language, draftScramble, inferred: inferredScramble });
     });
     return () => { active = false; };
-  }, [observation, selection, language, draftScramble, inferredScramble, solutionOnly, start, end, fps, steps, measured, clockFps]);
+  }, [observation, selection, language, draftScramble, inferredScramble, solutionOnly, start, end, fps, steps, measured, executionOnly]);
 
   const value = current?.value;
   const { crossNotation, method, solved, fallback } = value ?? {};
@@ -179,25 +186,27 @@ export function VideoSolveAnalysis({ reviewEvent = '333', scramble, steps, measu
   // A blindfolded execution or an FMC try does not establish a speedsolving
   // method, memo time, a final written solution or a competition result.
   const notationText = useMemo(() => result && executionOnly
-    ? findTokenPositions(result.text).map(token => token.text).join(' ') : result?.text ?? '', [result, executionOnly]);
+    ? executionText(result.text) : result?.text ?? '', [result, executionOnly]);
   const solution = manual ?? notationText;
   const generatedDraft = useMemo(() => {
     const draft = current?.draft;
-    if (!draft || !result || draft.solution === result.text) return draft;
+    if (!draft || !result) return draft;
+    if (executionOnly) return { ...draft, solution: notationText };
+    if (draft.solution === result.text) return draft;
     return { ...draft, solution: result.text, cues: draft.cues?.map((cue, index) => index === crossLine
       ? { ...cue, text: formatReconLine(result.lines[index]), marks: mode === 'single' && single
         ? single.sourceIndices.map(i => cue.marks?.[i] ?? null) : cue.marks } : cue) };
-  }, [current?.draft, result, crossLine, mode, single]);
+  }, [current?.draft, result, crossLine, mode, single, executionOnly, notationText]);
   const verifiedDraft = useMemo(() => manual === undefined || !generatedDraft ? generatedDraft : {
-    ...generatedDraft, solution: manual, cues: editedCaptionCues(manual, generatedDraft.cues, start),
-  }, [manual, generatedDraft, start]);
+    ...generatedDraft, solution: manual, cues: editedCaptionCues(executionOnly ? executionText(manual) : manual, generatedDraft.cues, start),
+  }, [manual, generatedDraft, start, executionOnly]);
   const liveText = editing?.text;
   const onPreview = draftTarget?.onPreview;
   useEffect(() => {
     if (liveText !== undefined) onPreview?.({ ...generatedDraft, solution: liveText,
-      cues: editedCaptionCues(liveText, generatedDraft?.cues, start) });
+      cues: editedCaptionCues(executionOnly ? executionText(liveText) : liveText, generatedDraft?.cues, start) });
     else onPreview?.(undefined);
-  }, [liveText, generatedDraft, start, onPreview]);
+  }, [liveText, generatedDraft, start, onPreview, executionOnly]);
   useEffect(() => () => onPreview?.(undefined), [onPreview]);
   const verified = !!current?.value?.solved && (draftScramble === undefined || !!verifiedDraft);
   const onDraftReady = draftTarget?.onReady;
