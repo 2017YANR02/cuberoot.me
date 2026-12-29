@@ -4,23 +4,21 @@
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState, useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useVizStore } from '../_stores/viz_store';
 import type { ShowLayers } from '../_engine/data_fetch';
-import { tr } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
 
 type LayerItem = { key: keyof ShowLayers; icon: string; iconStyle?: React.CSSProperties; label: string };
 
 export default function LegendPanel({ fullscreen, onFullscreen }: { fullscreen: boolean; onFullscreen: () => void }) {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
+  const lang = useLang();
   const [visible, setVisible] = useState(false);
   const showLayers = useVizStore(s => s.showLayers);
   const setShowLayer = useVizStore(s => s.setShowLayer);
   const viewMode = useVizStore(s => s.viewMode);
   const resetZoom = useVizStore(s => s.resetZoom);
 
-  // NOTE: 图层配置 (标签随语言变化, 所以依赖 isZh)
+  // NOTE: 图层配置 (标签随语言变化, 所以依赖 lang)
   const LAYER_ITEMS = useMemo<LayerItem[]>(() => [
     { key: 'currentVal', icon: '◆', label: tr({ zh: '当前值', en: 'Current value'
     }) },
@@ -34,7 +32,7 @@ export default function LegendPanel({ fullscreen, onFullscreen }: { fullscreen: 
     }) },
     { key: 'followMean', icon: '⊙', label: tr({ zh: '均值居中', en: 'Mean-centered' }) },
     { key: 'histBars', icon: '▮', iconStyle: { color: '#5cf' }, label: tr({ zh: '直方柱', en: 'Histogram bars' }) },
-  ], [isZh]);
+  ], [lang]);
 
   const VIEW_MODES = useMemo(() => [
     { key: 'line' as const, label: tr({ zh: '折线', en: 'Line'
@@ -42,7 +40,7 @@ export default function LegendPanel({ fullscreen, onFullscreen }: { fullscreen: 
     { key: 'histogram' as const, label: tr({ zh: '滑窗', en: 'Window' }) },
     { key: 'cumHist' as const, label: tr({ zh: '累积', en: 'Cumulative'
     }) },
-  ], [isZh]);
+  ], [lang]);
 
   const fullscreenLabel = fullscreen ? tr({ zh: '退出全屏', en: 'Exit fullscreen' }) : tr({ zh: '全屏', en: 'Fullscreen' });
   return (
