@@ -317,3 +317,75 @@ it.each([false, true])('recovers measured poses after a terminal source error (d
     vi.unstubAllGlobals();
   }
 });
+
+it.each([true, false])('stores an inferred opening in one replay and submission frame (simulation: %s)', async simulated => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const movie = new File(['take'], 'take.mp4');
+  const completed = vi.fn();
+  const scramble = "y r U";
+  const result = {
+    status: 'solved',
+    config: { scramble, fps: 1000, source_fps: 30, requested_start_seconds: 0 },
+    result: { status: 'solved', inferred_scramble: scramble, steps: ["U'", "L'"].map((m, i) => ({
+      frame_index: 300 + i * 500, geometry_option_index: 0, state_moves: [m],
+    })) },
+  };
+  const params = [Math.PI / 2, 0, 0];
+  const poses = [{ timestamp: 0, result: { fittedPose: {
+    sourceFrame: 0, pose: { rvec: params, tvec: [0, 0, 10] },
+    bank: [{ axis: 0, params, angles: [0, 0, 0] }],
+  } } }];
+  const results: Record<string, typeof result> = {};
+  const workspace = {
+    getSnapshot: () => ({ timerReady: true, timerReconstructions: results, stream: simulated ? undefined : { active: true } }),
+    startTimerSolve: (id: string) => { results[id] = result; return poses; },
+    stopTimerSolve: vi.fn(), subscribe: () => () => {},
+  } as unknown as VideoWorkspace;
+  if (!simulated) {
+    vi.mocked(startCameraRecording).mockReturnValueOnce({
+      result: Promise.resolve(movie), stop: vi.fn(), cancel: vi.fn(), frames: undefined,
+    });
+    let notify!: () => void;
+    vi.mocked(createVideoWorkspace).mockReturnValueOnce({
+      subscribe: (listener: () => void) => { notify = listener; return () => {}; },
+      getSnapshot: () => ({ cameraRecordingPhase: 'complete', cameraRecordingResult: result, cameraRecordingReplay: { frames: poses } }),
+      reviewRecordedFile: vi.fn(), loadModel: () => notify(), cleanup: vi.fn(),
+    } as unknown as VideoWorkspace);
+  }
+  let camera!: ReturnType<typeof useCameraTimerCapture>;
+  function Harness() {
+    camera = useCameraTimerCapture(completed);
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  try {
+    act(() => root.render(createElement(Harness)));
+    act(() => camera.attach(workspace));
+    await act(async () => {
+      camera.start('', 0, simulated ? movie : undefined);
+      camera.stop('333', 1000);
+      await vi.waitFor(() => expect(completed).toHaveBeenCalledOnce(), { timeout: 4000 });
+    });
+    const [capture] = completed.mock.calls[0];
+    const saved = decodeTimerSolve(JSON.parse(JSON.stringify({
+      id: capture.id, event: '333', timeMs: 1000, ts: Date.now(), scramble: '', penalty: 'ok',
+      ...cameraTimerSolvePatch(capture),
+    })), '333')!;
+    const notation = saved.videoNotation!.result;
+    const turns = saved.moves!.map(move => move.m).join(' ');
+    const { getCube3 } = await import('@cuberoot/shared/recon/cube3');
+    const solved = (await getCube3()).defaultPattern();
+    const { initialPoseRotation, facePermFor } = await import('@cuberoot/shared/timer/reconstruct/gyro-orient');
+    const initial = initialPoseRotation(decodeGyroTrack(saved.gyro));
+    const submit = await checkReconCompletion({ event: '3x3', scramble: saved.scramble, solution: notation.text });
+    expect(saved.scramble).toBe(notation.scramble);
+    expect(saved.scramble).toMatch(/^(?:[URFDLB]2?'?\s*)+$/);
+    expect(saved.moves!.map(move => move.ts)).toEqual([300, 800]);
+    expect(solved.applyAlg(saved.scramble).applyAlg(turns).isIdentical(solved)).toBe(true);
+    expect(initial).not.toBeNull();    expect(facePermFor(initial!)).toEqual(facePermFor(saved.videoNotation!.grip));
+    expect(submit.status).toBe('solved');
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

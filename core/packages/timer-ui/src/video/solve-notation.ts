@@ -337,6 +337,16 @@ function crossWideNotation(result: VideoReconText, observation: Pick<VideoNotati
   return { variants, preferred, lineIndex };
 }
 
+/** Raw playback must use the same face frame as the verified stage checkpoints. */
+export function movesInVideoOpeningFrame(solveMoves: VideoNotationObservation['moves'], rotation: string) {
+  const perm = facePermFor(invertMoveString(rotation));
+  return rotation ? solveMoves.map(move => {
+    const m = conjugateVideoMove(move.m, perm);
+    if (!m) throw new Error(`Cannot reorient observed move: ${move.m}`);
+    return { ...move, m };
+  }) : solveMoves;
+}
+
 export async function formatObservedSolve(grips: readonly VideoGrip[], observation: VideoNotationObservation, selectedGrip: string | undefined, language: 'zh' | 'en', inferredScramble = false, onReplay?: (solved: boolean) => void, onTextRetry?: () => void) {
   const puzzle = await getCube3();
   const opening = inferredScramble ? videoOpeningFrame(observation.scramble) : { scramble: observation.scramble, rotation: '' };
@@ -352,11 +362,7 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
     sliceStartMs: event.sliceStartMs === undefined ? undefined : event.sliceStartMs - origin,
   })) };
   const uncertain = observation.uncertain.map(gap => ({ startMs: gap.startMs - origin, endMs: gap.endMs - origin }));
-  const moves = rotation ? solveMoves.map(move => {
-    const m = conjugateVideoMove(move.m, perm);
-    if (!m) throw new Error(`Cannot reorient observed move: ${move.m}`);
-    return { ...move, m };
-  }) : solveMoves;
+  const moves = movesInVideoOpeningFrame(solveMoves, rotation);
   const core = rotation ? conjugateCoreTrack(solveCore, perm) : solveCore;
   const { timeMs, frameMs } = observation;
   const inOpeningFrame = (grip: string | undefined) => grip === undefined || !rotation

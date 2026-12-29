@@ -11,9 +11,9 @@ type Attempt = {
   id: string; startClockMs: number; workspace: VideoWorkspace; scramble: string;
   live: boolean; poses?: readonly TimerReplayFrame[]; simulatedFile?: File; recorder?: ReturnType<typeof startCameraRecording>;
 };
-type CameraTracks = Pick<Solve, 'gyro' | 'videoNotation'>;
+type CameraTracks = Pick<Solve, 'gyro' | 'videoNotation'> & { inferredScramble?: string };
 export type CameraTimerResult = CameraTracks & { id: string; event: EventId; elapsedMs: number; moves: SolveMove[] | null;
-  inferredScramble?: string; fileRecovery?: boolean; liveMessage?: string; simulated?: boolean };
+  fileRecovery?: boolean; liveMessage?: string; simulated?: boolean };
 export function cameraTimerSolvePatch({ moves, gyro, videoNotation, inferredScramble }: CameraTimerResult): Partial<Solve> {
   return moves
     ? { moves, gyro, videoNotation, videoReconstruction: 'solved', device: undefined, stageSegments: undefined,
@@ -62,6 +62,15 @@ async function cameraTimerReview(result: TimerReconstructionResult, elapsedMs: n
     undefined, language, !!search.inferred_scramble, undefined, () => {});
   if (!analysis?.solved || !analysis.result.text) return null;
 
+  // The recognizer's inferred setup includes the camera basis. The formatter
+  // has factored it out of both the setup and the verified solution.
+  const { videoOpeningFrame, compactVideoScramble, movesInVideoOpeningFrame } = await import('@cuberoot/timer-ui/video/solve-notation');
+  const { notationQuaternion } = await import('@cuberoot/shared/timer/reconstruct/gyro-orient');
+  const rotation = search.inferred_scramble ? videoOpeningFrame(config.scramble).rotation : '';
+  const basis = notationQuaternion(rotation);
+  const scramble = search.inferred_scramble
+    ? await compactVideoScramble(analysis.result.scramble).catch(() => analysis.result.scramble)
+    : analysis.result.scramble;
   const { GyroRecorder, encodeGyroTrack } = await import('@cuberoot/shared/smart-cube/gyro-track');
   const { openingGripView } = await import('@/lib/video-recon/engine/cube-orientation');
   const { identity, multiply, videoRenderRotation } = await import('@cuberoot/timer-ui/video/cube-replay-motion');
@@ -73,14 +82,17 @@ async function cameraTimerReview(result: TimerReconstructionResult, elapsedMs: n
   for (let i = Math.max(initial, 0); i < measured.length; i++) {
     const { timestamp, pose } = measured[i];
     if (timestamp > stop) break;
-    const [x, y, z, w] = videoRenderRotation(multiply(view, pose.rotation));
+    // Rebase the cube's local axes, keeping the camera view fixed.
+    const recorded = videoRenderRotation(multiply(view, pose.rotation));
+    const [x, y, z, w] = rotation ? multiply(recorded, [basis.x, basis.y, basis.z, basis.w]) : recorded;
     track.push({ w, x, y, z }, Math.max(0, Math.round((timestamp - config.requested_start_seconds) * 1000)));
   }
   const gyro = encodeGyroTrack(track.take(), 'scramble');
   return {
-    moves,
+    moves: movesInVideoOpeningFrame(moves, rotation),
+    ...(search.inferred_scramble && { inferredScramble: scramble }),
     videoNotation: { method: analysis.method, grip: analysis.result.openingRotation,
-      result: { ...analysis.result, cameraNotation: true } },
+      result: { ...analysis.result, scramble, cameraNotation: true } },
     ...(gyro && { gyro }),
   };
 }
@@ -161,7 +173,7 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
       const { id, event, elapsedMs, scramble, simulatedFile } = attempt;
       const outcome = { id, event, elapsedMs, ...(simulatedFile && { simulated: true }) };
       const tracks = live && await cameraTimerReview(live, elapsedMs, attempt.poses, languageRef.current).catch(() => null);
-      if (tracks) return { ...outcome, ...tracks, ...(live?.result?.inferred_scramble && { inferredScramble: live.result.inferred_scramble }) };
+      if (tracks) return { ...outcome, ...tracks };
       const file = simulatedFile ?? await attempt.movie;
       if (!file || !active) return { ...outcome, moves: null };
       const review = fileReviews.then(async () => {
@@ -180,7 +192,7 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
           result = checked ? { ...result, config: { ...result.config, scramble }, result: checked } : undefined;
         }
         const recovered = result && await cameraTimerReview(result, elapsedMs, result.poses, languageRef.current);
-        return { ...outcome, ...(recovered ?? { moves: null }), inferredScramble: result?.result?.inferred_scramble,
+        return { ...outcome, ...(recovered ?? { moves: null }),
           fileRecovery: !!recovered, liveMessage: live?.message };
       });
       fileReviews = review.then(() => {}, () => {});
