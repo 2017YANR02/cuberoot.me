@@ -49,3 +49,56 @@ it('abandons a running attempt on a mode change and keeps the next result in its
     vi.unstubAllGlobals();
   }
 });
+
+it('compares L2L solves across rotations of one case and keeps other cases independent', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  const random = vi.spyOn(Math, 'random');
+  let trainer!: ReturnType<typeof useSkewbTrainer>;
+  function Probe() {
+    trainer = useSkewbTrainer();
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  function attempt(rotation: number, ms: number) {
+    random.mockReturnValue(rotation);
+    act(() => trainer.generate());
+    act(() => trainer.toggleTimer());
+    act(() => { vi.advanceTimersByTime(ms); });
+    act(() => trainer.toggleTimer());
+    return trainer.algScramble;
+  }
+  try {
+    act(() => root.render(React.createElement(Probe)));
+    act(() => {
+      trainer.setMode('alg');
+      trainer.toggleAll();
+      trainer.toggleId('1a');
+    });
+    const first = attempt(0, 1000);
+    expect(trainer.currentCase?.id).toBe('1a');
+    expect(trainer.isPB).toBe(true);
+    expect(attempt(0.4, 1500)).not.toBe(first);
+    expect(trainer.currentCase?.id).toBe('1a');
+    expect(trainer.isPB).toBe(false);
+    expect(trainer.pbText).toBe('0:01.00');
+    attempt(0.8, 750);
+    expect(trainer.isPB).toBe(true);
+    expect(trainer.pbText).toBe('0:00.75');
+    attempt(0, 900);
+    expect(trainer.isPB).toBe(false);
+    expect(trainer.pbText).toBe('0:00.75');
+    act(() => {
+      trainer.toggleId('1a');
+      trainer.toggleId('1b');
+    });
+    attempt(0, 2000);
+    expect(trainer.currentCase?.id).toBe('1b');
+    expect(trainer.isPB).toBe(true);
+  } finally {
+    act(() => root.unmount());
+    random.mockRestore();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

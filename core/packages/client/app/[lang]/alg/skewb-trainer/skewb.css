@@ -526,3 +526,21 @@
     background: var(--glass-popover-bg);
   }
 }
+
+@media (pointer: coarse) {
+  .sk-root .lg-segmented {
+    --lg-tab-height: 44px;
+  }
+  .sk-root .training-stats-action,
+  .sk-toggle-btn,
+  .sk-cell,
+  .sk-generate-btn,
+  .sk-help-btn,
+  .sk-stepper-btn,
+  .sk-timer-btn,
+  .sk-modal-close {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
