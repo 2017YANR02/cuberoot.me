@@ -26,7 +26,7 @@ function collapseIndex(order: number) {
       + 3 * cell(Math.floor(i / order) % order));
 }
 
-function projectedTurn(order: number, turn: Turn, groups: Uint8Array) {
+function projectedTurn(turn: Turn, groups: Uint8Array) {
   const to = new Uint16Array(54).fill(0);
   const seen = new Uint8Array(54);
   for (let source = 0; source < groups.length; source++) {
@@ -56,7 +56,7 @@ export function outerActionsFor(order: number) {
   const seen = new Set<string>();
   for (const turn of full.turns) {
     if (turn.rotation || turn.setupOnly) continue;
-    const projected = projectedTurn(order, turn, groups);
+    const projected = projectedTurn(turn, groups);
     if (!projected) continue;
     const key = [...projected.to].join(',');
     if (seen.has(key)) continue;
