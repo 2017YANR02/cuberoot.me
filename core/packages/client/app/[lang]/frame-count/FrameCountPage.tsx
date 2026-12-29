@@ -623,7 +623,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   const playheadRef = useRef<HTMLDivElement>(null);
   const playheadTooltipRef = useRef<HTMLSpanElement>(null);
 
-  const cropExport = useRef<AbortController>(undefined);
+  const clipExport = useRef<AbortController>(undefined);
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -794,14 +794,14 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   useEffect(() => () => {
     loadSequenceRef.current++;
     pendingDragPlayback.current?.abort();
-    cropExport.current?.abort();
     if (ownedVideoUrl.current) URL.revokeObjectURL(ownedVideoUrl.current);
   }, []);
   useEffect(() => () => {
+    clipExport.current?.abort();
     cancelPreview.current?.();
     cancelAnimationFrame(reverseRaf.current);
     holdPlayingRef.current = false;
-  }, [active, videoSrc]);
+  }, [active, cutting, videoSrc]);
   useEffect(() => {
     if (!decoderDead) return;
     cancelPreview.current?.();
@@ -1266,6 +1266,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     const current = currentProjectRef.current;
     const sameVideo = current.file === file && current.readyFile === file;
     if (sameVideo && !initialSolves?.length) return;
+    if (!sameVideo) clipExport.current?.abort();
     const sequence = ++loadSequenceRef.current;
     const clock = await readVideoTimeline(file);
     if (sequence !== loadSequenceRef.current) return;
@@ -1273,7 +1274,6 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     if (!sameVideo) {
       pendingDragPlayback.current?.abort();
       setReadyFile(null);
-      cropExport.current?.abort();
       setMediaFailed(false);
       // Let the video element decode its first frame before WebCodecs reads the new blob.
       setVideoFirstFrameReady(false);
@@ -1873,7 +1873,9 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     height: (100 - cropRect.top - cropRect.bottom) / 100,
   } : undefined, [cropRect]);
   const handleExport = useCallback(async () => {
-    if (!videoFile || !videoSrc || exporting) return;
+    if (!videoFile || !videoSrc || exporting || clipExport.current) return;
+    const controller = new AbortController();
+    clipExport.current = controller;
     setExporting(true);
     setExportProgress(0);
 
@@ -1890,21 +1892,19 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
         if (!videoRef.current?.videoWidth) throw new Error(t('frameCount.error.webcodecsNotReady'));
         if (ee <= es) throw new Error(t('frameCount.error.noFramesInRange'));
         showToast(t('frameCount.toast.exportingGpu'));
-        const controller = new AbortController();
-        cropExport.current = controller;
         const result = await encodeCrop(videoFile, range, sourceCrop, imageTransform, setExportProgress, controller.signal);
         controller.signal.throwIfAborted();
         downloadBlob(`${baseName}_crop.mp4`, result);
       } else {
-        await exportVideoClip(videoFile, range, setExportProgress);
+        await exportVideoClip(videoFile, range, setExportProgress, controller.signal);
       }
       showToast(t('frameCount.toast.exportComplete'));
     } catch (err) {
-      if (cropExport.current?.signal.aborted) return;
+      if (controller.signal.aborted) return;
       console.error('Export failed:', err);
       showToast(t('frameCount.toast.exportFailed', { msg: userErrorMessage(err, { zh: '请稍后重试', en: 'Please try again' }) }));
     } finally {
-      cropExport.current = undefined;
+      clipExport.current = undefined;
       setExporting(false);
       setExportProgress(0);
     }

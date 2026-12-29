@@ -70,13 +70,17 @@ async function convertVideoClip(
   file: File,
   range: { start: number; end: number } | undefined,
   onProgress: (percent: number) => void,
+  signal: AbortSignal,
 ) {
+  signal.throwIfAborted();
   const { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output } = await import('mediabunny');
+  signal.throwIfAborted();
   const timeline = await readVideoTimeline(file);
+  signal.throwIfAborted();
   if (timeline && !timeline.canCopy) {
     const { renderCuts } = await import('./export-cuts');
     const result = await renderCuts(file, range ? [range] : undefined,
-      fraction => onProgress(Math.round(fraction * 100)), new AbortController().signal);
+      fraction => onProgress(Math.round(fraction * 100)), signal);
     return new File([result], file.name.replace(/\.[^.]+$/, '') + '_export.mp4', { type: result.type });
   }
   const plan = timeline && planVideoExport(timeline, range);
@@ -87,11 +91,22 @@ async function convertVideoClip(
     const target = new BufferTarget();
     const output = new Output({ format: new Mp4OutputFormat(), target });
     const conversion = await Conversion.init({ input, output, trim });
+    if (signal.aborted) {
+      await conversion.cancel();
+      signal.throwIfAborted();
+    }
     if (!conversion.isValid || !conversion.utilizedTracks.some(track => track.type === 'video')) {
       throw new Error('The browser cannot export this source as MP4.');
     }
     conversion.onProgress = progress => onProgress(Math.round(progress * 100));
-    await conversion.execute();
+    const abort = () => { void conversion.cancel().catch(() => {}); };
+    signal.addEventListener('abort', abort, { once: true });
+    try {
+      await conversion.execute();
+    } finally {
+      signal.removeEventListener('abort', abort);
+    }
+    signal.throwIfAborted();
     if (!target.buffer) throw new Error('No video was exported.');
     const name = file.name.replace(/\.[^.]+$/, '') + '_export.mp4';
     const result = new File([target.buffer], name, { type: 'video/mp4' });
@@ -102,8 +117,12 @@ async function convertVideoClip(
   }
 }
 
-export async function exportVideoClip(file: File, range: { start: number; end: number } | undefined, onProgress: (percent: number) => void) {
-  const result = await convertVideoClip(file, range, onProgress);
+export async function exportVideoClip(file: File, range: { start: number; end: number } | undefined, onProgress: (percent: number) => void,
+  signal: AbortSignal) {
+  const result = await convertVideoClip(file, range, percent => {
+    if (!signal.aborted) onProgress(percent);
+  }, signal);
+  signal.throwIfAborted();
   downloadBlob(result.name, result);
 }
 
