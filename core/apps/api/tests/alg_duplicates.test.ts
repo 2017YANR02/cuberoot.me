@@ -174,3 +174,30 @@ describe('standard and community formula duplicate enforcement', () => {
     expect(update?.[1][5]).toEqual([[{ alg: 'R U', algHtml: '<u class="wavy">R</u> U ' }]]);
   });
 });
+
+describe('formula request boundaries', () => {
+  beforeEach(() => { mocks.query.mockReset(); });
+
+  it.each([
+    ['submissions/1.5', 'PUT', { alg: 'R' }],
+    ['submissions/2147483648', 'DELETE', {}],
+    ['submissions/7', 'PUT', { alg: 'R', notes: 1 }],
+    ['3x3/oll/L/submit', 'POST', { alg: {} }],
+    ['sets/3x3/oll/cases', 'POST', null],
+    ['sets/3x3/oll/cases/1e2', 'DELETE', {}],
+    ['sets/3x3/oll/cases', 'POST', { caseName: 'L', sticker: {}, algs: [[{ alg: 'R', tags: {} }]] }],
+    ['sets/3x3/oll/reorder', 'PUT', { ids: [] }],
+    ['sets/3x3/oll/reorder', 'PUT', { ids: [true] }],
+    ['sets/3x3/oll/mirror-links', 'PUT', { links: [null] }],
+    ['sets/3x3/oll/mirror-links', 'PUT', { links: [], dryRun: 'false' }],
+  ] as const)('rejects invalid %s input before querying the database', async (path, method, body) => {
+    expect((await send(path, method, body)).status).toBe(400);
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+
+  it.each(['NaN', 'Infinity', '3.5'])('does not pass invalid LIMIT %s to PostgreSQL', async value => {
+    mocks.query.mockResolvedValue([]);
+    expect((await app.request('/v1/alg/submissions/admin/recent?limit=' + value)).status).toBe(200);
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining('LIMIT ?'), [30]);
+  });
+});

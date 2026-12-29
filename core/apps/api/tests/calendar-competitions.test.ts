@@ -33,6 +33,45 @@ describe.skipIf(process.env.CALENDAR_TEST_DATABASE !== '1')('personal calendar (
   });
   beforeEach(async () => { await query('TRUNCATE calendars, calendar_competitions RESTART IDENTITY CASCADE'); });
   afterAll(async () => { await sql.end(); });
+  it.each([
+    { cut: 0, rrule: '', expected: '' },
+    { cut: 2, rrule: '', expected: '' },
+    { cut: 2, rrule: 'FREQ=WEEKLY;COUNT=7', expected: 'FREQ=WEEKLY;COUNT=7' },
+    { cut: 2, rrule: 'FREQ=DAILY;COUNT=5', expected: 'FREQ=DAILY;COUNT=3' },
+    { cut: 2, rrule: undefined, expected: 'FREQ=DAILY;COUNT=3' },
+  ])('splits the series and its exceptions at day $cut with rule "$rrule"', async ({ cut, rrule, expected }) => {
+    const boot = await (await calendarRoutes.request('/calendar/bootstrap')).json();
+    const at = (day: number) => Date.UTC(2026, 11, 1 + day, 9);
+    const duration = 3600000;
+    const draft = { calendarId: boot.calendars[0].id, title: 'Old', start: at(0), end: at(0) + duration, rrule: 'FREQ=DAILY;COUNT=5' };
+    const { event } = await (await write('events', 'POST', draft)).json();
+    for (const day of [1, 3]) {
+      const occurrenceMs = at(day);
+      const response = await write(`events/${event.id}?scope=this`, 'PATCH', {
+        occurrenceMs, start: occurrenceMs + 60000, end: occurrenceMs + duration,
+      });
+      expect(response.status).toBe(200);
+    }
+    const move = rrule === undefined ? 60000 : 0;
+    const response = await write(`events/${event.id}?scope=following`, 'PATCH', {
+      occurrenceMs: at(cut), title: 'New', rrule, ...(move && { start: at(cut) + move }),
+    });
+    expect(response.status).toBe(200);
+    const tail = (await response.json()).event;
+    const keep = expected === 'FREQ=DAILY;COUNT=3';
+    expect(tail).toMatchObject({ start: at(cut) + move, end: at(cut) + move + duration, rrule: expected,
+      exdates: keep ? [at(3) + move] : [] });
+    const rows = await query('SELECT id::int, series_id::int, occurrence_ms, rrule, exdates FROM calendar_events ORDER BY id');
+    if (cut) {
+      expect(rows[0]).toMatchObject({ id: event.id, rrule: 'FREQ=DAILY;COUNT=2', exdates: String(at(1)) });
+      expect(rows[1]).toMatchObject({ series_id: event.id, occurrence_ms: String(at(1)) });
+      if (keep) expect(rows[2]).toMatchObject({ series_id: tail.id, occurrence_ms: String(at(3) + move) });
+      expect(rows).toHaveLength(keep ? 4 : 3);
+    } else {
+      expect(tail.id).toBe(event.id);
+      expect(rows).toHaveLength(1);
+    }
+  });
   it.each(['once', 'this', 'following', 'all'])('restores a deleted event (%s) with its original IDs and related records', async scope => {
     const boot = await (await calendarRoutes.request('/calendar/bootstrap')).json();
     const start = Date.UTC(2026, 11, 1);

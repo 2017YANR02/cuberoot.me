@@ -1,3 +1,4 @@
+import { isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { getIp } from '../utils/analytics_helpers.js';
@@ -126,23 +127,24 @@ algSrsRoutes.put('/alg/srs/daily', async (c) => {
   const authUser = await requireAuth(c);
   let body: { days?: unknown };
   try { body = await c.req.json(); } catch { return c.json({ error: 'invalid json' }, 400); }
-  const days = Array.isArray(body.days) ? body.days : null;
+  const days = Array.isArray(body?.days) ? body.days : null;
   if (!days || days.length === 0) return c.json({ error: 'days required' }, 400);
   if (days.length > MAX_DAYS_PER_PUT) return c.json({ error: 'too many days' }, 400);
 
-  const parsed: Array<[string, number, number]> = [];
+  const byDay = new Map<string, [number, number]>();
   for (const d of days) {
     if (!Array.isArray(d) || d.length < 2) return c.json({ error: 'invalid day row' }, 400);
     const [day, reviews, again] = d as [unknown, unknown, unknown];
-    if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return c.json({ error: 'invalid day' }, 400);
+    if (typeof day !== 'string' || !isValidIsoDate(day)) return c.json({ error: 'invalid day' }, 400);
     const n = num(reviews, 0, 100000);
     const a = num(again ?? 0, 0, 100000);
     if (n === null || a === null) return c.json({ error: 'invalid counts' }, 400);
-    parsed.push([day, Math.round(n), Math.round(a)]);
+    const [oldReviews, oldAgain] = byDay.get(day) ?? [0, 0];
+    byDay.set(day, [Math.max(oldReviews, Math.round(n)), Math.max(oldAgain, Math.round(a))]);
   }
 
   const values: unknown[] = [];
-  const placeholders = parsed.map(([day, n, a]) => {
+  const placeholders = [...byDay].map(([day, [n, a]]) => {
     values.push(authUser.wcaId, day, n, a);
     return '(?, ?::date, ?, ?)';
   });
@@ -154,7 +156,7 @@ algSrsRoutes.put('/alg/srs/daily', async (c) => {
          again   = GREATEST(alg_srs_daily.again,   EXCLUDED.again)`,
     values,
   );
-  return c.json({ ok: true, days: parsed.length });
+  return c.json({ ok: true, days: byDay.size });
 });
 
 algSrsRoutes.delete('/alg/srs/daily', async (c) => {

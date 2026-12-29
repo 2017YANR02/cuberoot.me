@@ -1,4 +1,5 @@
 import { GOOGLE_PLAY_RELAY_HEADER, GOOGLE_PLAY_RELAY_PATH, signGooglePlayRelay, type GooglePlayRelayRequest } from '@cuberoot/shared/google-play-relay';
+import { SITE_READER_HEADERS } from '../utils/site_reader.js';
 
 export const useGooglePlayRelay = () => Boolean(process.env.GOOGLE_PLAY_RELAY_URL);
 
@@ -11,7 +12,9 @@ export async function googlePlayRelay(request: GooglePlayRelayRequest): Promise<
   const proof = await signGooglePlayRelay(secret, body);
   try {
     const response = await fetch(url, { method: 'POST', redirect: 'error', cache: 'no-store',
-      headers: { 'Content-Type': 'application/json', [GOOGLE_PLAY_RELAY_HEADER]: proof }, body, signal: AbortSignal.timeout(50_000) });
+      // The site edge requires a recognized client. Only the signed proof authenticates the request.
+      headers: { ...SITE_READER_HEADERS, 'Content-Type': 'application/json', [GOOGLE_PLAY_RELAY_HEADER]: proof },
+      body, signal: AbortSignal.timeout(50_000) });
     if (!response.ok) throw new Error('Relay request failed');
     const result = await response.json();
     if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Invalid relay response');

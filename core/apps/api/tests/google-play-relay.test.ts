@@ -11,6 +11,7 @@ it('fails closed for wrong hosts and never follows redirects', async () => {
   vi.stubEnv('GOOGLE_PLAY_RELAY_URL', 'https://google-api.cuberoot.me/api/google-play');
   await googlePlayRelay({ operation: 'verifyPush', idToken: 'header.payload.signature' });
   const init = fetcher.mock.calls[0][1];
+  expect(new Headers(init.headers).get('user-agent')).toMatch(/^CubeRoot\b/);
   expect(init.redirect).toBe('error'); expect(init.cache).toBe('no-store');
   expect(await verifyGooglePlayRelay(process.env.GOOGLE_PLAY_RELAY_SECRET!, init.body, init.headers[GOOGLE_PLAY_RELAY_HEADER])).toBe(true);
 });

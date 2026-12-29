@@ -281,7 +281,11 @@ notificationRoutes.get('/notifications/:id/homework', async (c) => {
 notificationRoutes.get('/notifications', async (c) => {
   c.header('Cache-Control', 'no-store');
   const user = await requireAuth(c);
-  const limit = Math.min(100, Math.max(1, Number(c.req.query('limit') ?? 30)));
+  const requestedLimit = c.req.query('limit') ?? '30';
+  if (!/^[1-9]\d*$/.test(requestedLimit) || !Number.isSafeInteger(Number(requestedLimit))) {
+    return c.json({ error: 'Invalid notification limit' }, 400);
+  }
+  const limit = Math.min(100, Number(requestedLimit));
   const term = (c.req.query('q') ?? '').trim();
   const unreadOnly = c.req.query('unread') === '1';
   const categoryKinds = (c.req.query('categoryKinds') ?? '')

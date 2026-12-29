@@ -147,3 +147,18 @@ it('distinguishes a removed or added round result from an edit', () => {
   expect(compareRoundPlacements(reverse, [reranked], standings)?.causes[0])
     .toMatchObject({ changeType: 'added', oldPlace: null, newPlace: 1 });
 });
+
+it('normalizes lowercase IDs while retaining both result change filters', async () => {
+  query.mockReset().mockResolvedValueOnce([]);
+  const response = await wcaResultWatchRoutes.request('/wca/result-watch/changes?wcaId=%202023xiuy01%20&compId=Guangzhou2025');
+  expect(response.status).toBe(200);
+  expect(query).toHaveBeenCalledWith(expect.stringContaining('ch.wca_id = ? AND ch.competition_id = ?'),
+    ['2023XIUY01', 'Guangzhou2025', 200]);
+});
+
+it.each(['wcaId=bad', 'wcaId=', 'wcaId=%20&status=pending', 'compId=%25'])('rejects %s instead of loading the unfiltered feed', async filter => {
+  query.mockReset();
+  const response = await wcaResultWatchRoutes.request('/wca/result-watch/changes?' + filter);
+  expect(response.status).toBe(400);
+  expect(query).not.toHaveBeenCalled();
+});

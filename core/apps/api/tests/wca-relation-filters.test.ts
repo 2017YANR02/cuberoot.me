@@ -37,3 +37,11 @@ it('filters the ranked base and count before pagination, with identical paramete
   expect(dataParams).toEqual([...countParams, 50, 50]);
   expect(countParams).toEqual(['333', 2026, '魔域', '魔域战队', '魔域梦之队', '333', '2017YANR02']);
 });
+
+it.each(['page=invalid&size=bad', 'page=1e300&size=7x'])('falls back before binding malformed pagination (%s)', async query => {
+  mocks.query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ n: '0' }]);
+  const response = await historicalRanksRoutes.request(`/wca/historical-ranks?year=2026&${query}`);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ page: 1, size: 100 });
+  expect(mocks.query.mock.calls[0][1].slice(-2)).toEqual([100, 0]);
+});

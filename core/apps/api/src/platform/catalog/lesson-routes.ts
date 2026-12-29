@@ -11,6 +11,7 @@ import { courseDriveUploadHandlers } from '../../routes/drive.js';
 import { type Context, type Hono } from 'hono';
 import { normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
 
+const LESSON_CONFLICT = 'Lesson slug or order conflicts with an existing lesson';
 const LESSON_STATUSES = ['draft', 'published', 'archived'] as const;
 
 const ACCESS_SCOPES = ['public', 'entitled'] as const;
@@ -151,7 +152,7 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
         if (status === 'published') await publishLesson(db, id, rows[0].id, 1, actor.userId, linked, !!mediaId);
         return { status: 201, body: { lesson: { ...rows[0], status } }, resourceType: 'lesson', resourceId: rows[0].id };
       } catch (error) {
-        if (isPostgresConflict(error)) conflict('Lesson slug or order conflicts with an existing lesson');
+        if (isPostgresConflict(error)) conflict(LESSON_CONFLICT);
         throw error;
       }
     }
@@ -203,6 +204,15 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
     const keepLive = !admin && status === 'draft' && old.status === 'published';
     const slug = input.slug ?? candidate.slug ?? old.slug;
     const ordinal = input.ordinal ?? candidate.ordinal ?? old.ordinal;
+    // Working drafts store these fields as JSON and bypass both unique constraints.
+    // The course row is locked above, so check against the live slots before staging media.
+    if (keepLive && (slug !== old.slug || ordinal !== old.ordinal)) {
+      const [taken] = await platformQuery(db, `
+        SELECT 1 FROM platform_lessons
+        WHERE course_id=$1::uuid AND id<>$2::uuid AND (slug=$3 OR ordinal=$4) LIMIT 1
+      `, [id, old.id, slug, ordinal]);
+      if (taken) conflict(LESSON_CONFLICT);
+    }
     const lessonType = input.lessonType ?? candidate.lessonType ?? old.lessonType;
     const revisionStatus = status === 'published' ? 'published' : 'draft';
     const nextRevision = await nextContentRevision(db, id, String(old.id));
@@ -252,6 +262,9 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
     return { status: 200, body: { lesson: { id: old.id, revision: nextRevision, status } }, resourceType: 'lesson', resourceId: String(old.id) };
   }, admin ? undefined : db => authorizeCourseWrite(db, actor, courseKeyValue, true)).catch(async error => {
     if (stagedVideo) await cleanupUnattachedCourseVideo(stagedVideo).catch(cleanupError => console.error('[platform] failed to clean unattached course media', cleanupError));
+    if (error?.code === '23505' && ['platform_lessons_course_id_slug_key', 'platform_lessons_course_id_ordinal_key'].includes(error.constraint_name)) {
+      conflict(LESSON_CONFLICT);
+    }
     throw error;
   });
   return sendMutation(c, result);

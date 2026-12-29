@@ -14,7 +14,7 @@ function orderNumber(): string {
 
 export async function placePlatformOrder(db: PlatformDb, actor: PlatformActor, rawItems: unknown[], clientOrderKey: string,
   couponCode?: string, shippingAddressId?: string, expectedTotalAmountMinor?: number, expectedCurrency?: string): Promise<PlatformMutationResult> {
-  const { items, member, currency, subtotal, discount, total, couponId, couponEligibleSubtotalMinor, competitionFees } =
+  const { items, member, currency, subtotal, discount, lineDiscounts, total, couponId, couponEligibleSubtotalMinor, competitionFees } =
     await quoteOrder(db, rawItems, couponCode, actor.userId!, 'checkout');
   if ((expectedTotalAmountMinor !== undefined && total !== expectedTotalAmountMinor)
       || (expectedCurrency !== undefined && currency !== expectedCurrency)) {
@@ -53,16 +53,16 @@ export async function placePlatformOrder(db: PlatformDb, actor: PlatformActor, r
   const order = orderRows[0];
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index];
-    const lineTotal = item.amountMinor * item.quantity;
+    const lineTotal = item.amountMinor * item.quantity - lineDiscounts[index];
     const inserted = await platformQuery<{ id: string }>(db, `
       INSERT INTO platform_order_items (
         order_id, line_number, course_id, product_variant_id, event_ticket_type_id, membership_plan_id,
-        sellable_type, sellable_snapshot, quantity, unit_amount_minor, line_total_amount_minor, currency,
+        sellable_type, sellable_snapshot, quantity, unit_amount_minor, discount_amount_minor, line_total_amount_minor, currency,
         fulfillment_type, revenue_share_snapshot
-      ) VALUES ($1::uuid, $2, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7, $8::jsonb, $9, $10, $11, $12, $13, $14::jsonb)
+      ) VALUES ($1::uuid, $2, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7, $8::jsonb, $9, $10, $11, $12, $13, $14, $15::jsonb)
       RETURNING id::text
     `, [order.id, index + 1, item.courseId, item.productVariantId, item.eventTicketTypeId, item.membershipPlanId,
-      item.sellableType, item.snapshot, item.quantity, item.amountMinor, lineTotal, item.currency,
+      item.sellableType, item.snapshot, item.quantity, item.amountMinor, lineDiscounts[index], lineTotal, item.currency,
       item.fulfillmentType, item.revenueShare]);
     await reserveOrderItem(db, order.id, inserted[0].id, item, actor);
   }

@@ -249,23 +249,33 @@ describe('forum API reply', () => {
   it('exposes declarations to reviewers for the specific posts under review and report', async () => {
     requireAuthMock.mockResolvedValue({ uid: 7, wcaId: 'u7', name: 'Moderator', isAdmin: true });
     const row = { author_id: 'u8', created_at: new Date(), content: 'Test' };
-    queryMock.mockResolvedValueOnce([{ ...row, id: '43', ai_generated: true }])
+    queryMock.mockResolvedValueOnce([{ ...row, id: '43', post_id: '40', ai_generated: true }])
       .mockResolvedValueOnce([{ ...row, id: '44', thread_id: '42', ai_generated: false }])
-      .mockResolvedValueOnce([{ ...row, post_id: '45', ai_generated: true }]);
+      .mockResolvedValueOnce([{ post_id: '40', id: '9', public_token: 'preview' }])
+      .mockResolvedValueOnce([{ ...row, post_id: '45', post_no: 21, ai_generated: true }]);
     const review = await (await forumRoutes.request('/forum/review')).json();
-    expect(review.items).toMatchObject([{ type: 'thread', aiGenerated: true }, { type: 'post', aiGenerated: false }]);
+    expect(review.items).toMatchObject([{ type: 'thread', aiGenerated: true, videos: [{ token: 'preview' }] }, { type: 'post', aiGenerated: false, videos: [] }]);
     const reports = await (await forumRoutes.request('/forum/reports')).json();
-    expect(reports.reports).toMatchObject([{ postId: 45, aiGenerated: true }]);
+    expect(reports.reports).toMatchObject([{ postId: 45, postNo: 21, aiGenerated: true }]);
+  });
+
+  it('sends report recipients to the correct floor', async () => {
+    queryMock.mockResolvedValueOnce([{ thread_id: '43' }]).mockResolvedValueOnce([{ id: '43' }])
+      .mockResolvedValueOnce([{ title: 'Topic', post_no: 41, author_id: 'u8' }])
+      .mockResolvedValueOnce([]);
+    expect((await write('/forum/posts/44/report', { reason: 'report' })).status).toBe(200);
+    expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ link: '/forum/t/43?page=3#post-44' }));
   });
 
   it.each(['approve', 'reject'])('labels only a quoted reply on %s, never an admin reason', async action => {
     requireAuthMock.mockResolvedValue({ uid: 7, wcaId: 'u7', name: 'Moderator', isAdmin: true });
     queryMock.mockResolvedValueOnce([{ thread_id: '43' }]).mockResolvedValueOnce([{ id: '43' }])
-      .mockResolvedValueOnce([{ title: 'Topic', author_id: 'u9' }])
+      .mockResolvedValueOnce([{ title: 'Topic', author_id: 'u9', post_no: 21 }])
       .mockResolvedValueOnce([{ content: 'Reply', author_id: 'u8', ai_generated: true }]);
     const res = await write('/forum/review/post/44/' + action, { reason: 'Moderator feedback' });
     expect(res.status).toBe(200);
     expect(queryMock.mock.calls[2][0]).toContain("status = 'approved'");
+    for (const [input] of notifyMock.mock.calls) expect(input.link).toBe('/forum/t/43?page=2#post-44');
     if (action === 'approve') {
       expect(notifyMock).toHaveBeenCalledTimes(2);
       for (const [input] of notifyMock.mock.calls) expect(input.excerpt).toMatch(/^\[作者声明.*AI-generated.*\] Reply$/);
@@ -297,12 +307,30 @@ describe('forum API reply', () => {
     expect(queryMock.mock.calls[6][1]).toEqual(['Text', null, '', 44]);
   });
 
-  it('notifies newly mentioned users while excluding self and already-notified thread author', async () => {
+  it('notifies only newly mentioned users after an approved edit and links the exact floor', async () => {
+    queryMock.mockResolvedValueOnce([{ thread_id: '43' }]).mockResolvedValueOnce([{ id: '43' }])
+      .mockResolvedValueOnce([{ author_id: 'u7', status: 'approved', thread_status: 'approved', post_no: 21,
+        title: 'Original thread', content: ':mention[Existing]{id=8}' }])
+      .mockResolvedValueOnce([{ ai_generated: false }])
+      .mockResolvedValueOnce([{ id: '9', wca_id: null }]);
+    const result = await write('/forum/posts/44', {
+      content: ':mention[Renamed]{id=8} :mention[New]{id=9} :mention[New]{id=9}',
+    }, 'PATCH');
+    expect(await result.json()).toMatchObject({ status: 'approved' });
+    expect(queryMock.mock.calls[4][1]).toEqual([9]);
+    expect(notifyMock).toHaveBeenCalledOnce();
+    expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'forum_mention', recipients: ['u9'], link: '/forum/t/43?page=2#post-44',
+      dedupeKey: '/forum/t/43?page=2#post-44',
+    }));
+  });
+
+  it.each([[2, ''], [20, ''], [21, '?page=2'], [41, '?page=3']] as const)('links replies and mentions to floor %i and excludes self and duplicate recipients', async (n, page) => {
     queryMock
       .mockResolvedValueOnce([{ id: '43' }])
       .mockResolvedValueOnce([{ is_locked: false, is_deleted: false, title: 'Mention Topic', author_id: 'u8', status: 'approved' }])
       .mockResolvedValueOnce([{ id: '44' }])
-      .mockResolvedValueOnce([{ n: 2 }])
+      .mockResolvedValueOnce([{ n }])
       .mockResolvedValueOnce([
         { id: '7', wca_id: null },
         { id: '8', wca_id: null },
@@ -319,14 +347,14 @@ describe('forum API reply', () => {
     expect(notifyMock).toHaveBeenNthCalledWith(1, expect.objectContaining({
       kind: 'forum_reply',
       recipients: ['u8'],
-      link: '/forum/t/43#post-44',
+      link: `/forum/t/43${page}#post-44`,
     }));
     expect(notifyMock).toHaveBeenNthCalledWith(2, expect.objectContaining({
       kind: 'forum_mention',
       actorKey: 'u7',
       recipients: ['2022BOB01'],
       title: 'Mention Topic',
-      link: '/forum/t/43#post-44',
+      link: `/forum/t/43${page}#post-44`,
     }));
   });
 });

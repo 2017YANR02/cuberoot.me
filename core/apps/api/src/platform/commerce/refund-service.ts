@@ -7,8 +7,9 @@ import { lockCompetitionTickets } from './reservations.js';
 import { safeMoney } from './amounts.js';
 import { type OrderRow, type FulfillmentType } from './types.js';
 
-/** Caller supplies an authenticated successful provider refund or external-payment evidence. */
-export async function completePlatformFullRefund(db: PlatformDb, actor: PlatformActor, id: string, refundId: string, evidenceReferenceHash: string) {
+/** Caller supplies an authenticated successful provider refund or an explicit admin reversal of a zero-total course order. */
+export async function completePlatformFullRefund(db: PlatformDb, actor: PlatformActor, id: string, source: string | { reasonCode: string }, evidenceReferenceHash: string) {
+  const refundId = typeof source === 'string' ? source : null;
   const evidenceReason = `evidence_sha256:${evidenceReferenceHash}`;
     const competitionEvents=await platformQuery<{event_id:string}>(db,`SELECT c.event_id::text FROM platform_competitions c WHERE NOT c.is_test AND EXISTS(SELECT 1 FROM platform_event_registrations r JOIN platform_order_items i ON i.id=r.order_item_id WHERE r.event_id=c.event_id AND i.order_id=$1::uuid) ORDER BY c.event_id FOR UPDATE OF c`,[id]);
     const orders = await platformQuery<OrderRow>(db, `SELECT id::text, order_number, buyer_user_id, status, currency, total_amount_minor FROM platform_orders WHERE id = $1::uuid FOR UPDATE`, [id]);
@@ -18,7 +19,16 @@ export async function completePlatformFullRefund(db: PlatformDb, actor: Platform
     if (!['paid', 'partially_fulfilled', 'fulfilled'].includes(order.status)) throw new PlatformApiError('INVALID_STATE', 409, 'Only paid or fulfilled orders can be fully refunded');
     const attempts = await platformQuery<{ id: string; provider: string }>(db, `SELECT id::text, provider FROM platform_payment_attempts WHERE order_id = $1::uuid AND status = 'succeeded' ORDER BY succeeded_at DESC LIMIT 1 FOR UPDATE`, [id]);
     const attempt = attempts[0];
-    if (!attempt) conflict('No succeeded payment attempt exists');
+    if (typeof source === 'object') {
+      if (!actor.isAdmin || order.status !== 'fulfilled' || safeMoney(order.total_amount_minor) !== 0 || attempt) {
+        conflict('Only fulfilled zero-total course orders can be reversed without a payment');
+      }
+      const items = await platformQuery<{ fulfillment_type: FulfillmentType }>(db,
+        'SELECT fulfillment_type FROM platform_order_items WHERE order_id = $1::uuid FOR UPDATE', [id]);
+      if (!items.length || items.some(item => item.fulfillment_type !== 'course_entitlement')) {
+        conflict('Only course orders can be reversed without a payment');
+      }
+    } else if (!attempt) conflict('No succeeded payment attempt exists');
     const productItems = await platformQuery<{
       id: string; product_variant_id: string; quantity: number; fulfillment_type: FulfillmentType; shipped_quantity: number;
     }>(db, `
@@ -241,9 +251,18 @@ export async function completePlatformFullRefund(db: PlatformDb, actor: Platform
       await enqueuePlatformEvent(db, 'platform.competition.withdrawn', 'competition_registration', entry.id,
         `competition:${entry.id}:withdrawn`, { orderId: entry.order_id, registrationId: entry.id, refundId });
     }
-    await platformQuery(db, `UPDATE platform_payment_attempts SET status = 'refunded' WHERE id = $1::uuid`, [attempt.id]);
+    if (attempt) await platformQuery(db, `UPDATE platform_payment_attempts SET status = 'refunded' WHERE id = $1::uuid`, [attempt.id]);
     await platformQuery(db, `UPDATE platform_orders SET status = 'refunded' WHERE id = $1::uuid`, [id]);
     for(const competition of competitionEvents)await reconcileCompetitionSettlement(db,competition.event_id,actor);
+    if (typeof source === 'object') {
+      await platformQuery(db, `INSERT INTO platform_audit_events
+        (actor_user_id, actor_key, action, resource_type, resource_id, outcome, reason_code)
+        VALUES ($1, $2, 'commerce.order.free_course_reversed', 'platform_order', $3, 'allowed', $4)`,
+      [actor.userId, actor.ownerKey, id, source.reasonCode]);
+      await enqueuePlatformEvent(db, 'platform.order.refunded', 'platform_order', id,
+        `order:${id}:free-course-reversed`, { orderId: id, freeCourseReversal: true });
+      return;
+    }
     await platformQuery(db, `INSERT INTO platform_audit_events (actor_user_id, actor_key, action, resource_type, resource_id, outcome, metadata) VALUES ($1, $2, 'commerce.refund.completed', 'platform_refund', $3, 'allowed', $4::jsonb)`, [actor.userId, actor.ownerKey, refundId, { evidenceReferenceHash }]);
     await enqueuePlatformEvent(db, 'platform.order.refunded', 'platform_order', id, `order:${id}:refund:${refundId}`, { orderId: id, refundId });
     if (withdrawn.length) return withdrawn.map(({ id, generation }) => ({ id, generation }));

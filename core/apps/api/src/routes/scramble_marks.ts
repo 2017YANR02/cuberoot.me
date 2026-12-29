@@ -97,7 +97,8 @@ scrambleMarksRoutes.get('/scramble-marks/recent', async (c) => {
   const before = Number(c.req.query('before')) || 0;
   const limit = Math.min(50, Math.max(1, Number(c.req.query('limit')) || 30));
   if (event && !/^[0-9a-z]{2,6}$/.test(event)) return c.json({ error: 'invalid event' }, 400);
-  if (wcaId && !/^[0-9A-Z]{4,20}$/.test(wcaId)) return c.json({ error: 'invalid wcaId' }, 400);
+  // The public filter uses the same owner key stored on write, including u<uid> for unlinked accounts.
+  if (wcaId && !/^(?:[0-9A-Z]{4,20}|u[1-9]\d{0,18})$/.test(wcaId)) return c.json({ error: 'invalid wcaId' }, 400);
 
   const where: string[] = [];
   const params: (string | number)[] = [];

@@ -9,7 +9,7 @@
 // even the first viewer is instant; this write-through is the safety net for
 // comps the backfill has not reached yet (e.g. just-announced).
 //
-// Freshness: a comp whose end_date < today is frozen → cached forever; upcoming
+// Freshness: a comp whose end_date has passed in UTC-12 is frozen → cached forever; upcoming
 // / ongoing comps (or unknown end_date) refresh on a 6h TTL. A null `data` row
 // is a "no schedule" tombstone, so we don't re-download 10MB on every view.
 import { Hono } from 'hono';
@@ -107,7 +107,7 @@ function respond(
   cacheStatus: 'HIT' | 'MISS' | 'STALE',
 ) {
   // Frozen past comps cache hard; upcoming refresh hourly at the edge.
-  c.header('Cache-Control', isPast(endDate, todayStr) ? 'public, max-age=86400' : 'public, max-age=3600');
+  c.header('Cache-Control', isPast(endDate, todayStr) ? 'public, max-age=3600, s-maxage=86400' : 'public, max-age=3600');
   c.header('X-Cache', cacheStatus);
   return c.json({ schedule: data });
 }
@@ -117,7 +117,8 @@ wcaScheduleRoutes.get('/wca/comp/:id/schedule', async (c) => {
   if (!compId || !/^[A-Za-z0-9_-]+$/.test(compId)) {
     return c.json({ error: 'invalid comp id' }, 400);
   }
-  const todayStr = new Date().toISOString().slice(0, 10);
+  // Only freeze after the last possible venue time zone has crossed midnight.
+  const todayStr = new Date(Date.now() - 12 * 3600_000).toISOString().slice(0, 10);
 
   // 1. read existing row (keep even if stale, for fetch-failure fallback)
   let stale: Fetched | null = null;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Alg } from 'cubing/alg';
 import {
   checkReconCompletion,
   cleanReconCubeStateMoves,
@@ -75,6 +76,26 @@ U X R' U R' D2 R U' R' D2 R2 x' U' pl 1-A+`;
       scramble: "ULB2LD' B' FR' B' U' L2F' D' R2F' U' B",
       solution,
     })).resolves.toEqual({ status: 'unsolved' });
+  });
+
+  it.each([
+    ['3BLD', "[U' R U, M']"],
+    ['3BLD', "[R U R' : [U, M']]"],
+    ['4BLD', "[2R,U]'"],
+    ['4BLD', "([2R: U] D)2'"],
+    ['5BLD', "[U: [2R, D]2']"],
+    ['5BLD', "([U: [M, D]] R)'"],
+  ])('checks %s structure against independently expanded moves for %s', async (event, solution) => {
+    const scramble = new Alg(solution).invert().expand().toString();
+    const row = { event, scramble, solution: `↑｜↓${solution} // execution` };
+    expect(await checkReconRowCompletion(row)).toEqual({ status: 'solved' });
+    expect(await checkReconRowCompletion({ ...row, solution: solution + ' F' })).toEqual({ status: 'unsolved' });
+  });
+
+  it('accepts compact operands but rejects incomplete commutators', async () => {
+    const row = { event: '3BLD', scramble: "U R U' R'", solution: "[R,U]" };
+    expect(await checkReconRowCompletion(row)).toEqual({ status: 'solved' });
+    expect(await checkReconRowCompletion({ ...row, solution: "[R,U" })).toEqual({ status: 'invalid' });
   });
 
   it('drops a whole prose chunk instead of reading a move inside it', () => {

@@ -4,13 +4,14 @@ import { cubingLiveRoutes, fastPrewarmOngoing, prewarmHotComps } from '../src/ro
 import { wcaFetch } from '../src/utils/wca_source.js';
 import { beforeCompetition, competitionEnded, firstTimedRound, refreshInterval } from '../src/utils/competition_snapshot.js';
 import { collectCubingResults, fetchCubingMeta } from '../src/utils/cubing_live.js';
+import { fetchCubingCompetitors } from '../src/utils/cubing_source.js';
 import { observeRecordNotifications } from '../src/utils/record_notifications.js';
 
 vi.mock('../src/db/connection.js', () => ({ query: vi.fn() }));
 vi.mock('../src/utils/wca_source.js', async original => ({
   ...await original<typeof import('../src/utils/wca_source.js')>(), wcaFetch: vi.fn(),
 }));
-vi.mock('../src/utils/cubing_source.js', () => ({ findCubingCompetition: async () => null }));
+vi.mock('../src/utils/cubing_source.js', () => ({ findCubingCompetition: async () => null, fetchCubingCompetitors: vi.fn() }));
 vi.mock('../src/utils/cubing_live.js', () => ({ collectCubingResults: vi.fn(), fetchCubingMeta: vi.fn() }));
 vi.mock('../src/utils/record_notifications.js', () => ({ observeRecordNotifications: vi.fn() }));
 vi.mock('../src/utils/female_records.js', () => ({ prepareFemaleRecords: async () => ({}) }));
@@ -145,6 +146,21 @@ it('indexes a fresh competition once with tied positions and leaves subsequent s
   expect(wcaFetch).not.toHaveBeenCalled();
 });
 
+it.each([
+  { format: 'a', scores: [[-2, -2], [-1, 800], [0, 700]], order: [3, 2, 1], places: [1, 2, 3] },
+  { format: '3', scores: [[-2, -2], [-1, -1], [0, 700]], order: [3, 1, 2], places: [1, 2, 2] },
+])('indexes invalid scores by best single and preserves ties in $format', async ({ format, scores, order, places }) => {
+  const payload = saved('Invalid' + format + '2026', 20_000, true);
+  payload.resultsByRound['333:f']!.forEach((row, i) => {
+    const [a, b] = scores[i];
+    Object.assign(row, { a, b, v: [b], f: format });
+  });
+  setup(payload, today);
+  await fastPrewarmOngoing();
+  const [[, params]] = indexWrites();
+  expect(params?.[4]).toEqual(order.map((n, i) => expect.objectContaining({ wcaid: '2020TEST0' + n, pos: places[i] })));
+});
+
 // Opt in with the socket of a local test cluster. Only temporary tables are writable.
 it.runIf(process.env.COMPETITION_SNAPSHOTS_TEST_SOCKET)('keeps identical rows, withdraws missing rows and rolls back a failed replacement in PostgreSQL', async () => {
   const { default: postgres } = await import('postgres');
@@ -219,6 +235,27 @@ it('keeps both source options even on the first explicit read of a different sou
   expect(body).toContain('"source":"wca"');
   expect(body).toContain('"availableSources":["cubing","wca"]');
   expect(wcaFetch).toHaveBeenCalledTimes(1);
+});
+
+it('keeps waiting competitors when a partial live snapshot recovers its roster', async () => {
+  const slug = 'RecoveredRoster2026';
+  const previous = saved(slug, 90_000, true);
+  setup(previous, today, true);
+  vi.mocked(fetchCubingMeta).mockResolvedValue({
+    compId: 1, name: slug, slug, type: 'WCA', events: [{ i: '333', name: '333', dual: false, rs: [
+      { i: 'f', e: '333', f: 'a', co: 0, tl: 0, n: 0, s: 2, rn: 0, tt: 0, liveId: 'f', name: 'Final' },
+    ] }],
+  });
+  vi.mocked(collectCubingResults).mockResolvedValue({
+    users: { ...previous.users, 1: { ...previous.users[1], eventIds: undefined } }, membersByFilter: filters,
+    resultsByRound: { '333:f': previous.resultsByRound['333:f']!.map((row, i) => ({ ...row, i, c: 1 })) },
+  });
+  const waiting = { number: 4, name: 'Waiting', wcaid: '', region: 'cn', eventIds: ['333'] };
+  vi.mocked(fetchCubingCompetitors).mockResolvedValue({ ...previous.users, 4: waiting });
+  await fastPrewarmOngoing();
+  expect(fetchCubingCompetitors).toHaveBeenCalledOnce();
+  const response = await cubingLiveRoutes.request('/cubing-live/' + slug + '?v=5');
+  expect(await response.json()).toMatchObject({ users: { 1: { eventIds: ['333'] }, 4: waiting } });
 });
 
 it('retains a populated round omitted from otherwise successful cubing.com metadata', async () => {

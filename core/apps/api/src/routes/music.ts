@@ -150,6 +150,10 @@ async function memberIdentity(c: Context): Promise<{ userId: number; isAdmin: bo
   return { userId: await requireAppUserId(c), isAdmin: user.isAdmin };
 }
 
+function ownerCanEdit(row: MusicTrackRow, userId: number): boolean {
+  return Number(row.owner_user_id) === userId && (row.status === 'pending' || row.status === 'rejected');
+}
+
 async function rowById(id: string | undefined): Promise<MusicTrackRow | null> {
   if (!id) return null;
   const rows = await query<MusicTrackRow>(`SELECT ${TRACK_SELECT} FROM music_tracks WHERE id = ?`, [id]);
@@ -337,7 +341,7 @@ musicRoutes.put('/music/tracks/:id/cover', async (c) => {
   const identity = await memberIdentity(c);
   checkRateLimit(getIp(c), { bucket: 'music-cover', max: 12 });
   const row = await rowById(c.req.param('id'));
-  if (!row || (!identity.isAdmin && (Number(row.owner_user_id) !== identity.userId || row.status !== 'pending'))) {
+  if (!row || (!identity.isAdmin && !ownerCanEdit(row, identity.userId))) {
     return c.json({ error: 'Not found' }, 404);
   }
   const contentLength = Number(c.req.header('content-length') || 0);
@@ -358,9 +362,17 @@ musicRoutes.put('/music/tracks/:id/cover', async (c) => {
   await fs.rename(received.tempPath, finalPath);
   try {
     const rows = await query<MusicTrackRow>(
-      `UPDATE music_tracks SET cover_storage_key = ?, cover_mime = ? WHERE id = ? RETURNING ${TRACK_SELECT}`,
-      [storageKey, received.mime, row.id],
+      // Recheck authority after streaming the file. Only the final metadata save resubmits a returned track.
+      `UPDATE music_tracks SET cover_storage_key = ?, cover_mime = ?
+       WHERE id = ? AND cover_storage_key IS NOT DISTINCT FROM ?
+         ${identity.isAdmin ? '' : 'AND owner_user_id = ? AND status = ?'}
+       RETURNING ${TRACK_SELECT}`,
+      [storageKey, received.mime, row.id, row.cover_storage_key, ...(identity.isAdmin ? [] : [identity.userId, row.status])],
     );
+    if (!rows[0]) {
+      await fs.unlink(finalPath).catch(() => {});
+      return c.json({ error: 'Track changed' }, 409);
+    }
     if (row.cover_storage_key) {
       const oldPath = storedPath(row.cover_storage_key);
       if (oldPath) await fs.unlink(oldPath).catch(() => {});
@@ -376,7 +388,7 @@ musicRoutes.patch('/music/tracks/:id', async (c) => {
   noStore(c);
   const { userId } = await memberIdentity(c);
   const row = await rowById(c.req.param('id'));
-  if (!row || Number(row.owner_user_id) !== userId || row.status !== 'pending') {
+  if (!row || !ownerCanEdit(row, userId)) {
     return c.json({ error: 'Not found' }, 404);
   }
   const body = await c.req.json<Record<string, unknown>>();
@@ -393,10 +405,13 @@ musicRoutes.patch('/music/tracks/:id', async (c) => {
     values.push(required ? requiredText(body[key], key, max) : nullableText(body[key], key, max) ?? (key === 'artist' ? '' : null));
   }
   if (!fields.length) return c.json({ error: 'Validation failed: no editable fields' }, 400);
+  if (row.status === 'rejected') fields.push("status = 'pending'", 'review_note = NULL');
   const rows = await query<MusicTrackRow>(
-    `UPDATE music_tracks SET ${fields.join(', ')} WHERE id = ? RETURNING ${TRACK_SELECT}`,
-    [...values, row.id],
+    `UPDATE music_tracks SET ${fields.join(', ')}
+     WHERE id = ? AND owner_user_id = ? AND status = ? RETURNING ${TRACK_SELECT}`,
+    [...values, row.id, userId, row.status],
   );
+  if (!rows[0]) return c.json({ error: 'Track changed' }, 409);
   return c.json({ track: trackJson(rows[0], true) });
 });
 

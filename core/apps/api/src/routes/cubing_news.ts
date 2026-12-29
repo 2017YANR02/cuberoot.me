@@ -65,6 +65,14 @@ function readingMinutes(html: unknown) {
   const words = html.replace(/<[^>]*>/g, ' ').match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0;
   return words >= 80 ? Math.max(1, Math.round(words / 230)) : undefined;
 }
+// XML feeds sometimes escape the ampersand of an HTML reference as well.
+// Keep literal '<' as text so a CDATA title can never create DOM elements.
+function headlineText(value: string): string {
+  if (!value.includes('&')) return value.trim();
+  const text = value.replace(/&amp;(?=(?:#\d+|#x[\da-f]+|[a-z][a-z\d]+);)/gi, '&').replaceAll('<', '&lt;');
+  return parseHTML('<html><body>' + text + '</body></html>').document.body.textContent?.trim() ?? '';
+}
+
 function headlines(xml: string, forum: boolean) {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml) || XMLValidator.validate(xml) !== true) throw new Error('Invalid feed');
   const data = new XMLParser({ processEntities: false, parseTagValue: false }).parse(xml);
@@ -77,10 +85,10 @@ function headlines(xml: string, forum: boolean) {
     const pattern = forum ? /^https:\/\/www\.speedsolving\.com\/threads\/[a-z0-9_-]+\.\d+\/$/i
       : /^https:\/\/speedcubing\.org\/blogs\/news\/[a-z0-9-]+$/i;
     if (typeof href !== 'string' || !pattern.test(href) || seen.has(href)) continue;
-    const title = row.title.replaceAll('&amp;', '&').replaceAll('&quot;', '"').replace(/&apos;|&#39;|&#x27;/g, "'").trim();
+    const title = headlineText(row.title);
     const date = Date.parse(forum ? row.pubDate : row.published);
     if (!title || title.length > 300 || !Number.isFinite(date) || date > Date.now() + 300_000) continue;
-    const section = forum ? forumSections.get(typeof row.category === 'string' ? row.category.replaceAll('&amp;', '&') : '')
+    const section = forum ? forumSections.get(typeof row.category === 'string' ? headlineText(row.category) : '')
       : /shipping|delivery times|discount code|black friday/i.test(title) ? undefined
       : /how to|training|improve|lubricat|tips for/i.test(title) ? 'guide'
       : /smart cube|speedcubes?|releases|review|buy|hardware/i.test(title) ? 'gear'

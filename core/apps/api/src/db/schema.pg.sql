@@ -462,6 +462,8 @@ CREATE INDEX IF NOT EXISTS idx_battle_rooms_updated ON battle_rooms(updated_at);
 -- Platform depends on the canonical account and public teacher-directory
 -- identities, so their final table definitions precede the Platform schema.
 CREATE TABLE app_users (
+  store_renewal_contact VARCHAR(200),
+  store_renewal_contact_kind VARCHAR(12),
   site_settings JSONB CHECK (jsonb_typeof(site_settings) = 'object'),
   teacher_signature_mode VARCHAR(16) NOT NULL DEFAULT 'name' CHECK (teacher_signature_mode IN ('name', 'organization', 'both')),
   teacher_signature_organization VARCHAR(160) NOT NULL DEFAULT '' CHECK (CHAR_LENGTH(teacher_signature_organization) <= 40),
@@ -3566,6 +3568,14 @@ CREATE TABLE auth_app_links (
   claim_hash CHAR(64) PRIMARY KEY,
   browser_hash CHAR(64) UNIQUE NOT NULL,
   return_scheme TEXT,
+  app_language TEXT CHECK (app_language IN ('zh', 'en')),
+  auto_return BOOLEAN NOT NULL DEFAULT FALSE,
+  return_receipt_hash CHAR(64),
+  CONSTRAINT app_link_return_guard CHECK (
+    (NOT auto_return AND return_receipt_hash IS NULL)
+    OR (auto_return AND return_scheme IS NOT NULL AND
+        (provider_uid IS NULL) = (return_receipt_hash IS NULL))
+  ),
   declined BOOLEAN NOT NULL DEFAULT FALSE,
   state_hash CHAR(64) UNIQUE,
   user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,

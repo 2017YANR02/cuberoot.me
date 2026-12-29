@@ -5,7 +5,7 @@
  *   1. 后台每 20min 拉 WCA REST /competitions?sort=-announced_at,分页直到 announced_at 早于 48h 窗口
  *   2. 落地精简结构(含 announced_at / 项目 / 报名时段 / 人数上限),存内存快照
  *   3. 批次含 CN 比赛时,顺手抓一次 cubing.com page 1(已按日期倒序含所有未来 CN 赛),用同一套
- *      alias→WCA id 规则 + 日期回退实时解析中文名,塞进 name_zh —— 绕开每天一刷的
+ *      Nuxt 解析器按 WCA ID 匹配,缺失时用 alias 和日期回退实时解析中文名,塞进 name_zh —— 绕开每天一刷的
  *      comp_names_zh.json 管道(那条链 cron 日更 + [skip ci]/rsync,公示后最坏要等近 24h)。
  *   4. 端点直接吐快照,客户端按访客本地时区过滤出「今天」公示的比赛(48h 窗口覆盖任意时区的当天)
  *   5. nginx proxy_cache + 浏览器 5min 兜底,上游负载 ~3 req/h
@@ -13,6 +13,7 @@
  * 与 monitors/wca_comp.ts 互补:那个负责推 Bark(每 5min 拉 page1 去重),本端点为首页提供
  * 可读快照,独立运行(不受 MONITORS_ENABLED 门控,休眠监控时本端点照常工作)。
  */
+import { parseCubingCompetitionList } from '@cuberoot/shared/cubing-competitions';
 import { Hono } from 'hono';
 import { observeCompetitionAnnouncements } from '../utils/competition_notifications.js';
 import { wcaFetch } from '../utils/wca_source.js';
@@ -103,13 +104,7 @@ function mapComp(c: WcaComp): AnnouncedComp {
 }
 
 // ── cubing.com 中文名实时解析(仅 CN 比赛) ────────────────────────────────
-// 忠实复用 stats-build/fetch_comp_names_zh.ts 的 rowPattern + alias 候选规则,但只抓 page 1
-// (列表按日期倒序,所有已公示的未来 CN 赛都在首页)且按 WCA id 直接 join 公示批次,无需全量映射。
-const CUBING_LIST = 'https://cubing.com/competition?year=&type=&province=&event=&page=1';
-// 一行:<td>YYYY-MM-DD[~END]</td><td><a class="comp-type-*" href=".../competition|live/<alias>">中文名</a>
-const CUBING_ROW_RE =
-  /<td>(\d{4}-\d{2}-\d{2})(?:~(?:\d{4}-)?(?:\d{2}-)?\d{2})?<\/td>\s*<td>\s*<a[^>]*class="comp-type-\w+"[^>]*href="https:\/\/cubing\.com\/(?:competition|live)\/([^"?]+)"[^>]*>(.*?)<\/a>/gs;
-const TAG_STRIP = /<[^>]+>/g;
+const CUBING_LIST = 'https://cubing.com/competition?page=1';
 
 // 从 cubing.com URL alias 推测可能的 WCA ID(WCA ID 常省略 'Open' / 'Cubing' 前缀,故多候选)。
 function aliasToWcaIdCandidates(alias: string): string[] {
@@ -148,11 +143,12 @@ async function scrapeCubingCnZh(): Promise<{ byId: Map<string, string>; byDate: 
   } finally {
     clearTimeout(t);
   }
-  for (const m of html.matchAll(CUBING_ROW_RE)) {
-    const date = m[1]!;
-    const alias = m[2]!;
-    const zh = m[3]!.replace(TAG_STRIP, '').trim();
-    if (!zh || alias.startsWith('?') || !zh.includes('WCA')) continue; // 只收 WCA 赛(中文名必含 WCA)
+  for (const { startDate: date, alias, nameZh: zh, wcaCompetitionId } of parseCubingCompetitionList(html).competitions) {
+    // A known WCA identity must never be guessed onto another same-day competition.
+    if (wcaCompetitionId) {
+      byId.set(wcaCompetitionId, zh);
+      continue;
+    }
     for (const cand of aliasToWcaIdCandidates(alias)) {
       if (!byId.has(cand)) byId.set(cand, zh);
     }
@@ -173,10 +169,14 @@ async function attachCnZhNames(comps: AnnouncedComp[]): Promise<void> {
     console.warn('[announced-comps] cubing.com zh fetch failed:', (err as Error).message);
     return;
   }
+  const dates = new Map<string, number>();
+  for (const c of comps) {
+    if (c.country === 'cn') dates.set(c.start_date, (dates.get(c.start_date) ?? 0) + 1);
+  }
   for (const c of comps) {
     if (c.country !== 'cn') continue;
     let zh = maps.byId.get(c.id);
-    if (!zh && c.start_date) {
+    if (!zh && c.start_date && dates.get(c.start_date) === 1) {
       const cand = maps.byDate.get(c.start_date);
       if (cand && cand.length === 1) zh = cand[0];
     }

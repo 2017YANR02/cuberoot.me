@@ -29,9 +29,12 @@ describe.skipIf(!url)('historical country buckets (PostgreSQL)', () => {
     await state.db.unsafe(`
       CREATE TABLE wca_persons (wca_id text PRIMARY KEY, name text, country_id text);
       CREATE TABLE wca_countries (id text PRIMARY KEY, iso2 text, name text, continent_id text);
-      CREATE TABLE wca_competitions (id text PRIMARY KEY, name text, start_date date, end_date date, city text, country_iso2 text);
+      CREATE TABLE wca_competitions (id text PRIMARY KEY, name text, start_date date, end_date date, city text, country_iso2 text, country_id text);
       INSERT INTO wca_persons VALUES ('p', 'Transferred person', 'USA'), ('q', 'Hong Kong person', 'Hong Kong');
       INSERT INTO wca_countries VALUES ('China', 'CN', 'China', '_Asia'), ('Hong Kong', 'HK', 'Hong Kong', '_Asia'), ('USA', 'US', 'USA', '_North America');
+      INSERT INTO wca_fs_country_ranks_meta VALUES (false, ARRAY[4,4], 8);
+      INSERT INTO wca_fs_country_ranks VALUES
+        (false,'USA',4,2,ARRAY[1,3]),(false,'China',4,2,ARRAY[2,2]),(false,'Hong Kong',4,2,ARRAY[3,1]);
       INSERT INTO wca_fs_medals VALUES ('p','China','__all__',10,2,1), ('p','Hong Kong','__all__',3,1,0), ('p','USA','__all__',1,0,0), ('q','Hong Kong','__all__',4,0,0);
       INSERT INTO wca_persons VALUES ('a','Alpha','China'), ('b','Bravo','China'), ('c','Charlie','USA'), ('d','Delta','China');
       INSERT INTO wca_fs_medals VALUES ('a','China','333',9,1,0), ('b','China','333',1,7,2),
@@ -46,13 +49,20 @@ describe.skipIf(!url)('historical country buckets (PostgreSQL)', () => {
       INSERT INTO wca_fs_person_comp_solves VALUES ('p','China','old',100,120), ('p','Hong Kong','new',30,40);
     `);
   });
+  it.each([
+    ['HK', 1, 3, 3], ['Asia', 1, 1, 2], ['Asia', 2, 2, 3],
+  ] as const)('preserves subset world ranks in %s, page %i', async (scope, page, rank, worldRank) => {
+    const response = await wcaFunStatsRoutes.request(`/wca/fun/country-sor?scope=${scope}&events=333&size=1&page=${page}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ total: scope === 'HK' ? 1 : 2, rows: [{ rank, worldRank }] });
+  });
   afterAll(async () => {
     await state.db?.end();
     if (admin) { await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.end(); }
   });
 
-  const get = async (route: string, scope: string) => {
-    const response = await wcaFunStatsRoutes.request(`/wca/fun/${route}?scope=${scope}&year=2024`);
+  const get = async (route: string, scope: string, year = 2024) => {
+    const response = await wcaFunStatsRoutes.request(`/wca/fun/${route}?scope=${scope}&year=${year}`);
     expect(response.status).toBe(200);
     return response.json();
   };
@@ -133,5 +143,49 @@ describe.skipIf(!url)('historical country buckets (PostgreSQL)', () => {
     expect(result.rows[0].solve).toBe(30);
     expect(result.rows[0].compId).toBe('new');
     expect(result.rows[0].iso2).toBe('HK');
+  });
+  describe('ties across fun stats pages', () => {
+    beforeAll(async () => {
+      await state.db!.unsafe(`
+        INSERT INTO wca_countries VALUES ('France', 'FR', 'France', '_Europe');
+        CREATE TABLE sample (id text, score int, attempts int);
+        INSERT INTO sample VALUES ('x', 10, 11), ('y', 10, 13), ('z', 1, 2);
+        INSERT INTO wca_persons SELECT id, 'Same Name', 'France' FROM sample;
+        INSERT INTO wca_competitions (id, name, country_id) SELECT id, id, 'France' FROM sample;
+        INSERT INTO wca_fs_medals SELECT id, 'France', '__all__', score, 1, 0 FROM sample;
+        INSERT INTO wca_fs_placements SELECT id, 'France', '__all__', 2, score FROM sample;
+        INSERT INTO wca_fs_best_podiums SELECT id, '333', 400-score, 'x', 100, 'y', 110, 'z', 190-score, false FROM sample;
+        INSERT INTO wca_fs_misser SELECT '333', true, 200-score, id, 'France', false, false, false FROM sample;
+        INSERT INTO wca_fs_records_person SELECT id, 'France', 0, 0, score, score FROM sample;
+        INSERT INTO wca_fs_records_comp SELECT id, 'France', 0, 0, score, score FROM sample;
+        INSERT INTO wca_fs_current_records (event_id,is_avg,scope_kind,scope_id,wca_id,country_id,value,set_comp_id,set_date)
+          VALUES ('333',false,'N','France','x','France',100,'x','2024-01-01'),
+                 ('333',true,'N','France','x','France',120,'x','2024-01-01'),
+                 ('skewb',false,'N','France','y','France',50,'y','2024-02-01');
+        INSERT INTO wca_fs_person_comps SELECT id, 'France', score FROM sample;
+        INSERT INTO wca_fs_comp_persons SELECT id, 'France', score FROM sample;
+        INSERT INTO wca_fs_person_comp_solves SELECT id, 'France', id, score, attempts FROM sample;
+        INSERT INTO wca_fs_comp_solves SELECT id, 'France', score, attempts FROM sample;
+        INSERT INTO wca_fs_person_solves SELECT id, 'France', score, attempts FROM sample;
+        INSERT INTO wca_fs_person_year_solves SELECT id, 'France', 2026, score, attempts FROM sample;
+        CREATE TABLE wca_results_flat (wca_id text, value int, person_country_id text, event_id text, is_avg boolean);
+        INSERT INTO wca_results_flat SELECT id, 200, 'France', '333', false FROM sample, generate_series(1, score * 10);
+      `);
+    });
+    it.each([
+      'medals', 'placements', 'best-podiums', 'uncrowned-kings', 'podium-missers', 'record-missers',
+      'records-person', 'records-comp', 'oldest-records', 'most-comps-person', 'most-persons-comp',
+      'most-solves-person-comp', 'most-solves-comp', 'most-solves-person', 'most-solves-person-year', 'top100-appearances',
+    ])('%s shares the first rank and skips to third even on page two', async route => {
+      const response = await wcaFunStatsRoutes.request(`/wca/fun/${route}?scope=France&year=2026&size=1&page=2`);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.total).toBe(3);
+      expect(body.rows[0].rank).toBe(1);
+      const all = await get(route, 'France', 2026);
+      expect(all.rows.map((r: { rank: number }) => r.rank)).toEqual([1, 1, 3]);
+      expect(body.rows[0]).toEqual(all.rows[1]);
+      if (route === 'top100-appearances') expect(all.rows.map((r: { appearances: number }) => r.appearances)).toEqual([100, 100, 10]);
+    });
   });
 });

@@ -6,6 +6,7 @@
  *
  * 家族:A 各地综合排行;B 奖牌&名次;C 遗憾榜;D 纪录;E 参赛&复原;F Top100 占席.
  */
+import { NO_AVERAGE } from '@cuberoot/shared/site-assistant';
 import { Hono, type Context } from 'hono';
 import { query } from '../db/connection.js';
 import { wcaPersonTeamFilter } from '../utils/wca_relation_filters.js';
@@ -78,7 +79,6 @@ function scopeInput(c: { req: { query(k: string): string | undefined } }) {
 }
 
 const ACTIVE_SET = new Set<string>(ACTIVE_EVENTS as readonly string[]);
-const NO_AVERAGE_EVENTS = new Set(['444bf', '555bf', '333mbf']);  // best-of-3,无排名平均
 
 // ════════════════════════════════════════════════════════════════
 // A 各地综合排行 — GET /v1/wca/fun/country-sor
@@ -118,15 +118,7 @@ wcaFunStatsRoutes.get('/wca/fun/country-sor', async (c) => {
   if (subsetIdxs) {
     const allRows = await query<{ country_id: string; per_event_rank: number[] }>(
       `SELECT country_id, per_event_rank FROM wca_fs_country_ranks WHERE is_avg = ?`, [isAvg]);
-    let allowed: Set<string> | null = null;
-    if (scope.kind === 'continent') {
-      const cc = await query<{ id: string }>(`SELECT id FROM wca_countries WHERE continent_id = ?`, [scope.continentId]);
-      allowed = new Set(cc.map(r => r.id));
-    } else if (scope.kind === 'country') {
-      allowed = new Set([scope.countryId]);
-    }
     const computed = allRows
-      .filter(r => !allowed || allowed.has(r.country_id))
       .map(r => {
         let sum = 0, present = 0;
         // per 补成完整 17 长(非选中位 = 0):客户端按 ACTIVE_EVENTS 全下标渲染矩阵
@@ -140,27 +132,29 @@ wcaFunStatsRoutes.get('/wca/fun/country-sor', async (c) => {
         return { country_id: r.country_id, sum, present, per };
       })
       .sort((a, b) => a.sum - b.sum || a.country_id.localeCompare(b.country_id));
-    const total = computed.length;
-    // 竞技排名 (RANK(): 平局共享名次) 在整表上算,再切片;否则分页后跨页平局名次会错位
-    const rankOf = new Map<string, number>();
-    let prevSum = -1, prevRank = 0;
-    computed.forEach((r, idx) => {
-      const rk = r.sum === prevSum ? prevRank : (prevSum = r.sum, prevRank = idx + 1);
-      rankOf.set(r.country_id, rk);
-    });
-    const slice = computed.slice(offset, offset + size);
     const cmeta = await query<{ id: string; iso2: string | null; name: string; continent_id: string }>(
       `SELECT id, iso2, name, continent_id FROM wca_countries`);
     const cm = new Map(cmeta.map(x => [x.id, x]));
-    const rows = slice.map((r) => {
-      const rank = rankOf.get(r.country_id)!;
+    // Compute competition ranks before pagination. A single-country lookup
+    // keeps its world rank, just like the precomputed all-events response.
+    let worldRank = 0, regionRank = 0, previousRegionSum = -1;
+    const ranked = [];
+    for (const [i, r] of computed.entries()) {
+      if (computed[i - 1]?.sum !== r.sum) worldRank = i + 1;
       const meta = cm.get(r.country_id);
-      return {
-        rank, worldRank: rank, countryId: r.country_id, iso2: meta?.iso2 ?? null,
+      if (scope.kind === 'country' && r.country_id !== scope.countryId) continue;
+      if (scope.kind === 'continent' && meta?.continent_id !== scope.continentId) continue;
+      if (previousRegionSum !== r.sum) regionRank = ranked.length + 1;
+      previousRegionSum = r.sum;
+      ranked.push({
+        rank: scope.kind === 'continent' ? regionRank : worldRank,
+        worldRank, countryId: r.country_id, iso2: meta?.iso2 ?? null,
         name: meta?.name ?? r.country_id, continentId: meta?.continent_id ?? null,
         sum: r.sum, eventsPresent: r.present, perEventRank: r.per,
-      };
-    });
+      });
+    }
+    const total = ranked.length;
+    const rows = ranked.slice(offset, offset + size);
     return c.json({ type, scope: scopeInput(c), gender, page, size, total, events, selectedEvents: subsetIdxs.map(i => events[i]), penalties, allPenalties, rows });
   }
 
@@ -231,17 +225,16 @@ wcaFunStatsRoutes.get('/wca/fun/medals', async (c) => {
   const totalsParams = [eventId, ...teamFilter.params, ...totals.params];
   // Only the validated column name is interpolated; filters remain bound parameters.
   const medalWhere = medal ? `WHERE m.${medal} > 0` : '';
-  const rankSelect = medal ? `, RANK() OVER (ORDER BY m.${medal} DESC)::int AS medal_rank` : '';
-  const order = medal ? `m.${medal} DESC, p.name ASC, m.wca_id ASC`
-    : 'm.gold DESC, m.silver DESC, m.bronze DESC, p.name ASC, m.wca_id ASC';
+  // Rank by the metric before pagination. Secondary sort keys only stabilize ties.
+  const metric = medal ? `m.${medal} DESC` : 'm.gold DESC, m.silver DESC, m.bronze DESC';
   c.header('Cache-Control', team ? 'no-store' : CACHE_HEADER);
 
-  const rows = await query<{ wca_id: string; country_id: string; iso2: string | null; person_name: string; gold: number; silver: number; bronze: number; total: number; medal_rank?: number }>(
+  const rows = await query<{ rank: number; wca_id: string; country_id: string; iso2: string | null; person_name: string; gold: number; silver: number; bronze: number; total: number }>(
     `${totals.sql}
-     SELECT m.wca_id, m.country_id, co.iso2, p.name AS person_name, m.gold, m.silver, m.bronze, (m.gold + m.silver + m.bronze) AS total${rankSelect}
+     SELECT RANK() OVER (ORDER BY ${metric})::int AS rank, m.wca_id, m.country_id, co.iso2, p.name AS person_name, m.gold, m.silver, m.bronze, (m.gold + m.silver + m.bronze) AS total
      FROM totals m JOIN wca_persons p ON p.wca_id = m.wca_id LEFT JOIN wca_countries co ON co.id = m.country_id
      ${medalWhere}
-     ORDER BY ${order} LIMIT ? OFFSET ?`,
+     ORDER BY ${metric}, p.name ASC, m.wca_id ASC LIMIT ? OFFSET ?`,
     [...totalsParams, size, offset]);
   const totalRow = await query<{ n: string }>(
     `${totals.sql} SELECT COUNT(*) AS n FROM totals m ${medalWhere}`,
@@ -249,7 +242,7 @@ wcaFunStatsRoutes.get('/wca/fun/medals', async (c) => {
   const total = totalRow[0] ? parseInt(totalRow[0].n, 10) : 0;
   return c.json({
     type, event: type === 'event' ? eventId : undefined, scope: scopeInput(c), medal, team: team || undefined, page, size, total,
-    rows: rows.map((r, i) => ({ rank: r.medal_rank ?? offset + i + 1, wcaId: r.wca_id, name: r.person_name, countryId: r.country_id, iso2: r.iso2, gold: r.gold, silver: r.silver, bronze: r.bronze, sum: r.total })),
+    rows: rows.map(r => ({ rank: r.rank, wcaId: r.wca_id, name: r.person_name, countryId: r.country_id, iso2: r.iso2, gold: r.gold, silver: r.silver, bronze: r.bronze, sum: r.total })),
   });
 });
 
@@ -276,14 +269,14 @@ wcaFunStatsRoutes.get('/wca/fun/placements', async (c) => {
   const regWhere = scope.kind === 'continent' ? ` AND rco.continent_id = ?` : (scope.kind === 'country' ? ` AND pl.country_id = ?` : '');
   const regParams: unknown[] = scope.kind === 'continent' ? [scope.continentId] : (scope.kind === 'country' ? [scope.countryId] : []);
 
-  const rows = await query<{ wca_id: string; person_name: string; count: string; country_id: string; iso2: string | null }>(
-    `SELECT pl.wca_id, p.name AS person_name, SUM(pl.count) AS count, (array_agg(pl.country_id ORDER BY pl.count DESC, pl.country_id))[1] AS country_id,
+  const rows = await query<{ rank: number; wca_id: string; person_name: string; count: string; country_id: string; iso2: string | null }>(
+    `SELECT RANK() OVER (ORDER BY SUM(pl.count) DESC)::int AS rank, pl.wca_id, p.name AS person_name, SUM(pl.count) AS count, (array_agg(pl.country_id ORDER BY pl.count DESC, pl.country_id))[1] AS country_id,
        (array_agg(co.iso2 ORDER BY pl.count DESC, pl.country_id))[1] AS iso2
      FROM wca_fs_placements pl JOIN wca_persons p ON p.wca_id = pl.wca_id
      LEFT JOIN wca_countries co ON co.id = pl.country_id${regJoin}
      WHERE pl.pos = ? AND pl.event_id = ?${regWhere}
      GROUP BY pl.wca_id, p.name
-     ORDER BY count DESC, p.name ASC LIMIT ? OFFSET ?`,
+     ORDER BY count DESC, p.name ASC, pl.wca_id ASC LIMIT ? OFFSET ?`,
     [pos, eventId, ...regParams, size, offset]);
   const totalRow = await query<{ n: string }>(
     `SELECT COUNT(*) AS n FROM (
@@ -294,7 +287,7 @@ wcaFunStatsRoutes.get('/wca/fun/placements', async (c) => {
   const total = totalRow[0] ? parseInt(totalRow[0].n, 10) : 0;
   return c.json({
     pos, type, event: type === 'event' ? eventId : undefined, scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({ rank: offset + i + 1, wcaId: r.wca_id, name: r.person_name, countryId: r.country_id, iso2: r.iso2, count: parseInt(r.count, 10) })),
+    rows: rows.map(r => ({ rank: r.rank, wcaId: r.wca_id, name: r.person_name, countryId: r.country_id, iso2: r.iso2, count: parseInt(r.count, 10) })),
   });
 });
 
@@ -311,12 +304,12 @@ wcaFunStatsRoutes.get('/wca/fun/best-podiums', async (c) => {
   c.header('Cache-Control', CACHE_HEADER);
 
   const rows = await query<{
-    comp_id: string; event_id: string; sum_value: string; tie: boolean;   // BIGINT → porsager 返字符串
+    rank: number; comp_id: string; event_id: string; sum_value: string; tie: boolean;   // BIGINT → porsager 返字符串
     pos1_wca_id: string; pos1_value: string; pos2_wca_id: string; pos2_value: string; pos3_wca_id: string; pos3_value: string;
     comp_name: string; start_date: string; comp_country_id: string; comp_iso2: string | null;
     pos1_name: string | null; pos2_name: string | null; pos3_name: string | null;
   }>(
-    `SELECT bp.comp_id, bp.event_id, bp.sum_value, bp.tie, bp.pos1_wca_id, bp.pos1_value, bp.pos2_wca_id, bp.pos2_value, bp.pos3_wca_id, bp.pos3_value,
+    `SELECT RANK() OVER (ORDER BY bp.sum_value ASC)::int AS rank, bp.comp_id, bp.event_id, bp.sum_value, bp.tie, bp.pos1_wca_id, bp.pos1_value, bp.pos2_wca_id, bp.pos2_value, bp.pos3_wca_id, bp.pos3_value,
        c.name AS comp_name, c.start_date, c.country_id AS comp_country_id, cco.iso2 AS comp_iso2,
        p1.name AS pos1_name, p2.name AS pos2_name, p3.name AS pos3_name
      FROM wca_fs_best_podiums bp JOIN wca_competitions c ON c.id = bp.comp_id
@@ -333,8 +326,8 @@ wcaFunStatsRoutes.get('/wca/fun/best-podiums', async (c) => {
   const total = totalRow[0] ? parseInt(totalRow[0].n, 10) : 0;
   return c.json({
     event: eventId, scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({
-      rank: offset + i + 1, compId: r.comp_id, compName: r.comp_name, compDate: r.start_date,
+    rows: rows.map(r => ({
+      rank: r.rank, compId: r.comp_id, compName: r.comp_name, compDate: r.start_date,
       compCountryId: r.comp_country_id, compIso2: r.comp_iso2, sumValue: Number(r.sum_value), tie: r.tie,
       podium: [
         { pos: 1, wcaId: r.pos1_wca_id || null, name: r.pos1_name, value: Number(r.pos1_value) },
@@ -358,19 +351,19 @@ async function misserHandler(c: any, flagCol: 'ever_first' | 'ever_podium' | 'ev
   if (!ACTIVE_SET.has(event)) return c.json({ error: 'Invalid event' }, 400);
   const type = (c.req.query('type') ?? defaultRankType(event)).toLowerCase();
   if (type !== 'single' && type !== 'average') return c.json({ error: 'Invalid type' }, 400);
-  if (type === 'average' && NO_AVERAGE_EVENTS.has(event)) return c.json({ error: 'No average for this event' }, 400);
+  if (type === 'average' && NO_AVERAGE.has(event)) return c.json({ error: 'No average for this event' }, 400);
   const scope = await resolveScope(scopeInput(c));
   if ('err' in scope) return c.json({ error: scope.err }, 400);
   const isAvg = type === 'average';
   const { page, size, offset } = pageParams(c);
   c.header('Cache-Control', CACHE_HEADER);
 
-  let rows: Array<{ value: number; wca_id: string; country_id: string; iso2: string | null; person_name: string }>;
+  let rows: Array<{ rank: number; value: number; wca_id: string; country_id: string; iso2: string | null; person_name: string }>;
   let total = 0;
   // value>0 过滤剔除 H 哨兵行 (value=-1:仅为 world/continent bool_or 排除而写,不参与排名)
   if (scope.kind === 'country') {
     rows = await query(
-      `SELECT m.value, m.wca_id, m.country_id, co.iso2, p.name AS person_name
+      `SELECT RANK() OVER (ORDER BY m.value ASC)::int AS rank, m.value, m.wca_id, m.country_id, co.iso2, p.name AS person_name
        FROM wca_fs_misser m JOIN wca_persons p ON p.wca_id = m.wca_id LEFT JOIN wca_countries co ON co.id = m.country_id
        WHERE m.event_id = ? AND m.is_avg = ? AND m.country_id = ? AND m.value > 0 AND m.${flagCol} = FALSE
        ORDER BY m.value ASC, m.wca_id ASC LIMIT ? OFFSET ?`,
@@ -386,7 +379,7 @@ async function misserHandler(c: any, flagCol: 'ever_first' | 'ever_podium' | 'ev
     // bool_or 须见哨兵(故 WHERE 不过滤 value);MIN/COUNT 用 FILTER 只看真值(value>0).
     // HAVING COUNT FILTER>0 剔除只有哨兵、无真实平均的人(无平均不能上平均榜).
     rows = await query(
-      `SELECT g.value, g.wca_id, p.name AS person_name, g.country_id, co.iso2
+      `SELECT RANK() OVER (ORDER BY g.value ASC)::int AS rank, g.value, g.wca_id, p.name AS person_name, g.country_id, co.iso2
        FROM (
          SELECT m.wca_id, MIN(m.value) FILTER (WHERE m.value > 0) AS value, bool_or(m.${flagCol}) AS excluded,
            (array_agg(m.country_id ORDER BY (CASE WHEN m.value > 0 THEN m.value ELSE 2147483647 END) ASC, m.country_id ASC))[1] AS country_id
@@ -409,7 +402,7 @@ async function misserHandler(c: any, flagCol: 'ever_first' | 'ever_podium' | 'ev
   }
   return c.json({
     stat: statId, event, type, scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({ rank: offset + i + 1, value: r.value, wcaId: r.wca_id, name: r.person_name, countryId: r.country_id, iso2: r.iso2 })),
+    rows: rows.map(r => ({ rank: r.rank, value: r.value, wcaId: r.wca_id, name: r.person_name, countryId: r.country_id, iso2: r.iso2 })),
   });
 }
 
@@ -427,8 +420,8 @@ wcaFunStatsRoutes.get('/wca/fun/records-person', async (c) => {
   c.header('Cache-Control', CACHE_HEADER);
 
   if (scope.kind === 'world') {
-    const rows = await query<{ wca_id: string; person_name: string; country_id: string; iso2: string | null; wr: string; cr: string; nr: string; score: string }>(
-      `SELECT rp.wca_id, p.name AS person_name, p.country_id, co.iso2,
+    const rows = await query<{ rank: number; wca_id: string; person_name: string; country_id: string; iso2: string | null; wr: string; cr: string; nr: string; score: string }>(
+      `SELECT RANK() OVER (ORDER BY SUM(rp.score) DESC)::int AS rank, rp.wca_id, p.name AS person_name, p.country_id, co.iso2,
          SUM(rp.wr) AS wr, SUM(rp.cr) AS cr, SUM(rp.nr) AS nr, SUM(rp.score) AS score
        FROM wca_fs_records_person rp JOIN wca_persons p ON p.wca_id = rp.wca_id
        LEFT JOIN wca_countries co ON co.id = p.country_id
@@ -439,13 +432,13 @@ wcaFunStatsRoutes.get('/wca/fun/records-person', async (c) => {
     const total = t[0] ? parseInt(t[0].n, 10) : 0;
     return c.json({
       scope: scopeInput(c), page, size, total,
-      rows: rows.map((r, i) => ({ rank: offset + i + 1, wcaId: r.wca_id, name: r.person_name, countryId: r.country_id, iso2: r.iso2, wr: +r.wr, cr: +r.cr, nr: +r.nr, score: +r.score })),
+      rows: rows.map(r => ({ rank: r.rank, wcaId: r.wca_id, name: r.person_name, countryId: r.country_id, iso2: r.iso2, wr: +r.wr, cr: +r.cr, nr: +r.nr, score: +r.score })),
     });
   }
   if (scope.kind === 'continent') {
     // 同洲多国籍选手按 person 聚合(同 world 路径),否则 (wca_id,country) 拆成多行 + total 虚高
-    const rows = await query<{ wca_id: string; person_name: string; country_id: string; iso2: string | null; wr: string; cr: string; nr: string; score: string }>(
-      `SELECT rp.wca_id, p.name AS person_name,
+    const rows = await query<{ rank: number; wca_id: string; person_name: string; country_id: string; iso2: string | null; wr: string; cr: string; nr: string; score: string }>(
+      `SELECT RANK() OVER (ORDER BY SUM(rp.score) DESC)::int AS rank, rp.wca_id, p.name AS person_name,
          (array_agg(rp.country_id ORDER BY rp.score DESC, rp.country_id))[1] AS country_id,
          (array_agg(co.iso2 ORDER BY rp.score DESC, rp.country_id))[1] AS iso2,
          SUM(rp.wr) AS wr, SUM(rp.cr) AS cr, SUM(rp.nr) AS nr, SUM(rp.score) AS score
@@ -461,13 +454,13 @@ wcaFunStatsRoutes.get('/wca/fun/records-person', async (c) => {
     const total = t[0] ? parseInt(t[0].n, 10) : 0;
     return c.json({
       scope: scopeInput(c), page, size, total,
-      rows: rows.map((r, i) => ({ rank: offset + i + 1, wcaId: r.wca_id, name: r.person_name, countryId: r.country_id, iso2: r.iso2, wr: +r.wr, cr: +r.cr, nr: +r.nr, score: +r.score })),
+      rows: rows.map(r => ({ rank: r.rank, wcaId: r.wca_id, name: r.person_name, countryId: r.country_id, iso2: r.iso2, wr: +r.wr, cr: +r.cr, nr: +r.nr, score: +r.score })),
     });
   }
   // country scope: PK (wca_id, country_id) 保证每国一行,直接平铺
   const reg = regionWhere(scope, 'rp.country_id', 'co');
-  const rows = await query<{ wca_id: string; country_id: string; wr: number; cr: number; nr: number; score: number; person_name: string; iso2: string | null }>(
-    `SELECT rp.wca_id, rp.country_id, rp.wr, rp.cr, rp.nr, rp.score, p.name AS person_name, co.iso2
+  const rows = await query<{ rank: number; wca_id: string; country_id: string; wr: number; cr: number; nr: number; score: number; person_name: string; iso2: string | null }>(
+    `SELECT RANK() OVER (ORDER BY rp.score DESC)::int AS rank, rp.wca_id, rp.country_id, rp.wr, rp.cr, rp.nr, rp.score, p.name AS person_name, co.iso2
      FROM wca_fs_records_person rp JOIN wca_persons p ON p.wca_id = rp.wca_id LEFT JOIN wca_countries co ON co.id = rp.country_id
      WHERE rp.score > 0${reg.where}
      ORDER BY rp.score DESC, rp.wr DESC, rp.cr DESC, rp.nr DESC, rp.wca_id ASC LIMIT ? OFFSET ?`,
@@ -478,7 +471,7 @@ wcaFunStatsRoutes.get('/wca/fun/records-person', async (c) => {
   const total = t[0] ? parseInt(t[0].n, 10) : 0;
   return c.json({
     scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({ rank: offset + i + 1, wcaId: r.wca_id, name: r.person_name, countryId: r.country_id, iso2: r.iso2, wr: r.wr, cr: r.cr, nr: r.nr, score: r.score })),
+    rows: rows.map(r => ({ rank: r.rank, wcaId: r.wca_id, name: r.person_name, countryId: r.country_id, iso2: r.iso2, wr: r.wr, cr: r.cr, nr: r.nr, score: r.score })),
   });
 });
 
@@ -491,8 +484,8 @@ wcaFunStatsRoutes.get('/wca/fun/records-comp', async (c) => {
   const { page, size, offset } = pageParams(c);
   const reg = regionWhere(scope, 'rc.comp_country_id', 'co');
   c.header('Cache-Control', CACHE_HEADER);
-  const rows = await query<{ comp_id: string; comp_country_id: string; wr: number; cr: number; nr: number; score: number; comp_name: string; start_date: string; end_date: string; iso2: string | null }>(
-    `SELECT rc.comp_id, rc.comp_country_id, rc.wr, rc.cr, rc.nr, rc.score, c.name AS comp_name, c.start_date, c.end_date, co.iso2
+  const rows = await query<{ rank: number; comp_id: string; comp_country_id: string; wr: number; cr: number; nr: number; score: number; comp_name: string; start_date: string; end_date: string; iso2: string | null }>(
+    `SELECT RANK() OVER (ORDER BY rc.score DESC)::int AS rank, rc.comp_id, rc.comp_country_id, rc.wr, rc.cr, rc.nr, rc.score, c.name AS comp_name, c.start_date, c.end_date, co.iso2
      FROM wca_fs_records_comp rc JOIN wca_competitions c ON c.id = rc.comp_id LEFT JOIN wca_countries co ON co.id = rc.comp_country_id
      WHERE rc.score > 0${reg.where}
      ORDER BY rc.score DESC, rc.wr DESC, rc.cr DESC, rc.nr DESC, rc.comp_id ASC LIMIT ? OFFSET ?`,
@@ -503,7 +496,7 @@ wcaFunStatsRoutes.get('/wca/fun/records-comp', async (c) => {
   const total = t[0] ? parseInt(t[0].n, 10) : 0;
   return c.json({
     scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({ rank: offset + i + 1, compId: r.comp_id, compName: r.comp_name, startDate: r.start_date, endDate: r.end_date, countryId: r.comp_country_id, iso2: r.iso2, wr: r.wr, cr: r.cr, nr: r.nr, score: r.score })),
+    rows: rows.map(r => ({ rank: r.rank, compId: r.comp_id, compName: r.comp_name, startDate: r.start_date, endDate: r.end_date, countryId: r.comp_country_id, iso2: r.iso2, wr: r.wr, cr: r.cr, nr: r.nr, score: r.score })),
   });
 });
 
@@ -517,8 +510,8 @@ wcaFunStatsRoutes.get('/wca/fun/oldest-records', async (c) => {
   c.header('Cache-Control', CACHE_HEADER);
   const scopeKind = scope.kind === 'world' ? 'W' : scope.kind === 'continent' ? 'K' : 'N';
   const scopeId = scope.kind === 'continent' ? scope.continentId : scope.kind === 'country' ? scope.countryId : '';
-  const rows = await query<{ event_id: string; is_avg: boolean; wca_id: string; country_id: string; value: number; set_comp_id: string; set_date: string | null; world_rank: number | null; continent_rank: number | null; country_rank: number | null; person_name: string; iso2: string | null; continent_id: string | null; comp_name: string | null; comp_iso2: string | null; standing_days: number | null }>(
-    `SELECT cr.event_id, cr.is_avg, cr.wca_id, cr.country_id, cr.value, cr.set_comp_id, cr.set_date,
+  const rows = await query<{ rank: number; event_id: string; is_avg: boolean; wca_id: string; country_id: string; value: number; set_comp_id: string; set_date: string | null; world_rank: number | null; continent_rank: number | null; country_rank: number | null; person_name: string; iso2: string | null; continent_id: string | null; comp_name: string | null; comp_iso2: string | null; standing_days: number | null }>(
+    `SELECT RANK() OVER (ORDER BY cr.set_date ASC NULLS LAST)::int AS rank, cr.event_id, cr.is_avg, cr.wca_id, cr.country_id, cr.value, cr.set_comp_id, cr.set_date,
        cr.world_rank, cr.continent_rank, cr.country_rank, p.name AS person_name, co.iso2, co.continent_id, c.name AS comp_name, cco.iso2 AS comp_iso2,
        (CURRENT_DATE - cr.set_date) AS standing_days
      FROM wca_fs_current_records cr JOIN wca_persons p ON p.wca_id = cr.wca_id
@@ -526,15 +519,15 @@ wcaFunStatsRoutes.get('/wca/fun/oldest-records', async (c) => {
      LEFT JOIN wca_competitions c ON c.id = cr.set_comp_id
      LEFT JOIN wca_countries cco ON cco.id = c.country_id
      WHERE cr.scope_kind = ? AND cr.scope_id = ?
-     ORDER BY cr.set_date ASC NULLS LAST, cr.wca_id ASC LIMIT ? OFFSET ?`,
+     ORDER BY cr.set_date ASC NULLS LAST, cr.wca_id ASC, cr.event_id, cr.is_avg LIMIT ? OFFSET ?`,
     [scopeKind, scopeId, size, offset]);
   const t = await query<{ n: string }>(
     `SELECT COUNT(*) AS n FROM wca_fs_current_records WHERE scope_kind = ? AND scope_id = ?`, [scopeKind, scopeId]);
   const total = t[0] ? parseInt(t[0].n, 10) : 0;
   return c.json({
     scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({
-      rank: offset + i + 1, eventId: r.event_id, type: r.is_avg ? 'average' : 'single', wcaId: r.wca_id, name: r.person_name,
+    rows: rows.map(r => ({
+      rank: r.rank, eventId: r.event_id, type: r.is_avg ? 'average' : 'single', wcaId: r.wca_id, name: r.person_name,
       countryId: r.country_id, iso2: r.iso2, continentId: r.continent_id, value: r.value, standingDays: r.standing_days, setDate: r.set_date,
       compId: r.set_comp_id || null, compName: r.comp_name, compIso2: r.comp_iso2,
       record: scopeKind === 'W' ? 'WR' : scopeKind === 'K' ? 'CR' : 'NR',
@@ -552,8 +545,8 @@ wcaFunStatsRoutes.get('/wca/fun/most-comps-person', async (c) => {
   const { page, size, offset } = pageParams(c);
   c.header('Cache-Control', CACHE_HEADER);
   const totals = personTotals('wca_fs_person_comps', ['comp_count'], scope);
-  const rows = await query<{ wca_id: string; country_id: string; comp_count: number; name: string; iso2: string | null }>(
-    `${totals.sql} SELECT t.wca_id, t.country_id, t.comp_count, p.name, co.iso2
+  const rows = await query<{ rank: number; wca_id: string; country_id: string; comp_count: number; name: string; iso2: string | null }>(
+    `${totals.sql} SELECT RANK() OVER (ORDER BY t.comp_count DESC)::int AS rank, t.wca_id, t.country_id, t.comp_count, p.name, co.iso2
      FROM totals t JOIN wca_persons p ON p.wca_id = t.wca_id LEFT JOIN wca_countries co ON co.id = t.country_id
      ORDER BY t.comp_count DESC, t.wca_id ASC LIMIT ? OFFSET ?`,
     [...totals.params, size, offset]);
@@ -562,7 +555,7 @@ wcaFunStatsRoutes.get('/wca/fun/most-comps-person', async (c) => {
   const total = tot[0] ? parseInt(tot[0].n, 10) : 0;
   return c.json({
     scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({ rank: offset + i + 1, wcaId: r.wca_id, name: r.name, countryId: r.country_id, iso2: r.iso2, count: r.comp_count })),
+    rows: rows.map(r => ({ rank: r.rank, wcaId: r.wca_id, name: r.name, countryId: r.country_id, iso2: r.iso2, count: r.comp_count })),
   });
 });
 
@@ -572,8 +565,8 @@ wcaFunStatsRoutes.get('/wca/fun/most-persons-comp', async (c) => {
   const { page, size, offset } = pageParams(c);
   const reg = regionWhere(scope, 't.comp_country_id', 'co');
   c.header('Cache-Control', CACHE_HEADER);
-  const rows = await query<{ comp_id: string; comp_country_id: string; person_count: number; name: string; start_date: string; end_date: string; iso2: string | null }>(
-    `SELECT t.comp_id, t.comp_country_id, t.person_count, c.name, c.start_date, c.end_date, co.iso2
+  const rows = await query<{ rank: number; comp_id: string; comp_country_id: string; person_count: number; name: string; start_date: string; end_date: string; iso2: string | null }>(
+    `SELECT RANK() OVER (ORDER BY t.person_count DESC)::int AS rank, t.comp_id, t.comp_country_id, t.person_count, c.name, c.start_date, c.end_date, co.iso2
      FROM wca_fs_comp_persons t JOIN wca_competitions c ON c.id = t.comp_id LEFT JOIN wca_countries co ON co.id = t.comp_country_id
      WHERE 1 = 1${reg.where} ORDER BY t.person_count DESC, t.comp_id ASC LIMIT ? OFFSET ?`,
     [...reg.params, size, offset]);
@@ -582,7 +575,7 @@ wcaFunStatsRoutes.get('/wca/fun/most-persons-comp', async (c) => {
   const total = tot[0] ? parseInt(tot[0].n, 10) : 0;
   return c.json({
     scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({ rank: offset + i + 1, compId: r.comp_id, compName: r.name, countryId: r.comp_country_id, iso2: r.iso2, startDate: r.start_date, endDate: r.end_date, count: r.person_count })),
+    rows: rows.map(r => ({ rank: r.rank, compId: r.comp_id, compName: r.name, countryId: r.comp_country_id, iso2: r.iso2, startDate: r.start_date, endDate: r.end_date, count: r.person_count })),
   });
 });
 
@@ -593,13 +586,13 @@ wcaFunStatsRoutes.get('/wca/fun/most-solves-person-comp', async (c) => {
   const reg = regionWhere(scope, 't.country_id', 'rco');
   const regJoin = scope.kind === 'continent' ? ` JOIN wca_countries rco ON rco.id = t.country_id` : '';
   c.header('Cache-Control', CACHE_HEADER);
-  const rows = await query<{ wca_id: string; country_id: string; comp_id: string; solve: number; attempt: number; name: string; iso2: string | null; comp_name: string; comp_iso2: string | null; start_date: string; end_date: string }>(
+  const rows = await query<{ rank: number; wca_id: string; country_id: string; comp_id: string; solve: number; attempt: number; name: string; iso2: string | null; comp_name: string; comp_iso2: string | null; start_date: string; end_date: string }>(
     `WITH best AS (
        SELECT DISTINCT ON (t.wca_id) t.wca_id, t.country_id, t.comp_id, t.solve, t.attempt
        FROM wca_fs_person_comp_solves t${regJoin} WHERE 1 = 1${reg.where}
        ORDER BY t.wca_id, t.solve DESC, t.attempt ASC, t.comp_id ASC
      )
-     SELECT b.wca_id, b.country_id, b.comp_id, b.solve, b.attempt, p.name, co.iso2, c.name AS comp_name, cco.iso2 AS comp_iso2, c.start_date, c.end_date
+     SELECT RANK() OVER (ORDER BY b.solve DESC)::int AS rank, b.wca_id, b.country_id, b.comp_id, b.solve, b.attempt, p.name, co.iso2, c.name AS comp_name, cco.iso2 AS comp_iso2, c.start_date, c.end_date
      FROM best b JOIN wca_persons p ON p.wca_id = b.wca_id LEFT JOIN wca_countries co ON co.id = b.country_id
      LEFT JOIN wca_competitions c ON c.id = b.comp_id
      LEFT JOIN wca_countries cco ON cco.id = c.country_id
@@ -610,7 +603,7 @@ wcaFunStatsRoutes.get('/wca/fun/most-solves-person-comp', async (c) => {
   const total = tot[0] ? parseInt(tot[0].n, 10) : 0;
   return c.json({
     scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({ rank: offset + i + 1, wcaId: r.wca_id, name: r.name, countryId: r.country_id, iso2: r.iso2, compId: r.comp_id, compName: r.comp_name, compIso2: r.comp_iso2, startDate: r.start_date, endDate: r.end_date, solve: r.solve, attempt: r.attempt })),
+    rows: rows.map(r => ({ rank: r.rank, wcaId: r.wca_id, name: r.name, countryId: r.country_id, iso2: r.iso2, compId: r.comp_id, compName: r.comp_name, compIso2: r.comp_iso2, startDate: r.start_date, endDate: r.end_date, solve: r.solve, attempt: r.attempt })),
   });
 });
 
@@ -620,8 +613,8 @@ wcaFunStatsRoutes.get('/wca/fun/most-solves-comp', async (c) => {
   const { page, size, offset } = pageParams(c);
   const reg = regionWhere(scope, 't.comp_country_id', 'co');
   c.header('Cache-Control', CACHE_HEADER);
-  const rows = await query<{ comp_id: string; comp_country_id: string; solve: number; attempt: number; name: string; start_date: string; end_date: string; iso2: string | null }>(
-    `SELECT t.comp_id, t.comp_country_id, t.solve, t.attempt, c.name, c.start_date, c.end_date, co.iso2
+  const rows = await query<{ rank: number; comp_id: string; comp_country_id: string; solve: number; attempt: number; name: string; start_date: string; end_date: string; iso2: string | null }>(
+    `SELECT RANK() OVER (ORDER BY t.solve DESC)::int AS rank, t.comp_id, t.comp_country_id, t.solve, t.attempt, c.name, c.start_date, c.end_date, co.iso2
      FROM wca_fs_comp_solves t JOIN wca_competitions c ON c.id = t.comp_id LEFT JOIN wca_countries co ON co.id = t.comp_country_id
      WHERE 1 = 1${reg.where} ORDER BY t.solve DESC, t.attempt ASC, t.comp_id ASC LIMIT ? OFFSET ?`,
     [...reg.params, size, offset]);
@@ -630,7 +623,7 @@ wcaFunStatsRoutes.get('/wca/fun/most-solves-comp', async (c) => {
   const total = tot[0] ? parseInt(tot[0].n, 10) : 0;
   return c.json({
     scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({ rank: offset + i + 1, compId: r.comp_id, compName: r.name, countryId: r.comp_country_id, iso2: r.iso2, startDate: r.start_date, endDate: r.end_date, solve: r.solve, attempt: r.attempt })),
+    rows: rows.map(r => ({ rank: r.rank, compId: r.comp_id, compName: r.name, countryId: r.comp_country_id, iso2: r.iso2, startDate: r.start_date, endDate: r.end_date, solve: r.solve, attempt: r.attempt })),
   });
 });
 
@@ -640,8 +633,8 @@ wcaFunStatsRoutes.get('/wca/fun/most-solves-person', async (c) => {
   const { page, size, offset } = pageParams(c);
   c.header('Cache-Control', CACHE_HEADER);
   const totals = personTotals('wca_fs_person_solves', ['solve', 'attempt'], scope);
-  const rows = await query<{ wca_id: string; country_id: string; solve: number; attempt: number; name: string; iso2: string | null }>(
-    `${totals.sql} SELECT t.wca_id, t.country_id, t.solve, t.attempt, p.name, co.iso2
+  const rows = await query<{ rank: number; wca_id: string; country_id: string; solve: number; attempt: number; name: string; iso2: string | null }>(
+    `${totals.sql} SELECT RANK() OVER (ORDER BY t.solve DESC)::int AS rank, t.wca_id, t.country_id, t.solve, t.attempt, p.name, co.iso2
      FROM totals t JOIN wca_persons p ON p.wca_id = t.wca_id LEFT JOIN wca_countries co ON co.id = t.country_id
      ORDER BY t.solve DESC, t.attempt ASC, t.wca_id ASC LIMIT ? OFFSET ?`,
     [...totals.params, size, offset]);
@@ -650,7 +643,7 @@ wcaFunStatsRoutes.get('/wca/fun/most-solves-person', async (c) => {
   const total = tot[0] ? parseInt(tot[0].n, 10) : 0;
   return c.json({
     scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({ rank: offset + i + 1, wcaId: r.wca_id, name: r.name, countryId: r.country_id, iso2: r.iso2, solve: r.solve, attempt: r.attempt })),
+    rows: rows.map(r => ({ rank: r.rank, wcaId: r.wca_id, name: r.name, countryId: r.country_id, iso2: r.iso2, solve: r.solve, attempt: r.attempt })),
   });
 });
 
@@ -737,8 +730,8 @@ wcaFunStatsRoutes.get('/wca/fun/most-solves-person-year', async (c) => {
     year = yr[0]?.year ?? 0;
   }
   const totals = personTotals('wca_fs_person_year_solves', ['solve', 'attempt'], scope, 't.year = ?', 'year');
-  const rows = await query<{ wca_id: string; country_id: string; year: number; solve: number; attempt: number; name: string; iso2: string | null }>(
-    `${totals.sql} SELECT t.wca_id, t.country_id, t.year, t.solve, t.attempt, p.name, co.iso2
+  const rows = await query<{ rank: number; wca_id: string; country_id: string; year: number; solve: number; attempt: number; name: string; iso2: string | null }>(
+    `${totals.sql} SELECT RANK() OVER (ORDER BY t.solve DESC)::int AS rank, t.wca_id, t.country_id, t.year, t.solve, t.attempt, p.name, co.iso2
      FROM totals t JOIN wca_persons p ON p.wca_id = t.wca_id LEFT JOIN wca_countries co ON co.id = t.country_id
      ORDER BY t.solve DESC, t.attempt ASC, t.wca_id ASC LIMIT ? OFFSET ?`,
     [year, ...totals.params, size, offset]);
@@ -747,14 +740,13 @@ wcaFunStatsRoutes.get('/wca/fun/most-solves-person-year', async (c) => {
   const total = tot[0] ? parseInt(tot[0].n, 10) : 0;
   return c.json({
     scope: scopeInput(c), year, page, size, total,
-    rows: rows.map((r, i) => ({ rank: offset + i + 1, wcaId: r.wca_id, name: r.name, countryId: r.country_id, iso2: r.iso2, year: r.year, solve: r.solve, attempt: r.attempt })),
+    rows: rows.map(r => ({ rank: r.rank, wcaId: r.wca_id, name: r.name, countryId: r.country_id, iso2: r.iso2, year: r.year, solve: r.solve, attempt: r.attempt })),
   });
 });
 
 // ════════════════════════════════════════════════════════════════
 // F Top100 占席 — GET /v1/wca/fun/top100-appearances  (on-the-fly)
 // ════════════════════════════════════════════════════════════════
-const NO_AVERAGE = new Set(['444bf', '555bf', '333mbf']);
 wcaFunStatsRoutes.get('/wca/fun/top100-appearances', async (c) => {
   const event = (c.req.query('event') ?? '333').toLowerCase();
   if (!VALID_EVENTS.has(event)) return c.json({ error: 'Invalid event' }, 400);
@@ -767,32 +759,31 @@ wcaFunStatsRoutes.get('/wca/fun/top100-appearances', async (c) => {
   const { page, size, offset } = pageParams(c);
   c.header('Cache-Control', CACHE_HEADER);
 
-  // 内层 top-200(region 过滤在 LIMIT 前)→ RANK()<=100 → 占席计数 → enrich + 分页
+  // 先在地区内取前 100 名，保留第 100 名的所有并列成绩，再按占席数排名。
   let topCte: string; let topParams: unknown[];
   if (scope.kind === 'world') {
-    topCte = `SELECT wca_id, value, person_country_id FROM wca_results_flat WHERE event_id = ? AND is_avg = ? AND value > 0 ORDER BY value ASC LIMIT 200`;
+    topCte = `SELECT wca_id, value, person_country_id FROM wca_results_flat WHERE event_id = ? AND is_avg = ? AND value > 0 ORDER BY value ASC FETCH FIRST 100 ROWS WITH TIES`;
     topParams = [event, isAvg];
   } else if (scope.kind === 'country') {
-    topCte = `SELECT wca_id, value, person_country_id FROM wca_results_flat WHERE event_id = ? AND is_avg = ? AND value > 0 AND person_country_id = ? ORDER BY value ASC LIMIT 200`;
+    topCte = `SELECT wca_id, value, person_country_id FROM wca_results_flat WHERE event_id = ? AND is_avg = ? AND value > 0 AND person_country_id = ? ORDER BY value ASC FETCH FIRST 100 ROWS WITH TIES`;
     topParams = [event, isAvg, scope.countryId];
   } else {
-    topCte = `SELECT t.wca_id, t.value, t.person_country_id FROM wca_results_flat t WHERE t.event_id = ? AND t.is_avg = ? AND t.value > 0 AND t.person_country_id IN (SELECT id FROM wca_countries WHERE continent_id = ?) ORDER BY t.value ASC LIMIT 200`;
+    topCte = `SELECT t.wca_id, t.value, t.person_country_id FROM wca_results_flat t WHERE t.event_id = ? AND t.is_avg = ? AND t.value > 0 AND t.person_country_id IN (SELECT id FROM wca_countries WHERE continent_id = ?) ORDER BY t.value ASC FETCH FIRST 100 ROWS WITH TIES`;
     topParams = [event, isAvg, scope.continentId];
   }
-  const rows = await query<{ wca_id: string; appearances: number; best_value: number; person_name: string; person_country_id: string; iso2: string | null }>(
+  const rows = await query<{ rank: number; wca_id: string; appearances: number; best_value: number; person_name: string; person_country_id: string; iso2: string | null }>(
     `WITH top AS (${topCte}),
-     ranked AS (SELECT wca_id, value, person_country_id, RANK() OVER (ORDER BY value ASC) AS vr FROM top),
-     g AS (SELECT wca_id, COUNT(*)::int AS appearances, (array_agg(person_country_id ORDER BY value, person_country_id))[1] AS person_country_id, MIN(value)::int AS best_value FROM ranked WHERE vr <= 100 GROUP BY wca_id)
-     SELECT g.wca_id, g.appearances, g.best_value, p.name AS person_name, g.person_country_id, co.iso2
+     g AS (SELECT wca_id, COUNT(*)::int AS appearances, (array_agg(person_country_id ORDER BY value, person_country_id))[1] AS person_country_id, MIN(value)::int AS best_value FROM top GROUP BY wca_id)
+     SELECT RANK() OVER (ORDER BY g.appearances DESC)::int AS rank, g.wca_id, g.appearances, g.best_value, p.name AS person_name, g.person_country_id, co.iso2
      FROM g JOIN wca_persons p ON p.wca_id = g.wca_id LEFT JOIN wca_countries co ON co.id = g.person_country_id
      ORDER BY g.appearances DESC, g.best_value ASC, g.wca_id ASC LIMIT ? OFFSET ?`,
     [...topParams, size, offset]);
   const tot = await query<{ n: string }>(
-    `WITH top AS (${topCte}), ranked AS (SELECT wca_id, RANK() OVER (ORDER BY value ASC) AS vr FROM top)
-     SELECT COUNT(DISTINCT wca_id)::int AS n FROM ranked WHERE vr <= 100`, topParams);
+    `WITH top AS (${topCte})
+     SELECT COUNT(DISTINCT wca_id)::int AS n FROM top`, topParams);
   const total = tot[0] ? parseInt(tot[0].n, 10) : 0;
   return c.json({
     event, type, scope: scopeInput(c), page, size, total,
-    rows: rows.map((r, i) => ({ rank: offset + i + 1, wcaId: r.wca_id, name: r.person_name, countryId: r.person_country_id, iso2: r.iso2, appearances: r.appearances, bestValue: r.best_value })),
+    rows: rows.map(r => ({ rank: r.rank, wcaId: r.wca_id, name: r.person_name, countryId: r.person_country_id, iso2: r.iso2, appearances: r.appearances, bestValue: r.best_value })),
   });
 });

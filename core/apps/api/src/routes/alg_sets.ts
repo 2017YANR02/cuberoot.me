@@ -11,6 +11,7 @@
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { withAlgWrite, assertNoExistingAlg, assertUniqueCaseAlgs } from '../utils/alg_duplicates.js';
+import { algId, algObject } from '../utils/alg_input.js';
 import { getIp } from '../utils/analytics_helpers.js';
 import { query } from '../db/connection.js';
 import { requireAdminOrApiKey, checkRateLimit } from '../utils/recon_helpers.js';
@@ -175,9 +176,16 @@ async function validateCaseInput(puzzle: string, setSlug: string, body: AlgCaseI
   if (body.setup && body.setup.length > TEXT_MAX) return { error: 'setup too long' };
   if (body.standard !== undefined && body.standard !== null && typeof body.standard !== 'string') return { error: 'standard must be string or null' };
   if (body.standard && body.standard.length > TEXT_MAX) return { error: 'standard too long' };
-  if (!body.sticker || typeof body.sticker !== 'object') return { error: 'sticker required (object)' };
+  if (!body.sticker || typeof body.sticker !== 'object' || Array.isArray(body.sticker)) return { error: 'sticker required (object)' };
+  if (body.trainerKey != null && (typeof body.trainerKey !== 'string' || body.trainerKey.length > 32)) {
+    return { error: 'invalid trainerKey' };
+  }
+  if (body.oriNames != null && (!Array.isArray(body.oriNames) || body.oriNames.some(name => typeof name !== 'string'))) {
+    return { error: 'invalid oriNames' };
+  }
   if (!Array.isArray(body.algs)) return { error: 'algs must be array' };
   if (body.algs.flat().some((entry: AlgEntry) => !entry || typeof entry.alg !== 'string'
+    || (entry.tags != null && (!Array.isArray(entry.tags) || entry.tags.some(tag => typeof tag !== 'string')))
     || !algHtmlMatchesText(entry.alg, entry.algHtml))) {
     return { error: 'Solution annotations do not match the solution' };
   }
@@ -245,7 +253,8 @@ algSetsRoutes.put('/alg/sets/:puzzle/order', async (c) => {
   await requireAlgWrite(c);
 
   const puzzle = c.req.param('puzzle');
-  const body = await c.req.json<{ slugs?: unknown }>();
+  if (puzzle.length > 20) return c.json({ error: 'invalid puzzle' }, 400);
+  const body = await algObject(c);
   if (!Array.isArray(body.slugs) || body.slugs.length === 0 || body.slugs.length > 200) {
     return c.json({ error: 'slugs must contain 1 to 200 items' }, 400);
   }
@@ -345,7 +354,7 @@ algSetsRoutes.post('/alg/sets/:puzzle/:set/cases', async (c) => {
 
   const puzzle = c.req.param('puzzle');
   const set = c.req.param('set');
-  const body = canonicalize3x3CaseInput(puzzle, await c.req.json<AlgCaseInput>());
+  const body = canonicalize3x3CaseInput(puzzle, await algObject(c));
   const v = await validateCaseInput(puzzle, set, body);
   if (v.error) return c.json({ error: v.error }, 400);
 
@@ -355,16 +364,17 @@ algSetsRoutes.post('/alg/sets/:puzzle/:set/cases', async (c) => {
   );
   if (Number(sets[0].count) === 0) return c.json({ error: 'Unknown alg set' }, 404);
 
-  const maxPos = await query<{ max: number | null }>(
-    'SELECT MAX(position) AS max FROM alg_cases WHERE puzzle = ? AND set_slug = ?',
-    [puzzle, set],
-  );
-  const nextPos = (maxPos[0].max ?? -1) + 1;
-
   // postgres@3 自带 jsonb 序列化器 (jsonb 列 / 强 cast 时调 JSON.stringify),
   // 这里直接传对象,driver 单次 stringify 后 PG 解析成 jsonb 对象。
   // 之前手动 JSON.stringify 会被 driver 再编码一次,落地变 jsonb 字符串字面量。
   const inserted = await withAlgWrite(puzzle, set, async query => {
+    // Read the tail only after other appends and reorders on this set have committed.
+    const maxPos = await query<{ max: number | null }>(
+      'SELECT MAX(position) AS max FROM alg_cases WHERE puzzle = ? AND set_slug = ?',
+      [puzzle, set],
+    );
+    const nextPos = (maxPos[0].max ?? -1) + 1;
+
     await assertNoExistingAlg(query, puzzle, set, body.caseName!.trim(),
       (body.algs as Array<Array<{ alg: string }>>).flat().map(e => e.alg), { standardWrite: true });
     return query<AlgCaseRow>(
@@ -395,10 +405,9 @@ algSetsRoutes.put('/alg/sets/:puzzle/:set/cases/:id', async (c) => {
 
   const puzzle = c.req.param('puzzle');
   const set = c.req.param('set');
-  const id = Number(c.req.param('id'));
-  if (!Number.isFinite(id)) return c.json({ error: 'invalid id' }, 400);
+  const id = algId(c.req.param('id'));
 
-  const body = canonicalize3x3CaseInput(puzzle, await c.req.json<AlgCaseInput>());
+  const body = canonicalize3x3CaseInput(puzzle, await algObject(c));
   const v = await validateCaseInput(puzzle, set, body);
   if (v.error) return c.json({ error: v.error }, 400);
 
@@ -449,40 +458,37 @@ algSetsRoutes.put('/alg/sets/:puzzle/:set/reorder', async (c) => {
 
   const puzzle = c.req.param('puzzle');
   const set = c.req.param('set');
-  const body = await c.req.json<{ ids?: unknown }>();
-  if (!Array.isArray(body.ids)) return c.json({ error: 'ids must be array' }, 400);
-  const ids: number[] = [];
-  for (const x of body.ids) {
-    const n = Number(x);
-    if (!Number.isInteger(n) || n <= 0) return c.json({ error: 'ids must be positive integers' }, 400);
-    ids.push(n);
-  }
+  const body = await algObject(c);
+  if (!Array.isArray(body.ids) || !body.ids.length) return c.json({ error: 'ids must be a nonempty array' }, 400);
+  const ids = body.ids.map(id => algId(id));
   if (new Set(ids).size !== ids.length) return c.json({ error: 'ids must be unique' }, 400);
 
-  // 校验:ids 必须正好等于该 set 的全部 case id 集合(避免漏 case)
-  const existing = await query<{ id: number | string }>(
-    'SELECT id FROM alg_cases WHERE puzzle = ? AND set_slug = ?',
-    [puzzle, set],
-  );
-  const existingSet = new Set(existing.map(r => Number(r.id)));
-  if (existingSet.size !== ids.length) {
-    return c.json({ error: `expected ${existingSet.size} ids, got ${ids.length}` }, 400);
-  }
-  for (const id of ids) {
-    if (!existingSet.has(id)) return c.json({ error: `id ${id} not in this set` }, 400);
-  }
+  await withAlgWrite(puzzle, set, async query => {
+    // 校验:ids 必须正好等于该 set 的全部 case id 集合(避免漏 case)
+    const existing = await query<{ id: number | string }>(
+      'SELECT id FROM alg_cases WHERE puzzle = ? AND set_slug = ?',
+      [puzzle, set],
+    );
+    const existingSet = new Set(existing.map(r => Number(r.id)));
+    if (existingSet.size !== ids.length) {
+      throw new HTTPException(400, { message: `expected ${existingSet.size} ids, got ${ids.length}` });
+    }
+    for (const id of ids) {
+      if (!existingSet.has(id)) throw new HTTPException(400, { message: `id ${id} not in this set` });
+    }
 
-  // 单次 UPDATE FROM VALUES — N 个 UPDATE 合 1 个,200 case reorder 从 ~200ms 降到 ~5ms。
-  const valuesSql = ids.map(() => '(?::bigint, ?::int)').join(', ');
-  const params: unknown[] = [];
-  ids.forEach((id, i) => { params.push(id, i); });
-  params.push(puzzle, set);
-  await query(
-    `UPDATE alg_cases AS a SET position = v.pos
-     FROM (VALUES ${valuesSql}) AS v(id, pos)
-     WHERE a.id = v.id AND a.puzzle = ? AND a.set_slug = ?`,
-    params,
-  );
+    // 单次 UPDATE FROM VALUES — N 个 UPDATE 合 1 个,200 case reorder 从 ~200ms 降到 ~5ms。
+    const valuesSql = ids.map(() => '(?::bigint, ?::int)').join(', ');
+    const params: unknown[] = [];
+    ids.forEach((id, i) => { params.push(id, i); });
+    params.push(puzzle, set);
+    await query(
+      `UPDATE alg_cases AS a SET position = v.pos
+       FROM (VALUES ${valuesSql}) AS v(id, pos)
+       WHERE a.id = v.id AND a.puzzle = ? AND a.set_slug = ?`,
+      params,
+    );
+  });
 
   return c.json({ ok: true });
 });
@@ -504,16 +510,14 @@ algSetsRoutes.put('/alg/sets/:puzzle/:set/mirror-links', async (c) => {
 
   const puzzle = c.req.param('puzzle');
   const set = c.req.param('set');
-  const body = await c.req.json<{ links?: unknown; dryRun?: unknown }>();
+  const body = await algObject(c);
   if (!Array.isArray(body.links)) return c.json({ error: 'links must be array' }, 400);
 
+  if (body.dryRun !== undefined && typeof body.dryRun !== 'boolean') return c.json({ error: 'invalid dryRun' }, 400);
   const want = new Map<number, number>();
   for (const raw of body.links) {
-    const l = raw as { id?: unknown; mirrorCaseId?: unknown };
-    const id = Number(l.id);
-    const mid = Number(l.mirrorCaseId);
-    if (!Number.isInteger(id) || id <= 0) return c.json({ error: `bad id ${String(l.id)}` }, 400);
-    if (!Number.isInteger(mid) || mid <= 0) return c.json({ error: `bad mirrorCaseId for id ${id}` }, 400);
+    const id = algId(raw?.id);
+    const mid = algId(raw?.mirrorCaseId);
     if (want.has(id)) return c.json({ error: `duplicate id ${id}` }, 400);
     want.set(id, mid);
   }
@@ -590,14 +594,13 @@ algSetsRoutes.delete('/alg/sets/:puzzle/:set/cases/:id', async (c) => {
 
   const puzzle = c.req.param('puzzle');
   const set = c.req.param('set');
-  const id = Number(c.req.param('id'));
-  if (!Number.isFinite(id)) return c.json({ error: 'invalid id' }, 400);
+  const id = algId(c.req.param('id'));
 
   // 伙伴 id 要在删之前问 —— 删完 `ON DELETE SET NULL` 就把那边的链抹掉了,再问就是 null。
-  const deleted = await query<{ id: number | string; mirror_case_id: number | string | null }>(
+  const deleted = await withAlgWrite(puzzle, set, query => query<{ id: number | string; mirror_case_id: number | string | null }>(
     'DELETE FROM alg_cases WHERE id = ? AND puzzle = ? AND set_slug = ? RETURNING id, mirror_case_id',
     [id, puzzle, set],
-  );
+  ));
   if (deleted.length === 0) return c.json({ error: 'Not found' }, 404);
 
   // 前伙伴那边留着一批指向已死 case 的生成公式。它的链此刻已被置 NULL,

@@ -19,10 +19,10 @@ import {
 } from '../utils/recon_helpers.js';
 import type { WcaUser } from '../utils/recon_helpers.js';
 import { notify, adminRecipients } from '../utils/notify.js';
-import { isForumReplyProfileComplete, ownerKey } from '@cuberoot/shared/account';
+import { isForumReplyProfileComplete, isWcaIdFormat, ownerKey } from '@cuberoot/shared/account';
 import { publicUserIdsForOwnerKeys, getAccountBasicProfile, findUserByWcaId } from '../utils/account.js';
 import {
-  FORUM_VIDEO_MAX_DURATION_MS,
+  FORUM_VIDEO_MAX_DURATION_MS, FORUM_POSTS_PER_PAGE, forumPostAnchor,
   excerptFromMarkdown,
   extractMentionUserIds,
 } from '@cuberoot/shared/forum';
@@ -95,8 +95,10 @@ async function notifyMentions(params: {
   excerpt: string;
   link: string;
   exclude?: readonly string[];
+  previousContent?: string;
 }): Promise<void> {
-  const ids = extractMentionUserIds(params.content);
+  const previous = new Set(extractMentionUserIds(params.previousContent ?? ''));
+  const ids = extractMentionUserIds(params.content).filter(id => !previous.has(id));
   if (ids.length === 0) return;
   try {
     const holes = ids.map(() => '?').join(',');
@@ -112,6 +114,8 @@ async function notifyMentions(params: {
     await notifyBestEffort({
       recipients,
       kind: 'forum_mention',
+      // Approval after an edit must not replay notifications for existing mentions.
+      dedupeKey: params.link,
       actorKey: params.actorKey,
       actorName: params.actorName,
       title: params.title,
@@ -239,11 +243,22 @@ const WATCH_WORDS = (process.env.FORUM_WATCH_WORDS ?? '')
 
 type ReviewStatus = 'approved' | 'pending' | 'rejected';
 
+function needsWordReview(text: string): boolean {
+  const lower = text.toLowerCase();
+  return WATCH_WORDS.some(word => lower.includes(word));
+}
+
+async function notifyEditReview(actor: WcaUser, title: string, excerpt: string) {
+  await notifyBestEffort({
+    recipients: adminRecipients(), kind: 'forum_review', actorKey: actor.wcaId,
+    actorName: actor.name, title, excerpt, link: '/forum/review',
+  });
+}
+
 /** 发布门槛:管理员免审 → 敏感词必审 → 已过审帖数不足 N 必审。 */
 async function statusFor(user: WcaUser, text: string): Promise<'approved' | 'pending'> {
   if (isAdmin(user)) return 'approved';
-  const lower = text.toLowerCase();
-  if (WATCH_WORDS.some((w) => lower.includes(w))) return 'pending';
+  if (needsWordReview(text)) return 'pending';
   if (APPROVE_POST_COUNT === 0) return 'approved';
   // LIMIT N 内层:够数就停,不全表数
   const rows = await query<{ n: number }>(
@@ -389,21 +404,35 @@ async function videosForPosts(postIds: number[]): Promise<Map<number, ForumVideo
 }
 
 async function serveForumVideo(c: Context, headOnly: boolean): Promise<Response> {
+  noStore(c);
   const token = c.req.param('token');
   if (!token || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token)) {
     return c.json({ error: 'Not found' }, 404);
   }
-  const rows = await query<ForumVideoRow & { ai_generated: boolean; ai_check: string | null }>(
-    `SELECT v.id, p.ai_generated, v.ai_check, v.public_token, v.storage_key, v.mime, v.size_bytes, v.duration_ms
+  const rows = await query<ForumVideoRow & {
+    ai_generated: boolean; ai_check: string | null;
+    post_status: ReviewStatus; thread_status: ReviewStatus;
+    post_author: string; thread_author: string;
+  }>(
+    `SELECT p.status AS post_status, t.status AS thread_status, p.author_id AS post_author, t.author_id AS thread_author,
+            v.id, p.ai_generated, v.ai_check, v.public_token, v.storage_key, v.mime, v.size_bytes, v.duration_ms
      FROM forum_videos v
      JOIN forum_posts p ON p.id = v.post_id
      JOIN forum_threads t ON t.id = p.thread_id
-     WHERE v.public_token = ? AND NOT p.is_deleted AND p.status = 'approved'
-       AND NOT t.is_deleted AND t.status = 'approved'`,
+     WHERE v.public_token = ? AND NOT p.is_deleted AND p.status IN ('approved', 'pending')
+       AND NOT t.is_deleted AND t.status IN ('approved', 'pending')`,
     [token],
   );
   if (rows.length === 0) return c.json({ error: 'Not found' }, 404);
   const row = rows[0];
+  if (row.post_status !== 'approved' || row.thread_status !== 'approved') {
+    const viewer = await authenticateUser(c.req.header('Authorization')).catch(() => null);
+    const canView = (status: ReviewStatus, author: string) =>
+      status === 'approved' || (status === 'pending' && viewer && (isAdmin(viewer) || viewer.wcaId === author));
+    if (!canView(row.post_status, row.post_author) || !canView(row.thread_status, row.thread_author)) {
+      return c.json({ error: 'Not found' }, 404);
+    }
+  }
   if (path.basename(row.storage_key) !== row.storage_key) return c.json({ error: 'Not found' }, 404);
   const filePath = path.join(FORUM_VIDEO_DIR, row.storage_key);
   const stat = await fs.stat(filePath).catch(() => null);
@@ -465,7 +494,7 @@ async function authorProfilesFor(authorNames: Map<string, string>): Promise<Reco
   );
   const postCounts = new Map(countRows.map((r) => [r.author_id, r.n]));
 
-  const wcaKeys = authorIds.filter((a) => !/^u\d+$/.test(a));
+  const wcaKeys = authorIds.filter(isWcaIdFormat);
   const uidKeys = authorIds.filter((a) => /^u\d+$/.test(a));
   const profile = new Map<string, { id: string; avatar_url: string | null; avatar_preset: string | null; created_at: Date; display_name: string; is_admin: boolean; forum_banned: boolean }>();
   if (wcaKeys.length > 0) {
@@ -491,7 +520,7 @@ async function authorProfilesFor(authorNames: Map<string, string>): Promise<Reco
       avatarPreset: p?.avatar_preset ?? null,
       joinedAt: p?.created_at ?? null,
       postCount: postCounts.get(authorId) ?? 0,
-      wcaId: /^u\d+$/.test(authorId) ? null : authorId,
+      wcaId: isWcaIdFormat(authorId) ? authorId : null,
       userId: p ? Number(p.id) : null,
       isAdmin: p?.is_admin === true || ADMIN_WCA_IDS.includes(authorId),
       forumBanned: p?.forum_banned === true,
@@ -738,7 +767,7 @@ forumRoutes.get('/forum/t/:id', async (c) => {
   const id = Number(c.req.param('id'));
   if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'Invalid thread id' }, 400);
   const page = posInt(c.req.query('page'), 1, 1, 100000);
-  const size = posInt(c.req.query('size'), 20, 1, 100);
+  const size = posInt(c.req.query('size'), FORUM_POSTS_PER_PAGE, 1, 100);
 
   // 鉴权前置:非公开主题(待审/驳回)只有作者与管理员可看;帖子掩码也要用 viewer
   const viewer = await authenticateUser(c.req.header('Authorization')).catch(() => null);
@@ -996,7 +1025,7 @@ forumRoutes.post('/forum/posts', async (c) => {
         actorName: authUser.name,
         title: thread.title,
         excerpt: replyExcerpt,
-        link: `/forum/t/${threadId}#post-${newId}`,
+        link: `/forum/t/${threadId}${forumPostAnchor(newId, postNo)}`,
       });
   if (status === 'approved') {
     await notifyMentions({
@@ -1005,7 +1034,7 @@ forumRoutes.post('/forum/posts', async (c) => {
       actorName: authUser.name,
       title: thread.title,
       excerpt: replyExcerpt,
-      link: `/forum/t/${threadId}#post-${newId}`,
+      link: `/forum/t/${threadId}${forumPostAnchor(newId, postNo)}`,
       exclude: [thread.author_id, ...admins],
     });
   }
@@ -1027,9 +1056,14 @@ forumRoutes.patch('/forum/posts/:id', async (c) => {
   if (!content) return c.json({ error: 'content is required' }, 400);
   if (content.length > MAX_CONTENT_LEN) return c.json({ error: `content exceeds ${MAX_CONTENT_LEN} characters` }, 400);
 
-  return withPostWrite(id, async query => {
-    const posts = await query<{ author_id: string; is_deleted: boolean; is_locked: boolean; thread_deleted: boolean }>(
-      `SELECT p.author_id, p.is_deleted, t.is_locked, t.is_deleted AS thread_deleted
+  const result = await withPostWrite(id, async (query, threadId) => {
+    const posts = await query<{
+      author_id: string; is_deleted: boolean; is_locked: boolean; thread_deleted: boolean;
+      title: string; content: string; status: ReviewStatus; thread_status: ReviewStatus; post_no: number;
+    }>(
+      `SELECT p.author_id, p.is_deleted, t.is_locked, t.is_deleted AS thread_deleted,
+              t.title, p.content, p.status, t.status AS thread_status,
+              (SELECT COUNT(*)::int FROM forum_posts f WHERE f.thread_id = p.thread_id AND f.id <= p.id) AS post_no
        FROM forum_posts p JOIN forum_threads t ON t.id = p.thread_id WHERE p.id = ?`,
       [id],
     );
@@ -1043,15 +1077,36 @@ forumRoutes.patch('/forum/posts/:id', async (c) => {
       if (posts[0].author_id !== authUser.wcaId) return c.json({ error: 'Cannot edit others post' }, 403);
       if (posts[0].is_locked) return c.json({ error: 'Thread is locked' }, 403);
     }
+    const post = posts[0];
+    const first = post.post_no === 1;
+    const pending = !isAdmin(authUser) && post.status === 'approved'
+      && needsWordReview(first ? post.title + '\n' + content : content);
     const [updated] = await query<{ ai_generated: boolean; ai_detected: boolean }>(
       `UPDATE forum_posts SET content = ?, ai_generated = COALESCE(?, ai_generated),
          ai_detected = ${MARKED_IMAGE} OR EXISTS (
            SELECT 1 FROM forum_videos v WHERE v.post_id = forum_posts.id AND v.ai_check = 'marked'
-         ), edited_at = NOW() WHERE id = ? RETURNING ai_generated, ai_detected`,
+         ), edited_at = NOW()${pending ? ", status = 'pending', review_note = NULL" : ''}
+         WHERE id = ? RETURNING ai_generated, ai_detected`,
       [content, body.aiGenerated ?? null, forumImageIds(content, THUMBNAIL_WIDTHS).join(','), id],
     );
-    return c.json({ ok: true, aiGenerated: updated.ai_generated, aiDetected: updated.ai_detected === true });
+    if (pending) {
+      if (first) await query("UPDATE forum_threads SET status = 'pending', review_note = NULL WHERE id = ?", [threadId]);
+      else await refreshThreadPosts(query, threadId);
+    }
+    return { post, updated, pending, threadId, first };
   });
+  if (result instanceof Response) return result;
+  const { post, updated, pending, threadId, first } = result;
+  const excerpt = forumExcerpt(content, updated.ai_generated, updated.ai_detected);
+  if (pending) await notifyEditReview(authUser, post.title, excerpt);
+  else if (post.status === 'approved' && post.thread_status === 'approved') {
+    await notifyMentions({
+      content, previousContent: post.content, actorKey: authUser.wcaId, actorName: authUser.name,
+      title: post.title, excerpt, link: `/forum/t/${threadId}${first ? '' : forumPostAnchor(id, post.post_no)}`,
+    });
+  }
+  return c.json({ ok: true, status: pending ? 'pending' : post.status,
+    aiGenerated: updated.ai_generated, aiDetected: updated.ai_detected === true });
 });
 
 // ==================== DELETE /v1/forum/posts/:id ====================
@@ -1133,9 +1188,9 @@ forumRoutes.patch('/forum/threads/:id', async (c) => {
   const body = await c.req.json<{ title?: string; isPinned?: boolean; isLocked?: boolean; aiGenerated?: boolean }>();
   if (body.aiGenerated !== undefined && typeof body.aiGenerated !== 'boolean') return c.json({ error: 'aiGenerated must be a boolean' }, 400);
 
-  return withThreadWrite(id, async query => {
-    const threads = await query<{ author_id: string; is_deleted: boolean; is_locked: boolean }>(
-      'SELECT author_id, is_deleted, is_locked FROM forum_threads WHERE id = ?', [id],
+  const result = await withThreadWrite(id, async query => {
+    const threads = await query<{ author_id: string; is_deleted: boolean; is_locked: boolean; status: ReviewStatus }>(
+      'SELECT author_id, is_deleted, is_locked, status FROM forum_threads WHERE id = ?', [id],
     );
     if (threads.length === 0 || threads[0].is_deleted) return c.json({ error: 'Thread not found' }, 404);
 
@@ -1148,8 +1203,8 @@ forumRoutes.patch('/forum/threads/:id', async (c) => {
       if (threads[0].author_id !== authUser.wcaId) return c.json({ error: 'Cannot edit others thread' }, 403);
       if (threads[0].is_locked) return c.json({ error: 'Thread is locked' }, 403);
     }
+    const title = body.title === undefined ? '' : String(body.title).trim();
     if (body.title !== undefined) {
-      const title = String(body.title).trim();
       if (!title) return c.json({ error: 'title is required' }, 400);
       if (title.length > 200) return c.json({ error: 'title exceeds 200 characters' }, 400);
       sets.push('title = ?');
@@ -1168,10 +1223,25 @@ forumRoutes.patch('/forum/threads/:id', async (c) => {
       );
       if (!changed.length) return c.json({ error: 'Post not found' }, 404);
     } else if (!sets.length) return c.json({ error: 'No valid fields to update' }, 400);
+    const pending = !!title && threads[0].status === 'approved' && !isAdmin(authUser) && needsWordReview(title);
+    if (pending) {
+      sets.push("status = 'pending'", "review_note = NULL");
+      await query(`UPDATE forum_posts SET status = 'pending', review_note = NULL
+                   WHERE id = (SELECT MIN(id) FROM forum_posts WHERE thread_id = ?)`, [id]);
+    }
     if (sets.length) await query(`UPDATE forum_threads SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
-    return c.json({ ok: true, aiGenerated: body.aiGenerated });
+    return { status: pending ? 'pending' : threads[0].status, pendingTitle: pending ? title : null };
   });
+  if (result instanceof Response) return result;
+  if (result.pendingTitle) await notifyEditReview(authUser, result.pendingTitle, result.pendingTitle);
+  return c.json({ ok: true, aiGenerated: body.aiGenerated, status: result.status });
 });
+
+// Moderating a thread leaves each reply's approval intact. Resolve both
+// under the thread lock before accepting any public interaction.
+const PUBLIC_POST_TARGET = `FROM forum_posts p JOIN forum_threads t ON t.id = p.thread_id
+  WHERE p.id = ? AND NOT p.is_deleted AND NOT t.is_deleted
+    AND p.status = 'approved' AND t.status = 'approved'`;
 
 // ==================== POST /v1/forum/posts/:id/react ====================
 // kind = null 或与现有相同 → 取消;否则 upsert 换 kind。返回该帖最新反应聚合。
@@ -1188,12 +1258,8 @@ forumRoutes.post('/forum/posts/:id/react', async (c) => {
   if (kind !== null && !REACTION_KINDS.includes(kind)) return c.json({ error: 'Invalid reaction kind' }, 400);
 
   await withPostWrite(id, async query => {
-    const posts = await query<{ is_deleted: boolean; thread_deleted: boolean; status: ReviewStatus }>(
-      `SELECT p.is_deleted, t.is_deleted AS thread_deleted, p.status
-       FROM forum_posts p JOIN forum_threads t ON t.id = p.thread_id WHERE p.id = ?`,
-      [id],
-    );
-    if (posts.length === 0 || posts[0].is_deleted || posts[0].thread_deleted || posts[0].status !== 'approved') {
+    const posts = await query(`SELECT p.id ${PUBLIC_POST_TARGET}`, [id]);
+    if (!posts.length) {
       throw new HTTPException(404, { message: 'Post not found' });
     }
 
@@ -1437,27 +1503,25 @@ forumRoutes.post('/forum/posts/:id/report', async (c) => {
   if (!reason) return c.json({ error: 'reason is required' }, 400);
   if (reason.length > 500) return c.json({ error: 'reason exceeds 500 characters' }, 400);
 
-  const posts = await query<{
-    author_id: string; is_deleted: boolean; thread_deleted: boolean; status: ReviewStatus;
-    thread_id: string; thread_title: string;
-  }>(
-    `SELECT p.author_id, p.is_deleted, t.is_deleted AS thread_deleted, p.status,
-            t.id AS thread_id, t.title AS thread_title
-     FROM forum_posts p JOIN forum_threads t ON t.id = p.thread_id WHERE p.id = ?`,
-    [id],
-  );
-  // 非公开楼层(待审/驳回)对举报者本就不可见,不受理
-  if (posts.length === 0 || posts[0].is_deleted || posts[0].thread_deleted || posts[0].status !== 'approved') {
-    return c.json({ error: 'Post not found' }, 404);
-  }
-  if (posts[0].author_id === authUser.wcaId) return c.json({ error: 'Cannot report your own post' }, 400);
-
-  await query(
-    `INSERT INTO forum_reports (post_id, reporter_id, reporter_name, reason) VALUES (?, ?, ?, ?)
-     ON CONFLICT (post_id, reporter_id)
-     DO UPDATE SET reason = EXCLUDED.reason, created_at = NOW(), resolved_at = NULL`,
-    [id, authUser.wcaId, authUser.name, reason],
-  );
+  const target = await withPostWrite(id, async (run, threadId) => {
+    const [post] = await run<{ author_id: string; title: string; post_no: number }>(
+      `SELECT p.author_id, t.title,
+              (SELECT COUNT(*)::int FROM forum_posts f WHERE f.thread_id = p.thread_id AND f.id <= p.id) AS post_no
+       ${PUBLIC_POST_TARGET}`,
+      [id],
+    );
+    if (!post) return null;
+    if (post.author_id === authUser.wcaId) return 'own' as const;
+    await run(
+      `INSERT INTO forum_reports (post_id, reporter_id, reporter_name, reason) VALUES (?, ?, ?, ?)
+       ON CONFLICT (post_id, reporter_id)
+       DO UPDATE SET reason = EXCLUDED.reason, created_at = NOW(), resolved_at = NULL`,
+      [id, authUser.wcaId, authUser.name, reason],
+    );
+    return { threadId, title: post.title, postNo: post.post_no };
+  });
+  if (!target) return c.json({ error: 'Post not found' }, 404);
+  if (target === 'own') return c.json({ error: 'Cannot report your own post' }, 400);
 
   // 举报 → 管理员。没人盯的举报等于没举报,所以这条必须推,不能只躺在 /forum/reports 列表里。
   await notifyBestEffort({
@@ -1465,9 +1529,9 @@ forumRoutes.post('/forum/posts/:id/report', async (c) => {
     kind: 'forum_report',
     actorKey: authUser.wcaId,
     actorName: authUser.name,
-    title: posts[0].thread_title,
+    title: target.title,
     excerpt: reason,
-    link: `/forum/t/${Number(posts[0].thread_id)}`,
+    link: `/forum/t/${target.threadId}${forumPostAnchor(id, target.postNo)}`,
   });
   return c.json({ ok: true });
 });
@@ -1482,9 +1546,10 @@ forumRoutes.get('/forum/reports', async (c) => {
   const rows = await query<{
     id: string; post_id: string; reporter_id: string; reporter_name: string; reason: string;
     created_at: Date; resolved_at: Date | null;
-    thread_id: string; thread_title: string; post_author_id: string; post_author_name: string; content: string; ai_generated: boolean; ai_detected: boolean;
+    thread_id: string; thread_title: string; post_no: number; post_author_id: string; post_author_name: string; content: string; ai_generated: boolean; ai_detected: boolean;
   }>(
     `SELECT r.id, r.post_id, r.reporter_id, r.reporter_name, r.reason, r.created_at, r.resolved_at,
+            (SELECT COUNT(*)::int FROM forum_posts f WHERE f.thread_id = p.thread_id AND f.id <= p.id) AS post_no,
             p.thread_id, t.title AS thread_title, p.author_id AS post_author_id, p.author_name AS post_author_name, p.content, p.ai_generated, p.ai_detected
      FROM forum_reports r
      JOIN forum_posts p ON p.id = r.post_id
@@ -1495,7 +1560,7 @@ forumRoutes.get('/forum/reports', async (c) => {
   const userIds = await publicUserIdsForOwnerKeys(rows.flatMap((r) => [r.reporter_id, r.post_author_id]));
   return c.json({
     reports: rows.map((r) => ({
-      id: Number(r.id), postId: Number(r.post_id), threadId: Number(r.thread_id),
+      id: Number(r.id), postId: Number(r.post_id), postNo: r.post_no, threadId: Number(r.thread_id),
       threadTitle: r.thread_title, postAuthorId: r.post_author_id, postAuthorName: r.post_author_name,
       postAuthorUserId: userIds.get(r.post_author_id) ?? null,
       excerpt: r.content.slice(0, 200), aiGenerated: r.ai_generated === true, aiDetected: r.ai_detected === true,
@@ -1527,14 +1592,14 @@ forumRoutes.get('/forum/review', async (c) => {
   if (!isAdmin(authUser)) return c.json({ error: 'Admin access required' }, 403);
 
   const threads = await query<{
-    id: string; title: string; author_id: string; author_name: string; created_at: Date;
+    id: string; post_id: string; title: string; author_id: string; author_name: string; created_at: Date;
     content: string; ai_generated: boolean; ai_detected: boolean; forum_name_en: string; forum_name_zh: string;
   }>(
-    `SELECT t.id, t.title, t.author_id, t.author_name, t.created_at, p.content, p.ai_generated, p.ai_detected,
+    `SELECT t.id, p.id AS post_id, t.title, t.author_id, t.author_name, t.created_at, p.content, p.ai_generated, p.ai_detected,
             f.name_en AS forum_name_en, f.name_zh AS forum_name_zh
      FROM forum_threads t
      JOIN forum_forums f ON f.id = t.forum_id
-     JOIN LATERAL (SELECT content, ai_generated, ai_detected FROM forum_posts WHERE thread_id = t.id ORDER BY id LIMIT 1) p ON TRUE
+     JOIN LATERAL (SELECT id, content, ai_generated, ai_detected FROM forum_posts WHERE thread_id = t.id ORDER BY id LIMIT 1) p ON TRUE
      WHERE t.status = 'pending' AND NOT t.is_deleted
      ORDER BY t.created_at LIMIT 100`,
   );
@@ -1550,6 +1615,10 @@ forumRoutes.get('/forum/review', async (c) => {
        AND t.status = 'approved' AND NOT t.is_deleted
      ORDER BY p.created_at LIMIT 100`,
   );
+  const videos = await videosForPosts([
+    ...threads.map(r => Number(r.post_id)),
+    ...posts.map(r => Number(r.id)),
+  ]);
   const userIds = await publicUserIdsForOwnerKeys([
     ...threads.map((r) => r.author_id),
     ...posts.map((r) => r.author_id),
@@ -1557,12 +1626,14 @@ forumRoutes.get('/forum/review', async (c) => {
 
   const items = [
     ...threads.map((r) => ({
+      videos: videos.get(Number(r.post_id)) ?? [],
       type: 'thread' as const, id: Number(r.id), threadId: Number(r.id),
       threadTitle: r.title, forumNameEn: r.forum_name_en, forumNameZh: r.forum_name_zh,
       authorId: r.author_id, authorName: r.author_name, authorUserId: userIds.get(r.author_id) ?? null,
       content: r.content, aiGenerated: r.ai_generated === true, aiDetected: r.ai_detected === true, createdAt: r.created_at,
     })),
     ...posts.map((r) => ({
+      videos: videos.get(Number(r.id)) ?? [],
       type: 'post' as const, id: Number(r.id), threadId: Number(r.thread_id),
       threadTitle: r.thread_title, forumNameEn: null, forumNameZh: null,
       authorId: r.author_id, authorName: r.author_name, authorUserId: userIds.get(r.author_id) ?? null,
@@ -1600,9 +1671,9 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
         [newStatus, action === 'reject' ? reason || null : null, id],
       );
       if (changed.length === 0) return null;
-      // Publish/reject the thread and its pending posts atomically.
+      // Only the first post belongs to this decision. Replies have independent reviews.
       await query(
-        `UPDATE forum_posts SET status = ? WHERE thread_id = ? AND status = 'pending'`,
+        `UPDATE forum_posts SET status = ? WHERE id = (SELECT MIN(id) FROM forum_posts WHERE thread_id = ?) AND status = 'pending'`,
         [newStatus, id],
       );
       await refreshThreadPosts(query, id);
@@ -1636,8 +1707,10 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
 
   // type === 'post'
   const result = await withPostWrite(id, async (query, threadId) => {
-    const threads = await query<{ title: string; author_id: string; is_deleted: boolean }>(
-      "SELECT title, author_id, is_deleted FROM forum_threads WHERE id = ? AND status = 'approved'", [threadId],
+    const threads = await query<{ title: string; author_id: string; is_deleted: boolean; post_no: number }>(
+      `SELECT title, author_id, is_deleted,
+              (SELECT COUNT(*)::int FROM forum_posts WHERE thread_id = ? AND id <= ?) AS post_no
+       FROM forum_threads WHERE id = ? AND status = 'approved'`, [threadId, id, threadId],
     );
     if (!threads.length || threads[0].is_deleted) throw new HTTPException(404, { message: 'Thread not found' });
     const flipped = await query<{ thread_id: string; author_id: string; author_name: string; content: string; ai_generated: boolean; ai_detected: boolean }>(
@@ -1651,6 +1724,7 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
   });
   if (!result) return c.json({ error: 'Not pending' }, 404);
   const { post, thread, threadId } = result;
+  const link = `/forum/t/${threadId}${forumPostAnchor(id, thread.post_no)}`;
 
   if (action === 'approve') {
     const approvedExcerpt = forumExcerpt(post.content, post.ai_generated, post.ai_detected);
@@ -1662,7 +1736,7 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
       actorName: post.author_name,
       title: thread.title,
       excerpt: approvedExcerpt,
-      link: `/forum/t/${threadId}#post-${id}`,
+      link,
     });
     await notifyMentions({
       content: post.content,
@@ -1670,7 +1744,7 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
       actorName: post.author_name,
       title: thread.title,
       excerpt: approvedExcerpt,
-      link: `/forum/t/${threadId}#post-${id}`,
+      link,
       exclude: [thread.author_id],
     });
   }
@@ -1681,7 +1755,7 @@ forumRoutes.post('/forum/review/:type/:id/:action', async (c) => {
     actorName: authUser.name,
     title: thread.title,
     excerpt: action === 'reject' && reason ? reason : forumExcerpt(post.content, post.ai_generated, post.ai_detected),
-    link: `/forum/t/${threadId}`,
+    link,
   });
   return c.json({ ok: true });
 });

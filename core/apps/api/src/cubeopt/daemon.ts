@@ -416,12 +416,14 @@ registerTenant({
  * waits too long or the queue is full. Only a genuinely-hung ACTIVE solve recycles
  * the daemon. Resolves with the optimal {htm, solution}.
  */
-export async function solveOptimal(scramble: string, onState?: (s: SolveState) => void): Promise<SolveResult> {
+export async function solveOptimal(scramble: string, onState?: (s: SolveState) => void, signal?: AbortSignal): Promise<SolveResult> {
+  signal?.throwIfAborted();
   const id = `${nextId++}`;
   const trace = traceSolverJob(id, diagnostics.snapshot);
   lastActivity = Date.now();
   try {
     await ensureDaemon();
+    signal?.throwIfAborted();
     if (!child?.stdin) throw new Error('solver stdin unavailable');
   } catch (error) { trace.finish('load_error'); throw error; }
   if (active !== null && queue.length + 1 >= MAX_QUEUE) {
@@ -430,6 +432,7 @@ export async function solveOptimal(scramble: string, onState?: (s: SolveState) =
   }
   lastActivity = Date.now();
 
+  let cancelQueued: () => void;
   return new Promise<SolveResult>((resolveSolve, rejectSolve) => {
     const ahead = (active ? 1 : 0) + queue.length; // jobs that must finish before this one
     trace.queued(ahead);
@@ -454,6 +457,17 @@ export async function solveOptimal(scramble: string, onState?: (s: SolveState) =
       }
     }, QUEUE_WAIT_MS);
     queue.push(job);
+    // Never kill an active blocking solve: doing so would reject other users' jobs.
+    cancelQueued = () => {
+      const index = queue.indexOf(job);
+      if (index < 0) return;
+      queue.splice(index, 1);
+      if (job.queueTimer) clearTimeout(job.queueTimer);
+      trace.finish('cancelled');
+      rejectSolve(signal?.reason);
+    };
+    if (signal?.aborted) return cancelQueued();
+    signal?.addEventListener('abort', cancelQueued, { once: true });
     pump();
-  });
+  }).finally(() => signal?.removeEventListener('abort', cancelQueued));
 }

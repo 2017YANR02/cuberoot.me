@@ -9,17 +9,11 @@ import { HTTPException } from 'hono/http-exception';
 import jwt from 'jsonwebtoken';
 import { query } from '../db/connection.js';
 import { countryToIso2 } from '@cuberoot/shared/country-flag';
-import { validateReconTiming } from '@cuberoot/shared/recon-completion';
+import { stripReconAnnotations, validateReconTiming, validateReconVideoUrls } from '@cuberoot/shared/recon-completion';
 import { ADMIN_WCA_IDS, BANNED_WCA_IDS, isAdminWcaId } from '@cuberoot/shared/admin';
 export { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';
 import { getActiveRolePreview, JWT_SECRET } from './session.js';
 import { findUserByWcaId, findUserForLegacyWcaSession, getUserById, ownerKey } from './account.js';
-
-// 装饰性标注字符:`·`(间隔)、`↑↓`(regrip 方向记号)、分数 `⅓⅔`、ASCII `.`、各类零宽字符。
-// 这些不是真转动,记号区校验前先剥掉(与客户端 lib/recon-alg-utils.ts 的 COSMETIC_ANNOTATION_CHARS
-// 一一对应;改一处必须改另一处,CI tests/recon-server-validation.test.ts 守卫两端一致)。
-// 含 ASCII `.`、`·↑↓⅓⅔` 与四个零宽字符(U+200B/200C/200D/FEFF)。
-const COSMETIC_ANNOTATION_RE = /[.·↑↓⅓⅔​‌‍﻿]/g;
 
 // ── JSON camelCase ↔ SQL snake_case 映射 ──
 
@@ -67,6 +61,11 @@ const FIELD_MAP_JSON_TO_SQL: Record<string, string> = {
 const FIELD_MAP_SQL_TO_JSON: Record<string, string> = {};
 for (const [json, sql] of Object.entries(FIELD_MAP_JSON_TO_SQL)) {
   FIELD_MAP_SQL_TO_JSON[sql] = json;
+}
+
+/** Legacy overlays may contain either public names or raw database column names. */
+export function reconOverlayKeys(row: Record<string, unknown>): string[] {
+  return [...new Set(Object.keys(row).flatMap(col => [col, FIELD_MAP_SQL_TO_JSON[col] ?? col]))];
 }
 
 // NOTE: 允许 INSERT/UPDATE 的列白名单（防止前端注入非数据库字段）
@@ -186,6 +185,8 @@ export function jsonToRow(json: Record<string, unknown>): Record<string, unknown
  */
 export function validateRow(row: Record<string, unknown>, existing: Record<string, unknown> = {}): string[] {
   const errors: string[] = [];
+  const videoError = validateReconVideoUrls(row.video_url);
+  if (videoError) errors.push(videoError.en);
   const timingRow = { ...jsonToRow(rowToJson(existing)), ...row };
   const timingError = validateReconTiming({
     recordType: timingRow.record_type, pickupTime: timingRow.pickup_time, putdownTime: timingRow.putdown_time, solution: timingRow.solution || timingRow.recon,
@@ -323,9 +324,6 @@ export function validateRow(row: Record<string, unknown>, existing: Record<strin
   // 记号列(解法 / 打乱):每行 `//` 注释之外只能用 ASCII(英文字母+符号)。
   // 中文等文字会被播放器当成转动 → 复盘无法播放,要写说明请放进 `//` 注释。
   // (客户端表单已拦,这里是权威后端兜底。)
-  // 例外:装饰性标注字符(`·↑↓⅓⅔` + 零宽)放行 —— 播放器(cleanForPlayer)喂播放器前会静默剥掉,
-  // 不影响复盘。必须与客户端 lib/recon-alg-utils.ts 的 COSMETIC_ANNOTATION_CHARS 同步,否则带
-  // regrip 箭头(↑↓)的解法过得了前端校验却被后端拒("Validation failed")。
   for (const col of ['solution', 'wca_scramble', 'optimal_scramble', 'scramble']) {
     const v = row[col];
     if (v === undefined || v === null) continue;
@@ -333,7 +331,7 @@ export function validateRow(row: Record<string, unknown>, existing: Record<strin
     for (let i = 0; i < lines.length; i++) {
       const idx = lines[i].indexOf('//');
       const raw = idx >= 0 ? lines[i].slice(0, idx) : lines[i];
-      const instr = raw.replace(COSMETIC_ANNOTATION_RE, '');
+      const instr = stripReconAnnotations(raw);
       // eslint-disable-next-line no-control-regex
       if (/[^\x00-\x7F]/.test(instr)) {
         errors.push(`${col} line ${i + 1} has non-ASCII characters outside // comments`);
@@ -585,34 +583,36 @@ export function isRealScramble(s: unknown): boolean {
  * 构建「同选手 + 同打乱」去重查询(命中即重复)。
  * 同一打乱所有选手共用,所以选手 + 打乱必须同时相同才算重复(光打乱相同是同组不同人)。
  *   选手 = person_id(优先 WCA ID)否则 person 名;
- *   打乱 = wca_scramble(优先 WCA 真实打乱)否则 optimal_scramble,最后回退普通 scramble。
+ *   打乱 = 有效的官方、最优和普通打乱任一跨栏匹配。
  * 打乱为占位/空(isRealScramble=false)或选手为空 → 无法判重(返回 null,直接放行)。
- * @param excludeId 编辑模式排除自身
+ * 判重只提示公开记录和查看者本人提交的记录，管理员也不例外。编辑时用 excludeId 排除自身。
  * @returns {sql, params} 查到行即重复,null = 不判重
  */
 export function buildDuplicateQuery(
   row: Record<string, unknown>,
-  excludeId?: number,
+  { viewer, excludeId }: { viewer?: Pick<WcaUser, 'wcaId'> | null; excludeId?: number } = {},
 ): { sql: string; params: unknown[] } | null {
   const personId = typeof row.person_id === 'string' ? row.person_id.trim() : '';
   const person = typeof row.person === 'string' ? row.person.trim() : '';
-  const wcaScramble = typeof row.wca_scramble === 'string' ? row.wca_scramble : '';
-  const optScramble = typeof row.optimal_scramble === 'string' ? row.optimal_scramble : '';
-  const scramble = typeof row.scramble === 'string' ? row.scramble : '';
+  // Compare every supplied representation with every stored one, including
+  // legacy rows where consecutive spaces or line breaks were preserved.
+  const scrambles = [...new Set([row.wca_scramble, row.optimal_scramble, row.scramble]
+    .map(value => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '')
+    .filter(isRealScramble))];
+  if (!scrambles.length || (!personId && !person)) return null;
 
-  // 打乱:优先 WCA 真实打乱,占位/空则退回最优打乱和普通打乱;都不是真打乱 → 不判重
-  let scrambleCol = '';
-  let scrambleVal = '';
-  if (isRealScramble(wcaScramble)) { scrambleCol = 'wca_scramble'; scrambleVal = wcaScramble; }
-  else if (isRealScramble(optScramble)) { scrambleCol = 'optimal_scramble'; scrambleVal = optScramble; }
-  else if (isRealScramble(scramble)) { scrambleCol = 'scramble'; scrambleVal = scramble; }
-  if (!scrambleCol || (!personId && !person)) return null;
-
-  const params: unknown[] = [];
+  const params: unknown[] = [personId || person, ...scrambles];
   const personClause = personId ? 'person_id = ?' : 'person = ?';
-  params.push(personId || person);
-  let sql = `SELECT id FROM recons WHERE ${personClause} AND "${scrambleCol}" = ?`;
-  params.push(scrambleVal);
+  let sql = `SELECT id FROM recons WHERE ${personClause} AND EXISTS (
+    SELECT 1 FROM unnest(ARRAY[wca_scramble, optimal_scramble, scramble]) AS candidate(s)
+    WHERE btrim(regexp_replace(candidate.s, '\\s+', ' ', 'g')) IN (${scrambles.map(() => '?').join(', ')})
+  )`;
+  if (viewer?.wcaId) {
+    sql += " AND (visibility = 'public' OR added_by_id = ?)";
+    params.push(viewer.wcaId);
+  } else {
+    sql += " AND visibility = 'public'";
+  }
   if (excludeId != null && Number.isFinite(Number(excludeId))) {
     sql += ' AND id != ?';
     params.push(Number(excludeId));

@@ -7,6 +7,7 @@
  * v=5 携带赛程和快照状态，only=status 仅返回状态。按比赛阶段刷新 L1 和 PostgreSQL 快照。
  */
 import { recordResultHref, tiedBeforeResult, type RecordResultTarget } from '../utils/record_result_link.js';
+import { compareRoundScores, isAvgRankedFormat } from '@cuberoot/shared/wca-round';
 import { Hono } from 'hono';
 import { cubingHttp, fetchCubingLiveRound, fetchCubingCompetitors, fetchCubingCompetitions, findCubingCompetition } from '../utils/cubing_source.js';
 import type { CubingRegistration } from '@cuberoot/shared/cubing-live';
@@ -362,18 +363,6 @@ function setL1AndL2(key: string, data: CompData): Promise<void> {
 // 不挂在 setL1AndL2:近期比赛绝大多数 prewarm 周期命中 L1/L2 缓存、走 cache.set 直返,
 // 根本不经过 setL1AndL2,挂那里会几乎永不触发(2026-06-15 踩到:部署后表恒 0 行)。
 
-/** 轮内成绩比较:<0 = a 严格更好(只比时间,忽略号码;DNF/0 垫底)。移植自 useLiveStream 的 compareResult。 */
-function liveResultBetter(a: LiveResult, b: LiveResult, fmt: string): number {
-  if (fmt === 'a' || fmt === 'm') {
-    if (a.a > 0 && b.a <= 0) return -1;
-    if (b.a > 0 && a.a <= 0) return 1;
-    if (a.a !== b.a) return a.a - b.a;
-  }
-  if (a.b > 0 && b.b <= 0) return -1;
-  if (b.b > 0 && a.b <= 0) return 1;
-  return a.b - b.b;
-}
-
 const PERSON_LIVE_RECENT_DAYS = 45;        // 比赛开始日距今超过这个就不再写入(官方早该到了)
 
 
@@ -405,11 +394,11 @@ async function syncPersonLiveResults(data: CompData): Promise<void> {
     const rowMap = new Map<string, Row>();
     for (const arr of Object.values(data.resultsByRound)) {
       if (!arr.length) continue;
-      const format = arr[0].f;
-      const ranked = [...arr].sort((a, b) => liveResultBetter(a, b, format));
+      const byAverage = isAvgRankedFormat(arr[0].f);
+      const ranked = [...arr].sort((a, b) => compareRoundScores(a, b, byAverage));
       let pos = 1;
       for (const [index, r] of ranked.entries()) {
-        if (index && liveResultBetter(ranked[index - 1], r, format) !== 0) pos = index + 1;
+        if (index && compareRoundScores(ranked[index - 1], r, byAverage) !== 0) pos = index + 1;
         if (!hasPersonLiveResult(r.b, r.a, r.v)) continue;
         const wcaid = data.users[String(r.n)]?.wcaid;
         if (!wcaid) continue;
@@ -656,6 +645,14 @@ export async function adjudicateExternalRecord(
   return judgeExternalRecord(value, eventId, isAvg, personIso2, day);
 }
 
+// Use one tie-break for archived results and live psych sheets.
+const RECORD_PRIORITY_SQL = `CASE
+  WHEN record_tag = 'WR' THEN 1
+  WHEN record_tag IN ('CR', 'AfR', 'AsR', 'ER', 'NAR', 'OcR', 'SAR') THEN 2
+  WHEN record_tag = 'NR' THEN 3
+  ELSE 4
+END`;
+
 /** 给 cubing / wca / wca_live 源的 data 补 Psych Sheet 用的 personalRecords + per-result pS/pA dense rank:
  *  从 wca_results_flat 取每位 wcaid 在该 comp.start_date 之前的全部 distinct single / average 值,
  *    - MIN 用来填 personalRecords[wcaid][eventId].single/average (Psych Sheet)
@@ -713,13 +710,7 @@ async function enrichPersonalRecords(data: CompData): Promise<void> {
          AND value > 0
          ${dateClause}
        ORDER BY wca_id, event_id, is_avg, value ASC,
-         CASE record_tag
-           WHEN 'WR' THEN 1
-           WHEN 'AsR' THEN 2 WHEN 'OcR' THEN 2 WHEN 'AfR' THEN 2
-           WHEN 'NAR' THEN 2 WHEN 'SAR' THEN 2 WHEN 'CR' THEN 2
-           WHEN 'NR' THEN 3
-           ELSE 4
-         END ASC`,
+         ${RECORD_PRIORITY_SQL} ASC`,
       params,
     );
   } catch { /* tag 查不到不影响排序,继续 */ }
@@ -1134,13 +1125,7 @@ export async function tryLoadFromWcaDb(wcaId: string, onProgress?: ProgressFn): 
          AND comp_date < ?
          AND value > 0
        ORDER BY wca_id, event_id, is_avg, value ASC,
-         CASE record_tag
-           WHEN 'WR' THEN 1
-           WHEN 'AsR' THEN 2 WHEN 'OcR' THEN 2 WHEN 'AfR' THEN 2
-           WHEN 'NAR' THEN 2 WHEN 'SAR' THEN 2 WHEN 'CR' THEN 2
-           WHEN 'NR' THEN 3
-           ELSE 4
-         END ASC`,
+         ${RECORD_PRIORITY_SQL} ASC`,
       [...wcaIdsInComp, ...eventIdsInComp, compDate],
     );
     for (const tr of tagRows) {
@@ -1399,7 +1384,7 @@ async function loadFromCubing(wcaId: string, onProgress?: ProgressFn, prefetched
 
   let { users, resultsByRound, membersByFilter } = await collectCompData(cubingSlug, meta.events, onProgress);
 
-  // API 未返回报名表时,保留 HTML 兜底。
+  // 首次读取报名表失败时再补拉一次，同时保留未出场的报名选手。
   if (Object.keys(users).length === 0) {
     try {
       users = await scrapeCompetitors(cubingSlug, onProgress);
@@ -1407,13 +1392,12 @@ async function loadFromCubing(wcaId: string, onProgress?: ProgressFn, prefetched
       console.warn(`[cubing-live] competitors scrape failed for ${cubingSlug}:`, (e as Error).message);
     }
   } else if (Object.values(users).some(user => !user.eventIds)) {
-    // 成绩中的 users 没 eventIds — Psych Sheet 还没出成绩的项目按报名表过滤靠这个字段.
-    // 进行中的比赛 (有部分轮成绩) 抓一份 /competitors HTML 把 eventIds 合并进 WS users.
     try {
       const scraped = await scrapeCompetitors(cubingSlug);
-      for (const [num, u] of Object.entries(users)) {
-        const s = scraped[num];
-        if (s?.eventIds && !u.eventIds) u.eventIds = s.eventIds;
+      for (const [num, registration] of Object.entries(scraped)) {
+        const user = users[num];
+        if (!user) users[num] = registration;
+        else if (!user.eventIds?.length) user.eventIds = registration.eventIds;
       }
     } catch { /* 已有 users,enrich 失败不影响 */ }
   }

@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { decodeTimerSolve } from '@cuberoot/shared/timer/persistence';
+import { isTimerEventId } from '@cuberoot/shared/timer/types';
 import { isVideoReviewSnapshot, videoShareId, VIDEO_SHARE_MAX_BYTES } from '@cuberoot/shared/timer/video-share';
 import { receiveVideoUpload, sniffVideo, storedVideoResponse, VideoUploadError } from '../utils/video_upload.js';
 import { timerVideoDirectory } from '../utils/timer_video_files.js';
@@ -27,10 +29,12 @@ timerReplaySharesRoutes.post('/timer/replay-shares', shareBodyLimit, async (c) =
   if (!user.uid) return c.json({ error: 'Account session required' }, 401);
   let body: { solve?: unknown };
   try { body = await c.req.json<{ solve?: unknown }>(); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
-  if (!body.solve || typeof body.solve !== 'object' || Array.isArray(body.solve)) {
+  if (!body?.solve || typeof body.solve !== 'object' || !('event' in body.solve) || !isTimerEventId(body.solve.event)) {
     return c.json({ error: 'solve is required' }, 400);
   }
-  const solve = JSON.stringify(body.solve);
+  const decoded = decodeTimerSolve(body.solve, body.solve.event);
+  if (!decoded) return c.json({ error: 'Invalid solve' }, 400);
+  const solve = JSON.stringify(decoded);
   const byteSize = Buffer.byteLength(solve, 'utf8');
   if (byteSize > MAX_SOLVE_BYTES) return c.json({ error: 'Replay payload too large' }, 413);
   const createdAt = Math.floor(Date.now() / 1000);

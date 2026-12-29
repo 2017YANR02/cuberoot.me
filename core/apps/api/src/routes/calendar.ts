@@ -819,25 +819,49 @@ calendarRoutes.patch('/calendar/events/:id', async (c) => {
 
   if (scope === 'following') {
     if (occurrence == null) return c.json({ error: 'occurrence required' }, 400);
-    const input = await readEventInput(body, me.wcaId, row);
+    const owner = me.wcaId;
+    const start = ms(body.start) ?? occurrence;
+    const input = await readEventInput({
+      ...body, start, end: body.end ?? start + (Number(row.end_ms) - Number(row.start_ms)),
+    }, owner, row);
     const before = truncateSeries(row, occurrence);
-    if (before.remaining === 0) {
-      // 从第一次就开始改 = 整条序列都改,退化成 all。
-      const updated = await updateEventRow(id, me.wcaId, { ...input, rrule: input.rrule || row.rrule });
-      await syncGuests(updated, guestKeys, { key: me.wcaId, name: me.name });
-      return c.json({ event: toEvent(updated, (await guestsFor([id])).get(id) ?? []) });
-    }
-    await query('UPDATE calendar_events SET rrule = ?, updated_at = ? WHERE id = ? AND owner_key = ?',
-      [before.rrule, Date.now(), id, me.wcaId]);
-    const tail = await insertEvent(me.wcaId, {
-      ...input,
-      status: input.status ?? row.status,
-      rrule: before.tailRrule,
-      // 截断点之后的 EXDATE 跟着新序列走,之前的留给老序列。
-      exdates: normalizeExdates(numList(row.exdates).filter((x) => x >= occurrence)),
+    // The editor echoes the original rule even for a title-only change. Only
+    // that case inherits the remaining COUNT. An explicit empty rule is final.
+    const replacing = input.rrule !== row.rrule;
+    const delta = start - occurrence;
+    const exceptions = numList(row.exdates);
+    const tailInput = {
+      ...input, status: input.status ?? row.status,
+      rrule: replacing ? input.rrule : before.tailRrule,
+      exdates: replacing ? '' : normalizeExdates(exceptions.filter(x => x >= occurrence).map(x => x + delta)),
+    };
+    const tail = await withTransaction(async run => {
+      const [current] = await run<{ updated_at: string }>(
+        'SELECT updated_at FROM calendar_events WHERE id = ? AND owner_key = ? FOR UPDATE', [id, owner]);
+      if (!current || Number(current.updated_at) !== Number(row.updated_at)) return null;
+      if (before.remaining) {
+        await run('UPDATE calendar_events SET rrule = ?, exdates = ?, updated_at = ? WHERE id = ? AND owner_key = ?',
+          [before.rrule, normalizeExdates(exceptions.filter(x => x < occurrence)), Date.now(), id, owner]);
+      }
+      const saved = before.remaining
+        ? await insertEvent(owner, tailInput, undefined, null, run)
+        : await updateEventRow(id, owner, tailInput, run);
+      // A replacement schedule supersedes old exceptions. Otherwise keep
+      // individual edits attached to their new parent, including on moves.
+      if (replacing) {
+        await run('DELETE FROM calendar_events WHERE owner_key = ? AND series_id = ? AND occurrence_ms >= ?',
+          [owner, id, occurrence]);
+      } else if (before.remaining || delta) {
+        await run(`UPDATE calendar_events SET series_id = ?, occurrence_ms = occurrence_ms + ?, updated_at = ?
+          WHERE owner_key = ? AND series_id = ? AND occurrence_ms >= ?`,
+        [saved.id, delta, Date.now(), owner, id, occurrence]);
+      }
+      return saved;
     });
-    await syncGuests(tail, guestKeys, { key: me.wcaId, name: me.name });
-    return c.json({ event: toEvent(tail), splitFrom: id });
+    if (!tail) return c.json({ error: 'Series changed during edit' }, 409);
+    await syncGuests(tail, guestKeys, { key: owner, name: me.name });
+    return before.remaining ? c.json({ event: toEvent(tail), splitFrom: id })
+      : c.json({ event: toEvent(tail, (await guestsFor([id])).get(id) ?? []) });
   }
 
   // scope=all:拖动其中一次要把整条序列一起挪,位移量按「这一次」算。
@@ -854,8 +878,8 @@ calendarRoutes.patch('/calendar/events/:id', async (c) => {
   return c.json({ event: toEvent(updated, (await guestsFor([id])).get(id) ?? []) });
 });
 
-async function updateEventRow(id: number, ownerKey: string, input: EventInput): Promise<EventRow> {
-  const rows = await query<EventRow>(
+async function updateEventRow(id: number, ownerKey: string, input: EventInput, run: QueryRunner = query): Promise<EventRow> {
+  const rows = await run<EventRow>(
     `UPDATE calendar_events SET
        calendar_id = ?, title = ?, status = COALESCE(?, status), description = ?, location = ?, all_day = ?,
        start_ms = ?, end_ms = ?, tz = ?, rrule = ?, exdates = ?, color = ?, reminders = ?, updated_at = ?

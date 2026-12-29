@@ -1,9 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 
-const mocks = vi.hoisted(() => ({ query: vi.fn(), invalidate: vi.fn() }));
+type RunTransaction = (query: (sql: string, params: unknown[]) => unknown) => unknown;
+const mocks = vi.hoisted(() => {
+  const query = vi.fn();
+  return { query, invalidate: vi.fn(), transaction: vi.fn((run: RunTransaction) => run(query)) };
+});
 vi.mock('../src/db/connection.js', () => ({
-  query: mocks.query, withTransaction: (run: (q: typeof mocks.query) => unknown) => run(mocks.query),
+  query: mocks.query, withTransaction: mocks.transaction,
 }));
 vi.mock('../src/utils/recon_helpers.js', () => ({ requireAdminOrApiKey: vi.fn(async () => ({ wcaId: 'catalog-admin' })), checkRateLimit: vi.fn() }));
 vi.mock('../src/utils/alg_mirror.js', () => ({ syncMirrorAndLog: vi.fn(), syncMirrorForCase: vi.fn() }));
@@ -65,4 +69,44 @@ it('invalidates page caches only after a successful catalog write', async () => 
   expect(mocks.invalidate).not.toHaveBeenCalled();
   expect((await write(['oll', 'cross'])).status).toBe(200);
   expect(mocks.invalidate).toHaveBeenCalledExactlyOnceWith('alg');
+});
+
+it('serializes position allocation and validates reorders under the same set lock', async () => {
+  const server = app();
+  const write = (suffix: string, method: string, body?: unknown) => server.request('/v1/alg/sets/3x3/oll/' + suffix, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const positions: number[] = [];
+  let lastWriter = Promise.resolve();
+  const transaction = async (run: RunTransaction) => {
+    let unlock: (() => void) | undefined;
+    const query = vi.fn(async (sql: string, params: unknown[]) => {
+      if (sql.includes('pg_advisory_xact_lock')) {
+        expect(params).toEqual([JSON.stringify(['alg', '3x3', 'oll'])]);
+        const previous = lastWriter;
+        lastWriter = new Promise<void>(resolve => { unlock = resolve; });
+        await previous;
+      }
+      return mocks.query(sql, params);
+    });
+    try { return await run(query); } finally { unlock?.(); }
+  };
+  for (let i = 0; i < 4; i++) mocks.transaction.mockImplementationOnce(transaction);
+  mocks.query.mockImplementation(async (sql: string, params: unknown[]) => {
+    if (sql.includes('FROM alg_sets')) return [{ count: '1' }];
+    if (sql.includes('MAX(position)')) return [{ max: positions.at(-1) ?? null }];
+    if (sql.includes('INSERT INTO alg_cases')) {
+      positions.push(Number(params[2]));
+      return [{ ...first(), id: positions.length }];
+    }
+    if (sql.startsWith('SELECT id FROM alg_cases')) return [{ id: 1 }, { id: 2 }];
+    if (sql.startsWith('DELETE FROM alg_cases')) return [{ id: 1 }];
+    return [];
+  });
+  const insert = (caseName: string) => write('cases', 'POST', { caseName, sticker: {}, algs: [[{ alg: 'R' }]] });
+  expect((await Promise.all([insert('A'), insert('B')])).map(r => r.status)).toEqual([200, 200]);
+  expect(positions).toEqual([0, 1]);
+  expect((await write('reorder', 'PUT', { ids: [2, 1] })).status).toBe(200);
+  expect((await write('cases/1', 'DELETE')).status).toBe(200);
+  expect(mocks.query.mock.calls.filter(([sql]) => sql.includes('pg_advisory_xact_lock'))).toHaveLength(4);
 });

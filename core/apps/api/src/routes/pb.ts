@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono';
+import { isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { isWcaIdFormat } from '@cuberoot/shared/account';
 import {
   isPbRecordKey,
@@ -82,12 +83,10 @@ function parseRecordKey(eventRaw: unknown, typeRaw: unknown, sizeRaw: unknown): 
   return { eventId, recordType, setSize };
 }
 
-function isIsoDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(date.valueOf())
-    && date.toISOString().slice(0, 10) === value
-    && value <= new Date().toISOString().slice(0, 10);
+function isPbDate(value: string): boolean {
+  // PBs carry a calendar date without a time zone. UTC+14 reaches each new date first.
+  const latestToday = new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10);
+  return isValidIsoDate(value) && value <= latestToday;
 }
 
 export function parsePbRecordBody(body: Record<string, unknown>): ParsedRecord | null {
@@ -95,7 +94,7 @@ export function parsePbRecordBody(body: Record<string, unknown>): ParsedRecord |
   if (!key) return null;
   const resultValue = Number(body.resultValue);
   const happenedOn = typeof body.happenedOn === 'string' ? body.happenedOn.trim() : '';
-  if (!isValidPbResultValue(key.eventId, key.recordType, resultValue) || !isIsoDate(happenedOn)) return null;
+  if (!isValidPbResultValue(key.eventId, key.recordType, resultValue) || !isPbDate(happenedOn)) return null;
   const cubeName = typeof body.cubeName === 'string' ? body.cubeName.trim() : '';
   const comments = typeof body.comments === 'string' ? body.comments.trim() : '';
   if (cubeName.length > 120 || comments.length > 1000) return null;

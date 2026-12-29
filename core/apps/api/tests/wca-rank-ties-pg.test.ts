@@ -1,0 +1,99 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import postgres from 'postgres';
+import { historicalRanksRoutes } from '../src/routes/historical_ranks';
+import { wcaStatsExtraRoutes } from '../src/routes/wca_stats_extra';
+
+// Point WCA_RANKS_PG_SOCKET at a disposable local PostgreSQL socket. Only pg_temp is used.
+const path = process.env.WCA_RANKS_PG_SOCKET;
+let pg: ReturnType<typeof postgres>;
+vi.mock('../src/db/connection', async original => ({
+  ...await original<typeof import('../src/db/connection')>(),
+  query(sql: string, params: string[]) {
+    let n = 0;
+    return pg.unsafe(sql.replace(/\?/g, () => '$' + (++n)), params);
+  },
+}));
+
+describe.skipIf(!path)('WCA rankings across page boundaries', () => {
+  beforeAll(async () => {
+    if (!path?.startsWith('/')) throw Error('Use an absolute socket path');
+    pg = postgres({ path, user: 'postgres', database: 'postgres', max: 1 });
+    await pg.unsafe(`
+      SET search_path = pg_temp;
+      CREATE TEMP TABLE wca_persons(wca_id text, name text);
+      INSERT INTO wca_persons VALUES ('a','A'),('b','B'),('c','C'),('d','D');
+      CREATE TEMP TABLE wca_countries(id text, iso2 text, continent_id text);
+      INSERT INTO wca_countries VALUES ('China','CN','_Asia'),('Italy','IT','_Europe');
+      CREATE TEMP TABLE wca_competitions(id text, name text, city text, country_iso2 text);
+      CREATE TEMP TABLE wca_success_rate(wca_id text, country_id text, solved int, attempted int, pct_x10000 int, event_id text default '333bf');
+      INSERT INTO wca_success_rate(wca_id,country_id,solved,attempted,pct_x10000)
+        VALUES ('a','Italy',9,9,10000),('b','China',4,5,8000),('c','China',8,10,8000),('d','China',3,5,6000);
+      CREATE TEMP TABLE wca_all_events_done(wca_id text, country_id text, done_count int, is_done boolean, first_comp_id text,
+        first_comp_date date, achievement_comp_id text, achievement_comp_date date, days_to_complete int, total_comp_count int);
+      INSERT INTO wca_all_events_done(wca_id,country_id,done_count,is_done,days_to_complete)
+        VALUES ('a','Italy',17,true,200),('b','China',17,true,300),('c','China',17,true,300),('d','China',16,false,null);
+      CREATE TEMP TABLE historical_ranks_year_storage(wca_id text, country_id text, single int, single_world_rank int,
+        event_id text default '333', year int default 2025, pb_detail_year int,
+        best_single_comp_id text, best_single_date date, best_single_attempts int[]);
+      INSERT INTO historical_ranks_year_storage(wca_id,country_id,single,single_world_rank)
+        VALUES ('a','Italy',400,1),('b','China',500,2),('c','China',500,2),('d','China',600,4);
+
+      CREATE TEMP TABLE wca_results_flat(id bigint, wca_id text, value int, event_id text default '333',
+        is_avg boolean default false, person_country_id text, comp_id text default 'same', comp_date date,
+        comp_year int, attempts int[], record_tag text);
+      INSERT INTO wca_results_flat(id,wca_id,value,comp_date,comp_year)
+        VALUES (11,'a',500,'2024-06-15',2024),(10,'a',500,'2024-03-09',2024),(12,'b',600,'2025-03-22',2025);
+
+      CREATE TEMP TABLE sor_historical_best(wca_id text, is_avg boolean, scope text, best_rank int, best_year int, best_total int);
+      CREATE TEMP TABLE wca_person_ranks(wca_id text, total_world_rank int, ranks_world int[], country_id text,
+        is_avg boolean default false, events_done int, total_country_rank int, total_continent_rank int,
+        ranks_country int[], ranks_continent int[]);
+      INSERT INTO wca_person_ranks(wca_id,total_world_rank,ranks_world)
+        VALUES ('a',10,'{1,2}'),('b',10,'{2,1}'),('c',20,'{3,3}');
+      INSERT INTO wca_person_ranks(wca_id,total_world_rank,ranks_world,is_avg) VALUES ('a',3,'{1,2}',true);
+    `);
+  });
+  afterAll(async () => { await pg?.end(); });
+
+  it.each([
+    ['basis=period&month=3', ['10', '12']],
+    ['basis=period&year=0&month=3', ['10', '12']],
+    ['basis=period&year=2024&month=3', ['10']],
+    ['basis=cumulative&year=2024&month=3', ['10', '11']],
+    ['basis=cumulative&month=3', ['10', '11', '12']],
+  ] as const)('filters results and count consistently for %s', async (filters, ids) => {
+    const response = await wcaStatsExtraRoutes.request('/wca/all-results?event=333&' + filters);
+    expect(response.status).toBe(200);
+    const { rows, total } = await response.json();
+    expect(rows.map((row: { resultId: string }) => row.resultId)).toEqual(ids);
+    expect(total).toBe(ids.length);
+  });
+
+  it('excludes both unofficial multi-blind means from subset penalties', async () => {
+    const get = async (events: string) => (await wcaStatsExtraRoutes.request('/wca/sum-of-ranks?type=average&events=' + events)).json();
+    expect(await get('333,333mbf,333mbo')).toMatchObject({ selectedEvents: ['333'], rows: [{ subsetTotal: 1 }] });
+    expect(await get('333mbf,333mbo')).toMatchObject({ selectedEvents: [], total: 0, rows: [] });
+    const person = await wcaStatsExtraRoutes.request('/wca/sum-of-ranks/person-subset?wcaId=2017YANR02&isAvg=1&events=333mbf,333mbo');
+    expect(await person.json()).toMatchObject({ events: [], total: null, rank: null });
+  });
+
+  it.each([
+    '/wca/success-rate?country=CN',
+    '/wca/all-events-done?order=desc',
+    '/wca/all-events-done?country=CN&onlyDone=0',
+    '/wca/historical-ranks?year=2025&country=_Asia',
+    '/wca/all-results?event=333',
+    '/wca/sum-of-ranks?type=single',
+    '/wca/sum-of-ranks?events=333,222',
+  ])('ranks the filtered set before slicing %s', async url => {
+    const routes = url.includes('historical') ? historicalRanksRoutes : wcaStatsExtraRoutes;
+    const rows = [];
+    for (const page of [1, 2, 3]) {
+      const response = await routes.request(url + '&size=1&page=' + page);
+      expect(response.status).toBe(200);
+      rows.push((await response.json()).rows[0]);
+    }
+    expect(rows.map(r => r.rank)).toEqual([1, 1, 3]);
+    if (url.includes('all-results')) expect(rows.map(r => r.resultId)).toEqual(['10', '11', '12']);
+  });
+});

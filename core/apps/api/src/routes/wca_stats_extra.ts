@@ -25,6 +25,7 @@
  * 数据日更可变,浏览器层一旦钉住坏/旧响应,nginx purge 与站点清数据都够不到,只能等过期(踩过 24h).
  */
 import { Hono } from 'hono';
+import { NO_AVERAGE } from '@cuberoot/shared/site-assistant';
 import { query } from '../db/connection.js';
 import { wcaPersonTeamFilter, wcaRelationFilter } from '../utils/wca_relation_filters.js';
 import { hasPersonLiveResult } from '../utils/person_live_result.js';
@@ -425,10 +426,12 @@ wcaStatsExtraRoutes.get('/wca/all-results', async (c) => {
       // 截至:到该年末为止(月份在截至口径下无意义,前端置灰,这里忽略)
       where.push(`t.comp_year <= ?`); params.push(year);
     } else {
-      // 当期:仅该自然年(+ 可选月份;表达式与 wrf_month 索引对齐才能走索引)
       where.push(`t.comp_year = ?`); params.push(year);
-      if (month) { where.push(`(EXTRACT(MONTH FROM t.comp_date))::int = ?`); params.push(month); }
     }
+  }
+  // 当期允许跨年按月筛选，表达式与 wrf_month 索引对齐。
+  if (basis === 'period' && month) {
+    where.push(`(EXTRACT(MONTH FROM t.comp_date))::int = ?`); params.push(month);
   }
 
   if (q) {
@@ -538,29 +541,29 @@ wcaStatsExtraRoutes.get('/wca/all-results', async (c) => {
   // rows + count 互不依赖,并行跑 — 冷启动 38s → ~19s.
   const [rows, totalRow] = await Promise.all([
     query<{
-      value: number; wca_id: string; person_country_id: string;
+      rnk: string; id: string; value: number; wca_id: string; person_country_id: string;
       iso2: string | null; comp_id: string; comp_name: string | null; comp_date: string | null;
       attempts: number[] | null; person_name: string; record_tag: string | null;
     }>(
       `
-      SELECT q.value, q.wca_id, t.person_country_id,
+      SELECT q.rnk, q.id, q.value, q.wca_id, t.person_country_id,
              co.iso2 AS iso2,
              t.comp_id, c.name AS comp_name, t.comp_date,
              t.attempts, p.name AS person_name,
              t.record_tag
       FROM (
-        SELECT t.id, t.value, t.wca_id
+        SELECT t.id, t.value, t.wca_id, RANK() OVER (ORDER BY t.value) AS rnk
         FROM wca_results_flat t
         ${genderJoin}
         WHERE ${where.join(' AND ')}
-        ORDER BY t.value ASC, t.wca_id ASC
+        ORDER BY t.value ASC, t.wca_id ASC, t.id ASC
         LIMIT ? OFFSET ?
       ) q
       JOIN wca_results_flat t ON t.id = q.id
       JOIN wca_persons p ON p.wca_id = t.wca_id
       LEFT JOIN wca_countries co ON co.id = t.person_country_id
       LEFT JOIN wca_competitions c ON c.id = t.comp_id
-      ORDER BY q.value ASC, q.wca_id ASC
+      ORDER BY q.value ASC, q.wca_id ASC, q.id ASC
       `,
       dataParams,
     ),
@@ -574,8 +577,8 @@ wcaStatsExtraRoutes.get('/wca/all-results', async (c) => {
   c.header('Cache-Control', relation.active ? 'no-store' : CACHE_HEADER);
   return c.json({
     event, type, country: cn.id, year, month, q, nameMode, gender, page, size, total,
-    rows: rows.map((r, i) => ({
-      rank: offset + i + 1, value: r.value,
+    rows: rows.map(r => ({
+      resultId: String(r.id), rank: Number(r.rnk), value: r.value,
       wcaId: r.wca_id, name: r.person_name,
       countryId: r.person_country_id, iso2: r.iso2,
       compId: r.comp_id, compName: r.comp_name, compDate: r.comp_date,
@@ -1144,7 +1147,7 @@ wcaStatsExtraRoutes.get('/wca/cohort-ranks', async (c) => {
   }
   if (!VALID_EVENTS.has(event)) return c.json({ error: 'Invalid event' }, 400);
   if (type !== 'single' && type !== 'average') return c.json({ error: 'Invalid type' }, 400);
-  if (event === '333mbf' && type === 'average') return c.json({ error: 'No average for 333mbf' }, 400);
+  if (NO_AVERAGE.has(event) && type === 'average') return c.json({ error: `No average for ${event}` }, 400);
   const cn = await resolveCountry(country);
   if (!cn.ok) return c.json({ error: cn.err }, 400);
 
@@ -1226,13 +1229,14 @@ wcaStatsExtraRoutes.get('/wca/success-rate', async (c) => {
   params.push(size, offset);
 
   const rows = await query<{
-    wca_id: string; country_id: string;
+    rank: string; wca_id: string; country_id: string;
     iso2: string | null;
     solved: number; attempted: number; pct_x10000: number;
     person_name: string;
   }>(
     `
-    SELECT sr.wca_id, sr.country_id,
+    SELECT RANK() OVER (ORDER BY sr.pct_x10000 DESC) AS rank,
+           sr.wca_id, sr.country_id,
            co.iso2 AS iso2,
            sr.solved, sr.attempted, sr.pct_x10000,
            p.name AS person_name
@@ -1257,7 +1261,7 @@ wcaStatsExtraRoutes.get('/wca/success-rate', async (c) => {
   return c.json({
     event, country: cn.continentId ?? cn.id, scope, minAttempted, page, size, total,
     rows: rows.map(r => ({
-      wcaId: r.wca_id, name: r.person_name,
+      rank: Number(r.rank), wcaId: r.wca_id, name: r.person_name,
       countryId: r.country_id, iso2: r.iso2,
       solved: r.solved, attempted: r.attempted,
       percentage: r.pct_x10000 / 100, // → "99.99"
@@ -1289,7 +1293,7 @@ wcaStatsExtraRoutes.get('/wca/all-events-done', async (c) => {
   }
   const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
   // Sort the entire filtered set before pagination; unfinished rows stay last.
-  const daysOrder = `aed.days_to_complete ${order === 'desc' ? 'DESC' : 'ASC'} NULLS LAST, aed.wca_id ASC`;
+  const daysOrder = `aed.days_to_complete ${order === 'desc' ? 'DESC' : 'ASC'} NULLS LAST`;
   const orderBy = onlyDone
     ? daysOrder
     : `aed.done_count DESC, ${daysOrder}`;
@@ -1297,7 +1301,7 @@ wcaStatsExtraRoutes.get('/wca/all-events-done', async (c) => {
   params.push(size, offset);
 
   const rows = await query<{
-    wca_id: string; country_id: string;
+    rank: string; wca_id: string; country_id: string;
     iso2: string | null;
     done_count: number; is_done: boolean;
     first_comp_id: string | null; first_comp_date: string | null;
@@ -1307,7 +1311,8 @@ wcaStatsExtraRoutes.get('/wca/all-events-done', async (c) => {
     person_name: string;
   }>(
     `
-    SELECT aed.wca_id, aed.country_id,
+    SELECT RANK() OVER (ORDER BY ${orderBy}) AS rank,
+           aed.wca_id, aed.country_id,
            co.iso2 AS iso2,
            aed.done_count, aed.is_done,
            aed.first_comp_id, aed.first_comp_date,
@@ -1320,7 +1325,7 @@ wcaStatsExtraRoutes.get('/wca/all-events-done', async (c) => {
     LEFT JOIN wca_countries co ON co.id = aed.country_id
     LEFT JOIN wca_competitions ac ON ac.id = aed.achievement_comp_id
     ${whereSql}
-    ORDER BY ${orderBy}
+    ORDER BY ${orderBy}, aed.wca_id ASC
     LIMIT ? OFFSET ?
     `,
     params,
@@ -1336,7 +1341,7 @@ wcaStatsExtraRoutes.get('/wca/all-events-done', async (c) => {
   return c.json({
     country: cn.continentId ?? cn.id, onlyDone, order, page, size, total,
     rows: rows.map(r => ({
-      wcaId: r.wca_id, name: r.person_name,
+      rank: Number(r.rank), wcaId: r.wca_id, name: r.person_name,
       countryId: r.country_id, iso2: r.iso2,
       doneCount: r.done_count, isDone: r.is_done,
       firstCompId: r.first_comp_id, firstCompDate: r.first_comp_date,
@@ -1385,7 +1390,14 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
     const idxs = [...idxSet].sort((a, b) => a - b);
     // 恰好 = 活跃 17 项(sorted distinct,长度 17 且最大 index 16 ⟺ {0..16})
     const isDefaultAll = idxs.length === ACTIVE_EVENTS.length && idxs[idxs.length - 1] === ACTIVE_EVENTS.length - 1;
-    if (!isDefaultAll) eventIdxs = idxs;
+    // Multi-Blind Mo3 is unofficial. Do not charge a missing-event penalty for it.
+    if (!isDefaultAll) {
+      eventIdxs = type === 'average' ? idxs.filter(i => !NO_AVERAGE.has(RANK_EVENTS[i])) : idxs;
+      if (!eventIdxs.length) return c.json({
+        type, country: cn.continentId ?? cn.id, hidePodium, page, size,
+        total: 0, events: RANK_EVENTS, selectedEvents: [], rows: [],
+      });
+    }
   }
 
   // scope:大洲(continent_id 过滤,total_continent_rank / ranks_continent 已由 builder 预算入 wca_person_ranks)
@@ -1407,6 +1419,8 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
     where.push(`(pr.best_final_pos = 0 OR pr.best_final_pos > 3)`);
   }
 
+  // 同分只比较选中的排序列，选手编号仅用于保证分页稳定。
+  const eventSort = `NULLIF(pr.${ranksCol}[${sortEvIdx + 1}], 0)`;
   // 如果是默认全 17 项 — 走索引,直接 ORDER BY 聚合好的 total
   if (orderCol) {
     const offset = (page - 1) * size;
@@ -1416,8 +1430,9 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
     const bestScope = isContinentMode ? 'continent' : isCountryMode ? 'country' : 'world';
     const dataParams = [isAvg, bestScope, ...params, size, offset];
 
+    const order = sortKey === 'best' ? 'shb.best_rank' : sortKey === 'event' ? eventSort : orderCol;
     const rows = await query<{
-      wca_id: string; country_id: string;
+      rnk: string; wca_id: string; country_id: string;
       iso2: string | null;
       events_done: number; total_world_rank: number; total_country_rank: number; total_continent_rank: number;
       ranks_world: number[]; ranks_country: number[]; ranks_continent: number[];
@@ -1425,7 +1440,7 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
       best_rank: number | null; best_year: number | null; best_total: number | null;
     }>(
       `
-      SELECT pr.wca_id, pr.country_id,
+      SELECT RANK() OVER (ORDER BY ${order} ${dir} NULLS LAST) AS rnk, pr.wca_id, pr.country_id,
              co.iso2 AS iso2,
              pr.events_done, pr.total_world_rank, pr.total_country_rank, pr.total_continent_rank,
              pr.ranks_world, pr.ranks_country, pr.ranks_continent,
@@ -1437,11 +1452,7 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
       LEFT JOIN sor_historical_best shb
         ON shb.wca_id = pr.wca_id AND shb.is_avg = ? AND shb.scope = ?
       WHERE ${where.join(' AND ')}
-      ORDER BY ${
-        sortKey === 'best' ? 'shb.best_rank'
-        : sortKey === 'event' ? `NULLIF(pr.${ranksCol}[${sortEvIdx + 1}], 0)`
-        : orderCol
-      } ${dir} NULLS LAST, pr.wca_id ASC
+      ORDER BY ${order} ${dir} NULLS LAST, pr.wca_id ASC
       LIMIT ? OFFSET ?
       `,
       dataParams,
@@ -1457,7 +1468,7 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
       type, country: cn.continentId ?? cn.id, hidePodium, page, size, total,
       events: RANK_EVENTS,
       rows: rows.map(r => ({
-        wcaId: r.wca_id, name: r.person_name,
+        rank: Number(r.rnk), wcaId: r.wca_id, name: r.person_name,
         countryId: r.country_id, iso2: r.iso2,
         eventsDone: r.events_done,
         totalWorldRank: r.total_world_rank,
@@ -1490,8 +1501,9 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
   const dataParams = [...cteParams, ...params, size, offset];
   const totalParams = [...params];
 
+  const subsetOrder = sortKey === 'event' ? eventSort : `(${sumExpr})`;
   const rows = await query<{
-    wca_id: string; country_id: string;
+    rnk: string; wca_id: string; country_id: string;
     iso2: string | null;
     events_done: number; subset_total: number;
     ranks_world: number[]; ranks_country: number[]; ranks_continent: number[];
@@ -1503,7 +1515,7 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
       FROM wca_person_ranks
       WHERE ${cteWhere.join(' AND ')}
     )
-    SELECT pr.wca_id, pr.country_id,
+    SELECT RANK() OVER (ORDER BY ${subsetOrder} ${dir} NULLS LAST) AS rnk, pr.wca_id, pr.country_id,
            co.iso2 AS iso2,
            pr.events_done,
            (${sumExpr}) AS subset_total,
@@ -1514,7 +1526,7 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
     JOIN wca_persons p ON p.wca_id = pr.wca_id
     LEFT JOIN wca_countries co ON co.id = pr.country_id
     WHERE ${where.join(' AND ')}
-    ORDER BY ${sortKey === 'event' ? `NULLIF(pr.${ranksCol}[${sortEvIdx + 1}], 0)` : 'subset_total'} ${dir} NULLS LAST, pr.wca_id ASC
+    ORDER BY ${subsetOrder} ${dir} NULLS LAST, pr.wca_id ASC
     LIMIT ? OFFSET ?
     `,
     dataParams,
@@ -1531,7 +1543,7 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks', async (c) => {
     events: RANK_EVENTS,
     selectedEvents: eventIdxs!.map(i => RANK_EVENTS[i]),
     rows: rows.map(r => ({
-      wcaId: r.wca_id, name: r.person_name,
+      rank: Number(r.rnk), wcaId: r.wca_id, name: r.person_name,
       countryId: r.country_id, iso2: r.iso2,
       eventsDone: r.events_done,
       subsetTotal: r.subset_total,
@@ -1746,7 +1758,8 @@ wcaStatsExtraRoutes.get('/wca/sum-of-ranks/person-subset', async (c) => {
     if (i >= 0) idxSet.add(i);
   }
   if (idxSet.size === 0) return c.json({ error: 'Invalid events list' }, 400);
-  const idxs = [...idxSet].sort((a, b) => a - b);
+  const idxs = [...idxSet].filter(i => !isAvg || !NO_AVERAGE.has(RANK_EVENTS[i])).sort((a, b) => a - b);
+  if (!idxs.length) return c.json({ wcaId, isAvg, events: [], eventsDone: 0, sowr: null, socr: null, sonr: null, total: null, rank: null });
   const events = idxs.map(i => RANK_EVENTS[i]);
 
   // 取该选手的三个名次数组 + scope 桶(轻查,顺带确认选手存在)

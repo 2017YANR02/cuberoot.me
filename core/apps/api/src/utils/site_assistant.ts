@@ -1,3 +1,4 @@
+import { reviewAssistantRequest, safetyInstructions } from './site_assistant_safety.js';
 import {calendarReader,competitionLabel,competitionPresentation,responseLanguage} from './site_assistant_calendar.js';
 import {singleDrill,drillAnswer,drillGuide,drillFallback} from './site_assistant_drill.js';
 import {foreignPrivateRead} from './site_assistant_privacy.js';
@@ -155,7 +156,7 @@ import { WCA_NEWS_URL, parseAssistantNews, recentHeadlineCount } from './site_as
 import {hasExplicitReading,inspectionReference,detailedRulingKind,detailedRuling,scrambleMinimumComparison,timedSingleAndAverage,scenarioRuleIds,scenarioRulePage,procedureQuestion,procedureVerdict,cornerTwistContestQuestion,cornerTwistContestVerdict,interpretRulingEdit,inspectionScenario,fewestMovesQuestion,fewestMovesVerdict,multiBlindTimeCount,multiBlindTimeVerdict,WCA_REGULATIONS_URL,WCA_REGULATIONS_MIRROR_URL,regulationExcerptArticles,regulationChapterHref,officialRegulationPassages,regulationFollowUpRead,savedRegulationChapter} from './site_assistant_regulations.js';
 import { workoutAnswer, suppliedColumnAnswer } from './site_assistant_workout.js';
 import {readScoreImage, ticketRequest} from './site_assistant_score_image.js';
-import {scoreboardRequest, scoreboardAnswer, sheetNumber, chartComparison, compareChartReadings, requestedCardMove, findCardMove, requestedResultRow, findResultRow, suppliedAverageAnswer, suppliedTrainingComparison, suppliedTargetMean} from './site_assistant_calculation.js';
+import {averageDefinition, scoreboardRequest, scoreboardAnswer, sheetNumber, chartComparison, compareChartReadings, requestedCardMove, findCardMove, requestedResultRow, findResultRow, suppliedAverageAnswer, suppliedTrainingComparison, suppliedTargetMean} from './site_assistant_calculation.js';
 import { parseHTML } from 'linkedom';
 import { z } from 'zod';
 import { interpretPersonalSeason, personalSeasonRequest, personalSeasonAnswer, toolCallSchema, runDataTool, glossaryTranslation, glossaryDefinitionExcerpt, glossaryItemPreview, glossaryFieldAnswer, glossaryNameOnlyAnswer, assistantGlossaryHeadingTerm, completeGlossaryExpansionCitations, glossaryDefinitionScopeViolation, type AssistantToolCall, type ToolResult } from './site_assistant_tools.js';
@@ -534,7 +535,6 @@ export async function answerSiteQuestion(
   priorContext?: AssistantContext,
   references: import('@cuberoot/shared/site-assistant').AssistantReference[] = [],
 ): Promise<AssistantAnswer> {
-  const endInterpret = startAssistantPhase('interpret');
   const {budget,model:createAssistantModel,composer} = turnInference(experiment.startedAtMs,undefined,!!emit);
   const refreshPublic=assistantRequestsRefresh(question);
   lang=responseLanguage(question,lang);
@@ -542,6 +542,28 @@ export async function answerSiteQuestion(
     question=question.replace(/^(?:请)?(?:用|以|使用)(?:中文|英文|英语)(?:来)?(?:回答|回复|作答|显示)[，,。]\s*/,'')
       .replace(/[，,。.!?！？]\s*(?:请)?(?:用|以|使用)(?:中文|英文|英语)(?:来)?(?:回答|回复|作答|显示)[。.!?！？]?\s*$/,'');
   }
+  // Review before planning, calendar lookups, and any streamed text. Retain only
+  // the localized, vetted response in conversation memory, never the classification.
+  const carriesImage=images.length>0 || history.some(m=>m.role==='user' && m.images?.length);
+  const localAnswer=(answer:string)=>rememberAssistantConversation({answer,sources:[]},question,history,priorContext);
+  const denied=!carriesImage && !references.length && foreignPrivateRead(question,lang);
+  if(denied)return localAnswer(denied);
+  const protectedReply=await reviewAssistantRequest({question,history,references,hasImages:carriesImage},lang,async()=>{
+    if(!config)return 'uncertain';
+    const reader=createAssistantModel(config,fetcher,signal,'',history.slice(-4),images);
+    const step=await assistantStage('model',()=>reader.complete({
+      system:safetyInstructions,context:{question,quotes:references.map(r=>r.selectedText)},
+      isolated:true,allowTools:false,scenarioProse:true,acceptsDecisionText:decisionText,
+      finalOnly:true,thinking:false,effort:'low',maxTokens:64,
+    }),0).catch(()=>{signal.throwIfAborted();return undefined;});
+    return step?.answer ?? 'uncertain';
+  });
+  if(protectedReply)return localAnswer(protectedReply);
+  const definition=!carriesImage && !references.length && !experiment.forceKnowledge &&
+    (assistantExecutionMessages()?.length??0)<=1 &&
+    averageDefinition(question,lang);
+  if(definition)return localAnswer(definition);
+  const endInterpret = startAssistantPhase('interpret');
   const originalTurn = {question,history,priorContext};
   ({history,priorContext}=taskBoundary(originalTurn,!images.length && !references.length &&
     !experiment.forceKnowledge && !history.some(m=>m.images?.length) && (assistantExecutionMessages()?.length??0)<=1));
@@ -902,8 +924,6 @@ export async function answerSiteQuestion(
       return assemble(result,needsClarification,modelLabels,executed);
     } finally { end?.(); }
   };
-  const denied=!hasImages&&!references.length&&foreignPrivateRead(originalTurn.question,lang);
-  if(denied)return withContext({answer:denied,sources:[]});
   const showAlgorithms=async(explicitAlgorithms:NonNullable<ReturnType<typeof explicitAlgorithmDisplay>>)=>{
     const call={tool:'algorithms' as const,...explicitAlgorithms};
     await emit?.({type:'status',status:{phase:'querying',tool:'algorithms'}});

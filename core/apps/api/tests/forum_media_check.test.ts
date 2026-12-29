@@ -8,11 +8,12 @@ const query = vi.hoisted(() => vi.fn());
 vi.mock('../src/db/connection.js', () => ({ query, withTransaction: vi.fn() }));
 vi.mock('../src/utils/analytics_helpers.js', () => ({ getIp: () => '127.0.0.1' }));
 vi.mock('../src/utils/recon_helpers.js', () => ({
+  authenticateUser: async (auth?: string) => auth ? { wcaId: auth.slice(7), isAdmin: auth === 'Bearer admin' } : null,
   requireAuth: async () => ({ wcaId: 'TEST', uid: 1, isAdmin: true }),
   checkRateLimit: vi.fn(), ADMIN_WCA_IDS: [],
 }));
 vi.mock('../src/utils/notify.js', () => ({ notify: vi.fn(), adminRecipients: vi.fn() }));
-vi.mock('../src/utils/account.js', () => ({ getAccountBasicProfile: async () => null }));
+vi.mock('../src/utils/account.js', () => ({ getAccountBasicProfile: async () => null, publicUserIdsForOwnerKeys: async () => new Map() }));
 
 let dir: string;
 let forum: typeof import('../src/routes/forum.js').forumRoutes;
@@ -84,7 +85,7 @@ it('reports a failed read separately from no marker', async () => {
 it('serves lengths and ranges of the current public video representation', async () => {
   const original = Buffer.concat([box('ftyp', Buffer.from('isom')), box('moov', box('free', Buffer.alloc(2))), box('mdat', Buffer.from('video'))]);
   await writeFile(dir + '/s.mp4', original);
-  const row = { id: 99, storage_key: 's.mp4', size_bytes: original.length, mime: 'video/mp4', ai_check: 'none', ai_generated: true };
+  const row = { post_status: 'approved', thread_status: 'approved', id: 99, storage_key: 's.mp4', size_bytes: original.length, mime: 'video/mp4', ai_check: 'none', ai_generated: true };
   query.mockResolvedValue([row]);
   const url = '/forum/video/10000000-1111-4000-8000-111111111111?crMedia=1';
   const full = Buffer.from(await (await forum.request(url)).arrayBuffer());
@@ -99,4 +100,30 @@ it('serves lengths and ranges of the current public video representation', async
   const changed = await forum.request(url, { headers: { Range: 'bytes=-22', 'If-Range': '"stale"' } });
   expect(changed.status).toBe(200);
   expect(Buffer.from(await changed.arrayBuffer())).toEqual(original);
+});
+
+it('attaches the first post video to a video-only thread in the moderation queue', async () => {
+  query.mockResolvedValueOnce([{ id: '43', post_id: '58', content: '', author_id: 'TEST' }])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ id: '99', post_id: '58', public_token: 'clip' }]);
+  const res = await forum.request('/forum/review');
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ items: [{ id: 43, videos: [{ id: 99, token: 'clip' }] }] });
+  expect(query.mock.calls[2][1]).toEqual([58]);
+});
+
+it.each([
+  ['author', 200], ['admin', 200], ['other', 404], ['', 404],
+] as const)('authorizes pending video requests for viewer "%s"', async (viewer, status) => {
+  await writeFile(dir + '/pending.mp4', 'video');
+  query.mockResolvedValue([{
+    post_status: 'pending', thread_status: 'pending', post_author: 'author', thread_author: 'author',
+    id: 98, storage_key: 'pending.mp4', size_bytes: 5, mime: 'video/mp4', ai_check: 'none', ai_generated: false,
+  }]);
+  const res = await forum.request('/forum/video/10000000-1111-4000-8000-111111111111', {
+    headers: viewer ? { Authorization: `Bearer ${viewer}` } : {},
+  });
+  expect(res.status).toBe(status);
+  expect(res.headers.get('cache-control')).toContain('no-store');
+  if (status === 200) expect(await res.text()).toBe('video');
 });

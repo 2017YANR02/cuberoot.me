@@ -16,18 +16,21 @@ const invalid = () => new IdentityChoiceError('INVALID_IDENTITY_TICKET');
 const ttl = 600;
 
 // The browser cannot claim a link. The App cannot provide a subject, alias or profile.
-export async function startAppLink(uid: number, provider: MobileAuthProvider, returnScheme: string) {
+export async function startAppLink(uid: number, provider: MobileAuthProvider, returnScheme: string,
+  language: string, supportsReturn: boolean) {
   const scheme = MOBILE_AUTH_CALLBACK_SCHEMES.find(value => value === returnScheme) ?? null;
+  const locale = language === 'zh' || language === 'en' ? language : null;
+  const autoReturn = !!scheme && supportsReturn;
   const claim = secret();
   const browser = secret();
-  await sql`INSERT INTO auth_app_links (claim_hash, browser_hash, user_id, provider, return_scheme, expires_at)
-    VALUES (${digest(claim)}, ${digest(browser)}, ${uid}, ${provider}, ${scheme}, NOW() + make_interval(secs => ${ttl}))`;
+  await sql`INSERT INTO auth_app_links (claim_hash, browser_hash, user_id, provider, return_scheme, app_language, auto_return, expires_at)
+    VALUES (${digest(claim)}, ${digest(browser)}, ${uid}, ${provider}, ${scheme}, ${locale}, ${autoReturn}, NOW() + make_interval(secs => ${ttl}))`;
   return { browser, claim, expiresIn: ttl };
 }
 
 export async function openAppLink(browser: string, challenge: string) {
   if (!isWebSessionTicket(browser)) throw invalid();
-  const [row] = await sql`SELECT provider, user_id FROM auth_app_links
+  const [row] = await sql`SELECT provider, user_id, app_language FROM auth_app_links
     WHERE browser_hash = ${digest(browser)} AND state_hash IS NULL AND expires_at > NOW()`;
   if (!row) throw invalid();
   const provider: MobileAuthProvider = row.provider;
@@ -40,12 +43,12 @@ export async function openAppLink(browser: string, challenge: string) {
   const updated = await sql`UPDATE auth_app_links SET state_hash = ${digest(state)}
     WHERE browser_hash = ${digest(browser)} AND state_hash IS NULL AND expires_at > NOW()`;
   if (!updated.count) throw invalid();
-  return { provider, state, url };
+  return { provider, state, url, language: row.app_language };
 }
 
 export async function appLinkTarget(state: string, browser: string) {
   if (!state || state.length > 512) throw invalid();
-  const [row] = await sql`SELECT l.provider, l.user_id, l.return_scheme, u.display_name FROM auth_app_links l
+  const [row] = await sql`SELECT l.provider, l.user_id, l.return_scheme, l.app_language, l.auto_return, u.display_name FROM auth_app_links l
     JOIN app_users u ON u.id = l.user_id AND u.merged_into_user_id IS NULL
     WHERE l.state_hash = ${digest(state)} AND l.expires_at > NOW() AND l.provider_uid IS NULL AND NOT l.declined
       AND (l.provider IN ('wechat','qq','alipay','douyin') OR l.browser_hash = ${digest(browser)})`;
@@ -54,7 +57,8 @@ export async function appLinkTarget(state: string, browser: string) {
   const uid = Number(row.user_id);
   // Alipay and other code providers can return in a different browser.
   if (isSocialProvider(provider) && verifySocialState(state, provider, uid)?.intent !== 'app_link') throw invalid();
-  return { uid, provider, displayName: String(row.display_name ?? ''), returnScheme: row.return_scheme };
+  return { uid, provider, displayName: String(row.display_name ?? ''), returnScheme: row.return_scheme,
+    language: row.app_language, autoReturn: row.auto_return };
 }
 
 export async function declineAppLink(state: string, browser: string) {
@@ -104,32 +108,41 @@ async function verifyProof(provider: MobileAuthProvider, proof: Proof): Promise<
 }
 
 export async function verifyAppLink(browser: string, proof: Proof) {
-  const { provider } = await appLinkTarget(proof.state, browser);
+  const { provider, autoReturn } = await appLinkTarget(proof.state, browser);
   const identity = await verifyProof(provider, proof);
+  // A forwarded browser link must not let the sender collect another person's
+  // identity. The private App claim alone cannot read or confirm an automatic return.
+  const receipt = autoReturn ? secret() : null;
   // Only verified data survives the callback. No access token, auth code or session is stored.
   const updated = await sql`UPDATE auth_app_links SET provider_uid = ${identity.sub},
+    return_receipt_hash = ${receipt ? digest(receipt) : null},
     profile = ${sql.json(identity.profile)}, apple_refresh_token_encrypted = ${identity.apple?.encryptedToken ?? null},
     apple_token_key_version = ${identity.apple?.keyVersion ?? null}
     WHERE state_hash = ${digest(proof.state)} AND provider_uid IS NULL AND NOT declined AND expires_at > NOW()`;
   if (!updated.count) throw invalid();
+  return receipt ? { ok: true, receipt } : { ok: true };
 }
 
-export async function manageAppLink(uid: number, claim: string, action: 'status' | 'cancel' | 'confirm') {
+export async function manageAppLink(uid: number, claim: string, action: 'status' | 'cancel' | 'confirm', receipt: string) {
   if (!isWebSessionTicket(claim)) throw invalid();
   const hash = digest(claim);
   if (action === 'cancel') {
     await sql`DELETE FROM auth_app_links WHERE claim_hash = ${hash} AND user_id = ${uid}`;
     return { ok: true };
   }
+  const receiptHash = isWebSessionTicket(receipt) ? digest(receipt) : null;
   if (action === 'status') {
-    const [row] = await sql`SELECT provider, provider_uid, profile, declined FROM auth_app_links
+    const [row] = await sql`SELECT provider, provider_uid, profile, declined,
+      (NOT auto_return OR return_receipt_hash = ${receiptHash}) AS can_view FROM auth_app_links
       WHERE claim_hash = ${hash} AND user_id = ${uid} AND expires_at > NOW()`;
     if (!row) throw invalid();
-    return { ready: !!row.provider_uid, declined: !!row.declined, provider: row.provider,
-      label: row.provider === 'wca' ? row.provider_uid : row.profile.name ?? '' };
+    const ready = !!row.provider_uid && !!row.can_view;
+    return { ready, declined: !!row.declined, provider: row.provider,
+      label: !ready ? '' : row.provider === 'wca' ? row.provider_uid : row.profile.name ?? '' };
   }
   return sql.begin(async tx => {
     const [row] = await tx`DELETE FROM auth_app_links WHERE claim_hash = ${hash} AND user_id = ${uid}
+      AND (NOT auto_return OR return_receipt_hash = ${receiptHash})
       AND provider_uid IS NOT NULL AND expires_at > NOW() RETURNING *`;
     if (!row) throw invalid();
     const provider: MobileAuthProvider = row.provider;

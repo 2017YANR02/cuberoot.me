@@ -43,12 +43,12 @@ describe('forum video upload contract', () => {
     expect(upload).toContain('await fs.rename(tempPath, finalPath)');
   });
 
-  it('serves only videos attached to public posts and cleans expired drafts', async () => {
+  it('excludes deleted, rejected and unattached videos and cleans expired drafts', async () => {
     const route = await read('../src/routes/forum.ts');
 
     expect(route).toContain("post_id IS NULL AND created_at < NOW() - INTERVAL '1 day'");
-    expect(route).toContain("NOT p.is_deleted AND p.status = 'approved'");
-    expect(route).toContain("NOT t.is_deleted AND t.status = 'approved'");
+    expect(route).toContain("NOT p.is_deleted AND p.status IN ('approved', 'pending')");
+    expect(route).toContain("NOT t.is_deleted AND t.status IN ('approved', 'pending')");
   });
 
   it('binds an owned unexpired upload to the first post in the thread transaction', async () => {

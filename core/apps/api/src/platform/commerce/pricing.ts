@@ -4,8 +4,8 @@ import { competitionOrderContext } from '../competitions.js';
 import { type PlatformDb, platformQuery, publicCourse, lockUserMemberships } from '../db.js';
 import { badRequest, notFound, conflict } from '../errors.js';
 import { isObject, integerField, resourceId } from '../validation.js';
-import { safeMoney } from './amounts.js';
-import { couponEligibleSubtotal, couponEligibility } from './coupon-rules.js';
+import { allocateDiscount, basisPoints, safeMoney } from './amounts.js';
+import { couponEligibleAmounts, couponEligibility } from './coupon-rules.js';
 import { type PricedItem } from './types.js';
 import { hasMembership } from './membership-access.js';
 
@@ -202,6 +202,7 @@ export async function quoteOrder(db: PlatformDb, rawItems: unknown[], couponCode
     const subtotal = items.reduce((sum, item) => sum + item.amountMinor * item.quantity, 0);
     if (!Number.isSafeInteger(subtotal)) badRequest('Order amount is outside the supported range');
     let discount = 0;
+    let lineDiscounts = items.map(() => 0);
     let couponId: string | null = null;
     let couponEligibleSubtotalMinor: number | null = null;
     const courseIds = items.flatMap(item => item.courseId ? [item.courseId] : []);
@@ -236,7 +237,8 @@ export async function quoteOrder(db: PlatformDb, rawItems: unknown[], couponCode
       `, [couponCode]);
       const coupon = coupons[0];
       if (!coupon) badRequest('Coupon is invalid or inactive');
-      const eligibleSubtotal = couponEligibleSubtotal(items, couponEligibility(coupon.eligibility ?? {}), member);
+      const eligible = couponEligibleAmounts(items, couponEligibility(coupon.eligibility ?? {}), member);
+      const eligibleSubtotal = eligible.reduce((sum, amount) => sum + amount, 0);
       couponEligibleSubtotalMinor = eligibleSubtotal;
       if (subtotal < safeMoney(coupon.minimum_order_amount_minor)) badRequest('Order does not meet the coupon minimum');
       if (coupon.currency && coupon.currency !== currency) badRequest('Coupon currency does not match the order');
@@ -250,7 +252,8 @@ export async function quoteOrder(db: PlatformDb, rawItems: unknown[], couponCode
       if (Number(counts[0].own) >= coupon.per_user_limit) conflict('Coupon per-user limit reached');
       discount = coupon.discount_type === 'fixed'
         ? Math.min(eligibleSubtotal, safeMoney(coupon.discount_amount_minor!))
-        : Math.floor(eligibleSubtotal * Number(coupon.discount_bps) / 10_000);
+        : basisPoints(eligibleSubtotal, Number(coupon.discount_bps));
+      lineDiscounts = allocateDiscount(eligible, discount);
       couponId = coupon.id;
     }
     const total = subtotal - discount;
@@ -258,5 +261,5 @@ export async function quoteOrder(db: PlatformDb, rawItems: unknown[], couponCode
       baseFeeMinor, projectFeeMinor: subtotal - baseFeeMinor,
       competitionSessionIds: items.map(item => item.snapshot.competition!.sessionId),
     } : undefined;
-    return { items, member, currency, subtotal, discount, total, couponId, couponEligibleSubtotalMinor, competitionFees, pendingOrder };
+    return { items, member, currency, subtotal, discount, lineDiscounts, total, couponId, couponEligibleSubtotalMinor, competitionFees, pendingOrder };
 }

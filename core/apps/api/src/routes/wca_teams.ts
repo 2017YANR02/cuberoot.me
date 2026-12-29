@@ -3,11 +3,12 @@ import { query, withTransaction } from '../db/connection.js';
 import { requireAdminOrApiKey } from '../utils/recon_helpers.js';
 import { normalizeWcaId, parseTeacherLookupIds } from '../utils/wca_teachers.js';
 import { wcaTeamFilter } from '../utils/wca_relation_filters.js';
-import { FINAL_ROUND_TYPES, RANK_EVENTS } from '../utils/person_page.js';
+import { MEDAL_ROUND_TYPES } from '@cuberoot/shared/wca-round';
+import { RANK_EVENTS } from '../utils/person_page.js';
 
 export const wcaTeamRoutes = new Hono();
 const cubeRankIndex = RANK_EVENTS.indexOf('333') + 1;
-const finalRoundSql = [...FINAL_ROUND_TYPES].map(type => `'${type}'`).join(',');
+const finalRoundSql = MEDAL_ROUND_TYPES.map(type => `'${type}'`).join(',');
 
 wcaTeamRoutes.get('/wca/teams', async (c) => {
   const ids = parseTeacherLookupIds(c.req.query('persons'));
@@ -43,7 +44,7 @@ wcaTeamRoutes.get('/wca/teams', async (c) => {
           SELECT MIN(average) FILTER (WHERE event_id = '333' AND average > 0) AS average,
             MIN(best) FILTER (WHERE event_id = '333' AND best > 0) AS single,
             COUNT(DISTINCT comp_id)::int AS competitions,
-            COUNT(*) FILTER (WHERE round_type_id IN (${finalRoundSql}) AND pos = 1)::int AS wins
+            COUNT(*) FILTER (WHERE round_type_id IN (${finalRoundSql}) AND COALESCE(dual_round_pos, pos) = 1 AND best > 0)::int AS wins
           FROM wca_person_results r WHERE r.wca_id = s.wca_id
         ) best ON TRUE
         ORDER BY best.average ASC NULLS LAST, a.wca_id ASC NULLS LAST, a.member_id LIMIT ? OFFSET ?`, [...params, size, (page - 1) * size]),

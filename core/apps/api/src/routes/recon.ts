@@ -12,8 +12,8 @@ import path from 'node:path';
 import { getIp } from '../utils/analytics_helpers.js';
 import { query, withTransaction } from '../db/connection.js';
 import {
-  rowToJson, jsonToRow, validateRow, assertReconTextLengths, normalizeReconCompetitionCountry,
-  requireAuth, requireAdmin, optionalAuth, checkRateLimit,
+  rowToJson, jsonToRow, reconOverlayKeys, validateRow, assertReconTextLengths, normalizeReconCompetitionCountry,
+  requireAuth, requireAdmin, optionalAuth, checkRateLimit, type WcaUser,
   visibilityDiscoverFilter, visibilityOwnerFilter,
   buildInsert, buildUpdate, buildDuplicateQuery, buildSameScrambleQuery, DUP_REASONS,
 } from '../utils/recon_helpers.js';
@@ -26,7 +26,7 @@ import {
 import { fetchCubingAttempts } from '../utils/cubing_proxy.js';
 import { wcaIdToCubingSlug, nameToCubingSlug } from '@cuberoot/shared/cubing-slug';
 import { matchingAlgHtml } from '@cuberoot/shared/alg-html';
-import { normalizeReconSolution } from '@cuberoot/shared/recon-completion';
+import { EMPTY_RECON_SOLUTION_STATS, normalizeReconSolution } from '@cuberoot/shared/recon-completion';
 import { reconLocation } from '@cuberoot/shared/comp-localize';
 import { notify, adminRecipients } from '../utils/notify.js';
 import {
@@ -122,6 +122,12 @@ async function reconNotifyMeta(reconId: number): Promise<{ title: string; link: 
   return { title, link: `/recon/${reconId}` };
 }
 
+type ReconAccess = { visibility: string | null; added_by_id: string | null };
+
+function mayAccessRecon(row: ReconAccess, user: WcaUser | null): boolean {
+  return row.visibility !== 'private' || !!user && (user.isAdmin || user.wcaId === row.added_by_id);
+}
+
 /**
  * 派生读端点(评论 / 编辑历史)的私享鉴权:
  *   父 recon 私享(private)且查看者非添加者本人、非管理员 → 返回 true(调用方应回 403)。
@@ -129,12 +135,11 @@ async function reconNotifyMeta(reconId: number): Promise<{ title: string; link: 
  * 端点因此按查看者变化,务必配 no-store(否则共享缓存会把私享派生数据泄露给匿名)。
  */
 async function privateReconForbidden(c: Context, reconId: string | number): Promise<boolean> {
-  const rows = await query<{ visibility: string | null; added_by_id: string | null }>(
+  const rows = await query<ReconAccess>(
     'SELECT visibility, added_by_id FROM recons WHERE id = ?', [reconId],
   );
   if (rows[0]?.visibility !== 'private') return false;
-  const me = await optionalAuth(c);
-  return !(me && (me.wcaId === rows[0].added_by_id || me.isAdmin));
+  return !mayAccessRecon(rows[0], await optionalAuth(c));
 }
 
 // ==================== GET /v1/recon/list ====================
@@ -259,7 +264,22 @@ reconRoutes.get('/recon/list', async (c) => {
   //   · 定向查询(?wcaId,喂个人页 + 提交表单自动填充):本人额外看到自己添加的非公开。
   //   · 纯发现面(社区总表 / 比赛页):其余人一律只看 public——与 YouTube 一致,你的非公开不进公共流。
   let rows: Record<string, unknown>[];
-  if (wcaId) {
+  if (c.req.query('related') === '1') {
+    // The detail page is an owner-aware lookup, never an unfiltered discovery feed.
+    const person = c.req.query('person');
+    const event = c.req.query('event');
+    if (!event || !(wcaId || person || comp)) return c.json([]);
+    const { clause, params } = visibilityOwnerFilter(me);
+    const filters = ['event = ?'];
+    const values = [event];
+    if (wcaId) { filters.push('person_id = ?'); values.push(wcaId); }
+    else if (person) { filters.push('person = ?'); values.push(person); }
+    if (comp) { filters.push('comp_wca_id = ?'); values.push(comp); }
+    rows = await query(
+      `SELECT ${LIST_COLUMNS}, created_at FROM recons WHERE ${filters.join(' AND ')} AND ${clause} ORDER BY id DESC`,
+      [...values, ...params],
+    );
+  } else if (wcaId) {
     const { clause, params } = visibilityOwnerFilter(me);
     rows = await query(
       `SELECT ${LIST_COLUMNS} FROM recons WHERE person_id = ? AND ${clause} ORDER BY id DESC`,
@@ -289,7 +309,7 @@ reconRoutes.get('/recon/list', async (c) => {
 // 注:path depth 与 /recon/:id 不同,注册顺序无冲突。
 reconRoutes.get('/recon/:id/same-scramble', async (c) => {
   const id = c.req.param('id');
-  const match = buildSameScrambleQuery(id, LIST_COLUMNS);
+  const match = buildSameScrambleQuery(id, LIST_COLUMNS + ', exec_time');
   const rows = await query<Record<string, unknown>>(match.sql, match.params);
   // 可变数据每次核对版本(SSR 已给首屏,客户端再刷新求新)。
   c.header('Cache-Control', 'public, no-cache, must-revalidate');
@@ -381,16 +401,21 @@ reconRoutes.get('/recon/today', async (c) => {
 // NOTE: 放在 /:id 之前，否则 'check-duplicate' 会被当作 :id 参数
 
 reconRoutes.get('/recon/check-duplicate', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  const viewer = await optionalAuth(c);
   // 判重口径 = 同选手 + 同打乱(见 buildDuplicateQuery);与 POST/PUT 的拒绝逻辑同源,
   // 保证前端「已存在」提示和后端实际拒绝完全一致。
   const excludeId = c.req.query('excludeId');
-  const dup = buildDuplicateQuery({
+  const row = {
+    event: c.req.query('event'),
     person_id: c.req.query('personId'),
     person: c.req.query('person'),
     wca_scramble: c.req.query('wcaScramble'),
     optimal_scramble: c.req.query('optimalScramble'),
     scramble: c.req.query('scramble'),
-  }, excludeId ? Number(excludeId) : undefined);
+  };
+  normalizeReconScrambleRow(row);
+  const dup = buildDuplicateQuery(row, { viewer, excludeId: excludeId ? Number(excludeId) : undefined });
 
   if (!dup) return c.json({ exists: false });
 
@@ -442,7 +467,7 @@ reconRoutes.get('/recon/method-cube-history', async (c) => {
   if (!wcaId || !event) return c.json({ methods: [], cubes: [] });
 
   const rows = await query<{ method: string | null; cube: string | null }>(
-    `SELECT method, cube FROM recons WHERE person_id = ? AND event = ? ORDER BY id DESC`,
+    `SELECT method, cube FROM recons WHERE person_id = ? AND event = ? AND visibility = 'public' ORDER BY id DESC`,
     [wcaId, event],
   );
 
@@ -457,7 +482,7 @@ reconRoutes.get('/recon/method-cube-history', async (c) => {
     if (cb && !cubeSeen.has(cb)) { cubeSeen.add(cb); cubes.push(cb); }
   }
 
-  c.header('Cache-Control', 'public, max-age=300');
+  c.header('Cache-Control', 'no-store');
   return c.json({ methods, cubes });
 });
 
@@ -554,42 +579,38 @@ reconRoutes.post('/recon/comments', async (c) => {
     return c.json({ error: 'content exceeds 2000 characters' }, 400);
   }
 
-  // NOTE: 回复模式 — 校验 parent 存在、属同 recon、且本身是顶层(单层嵌套,YouTube 风格)
-  let parentId: number | null = null;
-  if (body.parentId != null) {
-    const parent = await query<{ recon_id: number; parent_id: number | null }>(
-      'SELECT recon_id, parent_id FROM comments WHERE id = ?', [body.parentId]
+  // Lock visibility through the insert. A public thread may have become private
+  // after the author of the original comment posted it.
+  const saved = await withTransaction(async run => {
+    const [recon] = await run<ReconAccess>(
+      'SELECT visibility, added_by_id FROM recons WHERE id = ? FOR SHARE', [body.reconId],
     );
-    if (parent.length === 0) {
-      return c.json({ error: 'Parent comment not found' }, 400);
-    }
-    if (Number(parent[0].recon_id) !== Number(body.reconId)) {
-      return c.json({ error: 'Parent comment does not belong to this recon' }, 400);
-    }
-    if (parent[0].parent_id != null) {
-      return c.json({ error: 'Cannot reply to a reply (single-level threading)' }, 400);
-    }
-    parentId = Number(body.parentId);
-  }
+    if (!recon) throw new HTTPException(404, { message: 'Not found' });
+    if (!mayAccessRecon(recon, authUser)) throw new HTTPException(403, { message: 'This reconstruction is private' });
 
-  const result = await query<{ id: number }>(
-    `INSERT INTO comments (recon_id, author_id, author_name, content, created_at, parent_id)
-     VALUES (?, ?, ?, ?, ?, ?)
-     RETURNING id`,
-    [body.reconId, authUser.wcaId, authUser.name, content, Math.floor(Date.now() / 1000), parentId]
-  );
+    let parentAuthor: string | null = null;
+    if (body.parentId != null) {
+      const [parent] = await run<{ author_id: string; parent_id: number | null }>(
+        'SELECT author_id, parent_id FROM comments WHERE id = ? AND recon_id = ? FOR SHARE', [body.parentId, body.reconId],
+      );
+      if (!parent) throw new HTTPException(400, { message: 'Parent comment not found' });
+      if (parent.parent_id != null) throw new HTTPException(400, { message: 'Cannot reply to a reply (single-level threading)' });
+      if (recon.visibility !== 'private' || parent.author_id === recon.added_by_id) parentAuthor = parent.author_id;
+    }
+
+    const [comment] = await run<{ id: number }>(
+      `INSERT INTO comments (recon_id, author_id, author_name, content, created_at, parent_id)
+       VALUES (?, ?, ?, ?, ?, ?)
+       RETURNING id`,
+      [body.reconId, authUser.wcaId, authUser.name, content, Math.floor(Date.now() / 1000), body.parentId ?? null],
+    );
+    return { id: Number(comment.id), parentAuthor };
+  });
 
   // 通知:被回复者收「回复」,管理员收「新评论」。两者互斥去重(admin 恰是被回复者时只收回复)。
-  // 整段 best-effort —— 通知挂了不能连累已经落库的评论。
   try {
     const { title, link } = await reconNotifyMeta(Number(body.reconId));
-    let parentAuthor: string | null = null;
-    if (parentId != null) {
-      const rows = await query<{ author_id: string }>(
-        'SELECT author_id FROM comments WHERE id = ?', [parentId]
-      );
-      parentAuthor = rows[0]?.author_id ?? null;
-    }
+    const { parentAuthor } = saved;
     const base = { actorKey: authUser.wcaId, actorName: authUser.name, title, excerpt: content, link };
     if (parentAuthor) {
       await notify({ ...base, kind: 'recon_reply', recipients: [parentAuthor] });
@@ -603,7 +624,7 @@ reconRoutes.post('/recon/comments', async (c) => {
     console.warn('[recon] comment notify failed:', (e as Error).message);
   }
 
-  return c.json({ ok: true, id: Number(result[0].id) });
+  return c.json({ ok: true, id: saved.id });
 });
 
 // PUT /v1/recon/comments/:id
@@ -623,10 +644,13 @@ reconRoutes.put('/recon/comments/:id', async (c) => {
   }
 
   // NOTE: 权限检查——本人或管理员
-  const target = await query<{ author_id: string }>('SELECT author_id FROM comments WHERE id = ?', [id]);
+  const target = await query<ReconAccess & { author_id: string }>(
+    'SELECT c.author_id, r.visibility, r.added_by_id FROM comments c JOIN recons r ON r.id = c.recon_id WHERE c.id = ?', [id],
+  );
   if (target.length === 0) {
     return c.json({ error: 'Comment not found' }, 404);
   }
+  if (!mayAccessRecon(target[0], authUser)) return c.json({ error: 'This reconstruction is private' }, 403);
   if (!authUser.isAdmin && target[0].author_id !== authUser.wcaId) {
     return c.json({ error: 'Cannot edit others comment' }, 403);
   }
@@ -643,10 +667,13 @@ reconRoutes.delete('/recon/comments/:id', async (c) => {
   const authUser = await requireAuth(c);
   const id = c.req.param('id');
 
-  const target = await query<{ author_id: string }>('SELECT author_id FROM comments WHERE id = ?', [id]);
+  const target = await query<ReconAccess & { author_id: string }>(
+    'SELECT c.author_id, r.visibility, r.added_by_id FROM comments c JOIN recons r ON r.id = c.recon_id WHERE c.id = ?', [id],
+  );
   if (target.length === 0) {
     return c.json({ error: 'Comment not found' }, 404);
   }
+  if (!mayAccessRecon(target[0], authUser)) return c.json({ error: 'This reconstruction is private' }, 403);
   if (!authUser.isAdmin && target[0].author_id !== authUser.wcaId) {
     return c.json({ error: 'Cannot delete others comment' }, 403);
   }
@@ -736,38 +763,35 @@ reconRoutes.post('/recon/save-edit', async (c) => {
   if (!current.length) return c.json({ error: 'Not found' }, 404);
   normalizeReconSolutionRow(normalizedFields, current[0]);
   if ('solution_html' in normalizedFields) { normalizedFields.solutionHtml = normalizedFields.solution_html; delete normalizedFields.solution_html; }
-  const validationErrors = validateRow(jsonToRow(normalizedFields), current[0]);
-  if (validationErrors.length) return c.json({ error: 'Validation failed', fields: validationErrors }, 400);
+  delete normalizedFields.id;
+  if ('video_url' in normalizedFields) {
+    normalizedFields.videoUrl = normalizedFields.video_url;
+    delete normalizedFields.video_url;
+  }
   const competitionRow = jsonToRow(normalizedFields);
+  const validationErrors = validateRow(competitionRow, current[0]);
+  if (validationErrors.length) return c.json({ error: 'Validation failed', fields: validationErrors }, 400);
   await normalizeReconCompetitionCountry(competitionRow, current[0]);
   if ('country' in competitionRow) normalizedFields.country = competitionRow.country;
   const enriched = { ...normalizedFields, _editedAt: now };
 
-  // 字段级合并:PG jsonb || 是浅合并,右覆盖左(等价 MariaDB JSON_MERGE_PATCH 的扁平场景)
-  // postgres@3 自带 jsonb 序列化器,这里直接传对象,driver 单次 stringify 即可。
-  // 之前手动 JSON.stringify 会被 driver 再编码一次,落地变 jsonb 字符串字面量。
-  await query(
-    `INSERT INTO edits (solve_id, fields, edited_at) VALUES (?, ?::jsonb, ?)
-     ON CONFLICT (solve_id) DO UPDATE SET
-       fields = edits.fields || EXCLUDED.fields,
-       edited_at = EXCLUDED.edited_at`,
-    [solveId, enriched, now]
-  );
-
-  // NOTE: 同步更新 recons 主表——只写非内部字段
-  if (fields) {
-    const publicFields: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(normalizedFields)) {
-      if (!k.startsWith('_')) publicFields[k] = v;
+  // All writers lock the reconstruction before touching the legacy overlay.
+  // A concurrent delete must not leave an orphaned edit.
+  await withTransaction(async run => {
+    const [parent] = await run<{ id: number }>('SELECT id FROM recons WHERE id = ? FOR UPDATE', [solveId]);
+    if (!parent) throw new HTTPException(404, { message: 'Not found' });
+    if (Object.keys(competitionRow).length) {
+      const { sql, values } = buildUpdate('recons', competitionRow, 'id', parent.id);
+      await run(sql, values);
     }
-    if (Object.keys(publicFields).length > 0) {
-      const row = jsonToRow(publicFields);
-      if (Object.keys(row).length > 0) {
-        const { sql, values } = buildUpdate('recons', row, 'id', solveId);
-        await query(sql, values);
-      }
-    }
-  }
+    await run(
+      `INSERT INTO edits (solve_id, fields, edited_at) VALUES (?, ?::jsonb, ?)
+       ON CONFLICT (solve_id) DO UPDATE SET
+         fields = edits.fields || EXCLUDED.fields,
+         edited_at = EXCLUDED.edited_at`,
+      [String(parent.id), enriched, now],
+    );
+  });
 
   await revalidateReconPages(solveId);
   return c.json({ ok: true });
@@ -1276,6 +1300,7 @@ reconRoutes.post('/recon', async (c) => {
   assertReconTextLengths(row);
   normalizeReconScrambleRow(row);
   normalizeReconSolutionRow(row);
+  if (row.record_type === 'timing') Object.assign(row, jsonToRow(EMPTY_RECON_SOLUTION_STATS));
   const errors = validateRow(row);
   if (errors.length > 0) {
     return c.json({ error: 'Validation failed', fields: errors }, 400);
@@ -1296,7 +1321,7 @@ reconRoutes.post('/recon', async (c) => {
 
   // 同选手 + 同打乱:允许提交,但必须带合法 dup_reason 说明原因(重复打乱 / 不同比赛),
   // 否则拒收(前端 check-duplicate 同口径预警 + 弹出二选一选择器)。占位打乱已在 buildDuplicateQuery 豁免。
-  const dup = buildDuplicateQuery(row);
+  const dup = buildDuplicateQuery(row, { viewer: authUser });
   if (dup) {
     const existing = await query<{ id: number }>(dup.sql, dup.params);
     if (existing.length > 0 && !(DUP_REASONS as readonly string[]).includes(String(row.dup_reason ?? ''))) {
@@ -1344,11 +1369,15 @@ reconRoutes.put('/recon/:id', async (c) => {
   // The full edit form contains the alternatives snapshot it loaded. Only the
   // dedicated locked/CAS endpoints may mutate this independently edited array.
   delete row.alternatives;
+  delete row.id;
   assertReconTextLengths(row);
   normalizeReconScrambleRow(row, existing[0].event);
   normalizeReconSolutionRow(row, existing[0]);
   if (Object.keys(row).length === 0) {
     return c.json({ error: 'No valid fields to update' }, 400);
+  }
+  if ((row.record_type ?? existing[0].record_type) === 'timing') {
+    Object.assign(row, jsonToRow(EMPTY_RECON_SOLUTION_STATS));
   }
   const errs = validateRow(row, existing[0]);
   if (errs.length > 0) {
@@ -1374,7 +1403,7 @@ reconRoutes.put('/recon/:id', async (c) => {
 
   // 编辑成与别的复盘同选手 + 同打乱:同样允许,但需合法 dup_reason;排除自身。
   // NOTE: 仅当本次 PUT 带了选手与打乱字段时才判(buildDuplicateQuery 缺字段返回 null)。
-  const dup = buildDuplicateQuery(row, Number(id));
+  const dup = buildDuplicateQuery(row, { viewer: authUser, excludeId: Number(id) });
   if (dup) {
     const existing = await query<{ id: number }>(dup.sql, dup.params);
     if (existing.length > 0 && !(DUP_REASONS as readonly string[]).includes(String(row.dup_reason ?? ''))) {
@@ -1389,7 +1418,18 @@ reconRoutes.put('/recon/:id', async (c) => {
 
   await normalizeReconCompetitionCountry(row, existing[0]);
   const { sql, values } = buildUpdate('recons', row, 'id', id);
-  await query(sql, values);
+  await withTransaction(async run => {
+    const [updated] = await run<{ id: number }>(sql + ' RETURNING id', values);
+    if (!updated) throw new HTTPException(404, { message: 'Not found' });
+    // A partial update must retain unrelated legacy corrections. Include fields
+    // reset to null, which disappear from the normal rowToJson conversion.
+    const keys = reconOverlayKeys(row);
+    await run(
+      `UPDATE edits SET fields = fields - ARRAY[${keys.map(() => '?').join(', ')}]::text[]
+       WHERE solve_id = ? AND jsonb_typeof(fields) = 'object'`,
+      [...keys, String(updated.id)],
+    );
+  });
   await revalidateReconPages(id);
   return c.json({ ok: true });
 });
@@ -1413,13 +1453,16 @@ reconRoutes.delete('/recon/:id', async (c) => {
     }
   }
 
-  await query('DELETE FROM recons WHERE id = ?', [id]);
+  await withTransaction(async run => {
+    const [deleted] = await run<{ id: number }>('DELETE FROM recons WHERE id = ? RETURNING id', [id]);
+    if (deleted) await run('DELETE FROM edits WHERE solve_id = ?', [String(deleted.id)]);
+  });
   await revalidateReconPages(id);
   return c.json({ ok: true });
 });
 
 // ==================== Alternatives (另解) ====================
-// 任何登录用户都可以给 parent solve 投另解;每条另解只有作者(addedById)和 admin 能改/删。
+// 有权查看复盘的登录用户可以投另解;每条另解只有作者(addedById)和 admin 能改/删。
 // 存储:recons.alternatives JSON 列,数组 [{solution, addedById, addedBy, createdAt}, ...]。
 // 操作单元用数组下标(0-based),不分配独立 id。
 
@@ -1450,12 +1493,13 @@ async function alternativesToJson(alts: AlternativeEntry[]) {
   }));
 }
 
-async function updateAlternatives(id: string, update: (alts: AlternativeEntry[]) => void): Promise<AlternativeEntry[]> {
+async function updateAlternatives(id: string, authUser: WcaUser, update: (alts: AlternativeEntry[]) => void): Promise<AlternativeEntry[]> {
   const alts = await withTransaction(async run => {
-    const rows = await run<{ alternatives: string | null }>(
-      'SELECT alternatives FROM recons WHERE id = ? FOR UPDATE', [id],
+    const rows = await run<ReconAccess & { alternatives: string | null }>(
+      'SELECT alternatives, visibility, added_by_id FROM recons WHERE id = ? FOR UPDATE', [id],
     );
     if (!rows.length) throw new HTTPException(404, { message: 'Not found' });
+    if (!mayAccessRecon(rows[0], authUser)) throw new HTTPException(403, { message: 'This reconstruction is private' });
     const raw = rows[0].alternatives;
     let current: AlternativeEntry[] = [];
     if (typeof raw === 'string') {
@@ -1485,7 +1529,7 @@ reconRoutes.post('/recon/:id/alternatives', async (c) => {
   if (!solution) return c.json({ error: 'solution required' }, 400);
   if (Buffer.byteLength(solution, 'utf8') > 65535) return c.json({ error: 'solution too long' }, 400);
 
-  const alts = await updateAlternatives(id, current => {
+  const alts = await updateAlternatives(id, authUser, current => {
     current.push({
       solution,
       ...(solutionHtml ? { solutionHtml } : {}),
@@ -1531,7 +1575,7 @@ reconRoutes.put('/recon/:id/alternatives/:idx', async (c) => {
   if (Buffer.byteLength(solution, 'utf8') > 65535) return c.json({ error: 'solution too long' }, 400);
   if (!Number.isInteger(idx) || idx < 0) return c.json({ error: 'Invalid alternative index' }, 400);
 
-  const alts = await updateAlternatives(id, current => {
+  const alts = await updateAlternatives(id, authUser, current => {
     assertExpectedAlternative(current[idx], body.expected);
     if (!authUser.isAdmin && current[idx].addedById !== authUser.wcaId) {
       throw new HTTPException(403, { message: 'Cannot edit others alternative' });
@@ -1551,7 +1595,7 @@ reconRoutes.delete('/recon/:id/alternatives/:idx', async (c) => {
   if (!Number.isInteger(idx) || idx < 0) return c.json({ error: 'Invalid alternative index' }, 400);
   const body = await c.req.json<{ expected?: unknown }>().catch(() => ({} as { expected?: unknown }));
 
-  const alts = await updateAlternatives(id, current => {
+  const alts = await updateAlternatives(id, authUser, current => {
     assertExpectedAlternative(current[idx], body.expected);
     if (!authUser.isAdmin && current[idx].addedById !== authUser.wcaId) {
       throw new HTTPException(403, { message: 'Cannot delete others alternative' });

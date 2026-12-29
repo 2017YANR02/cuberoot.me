@@ -29,8 +29,7 @@ const VALID_EVENTS = new Set<string>([
 const MAX_PAGE_SIZE = 200;
 const DEFAULT_PAGE_SIZE = 100;
 
-// 大洲筛选:country 入参以 _ 开头 = WCA continent_id。无预算的「大洲名次」,改按世界名次序(走 hrs_*_wr 偏索引)
-// 过滤该大洲国家后取行位置当大洲名次(实测毫秒级,见 EXPLAIN)。
+// 大洲筛选:country 入参以 _ 开头 = WCA continent_id。
 const CONTINENT_IDS = new Set([
   '_Africa', '_Asia', '_Europe', '_North America', '_Oceania', '_South America',
 ]);
@@ -50,8 +49,11 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
   const country = c.req.query('country') ?? '';                 // '' = worldwide; 否则 country.id 或 ISO2
   const type = String(c.req.query('type') ?? 'single').toLowerCase(); // 'single' | 'average'
   const gender = String(c.req.query('gender') ?? 'all').toLowerCase(); // 'all' | 'm' | 'f'
-  const page = Math.max(1, parseInt(c.req.query('page') ?? '1', 10));
-  const size = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(c.req.query('size') ?? String(DEFAULT_PAGE_SIZE), 10)));
+  const pageInput = Number(c.req.query('page'));
+  const sizeInput = Number(c.req.query('size'));
+  const size = Number.isSafeInteger(sizeInput) ? Math.min(MAX_PAGE_SIZE, Math.max(1, sizeInput)) : DEFAULT_PAGE_SIZE;
+  const page = Number.isSafeInteger(pageInput) && Number.isSafeInteger((pageInput - 1) * size)
+    ? Math.max(1, pageInput) : 1;
 
   // ── 校验
   if (!VALID_EVENTS.has(event)) {
@@ -144,8 +146,7 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
   let total: number;
 
   if (continentId) {
-    // 大洲口径:快照无「大洲名次」预算列。按世界名次序(走 hrs_*_wr 偏索引)过滤该大洲国家,
-    // 行位置 = 大洲名次(offset+i+1);可叠加性别(同子集内位置即名次)。实测 5–80ms。
+    // 世界名次已同分并列。用同一索引顺序在过滤后的大洲内重排，分页不能拆散并列名次。
     const genderClause = gender !== 'all' ? 'AND p.gender = ?' : '';
     const params: unknown[] = [event, year, continentId];
     if (gender !== 'all') params.push(gender);
@@ -159,7 +160,7 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
         ${valCol}         AS val,
         s.country_id      AS country_id,
         co.iso2           AS iso2,
-        ${wrCol}          AS world_rank,
+        RANK() OVER (ORDER BY ${wrCol}) AS world_rank,
         0                 AS country_rank,
         ${pageDetails}
       FROM historical_ranks_year_storage s
@@ -295,9 +296,8 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
     page,
     size,
     total,
-    rows: rows.map((r, i) => ({
-      // 大洲口径:行位置即大洲名次(已按世界名次序);国家口径:用预算的国家名次;否则世界名次。
-      rank: continentId ? offset + i + 1 : countryId ? r.country_rank : r.world_rank,
+    rows: rows.map(r => ({
+      rank: Number(countryId ? r.country_rank : r.world_rank),
       wcaId: r.wca_id,
       name: r.name,
       value: r.val,

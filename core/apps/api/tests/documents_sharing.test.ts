@@ -26,6 +26,9 @@ beforeEach(() => {
   vi.clearAllMocks(); row = fixture();
   mocks.query.mockImplementation(async (sql: string, params: unknown[]) => {
     if (sql.includes('m.role AS member_role')) return [{ ...row, member_role: ['owner', 'editor', 'commenter', 'viewer'].includes(String(params[0])) ? params[0] : null }];
+    if (sql.includes('LEFT JOIN LATERAL')) return [{
+      user_key: 'u11', display_name: 'Private Person', wca_id: '2026TEST01', avatar_url: 'secret.jpg', role: 'viewer',
+    }];
     if (sql.includes('editors_can_share = TRUE RETURNING id')) return row.editors_can_share ? [{ id }] : [];
     return [];
   });
@@ -59,6 +62,19 @@ describe('document access policy', () => {
   });
 });
 describe('sharing route', () => {
+  it.each(['document', 'spreadsheet'] as const)('disconnects idle readers immediately after removal from a %s', async kind => {
+    mocks.query.mockResolvedValueOnce([{ ...fixture(), kind, member_role: 'owner' }])
+      .mockResolvedValueOnce([{ user_key: 'viewer' }]);
+    const response = await app.request(`/v1/documents/${id}/members/viewer`, { method: 'DELETE', headers: { Authorization: 'owner' } });
+    expect(response.status).toBe(200);
+    expect(mocks.query.mock.calls[1][1]).toEqual([id, 'viewer']);
+    expect(mocks.closeConnections).toHaveBeenCalledExactlyOnceWith(`document.${id}`);
+  });
+  it('leaves live readers connected when no membership was removed', async () => {
+    const response = await app.request(`/v1/documents/${id}/members/owner`, { method: 'DELETE', headers: { Authorization: 'owner' } });
+    expect(response.status).toBe(404);
+    expect(mocks.closeConnections).not.toHaveBeenCalled();
+  });
   it('saves owner settings and disconnects live sessions to reauthenticate', async () => {
     expect((await put('owner')).status).toBe(200);
     expect(mocks.query.mock.calls[1][1]).toEqual(['admins', 'commenter', false, true, false, id]);
@@ -84,11 +100,51 @@ describe('sharing route', () => {
     expect((await put('owner')).status).toBe(500);
     expect(mocks.closeConnections).not.toHaveBeenCalled();
   });
+  describe.each(['document', 'spreadsheet'] as const)('%s public links', kind => {
+    beforeEach(() => {
+      row.kind = kind;
+      row.general_access = 'anyone';
+      row.general_role = 'editor';
+      row.editors_can_share = true;
+    });
+    it.each(['', 'signed-in', 'viewer', 'commenter'])('never reveals the roster or delegates sharing to a link editor (%s)', async key => {
+      const response = await app.request(`/v1/documents/${id}`, { headers: key ? { Authorization: key } : {} });
+      const result = await response.json();
+      expect(result).toMatchObject({ document: { kind, role: 'editor' }, canManage: false, members: [] });
+      expect(result.document).not.toHaveProperty('ownerKey');
+      expect(mocks.query.mock.calls.some(([sql]) => sql.includes('LEFT JOIN LATERAL'))).toBe(false);
+      if (key) expect((await put(key, { access: 'restricted', role: 'viewer' })).status).toBe(403);
+    });
+    it.each(['owner', 'editor'])('retains sharing details for a named manager (%s)', async key => {
+      const response = await app.request(`/v1/documents/${id}`, { headers: { Authorization: key } });
+      expect(await response.json()).toMatchObject({
+        document: { kind, ownerKey: 'owner' }, canManage: true,
+        members: [{ key: 'u11', name: 'Private Person', role: 'viewer', avatar: 'secret.jpg' }],
+      });
+    });
+    it('hides the roster from named editors without sharing rights', async () => {
+      row.editors_can_share = false;
+      const response = await app.request(`/v1/documents/${id}`, { headers: { Authorization: 'editor' } });
+      expect(await response.json()).toMatchObject({ canManage: false, members: [] });
+    });
+  });
   it('serves anonymous metadata only when link access is enabled', async () => {
     expect((await app.request(`/v1/documents/${id}`)).status).toBe(404);
     row.general_access = 'anyone'; row.general_role = 'commenter';
     const response = await app.request(`/v1/documents/${id}`);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ document: { role: 'commenter' }, canManage: false });
+  });
+});
+
+describe('malformed document and spreadsheet links', () => {
+  it.each([
+    ['GET', ''], ['DELETE', ''], ['PATCH', ''], ['POST', '/seen'], ['PUT', '/subscription'],
+    ['PUT', '/sharing'], ['POST', '/members'], ['PATCH', '/members/u11'], ['DELETE', '/members/u11'],
+  ])('returns 404 before querying PostgreSQL for %s /:id%s', async (method, suffix) => {
+    const response = await app.request('/v1/documents/' + id.slice(1) + suffix, {method, headers:{Authorization:'owner'}});
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({error:'Document not found'});
+    expect(mocks.query).not.toHaveBeenCalled();
   });
 });

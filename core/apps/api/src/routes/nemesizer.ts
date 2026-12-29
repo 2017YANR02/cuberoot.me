@@ -71,7 +71,7 @@ nemesizerRoutes.get('/nemesizer/person', (c) => {
   }, 200, { 'Cache-Control': CACHE_HEADER });
 });
 
-// GET /v1/nemesizer/nemeses?wcaId=2009ZEMD01&view=myNem&scope=world&show=people
+// GET /v1/nemesizer/nemeses?wcaId=2009ZEMD01&view=myNem&scope=world&order=id&direction=up
 nemesizerRoutes.get('/nemesizer/nemeses', (c) => {
   const ds = requireReady();
   if ('error' in ds) return c.json({ error: ds.error }, ds.status);
@@ -94,6 +94,19 @@ nemesizerRoutes.get('/nemesizer/nemeses', (c) => {
     const iso = ds.persons[r.personIdx].countryIso2;
     if (iso) countryTally[iso] = (countryTally[iso] ?? 0) + 1;
   }
+
+  // Sort the full result before truncation, with a stable secondary key for ties.
+  const order = c.req.query('order') ?? 'id';
+  const sign = c.req.query('direction') === 'down' ? -1 : 1;
+  scoped.sort(({ personIdx: a }, { personIdx: b }) => {
+    const diff = order === 'name' ? ds.persons[a].name.localeCompare(ds.persons[b].name)
+      : order === 'nemeses' ? ds.counts.nemesisCount[a] - ds.counts.nemesisCount[b]
+      : order === 'nemesized' ? ds.counts.nemesizedCount[a] - ds.counts.nemesizedCount[b]
+      : 0;
+    if (diff) return sign * diff;
+    const byId = ds.persons[a].wcaId.localeCompare(ds.persons[b].wcaId);
+    return order === 'id' ? sign * byId : byId;
+  });
 
   const truncated = scoped.length > MAX_RESULTS;
   const top = scoped.slice(0, MAX_RESULTS).map(r => {

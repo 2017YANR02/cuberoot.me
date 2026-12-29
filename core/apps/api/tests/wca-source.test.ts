@@ -164,6 +164,21 @@ describe('shared public WCA read budgets', () => {
     expect(id).toBe(93);
   });
 
+  it('refreshes a Sunday schedule while it is still Sunday in the Americas', async () => {
+    const { wcaScheduleRoutes } = await import('../src/routes/wca_schedule');
+    query.mockResolvedValue([{ fetched_at: new Date(0), data: { title: 'previous' }, end_date: '2026-12-13' }]);
+    vi.setSystemTime(new Date('2026-12-14T02:00:00Z'));
+    const ongoing = await wcaScheduleRoutes.request('/wca/comp/West2026/schedule');
+    expect(ongoing.headers.get('x-cache')).toBe('STALE');
+    expect(ongoing.headers.get('cache-control')).not.toContain('s-maxage=86400');
+    expect(request).toHaveBeenCalledOnce();
+
+    vi.setSystemTime(new Date('2026-12-14T12:00:00Z'));
+    const past = await wcaScheduleRoutes.request('/wca/comp/West2026/schedule');
+    expect(past.headers.get('x-cache')).toBe('HIT');
+    expect(past.headers.get('cache-control')).toContain('s-maxage=86400');
+  });
+
   it('shares a WCIF between the schedule and reminder checks, never authorizes delivery with stale data', async () => {
     const { wcaScheduleRoutes } = await import('../src/routes/wca_schedule');
     const { addCompetitionMilestones } = await import('../src/utils/competition_milestone_schedule');

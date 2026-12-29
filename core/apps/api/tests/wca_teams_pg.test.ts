@@ -33,10 +33,15 @@ describe.skipIf(!databaseUrl)('multiple WCA teams against PostgreSQL', () => {
     await mocks.db.unsafe(`CREATE TABLE wca_persons(wca_id VARCHAR(10) PRIMARY KEY, name TEXT, country_id TEXT);
       CREATE TABLE wca_countries(id TEXT PRIMARY KEY, iso2 TEXT);
       CREATE TABLE wca_person_ranks(wca_id TEXT, is_avg BOOLEAN, ranks_world INTEGER[]);
-      CREATE TABLE wca_person_results(wca_id TEXT, event_id TEXT, average INTEGER, best INTEGER, comp_id TEXT, round_type_id TEXT, pos INTEGER);
+      CREATE TABLE wca_person_results(wca_id TEXT, event_id TEXT, average INTEGER, best INTEGER, comp_id TEXT, round_type_id TEXT, pos INTEGER, dual_round_pos INTEGER);
       INSERT INTO wca_persons VALUES ('2019WANY36', 'Yiheng Wang', 'China'), ('2023GENG02', 'Xuanyi Geng', 'China');
       INSERT INTO wca_countries VALUES ('China', 'CN');
-      INSERT INTO wca_person_results VALUES ('2019WANY36', '333', 351, 277, 'A', 'f', 1), ('2023GENG02', '333', 367, 251, 'A', 'f', 2);`);
+      INSERT INTO wca_person_results VALUES ('2019WANY36', '333', 351, 277, 'A', 'f', 1, NULL),
+        ('2023GENG02', '333', 367, 251, 'A', 'f', 2, NULL),
+        ('2019WANY36', '222', -1, 310, 'B', 'c', 1, NULL),
+        ('2019WANY36', '222', 500, 351, 'C', 'b', 1, NULL),
+        ('2019WANY36', '333bf', -1, -1, 'D', 'f', 1, NULL),
+        ('2019WANY36', '222', 450, 300, 'E', 'f', 1, 2);`);
     await mocks.db.unsafe(await migration('0268_wca_teams'));
     await mocks.db.unsafe(await migration('0305_wca_team_members_without_wca'));
     await mocks.db.unsafe(`INSERT INTO wca_person_teams(wca_id, team_id) VALUES ('2019WANY36', 2), ('2023GENG02', 1);
@@ -71,6 +76,7 @@ describe.skipIf(!databaseUrl)('multiple WCA teams against PostgreSQL', () => {
     expect(all.total).toBe(4); // Two WCA people plus two distinct non-WCA members with the same name.
     expect(all.members).toHaveLength(1);
     expect(all.members[0].wcaId).toBe('2019WANY36');
+    expect(all.members[0].championshipCount).toBe(2);
     expect(all.members[0].teams.map((team: { name: string }) => team.name)).toEqual(['魔域', 'Cubicle']);
     const second = await (await call('?directory=1&size=1&page=2')).json();
     expect(second.members[0].wcaId).toBe('2023GENG02');

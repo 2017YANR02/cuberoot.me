@@ -6,9 +6,10 @@
  *
  * 表 `alg_submissions` schema 见 server-deploy 文档 / .password.md 旁的迁移说明。
  */
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { withAlgWrite, assertNoExistingAlg } from '../utils/alg_duplicates.js';
+import { algId, algObject } from '../utils/alg_input.js';
 import { getIp } from '../utils/analytics_helpers.js';
 import { query } from '../db/connection.js';
 import {
@@ -67,6 +68,15 @@ const ALG_MAX_BYTES = 4096;
 const NOTES_MAX_BYTES = 1024;
 const ALG_TAG_SET = new Set<string>(ALG_TAGS);
 
+async function submissionInput(c: Context) {
+  const { alg, notes, caseName, tags } = await algObject(c);
+  if (typeof alg !== 'string' || (notes != null && typeof notes !== 'string')
+    || (caseName != null && typeof caseName !== 'string')) {
+    throw new HTTPException(400, { message: 'invalid submission fields' });
+  }
+  return { alg, notes, caseName, tags };
+}
+
 function parseTags(value: unknown): { tags?: AlgTag[]; error?: 'invalid_tags' } {
   if (value === undefined) return {};
   if (!Array.isArray(value) || value.some(tag => typeof tag !== 'string' || !ALG_TAG_SET.has(tag))) {
@@ -120,7 +130,8 @@ algRoutes.get('/alg/submissions/admin/unread', async (c) => {
 algRoutes.get('/alg/submissions/admin/recent', async (c) => {
   c.header('Cache-Control', 'no-store');
   await requireAdmin(c);
-  const limit = Math.min(50, Math.max(1, Number(c.req.query('limit') ?? 30)));
+  const requested = Number(c.req.query('limit') ?? 30);
+  const limit = Number.isSafeInteger(requested) ? Math.min(50, Math.max(1, requested)) : 30;
   const rows = await query<AlgSubmissionRow>(
     'SELECT * FROM alg_submissions ORDER BY id DESC LIMIT ?',
     [limit],
@@ -148,9 +159,12 @@ algRoutes.post('/alg/:puzzle/:set/:case/submit', async (c) => {
 
   const puzzle = c.req.param('puzzle');
   const setSlug = c.req.param('set');
-  const caseName = normalizeCaseNameForSet(puzzle, setSlug, decodeURIComponent(c.req.param('case')));
-  const body = await c.req.json<{ alg?: string; notes?: string; tags?: unknown }>();
-  const submittedAlg = (body.alg ?? '').trim();
+  const caseName = normalizeCaseNameForSet(puzzle, setSlug, c.req.param('case'));
+  if (!caseName.trim() || caseName.length > 128 || puzzle.length > 20 || setSlug.length > 100) {
+    return c.json({ error: 'invalid puzzle, set or case name' }, 400);
+  }
+  const body = await submissionInput(c);
+  const submittedAlg = body.alg.trim();
   const alg = puzzle === '3x3' ? canonicalize3x3WideMoves(submittedAlg) : submittedAlg;
   const notes = (body.notes ?? '').trim() || null;
   const tagInput = parseTags(body.tags);
@@ -182,11 +196,10 @@ algRoutes.put('/alg/submissions/:id', async (c) => {
   checkRateLimit(getIp(c));
   const user = await requireAuth(c);
 
-  const id = Number(c.req.param('id'));
-  if (!Number.isFinite(id)) return c.json({ error: 'invalid id' }, 400);
+  const id = algId(c.req.param('id'), 2147483647);
 
-  const body = await c.req.json<{ alg?: string; notes?: string; caseName?: string; tags?: unknown }>();
-  const submittedAlg = (body.alg ?? '').trim();
+  const body = await submissionInput(c);
+  const submittedAlg = body.alg.trim();
   const notes = (body.notes ?? '').trim() || null;
   const tagInput = parseTags(body.tags);
   if (!submittedAlg) return c.json({ error: 'alg required' }, 400);
@@ -239,8 +252,7 @@ algRoutes.delete('/alg/submissions/:id', async (c) => {
   checkRateLimit(getIp(c));
   const user = await requireAuth(c);
 
-  const id = Number(c.req.param('id'));
-  if (!Number.isFinite(id)) return c.json({ error: 'invalid id' }, 400);
+  const id = algId(c.req.param('id'), 2147483647);
 
   const rows = await query<AlgSubmissionRow>('SELECT author_id FROM alg_submissions WHERE id = ?', [id]);
   if (rows.length === 0) return c.json({ error: 'Not found' }, 404);

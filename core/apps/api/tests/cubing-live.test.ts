@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fixture from './fixtures/cubing-live-xian.json';
 import { cubingRoundMeta, normalizeCubingRound } from '@cuberoot/shared/cubing-live';
@@ -40,6 +41,38 @@ describe('upcoming competition snapshots', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(saved);
     expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('keeps a tied European record above NR in the registration ranking', async () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE wca_results_flat (wca_id, event_id, is_avg, value, comp_date, record_tag);
+      INSERT INTO wca_results_flat VALUES
+        ('2020TEST01', '333', 0, 500, '2020-01-01', 'NR'),
+        ('2020TEST01', '333', 0, 500, '2020-01-02', 'ER'),
+        ('2020TEST01', '333', 0, 510, '2020-01-03', 'WR');`);
+    vi.mocked(query).mockImplementation(async (sql, params) => {
+      if (sql.includes('FROM wca_competitions')) return [{ start_date: startDate, end_date: startDate }];
+      if (!sql.includes('FROM wca_results_flat')) return [];
+      // One person/event/type group. SQLite can execute the actual ordering with LIMIT 1.
+      const statement = sql.replace(/DISTINCT ON \([^)]+\)/, '') + ' LIMIT 1';
+      return db.prepare(statement).all(...(params ?? []).map(String));
+    });
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('/wcif/public')) return Response.json({
+        name: 'European records', persons: [{ registrantId: 1, wcaId: '2020TEST01',
+          registration: { status: 'accepted', eventIds: ['333'] } }],
+      });
+      if (url.endsWith('/results')) return Response.json([]);
+      if (url.includes('api.cubing.com/competitions?')) return Response.json({ data: [], total: 0, skip: 0 });
+      if (url.includes('live.worldcubeassociation.org/api')) return Response.json({ data: { competitions: [] } });
+      return Response.json({ name: 'European records' });
+    });
+    try {
+      const response = await cubingLiveRoutes.request('/cubing-live/UpcomingEuropeanRecords');
+      expect(await response.json()).toMatchObject({
+        personalRecords: { '2020TEST01': { '333': { single: 500, singleTag: 'ER' } } },
+      });
+    } finally { db.close(); }
   });
 
   it('serves the expired roster through JSON and SSE while one refresh writes the replacement', async () => {

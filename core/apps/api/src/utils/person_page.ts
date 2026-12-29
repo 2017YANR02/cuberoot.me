@@ -1,3 +1,5 @@
+import { medalPlace } from '@cuberoot/shared/wca-round';
+
 /**
  * 选手页 profile 的组装(纯函数,便于对着 WCA 官网响应做 parity 测试)。
  *
@@ -20,18 +22,13 @@ export interface MirrorResultRow {
   average: number;
   round_type_id?: string;
   pos?: number;
+  dual_round_pos?: number | null;
 }
-
-// 决赛轮(含合并决赛 c / combined-b)的前三名才算奖牌 —— 与前端 podium.ts 同一条规则。
-// 口径实测:2017YANR02 按此得 1 银 3 铜,与官网 profile.medals 一致;而 wca_fs_medals
-// (fun-stats 那张)是另一套口径(2 银 5 铜),不能拿来填这个字段。
-export const FINAL_ROUND_TYPES = new Set(['f', 'c', 'b']);
 
 export function countMedals(results: MirrorResultRow[]): { gold: number; silver: number; bronze: number } {
   let gold = 0, silver = 0, bronze = 0;
   for (const r of results) {
-    if (!FINAL_ROUND_TYPES.has(r.round_type_id ?? '')) continue;
-    const pos = r.pos ?? 0;
+    const pos = medalPlace(r);
     if (pos === 1) gold++;
     else if (pos === 2) silver++;
     else if (pos === 3) bronze++;
