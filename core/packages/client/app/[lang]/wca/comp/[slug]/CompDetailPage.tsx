@@ -40,7 +40,7 @@ import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import '@cuberoot/timer-ui/compact-select.css';
 import { stripRecordNewsPrefix } from '@/lib/record-news';
 import { countryFlag } from '@cuberoot/shared/record-news';
-import { eventDisplayName } from '@/lib/wca-events';
+import { eventDisplayName, eventProseName } from '@/lib/wca-events';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { countryToIso2, loadCompCountries, loadFlagData, compFlagIso2 } from '@/lib/country-flags';
@@ -3661,21 +3661,37 @@ export function CuberModal({ number, data, isZh, pbMap, changeMap, personal = fa
     return parts;
   }
   const u = data.users[String(number)];
-  const rows = useMemo(() => {
+  // Index the displayed results once. A keystroke must not re-rank every round.
+  const groups = useMemo(() => {
     if (!u) return [];
-    const out: { ev: EventMeta; rd: RoundMeta; result: LiveResult }[] = [];
-    for (const ev of data.events) {
-      const evRows: { ev: EventMeta; rd: RoundMeta; result: LiveResult }[] = [];
-      for (const rd of ev.rs) {
+    return data.events.flatMap(ev => {
+      const entries = ev.rs.flatMap(rd => {
         const arr = data.resultsByRound[roundKey(ev.i, rd.i)] || [];
-        const hit = arr.find(r => r.n === number);
-        if (hit) evRows.push({ ev, rd, result: hit });
-      }
-      evRows.reverse();
-      out.push(...evRows);
-    }
-    return out;
-  }, [u, data, number]);
+        const result = arr.find(r => r.n === number);
+        if (!result) return [];
+        const atts = trimEmptyAttempts(result.v);
+        const place = computeRoundPlaceForCompetitor(arr, number, rd.f, data.users, changeMap) ?? '-';
+        const best = formatLive(result.b, ev.i, false);
+        const showAvg = shouldShowRoundAverage(ev.i, rd.f);
+        const average = showAvg ? formatLive(effectiveAvg(result), ev.i, true) : '';
+        const fields = [roundLabel(rd.i), rd.name, roundDisplayName(rd.name, true), String(place),
+          best, average, ...atts.map(v => formatLive(v, ev.i, false))].filter(Boolean).map(text => text.toLowerCase());
+        return [{ rd, result, place, best, average, showAvg, atts, fields }];
+      }).reverse();
+      if (!entries.length) return [];
+      const aoxr = summarizeAoxr(ev.i, entries.map(en => ({
+        round_type_id: en.rd.i, average: en.result.a,
+      })), ev.rs.map(rd => rd.i));
+      const names = [ev.i, ev.name, eventDisplayName(ev.i, true), eventDisplayName(ev.i, false), eventProseName(ev.i, false)];
+      if (aoxr && aoxr.x > 1) names.push(`Ao${aoxr.x}R`, formatWcaResult(aoxr.value, ev.i, 'average'));
+      return [{ ev, entries, aoxr, names: names.filter(Boolean).map(name => name.toLowerCase()) }];
+    });
+  }, [u, data, number, changeMap, isZh]);
+  const visibleGroups = !query ? groups : groups.flatMap(group => {
+    if (group.names.some(name => name.includes(query))) return [group];
+    const entries = group.entries.filter(row => row.fields.some(field => field.includes(query)));
+    return entries.length ? [{ ...group, entries, aoxr: null }] : [];
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -3685,16 +3701,6 @@ export function CuberModal({ number, data, isZh, pbMap, changeMap, personal = fa
 
   if (!u && !personal) return null;
   const pb = u ? pbMap[u.wcaid] ?? null : null;
-
-  const groups: { ev: EventMeta; entries: typeof rows }[] = [];
-  let cur: { ev: EventMeta; entries: typeof rows } | null = null;
-  for (const row of rows) {
-    if (!cur || cur.ev.i !== row.ev.i) {
-      cur = { ev: row.ev, entries: [] };
-      groups.push(cur);
-    }
-    cur.entries.push(row);
-  }
 
   async function handleDownload() {
     const node = cardRef.current;
@@ -3775,19 +3781,16 @@ export function CuberModal({ number, data, isZh, pbMap, changeMap, personal = fa
         <div className="comp-modal-body" data-table-scroll>
           {loading ? (
             <div className="comp-empty" role="status"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>
-          ) : groups.length === 0 ? (
-            <div className="comp-empty">{personal
+          ) : visibleGroups.length === 0 ? (
+            <div className="comp-empty">{personal && !query
               ? tr({ zh: '本场比赛暂无你的成绩', en: 'No results for you at this competition yet' })
               : tr({ zh: '暂无成绩', en: 'No results' })}</div>
           ) : (
-            groups.map(g => {
-              const aoxr = summarizeAoxr(g.ev.i, g.entries.map(en => ({
-                round_type_id: en.rd.i,
-                average: en.result.a,
-              })), g.ev.rs.map(rd => rd.i));
+            visibleGroups.map(g => {
+              const { aoxr } = g;
               // mo3/bo3 项目只出实际把数列,不渲染空的 4/5(与主成绩表同口径)
               const attemptCount = g.entries.reduce(
-                (m, en) => Math.max(m, formatAttemptCount(en.rd.f), trimEmptyAttempts(en.result.v).length),
+                (m, en) => Math.max(m, formatAttemptCount(en.rd.f), en.atts.length),
                 1,
               );
               return (
@@ -3807,29 +3810,24 @@ export function CuberModal({ number, data, isZh, pbMap, changeMap, personal = fa
                   </thead>
                   <tbody>
                     {g.entries.map(en => {
-                      const { result } = en;
-                      const showAvg = shouldShowRoundAverage(en.ev.i, en.rd.f);
+                      const { result, showAvg, atts, place, best, average } = en;
                       const { singleRank, averageRank } = classifyPr(result, pb);
                       const singleBadge = prBadgeFor(singleRank);
                       const averageBadge = prBadgeFor(averageRank);
-                      const arr = data.resultsByRound[roundKey(en.ev.i, en.rd.i)] || [];
-                      // 名次与成绩表同口径:按赛制(盲拧 bo3/bo5 按单次)及成绩变更覆盖层订正后的值重排再取竞赛名次。
-                      const atts = trimEmptyAttempts(result.v);
-                      const place = computeRoundPlaceForCompetitor(arr, number, en.rd.f, data.users, changeMap) ?? '-';
                       return (
                         <tr
-                          key={`${en.ev.i}:${en.rd.i}`}
+                          key={`${g.ev.i}:${en.rd.i}`}
                           className="comp-modal-row-clickable"
-                          onClick={() => onSelectRound(en.ev.i, en.rd.i)}
+                          onClick={() => onSelectRound(g.ev.i, en.rd.i)}
                         >
                           <td>{highlight(roundLabel(en.rd.i))}</td>
                           <td>{highlight(place)}</td>
                           <td>
-                            {highlight(formatLive(result.b, result.e, false))}
+                            {highlight(best)}
                             <ResultRecordBadge tag={result.sr} keatoned={result.sk} iso2={regionToIso2(u?.region ?? '')} fallback={singleBadge} eventId={result.e} isAvg={false} />
                           </td>
                           <td>
-                            {showAvg ? highlight(formatLive(effectiveAvg(result), result.e, true)) : ''}
+                            {highlight(average)}
                             {showAvg && <ResultRecordBadge tag={String(result.ar || '')} keatoned={result.ak} iso2={regionToIso2(u?.region ?? '')} fallback={averageBadge} eventId={result.e} isAvg />}
                           </td>
                           {Array.from({ length: attemptCount }).map((_, i) => (
