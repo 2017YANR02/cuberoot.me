@@ -420,6 +420,37 @@ describe('online competition views', () => {
     expect(host.textContent).toContain('已取消');
   });
 
+  it.each([
+    { status: 'completed' }, { status: 'cancelled' }, { finishedAt: '2020-01-01T00:00:00Z', autoFinish: true },
+    { endsAt: '2020-01-01T00:00:00Z' }, { finalizedAt: '2020-01-01T00:00:00Z', autoFinish: true },
+  ])('stops signed-in detail and roster polling after closure %#', async closed => {
+    vi.useFakeTimers();
+    api.user = { uid: 7 };
+    const item = fixture('closed', { supervisorPool: true, ...closed });
+    api.getOnlineCompetition.mockResolvedValue({ competition: item });
+    await render(item.id);
+    expect(api.listCompetitionRegistrations).toHaveBeenCalled();
+    api.getOnlineCompetition.mockClear();
+    api.listCompetitionRegistrations.mockClear();
+    await act(async () => { await vi.advanceTimersByTimeAsync(46_000); });
+    expect(api.getOnlineCompetition).not.toHaveBeenCalled();
+    expect(api.listCompetitionRegistrations).not.toHaveBeenCalled();
+  });
+
+  it('keeps active detail polling until the next refresh reports completion', async () => {
+    vi.useFakeTimers();
+    api.user = { uid: 7 };
+    const item = fixture('ongoing');
+    api.getOnlineCompetition.mockResolvedValueOnce({ competition: item })
+      .mockResolvedValue({ competition: { ...item, status: 'completed' } });
+    await render(item.id);
+    api.getOnlineCompetition.mockClear();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(api.getOnlineCompetition).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(45_000); });
+    expect(api.getOnlineCompetition).toHaveBeenCalledTimes(1);
+  });
+
   it('updates the registration countdown without rendering the competition list between status changes', async () => {
     vi.useFakeTimers();
     const now = Date.now();
