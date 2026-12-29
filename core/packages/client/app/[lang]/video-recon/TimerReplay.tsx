@@ -128,6 +128,12 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
       void element.play().catch(() => { if (!cancelled) setPlaying(false); });
     }
     let animation = requestAnimationFrame(function tick(now) {
+      // During an asynchronous rewind the old final timestamp and ended flag
+      // can both remain visible until the browser finishes seeking.
+      if (element?.seeking) {
+        animation = requestAnimationFrame(tick);
+        return;
+      }
       const next = Math.min(end, element ? element.currentTime + fileOrigin : origin + (now - wall) * speed / 1000);
       setPosition(next);
       if (next < end && !element?.ended) animation = requestAnimationFrame(tick);
