@@ -5,7 +5,7 @@ import { useTimerConfirm } from './TimerConfirmDialog';
 import MoreToggle from './MoreToggle';
 import type { TimerOverlayControlProps } from './timer-overlay-control';
 
-import { Fragment, useContext, useEffect, useMemo, useRef, useState, useLayoutEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
+import { Fragment, useId, useContext, useEffect, useMemo, useRef, useState, useLayoutEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import LazyVisible from './recon/LazyVisible';
 import { HistoryPositionContext } from './TimerResultsTabs';
 import { X, CheckSquare, Trash2, MoreVertical } from 'lucide-react';
@@ -305,6 +305,7 @@ export function TimerHistoryWorkspace({
   }, [desktopCommands, isMobile, onQuickComment, onQuickDelete, onQuickPenalty, quickMenuLabels, onCopyText, viewportBottomInset, quickMenuOpen, onQuickMenuOpenChange]);
 
   // Structured filters
+  const filterId = useId();
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -335,6 +336,9 @@ export function TimerHistoryWorkspace({
   // The panel only ever shows one event's history, so per-event decisions can
   // be made from the first solve.
   const panelEvent = solves.length > 0 ? solves[0].event : null;
+  const isFmc = panelEvent === '333fm';
+  // Match the recognition scope in CfopCaseStatsPanel, including when switching events.
+  const showCases = panelEvent === '333';
   // MBLD ranks on points, not time — a rolling mean of its attempt durations is
   // a garbage number, so the columns are dropped rather than filled with one.
   const visibleStatColumns = rollingStatColumnsForEvent(panelEvent, rollingStatColumns);
@@ -353,12 +357,12 @@ export function TimerHistoryWorkspace({
     timeMin,
     timeMax,
     penalties: penaltySet,
-    ollCase: ollFilter,
-    pllCase: pllFilter,
+    ollCase: showCases ? ollFilter : '',
+    pllCase: showCases ? pllFilter : '',
     tags: tagSet,
   }, tagsById), [
     solves, query, dateFrom, dateTo, timeMin, timeMax,
-    penaltySet, ollFilter, pllFilter, tagSet, tagsById,
+    penaltySet, showCases, ollFilter, pllFilter, tagSet, tagsById,
   ]);
   const filteredReversed = historyFilterResult.solves;
   const activeFilterCount = historyFilterResult.activeStructuredFilterCount;
@@ -794,35 +798,39 @@ export function TimerHistoryWorkspace({
             />
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
               <div>
-                <label style={labelStyle}>{tr({ zh: '最短 (秒)', en: 'Min (s)' })}</label>
+                <label htmlFor={`${filterId}-min`} style={labelStyle}>
+                  {isFmc ? tr({ zh: '最少步数', en: 'Min moves' }) : tr({ zh: '最短 (秒)', en: 'Min (s)' })}
+                </label>
                 <input
+                  id={`${filterId}-min`}
                   autoComplete="off"
                   type="text"
-                  inputMode="decimal"
+                  inputMode={isFmc ? "numeric" : "decimal"}
                   value={timeMin}
                   onChange={(e) => setTimeMin(e.target.value)}
-                  placeholder="5.0"
+                  placeholder={isFmc ? "20" : "5.0"}
                   style={inputStyle}
                 />
               </div>
               <div>
-                <label style={labelStyle}>{tr({ zh: '最长 (秒)', en: 'Max (s)'
-                })}</label>
+                <label htmlFor={`${filterId}-max`} style={labelStyle}>
+                  {isFmc ? tr({ zh: '最多步数', en: 'Max moves' }) : tr({ zh: '最长 (秒)', en: 'Max (s)' })}
+                </label>
                 <input
+                  id={`${filterId}-max`}
                   autoComplete="off"
                   type="text"
-                  inputMode="decimal"
+                  inputMode={isFmc ? "numeric" : "decimal"}
                   value={timeMax}
                   onChange={(e) => setTimeMax(e.target.value)}
-                  placeholder="20.0"
+                  placeholder={isFmc ? "40" : "20.0"}
                   style={inputStyle}
                 />
               </div>
             </div>
             <div>
-              <label style={labelStyle}>{tr({ zh: '罚时', en: 'Penalty'
-            })}</label>
-              <div style={{ display: 'flex', gap: 4 }}>
+              <span id={`${filterId}-penalty`} style={labelStyle}>{tr({ zh: '罚时', en: 'Penalty' })}</span>
+              <div role="group" aria-labelledby={`${filterId}-penalty`} style={{ display: 'flex', gap: 4 }}>
                 {TIMER_HISTORY_PENALTIES.map(p => {
                   const label = p === 'ok' ? 'OK' : p;
                   const active = penaltySet.has(p);
@@ -844,10 +852,11 @@ export function TimerHistoryWorkspace({
                 })}
               </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+            {showCases && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
               <div>
-                <label style={labelStyle}>{tr({ zh: 'OLL 公式', en: 'OLL case' })}</label>
+                <label htmlFor={`${filterId}-oll`} style={labelStyle}>{tr({ zh: 'OLL 公式', en: 'OLL case' })}</label>
                 <input
+                  id={`${filterId}-oll`}
                   autoComplete="off"
                   type="text"
                   value={ollFilter}
@@ -857,8 +866,9 @@ export function TimerHistoryWorkspace({
                 />
               </div>
               <div>
-                <label style={labelStyle}>{tr({ zh: 'PLL 公式', en: 'PLL case' })}</label>
+                <label htmlFor={`${filterId}-pll`} style={labelStyle}>{tr({ zh: 'PLL 公式', en: 'PLL case' })}</label>
                 <input
+                  id={`${filterId}-pll`}
                   autoComplete="off"
                   type="text"
                   value={pllFilter}
@@ -867,7 +877,7 @@ export function TimerHistoryWorkspace({
                   style={inputStyle}
                 />
               </div>
-            </div>
+            </div>}
             <TimerHistoryTagFilter
               language={tagLanguage}
               legend={tr({ zh: '标签', en: 'Tags' })}
