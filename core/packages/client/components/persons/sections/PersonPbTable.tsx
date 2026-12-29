@@ -2,6 +2,7 @@
 
 import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Trash2 } from '@app-foundation/icons/lucide';
 import {
@@ -88,6 +89,8 @@ export default function PersonPbTable({ wcaId, isZh, onVisibilityControlChange }
   const [collection, setCollection] = useState<PbCollection | null>(null);
   const communityDisabled = useInstalledCommunityDisabled();
   const canEditRecords = canManage && (!communityDisabled || collection?.profile.isPublic === false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retryRevision, retry] = useWcaRetry();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -122,17 +125,18 @@ export default function PersonPbTable({ wcaId, isZh, onVisibilityControlChange }
 
   const loadCollection = async (signal?: AbortSignal) => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const data = isOwner
         ? await fetchMyPbs(signal)
         : isAdmin
           ? await fetchManagedPbs(wcaId, signal)
           : await fetchPbPerson(wcaId, signal);
-      setCollection(canManage || data.profile.isPublic ? data : null);
-    } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
+      if (!signal?.aborted) setCollection(canManage || data?.profile.isPublic ? data : null);
+    } catch {
+      if (!signal?.aborted) {
         setCollection(null);
-        if (canManage) setError(friendlyError());
+        setLoadFailed(true);
       }
     } finally {
       if (!signal?.aborted) setLoading(false);
@@ -148,7 +152,7 @@ export default function PersonPbTable({ wcaId, isZh, onVisibilityControlChange }
     return () => controller.abort();
     // Reload when the viewed person or signed-in WCA identity changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canManage, isAdmin, isOwner, wcaId]);
+  }, [canManage, isAdmin, isOwner, wcaId, retryRevision]);
 
   const recordsByEvent = useMemo(() => {
     const grouped = new Map<string, Map<string, PbRecord>>();
@@ -312,6 +316,12 @@ export default function PersonPbTable({ wcaId, isZh, onVisibilityControlChange }
   };
 
   const title = t('个人最好成绩', 'Personal Bests');
+
+  if (loadFailed) return (
+    <section className="wp-card wp-pr-card wp-pb-card" aria-label={title}>
+      <WcaLoadError className="wp-pb-error" onRetry={retry} />
+    </section>
+  );
 
   return (
     <section className="wp-card wp-pr-card wp-pb-card" aria-label={title}>

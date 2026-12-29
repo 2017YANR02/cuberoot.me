@@ -142,7 +142,8 @@ export default function PersonStudents({ teacherWcaId, teacherCountryIso2, isZh,
     setStudentMeta(new Map());
     setStudentMetaKey('');
     if (!ids.length) return;
-    void fetchStudentMetadata(ids, request.signal).then(summaries => {
+    // Fall back to the known teaching relations if enrichment fails.
+    void fetchStudentMetadata(ids, request.signal).catch(() => new Map<string, StudentMeta>()).then(summaries => {
       if (request.signal.aborted) return;
       setStudentMeta(summaries);
       setStudentMetaKey(studentIdsKey);

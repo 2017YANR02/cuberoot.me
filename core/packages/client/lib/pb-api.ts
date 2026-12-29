@@ -48,11 +48,13 @@ export async function fetchMyPbs(signal?: AbortSignal): Promise<PbCollection> {
   }));
 }
 
-export async function fetchPbPerson(wcaId: string, signal?: AbortSignal): Promise<PbCollection> {
-  return handleApi(await sessionFetch(apiUrl(`/v1/pb/person/${encodeURIComponent(wcaId)}`), {
+export async function fetchPbPerson(wcaId: string, signal?: AbortSignal): Promise<PbCollection | null> {
+  const response = await sessionFetch(apiUrl(`/v1/pb/person/${encodeURIComponent(wcaId)}`), {
     cache: 'no-store',
     signal,
-  }));
+  });
+  // The public endpoint deliberately returns 404 for private or absent profiles.
+  return response.status === 404 ? null : handleApi<PbCollection>(response);
 }
 
 export async function fetchManagedPbs(wcaId: string, signal?: AbortSignal): Promise<PbCollection> {
