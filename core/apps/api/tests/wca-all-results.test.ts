@@ -33,3 +33,16 @@ it.each([
   expect(response.status).toBe(400);
   expect(query).not.toHaveBeenCalled();
 });
+
+it.each([
+  'all-results?event=333&group=result',
+  'all-results?event=333&group=person',
+  'persons-directory?name=full',
+])('returns the same continent as both paged queries in %s', async route => {
+  query.mockReset().mockResolvedValue([]);
+  const response = await wcaStatsExtraRoutes.request('/wca/' + route + '&country=_North%20America');
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ country: '_North America', total: 0 });
+  expect(query).toHaveBeenCalledTimes(2);
+  for (const [, params] of query.mock.calls) expect(params).toContain('_North America');
+});
