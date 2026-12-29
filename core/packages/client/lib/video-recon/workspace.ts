@@ -793,7 +793,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     if(state.searchCleanup&&(!Number.isFinite(state.searchCleanupTolerance)||state.searchCleanupTolerance<0||state.searchCleanupTolerance>1)){
       state.searchError="Cleanup color tolerance must be between 0 and 1.";return;
     }
-    const token = generation;
+    const token = generation, review = state.fileReviewId;
+    const activeReview = () => token === generation && review === state.fileReviewId && !disposed;
     // The timer displays the result against the original movie; it does not export detector diagnostics.
     const omitDiagnostics = !!state.recordingReview || !!onReviewFile && state.sourceKind === 'video';
     // A retry without a supplied scramble must not silently relax a known opening.
@@ -812,7 +813,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       return true;
     };
     moveSearch = new MoveSearch(baseUrl, config, async (value) => {
-      if (token !== generation || disposed) return;
+      if (!activeReview()) return;
       if (value.opening_diagnostic && value.status !== 'solved' && value.status !== 'already_solved' && tryResampling(value)) return;
       if (retry) {
         // The second pass gets no scramble. Do not show its solution for a
@@ -820,7 +821,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         if (state.initialScramble.trim() && (value.status === 'solved' || value.status === 'already_solved')) {
           const active = moveSearch;
           const aligned = await alignKnownOpening(state.initialScramble, value).catch(() => undefined);
-          if (token !== generation || disposed || active !== moveSearch) return;
+          if (!activeReview() || active !== moveSearch) return;
           value = aligned ?? { ...value, status: 'exhausted', steps: [], solved_frame_index: null,
             inferred_scramble: undefined, unprocessed_steps: undefined, inference_failure: 'no_supported_opening' };
         }
@@ -839,7 +840,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         }
         void finishMoveSearch();
       }
-    }, message => { if (token === generation) {
+    }, message => { if (activeReview()) {
       if (tryResampling(state.searchResult, message)) return;
       state.searchError = message;
       stopSearchPlayback();
@@ -847,7 +848,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         state.running=false;seekResume=false;state.videoInputComplete=true;fileEnded=true;cancelScheduled();
       }
     } }, state.sourceKind === "video", value => {
-      if (token === generation && !disposed && (value.steps.length || state.previewSearch?.steps.length))
+      if (activeReview() && (value.steps.length || state.previewSearch?.steps.length))
         state.previewSearch = value;
     }, state.sourceKind === 'video' && state.videoEvent === '333bf');
     if (retry) moveSearch.startDeadline(RECONSTRUCTION_TIMEOUT_MS - (performance.now() - state.reviewStartedAt));
@@ -1151,7 +1152,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     state.previewSearch = state.searchResult = undefined;
     seekVersion++;
     await waitForPipelineIdle();
-    if (disposed || token !== generation || !fileSource) return;
+    if (disposed || token !== generation || !fileSource || state.fileReviewId === undefined) return;
     releaseReviewFrame();
     clearReviewData();
     poseFitter?.dispose(); poseFitter = undefined;
@@ -1181,8 +1182,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       }
       fileSource.seek(state.solveStart, { phaseSeconds: (retry?.offset_ms ?? 0) / 1000 });
       const frame = await fileSource.next();
+      if (token !== generation || disposed) { frame?.bitmap.close(); return; }
+      if (state.fileReviewId === undefined) { frame?.bitmap.close(); markIdle(); return; }
       if (!frame) throw new Error("There are no video frames in this solve range.");
-      if (token !== generation || disposed) { frame.bitmap.close(); return; }
       if (frame.timestamp >= state.solveEnd) { frame.bitmap.close(); throw new Error("There are no video frames in this solve range."); }
       searchOriginTimestamp = frame.timestamp; startMoveSearch(retry);
       state.trimming = false; state.videoInputComplete = false; fileEnded = false; state.running = true;
@@ -1198,13 +1200,27 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     } catch (cause) {
       if (token !== generation) return;
       markIdle();
+      if (state.fileReviewId === undefined) return;
       if (retry) { state.videoInputComplete = true; state.searchError = 'Video resampling failed'; }
       if (state.trimming) { state.cropLocked = false; state.fileReviewId = undefined; }
       state.mediaError = cause instanceof Error ? cause.message : String(cause);
     }
   }
+  async function suspendDetector() {
+    autoReviewFile = undefined;
+    if (state.fileReviewId !== undefined && !derived.reconstructionComplete) {
+      hands.reset();
+      state.handStatus = 'off';
+      return editSolveRange();
+    }
+    if (state.running && derived.reconstructionComplete) await togglePlayback();
+  }
   async function editSolveRange() {
-    if (!derived.reconstructionComplete && !state.multiProgress) return;
+    if (!derived.reconstructionComplete && !state.multiProgress && state.fileReviewId === undefined) return;
+    // Invalidate the search before draining in-flight fits. Keep the decoder
+    // and the selected trim range for when the detector tab becomes visible.
+    stopSearchPlayback();
+    moveSearch?.dispose(); moveSearch = undefined;
     resetMultiReview();
     state.fileReviewId = undefined; cachedReview = undefined; pendingReviewSettings = undefined;
     const token = generation;
@@ -1220,7 +1236,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       poseFitter = undefined;
       resetPose = true;
     }
-    moveSearch?.dispose(); moveSearch = undefined; state.searchResult = undefined; state.searchError = "";
+    state.searchResult = undefined; state.searchError = "";
     state.previewSearch = undefined;
     prepareNextReviewInput();
     state.trimming = true; state.cropLocked = false; state.videoInputComplete = false; await previewTrim(state.solveStart);
@@ -2761,7 +2777,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       state.ftoNotation = notation;
     },
     cancelTimerSearch: (id: string, message: string) => timerReconstruction.cancelSolve(id, message),
-    selectTab, camera, beginNativeTake, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openLocalReview, openFile, stopSource, editCrop, applyCrop, closeCrop, setTransform, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, loadModel, cleanup, reviewKeydown,
+    selectTab, suspendDetector, camera, beginNativeTake, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openLocalReview, openFile, stopSource, editCrop, applyCrop, closeCrop, setTransform, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, loadModel, cleanup, reviewKeydown,
     drawExportWireframe, drawExportHands, drawTimerMovieWireframe, shareWireframes,
     setShowHands(file: File, enabled: boolean) {
       if (disposed) return;

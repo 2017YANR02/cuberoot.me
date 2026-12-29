@@ -23,7 +23,7 @@ vi.mock('@/lib/video-recon/engine/pose-fitter', () => ({
     dispose() {}
   },
 }));
-const searchConfig = vi.fn();
+const searchConfig = vi.fn(), disposeSearch = vi.fn();
 let failSearch: (reason: string) => void;
 vi.mock('@/lib/video-recon/engine/move-search', () => ({
   MoveSearch: class {
@@ -35,7 +35,7 @@ vi.mock('@/lib/video-recon/engine/move-search', () => ({
     }
     submit() {}
     startDeadline() {}
-    dispose() {}
+    dispose() { disposeSearch(); }
     async end() {}
   },
 }));
@@ -187,5 +187,43 @@ it.each([
     await workspace.openLocalReview({ file: new File(['x'], 'review.mp4', { type: 'video/mp4' }), scramble });
     await workspace.beginReconstruction();
     expect(searchConfig.mock.lastCall?.[0].skip_failed_spans).toBe(expected);
+  } finally { workspace.cleanup(); }
+});
+
+it.each(['decoding', 'searching'])('cancels a hidden detector while %s without losing the selected file and range', async phase => {
+  stubDetector();
+  const source = movie();
+  const first = Promise.withResolvers<unknown>();
+  const bitmap = { width: 1280, height: 720, close: vi.fn() };
+  const frame = { bitmap, timestamp: 1 };
+  source.next.mockReturnValueOnce(first.promise);
+  vi.mocked(openVideoFile).mockResolvedValueOnce(source);
+  const file = new File(['x'], 'review.mp4', { type: 'video/mp4' });
+  const workspace = createVideoWorkspace(document.createElement('canvas'), 'detector');
+  try {
+    await workspace.loadModel();
+    await workspace.openFile(file, undefined, { start: 1, end: 3 });
+    const review = workspace.beginReconstruction();
+    const searches = searchConfig.mock.calls.length;
+    disposeSearch.mockClear();
+    if (phase === 'decoding') {
+      const hidden = workspace.suspendDetector();
+      first.resolve(frame);
+      await hidden;
+      expect(bitmap.close).toHaveBeenCalledOnce();
+      expect(searchConfig.mock.calls.length).toBe(searches);
+    } else {
+      first.resolve(frame);
+      await review;
+      await vi.waitFor(() => expect(workspace.getSnapshot().result).toBeDefined());
+      await workspace.suspendDetector();
+      expect(disposeSearch).toHaveBeenCalledOnce();
+      failSearch('Cancelled search returned late');
+    }
+    await review;
+    await vi.waitFor(() => expect(workspace.getSnapshot()).toMatchObject({
+      running: false, sourceFile: file, solveStart: 1, solveEnd: 3, trimming: true,
+      fileReviewId: undefined, searchError: '', result: undefined,
+    }));
   } finally { workspace.cleanup(); }
 });

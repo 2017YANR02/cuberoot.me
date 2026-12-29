@@ -251,8 +251,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     if (!mode || current.activeTab === 'record' && mode !== 'record' && (current.timerBusy || current.recordingReview) ||
       mode === 'detector' && current.activeTab === 'timer' && current.timerBusy) {
       if (current.activeTab !== 'detector') workspace.stopSource();
-      else if (current.multiProgress) void workspace.editSolveRange();
-      else if (current.running && current.reconstructionComplete) void workspace.togglePlayback();
+      else void workspace.suspendDetector();
       workspace.closeCrop();
     }
   }, [mode, workspace]);
