@@ -88,6 +88,18 @@ function stageSurface(variant: ModelVariant) {
   return { variant, canvas, context };
 }
 
+function releaseStage(stage: Stage | undefined) {
+  if (!stage || !('session' in stage)) return;
+  stage.gpuTensor?.dispose();
+  stage.graph?.output.dispose();
+  stage.graph?.buffer.destroy();
+  stage.graph?.readback.destroy();
+  stage.gpu?.dispose();
+  // A device loss can leave ORT's outstanding work pending. Do not block
+  // handoff to the CPU worker on the old session's completion.
+  return stage.session.release().catch(() => {});
+}
+
 async function loadStage(
   baseUrl: string,
   variant: ModelVariant,
@@ -95,45 +107,45 @@ async function loadStage(
   capture = false,
 ): Promise<OrtStage> {
   const { session, identity } = await loadSession(baseUrl, variant, reportBytes, capture);
-  if (capture) {
-    // Only the fixed-size pose network can bind the same GPU buffers on
-    // every run. Capture the first real input, not a temporary CPU tensor.
-    try {
-      const device = await ort.env.webgpu.device;
-      const gpu = await (await import("./gpu-preprocess")).GpuPreprocessor.create(device);
-      const dims = variant.outputShape;
-      const size = dims.reduce((n, d) => n * d, Float32Array.BYTES_PER_ELEMENT);
-      const buffer = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-      const readback = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-      const output = ort.Tensor.fromGpuBuffer(buffer, { dataType: "float32", dims });
-      return { ...stageSurface(variant), session, identity, gpu, graph: { baseUrl, device, buffer, readback, output } };
-    } catch (error) {
-      await session.release();
-      throw error;
-    }
-  }
-  const input = new ort.Tensor(
-    "float32",
-    new Float32Array(3 * variant.size ** 2),
-    [1, 3, variant.size, variant.size],
-  );
+  let gpu: OrtStage['gpu'];
+  let buffer: GPUBuffer | undefined;
+  let readback: GPUBuffer | undefined;
   try {
-    // Warm the CPU kernels before reporting per-frame times, matching the
-    // benchmark's steady-state comparison rather than exposing initial JIT cost.
-    for (let pass = 0; pass < (backend === "wasm" ? 3 : 1); pass++) {
-      const outputs = await session.run({ [variant.inputName]: input });
-      Object.values(outputs).forEach((tensor) => tensor.dispose());
+    const surface = stageSurface(variant);
+    if (!capture) {
+      const input = new ort.Tensor(
+        "float32", new Float32Array(3 * variant.size ** 2), [1, 3, variant.size, variant.size],
+      );
+      try {
+        for (let pass = 0; pass < (backend === "wasm" ? 3 : 1); pass++) {
+          const outputs = await session.run({ [variant.inputName]: input });
+          Object.values(outputs).forEach((tensor) => tensor.dispose());
+        }
+      } finally {
+        input.dispose();
+      }
     }
-  } finally {
-    input.dispose();
+    if (preprocessing === "gpu") {
+      const device = await ort.env.webgpu.device;
+      gpu = await (await import("./gpu-preprocess")).GpuPreprocessor.create(device);
+      if (capture) {
+        // Only the fixed-size pose network can reuse bindings across runs.
+        const dims = variant.outputShape;
+        const size = dims.reduce((n, d) => n * d, Float32Array.BYTES_PER_ELEMENT);
+        buffer = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+        readback = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const output = ort.Tensor.fromGpuBuffer(buffer, { dataType: "float32", dims });
+        return { ...surface, session, identity, gpu, graph: { baseUrl, device, buffer, readback, output } };
+      }
+    }
+    return { ...surface, session, gpu, identity };
+  } catch (error) {
+    buffer?.destroy();
+    readback?.destroy();
+    gpu?.dispose();
+    await session.release().catch(() => {});
+    throw error;
   }
-  const gpu =
-    preprocessing === "gpu"
-      ? await (
-          await import("./gpu-preprocess")
-        ).GpuPreprocessor.create(await ort.env.webgpu.device)
-      : undefined;
-  return { session, ...stageSurface(variant), gpu, identity };
 }
 
 // Only one model inference is outstanding. Ignore a late reply after the
@@ -192,6 +204,7 @@ async function runStage(
     mark = performance.now();
     const shape = prepared.dims.join(",");
     if (stage.gpuBuffer !== prepared.buffer || stage.gpuShape !== shape) {
+      stage.gpuTensor?.dispose();
       stage.gpuBuffer = prepared.buffer;
       stage.gpuShape = shape;
       stage.gpuTensor = ort.Tensor.fromGpuBuffer(prepared.buffer, {
@@ -271,34 +284,28 @@ async function runStage(
   }
   if (stage.graph) {
     const { device, buffer, readback, output, baseUrl } = stage.graph;
-    try {
-      if (gpu) {
-        stage.graph.input ??= input;
-        if (stage.graph.input !== input) throw new Error("Pose input buffer changed");
-        mark = performance.now();
-        await stage.session.run({ [variant.inputName]: input }, { [variant.outputName]: output });
-        const encoder = device.createCommandEncoder();
-        encoder.copyBufferToBuffer(buffer, 0, readback, 0, buffer.size);
-        device.queue.submit([encoder.finish()]);
-        await readback.mapAsync(GPUMapMode.READ);
-        try {
-          const data = new Float32Array(readback.getMappedRange()).slice();
-          profile.graphCapture = true;
-          profile.inferenceMs = performance.now() - mark;
-          return { data, dims: variant.outputShape, ms: profile.inferenceMs, profile };
-        } finally {
-          readback.unmap();
-        }
+    if (gpu) {
+      stage.graph.input ??= input;
+      if (stage.graph.input !== input) throw new Error("Pose input buffer changed");
+      mark = performance.now();
+      await stage.session.run({ [variant.inputName]: input }, { [variant.outputName]: output });
+      const encoder = device.createCommandEncoder();
+      encoder.copyBufferToBuffer(buffer, 0, readback, 0, buffer.size);
+      device.queue.submit([encoder.finish()]);
+      await readback.mapAsync(GPUMapMode.READ);
+      try {
+        const data = new Float32Array(readback.getMappedRange()).slice();
+        profile.graphCapture = true;
+        profile.inferenceMs = performance.now() - mark;
+        return { data, dims: variant.outputShape, ms: profile.inferenceMs, profile };
+      } finally {
+        readback.unmap();
       }
-      input.dispose();
-    } catch (error) {
-      console.warn("Pose graph replay failed, retrying the same frame.", error);
     }
-    // CPU inputs (transparent stills) and unsupported GPU paths must never
-    // replay stale bindings. Keep the current bitmap and tracker intact.
-    await stage.session.release().catch(() => {});
-    buffer.destroy();
-    readback.destroy();
+    // Transparent stills use CPU input and cannot reuse captured bindings.
+    input.dispose();
+    await releaseStage(stage);
+    pose = undefined;
     pose = await loadStage(baseUrl, variant, () => {});
     return runStage(pose, bitmap, t, preserveAlpha);
   }
@@ -324,7 +331,23 @@ async function runStage(
   return { data: resultData!, dims: dims!, ms: profile.inferenceMs, profile };
 }
 
+type Frame = Extract<WorkerRequest, { type: 'frame' }>;
+let inFlight: Frame | undefined;
+let lost: string | undefined;
+let failed = false;
+
+function fail(message: string) {
+  if (failed) return;
+  failed = true;
+  const retry = backend === 'webgpu' ? inFlight : undefined;
+  void releaseStage(pose);
+  void releaseStage(bbox);
+  pose = bbox = undefined;
+  scope.postMessage({ type: 'error', message, retry }, retry ? [retry.bitmap] : []);
+}
+
 scope.onmessage = async ({ data }) => {
+  let cropped: ImageBitmap | undefined;
   try {
     if (data.type === 'native-pose-result') {
       if (pendingNative?.id === data.requestId) pendingNative.complete(data.output);
@@ -377,6 +400,13 @@ scope.onmessage = async ({ data }) => {
           return loadStage(data.baseUrl, variant, progress);
         });
       }
+      if (backend === 'webgpu') {
+        const device = await ort.env.webgpu.device;
+        void device.lost.then(reason => {
+          lost = reason.message || 'WebGPU device lost';
+          if (inFlight) fail(lost);
+        });
+      }
       tracker.reset();
       send({
         type: "ready",
@@ -387,12 +417,12 @@ scope.onmessage = async ({ data }) => {
       });
       return;
     }
+    inFlight = data;
+    if (lost) throw new Error(lost);
     if (!pose || !bbox) throw new Error("The detectors are still loading.");
     const inputCrop = data.crop ? {...data.crop, sourceWidth: data.bitmap.width, sourceHeight: data.bitmap.height} : undefined;
     if (data.crop) {
-      const original = data.bitmap;
-      data.bitmap = await createImageBitmap(original, data.crop.x, data.crop.y, data.crop.width, data.crop.height);
-      original.close();
+      cropped = await createImageBitmap(data.bitmap, data.crop.x, data.crop.y, data.crop.width, data.crop.height);
     }
     const start = performance.now();
     const profile: FrameProfile = {
@@ -405,7 +435,8 @@ scope.onmessage = async ({ data }) => {
       nonInferenceMs: 0,
       otherMs: 0,
     };
-    const { bitmap, settings } = data;
+    const { settings } = data;
+    const bitmap = cropped ?? data.bitmap;
     const width = bitmap.width,
       height = bitmap.height;
     if (data.resetTracking || width !== frameWidth || height !== frameHeight)
@@ -533,11 +564,12 @@ scope.onmessage = async ({ data }) => {
     cached?.save?.(result);
     send({ type: "result", result });
   } catch (error) {
-    send({
-      type: "error",
-      message: error instanceof Error ? error.message : String(error),
-    });
+    fail(error instanceof Error ? error.message : String(error));
   } finally {
-    if (data.type === "frame") data.bitmap.close();
+    cropped?.close();
+    if (data.type === "frame") {
+      inFlight = undefined;
+      data.bitmap.close();
+    }
   }
 };

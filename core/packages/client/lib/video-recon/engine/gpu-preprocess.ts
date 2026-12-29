@@ -154,9 +154,12 @@ export class GpuPreprocessor {
       size: 48,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
-    this.normalized = this.upload(
-      Float32Array.from({ length: 256 }, (_, i) => i / 255),
-    );
+    try {
+      this.normalized = this.upload(Float32Array.from({ length: 256 }, (_, i) => i / 255));
+    } catch (error) {
+      this.uniform.destroy();
+      throw error;
+    }
   }
   static async create(device: GPUDevice) {
     const pipeline = (code: string) =>
@@ -182,11 +185,16 @@ export class GpuPreprocessor {
       usage: GPUBufferUsage.STORAGE,
       mappedAtCreation: true,
     });
-    new Uint8Array(buffer.getMappedRange()).set(
-      new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
-    );
-    buffer.unmap();
-    return buffer;
+    try {
+      new Uint8Array(buffer.getMappedRange()).set(
+        new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+      );
+      buffer.unmap();
+      return buffer;
+    } catch (error) {
+      buffer.destroy();
+      throw error;
+    }
   }
   private area(source: number, target: number) {
     const key = `${source}/${target}`;
@@ -203,7 +211,13 @@ export class GpuPreprocessor {
       packed[i * 2] = cpu.indices[i];
       floats[i * 2 + 1] = cpu.weights[i];
     }
-    plan = { offsets: this.upload(cpu.offsets), taps: this.upload(packed) };
+    const offsets = this.upload(cpu.offsets);
+    try {
+      plan = { offsets, taps: this.upload(packed) };
+    } catch (error) {
+      offsets.destroy();
+      throw error;
+    }
     if (this.areaPlans.size === 32) {
       const oldest = this.areaPlans.keys().next().value!;
       const old = this.areaPlans.get(oldest)!;
