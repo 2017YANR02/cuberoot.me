@@ -658,7 +658,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const activePrimaryTab: PrimaryView = selectedView === 'tools' || selectedView === 'chat' || selectedView === 'account' || selectedView === 'competition' ? selectedView : 'timer';
   const [settingsCategory, setSettingsCategory] = useState<TimerSettingCategoryId>('timer');
   const [timerMode, setTimerMode] = useState<TimerPlayersValue>(1);
-  const [netInvite, setNetInvite] = useState<{ code: string; revision: number } | null>(null);
+  const [netInvite, setNetInvite] = useState<{ code?: string; revision: number } | null>(null);
   useEffect(() => {
     if (view !== 'timer' || timerMode !== 'net') setNetInvite(null);
   }, [view, timerMode]);
@@ -924,6 +924,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   // The review covers the timer instead of changing its navigation clearance.
   const timerCoversNavigation = timerPanelBlocking || (openOverlay !== null && !topbarPickerOpen && !videoReviewOpen);
   const openOverlayRef = useRef<TimerOverlayId | null>(openOverlay);
+  const [linkedSolver, setLinkedSolver] = useState<URLSearchParams | null>(null);
+  useEffect(() => {
+    if (openOverlay !== TIMER_OVERLAY_IDS.stageSolver) setLinkedSolver(null);
+  }, [openOverlay]);
   const [solverOpenRequest, setSolverOpenRequest] = useState(0);
   const changeSolverSheet = useCallback((open: boolean) => {
     if (open) {
@@ -936,7 +940,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setOpenOverlay(null);
     }
   }, []);
-  useEffect(() => { if (foldPaneVisible) changeSolverSheet(false); }, [foldPaneVisible, changeSolverSheet]);
+  useEffect(() => { if (foldPaneVisible && !linkedSolver) changeSolverSheet(false); }, [foldPaneVisible, linkedSolver, changeSolverSheet]);
   const toolDismissRef = useRef<(() => boolean) | null>(null);
   const registerToolDismiss = useCallback((dismiss: (() => boolean) | null) => { toolDismissRef.current = dismiss; }, []);
   const solverDismissRef = useRef<(() => boolean) | null>(null);
@@ -2246,7 +2250,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       || openOverlay === TIMER_OVERLAY_IDS.historyCompare
       ? view === 'history'
       : timerVisible && (
-        (openOverlay !== TIMER_OVERLAY_IDS.stageSolver || timerSupportsStageSolver(activeEvent))
+        (openOverlay !== TIMER_OVERLAY_IDS.stageSolver || linkedSolver !== null || timerSupportsStageSolver(activeEvent))
         && (openOverlay !== TIMER_OVERLAY_IDS.drillPicker
           || timerEventSupportsDrill(activeEvent))
         && (openOverlay !== TIMER_OVERLAY_IDS.wcaCompetition
@@ -2267,6 +2271,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     currentWcaMarkIdentity,
     currentWcaMarks?.count,
     historyDetailSolve,
+    linkedSolver,
     openOverlay,
     scrambleSource,
     timerVisible,
@@ -3076,10 +3081,24 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setOnlineExercise(false);
     if (!storeRef.current) return;
     cancelTimerArmRef.current();
+    if (next.mode === 'solver') {
+      // Review the linked scramble without changing the current event or scramble queue.
+      setPractice(null);
+      setTimerMode(1);
+      setLinkedSolver(next.params);
+      openOverlayRef.current = TIMER_OVERLAY_IDS.stageSolver;
+      setOpenOverlay(TIMER_OVERLAY_IDS.stageSolver);
+      return;
+    }
     setOpenOverlay(null);
+    if (next.mode === 'battle') {
+      setPractice(null);
+      setTimerMode(Number(next.params.get('players')) as 2 | 3 | 4);
+      return;
+    }
     if (next.mode === 'net') {
       setPractice(null);
-      setNetInvite(previous => ({ code: next.params.get('room')!, revision: (previous?.revision ?? 0) + 1 }));
+      setNetInvite(previous => ({ code: next.params.get('room') ?? undefined, revision: (previous?.revision ?? 0) + 1 }));
       setTimerMode('net');
       return;
     }
@@ -3469,17 +3488,22 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const previousHref = webLastHrefRef.current[navigation.surface];
       if (navigation.surface !== 'account' && viewRef.current === navigation.surface && previousHref !== navigation.href) {
         const next = practiceDestination(destination);
+        // Web consumes the one-use coach token via replaceState. Keep that same
+        // document active so its selected group and optional replay survive.
+        const coachSessionActive = navigation.surface === 'tools' && onlineExerciseRef.current
+          && (!next || next.mode === 'solo') && /\/timer\/?$/.test(destination.pathname)
+          && new URL(toolsEntryRouteRef.current ?? '/', SITE_ORIGIN).searchParams.has('coachSession');
         if (navigation.surface === 'tools') {
-          setOnlineExercise(next?.mode === 'online');
-          if (next?.mode === 'online') setView('timer');
+          setOnlineExercise(coachSessionActive || next?.mode === 'online');
+          if (coachSessionActive || next?.mode === 'online') setView('timer');
           else if (onlineExerciseRef.current) setView('tools');
         } else if (next?.mode === 'online') openToolsRoute(destination.href);
         // Router pushes and older sites can bypass the link click bridge.
         const currentRoute = destination.pathname.replace(/^\/(zh|en)(?=\/|$)/, '') + destination.search + destination.hash;
-        if (next && next.mode !== 'online'
+        if (next && !coachSessionActive && next.mode !== 'online'
           && (next.mode !== 'reference' || next.route !== currentRoute)) {
           openToolsRoute(destination.href);
-          if (next.mode === 'local' || next.mode === 'solo' || next.mode === 'net') {
+          if (next.mode !== 'reference') {
             if (navigation.depth > 0) frame.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
             else if (navigation.surface === 'tools') returnToolsToHomeRef.current();
             else if (navigation.surface === 'competition') returnCompetitionToHomeRef.current();
@@ -6430,7 +6454,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const shellBottom = searchKeyboardVisible ? dockedKeyboardTop : viewportHeight;
   const shellHeight = contentRect ? Math.max(1, Math.min(contentRect.y + contentRect.height, shellBottom) - shellTop) : Math.max(1, shellBottom);
   const shellViewport = mobileShellViewportLayout(shellHeight);
-  const solverHintPanel = hasTrainingSolution(activeEvent)
+  const solverHintPanel = linkedSolver && openOverlay === TIMER_OVERLAY_IDS.stageSolver ? <Suspense fallback={null}>
+    <StageSolverDialog key={linkedSolver.toString()} linked={linkedSolver} scramble={linkedSolver.get('scramble')!.trim()}
+      renderLink={(path, label, content) => renderToolsLink(path, content, { 'aria-label': label })}
+      language={language} sheetOpen onSheetOpenChange={changeSolverSheet}
+      onDismissChange={registerSolverDismiss} onBlockingChange={setSolverBlocking} />
+  </Suspense> : hasTrainingSolution(activeEvent)
     ? <TimerTrainingSolution key={JSON.stringify([activeEvent, scramble, store?.settings.cnMode])}
         event={activeEvent} scramble={scramble} mode={store?.settings.cnMode ?? 'none'} language={language}
         onBlockingChange={setSolverBlocking} onDismissChange={registerSolverDismiss} />

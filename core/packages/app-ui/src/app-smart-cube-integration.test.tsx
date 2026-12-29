@@ -10,7 +10,8 @@ import { cubeMove, SOLVED_3X3 } from '@cuberoot/puzzle-solvers/timer-333-cube';
 import { decodeGyroTrack } from '@cuberoot/shared/smart-cube/gyro-track';
 import { setHostViewportLayout, TIMER_WIDE_QUERY } from '@cuberoot/timer-ui';
 import { reconstructionAnalyzer } from '@cuberoot/timer-ui/reconstruct-analysis';
-import { act, useState, type ReactNode } from 'react';
+import { act, useContext, useState, type ReactNode } from 'react';
+import { SolverTargetContext } from '@cuberoot/timer-ui/TimerSolverPanel';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InstalledAppHost, InstalledAppSmartCube, InstalledAppSmartCubeOptions } from './platform';
@@ -43,7 +44,12 @@ vi.mock('@cuberoot/timer-ui/SimCubeView', () => ({
 
 // Worker execution is covered by solver tests and browser checks; this suite
 // exercises App/device/history lifecycles, including a mounted desktop rail.
-vi.mock('@cuberoot/timer-ui/TimerSolverBody', () => ({ default: ({ solutionsFooter }: { solutionsFooter?: ReactNode }) => <div data-solver-body-fixture>{solutionsFooter}</div> }));
+vi.mock('@cuberoot/timer-ui/TimerSolverBody', () => ({ default: function SolverFixture(
+  { solutionsFooter, scramble }: { solutionsFooter?: ReactNode; scramble: string },
+) {
+  const target = useContext(SolverTargetContext);
+  return <div data-solver-body-fixture={scramble} data-target={JSON.stringify(target)}>{solutionsFooter}</div>;
+} }));
 
 import { App } from './App';
 import { TimerRepository } from './data/timer-repository';
@@ -517,13 +523,50 @@ describe('installed App GAN lifecycle integration', () => {
       return anchor!;
     });
     await act(async () => link.click());
-    const frame = container.querySelector<HTMLIFrameElement>('iframe[name="cuberoot-mobile-tools"]')!;
-    expect(frame.closest<HTMLElement>('.web-surface')?.hidden).toBe(false);
-    const target = new URL(frame.src);
-    expect(target.pathname).toBe('/en/timer');
-    expect(Object.fromEntries(target.searchParams)).toMatchObject({
+    expect(Object.fromEntries(new URL(link.href).searchParams)).toMatchObject({
       hints: 'true', compId: 'Test2026', scramble, stage: 'cross', subset: 'BGORWY', bottom: 'R',
     });
+    await vi.waitFor(() => expect(document.querySelector('.solver-sheet [data-solver-body-fixture]')?.getAttribute('data-solver-body-fixture')).toBe(scramble));
+    const target = document.querySelector('.solver-sheet [data-target]')!.getAttribute('data-target')!;
+    expect(JSON.parse(target)).toMatchObject({ stage: 'cross', subset: 'BGORWY', bottom: 'R' });
+    expect(container.querySelector('iframe[src*="/timer?"]')).toBeNull();
+    await act(async () => document.querySelector<HTMLButtonElement>('.solver-sheet-close')!.click());
+    expect(document.querySelector('.solver-sheet')).toBeNull();
+    expect(container.querySelector('.scramble-moves')?.textContent?.trim()).toBe(scramble);
+  });
+
+  it.each(['players=2', 'players=3', 'players=4', 'players=net', 'hints=true&scramble=R+U&stage=cross',
+    'event=333&coachSession=example&source=random'])('handles an embedded timer destination in the App (%s)', async query => {
+    const openExternal = vi.fn(async () => {});
+    await act(async () => root.render(<App host={{ ...host, openExternal, getNetworkStatus: async () => true }} />));
+    const tab = query.startsWith('hints') ? 'Competitions' : 'Assistant';
+    await act(async () => container.querySelector<HTMLButtonElement>(`.primary-nav button[aria-label="${tab}"]`)!.click());
+    const source = container.querySelector<HTMLIFrameElement>(`.web-surface[aria-label="${tab}"]:not([hidden]) iframe`)!.contentWindow;
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { origin: 'https://cuberoot.me', source,
+        data: { type: 'cuberoot:mobile:practice', href: 'https://cuberoot.me/zh/timer?' + query } }));
+    });
+    await act(async () => vi.dynamicImportSettled());
+    expect(openExternal).not.toHaveBeenCalled();
+    if (query.includes('coachSession')) {
+      const frame = container.querySelector<HTMLIFrameElement>('.web-surface:not([hidden]) iframe')!;
+      expect(frame.src).toContain(query);
+      const consumed = new URL(frame.src);
+      consumed.searchParams.delete('coachSession');
+      await act(async () => {
+        window.dispatchEvent(new MessageEvent('message', {
+          origin: consumed.origin, source: frame.contentWindow,
+          data: { type: 'cuberoot:mobile:navigation', surface: 'tools', href: consumed.href, depth: 0 },
+        }));
+      });
+      expect(container.querySelector('.web-surface:not([hidden]) iframe')).toBe(frame);
+      expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Timer');
+      return;
+    }
+    expect(container.querySelector('iframe[src*="/timer?"]')).toBeNull();
+    if (query === 'players=net') expect(container.querySelector('.battle-mode--net')).not.toBeNull();
+    else if (query.startsWith('players')) expect(container.querySelectorAll('.battle-mode--local .battle-readout-label')).toHaveLength(Number(query.at(-1)));
+    else expect(document.querySelector('.solver-sheet [data-solver-body-fixture]')?.getAttribute('data-solver-body-fixture')).toBe('R U');
   });
 
   it.each([false, true])('routes a Tools invitation through the installed lobby while respecting community restriction (%s)', async restricted => {
