@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useTrainingHost } from '@/lib/training-host';
 
 const INTERACTIVE_SELECTOR = 'button, a, input, textarea, select, [contenteditable="true"], [role="button"]';
 
@@ -15,8 +16,9 @@ export function isSpaceShortcut(event: KeyboardEvent): boolean {
 }
 
 export function useSpaceShortcut(action: () => void, enabled = true): void {
+  const inputBlocked = useTrainingHost()?.inputBlocked;
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || inputBlocked) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isSpaceShortcut(event)) return;
       event.preventDefault();
@@ -24,5 +26,5 @@ export function useSpaceShortcut(action: () => void, enabled = true): void {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [action, enabled]);
+  }, [action, enabled, inputBlocked]);
 }
