@@ -23,12 +23,14 @@ vi.mock('@/lib/video-recon/engine/pose-fitter', () => ({
     dispose() {}
   },
 }));
+const searchConfig = vi.fn();
 let failSearch: (reason: string) => void;
 vi.mock('@/lib/video-recon/engine/move-search', () => ({
   MoveSearch: class {
     config: unknown;
     constructor(_base: string, config: unknown, _done: unknown, fail: typeof failSearch) {
       this.config = config;
+      searchConfig(config);
       failSearch = fail;
     }
     submit() {}
@@ -69,18 +71,7 @@ it('drops a late decoder and the last snapshot after the workspace is closed', a
 });
 
 it('bounds detector frames to the current attempt without hashing or journaling the movie', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
-    version: 3, bbox: {}, tracking: {}, layout: 'NCHW-xywh-classes-keypoint',
-    classes: Array(9), keypointShape: [1, 3], classThresholds: [], variants: [],
-  })));
-  vi.stubGlobal('Worker', class {
-    onmessage?: (event: { data: object }) => void;
-    postMessage({type}: {type: string}) {
-      const data = type === 'init' ? { type: 'ready' } : { type: 'result', result: {} };
-      queueMicrotask(() => this.onmessage?.({ data }));
-    }
-    terminate() {}
-  });
+  stubDetector();
   const file = Object.assign(new File(['x'], 'large.mp4', { type: 'video/mp4' }), { arrayBuffer: vi.fn() });
   Object.defineProperty(file, 'size', { value: 1024 ** 3 });
   const first = movie(), second = movie();
@@ -164,4 +155,37 @@ it('replays the first GPU frame on a clean CPU worker without draining the activ
     workspace.cleanup();
     Reflect.deleteProperty(navigator, 'gpu');
   }
+});
+
+function stubDetector() {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    version: 3, bbox: {}, tracking: {}, layout: 'NCHW-xywh-classes-keypoint',
+    classes: Array(9), keypointShape: [1, 3], classThresholds: [], variants: [],
+  })));
+  vi.stubGlobal('Worker', class {
+    onmessage?: (event: { data: object }) => void;
+    postMessage({type}: {type: string}) {
+      const data = type === 'init' ? { type: 'ready' } : { type: 'result', result: {} };
+      queueMicrotask(() => this.onmessage?.({ data }));
+    }
+    terminate() {}
+  });
+}
+
+it.each([
+  { embedded: false, scramble: '', expected: undefined },
+  { embedded: true, scramble: '', expected: true },
+  { embedded: true, scramble: 'R', expected: undefined },
+])('uses verified gap recovery for embedded blank openings only ($embedded, "$scramble")', async ({ embedded, scramble, expected }) => {
+  stubDetector();
+  const source = movie();
+  source.next.mockResolvedValueOnce({ bitmap: { width: 1280, height: 720, close() {} }, timestamp: 0 });
+  vi.mocked(openVideoFile).mockResolvedValueOnce(source);
+  const workspace = createVideoWorkspace(document.createElement('canvas'), 'detector', undefined, undefined, embedded);
+  try {
+    await workspace.loadModel();
+    await workspace.openLocalReview({ file: new File(['x'], 'review.mp4', { type: 'video/mp4' }), scramble });
+    await workspace.beginReconstruction();
+    expect(searchConfig.mock.lastCall?.[0].skip_failed_spans).toBe(expected);
+  } finally { workspace.cleanup(); }
 });

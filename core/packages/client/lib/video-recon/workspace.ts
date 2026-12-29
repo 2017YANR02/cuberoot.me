@@ -96,6 +96,7 @@ function memoizeLast<Args extends unknown[], Result>(calculate: (...args: Args) 
 export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: WorkspaceTab,
   onReviewFile?: (file: File, scramble: string, live?: TimerReconstructionResult) => void,
   onRecordedClip?: () => void | Promise<unknown>,
+  recoverHiddenFrames = !!onReviewFile,
 ) {
   let fileIdentity: string | undefined;
   let pendingReviewSettings: string | undefined;
@@ -153,7 +154,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     handStatus: 'off' as HandStatus,
     searchEnabled: true,
     initialScramble: "",
-    skipFailedSpans: false,
+    skipFailedSpans: recoverHiddenFrames,
     openingHoldSeconds: 0,
     searchDiagnostics: true,
     searchBidirectional: true,
@@ -795,11 +796,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     const token = generation;
     // The timer displays the result against the original movie; it does not export detector diagnostics.
     const omitDiagnostics = !!state.recordingReview || !!onReviewFile && state.sourceKind === 'video';
-    const config = createSearchConfig({scramble:retry ? '' : state.initialScramble,fps:state.sourceFps||30,camera:state.sourceKind==='camera',video:state.sourceKind==='video',
+    // A retry without a supplied scramble must not silently relax a known opening.
+    const config = createSearchConfig({skipFailedSpans: !state.initialScramble.trim() && (state.skipFailedSpans || !!state.recordingReview),
+      scramble:retry ? '' : state.initialScramble,fps:state.sourceFps||30,camera:state.sourceKind==='camera',video:state.sourceKind==='video',
       openingHoldSeconds: state.openingHoldSeconds,diagnostics:!omitDiagnostics && state.searchDiagnostics,bidirectional:state.searchBidirectional&&state.sourceKind==="video",originSeconds:state.sourceKind==="video"?searchOriginTimestamp:0,
       postprocessIdentityLoops:state.searchCleanup,postprocessColorTolerance:state.searchCleanup?state.searchCleanupTolerance:0.08,inferScramble,
       startSeconds:state.sourceKind==="video"?state.solveStart:undefined,endSeconds:state.sourceKind==="video"?state.solveEnd:undefined});
-    if (inferScramble && !state.initialScramble.trim() && state.skipFailedSpans && !onReviewFile && !state.recordingReview) config.skip_failed_spans = true;
     const tryResampling = (result?: MoveSearchResult, error = '') => {
       if (retry || !state.videoInputComplete || state.fileReviewId === undefined || state.sourceKind !== 'video' ||
           onReviewFile || state.recordingReview || !fileSource) return false;
@@ -2680,7 +2682,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       solveStart: state.solveStart,
       solveEnd: state.solveEnd,
       initialScramble: state.initialScramble,
-      skipFailedSpans: state.skipFailedSpans,
+      skipFailedSpans: state.skipFailedSpans || !!state.recordingReview,
       reconstructedScramble: reconstructedScramble(),
       cropLocked: state.cropLocked,
       cropLoading: state.cropLoading,

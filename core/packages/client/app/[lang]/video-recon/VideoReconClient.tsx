@@ -215,12 +215,13 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   }, [notifyDraftReady]);
 
   const onReviewFile = timerSource?.onReviewFile;
+  const embeddedReview = !!timerSource || !!submitReview;
   const initialEvent = useRef(selectedEvent);
   const acceptRecording = useEffectEvent(() => onModeChange?.('detector'));
   useEffect(() => {
     const canvas = stage.current;
     if (!canvas) return;
-    const session = createVideoWorkspace(canvas, initialMode.current, onReviewFile, standalone ? () => acceptRecording() : undefined);
+    const session = createVideoWorkspace(canvas, initialMode.current, onReviewFile, standalone ? () => acceptRecording() : undefined, embeddedReview);
     if (initialEvent.current) session.setVideoEvent(initialEvent.current);
     setWorkspace(session);
     let mounted = true;
@@ -232,7 +233,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
       window.removeEventListener('pagehide', pagehide);
       session.cleanup();
     };
-  }, [onReviewFile, standalone]);
+  }, [onReviewFile, standalone, embeddedReview]);
 
   useEffect(() => {
     if (selectedEvent && !timerBusy && !view?.recordingReview) workspace?.setVideoEvent(selectedEvent);
