@@ -10,6 +10,7 @@ import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import MoreToggle from '@/components/MoreToggle';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { useT } from '@/hooks/useT';
+import { CompetitionLoadError } from './CompetitionLoadError';
 import { competitionErrorMessage } from './competition-error';
 import { useLang } from '@/i18n/tr';
 import { displayCuberName } from '@/lib/cuber-name-display';
@@ -402,7 +403,7 @@ export function CompetitionAo5Arena({ competition, registration, legacySeat, rev
                   replay={showCheckIn ? null : replaySource} /> : readoutView}
               </div>
               <div className="competition-stage-reading">
-                {!value && (error ? <p role="alert">{competitionErrorMessage(error, t('赛场加载失败，正在重试。', 'Could not load the arena. Retrying…'))}</p> : <LoadingIndicator>{t('正在打开赛场…', 'Opening arena…')}</LoadingIndicator>)}
+                {!value && (error ? <CompetitionLoadError retry={refresh} message={competitionErrorMessage(error, t('赛场加载失败，正在重试。', 'Could not load the arena. Retrying…'))} /> : <LoadingIndicator>{t('正在打开赛场…', 'Opening arena…')}</LoadingIndicator>)}
                 {showCheckIn && <SmartCubeCheckInPrompt cube={cube} pending={checkIn.pending} released={!!opened} />}
                 {smart && !showCheckIn && readoutView}
                 {smart && !showCheckIn && cube.phase?.kind === 'running' &&
@@ -695,7 +696,7 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
             {showWaitingConnection && <SmartCubeCheckInPrompt cube={cube} pending={checkIn.pending} released={!!opened} />}
             {!smart && <p role="status">{t('对阵确定后，可开启摄像头检录。', 'Once your match is assigned, turn on your camera to check in.')}</p>}
             {checkIn.error && <p role="alert">{competitionErrorMessage(checkIn.error, t('检录失败，正在重试…', 'Check-in failed. Retrying…'))}</p>}
-            {error && <p role="alert">{competitionErrorMessage(error, t('对战加载失败，正在重试。', 'Could not load the match. Retrying…'))}</p>}
+            {error && <CompetitionLoadError retry={refresh} message={competitionErrorMessage(error, t('对战加载失败，正在重试。', 'Could not load the match. Retrying…'))} />}
           </div>
         </div>
       </main>
@@ -704,7 +705,7 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
   if (!duel || duel.eventId !== competition.id) return frame(
     <ArenaTop competition={competition} project={competition.projects[0]?.project ?? '333'} round="" status={null} />,
     <div className="competition-arena-loading">
-      {error || duel ? <p role="alert">{error ? competitionErrorMessage(error, t('对战加载失败，正在重试。', 'Could not load the match. Retrying…')) : t('对战席不可用', 'Match seat unavailable')}</p>
+      {error ? <CompetitionLoadError retry={refresh} message={competitionErrorMessage(error, t('对战加载失败，正在重试。', 'Could not load the match. Retrying…'))} /> : duel ? <p role="alert">{t('对战席不可用', 'Match seat unavailable')}</p>
         : <LoadingIndicator>{t('正在打开对战席…', 'Opening match…')}</LoadingIndicator>}
     </div>,
   );
