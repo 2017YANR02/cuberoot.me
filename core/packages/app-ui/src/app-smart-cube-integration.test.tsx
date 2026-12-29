@@ -2257,6 +2257,30 @@ it.each([false, true])('keeps desktop assistant refresh in the active document a
   expect(activeFrame()).toBe(frame);
 });
 
+it.each(['escape', 'dismiss', 'back'])('returns desktop search focus to the original control on %s', async close => {
+  let command!: Parameters<NonNullable<InstalledAppHost['listenDesktopNavigation']>>[1];
+  await act(async () => root.render(<App host={{ ...host, listenDesktopNavigation: async (_, cb) => {
+    command = cb;
+    return { remove: async () => undefined };
+  } }} />));
+  const trigger = container.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!;
+  trigger.focus();
+  expect(document.activeElement).toBe(trigger);
+  await act(async () => command('search'));
+  const overlay = container.querySelector<HTMLElement>('.navigation-search-overlay:not([hidden])')!;
+  const iframe = overlay.querySelector('iframe')!;
+  iframe.focus();
+  expect(document.activeElement).toBe(iframe);
+  await act(async () => command('search'));
+  await act(async () => {
+    if (close === 'escape') command('escape');
+    else if (close === 'back') backListener?.();
+    else overlay.click();
+  });
+  expect(overlay.hidden).toBe(true);
+  expect(document.activeElement).toBe(trigger);
+});
+
 it('pauses timer inputs for desktop search and refuses search during an attempt', async () => {
   let command!: Parameters<NonNullable<InstalledAppHost['listenDesktopNavigation']>>[1];
   await act(async () => root.render(<App host={{ ...host, listenDesktopNavigation: async (_, cb) => {

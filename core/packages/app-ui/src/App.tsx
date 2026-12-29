@@ -6096,12 +6096,32 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [host.primaryNavigation]);
   const inlineSearchExpanded = hasInlineToolsSearch && toolsSearchOpen;
   const toolsSearchExpanded = inlineSearchExpanded || (searchOverlayOpen && canShowNavigation);
+  // Desktop shortcuts open search without a navigation button to return to.
+  const desktopSearchOrigin = useRef<{ target: HTMLElement | null; view: typeof view } | null>(null);
+  useLayoutEffect(() => {
+    if (toolsSearchExpanded || !desktopSearchOrigin.current) return;
+    const origin = desktopSearchOrigin.current;
+    desktopSearchOrigin.current = null;
+    if (origin.view !== view) return;
+    const target = origin.target;
+    if (target?.isConnected && target !== document.body && !target.closest('[hidden],[inert],:disabled')) {
+      target.focus({ preventScroll: true });
+    } else {
+      document.querySelector<HTMLElement>('.primary-nav [aria-current="page"]')?.focus({ preventScroll: true });
+    }
+  }, [toolsSearchExpanded, view]);
   const activateSiteSearch = (toggle: boolean) => {
     if (navigationBlocked()) {
       announce(copy.finishAttemptFirst);
       return;
     }
     if (!canShowNavigation || videoReviewOpen) return;
+    if (!toggle && !toolsSearchExpanded && host.listenDesktopNavigation) {
+      desktopSearchOrigin.current = {
+        target: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+        view,
+      };
+    }
     if (toolsSearchExpanded && toggle) {
       setToolsSearchOpen(false);
       setSearchOverlayOpen(false);
