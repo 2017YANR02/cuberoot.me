@@ -1,4 +1,9 @@
+import { toWcaEventId } from '@cuberoot/shared/wca-events';
 import { findTokenPositions, reconPlaybackTokenPositions } from '../recon-alg-utils';
+
+export function supportsCaptionCube(event?: string) {
+  return ['333', '333oh', '333bf', '333fm'].includes(toWcaEventId(event));
+}
 
 // Gesture marks always refer to seconds in the original video.
 export interface TurnMark { start: number; end?: number; commit?: boolean }

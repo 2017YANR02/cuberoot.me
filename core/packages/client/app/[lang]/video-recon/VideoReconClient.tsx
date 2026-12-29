@@ -34,6 +34,7 @@ import type { VideoCubeEngine } from '@/lib/video-recon/timed-cubing-cube';
 import { ProjectedCube, useVideoCubeEngine } from './ProjectedCube';
 import { ReviewCubeResult, type RecordingWindow, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
 import { recordingWindows } from '@/lib/video-recon/engine/camera-recording';
+import { supportsCaptionCube } from '@/lib/video-tools/recon-captions';
 import { cameraZoomRange, drawCameraZoom, supportsDigitalCameraZoom } from '@/lib/video-recon/engine/camera-zoom';
 import { ReviewResultPanels, ReviewWorkspaceLayout } from '@cuberoot/timer-ui/video/review';
 import { SolveRange } from './SolveRange';
@@ -475,7 +476,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     ? { reviewEvent: threeEvent, scramble: view.reconstructedScramble, steps: searchSteps, measured,
       fps: view.sourceFps, clockFps: view.clockFps, start: view.solveStart, end: view.solveEnd, position: view.presentedTimestamp,
       onSeek: (timestamp: number) => void workspace.requestReview(timestamp), onAnalysisResolved,
-      creation: speedsolve && !submitReview && !timerSource && !finishedTake && view.sourceFile && view.cubeSolved ? {
+      creation: supportsCaptionCube(videoEvent) && !submitReview && !timerSource && !finishedTake && view.sourceFile && view.cubeSolved ? {
         file: view.sourceFile, thumbnails: view.thumbnails, crop: view.sourceCrop, transform: view.sourceTransform,
         pause: () => { if (view.running) void workspace.togglePlayback(); },
       } : undefined,

@@ -7,11 +7,14 @@ import type { VideoReviewSurface } from '@/app/[lang]/video-recon/VideoReconClie
 import { paintCaption } from '@/lib/video-tools/recon-captions';
 import { useVideoViewport } from '@/hooks/useVideoViewport';
 import { downloadBlob } from '@/lib/scramble-dist/download';
+import { createCaptionCube } from '@/lib/video-tools/caption-cube';
+import { oneHanded } from './fixtures/movie-observation';
+import { movieTrack } from '@/lib/video-tools/movie-layout';
 import { renderReconVideo } from '@/lib/video-tools/export';
 
 const [cube, cubingCube] = vi.hoisted(() => Array.from({ length: 2 }, () => ({ visibleAt: () => true, capture: vi.fn(), draw: vi.fn(), dispose: vi.fn(), setSolidFoundation: vi.fn() })));
 vi.mock('@/lib/video-tools/caption-cube', () => ({
-  createCaptionCube: (_scramble: string, _solution: string, _cues: unknown, engine: string) => engine === 'cubing' ? cubingCube : cube,
+  createCaptionCube: vi.fn((_scramble: string, _solution: string, _cues: unknown, engine: string) => engine === 'cubing' ? cubingCube : cube),
 }));
 vi.mock('@/lib/video-tools/caption-crop', () => ({ detectCaptionCrop: async () => undefined }));
 vi.mock('@/lib/video-tools/recon-captions', async original => ({
@@ -54,14 +57,20 @@ it('previews and exports the verified cues from one review surface, and drops st
   let tracking = false;
   let handStatus: number | 'ready' | undefined;
   let solveStart = 0, solveEnd = 2;
-  function show(presentedTimestamp: number, recognized = true, cubeEngine: VideoReviewSurface['cubeEngine'] = 'three', solidFoundation = false, running = false) {
+  function show(presentedTimestamp: number, recognized = true, cubeEngine: VideoReviewSurface['cubeEngine'] = 'three', solidFoundation = false, running = false, event = '3x3') {
     const view = { presentedTimestamp, running, solveStart, solveEnd, showWireframe: tracking, handStatus, position: 1.9, duration: 2, videoSize: { width: 480, height: 640 } } as VideoReviewSurface['view'];
     return act(async () => root.render(createElement(ReconCaptionEditor, {
-      file, solution: '', scramble: "R'", event: '3x3', recognition: recognized ? draft : undefined, review: { view, workspace, overlay, settings, playerMenu, cubeEngine, solidFoundation, setSolidFoundation }, onUse, onApply: recognized ? onApply : undefined,
+      file, solution: '', scramble: "R'", event, recognition: recognized ? draft : undefined, review: { view, workspace, overlay, settings, playerMenu, cubeEngine, solidFoundation, setSolidFoundation }, onUse, onApply: recognized ? onApply : undefined,
     })));
   }
   try {
     vi.mocked(paintCaption).mockReturnValue({ x: 240, y: 180, width: 150, height: 30 });
+    for (const event of ['oh', '3bld', 'fmc', 'mbld', '4x4']) {
+      await show(.8, true, 'three', false, false, event);
+      const eligible = ['oh', '3bld', 'fmc'].includes(event);
+      expect(!!playerMenu.querySelector('[aria-label="Animation"]')).toBe(eligible);
+      expect(!!overlay.querySelector('.recon-caption-cube-handle')).toBe(eligible);
+    }
     await show(.8);
     expect(host.querySelector('video')).toBeNull();
     const layer = overlay.querySelector('.recon-caption-layer') as HTMLCanvasElement;
@@ -411,6 +420,94 @@ it('unloads the custom caption font on file change and ignores late imports from
     act(() => root.unmount());
     overlay.remove();
     vi.mocked(paintCaption).mockReset();
+    Reflect.deleteProperty(document, 'fonts');
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([oneHanded.event, '3bld', 'fmc'])('keeps the %s movie switch and exported renderer in sync', async event => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL() { return 'blob:test'; }
+    static revokeObjectURL() {}
+  });
+  vi.stubGlobal('Image', class { async decode() {} });
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { load: async () => [] } });
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(vi.fn().mockReturnValue({
+    clearRect() {}, drawImage() {}, save() {}, restore() {}, strokeText() {}, fillText() {},
+    measureText: (s: string) => ({ width: s.length * 15 }),
+  }));
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const file = new File([], 'test.mp4');
+  const movie = { track: movieTrack(oneHanded.frames), start: .6, end: 1.5, startMs: 600, elapsedMs: 900, fps: 30 };
+  const show = (scramble: string) => act(async () => root.render(createElement(ReconCaptionEditor, {
+    file, event, scramble, recognition: oneHanded, solution: oneHanded.solution, movie,
+  })));
+  const toggle = () => host.querySelector<HTMLButtonElement>('[aria-label="Cube animation"]')!;
+  try {
+    await show('');
+    const player = host.querySelector('video')!;
+    Object.defineProperties(player, { videoWidth: { value: 1000 }, videoHeight: { value: 800 }, duration: { value: 2 } });
+    await act(async () => { player.dispatchEvent(new Event('loadedmetadata')); });
+    expect(toggle().disabled).toBe(true);
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    await show(oneHanded.scramble);
+    for (const enabled of [true, false]) {
+      if (!enabled) await act(async () => toggle().click());
+      expect(toggle().getAttribute('aria-checked')).toBe(String(enabled));
+      vi.mocked(renderReconVideo).mockClear().mockResolvedValueOnce(new File([], 'movie.mp4'));
+      const button = [...host.querySelectorAll('button')].find(b => b.textContent === 'Export MP4')!;
+      await act(async () => { button.click(); await vi.dynamicImportSettled(); });
+      expect(renderReconVideo).toHaveBeenCalledOnce();
+      expect(vi.mocked(renderReconVideo).mock.lastCall![5]).toBe(enabled ? cube : undefined);
+    }
+  } finally {
+    await act(async () => root.unmount());
+    Reflect.deleteProperty(document, 'fonts');
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(['oh', '3bld', 'fmc'])('animates %s hand-entered splits without changing exported subtitle timings', async event => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL() { return 'blob:test'; }
+    static revokeObjectURL() {}
+  });
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { load: async () => [] } });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(vi.fn().mockReturnValue({ clearRect() {} }));
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    vi.mocked(createCaptionCube).mockClear();
+    await act(async () => root.render(createElement(ReconCaptionEditor, {
+      file: new File([], 'test.mp4'), event, scramble: oneHanded.scramble, solution: 'R U // (1.2)',
+    })));
+    const player = host.querySelector('video')!;
+    Object.defineProperties(player, { videoWidth: { value: 1000 }, videoHeight: { value: 800 }, duration: { value: 2 } });
+    await act(async () => { player.dispatchEvent(new Event('loadedmetadata')); });
+    expect(createCaptionCube).not.toHaveBeenCalled();
+    const start = [...host.querySelectorAll('button')].find(b => b.textContent === 'Use current frame as solve start')!;
+    await act(async () => start.click());
+    expect(host.textContent).toContain('estimated');
+    expect(vi.mocked(createCaptionCube).mock.lastCall![2][0].turns).toMatchObject([{ from: 0, to: .6 }, { from: .6, to: 1.2 }]);
+    vi.mocked(renderReconVideo).mockClear().mockResolvedValueOnce(new File([], 'movie.mp4'));
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Export"]')!.click());
+    const full = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(item => item.textContent === 'Full frame and duration with captions')!;
+    await act(async () => { full.click(); await vi.dynamicImportSettled(); });
+    const [, cues, , , , renderer] = vi.mocked(renderReconVideo).mock.lastCall!;
+    expect(renderer).toBe(cube);
+    expect(cues[0]).toMatchObject({ start: 0, end: 1.2 });
+    expect(cues[0].marks).toBeUndefined();
+    expect(cues[0].turns[0].from).toBeNaN();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
     Reflect.deleteProperty(document, 'fonts');
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

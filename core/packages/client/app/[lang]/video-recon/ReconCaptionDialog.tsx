@@ -34,7 +34,7 @@ import type { VerifiedVideoDraft } from './VideoSolveAnalysis';
 import { useT } from '@/hooks/useT';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { bindTrackpadZoom } from '@/lib/cube-trackpad';
-import { captionAss, captionCubeRect, initialCaptionStyle, paintCaption, prepareCaptions, solutionCues } from '@/lib/video-tools/recon-captions';
+import { captionAss, captionCubeRect, initialCaptionStyle, paintCaption, prepareCaptions, solutionCues, supportsCaptionCube } from '@/lib/video-tools/recon-captions';
 
 import { ReconExportEditor, type ReconExportSelection } from './ReconExportEditor';
 
@@ -159,7 +159,6 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const [offset, setOffset] = useState(NaN);
   const [useCube, setUseCube] = useState(true);
   const [cubeRenderer, setCube] = useState<{ engine: typeof cubeEngine; renderer: CaptionCube }>();
-  const cube = cubeRenderer?.engine === cubeEngine ? cubeRenderer.renderer : undefined;
   const [editedText, setText] = useState<string>();
   const sourceText = recognition?.cues?.length ? recognition.solution : solution;
   const text = review ? sourceText : editedText ?? sourceText;
@@ -195,9 +194,21 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const valid = duration > 0 && cues.length > 0 && cues.every((cue, i) => cue.start >= 0 && cue.end > cue.start
     && cue.end <= duration + .001 && (!i || cue.start >= cues[i - 1].end - .000001)
     && cue.marks?.some(mark => mark && (mark.start < cue.start || mark.start >= cue.end)) !== true);
-  const timedTurns = prepared.flatMap(c => c.turns);
+  // A hand-entered split has no measured moves. Interpolate only for the preview/export
+  // renderer, leaving subtitle cues, partial detections and the submitted draft intact.
+  const estimateTurns = !movie && !review && !recognition && valid;
+  const animationCues = useMemo(() => !estimateTurns ? prepared : prepared.map(cue => ({
+    ...cue, turns: cue.turns.map((turn, i, turns) => {
+      const step = (cue.end - cue.start) / turns.length;
+      return { ...turn, from: cue.start + step * i, to: cue.start + step * (i + 1) };
+    }),
+  })), [estimateTurns, prepared]);
+  const timedTurns = animationCues.flatMap(c => c.turns);
   const allTimed = timedTurns.length > 0 && timedTurns.every(m => Number.isFinite(m.from) && Number.isFinite(m.to));
-  const enableCube = event === '3x3' && useCube && !!scramble.trim() && allTimed && valid;
+  const supported = supportsCaptionCube(event);
+  const canAnimate = supported && !!scramble.trim() && allTimed && valid;
+  const enableCube = useCube && canAnimate;
+  const cube = enableCube && cubeRenderer?.engine === cubeEngine ? cubeRenderer.renderer : undefined;
   const [captionMoved, setCaptionMoved] = useState(false);
   const track = movie?.track;
   const { style, labels } = useMemo(() => {
@@ -247,7 +258,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     setCube(undefined);
     if (enableCube) void import('@/lib/video-tools/caption-cube').then(async ({ createCaptionCube }) => {
       if (abort.signal.aborted) return;
-      const next = await createCaptionCube(scramble, text, prepared, cubeEngine, abort.signal);
+      const next = await createCaptionCube(scramble, text, animationCues, cubeEngine, abort.signal);
       if (abort.signal.aborted) { next.dispose(); return; }
       renderer = next;
       setCube({ engine: cubeEngine, renderer });
@@ -258,7 +269,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       }
     });
     return () => { abort.abort(); renderer?.dispose(); };
-  }, [enableCube, scramble, text, prepared, cubeEngine, t]);
+  }, [enableCube, scramble, text, animationCues, cubeEngine, t]);
   const busy = progress !== undefined && progress < 100;
   useEffect(() => {
     if (progress !== 100) return;
@@ -777,6 +788,9 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     </div>
     {!review && !recognized && duration > 0 && <button type="button" className="submit-reuse-btn" disabled={busy}
       onClick={() => setOffset(video.current?.currentTime ?? 0)}>{t('以当前画面作为还原起点', 'Use current frame as solve start')}</button>}
+    {estimateTurns && enableCube && <p className="submit-hint">
+      {t('动画按各阶段用时估算每步节奏。', 'Move timing in the animation is estimated from each stage duration.')}
+    </p>}
     {!review && !valid && duration > 0 && <p className="submit-hint">
       {t('请在复盘文本中注明各阶段用时，并定位到还原起点。', 'Include each stage duration in the reconstruction and select the frame where the solve starts.')}
     </p>}
@@ -787,7 +801,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       onChange={workspace.setShowWireframe} disabled={busy} label={t('魔方追踪线框', 'Cube tracking wireframe')} />}
     {workspace?.setShowHands && handStatus !== undefined && <HandSkeletonToggle status={handStatus}
       onChange={enabled => workspace.setShowHands?.(file, enabled)} disabled={busy} />}
-    {event === '3x3' && <BoolToggle value={useCube} onChange={setUseCube} disabled={busy}
+    {supported && <BoolToggle value={enableCube} onChange={setUseCube} disabled={busy || !canAnimate}
       label={t('动画', 'Animation')} />}
     {detectedCrop && !manualCrop && <BoolToggle value={trimBars} onChange={setTrimBars} disabled={busy}
       label={t('裁去原片黑边', 'Crop source black bars')} />}
@@ -851,7 +865,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     </div>
     <fieldset className="recon-caption-fields" disabled={busy}>
       {movie ? <div className="recon-movie-controls">
-        <MovieControls labels={labels} update={setLabels} cube={useCube} setCube={setUseCube} timed={allTimed}
+        <MovieControls labels={labels} update={setLabels} cube={enableCube} setCube={setUseCube} canAnimate={canAnimate} timed={allTimed}
           subtitles={subtitles} setSubtitles={setSubtitles} scale={style.cubeScale ?? 1}
           setScale={cubeScale => setStyle(prev => ({ ...prev, cubeScale }))} />
       </div> : <section><label><strong>{t('复盘文本', 'Reconstruction text')}</strong>

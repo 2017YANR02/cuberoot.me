@@ -407,7 +407,7 @@ export function VideoSolveAnalysis({ reviewEvent = '333', scramble, steps, measu
         formattedText={clipboard} sourceText={sourceText} copyKey={view === 'source' ? sourceText : clipboard}
         imageRef={imageRef} imageName="video-recon" onEdit={editing ? undefined : () => setEdit({ result, text: solution, timeline })}>
         {shareButton}
-        {!shareMovie && createVideo && <button type="button" className="btn-primary" onClick={createVideo}>
+        {!shareButton && createVideo && <button type="button" className="btn-primary" onClick={createVideo}>
           {t('制作视频', 'Make video')}
         </button>}
       </ReconNotationToolbar>
@@ -416,7 +416,7 @@ export function VideoSolveAnalysis({ reviewEvent = '333', scramble, steps, measu
       </p>}
       {creation && creating && creating.draft === verifiedDraft && <SettingsDialog heading label={t('制作视频', 'Make video')}
         panelClassName="recon-movie-panel" onClose={() => setCreating(undefined)}>
-        {sendToFilm && creating.draft.cues?.length && <div className="video-recon-actions">
+        {!executionOnly && sendToFilm && creating.draft.cues?.length && <div className="video-recon-actions">
           <button type="button" className="btn-primary" onClick={() => {
             const { captured, solution } = filmDraft(creating.draft);
             sendToFilm({ file: creation.file, transform: creation.transform, captions: creating.draft.cues!,

@@ -43,9 +43,9 @@ export function MovieHandles({ boxes, update }: Pick<Props, 'update'> & { boxes:
     }} />);
 }
 
-export function MovieControls({ labels, update, cube, setCube, subtitles, setSubtitles, scale, setScale, timed }: Props & {
+export function MovieControls({ labels, update, cube, setCube, subtitles, setSubtitles, scale, setScale, canAnimate, timed }: Props & {
   cube: boolean; setCube(value: boolean): void; subtitles: boolean; setSubtitles(value: boolean): void;
-  scale: number; setScale(value: number): void; timed: boolean;
+  scale: number; setScale(value: number): void; canAnimate: boolean; timed: boolean;
 }) {
   const t = useT();
   const [template, setTemplate] = useState<'simple' | 'classic' | 'race'>('classic');
@@ -61,14 +61,14 @@ export function MovieControls({ labels, update, cube, setCube, subtitles, setSub
       getLabel={key => key === 'simple' ? t('简洁', 'Simple') : key === 'classic' ? t('经典复盘', 'Classic') : t('竞速', 'Race')}
       onChange={key => {
         setTemplate(key);
-        setCube(key === 'classic' && timed);
+        setCube(key === 'classic' && canAnimate);
         setSubtitles(true);
         update(prev => ({ ...prev, result: undefined,
           timer: key === 'simple' ? undefined : prev.timer ?? timer }));
       }} />
     <div className="recon-movie-setting"><BoolToggle label={t('跟随解法', 'Follow moves')} value={subtitles} onChange={setSubtitles} /></div>
-    <div className="recon-movie-setting"><BoolToggle label={t('魔方动画', 'Cube animation')} value={cube && timed} disabled={!timed} onChange={setCube} />
-      {cube && timed && <input type="range" min={.4} max={2.2} step={.05} value={scale} aria-label={t('魔方大小', 'Cube size')}
+    <div className="recon-movie-setting"><BoolToggle label={t('魔方动画', 'Cube animation')} value={cube} disabled={!canAnimate} onChange={setCube} />
+      {cube && <input type="range" min={.4} max={2.2} step={.05} value={scale} aria-label={t('魔方大小', 'Cube size')}
         onChange={e => setScale(e.target.valueAsNumber)} />}</div>
     <div className="recon-movie-setting"><BoolToggle label={t('实时计时', 'Live timer')} value={!!labels.timer}
       onChange={show => update(prev => ({ ...prev, timer: show ? timer : undefined }))} />
