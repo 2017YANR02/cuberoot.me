@@ -94,7 +94,7 @@ export function reviewFailureMessage(report: ReviewFailureReport, t: ReviewTrans
     case 'opening_support': return t('已确认收尾时魔方还原，但倒推得到的打乱状态未能通过起手画面验证。中途的转动也可能识别有误。',
       'The solved finish was detected, but the inferred scramble could not be verified against the opening frames. A later turn may have been misread.');
     case 'color_conflict': return t('候选解法与画面中的色块多次冲突，吻合的画面不足以通过验证。请核对拍摄角度和打乱。',
-      'Too few frames agreed with the candidate sticker colours. Check the camera angle and scramble.');
+      'Too few frames agreed with the candidate sticker colors. Check the camera angle and scramble.');
     case 'no_turn':
     case 'already_solved': return t('区间内没有确认有效的转层动作。请检查选段。', 'No layer turns were confirmed. Check the selected range.');
     case 'anchor_mismatch':
@@ -176,7 +176,7 @@ export function ReviewFailurePanel({ report, t, lastMoveTime, error, timeoutMs, 
     geometry_flagged: t('姿态不可靠', 'Unreliable pose'),
     missing_geometry: t('缺少姿态', 'Missing pose'),
     unconfirmed_view: t('色块位置待确认', 'Sticker positions uncertain'),
-    color_conflict: t('色块颜色冲突', 'Sticker colour conflict'),
+    color_conflict: t('色块颜色冲突', 'Sticker color conflict'),
   };
   const time = (ms: number) => {
     const label = (ms / 1000).toFixed(3) + ' s';
@@ -196,7 +196,7 @@ export function ReviewFailurePanel({ report, t, lastMoveTime, error, timeoutMs, 
     opening_support: t('打乱状态未通过验证', 'Unverified scramble'),
     support_gap: t('确认间隔过长', 'Gap between confirmations'),
     no_turn: t('未确认转层', 'No confirmed turn'),
-    color_conflict: t('色块冲突', 'Sticker colour conflicts'),
+    color_conflict: t('色块冲突', 'Sticker color conflicts'),
     anchor_mismatch: t('收尾画面不符', 'Finish mismatch'),
     solved_opening: t('起始状态已还原', 'Solved opening'),
     end_orientation: t('收尾朝向不符', 'Finish orientation mismatch'),
@@ -243,7 +243,7 @@ export function ReviewFailurePanel({ report, t, lastMoveTime, error, timeoutMs, 
         `第一条候选解法在首次转动前匹配了 ${candidates[0].matches ?? 0} 帧，验证至少需要 2 帧。无法据此判断录制是否开始过晚。`,
         `The first candidate matched ${candidates[0].matches ?? 0} frames before its first turn. Two are required. This cannot establish when recording began.`)}</p>}
       {opening?.boundary_ms != null && <p>{t('从收尾倒推时无法继续确认的位置', 'Reverse confirmation stopped at')} {time(opening.boundary_ms)}</p>}
-      {opening?.last_weak_ms != null && <p>{t('最后一次姿态或颜色异常', 'Last pose or colour issue')} {time(opening.last_weak_ms)}</p>}
+      {opening?.last_weak_ms != null && <p>{t('最后一次姿态或颜色异常', 'Last pose or color issue')} {time(opening.last_weak_ms)}</p>}
       {selected && position != null && <p>{t('最接近播放位置的诊断帧', 'Nearest diagnostic frame')} {time(selected.ms)} {labels[selected.check]}
         <br />{t(`当前姿态下色块吻合 ${selected.exact}，易混淆 ${selected.confused}，冲突 ${selected.conflicts}`,
           `Matching stickers in this pose ${selected.exact}, ambiguous ${selected.confused}, conflicting ${selected.conflicts}`)}</p>}
@@ -264,7 +264,7 @@ export function ReviewFailurePanel({ report, t, lastMoveTime, error, timeoutMs, 
       {skipped && <>
         {!sameEvidence && <p>{t('以下帧数取自第一条候选解法', 'Frame counts for the first candidate')}</p>}
         {skipped.unconfirmed_view > 0 && <p>{t('色块位置无法确认', 'Unverified sticker positions')} {skipped.unconfirmed_view}</p>}
-        {skipped.color_conflict > 0 && <p>{t('色块颜色冲突', 'Sticker colour conflicts')} {skipped.color_conflict}</p>}
+        {skipped.color_conflict > 0 && <p>{t('色块颜色冲突', 'Sticker color conflicts')} {skipped.color_conflict}</p>}
         {skipped.missing_geometry > 0 && <p>{t('缺少魔方姿态', 'Missing cube pose')} {skipped.missing_geometry}</p>}
         {skipped.geometry_flagged > 0 && <p>{t('魔方姿态不可靠', 'Unreliable cube pose')} {skipped.geometry_flagged}</p>}
         {skipped.held > 0 && <p>{t('沿用前帧结果', 'Previous frame reused')} {skipped.held}</p>}

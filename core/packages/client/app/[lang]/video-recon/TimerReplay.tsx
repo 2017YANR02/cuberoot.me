@@ -1,3 +1,4 @@
+import { strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
 import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@/hooks/useT';
@@ -156,17 +157,7 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
         setDrawError(false);
         const fitted = current.result.fittedPose;
         if (!fitted?.pose || poseIsFlagged(fitted, step?.pose_flagged)) return;
-        context.strokeStyle = '#64f6dd'; // Tracking overlay needs contrast against camera pixels.
-        context.lineWidth = Math.max(1.5, image.width / 650);
-        context.lineJoin = 'round';
-        for (const polygon of projectedWireframe(fitted, step?.geometry_option_index)) {
-          if (!polygon.length) continue;
-          context.beginPath();
-          context.moveTo(...polygon[0]);
-          for (const point of polygon.slice(1)) context.lineTo(...point);
-          context.closePath();
-          context.stroke();
-        }
+        strokeWireframe(context, projectedWireframe(fitted, step?.geometry_option_index), 1, 1, image.width);
       } finally { image.close(); }
     }).catch(() => { if (!cancelled) setDrawError(true); });
     return () => { cancelled = true; };
