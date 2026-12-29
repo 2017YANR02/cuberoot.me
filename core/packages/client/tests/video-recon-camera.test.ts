@@ -92,7 +92,7 @@ describe('camera reconstruction search', () => {
       const [config, publish] = createSearch.mock.calls[1];
       expect(config).toMatchObject({ scramble: 'R', bidirectional: true, turning_start_frame: 1000, source_end_seconds: 3 });
       expect(config.infer_scramble).toBeUndefined();
-      const retry = createSearch.mock.results[1].value;
+      const retry: ReturnType<typeof createSearch> = createSearch.mock.results[1].value;
       expect(retry.submit.mock.calls.map(([time]) => time)).toEqual([0.8, 1.2, 2.2]);
       expect(retry.end).toHaveBeenCalledOnce();
       publish({ status: 'solved', steps: [{ frame_index: 1200, geometry_option_index: 0, state_moves: ["R'"] }] } as MoveSearchResult, true);
