@@ -226,6 +226,20 @@ describe('installed App GAN lifecycle integration', () => {
     expect(persisted.database.sessions[0].scrambleSettings?.ivyMode).toBe('rldb');
   });
 
+  it('keeps the first manual scramble when an unrelated source setting refreshes', async () => {
+    await act(async () => root.unmount());
+    const data = createTimerStoreData(Date.now(), 'manual-refresh', 'en');
+    data.settings = { ...data.settings, manualScrambles: 'R\nF\nU', wcaUseOptimal: false };
+    data.database.sessions[0].scrambleSettings = timerSessionScramble(data.settings, 'manual');
+    memory.data = data;
+    root = createRoot(container);
+    await act(async () => root.render(<App host={host} />));
+    await settle();
+    await act(async () => setRadio({ ...radio, phase: 'connected', deviceName: 'GAN16ui', facelets: SOLVED_3X3 }));
+    await settle();
+    expect(container.querySelector('.scramble-moves')?.textContent?.trim()).toBe('R');
+  });
+
   it('falls back to local random on an offline WCA restore without changing the stored profile', async () => {
     await act(async () => root.unmount());
     localStorage.clear();

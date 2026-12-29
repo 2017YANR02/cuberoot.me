@@ -1423,9 +1423,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   ), [battleSourceKey]);
   const wcaSourceSettingsRef = useRef<TimerWcaSourceSettings>(wcaSourceSettings);
   const manualCursorRef = useRef(0);
-  const previousScrambleSourceRef = useRef<ScrambleSource>('wca');
-  const previousScrambleEventRef = useRef<EventId>('333');
-  const previousManualScramblesRef = useRef('');
+  const manualQueueKey = useRef<string | null>(null);
   const storeSnapshotGateRef = useRef(new LatestSnapshotGate<TimerStoreData>());
   activeEventRef.current = activeEvent;
   scramble222ModeRef.current = scramble222Mode;
@@ -2100,18 +2098,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   useEffect(() => {
     if (!storeLoaded) return;
+    // A settings refresh must not consume the next line of an unchanged queue.
+    const key = scrambleSource === 'manual' ? JSON.stringify([store?.database.activeSessionId, activeEvent, manualScrambles]) : null;
+    if (key && manualQueueKey.current === key && scrambleHistoryRef.current.list.length) return;
+    if (key !== manualQueueKey.current) manualCursorRef.current = 0;
+    manualQueueKey.current = key;
     ordinaryRandom.reset();
     activeRealWaiterRef.current?.cancel();
     mobileWcaPool.cancelSource();
-    if (scrambleSource === 'manual'
-      && (previousScrambleSourceRef.current !== 'manual'
-        || previousScrambleEventRef.current !== activeEvent
-        || previousManualScramblesRef.current !== manualScrambles)) {
-      manualCursorRef.current = 0;
-    }
-    previousScrambleSourceRef.current = scrambleSource;
-    previousScrambleEventRef.current = activeEvent;
-    previousManualScramblesRef.current = manualScrambles;
     nextScramble(scrambleSource, activeEvent, 'reset');
   }, [
     activeEvent,
