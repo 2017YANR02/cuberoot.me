@@ -15,6 +15,7 @@
  */
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   RoomAudioRenderer,
   VideoTrack,
@@ -31,6 +32,7 @@ import { canFlipCamera, facingOf, hasFacing, oppositeFacing, type CameraFacing }
 import './video-call.css';
 import { createVideoMediaSession } from './local-media';
 import { LIVEKIT_ROOM_OPTIONS } from './video-call';
+import { usePopoverDismiss } from '../usePopoverDismiss';
 import { usePopoverPosition, type PopoverAvoid } from '../usePopoverPosition';
 
 export function OwnCameraPreview({ label, closeLabel, video, settings, avoid }: {
@@ -42,6 +44,14 @@ export function OwnCameraPreview({ label, closeLabel, video, settings, avoid }: 
   const close = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const [open, setOpen] = useState(false);
+  const [nativePopover, setNativePopover] = useState(false);
+  useLayoutEffect(() => {
+    setNativePopover(typeof HTMLElement.prototype.showPopover === 'function'
+      && typeof HTMLElement.prototype.hidePopover === 'function'
+      && 'popoverTargetElement' in HTMLButtonElement.prototype
+      && typeof CSS !== 'undefined' && CSS.supports?.('selector(:popover-open)'));
+  }, []);
+  usePopoverDismiss(open && !nativePopover, () => setOpen(false), panel, trigger);
   const position = usePopoverPosition({ open, triggerRef: trigger, panelRef: panel, side: settings ? 'overlap-start' : 'overlap', align: 'center', contentKey: label, avoid });
   const lastPosition = useRef<CSSProperties>(undefined);
   if (position) lastPosition.current = position;
@@ -54,27 +64,37 @@ export function OwnCameraPreview({ label, closeLabel, video, settings, avoid }: 
     }
   }, [open, positioned]);
 
-  return <>
-    <button ref={trigger} type="button" className="vc-tile" popoverTarget={id}
-      aria-haspopup="dialog" aria-expanded={open} aria-controls={id} data-competition-timer-exempt>
-      {video}
-      <span className="vc-name">{label}</span>
-    </button>
-    <div ref={panel} id={id} className="vc-camera-preview" popover="auto" role="dialog"
+  const preview = (
+    <div ref={panel} id={id} className="vc-camera-preview" popover={nativePopover ? 'auto' : undefined}
+      data-settings={settings ? '' : undefined} role="dialog"
       aria-label={label} data-site-surface="popover" data-no-timer data-competition-timer-exempt data-preview-open={open || undefined}
       style={position ?? lastPosition.current}
       onKeyDown={event => { if (event.key === 'Escape') restoreFocus.current = true; }}
-      onToggle={event => setOpen(event.currentTarget.matches(':popover-open'))}>
+      onToggle={nativePopover ? event => setOpen(event.newState === 'open') : undefined}>
       <header className="vc-camera-preview-header">
         <span>{label}</span>
-        <button ref={close} type="button" popoverTarget={id} popoverTargetAction="hide" aria-label={closeLabel}
-          onClick={() => { restoreFocus.current = true; }}>
+        <button ref={close} type="button" popoverTarget={nativePopover ? id : undefined}
+          popoverTargetAction={nativePopover ? 'hide' : undefined} aria-label={closeLabel}
+          onClick={() => {
+            restoreFocus.current = true;
+            if (!nativePopover) setOpen(false);
+          }}>
           <X size={16} aria-hidden />
         </button>
       </header>
       <div className="vc-camera-preview-screen">{video}</div>
       {settings && <div className="vc-camera-preview-settings">{settings}</div>}
     </div>
+  );
+  return <>
+    <button ref={trigger} type="button" className="vc-tile" popoverTarget={nativePopover ? id : undefined}
+      onClick={nativePopover ? undefined : () => setOpen(value => !value)}
+      aria-haspopup="dialog" aria-expanded={open} aria-controls={id} data-competition-timer-exempt>
+      {video}
+      <span className="vc-name">{label}</span>
+    </button>
+    {/* Fallback must escape the camera tile's clipping and stacking context. */}
+    {nativePopover ? preview : open && createPortal(preview, document.body)}
   </>;
 }
 

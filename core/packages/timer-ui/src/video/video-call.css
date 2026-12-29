@@ -43,6 +43,7 @@
   border: 0;
   border-radius: 8px;
   overflow: hidden;
+  background: var(--muted);
   background: color-mix(in srgb, var(--foreground) 10%, transparent);
   color: inherit;
   font: inherit;
@@ -78,6 +79,7 @@
   padding: 1px 6px;
   border-radius: 999px;
   /* 压在画面上,必须自带底色才读得出来 —— 视频内容的明暗不可控。 */
+  background: var(--background);
   background: color-mix(in srgb, var(--background) 72%, transparent);
   color: var(--foreground);
   font-size: 11px;
@@ -106,6 +108,9 @@
   border: 0;
   border-radius: 14px;
   color: var(--popover-foreground);
+  background: var(--popover);
+  overflow: auto;
+  box-shadow: 0 8px 28px var(--border-default);
   box-shadow: 0 8px 28px color-mix(in srgb, var(--foreground) 22%, transparent);
   visibility: hidden;
   opacity: 0;
@@ -114,15 +119,23 @@
     display 180ms allow-discrete, overlay 180ms allow-discrete;
 }
 
-.vc-camera-preview:popover-open {
+.vc-camera-preview:not([popover]) {
+  z-index: 1100;
   opacity: 1;
-  transform: scale(1);
+  transform: none;
 }
 
-@starting-style {
+@supports selector(:popover-open) {
   .vc-camera-preview:popover-open {
-    opacity: 0;
-    transform: scale(.94);
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  @starting-style {
+    .vc-camera-preview:popover-open {
+      opacity: 0;
+      transform: scale(.94);
+    }
   }
 }
 
@@ -168,9 +181,9 @@
   font-size: .8125rem;
 }
 
-.vc-camera-preview:has(.vc-camera-preview-settings) { overscroll-behavior: contain; }
+.vc-camera-preview[data-settings] { overscroll-behavior: contain; }
 
-.vc-camera-preview:has(.vc-camera-preview-settings) .vc-camera-preview-header {
+.vc-camera-preview[data-settings] .vc-camera-preview-header {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -185,12 +198,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vc-camera-preview, .vc-camera-preview:popover-open {
+  .vc-camera-preview {
     transform: none;
     transition: opacity 100ms linear, display 100ms allow-discrete, overlay 100ms allow-discrete;
   }
-  @starting-style {
+  @supports selector(:popover-open) {
     .vc-camera-preview:popover-open { transform: none; }
+    @starting-style {
+      .vc-camera-preview:popover-open { transform: none; }
+    }
   }
 }
 
@@ -225,6 +241,7 @@
 
 /* 关闭态(静音 / 关摄像头)才是需要一眼看见的异常状态,给它上色而不是给开启态上色。 */
 .vc-ctrl[aria-pressed='false'] {
+  border-color: var(--destructive);
   border-color: color-mix(in srgb, var(--destructive) 45%, transparent);
   color: var(--destructive);
 }
@@ -234,6 +251,7 @@
 }
 
 .vc-ctrl.is-leave:hover {
+  background: var(--muted);
   background: color-mix(in srgb, var(--destructive) 12%, transparent);
   border-color: var(--destructive);
 }
