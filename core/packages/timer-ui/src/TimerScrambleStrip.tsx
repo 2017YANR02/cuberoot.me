@@ -180,6 +180,10 @@ export function TimerScrambleStrip({
   const liveHint = hint && !hint.complete ? hint : completedHint;
   const moves = useHintMoves(liveHint, scramble);
   const showCopy = clipboard && !editor && !status && Boolean(scramble.trim());
+  // Hosts withdraw the clipboard while holding, ready and running. Keep
+  // its gutter and the pressed text node, including the last move, in place.
+  const [copyLayout, setCopyLayout] = useState(!!clipboard);
+  if (clipboard && !copyLayout) setCopyLayout(true);
   const tailAction = showCopy
     ? <ScrambleCopyButton text={scramble} {...clipboard} />
     : copied && !correctionActive
@@ -203,7 +207,7 @@ export function TimerScrambleStrip({
   };
   const scrambleContent = editor ?? (scramble
     ? <>
-        <span className="scramble-moves">
+        <span className="scramble-moves" onClick={showCopy ? stripActivate : undefined}>
           {liveHint
             ? <ScrambleHintMoves moves={moves} tailExtra={tailAction} />
             : <TimerScramblePlainText scramble={scramble} tailExtra={tailAction} />}
@@ -226,17 +230,17 @@ export function TimerScrambleStrip({
       style={style}
       title={title}
     >
-      {showCopy ? (
-        <span className="scramble-text has-copy">
+      {stripActivate && !showCopy ? (
+        <button type="button" className="scramble-text" aria-label={activationLabel ?? (scramble ? undefined : title)}
+          onClick={stripActivate} onKeyDown={stopTimingKey} onKeyUp={stopTimingKey}>{scrambleContent}</button>
+      ) : (
+        <span className={copyLayout && scramble && !editor && !status ? 'scramble-text has-copy' : 'scramble-text'}>
           {stripActivate && <button type="button" className="scramble-activate"
             aria-label={activationLabel ?? title ?? scramble} onClick={stripActivate}
             onKeyDown={stopTimingKey} onKeyUp={stopTimingKey} />}
           {scrambleContent}
         </span>
-      ) : stripActivate
-        ? <button type="button" className="scramble-text" aria-label={activationLabel ?? (scramble ? undefined : title)}
-            onClick={stripActivate} onKeyDown={stopTimingKey} onKeyUp={stopTimingKey}>{scrambleContent}</button>
-        : <span className="scramble-text">{scrambleContent}</span>}
+      )}
 
       {liveHint && correctionActive && copied && (
         <span className="scramble-verify" data-ok="true">
@@ -311,7 +315,9 @@ function TimerScramblePlainText({
   tailExtra?: ReactNode;
 }) {
   const splitAt = scramble.lastIndexOf(' ');
-  if (splitAt < 0) return <span className="scramble-copied-tail">{scramble}{tailExtra}</span>;
+  // A compact Square-1 sequence is a single token. Anchor feedback at its
+  // end without putting the whole sequence into a nowrap container.
+  if (splitAt < 0) return <>{scramble}{tailExtra && <span className="scramble-copied-tail">{tailExtra}</span>}</>;
   const head = scramble.slice(0, splitAt + 1);
   const tail = scramble.slice(splitAt + 1);
   return <>{head}<span className="scramble-copied-tail">{tail}{tailExtra}</span></>;

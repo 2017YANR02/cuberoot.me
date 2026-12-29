@@ -192,6 +192,36 @@ describe('shared TimerScrambleStrip', () => {
     expect(strip.querySelector('.scramble-moves > .scramble-copied-tail')).toBeNull();
   });
 
+  it('keeps the pressed text and its gutter when the timer hides the copy icon', () => {
+    const clipboard = { localize: ({ en }: { en: string }) => en, writeText: vi.fn() };
+    const strip = render({ clipboard });
+    const moves = strip.querySelector('.scramble-moves');
+    const last = strip.querySelector('.scramble-copied-tail');
+    const layout = strip.querySelector('.scramble-text')!.className;
+    expect(strip.querySelector('.timer-scramble-copy')).not.toBeNull();
+    render({ clipboard: undefined });
+    expect(strip.querySelector('.scramble-moves')).toBe(moves);
+    expect(strip.querySelector('.scramble-copied-tail')).toBe(last);
+    expect(strip.querySelector('.scramble-text')!.className).toBe(layout);
+    expect(strip.querySelector('.timer-scramble-copy')).toBeNull();
+  });
+
+  it('keeps compact SQ1 text wrappable and separate from its copy shortcut', async () => {
+    const scramble = '-5/22/-3/1-5/0-3/-3/2/0-3,1/0-3/-2/2-1';
+    const writeText = vi.fn(async () => {});
+    const onActivate = vi.fn();
+    const strip = render({ scramble, onActivate, clipboard: { localize: label => label.en, writeText } });
+    const text = strip.querySelector<HTMLElement>('.scramble-moves')!;
+    expect(text.firstChild?.textContent).toBe(scramble);
+    expect(shouldIgnoreTimerTarget(text)).toBe(true);
+    act(() => text.click());
+    expect(onActivate).toHaveBeenCalledOnce();
+    expect(writeText).not.toHaveBeenCalled();
+    await act(async () => strip.querySelector<HTMLButtonElement>('.timer-scramble-copy')!.click());
+    expect(writeText).toHaveBeenCalledWith(scramble);
+    expect(onActivate).toHaveBeenCalledOnce();
+  });
+
   it('renders current-turn progress and correction-copy feedback without a false tail check', () => {
     const strip = render({
       copied: true,
