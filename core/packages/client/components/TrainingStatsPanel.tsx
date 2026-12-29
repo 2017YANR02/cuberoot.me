@@ -1,5 +1,6 @@
 'use client';
 
+import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -35,7 +36,7 @@ export default function TrainingStatsPanel({ group, description, ungraded, rende
         <MoreToggle as="summary">{tr({ zh: '最近记录', en: 'Recent attempts' })}</MoreToggle>
         <ol className="training-stats-history">{[...stats.recent].reverse().map(attempt => (
           <li key={attempt.id}>
-            <time dateTime={new Date(attempt.at).toISOString()}>{new Date(attempt.at).toLocaleString()}</time>
+            <time dateTime={new Date(attempt.at).toISOString()}>{toLocalIsoDateTime(attempt.at)}</time>
             {renderResult?.(attempt) ?? <span>{attempt.correct === null ? tr({ zh: '已完成', en: 'Completed' }) : attempt.correct ? tr({ zh: '正确', en: 'Correct' }) : tr({ zh: '错误', en: 'Wrong' })}</span>}
             <span>{attempt.durationMs === undefined ? '—' : seconds(attempt.durationMs)}</span>
           </li>

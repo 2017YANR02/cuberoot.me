@@ -34,7 +34,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
+import { toLocalIsoDate, toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import type { Solve, EventId } from '@cuberoot/shared/timer';
 import type { ReconSnapshot } from '@cuberoot/shared/recon-ground-truth';
 import { sliceReconstruction, detectMemoPause } from '@cuberoot/shared/timer/reconstruct/slice';
@@ -481,7 +481,7 @@ function ReconstructReportBody({
   const composition=reportComposition({solve,recon:reconText,analysis:analysis??null,hasAnalysis:Boolean(analysisInput),scoreable,state:reportUI,tr,
     hasCfopTraining:Boolean(training),hideActions,hasTable:Boolean(stageSegs||walk),hasMeta:false,autoMemoMs,hasBldMemo:Boolean(bldMemo)});
   const summary = reportSummary(solve, { stm: stmCount, tps: stmTps, fluency }, tr,
-    hideDate ? undefined : { short: solveDate, full: `${solveDate} ${dt.toLocaleTimeString()}` });
+    hideDate ? undefined : { short: solveDate, full: toLocalIsoDateTime(solve.ts) });
   const document=resolveReportSlots(composition,{
     'raw-list':reportRawMoves(solve,wastedIdx,tr),
     'reference-list':analysis?.reference?reportReferences(analysis.reference,tr):null,

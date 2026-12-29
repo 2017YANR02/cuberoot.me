@@ -1,4 +1,5 @@
 'use client';
+import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import { TimerSyncControl } from './TimerSync';
 import { useTimerConfirm } from './TimerConfirmDialog';
 import MoreToggle from './MoreToggle';
@@ -84,7 +85,7 @@ export function TimerBackupSettings({ language, every, onEveryChange, local, own
       <label className="settings-row" data-setting-id="settings.data.auto-backup-frequency"><span className="settings-row-label">{tr({ en: 'Back up every N solves', zh: '每完成 N 次自动备份' })}</span><span className="settings-row-control"><input className="settings-row-control-input" type="number" min={0} max={30} step={1} value={everyInput} disabled={blocked} onChange={event => setEveryInput(event.target.value)} onBlur={commitEvery} onKeyDown={event => { if (event.key === 'Enter') commitEvery(); }} /></span></label>
       <div className="modal-actions"><button type="button" className="hint-btn" data-setting-id="settings.data.local-backup-create" disabled={blocked} onClick={() => void run(async () => { await local.create(); if (entries) setEntries(await local.list()); return tr({ en: 'Local backup created', zh: '已写入本机备份' }); })}>{tr({ en: 'Back up now', zh: '立即备份' })}</button>
       <MoreToggle expanded={entries !== null} type="button" className="hint-btn" data-setting-id="settings.data.local-backup-list" disabled={blocked} onClick={() => void run(async () => { setEntries(entries ? null : await local.list()); return ''; })}>{entries ? tr({ en: 'Hide backups', zh: '收起备份' }) : tr({ en: 'View backups', zh: '查看备份' })}</MoreToggle></div>
-      {entries && <div className="settings-backup-list">{!entries.length && <p>{tr({ en: 'No local backups yet', zh: '还没有本机备份' })}</p>}{entries.map(entry => <div className="settings-backup-row" key={entry.key}><span>{new Date(entry.ts).toLocaleString()}&ensp;{(entry.size / 1024).toFixed(1)} KB</span><button type="button" className="hint-btn" data-setting-id="settings.data.local-backup-restore" disabled={blocked} onClick={() => {
+      {entries && <div className="settings-backup-list">{!entries.length && <p>{tr({ en: 'No local backups yet', zh: '还没有本机备份' })}</p>}{entries.map(entry => <div className="settings-backup-row" key={entry.key}><span>{toLocalIsoDateTime(entry.ts)}&ensp;{(entry.size / 1024).toFixed(1)} KB</span><button type="button" className="hint-btn" data-setting-id="settings.data.local-backup-restore" disabled={blocked} onClick={() => {
         void confirmDialog({
           message: tr({ en: 'Restore this backup and replace all current solves?', zh: '确认用此备份覆盖当前全部成绩？' }),
           destructive: true,
@@ -120,7 +121,7 @@ export function TimerBackupSettings({ language, every, onEveryChange, local, own
           : meta === 'failed' ? tr({ en: 'Cloud backup details unavailable.', zh: '暂时无法获取云备份信息。' })
           : meta.exists ? tr({ en: `Cloud: ${meta.solveCount ?? 0} ${meta.solveCount === 1 ? 'solve' : 'solves'}`, zh: `云端 ${meta.solveCount ?? 0} 条成绩` })
           : tr({ en: 'No cloud backup yet', zh: '云端暂无备份' })}
-        {meta && meta !== 'failed' && !!meta.updatedAt && <span>&ensp;{new Date(meta.updatedAt * 1000).toLocaleString(language)}</span>}</p>
+        {meta && meta !== 'failed' && !!meta.updatedAt && <span>&ensp;{toLocalIsoDateTime(meta.updatedAt * 1000)}</span>}</p>
         {hasBackup && <p className="hint">{tr({ en: 'Uploading replaces your previous cloud backup.', zh: '上传会替换已有的云备份。' })}</p>}
         <p className="hint">{tr({ en: 'Restore replaces all local sessions. Timer settings are not included.', zh: '恢复会覆盖本地所有分组，计时器设置不在云备份内。' })}</p>
         </div>
