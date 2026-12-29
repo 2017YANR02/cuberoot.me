@@ -5,7 +5,7 @@ import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import {
   effectiveMs,
   formatMs,
-  timerEventUsesStopwatch,
+  TIMER_HISTORY_PENALTIES,
   timerSolvePenalty,
   formatSolveResult,
   isMbldDnf,
@@ -340,12 +340,9 @@ export function TimerSolveDetailModal({
         ariaLabel={localize(COPY.penalty)}
         dataNoTimer
         disabled={action('solve.detail.penalty').disabled}
-        items={[
-          { value: 'ok', label: localize(COPY.noPenalty), ariaLabel: localize(COPY.noPenalty) },
-          ...(timerEventUsesStopwatch(solve.event) ? [{ value: '+2' as const, label: '+2' }] : []),
-          { value: 'DNF', label: 'DNF' },
-          { value: 'DNS', label: 'DNS' },
-        ]}
+        items={TIMER_HISTORY_PENALTIES
+          .filter(value => timerSolvePenalty({ ...solve, penalty: value }) === value)
+          .map(value => ({ value, label: value === 'ok' ? localize(COPY.noPenalty) : value }))}
         label={currentPenalty === 'ok' ? '✓' : currentPenalty}
         mobileSheet
         onChange={(next) => onChangePenalty?.(next)}

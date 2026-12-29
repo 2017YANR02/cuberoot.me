@@ -190,18 +190,48 @@ export function timerEventUsesStopwatch(event?: EventId): boolean {
   return event !== '333fm';
 }
 
-export function timerSolvePenalty(s: Pick<Solve, 'penalty'> & Partial<Pick<Solve, 'event'>>): Penalty {
+/**
+ * Does this attempt score DNF under WCA Regulation 9f12c?
+ *
+ * 9f12c, verbatim:
+ *   "For 3x3x3 Multi-Blind, rankings are assessed based on the number of
+ *    puzzles solved minus the number of puzzles not solved, where a greater
+ *    difference is better. If the difference is less than 0, or if only 1
+ *    puzzle is solved, the attempt is considered unsolved (DNF). ..."
+ *
+ * So the boundary is `points < 0`, NOT `points < 1`. A 2/4 attempt scores
+ * exactly 0 points and is a perfectly valid result — the WCA still records
+ * them today. A 1/2 attempt is a DNF because only 1 puzzle was solved, even
+ * though its difference is also 0. Those two cases are why the rule needs both
+ * clauses; collapsing them into `points < 1` would wrongly void every 2/4.
+ *
+ * Does NOT consider `penalty` — a caller wanting "is this row a DNF for any
+ * reason" should check `penalty` too. This function answers only the 9f12c
+ * question, so the entry point can *derive* the penalty from it.
+ */
+export function isMbldDnf(s: Pick<Solve, 'mbld'>): boolean {
+  const m = s.mbld;
+  if (!m) return false;
+  if (m.solved < 2) return true;
+  return m.solved - (m.attempted - m.solved) < 0;
+}
+
+type PenaltyInput = Pick<Solve, 'penalty' | 'mbld'> & Partial<Pick<Solve, 'event'>>;
+
+/** Also normalizes legacy attempts with conflicting stored penalties. */
+export function timerSolvePenalty(s: PenaltyInput): Penalty {
+  if (s.penalty !== 'DNS' && isMbldDnf(s)) return 'DNF';
   return s.penalty === '+2' && !timerEventUsesStopwatch(s.event) ? 'ok' : s.penalty;
 }
 
 /** Effective time after penalty (Infinity for DNS / DNF). */
-export function effectiveMs(s: Pick<Solve, 'timeMs' | 'penalty'> & Partial<Pick<Solve, 'event'>>): number {
+export function effectiveMs(s: PenaltyInput & Pick<Solve, 'timeMs'>): number {
   // DNS first: it must never fall through to the +2 / raw branches. Returning
   // Infinity here is what makes DNS behave as DNF in every stat — stats.ts
   // only ever looks at effective times, never at `penalty` itself.
-  if (s.penalty === 'DNS') return Infinity;
-  if (s.penalty === 'DNF') return Infinity;
-  if (timerSolvePenalty(s) === '+2') return s.timeMs + 2000;
+  const penalty = timerSolvePenalty(s);
+  if (penalty === 'DNS' || penalty === 'DNF') return Infinity;
+  if (penalty === '+2') return s.timeMs + 2000;
   return s.timeMs;
 }
 

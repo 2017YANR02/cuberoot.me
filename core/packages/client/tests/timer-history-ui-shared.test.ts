@@ -185,6 +185,16 @@ describe('shared TimerHistoryRow DOM and interaction contract', () => {
     return document.querySelector<HTMLDivElement>('.timer-history-quick-popup')!;
   }
 
+  it('offers only DNF and DNS for a failed multi-blind attempt in the quick menu', async () => {
+    const row = await renderRow({ labels: labelsEn, onChangePenalty: vi.fn(), variant: 'popup' }, {
+      solve: makeSolve({ event: '333mbld', mbld: { solved: 1, attempted: 2 }, penalty: '+2' }),
+    });
+    expect(row.textContent).not.toContain('(+2)');
+    const panel = await openPopup(row);
+    expect([...panel.querySelectorAll('[data-history-action-id^="history.quick.penalty"]')]
+      .map(item => item.getAttribute('data-history-action-id'))).toEqual(['history.quick.penalty-dnf', 'history.quick.penalty-dns']);
+  });
+
   it('renders one canonical row and the exact seven clamped, focusable quick actions', async () => {
     const onChangePenalty = vi.fn();
     const onComment = vi.fn();

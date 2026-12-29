@@ -1,6 +1,6 @@
 import type { TimerSessionMeta } from './persistence';
 import type { TimerHistoryTagId } from './history-tags';
-import { effectiveMs, timerEventUsesStopwatch, type Penalty, type Solve } from './types';
+import { effectiveMs, timerSolvePenalty, type Penalty, type Solve } from './types';
 import { compareMbld, formatSolveResult } from './stats';
 import type { RollingStatKey, RollingStatProjection } from './rolling-stats';
 
@@ -76,6 +76,7 @@ export interface TimerHistoryQuickActionContract {
 export interface TimerHistoryQuickActionContext {
   menuOpen: boolean;
   event?: Solve['event'];
+  mbld?: Solve['mbld'];
   currentPenalty: Penalty;
   canChangePenalty: boolean;
   canComment: boolean;
@@ -155,7 +156,7 @@ export function timerHistoryQuickActionStates(
     ...contract,
     active: contract.penalty !== undefined && contract.penalty === context.currentPenalty,
     disabled: quickActionDisabled(contract.disabledWhen, context),
-    visible: context.menuOpen && (contract.penalty !== '+2' || timerEventUsesStopwatch(context.event)),
+    visible: context.menuOpen && (!contract.penalty || timerSolvePenalty({ ...context, penalty: contract.penalty }) === contract.penalty),
   }));
 }
 
@@ -410,7 +411,7 @@ export function filterTimerHistorySolves(
       if (timeMinMs !== null && value < timeMinMs) return false;
       if (timeMaxMs !== null && value > timeMaxMs) return false;
     }
-    if (!filters.penalties.has(solve.penalty)) return false;
+    if (!filters.penalties.has(timerSolvePenalty(solve))) return false;
     if (ollCase && !(solve.stageSegments?.ollCase ?? '').toLowerCase().includes(ollCase)) return false;
     if (pllCase && !(solve.stageSegments?.pllCase ?? '').toLowerCase().includes(pllCase)) return false;
     if (filters.tags.size > 0) {
@@ -444,7 +445,7 @@ export function updateTimerHistorySolve(
   const index = solves.findIndex((solve) => solve.id === solveId);
   if (index < 0) return { solves, changed: false, solve: null };
   const current = solves[index]!;
-  if (patch.penalty === '+2' && !timerEventUsesStopwatch(current.event)) {
+  if (patch.penalty && timerSolvePenalty({ ...current, penalty: patch.penalty }) !== patch.penalty) {
     return { solves, changed: false, solve: current };
   }
   const entries = Object.entries(patch) as Array<[keyof TimerHistorySolvePatch, unknown]>;

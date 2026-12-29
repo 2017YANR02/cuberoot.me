@@ -151,3 +151,16 @@ it('defers the long window until requested and reuses the same report after swit
     average.mockRestore();
   }
 });
+
+it('requires ten scored multi-blind results before offering the hourly chart', async () => {
+  const valid: Solve[] = Array.from({ length: 10 }, (_, i) => ({
+    ...solve(i + 1, 300000), event: '333mbld', mbld: { solved: 2, attempted: 4 },
+  }));
+  await open([...valid.slice(0, 9), { ...valid[9], mbld: { solved: 1, attempted: 2 } },
+    { ...valid[9], id: 'dns', penalty: 'DNS' }, { ...valid[9], id: 'unknown', mbld: undefined }]);
+  await click('Charts');
+  expect(document.body.textContent).not.toContain('When do you perform best?');
+  await open(valid);
+  expect(document.body.textContent).toContain('When do you perform best?');
+  expect(document.querySelector('.tc-hour-wrap')).not.toBeNull();
+});

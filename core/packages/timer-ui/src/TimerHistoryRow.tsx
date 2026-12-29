@@ -167,6 +167,7 @@ function TimerHistoryQuickMenu({
   const actionStates = timerHistoryQuickActionStates({
     menuOpen: true,
     currentPenalty: timerSolvePenalty(solve),
+    mbld: solve.mbld,
     event: solve.event,
     canChangePenalty: !!actions.onChangePenalty,
     canComment: !!actions.onComment,

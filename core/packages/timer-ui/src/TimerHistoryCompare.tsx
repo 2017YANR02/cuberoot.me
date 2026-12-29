@@ -4,6 +4,7 @@ import {
   buildTimerHistoryComparison,
   compareMbld,
   effectiveMs,
+  timerSolvePenalty,
   type Solve,
   type TimerHistoryCompareStageKey,
   type TimerHistoryCompareStageValue,
@@ -191,7 +192,7 @@ function Summary({
 }
 
 function compareResult(solve: Solve, result: string): string {
-  return solve.penalty === '+2' ? `${result} (+2)` : result;
+  return timerSolvePenalty(solve) === '+2' ? `${result} (+2)` : result;
 }
 
 function TotalResultDelta({

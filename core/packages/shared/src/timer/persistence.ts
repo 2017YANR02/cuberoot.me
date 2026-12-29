@@ -11,7 +11,7 @@ import { normalizeStackmatDisplaySettings, type StackmatDisplaySettings } from '
 import { normalizeTimerKeymap, type TimerKeymapOverrides } from './input-contract';
 import { normalizeTimerTrainingSettings, TRAINING_START_MODES, type TrainingStartMode, type TimerTrainingSettings } from './training-settings';
 import { DEFAULT_TIMER_TYPOGRAPHY, normalizeTimerTypography, type TimerTypographySettings } from './typography';
-import { isTimerEventId as isEventId, type EventId, type Penalty, type Solve, type TimerScrambleSourceKind } from './types';
+import { isTimerEventId as isEventId, timerSolvePenalty, type EventId, type Penalty, type Solve, type TimerScrambleSourceKind } from './types';
 import {
   DEFAULT_SCRAMBLE_222_MODE,
   DEFAULT_SCRAMBLE_222_TYPE,
@@ -328,6 +328,8 @@ export function decodeTimerSolve(value: unknown, event: EventId): Solve | null {
       || attempted < 1
       || solved > attempted) return null;
     decoded.mbld = { solved, attempted };
+    // Installed clients also pass direct penalty edits through this decoder.
+    if (event === '333mbld') decoded.penalty = timerSolvePenalty(decoded);
   }
   if (value.caseId !== undefined) {
     if (typeof value.caseId !== 'string') return null;
