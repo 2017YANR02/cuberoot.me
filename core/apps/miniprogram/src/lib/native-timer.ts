@@ -6,7 +6,7 @@ import { normalizeTimerTrainingSettings } from '@cuberoot/shared/timer/training-
 import { normalizeTimerPreScrambleSettings } from '@cuberoot/shared/timer/pre-scramble';
 import { startTimerRound, timerRoundSolves, type TimerRoundBoundary } from '@cuberoot/shared/timer/training-view';
 import { timerSessionScramble, activeTimerSolves, decodeTimerStoreData, serializeTimerStoreData, parseTimerStoreJson,
-  type TimerStoreData, type TimerStoreSettings } from '@cuberoot/shared/timer/persistence';
+  type TimerSessionScramble, type TimerStoreData, type TimerStoreSettings } from '@cuberoot/shared/timer/persistence';
 import { parseCstimerExport } from '@cuberoot/shared/timer/import-cstimer';
 import { planTimerImport, appendTimerImportSessions, type TimerImportPlan } from '@cuberoot/shared/timer/import-timer';
 import { createTimerSourceRevision, advanceTimerSourceRevision, timerManualSourceIdentity } from '@cuberoot/shared/timer/source-revision';
@@ -70,6 +70,8 @@ export interface NativeTimerStorage {
   removeStorageSync(key: string): void;
 }
 /** Mini Program storage/lifecycle adapter. Timing, penalties, statistics and generators remain shared. */
+export type NativeTimerSettings = TimerStoreSettings & Pick<TimerSessionScramble, 'ivyMode'>;
+
 export class NativeTimer {
   state = initialTimerMachineState();
   scramble = '';
@@ -172,9 +174,10 @@ export class NativeTimer {
     else {
       const { syncSeed, syncSeedRevision, cnMode, scramble222Mode } = this.settings;
       const difficulty = syncSeed ? '' : trainerSig(this.event, this.settings);
-      identity = syncSeed && isSeededBasicWcaEvent(this.event) ? `random|${this.event}|seed:${syncSeedRevision}|${cnMode}|${scramble222Mode}`
+      identity = syncSeed && (this.event === 'ivy' || isSeededBasicWcaEvent(this.event)) ? `random|${this.event}|seed:${syncSeedRevision}|${cnMode}|${scramble222Mode}`
         : difficulty ? `random|${this.event}|difficulty:${difficulty}`
         : this.event === '222' ? `random|${this.event}|${scramble222Mode}` : `random|${this.event}`;
+      if (this.event === 'ivy') identity += `|${this.settings.ivyMode ?? 'rldb'}`;
     }
     return { kind, identity };
   }
@@ -512,7 +515,7 @@ export class NativeTimer {
   get event(): NativeTimerEvent { return isNativeTimerEvent(this.settings.event) ? this.settings.event : '333'; }
   get inputMode() { return nativeTimerInputMode(this.event, this.settings); }
   get timingEnabled() { return this.inputMode === 'timed'; }
-  get settings(): TimerStoreSettings { return this.store.settings; }
+  get settings(): NativeTimerSettings { return this.store.settings; }
   get attemptSplitOptions() {
     return { multiStage: this.settings.multiStage && timerSupportsStageSplits(this.event),
       bldMemo: this.settings.bldMemo && isBldEvent(this.event) };
@@ -524,7 +527,7 @@ export class NativeTimer {
     if (mark === 'memo') this.attemptSplits.markMemo(elapsed);
     else this.attemptSplits.markStage(mark, elapsed);
   }
-  updateSettings(patch: Partial<TimerStoreSettings>) {
+  updateSettings(patch: Partial<NativeTimerSettings>) {
     if (this.busy) return;
     const previousRandomIdentity = this.source === 'random' ? this.sourceSnapshot.identity : null;
     this.store.settings = { ...this.settings, ...patch, ...normalizeTimerTimingSettings({ ...this.settings, ...patch }),
@@ -707,8 +710,9 @@ export class NativeTimer {
   persist() {
     if (!this.storageReadable) return false;
     try {
-      this.store.database = saveTimerSessionScramble(this.store.database, this.activeSessionId, this.event,
-        timerSessionScramble(this.settings, this.source));
+      const profile = timerSessionScramble(this.settings, this.source);
+      if (this.event === 'ivy') profile.ivyMode = this.settings.ivyMode ?? 'rldb';
+      this.store.database = saveTimerSessionScramble(this.store.database, this.activeSessionId, this.event, profile);
       this.storage.setStorageSync(KEY, this.nativeStoredTimer());
     } catch { this.error = tr({ en: 'Results are in memory only. Storage is full or unavailable; export them before closing.', zh: '成绩暂存于内存，本机存储已满或不可用；请在关闭前导出。' }); return false; }
     this.error = '';
@@ -784,12 +788,13 @@ export class NativeTimer {
       return;
     }
     const event = this.event;
-    const ticket = isSeededBasicWcaEvent(event) ? timerSeedTicket(this.settings) : null;
+    const ticket = event === 'ivy' || isSeededBasicWcaEvent(event) ? timerSeedTicket(this.settings) : null;
     let scramble: ReturnType<typeof this.randomScrambles.generate>;
     try {
-      scramble = ticket && isSeededBasicWcaEvent(event) ? this.randomScrambles.generateSeeded({
-        event, ticket, scramble222Mode: this.settings.scramble222Mode, cnMode: this.settings.cnMode,
-      }) : this.randomScrambles.generate(event, this.settings.scramble222Mode, this.settings.cnMode);
+      const { scramble222Mode, cnMode, ivyMode } = this.settings;
+      scramble = ticket && (event === 'ivy' || isSeededBasicWcaEvent(event))
+        ? this.randomScrambles.generateSeeded({ event, ticket, scramble222Mode, cnMode }, ivyMode)
+        : this.randomScrambles.generate(event, scramble222Mode, cnMode, ivyMode);
     } catch {
       this.setScramble(event, ''); this.error = tr(timerScrambleStatus('error-generated').message);
       this.onChange?.(); return;

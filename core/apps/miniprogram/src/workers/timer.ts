@@ -1,4 +1,6 @@
 import { createTimerTrainerWorkerHandler, type TrainerWorkerRequest } from '@cuberoot/shared/timer/random-difficulty-worker';
+import { generateIvyTimerScramble } from '@cuberoot/puzzle-solvers/ivy';
+import { rngFor } from '@cuberoot/shared/timer/seeded/seeded_rng';
 import { generateSeededBasicWcaScramble } from '@cuberoot/shared/timer/seeded/wca';
 import type { NativeTimerProjectScrambleRequest, NativeWcaScrambleRequest, NativeWcaWorkerScrambleRequest } from '../lib/native-timer-random-scramble';
 import type { NativeTimerWorkerEnvelope } from '../lib/native-timer-worker';
@@ -30,8 +32,11 @@ worker.onMessage(async (envelope) => {
       value = await handleStageSolverPayload(request);
     } else if (envelope.channel === 'wca-scramble') {
       const scramble = request as NativeWcaWorkerScrambleRequest;
-      if ('ticket' in scramble) value = generateSeededBasicWcaScramble(scramble);
-      else {
+      if ('ticket' in scramble) {
+        value = scramble.event === 'ivy'
+          ? generateIvyTimerScramble(rngFor(scramble.ticket.seed, scramble.ticket.index))
+          : generateSeededBasicWcaScramble(scramble);
+      } else {
         const { handleWcaScramblePayload } = require('./wca-scramble.js') as {
           handleWcaScramblePayload(request: NativeWcaScrambleRequest | NativeTimerProjectScrambleRequest): Promise<string>;
         };

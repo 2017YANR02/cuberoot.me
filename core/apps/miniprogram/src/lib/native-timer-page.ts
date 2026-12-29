@@ -1217,7 +1217,7 @@ function startLocalBattle(p: NativePage, count: number) {
       const abort = () => source.cancel();
       signal.addEventListener('abort', abort, { once: true });
       try {
-        const scramble = await source.generate(event, timer.settings.scramble222Mode);
+        const scramble = await source.generate(event, timer.settings.scramble222Mode, undefined, timer.settings.ivyMode);
         if (signal.aborted) throw new Error('Battle scramble cancelled');
         return { scramble, source: { kind: 'random', identity: `random|${event}` } };
       } finally { signal.removeEventListener('abort', abort); }
@@ -3586,7 +3586,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const next = async () => {
         if (!current()) return;
         try {
-          const request = source.generate(event, scramble222Mode, cnMode);
+          const request = source.generate(event, scramble222Mode, cnMode, timer.settings.ivyMode);
           const scramble = typeof request === 'string' ? request : await request;
           if (!current()) return;
           if (!scramble.trim()) { fail(); return; }

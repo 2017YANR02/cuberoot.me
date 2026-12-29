@@ -50,7 +50,7 @@ import { resetTimerStoreSettings, type TimerStoreSettings } from '@cuberoot/shar
 import { timerManualEntryKind } from '@cuberoot/shared/timer/manual-entry';
 import { getMiniProgramLocale, tr, type MiniProgramLocale } from './i18n';
 import { nativeTimerInputMode } from './native-timer-projects';
-import type { NativeTimer } from './native-timer';
+import type { NativeTimer, NativeTimerSettings } from './native-timer';
 import { NATIVE_TIMER_LIVE_VIEWS, nativeTimerLiveView } from './native-timer-preview';
 import { miniProgramApi } from './platform';
 
@@ -376,11 +376,11 @@ export function nativeTimerSettingsModel(
   const categories = TIMER_SETTING_CATEGORY_CONTRACTS.filter(category => nativeTimerSettingsCategories.includes(category)
     || (category.id === 'advanced' && (context.resetDefaultsAvailable || context.syncSeedAvailable))
     || (category.id === 'sound' && (context.soundAvailable || context.metronomeAvailable)) || category.id === 'training');
-  type Mode222Control = {
-    id: 'native.scramble.222-mode'; key: 'scramble222Mode'; category: 'scramble'; kind: 'segments'; label: string;
-    disabled: boolean; selected: TimerStoreSettings['scramble222Mode']; choices: { value: string; label: string }[];
+  type ScrambleModeControl = {
+    id: 'native.scramble.222-mode' | 'native.scramble.ivy-mode'; key: 'scramble222Mode' | 'ivyMode'; category: 'scramble'; kind: 'segments'; label: string;
+    disabled: boolean; selected: TimerStoreSettings['scramble222Mode'] | NonNullable<NativeTimerSettings['ivyMode']>; choices: { value: string; label: string }[];
   };
-  const rows: (ReturnType<typeof settingsControl> | Mode222Control)[] = fields.flatMap(field =>
+  const rows: (ReturnType<typeof settingsControl> | ScrambleModeControl)[] = fields.flatMap(field =>
     hasSettingsControl(settingStorageKey(field), context, timer.event) ? [settingsControl(field, timer, context, language)] : []);
   if (timer.event === '222' && timer.currentSource === 'random') {
     rows.push({
@@ -388,6 +388,14 @@ export function nativeTimerSettingsModel(
       label: tr(SCRAMBLE_222_UI_LABELS.typeAriaLabel, language), disabled: timer.busy, selected: timer.settings.scramble222Mode,
       choices: SCRAMBLE_222_MODES.map(value => ({ value,
         label: tr(SCRAMBLE_222_UI_LABELS[value === 'wca' ? 'wca11Move' : 'optimal'], language) })),
+    });
+  }
+  if (timer.event === 'ivy' && timer.currentSource === 'random') {
+    rows.push({
+      id: 'native.scramble.ivy-mode', key: 'ivyMode', category: 'scramble', kind: 'segments',
+      label: tr({ zh: '枫叶打乱类型', en: 'Ivy scramble type' }, language), disabled: timer.busy,
+      selected: timer.settings.ivyMode ?? 'rldb',
+      choices: [{ value: 'rldb', label: 'R L D B' }, { value: 'rlub', label: 'R L U B' }],
     });
   }
   const sections = categories.flatMap(category => {
@@ -592,7 +600,11 @@ export function nativeTimerSettingPatch(
   key: unknown,
   selection: unknown,
   context: NativeTimerSettingsContext = {},
-): Partial<TimerStoreSettings> | undefined {
+): Partial<NativeTimerSettings> | undefined {
+  if (key === 'ivyMode') {
+    return !timer.busy && category === 'scramble' && timer.event === 'ivy' && timer.currentSource === 'random'
+      && (selection === 'rldb' || selection === 'rlub') ? { ivyMode: selection } : undefined;
+  }
   if (key === 'scramble222Mode') {
     return !timer.busy && category === 'scramble' && timer.event === '222' && timer.currentSource === 'random'
       && isScramble222Mode(selection) ? { scramble222Mode: selection } : undefined;

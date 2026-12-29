@@ -25,7 +25,9 @@ export interface NativeWcaScrambleRequest {
 }
 
 export type NativeTimerProjectScrambleRequest = { timerRequest: TimerScrambleRequest; entropy: ArrayBuffer };
-export type NativeWcaWorkerScrambleRequest = NativeWcaScrambleRequest | NativeTimerProjectScrambleRequest | SeededBasicWcaScrambleRequest;
+export type NativeSeededScrambleRequest = SeededBasicWcaScrambleRequest
+  | (Omit<SeededBasicWcaScrambleRequest, 'event'> & { event: 'ivy' });
+export type NativeWcaWorkerScrambleRequest = NativeWcaScrambleRequest | NativeTimerProjectScrambleRequest | NativeSeededScrambleRequest;
 
 export function nativeWcaScrambleProviderEvent(event: EventId): NativeWcaScrambleEvent | null {
   const capability = timerScrambleCapability(event);
@@ -95,7 +97,7 @@ export function createNativeWcaRandomScramble() {
       if (!nativeTimerProjectScrambleAvailable(timerRequest.event)) throw new Error('Native timer scramble unavailable');
       return request({ timerRequest, entropy: await requestEntropy() }, signal);
     },
-    generateSeeded(options: SeededBasicWcaScrambleRequest, signal?: AbortSignal) { return request(options, signal); },
+    generateSeeded(options: NativeSeededScrambleRequest, signal?: AbortSignal) { return request(options, signal); },
     reset: () => rpc.reset(),
     dispose: () => rpc.dispose(),
   };
