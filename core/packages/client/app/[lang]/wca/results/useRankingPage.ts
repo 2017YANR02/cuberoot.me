@@ -1,3 +1,4 @@
+import { useWcaRetry } from '@/components/wca-stats/WcaLoadError';
 import { useEffect, useState } from 'react';
 import { apiUrl } from '@/lib/api-base';
 import { userErrorMessage } from '@/lib/user-error';
@@ -45,6 +46,7 @@ interface ResponseState {
 }
 
 export function useRankingPage(mode: Ranking['mode'] | null, params: URLSearchParams) {
+  const [retryRevision, retry] = useWcaRetry();
   const query = new URLSearchParams(params);
   const event = query.get('event');
   const type = query.get('type');
@@ -82,8 +84,9 @@ export function useRankingPage(mode: Ranking['mode'] | null, params: URLSearchPa
       })
       .finally(() => { if (!controller.signal.aborted) setPending(false); });
     return () => controller.abort();
-  }, [mode, path, scope, event, type]);
+  }, [mode, path, scope, event, type, retryRevision]);
   return {
+    retry,
     ranking: response?.scope === scope ? response.ranking : null,
     loading: !!path && (pending || response?.path !== path),
     error: !pending && response?.path === path ? response.error : null,

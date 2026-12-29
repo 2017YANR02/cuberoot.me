@@ -5,6 +5,7 @@
 //   scope/metric 跟随宿主页的国家和类型筛选。本组件只负责
 //   取数(逐比赛日帧)+ 播放控制 + banner/note。数据源:stats/sor_over_time.json(索引)
 //   + stats/sor_over_time/{scope}.json(per-scope lazy)。
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { userErrorMessage } from '@/lib/user-error';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
@@ -82,6 +83,7 @@ export default function SorRace({ metric, region }: { metric: Metric; region: st
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
 
+  const [retryRevision, retry] = useWcaRetry();
   const [index, setIndex] = useState<SorIndex | null>(null);
   const [error, setError] = useState<string | null>(null);
   // region: 'world' | 大洲 slug | 国家 iso2，由宿主页统一映射。
@@ -101,11 +103,17 @@ export default function SorRace({ metric, region }: { metric: Metric; region: st
   }, []);
 
   useEffect(() => {
-    fetch(statsUrl('/stats/sor_over_time.json?v=day1'))
+    if (index) return;
+    const controller = new AbortController();
+    setError(null);
+    fetch(statsUrl('/stats/sor_over_time.json?v=day1'), { signal: controller.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
-      .then((j: SorIndex) => setIndex(j))
-      .catch(e => setError(userErrorMessage(e, { zh: '排名演化加载失败，请重试。', en: 'Could not load ranking history.' })));
-  }, []);
+      .then((j: SorIndex) => { if (!controller.signal.aborted) setIndex(j); })
+      .catch(e => {
+        if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '排名演化加载失败，请重试。', en: 'Could not load ranking history.' }));
+      });
+    return () => controller.abort();
+  }, [index, retryRevision]);
 
   const scopeKey = useMemo(() => {
     if (region === 'world') return 'world';
@@ -116,13 +124,23 @@ export default function SorRace({ metric, region }: { metric: Metric; region: st
 
   useEffect(() => {
     if (!index) return;
+    setError(null);
+    setLoading(!cache.has(scopeKey));
     if (cache.has(scopeKey)) return;
-    setLoading(true);
-    fetch(statsUrl(`/stats/sor_over_time/${scopeKey}.json?v=day1`))
+    const controller = new AbortController();
+    fetch(statsUrl(`/stats/sor_over_time/${scopeKey}.json?v=day1`), { signal: controller.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
-      .then((d: ScopeData) => { cache.set(scopeKey, d); setLoading(false); setCacheTick(t => t + 1); })
-      .catch(e => { setLoading(false); console.error('sor scope fetch failed:', e); });
-  }, [scopeKey, index, cache]);
+      .then((d: ScopeData) => {
+        if (controller.signal.aborted) return;
+        cache.set(scopeKey, d);
+        setCacheTick(t => t + 1);
+      })
+      .catch(e => {
+        if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '排名演化加载失败，请重试。', en: 'Could not load ranking history.' }));
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [scopeKey, index, cache, retryRevision]);
 
   const data = cache.get(scopeKey);
   const frames: DayFrame[] = useMemo(() => data?.[metric] ?? [], [data, metric]);
@@ -192,7 +210,7 @@ export default function SorRace({ metric, region }: { metric: Metric; region: st
   }, [region, isZh]);
 
   if (error) {
-    return <div className="t10h-status">{tr({ zh: '加载失败', en: 'Failed to load' })}: {error}</div>;
+    return <WcaLoadError message={error} onRetry={retry} />;
   }
   if (!index) {
     return <ClientLoadStatus />;

@@ -1,5 +1,6 @@
 'use client';
 
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useEffect, useState, type ReactNode } from 'react';
 import WcaEventSelector from '@/components/WcaEventSelector';
@@ -51,6 +52,7 @@ export default function MedalRankings({ medal, eventId, country, countries, isZh
   if (teamFilter) params.set('team', teamFilter);
   const requestKey = params.toString();
   const [result, setResult] = useState<{ key: string; data: MedalData; leaders: MedalRow[] } | null>(null);
+  const [retryRevision, retry] = useWcaRetry();
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
@@ -75,7 +77,7 @@ export default function MedalRankings({ medal, eventId, country, countries, isZh
       if (!controller.signal.aborted) setResult({ key: requestKey, data, leaders: leaders.rows.slice(0, 10) });
     }).catch(() => { if (!controller.signal.aborted) setFailure(requestKey); });
     return () => controller.abort();
-  }, [requestKey, page]);
+  }, [requestKey, page, retryRevision]);
 
   const current = result?.key === requestKey ? result : null;
   const failed = failure === requestKey;
@@ -96,7 +98,7 @@ export default function MedalRankings({ medal, eventId, country, countries, isZh
       <RegionCountrySelect hideLabel countries={countries} value={country} isZh={isZh} onChange={onCountryChange} />
       {teamControl}
     </div>
-    {failed && <div className="wse-state wse-state-error" role="alert">{tr({ zh: '奖牌排行加载失败', en: 'Could not load medal rankings' })}</div>}
+    {failed && <WcaLoadError onRetry={retry} message={tr({ zh: '奖牌排行加载失败', en: 'Could not load medal rankings' })} />}
     {!current && !failed && <ContentSkeleton variant="table" />}
     {current && <>
       {current.leaders.length > 0 && <div className="t10h-stage medal-rankings-chart" role="img" aria-label={label}>

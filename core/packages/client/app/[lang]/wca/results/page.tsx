@@ -1,4 +1,5 @@
 'use client';
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useRankingPage } from './useRankingPage';
 import { userErrorMessage } from '@/lib/user-error';
@@ -318,6 +319,8 @@ function AllResultsPageInner() {
   }, [currentYear]);
 
   const [nameStats, setNameStats] = useState<NameStatsPayload | null>(null);
+  const [namesRevision, retryNames] = useWcaRetry();
+  const [directoryRevision, retryDirectory] = useWcaRetry();
   const [nameStatsLoading, setNameStatsLoading] = useState(false);
   const [nameStatsError, setNameStatsError] = useState<string | null>(null);
   const [dirData, setDirData] = useState<{ rows: DirRow[]; total: number } | null>(null);
@@ -341,7 +344,7 @@ function AllResultsPageInner() {
     if (qFromUrl) { params.set('q', qFromUrl); params.set('nameMode', qMode); }
     params.set('basis', basis);
   }
-  const { ranking, loading, error } = useRankingPage(rankingMode, params);
+  const { ranking, loading, error, retry: retryRanking } = useRankingPage(rankingMode, params);
   const data = ranking?.mode === 'sor' ? null : ranking;
   const sorData = ranking?.mode === 'sor' ? ranking : null;
   const singleAttemptCols = useMemo(
@@ -374,7 +377,7 @@ function AllResultsPageInner() {
       })
       .finally(() => { if (!controller.signal.aborted) setNameStatsLoading(false); });
     return () => controller.abort();
-  }, [view, mode, nameStats]);
+  }, [view, mode, nameStats, namesRevision]);
 
   // 空态「名录」:全选手 A-Z(按 首字母 / 名字长度 排序,可叠加国家;独立 loading/error)
   useEffect(() => {
@@ -399,7 +402,7 @@ function AllResultsPageInner() {
       .catch(e => { if (!controller.signal.aborted) { setDirData(null); setDirError(userErrorMessage(e, { zh: '选手名录加载失败，请重试。', en: 'Could not load the competitor directory. Please try again.' })); } })
       .finally(() => { if (!controller.signal.aborted) setDirLoading(false); });
     return () => controller.abort();
-  }, [view, mode, psort, pdir, pname, plmin, plmax, country, gender, page, size, teamFilter]);
+  }, [view, mode, psort, pdir, pname, plmin, plmax, country, gender, page, size, teamFilter, directoryRevision]);
 
   const teacherStudentIds = useMemo(() => {
     if (view !== 'rank') return [];
@@ -722,7 +725,7 @@ function AllResultsPageInner() {
           {!teamFilter && <><h2 className="wse-section-title">{tr({ zh: '姓名分布', en: 'Name distribution' })}</h2>
           <div className="wse-table-wrapper">
             {nameStatsLoading && !nameStats && <ContentSkeleton variant="table" />}
-            {nameStatsError && !nameStats && <div className="wse-state wse-state-error">{nameStatsError}</div>}
+            {nameStatsError && !nameStats && <WcaLoadError message={nameStatsError} onRetry={retryNames} />}
             {nameStats && (
               <>
                 {(nameStats.note || nameStats.noteZh) && (
@@ -776,7 +779,7 @@ function AllResultsPageInner() {
           </div>
           <div className="wse-table-wrapper sticky-scroll">
             {dirLoading && !dirData && <ContentSkeleton variant="table" />}
-            {dirError && !dirData && <div className="wse-state wse-state-error">{dirError}</div>}
+            {dirError && !dirData && <WcaLoadError message={dirError} onRetry={retryDirectory} />}
             {dirData && (
               <>
                 <div className="wse-result-meta">{tr({ zh: `共 ${dirData.total.toLocaleString()} 人`, en: `${dirData.total.toLocaleString()} cubers` })}</div>
@@ -839,7 +842,7 @@ function AllResultsPageInner() {
 
           <div className="wse-table-wrapper sticky-scroll wse-refresh-region" aria-busy={loading}>
             {loading && (data ? <div className="wse-refresh-status" role="status"><LoadingIndicator>{tr({ zh: '加载中...', en: 'Loading...' })}</LoadingIndicator></div> : <ContentSkeleton variant="table" />)}
-            {error && <div className="wse-state wse-state-error">{error}</div>}
+            {error && <WcaLoadError message={error} onRetry={retryRanking} />}
             {!loading && !error && data?.rows.length === 0 && <div className="wse-state">{tr({ zh: '没有符合条件的成绩', en: 'No matching results' })}</div>}
             {data && data.mode === show && data.mode === 'results' && (
               <>
@@ -927,7 +930,7 @@ function AllResultsPageInner() {
         <>
           <div className="wse-table-wrapper sticky-scroll wse-refresh-region" aria-busy={loading}>
             {loading && (sorData ? <div className="wse-refresh-status" role="status"><LoadingIndicator>{tr({ zh: '加载中...', en: 'Loading...' })}</LoadingIndicator></div> : <ContentSkeleton variant="table" />)}
-            {error && <div className="wse-state wse-state-error">{error}</div>}
+            {error && <WcaLoadError message={error} onRetry={retryRanking} />}
             {!loading && !error && sorData?.rows.length === 0 && <div className="wse-state">{tr({ zh: '没有符合条件的成绩', en: 'No matching results' })}</div>}
             {sorData && (
               <>
