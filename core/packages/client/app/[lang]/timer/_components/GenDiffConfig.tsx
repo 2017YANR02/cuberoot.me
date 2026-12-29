@@ -1,6 +1,8 @@
 'use client';
 
 import { TimerRandomDifficultyConfig } from '@cuberoot/timer-ui';
+import { useQueryState } from 'nuqs';
+import { updateSettings as updateTimerSettings } from '../_lib/settings';
 import type { GenDiffSettings } from '../_lib/scramble/trainer-source';
 
 interface Props {
@@ -14,12 +16,17 @@ interface Props {
 }
 
 export default function GenDiffConfig({ disabled, onDifficultyOpenChange, isZh, settings, updateSettings, toggleSlot }: Props) {
+  const [, setSource] = useQueryState('source');
   return (
     <TimerRandomDifficultyConfig
       disabled={disabled}
       onOpenChange={onDifficultyOpenChange}
       language={isZh ? 'zh' : 'en'}
       onChange={updateSettings}
+      onWca={patch => {
+        updateTimerSettings({ ...patch, scrambleSource: 'wca' });
+        void setSource('wca');
+      }}
       settings={settings}
       toggleSlot={toggleSlot}
     />

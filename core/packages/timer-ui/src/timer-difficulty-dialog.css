@@ -17,7 +17,7 @@
 }
 .timer-difficulty-trigger:disabled,
 .timer-difficulty-actions button:disabled { opacity: .5; cursor: default; }
-.timer-room-dialog.timer-difficulty-dialog {
+.timer-room-dialog.timer-anchored-dialog {
   /* anchored-panel: clamped (trigger geometry and viewport bounds in TimerDifficultyDialog). */
   position: fixed;
   z-index: 80;
@@ -35,6 +35,7 @@
   + :is(.timer-random-difficulty-range, .timer-wca-difficulty-range) {
   margin-block-start: 12px;
 }
+.timer-difficulty-dialog .compact-select { align-self: center; }
 .timer-difficulty-dialog :is(.pp-trigger, .timer-random-difficulty-select .compact-select-trigger, .timer-wca-difficulty-select .compact-select-trigger) {
   font-size: 15px;
   line-height: 1.3;
@@ -131,3 +132,4 @@ body .timer-room-dialog.timer-difficulty-dialog .timer-difficulty-actions button
 }
 .timer-difficulty-labels > div { position: absolute; transform: translateX(-50%); }
 .timer-difficulty-labels > [data-selected] { color: var(--foreground); font-weight: 600; }
+.timer-difficulty-levels { display: flex; justify-content: center; margin-block-start: 12px; }

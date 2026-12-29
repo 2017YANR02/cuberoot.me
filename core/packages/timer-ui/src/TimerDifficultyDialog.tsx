@@ -55,6 +55,13 @@ export function TimerDifficultyDialog({ disabled, canApply, onApply, onClear, ch
 }
 
 export function DifficultySurface({ anchorRef, language, onClose, children }: DialogProps) {
+  return <TimerToolbarDialog className="timer-difficulty-dialog" anchorRef={anchorRef} onClose={onClose} title={{ en: 'Difficulty', zh: '难度' }[language]}>
+    {children}
+  </TimerToolbarDialog>;
+}
+
+export function TimerToolbarDialog({ anchorRef, title, className = '', onClose, children }:
+  Omit<DialogProps, 'language'> & { title: string; className?: string }) {
   const panelRef = useRef<HTMLDivElement>(null);
   usePopoverDismiss(true, onClose, panelRef, anchorRef);
   useLayoutEffect(() => {
@@ -70,7 +77,10 @@ export function DifficultySurface({ anchorRef, language, onClose, children }: Di
       const viewportWidth = viewport.offsetLeft + viewport.width;
       const viewportHeight = viewport.offsetTop + viewport.height;
       panel.style.left = `${Math.max(viewport.offsetLeft + 8, Math.min(rect.left + (rect.width - width) / 2, viewportWidth - width - 8))}px`;
-      const top = Math.max(viewport.offsetTop + 8, Math.min(rect.bottom + 6, viewportHeight - panel.offsetHeight - 8));
+      const above = rect.top - panel.offsetHeight - 6;
+      const limit = viewportHeight - panel.offsetHeight - 8;
+      const top = rect.bottom + 6 > limit && above >= viewport.offsetTop + 8
+        ? above : Math.max(viewport.offsetTop + 8, Math.min(rect.bottom + 6, limit));
       panel.style.top = `${top}px`;
       panel.style.visibility = 'visible';
     };
@@ -88,8 +98,8 @@ export function DifficultySurface({ anchorRef, language, onClose, children }: Di
       if (panel?.contains(document.activeElement)) anchorRef.current?.focus();
     };
   }, [anchorRef]);
-  return createPortal(<TimerMenuSurface anchorRef={anchorRef} ref={panelRef} role="dialog" aria-label={{ en: 'Difficulty', zh: '难度' }[language]} tabIndex={-1}
-    className="timer-room-dialog timer-difficulty-dialog" data-site-surface="popover" data-no-timer
+  return createPortal(<TimerMenuSurface anchorRef={anchorRef} ref={panelRef} role="dialog" aria-label={title} tabIndex={-1}
+    className={`timer-room-dialog timer-anchored-dialog ${className}`} data-site-surface="popover" data-no-timer
     onKeyUp={event => event.stopPropagation()} onKeyDown={event => {
       event.stopPropagation();
       if (event.key === 'Escape') { onClose(); anchorRef.current?.focus(); }

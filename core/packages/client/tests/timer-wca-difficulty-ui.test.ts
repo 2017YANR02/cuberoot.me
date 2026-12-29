@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DEFAULT_TIMER_WCA_SOURCE_SETTINGS,
-  timerWcaDifficultyMethods, timerWcaDifficultyStagesOf, variantLabel, stageMenuLabel,
   type TimerWcaDifficultyDataAdapter,
   type TimerWcaDifficultySettings,
   type TimerWcaSourceSettings,
@@ -21,7 +20,7 @@ const catalog = {
     sets: {
       wca: {
         variants: {
-          std: { data: { cross: { BGORWY: { min: 4, max: 8 } } } },
+          std: { data: { cross: { WY: { min: 4, max: 8 } } } },
         },
       },
     },
@@ -81,15 +80,6 @@ function Harness({ sourceAdapter }: { sourceAdapter: TimerWcaDifficultyDataAdapt
   );
 }
 
-function setRangeValue(input: HTMLInputElement, value: string): void {
-  const valueSetter = Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    'value',
-  )?.set;
-  valueSetter?.call(input, value);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
 describe('shared WCA difficulty UI', () => {
   let host: HTMLDivElement;
   let root: Root;
@@ -109,40 +99,19 @@ describe('shared WCA difficulty UI', () => {
   const open = async () => {
     await act(async () => host.querySelector<HTMLButtonElement>('.timer-difficulty-trigger')!.click());
   };
-  const choose = async (method: string, stage?: string) => {
-    await act(async () => document.querySelector<HTMLButtonElement>('.pp-trigger')!.click());
-    const parent = [...document.querySelectorAll<HTMLButtonElement>('.pp-group-items > button')].find(item => item.textContent === method)!;
-    await act(async () => parent.click());
-    if (stage) {
-      const child = [...document.querySelectorAll<HTMLButtonElement>('.pp-cascade-options > button')].find(item => item.textContent === stage)!;
-      await act(async () => child.click());
-    }
+  const choose = async (stage: string) => {
+    await act(async () => document.querySelector<HTMLButtonElement>('.timer-difficulty-dialog .compact-select-trigger')!.click());
+    const options = [...document.querySelectorAll<HTMLButtonElement>('button[role="option"]')];
+    expect(options.map(button => button.textContent)).toEqual(['Cross', 'XC', 'XXC', 'XXXC', 'XXXXC']);
+    await act(async () => options.find(button => button.textContent === stage)!.click());
   };
   const apply = async () => {
     await act(async () => document.querySelector<HTMLButtonElement>('.timer-difficulty-actions [data-primary]')!.click());
   };
 
-  it('renders the shared order and arrows and sends the same children to UIKit', async () => {
-    const expected = timerWcaDifficultyMethods('333').map(method => ({
-      id: JSON.stringify([method, '']), label: variantLabel(method, false),
-      children: timerWcaDifficultyStagesOf(method).map(stage => ({
-        id: JSON.stringify([method, stage]), label: stageMenuLabel(stage, false), disabled: false,
-      })),
-    }));
-    await act(async () => root.render(createElement(Harness, { sourceAdapter: adapter() })));
-    await open();
-    await act(async () => document.querySelector<HTMLButtonElement>('.pp-trigger')!.click());
-    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.pp-group-items > button')];
-    expect(buttons.map(button => button.textContent)).toEqual(expected.map(item => item.label));
-    for (const [index, button] of buttons.entries()) {
-      const children = expected[index].children;
-      expect(!!button.querySelector('.pp-submenu-arrow')).toBe(children.length > 0);
-      if (!children.length) continue;
-      await act(async () => button.click());
-      expect([...document.querySelectorAll('.pp-cascade-options > button')].map(child => child.textContent))
-        .toEqual(children.map(child => child.label));
-    }
-
+  it('sends flat stages and the same levels to UIKit', async () => {
+    const expected = ['cross', 'xcross', 'xxcross', 'xxxcross', 'xxxxcross'].map((id, index) =>
+      ({ id, label: ['Cross', 'XC', 'XXC', 'XXXC', 'XXXXC'][index] }));
     const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(vi.fn().mockReturnValue({
       fillRect() {}, getImageData: () => ({ data: [0, 0, 0, 255] }),
     }));
@@ -158,7 +127,9 @@ describe('shared WCA difficulty UI', () => {
       await act(async () => root.render(createElement(TimerWcaDifficultyConfig, props)));
       await open();
       const payload = update.mock.lastCall?.[0] as { rows: { fields: { id: string; options: unknown }[] }[] };
-      expect(payload.rows[0].fields.find(field => field.id === 'method')?.options).toEqual(expected);
+      expect(payload.rows[0].fields.find(field => field.id === 'stage')?.options).toEqual(expected);
+      expect(payload.rows[1]).toMatchObject({ kind: 'levels', value: 'medium',
+        options: [{ id: 'easy' }, { id: 'medium' }, { id: 'hard' }] });
       expect(onOpenChange).toHaveBeenLastCalledWith(true);
       await act(async () => root.render(createElement(TimerWcaDifficultyConfig, { ...props, disabled: true })));
       expect(dismiss).toHaveBeenCalledOnce();
@@ -170,74 +141,22 @@ describe('shared WCA difficulty UI', () => {
     }
   });
 
-  it('keeps half-slot stages and the final Scramble length action with stale or missing catalogs', async () => {
-    const sourceAdapter = adapter();
-    sourceAdapter.loadCatalog = async () => ({
-      distribution: null, eventLengths: null,
-      layout: { variants: { std: { cross: { W: 0 } }, half_xcross: { xc0_5: { W: 1 } } } },
-    });
-    await act(async () => root.render(createElement(Harness, { sourceAdapter })));
-    await open();
-    await choose('Half slot', 'XXC');
-    await apply();
-    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({
-      wcaDiffVariant: 'half_xcross', wcaDiffStage: 'half_xxcross',
-    });
-    await open();
-    await choose('Scramble length');
-    await apply();
-    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({
-      wcaDiffVariant: 'length', wcaDiffStage: 'length', wcaDiffSteps: expect.arrayContaining([18, 20]),
-    });
-  });
+  const hard = async () => {
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.timer-difficulty-levels button')].at(-1)!.click());
+  };
 
-  it('skips a full-range draw and resumes difficulty previews when narrowed', async () => {
-    const sourceAdapter = adapter();
-    const prepare = vi.fn(() => vi.fn());
-    sourceAdapter.prepareRandom = prepare;
-    await act(async () => root.render(createElement(Harness, { sourceAdapter })));
+  it('previews and applies the same tier even without indexed bounds for the stage', async () => {
+    const prepareRandom = vi.fn(() => vi.fn());
+    await act(async () => root.render(createElement(Harness, { sourceAdapter: { ...adapter(), prepareRandom } })));
     await open();
-    const max = () => document.querySelector<HTMLInputElement>('input[aria-label="Difficulty range — max"]')!;
-    prepare.mockClear();
-    await act(async () => setRangeValue(max(), '8'));
-    expect(prepare).not.toHaveBeenCalled();
+    await choose('XXXC');
+    await hard();
+    expect(host.querySelector('output')!.textContent).toContain('"wcaDiffStage":"cross"');
+    expect(prepareRandom).toHaveBeenLastCalledWith(expect.stringContaining('stage=xxxcross'));
     await apply();
     expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({
-      wcaDifficultyOn: false, wcaDiffSteps: [4, 5, 6, 7, 8],
+      wcaDiffVariant: 'std', wcaDiffStage: 'xxxcross', wcaDiffColors: 'WY', wcaDiffSteps: [12,13,14,15,16,17,18,19,20],
     });
-    await open();
-    expect(max().value).toBe('8');
-    expect(prepare).not.toHaveBeenCalled();
-    await act(async () => setRangeValue(max(), '7'));
-    expect(prepare).toHaveBeenCalledWith(expect.stringContaining('steps=4%2C5%2C6%2C7'));
-    await apply();
-    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({
-      wcaDifficultyOn: true, wcaDiffSteps: [4, 5, 6, 7],
-    });
-    prepare.mockClear();
-    await open();
-    expect(prepare).not.toHaveBeenCalled();
-  });
-
-  it('edits colors, stage and range as a draft, including the last range input', async () => {
-    await act(async () => root.render(createElement(Harness, { sourceAdapter: adapter() })));
-    expect(host.querySelector('select[aria-label="Difficulty switch"]')).toBeNull();
-    expect(document.querySelector('select[aria-label="Method"]')).toBeNull();
-    await open();
-    const colors = document.querySelector<HTMLButtonElement>('.subset-picker-mode')!;
-    await act(async () => colors.click());
-    await act(async () => document.querySelector<HTMLButtonElement>('.subset-picker-panel button[aria-label="White+Yellow"]')!.click());
-    await choose('Standard', 'XC');
-    expect(JSON.parse(host.querySelector('output')!.textContent!).wcaDiffStage).toBe('cross');
-    await apply();
-    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({ wcaDiffColors: 'WY', wcaDiffStage: 'xcross' });
-    await open();
-    await choose('Scramble length');
-    expect(document.querySelector('select[aria-label="Stage"]')).toBeNull();
-    const min = document.querySelector<HTMLInputElement>('input[aria-label="Scramble length range — min"]')!;
-    await act(async () => setRangeValue(min, '19'));
-    await apply();
-    expect(JSON.parse(host.querySelector('output')!.textContent!).wcaDiffSteps).toEqual([19, 20]);
   });
 
   it('explains an unindexed competition inside the dialog without changing settings', async () => {
@@ -252,30 +171,20 @@ describe('shared WCA difficulty UI', () => {
     expect(document.querySelector('[role="status"]')?.textContent).toBe('This competition is not indexed.');
     expect(document.querySelector<HTMLButtonElement>('[data-primary]')!.disabled).toBe(true);
     expect(onChange).not.toHaveBeenCalled();
-    const method = document.querySelector<HTMLButtonElement>('.pp-trigger')!;
-    expect(method.disabled).toBe(false);
-    await choose('Standard');
-    expect(document.querySelector<HTMLButtonElement>('.pp-cascade-options button')!.disabled).toBe(true);
-    await act(async () => method.click());
-    expect(document.querySelector('input[aria-label="Difficulty range — min"]')).toBeNull();
-    await choose('Scramble length');
-    expect(document.querySelector('[role="status"]')).toBeNull();
-    expect(document.querySelector('input[aria-label="Scramble length range — min"]')).not.toBeNull();
-    expect(document.querySelector<HTMLButtonElement>('[data-primary]')!.disabled).toBe(false);
-    expect(onChange).not.toHaveBeenCalled();
+    expect(document.querySelector('.timer-difficulty-levels')).toBeNull();
     await apply();
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ wcaDifficultyOn: true, wcaDiffVariant: 'length' }));
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('discards pending edits on close and unmount; applies only an explicit clear', async () => {
     await act(async () => root.render(createElement(Harness, { sourceAdapter: adapter() })));
     const before = host.querySelector('output')!.textContent;
     await open();
-    await act(async () => setRangeValue(document.querySelector<HTMLInputElement>('input[aria-label="Difficulty range — max"]')!, '7'));
+    await hard();
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
     expect(host.querySelector('output')!.textContent).toBe(before);
     await open();
-    expect(document.querySelector<HTMLInputElement>('input[aria-label="Difficulty range — max"]')!.value).toBe('6');
+    expect(document.querySelector('.timer-difficulty-levels')).not.toBeNull();
     await act(async () => document.querySelector<HTMLButtonElement>('.timer-difficulty-actions button')!.click());
     expect(JSON.parse(host.querySelector('output')!.textContent!).wcaDifficultyOn).toBe(false);
     const onChange = vi.fn();
@@ -285,7 +194,7 @@ describe('shared WCA difficulty UI', () => {
     })));
     onChange.mockClear();
     await open();
-    await act(async () => setRangeValue(document.querySelector<HTMLInputElement>('input[aria-label="Difficulty range — max"]')!, '7'));
+    await hard();
     await act(async () => root.unmount());
     expect(onChange).not.toHaveBeenCalled();
     root = createRoot(host);

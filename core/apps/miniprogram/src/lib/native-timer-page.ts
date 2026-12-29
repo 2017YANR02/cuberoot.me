@@ -21,10 +21,10 @@ import { isNativeTimerStatisticsTab, NATIVE_TIMER_STATISTICS_COMPACT_WIDTH, nati
 import { moveSoloRegions, type SoloMoveBox, DEFAULT_SOLO_LAYOUT, TIMER_SOLO_LAYOUT_COPY, TIMER_SOLO_LAYOUT_REGIONS, timerSoloDragValue, timerSoloRegionPatch, timerSoloRegionValue, timerSoloStatRailRows,
   type TimerSoloLayoutGesture, type TimerSoloLayoutRegion, type TimerSoloLayoutSettings } from '@cuberoot/shared/timer/solo-layout';
 import { BLUETOOTH_TIMER_DIALOG_COPY, TIMER_DEVICE_CENTER_LABELS, TIMER_SMART_CUBE_DEVICE_COPY, timerSmartCubeBatteryPercent } from '@cuberoot/shared/timer/device-contract';
-import { normalizeTimerWcaDifficultySettings, reconcileTimerWcaDifficultySettings, timerWcaDifficultyStagesOf, timerInclusiveRange, timerWcaDifficultyUiModel,
+import { normalizeTimerWcaDifficultySettings, TIMER_CROSS_LEVELS, TIMER_CROSS_STAGES, TIMER_CROSS_WCA_NOTICE, timerCrossStage, timerCrossRange, timerCrossLevel, type TimerCrossLevel, timerInclusiveRange, timerWcaDifficultyUiModel,
   timerWcaSupportsDifficulty, type TimerWcaDifficultyCatalog, type TimerWcaDifficultyCoverage, type TimerWcaDifficultySettings } from '@cuberoot/shared/timer/wca-difficulty';
-import { canTrainerDifficulty, EO_AXIS_LABELS, normalizeTimerRandomDifficultySettings, reconcileTimerRandomDifficultySettings,
-  TIMER_RANDOM_DIFFICULTY_COPY, TIMER_RANDOM_DIFFICULTY_CASE_COPY, timerRandomDifficultyCaseLabels, timerRandomDifficultyRangePatch, timerRandomDifficultySelection,
+import { canTrainerDifficulty, normalizeTimerRandomDifficultySettings,
+  TIMER_RANDOM_DIFFICULTY_COPY, TIMER_RANDOM_DIFFICULTY_CASE_COPY, timerRandomDifficultyCaseLabels, timerRandomDifficultySelection,
   timerRandomDifficultyStagesOf, timerRandomDifficultyUiModel, type TimerRandomDifficultySettings } from '@cuberoot/shared/timer/random-difficulty';
 import { TIMER_COLOR_DUAL_PAIRS, TIMER_COLOR_HEX, timerColorSubsetGroups, TIMER_COLOR_NAMES, timerAllColorSubsetOptions, timerColorSubsetOption, timerColorSwatchBackground } from '@cuberoot/shared/timer/color-subsets';
 import { solverStageMask } from '@cuberoot/puzzle-render-core/engine/nxn/solverStageMask';
@@ -257,17 +257,13 @@ function buildCopy(language: MiniProgramLocale) {
   full: tr(timerFullPracticeContent('333').title), content: tr({ en: 'Practice content', zh: '出题内容' }),
   difficulty: tr({ en: 'Diff.', zh: '难度' }),
   difficultyTitle: tr(TIMER_RANDOM_DIFFICULTY_COPY.difficulty),
-  randomAxis: tr(TIMER_RANDOM_DIFFICULTY_COPY.eoAxis),
-  randomStepRange: tr(TIMER_RANDOM_DIFFICULTY_COPY.steps),
-  randomSlots: tr(TIMER_RANDOM_DIFFICULTY_COPY.f2lSlot),
-  randomBlock: tr(TIMER_RANDOM_DIFFICULTY_COPY.block),
-  randomDifficultyInfo: tr(TIMER_RANDOM_DIFFICULTY_COPY.moreInfo),
+  difficultyLevels: TIMER_CROSS_LEVELS.map(item => ({ id: item.id, label: tr(item) })),
+  difficultyStages: TIMER_CROSS_STAGES.map(item => tr(item)),
+  difficultyWcaNotice: tr(TIMER_CROSS_WCA_NOTICE),
   caseAnswer: tr(TIMER_RANDOM_DIFFICULTY_CASE_COPY.answer), caseHide: tr(TIMER_RANDOM_DIFFICULTY_CASE_COPY.hide),
   caseSolving: tr(TIMER_RANDOM_DIFFICULTY_CASE_COPY.solving), caseError: tr(TIMER_RANDOM_DIFFICULTY_CASE_COPY.error),
-  difficultyMethod: tr({ en: 'Method', zh: '方法' }), difficultyStage: tr({ en: 'Stage', zh: '阶段' }),
-  difficultyColors: tr({ en: 'Base colors', zh: '底色' }), difficultySteps: tr({ en: 'Moves', zh: '步数' }),
-  minDifficultySteps: tr({ en: 'Fewest Moves', zh: '最少步数' }),
-  maxDifficultySteps: tr({ en: 'Maximum moves', zh: '最多步数' }),
+  difficultyStage: tr({ en: 'Stage', zh: '阶段' }),
+  difficultyColors: tr({ en: 'Base colors', zh: '底色' }),
   clearDifficulty: tr({ en: 'Any difficulty', zh: '不限难度' }), applyDifficulty: tr({ en: 'Apply', zh: '应用' }),
   difficultyUnavailable: tr({ en: 'This competition has no difficulty index yet.', zh: '这场比赛的难度数据尚未入库。' }),
   layout: tr(TIMER_SOLO_LAYOUT_COPY.edit), layoutReset: tr(TIMER_SOLO_LAYOUT_COPY.reset), layoutDone: tr(TIMER_SOLO_LAYOUT_COPY.done),
@@ -505,10 +501,7 @@ interface NativePage {
     height: number; boxes?: SoloMoveBox[]; stage?: SoloMoveBox; lastY: number; measuring: boolean; ended: boolean;
   };
   layoutDraft?: Partial<TimerSoloLayoutSettings>;
-  difficultyPress?: {
-    identifier: number; x: number; ended: boolean;
-    track?: { left: number; width: number }; bound?: 'low' | 'high';
-  };
+  difficultyLevel?: TimerCrossLevel;
   difficultyDraft?: TimerWcaDifficultySettings;
   cancelDifficultyPreview?: () => void;
   randomDifficultyDraft?: TimerRandomDifficultySettings;
@@ -577,17 +570,10 @@ function difficultyColorGroups() {
   return timerColorSubsetGroups(language).map(({ mode, label, options }) => ({ mode, label, options: options
     .map(option => ({ key: option.key, swatch: timerColorSwatchBackground(option.colors), label: option.colors.map(color => tr(TIMER_COLOR_NAMES[color])).join(isZh ? '' : '+') })) }));
 }
-function difficultyStageOptions(stages: readonly string[]) {
-  const isZh = getMiniProgramLocale() === 'zh';
-  return stages.map(key => ({ key, label: stageMenuLabel(key, isZh) }));
-}
-function difficultySelection(method: string, stage: string, options: readonly string[], colors: unknown, isZh: boolean,
-  stagesOf: (method: string) => readonly string[]) {
+function difficultySelection(stage: string, colors: string, level: TimerCrossLevel) {
   const option = timerColorSubsetOption(colors);
   return {
-    difficultySelectedMethod: method, difficultySelectedStage: stage,
-    difficultyMethodLabel: methodStageLabel(method, stage, isZh),
-    difficultyMethodOptions: options.map(key => ({ key, direct: stagesOf(key).length === 0, label: variantLabel(key, isZh) })),
+    difficultyStageIndex: TIMER_CROSS_STAGES.findIndex(item => item.id === stage), difficultyLevel: level,
     difficultyColorKey: option.key, difficultyColorSwatch: timerColorSwatchBackground(option.colors),
   };
 }
@@ -595,59 +581,48 @@ function difficultyModel(p: NativePage, settings: TimerWcaDifficultySettings) {
   return timerWcaDifficultyUiModel(p.nativeTimer ? timerWcaScrambleEventId(p.nativeTimer.event) : null,
     settings, p.difficultyCatalog ?? emptyDifficultyCatalog, p.difficultyCoverage ?? 'idle');
 }
-function difficultySlider(min: number, max: number, low: number, high: number, marks?: number[]) {
-  const percent = (value: number) => max === min ? 50 : (value - min) / (max - min) * 100;
-  return { min, max, low, high, lowPercent: percent(low), highPercent: percent(high),
-    marks: (marks ?? Array.from({ length: Math.min(15, max - min + 1) }, (_, index) => min + index))
-      .map(value => ({ value, position: percent(value) })) };
-}
 function refreshDifficulty(p: NativePage, patch?: Partial<TimerWcaDifficultySettings>) {
   if (!p.difficultyDraft) return;
   const settings = normalizeTimerWcaDifficultySettings({ ...p.difficultyDraft, ...patch });
   const model = difficultyModel(p, settings);
-  p.difficultyDraft = { ...settings, ...reconcileTimerWcaDifficultySettings(settings, model) };
+  const depths = timerInclusiveRange(model.stepMin, model.stepMax);
+  const level = p.difficultyLevel ??= timerCrossLevel(model.dataStage, settings.wcaDiffSteps, depths);
+  p.difficultyDraft = { ...settings, wcaDiffSteps: timerInclusiveRange(...timerCrossRange(model.dataStage, level, depths)) };
   p.cancelDifficultyPreview?.();
   const t = p.nativeTimer;
   if (t && !model.locked && model.canDifficulty) {
     const query = timerWcaDraftQuery(timerWcaScrambleEventId(t.event), {
-      ...t.settings, ...p.difficultyDraft, ...timerWcaDifficultyRangePatch(t.settings, model),
+      ...t.settings, ...p.difficultyDraft,
     }, t.settings);
     if (query) p.cancelDifficultyPreview = nativeWcaDifficulty.prepareRandom?.(query);
   }
-  const isZh = getMiniProgramLocale() === 'zh';
-  p.setData({
-    difficultyModel: model, difficultySlider: difficultySlider(model.stepMin, model.stepMax, ...model.selectedRange, model.marks),
-    ...difficultySelection(model.uiVariant, model.showStage ? model.dataStage : '', model.variantOptions, p.difficultyDraft.wcaDiffColors, isZh, timerWcaDifficultyStagesOf),
-  });
+  p.setData({ difficultyLocked: model.locked, difficultyWcaOnly: false,
+    ...difficultySelection(model.dataStage, settings.wcaDiffColors, level) });
 }
-const randomAxes = ['best', 2, 1, 0] as const;
 function refreshRandomDifficulty(p: NativePage, patch?: Partial<TimerRandomDifficultySettings>) {
   if (!p.randomDifficultyDraft) return;
-  const settings = normalizeTimerRandomDifficultySettings({ ...p.randomDifficultyDraft, ...patch });
-  p.randomDifficultyDraft = { ...settings, ...reconcileTimerRandomDifficultySettings(settings, timerRandomDifficultyUiModel(settings)) };
-  const model = timerRandomDifficultyUiModel(p.randomDifficultyDraft);
-  const isZh = getMiniProgramLocale() === 'zh';
-  p.setData({
-    randomDifficulty: model, difficultySlider: difficultySlider(model.stepMin, model.stepMax, model.lo, model.hi, model.marks),
-    ...difficultySelection(model.method, model.stage, model.methods, p.randomDifficultyDraft.genDiffColors, isZh, timerRandomDifficultyStagesOf),
-    randomAxes: randomAxes.map(axis => axis === 'best' ? tr(TIMER_RANDOM_DIFFICULTY_COPY.bestAxis)
-      : tr(TIMER_RANDOM_DIFFICULTY_COPY.fixedAxis).replace('{axis}', EO_AXIS_LABELS[axis])),
-    randomAxisIndex: Math.max(0, randomAxes.indexOf(model.eoAxis)),
-    randomSlots: [tr(model.stage === 'block222' ? TIMER_RANDOM_DIFFICULTY_COPY.bestBlock : TIMER_RANDOM_DIFFICULTY_COPY.bestSlot), ...model.slotNames],
-    randomGap: model.gapText ? tr(TIMER_RANDOM_DIFFICULTY_COPY.rare).replace('{gaps}', model.gapText) : '',
-    randomInfo: tr(TIMER_RANDOM_DIFFICULTY_COPY.answerWhy).replace('{god}', String(model.stepMax)),
-  });
+  const settings = { ...p.randomDifficultyDraft, ...patch };
+  const stage = settings.genDiffStage;
+  const wcaOnly = !timerRandomDifficultyStagesOf('std').includes(stage);
+  const allowed = wcaOnly ? undefined : timerRandomDifficultyUiModel(settings).allowed;
+  const level = p.difficultyLevel ??= timerCrossLevel(stage, settings.genDiffSteps, allowed);
+  p.randomDifficultyDraft = { ...settings, genDiffSteps: timerInclusiveRange(...timerCrossRange(stage, level, allowed)) };
+  p.setData({ difficultyLocked: false, difficultyWcaOnly: wcaOnly,
+    ...difficultySelection(stage, settings.genDiffColors, level) });
 }
 function openDifficulty(p: NativePage, sheetGeneration: number) {
   const t = p.nativeTimer;
   if (!t) return;
   if (t.currentSource === 'random') {
-    p.randomDifficultyDraft = normalizeTimerRandomDifficultySettings({ ...t.settings, genDiffOn: true });
-    p.setData({ randomDifficultyInfoOpen: false });
+    const stage = timerCrossStage(t.settings.genDiffVariant === 'std' ? t.settings.genDiffStage : '').id;
+    p.randomDifficultyDraft = normalizeTimerRandomDifficultySettings({ ...t.settings, genDiffOn: true,
+      ...timerRandomDifficultySelection('std', stage), genDiffSteps: stage === t.settings.genDiffStage ? t.settings.genDiffSteps : [] });
     refreshRandomDifficulty(p);
     return;
   }
-  p.difficultyDraft = normalizeTimerWcaDifficultySettings({ ...t.settings, wcaDifficultyOn: true });
+  const stage = timerCrossStage(t.settings.wcaDiffVariant === 'std' ? t.settings.wcaDiffStage : '').id;
+  p.difficultyDraft = normalizeTimerWcaDifficultySettings({ ...t.settings, wcaDifficultyOn: true, wcaDiffVariant: 'std',
+    wcaDiffStage: stage, wcaDiffSteps: stage === t.settings.wcaDiffStage ? t.settings.wcaDiffSteps : [] });
   p.difficultyCoverage = 'idle';
   refreshDifficulty(p);
   const current = () => p.active && p.sheet === 'difficulty' && p.sheetGeneration === sheetGeneration;
@@ -1815,7 +1790,6 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       p.nativeTimer?.releaseLiveShare();
       p.layoutDrag = undefined;
       p.layoutDraft = undefined;
-      p.difficultyPress = undefined;
       p.cancelDifficultyPreview?.();
       p.cancelDifficultyPreview = undefined;
       p.netBattle?.setVisible(false);
@@ -2095,7 +2069,6 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         return `width:${menuWidth}px;left:${x}px;top:${top}px;--nt-menu-max-height:${Math.max(0, viewport.height - top - 8)}px`;
       };
       p.replayRequest?.abort(); p.replayRequest = undefined;
-      p.difficultyPress = undefined;
       p.draft = '';
       this.setData({ sheet: p.sheet, resultsWorkspace, sessionManager: false, orientationMenu: null, toolbarMenu: Boolean(menu), toolbarMenuLeaving: false, toolbarMenuStyle: menu ? menuPosition() : '', draft: p.draft, formError: '',
         ...(settings ? { ...nativeSettingsData(p, timer, p.locale ?? getMiniProgramLocale()), settings: timer.settings, cloudError: '',
@@ -2155,7 +2128,8 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         refreshNativeStatistics(p);
       }
       if (p.sheet === 'difficulty') {
-        this.setData({ difficultyOptionPanel: '', difficultyOptionMethod: '', difficultyStageOptions: [], difficultyColorGroups: difficultyColorGroups() });
+        p.difficultyLevel = undefined;
+        this.setData({ difficultyOptionPanel: '', difficultyColorGroups: difficultyColorGroups() });
         openDifficulty(p, sheetGeneration);
       }
       if (p.sheet === 'puzzle-hints') void this.loadPuzzleHints();
@@ -2206,7 +2180,6 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
           || p.deviceManagementKind === 'stackmat' && p.nativeTimer?.externalKind !== 'stackmat-mic')) void disconnectExternalTimer();
       }
       p.replayRequest?.abort(); p.replayRequest = undefined;
-      p.difficultyPress = undefined;
       if (p.sheet === 'recap') {
         const fromLink = Boolean(p.replaySolve); p.replaySolve = undefined;
         disposeRecapView(p);
@@ -2516,34 +2489,8 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       t.updateSettings({ soloLayout: { ...t.settings.soloLayout, [region.hide]: true } });
       refresh(p, true);
     },
-    changeRandomDifficultyOption(e: WechatMiniprogram.PickerChange) {
-      const p = this as unknown as NativePage, draft = p.randomDifficultyDraft;
-      if (p.sheet !== 'difficulty' || p.nativeTimer?.currentSource !== 'random' || !draft) return;
-      const model = timerRandomDifficultyUiModel(draft);
-      const index = Number(e.detail.value), field = e.currentTarget.dataset.field;
-      if (field === 'axis' && randomAxes[index] !== undefined) refreshRandomDifficulty(p, { genDiffEoAxis: randomAxes[index] });
-      if (field === 'slot' && index >= 0 && index <= model.slotNames.length) refreshRandomDifficulty(p, { genDiffSlot: index - 1 });
-    },
-    toggleDifficultyMenu(e: WechatMiniprogram.TouchEvent) {
-      const p = this as unknown as NativePage;
-      const field = e.currentTarget.dataset.field;
-      if (p.sheet !== 'difficulty' || (field !== 'colors' && field !== 'method')) return;
-      const panel = this.data.difficultyOptionPanel === field ? '' : field;
-      let method = '', stages: readonly string[] = [];
-      if (panel === 'method') {
-        if (p.nativeTimer?.currentSource === 'random' && p.randomDifficultyDraft) {
-          const model = timerRandomDifficultyUiModel(p.randomDifficultyDraft);
-          method = model.method;
-          stages = model.stages;
-        } else if (p.difficultyDraft) {
-          const model = difficultyModel(p, p.difficultyDraft);
-          if (model.showStage) {
-            method = model.uiVariant;
-            stages = model.stageOptions;
-          }
-        }
-      }
-      this.setData({ difficultyOptionPanel: panel, difficultyOptionMethod: method, difficultyStageOptions: difficultyStageOptions(stages) });
+    toggleDifficultyMenu() {
+      this.setData({ difficultyOptionPanel: this.data.difficultyOptionPanel ? '' : 'colors' });
     },
     chooseDifficultyColor(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage;
@@ -2557,121 +2504,32 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       }
       this.setData({ difficultyOptionPanel: '' });
     },
-    chooseDifficultyMethod(e: WechatMiniprogram.TouchEvent) {
+    chooseDifficultyStage(e: WechatMiniprogram.PickerChange) {
+      const p = this as unknown as NativePage, stage = TIMER_CROSS_STAGES[Number(e.detail.value)]?.id;
+      if (!stage || p.sheet !== 'difficulty' || this.data.difficultyLocked) return;
+      if (p.nativeTimer?.currentSource === 'random') refreshRandomDifficulty(p, { genDiffStage: stage });
+      else refreshDifficulty(p, { wcaDiffStage: stage });
+      this.setData({ difficultyOptionPanel: '' });
+    },
+    chooseDifficultyLevel(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage;
-      const method = e.currentTarget.dataset.method;
-      if (p.sheet === 'solver') { this.previewSolverMethod(e); return; }
-      if (p.sheet !== 'difficulty' || typeof method !== 'string') return;
-      let stages: readonly string[];
-      if (p.nativeTimer?.currentSource === 'random' && p.randomDifficultyDraft) {
-        if (!timerRandomDifficultyUiModel(p.randomDifficultyDraft).methods.includes(method)) return;
-        stages = timerRandomDifficultyStagesOf(method);
-      } else if (p.difficultyDraft) {
-        if (!difficultyModel(p, p.difficultyDraft).variantOptions.includes(method)) return;
-        const next = difficultyModel(p, { ...p.difficultyDraft, wcaDiffVariant: method });
-        if (!next.showStage || next.stageOptions.length === 0) {
-          refreshDifficulty(p, { wcaDiffVariant: next.dataVariant, wcaDiffStage: next.dataStage });
-          this.setData({ difficultyOptionPanel: '' });
-          return;
-        }
-        stages = next.stageOptions;
-      } else return;
-      this.setData({ difficultyOptionMethod: method, difficultyStageOptions: difficultyStageOptions(stages) });
-    },
-    chooseDifficultyStage(e: WechatMiniprogram.TouchEvent) {
-      const p = this as unknown as NativePage;
-      if (p.sheet === 'solver') { this.chooseSolverStage(e); return; }
-      const stage = e.currentTarget.dataset.stage;
-      const method = this.data.difficultyOptionMethod as string;
-      if (p.sheet !== 'difficulty' || this.data.difficultyOptionPanel !== 'method' || typeof stage !== 'string' || !method) return;
-      if (p.nativeTimer?.currentSource === 'random' && p.randomDifficultyDraft) {
-        if (!timerRandomDifficultyStagesOf(method).includes(stage)) return;
-        refreshRandomDifficulty(p, timerRandomDifficultySelection(method, stage));
-      } else if (p.difficultyDraft) {
-        const model = difficultyModel(p, p.difficultyDraft);
-        const preview = difficultyModel(p, { ...p.difficultyDraft, wcaDiffVariant: method });
-        if (model.locked || !preview.stageOptions.includes(stage)) return;
-        const next = difficultyModel(p, { ...p.difficultyDraft, wcaDiffVariant: method, wcaDiffStage: stage });
-        refreshDifficulty(p, { wcaDiffVariant: next.dataVariant, wcaDiffStage: next.dataStage });
-      }
-      this.setData({ difficultyOptionPanel: '', difficultyOptionMethod: '', difficultyStageOptions: [] });
-    },
-    difficultyTrackDown(e: WechatMiniprogram.TouchEvent) {
-      const p = this as unknown as NativePage, sample = e.changedTouches?.[0] ?? e.touches?.[0];
-      if (!sample || p.sheet !== 'difficulty' || p.difficultyPress) return;
-      const query = p.createSelectorQuery?.() ?? miniProgramApi().createSelectorQuery?.();
-      if (!query) return;
-      const press: NonNullable<NativePage['difficultyPress']> =
-        p.difficultyPress = { x: sample.clientX, identifier: sample.identifier, ended: false };
-      query.select('#nt-difficulty-track').boundingClientRect();
-      query.exec(rects => {
-        if (p.difficultyPress !== press) return;
-        if (!rects[0]?.width) { p.difficultyPress = undefined; return; }
-        press.track = { left: rects[0].left, width: rects[0].width };
-        this.applyDifficultyTrack();
-      });
-    },
-    updateDifficultyTrack(e: WechatMiniprogram.TouchEvent) {
-      const p = this as unknown as NativePage, press = p.difficultyPress;
-      const touch = (e.changedTouches ?? e.touches ?? []).find(sample => sample.identifier === press?.identifier);
-      if (!press || !touch) return;
-      press.x = touch.clientX;
-      press.ended = e.type === 'touchend';
-      this.applyDifficultyTrack();
-    },
-    tapDifficultyMark(e: WechatMiniprogram.TouchEvent) {
-      const p = this as unknown as NativePage;
-      const range = this.data.difficultySlider as ReturnType<typeof difficultySlider> | undefined;
-      const value = Number(e.currentTarget.dataset.value);
-      if (p.sheet !== 'difficulty' || !range || !Number.isInteger(value) || value < range.min || value > range.max) return;
-      const bound = Math.abs(value - range.low) < Math.abs(value - range.high) ? 'low' : 'high';
-      const event = { currentTarget: { dataset: { bound } }, detail: { value } };
-      if (p.nativeTimer?.currentSource === 'random') this.changeRandomDifficultyBounds(event);
-      else this.changeDifficulty(event);
-    },
-    cancelDifficultyTrack() { (this as unknown as NativePage).difficultyPress = undefined; },
-    applyDifficultyTrack() {
-      const p = this as unknown as NativePage, press = p.difficultyPress;
-      const range = this.data.difficultySlider as ReturnType<typeof difficultySlider> | undefined;
-      if (!range || !press?.track || p.sheet !== 'difficulty') return;
-      const position = Math.max(0, Math.min(1, (press.x - press.track.left) / press.track.width));
-      const target = range.min + position * (range.max - range.min);
-      press.bound ??= Math.abs(target - range.low) < Math.abs(target - range.high) || target < range.low ? 'low' : 'high';
-      const value = press.bound === 'low' ? Math.min(range.high, Math.round(target)) : Math.max(range.low, Math.round(target));
-      const event = { currentTarget: { dataset: { bound: press.bound } }, detail: { value } };
-      if (range[press.bound] !== value) {
-        if (p.nativeTimer?.currentSource === 'random') this.changeRandomDifficultyBounds(event);
-        else this.changeDifficulty(event);
-      }
-      if (press.ended) p.difficultyPress = undefined;
-    },
-    changeRandomDifficultyBounds(e: { currentTarget: { dataset: { bound?: string } }; detail: { value: number } }) {
-      const p = this as unknown as NativePage, draft = p.randomDifficultyDraft;
-      if (p.sheet !== 'difficulty' || p.nativeTimer?.currentSource !== 'random' || !draft) return;
-      const model = timerRandomDifficultyUiModel(draft);
-      const value = Math.round(e.detail.value);
-      const [lo, hi] = e.currentTarget.dataset.bound === 'low' ? [value, model.hi] : [model.lo, value];
-      refreshRandomDifficulty(p, timerRandomDifficultyRangePatch(model, lo, hi));
-    },
-    toggleRandomDifficultyInfo() {
-      this.setData({ randomDifficultyInfoOpen: !this.data.randomDifficultyInfoOpen });
-    },
-    changeDifficulty(e: { currentTarget: { dataset: { bound?: string } }; detail: { value: number } }) {
-      const p = this as unknown as NativePage;
-      const draft = p.difficultyDraft;
-      if (p.sheet !== 'difficulty' || !draft) return;
-      const [low, high] = difficultyModel(p, draft).selectedRange;
-      const value = Math.round(e.detail.value);
-      const range = e.currentTarget.dataset.bound === 'low'
-        ? timerInclusiveRange(value, Math.max(high, value))
-        : timerInclusiveRange(Math.min(low, value), value);
-      refreshDifficulty(p, { wcaDiffSteps: range });
+      const level = TIMER_CROSS_LEVELS.find(item => item.id === e.currentTarget.dataset.level);
+      if (!level || p.sheet !== 'difficulty' || this.data.difficultyLocked) return;
+      p.difficultyLevel = level.id;
+      if (p.nativeTimer?.currentSource === 'random') refreshRandomDifficulty(p);
+      else refreshDifficulty(p);
     },
     saveDifficulty() {
       const p = this as unknown as NativePage, t = p.nativeTimer, draft = p.difficultyDraft;
       if (p.sheet !== 'difficulty' || !t || t.busy) return;
       if (t.currentSource === 'random' && canTrainerDifficulty(t.event) && p.randomDifficultyDraft) {
-        t.updateSettings(p.randomDifficultyDraft);
+        const random = p.randomDifficultyDraft;
+        if (!timerRandomDifficultyStagesOf('std').includes(random.genDiffStage)) {
+          if (!t.officialAvailable) return;
+          t.updateSettings({ wcaScrambleMode: 'date', wcaDifficultyOn: true, wcaDiffVariant: 'std',
+            wcaDiffStage: random.genDiffStage, wcaDiffColors: random.genDiffColors, wcaDiffSteps: random.genDiffSteps });
+          t.useWcaScrambles();
+        } else t.updateSettings(random);
       } else if (t.currentSource === 'wca' && draft && timerWcaSupportsDifficulty(timerWcaScrambleEventId(t.event)) && !difficultyModel(p, draft).locked) {
         t.updateSettings({ ...draft, ...timerWcaDifficultyRangePatch(t.settings, difficultyModel(p, draft)) });
       } else return;

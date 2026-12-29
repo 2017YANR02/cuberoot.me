@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { timerWcaDifficultyMethods, timerWcaDifficultyStagesOf } from '@cuberoot/shared/timer/wca-difficulty';
 import { nativeTimerPreview } from '../src/lib/native-timer-preview';
 import { NativeTimer } from '../src/lib/native-timer';
 import { createNativeTimerPageOptions } from '../src/lib/native-timer-page';
@@ -118,12 +117,10 @@ function fixture(useWca = false, now?: () => number, solutionHints = true) {
     cancelLayoutDrag(): void;
     hideLayoutRegion(event: WechatMiniprogram.TouchEvent): void;
     resetLayout(): void;
-    difficultyTrackDown(event: WechatMiniprogram.TouchEvent): void;
-    updateDifficultyTrack(event: WechatMiniprogram.TouchEvent): void;
-    toggleDifficultyMenu(event: WechatMiniprogram.TouchEvent): void;
+    chooseDifficultyLevel(event: WechatMiniprogram.TouchEvent): void;
+    toggleDifficultyMenu(): void;
     chooseDifficultyColor(event: WechatMiniprogram.TouchEvent): void;
-    chooseDifficultyMethod(event: WechatMiniprogram.TouchEvent): void;
-    chooseDifficultyStage(event: WechatMiniprogram.TouchEvent): void;
+    chooseDifficultyStage(event: WechatMiniprogram.PickerChange): void;
     saveDifficulty(): void;
     timerDown(): void;
     timerUp(): void;
@@ -844,26 +841,18 @@ describe('native timer source sheet lifecycle', () => {
     expect(page.data.preview).toBeTruthy();
   });
 
-  it('applies the whole new cross difficulty range only on save', () => {
+  it('keeps stage, level and color changes as a draft until applied', () => {
     const { page, timer } = fixture(true);
-    const track = { left: 20, width: 140 };
-    Object.assign(page, { createSelectorQuery: () => ({
-      select: () => ({ boundingClientRect: vi.fn() }),
-      exec: (done: (bounds: typeof track[]) => void) => done([track]),
-    }) });
     page.openSheet(event({ sheet: 'difficulty' }));
-    const range = page.data.difficultySlider as { min: number; max: number; low: number };
-    const gesture = (type: string, value: number, identifier = 1) => ({
-      type, changedTouches: [{ identifier, clientX: track.left + track.width * (value - range.min) / (range.max - range.min) }],
-    }) as WechatMiniprogram.TouchEvent;
-    page.difficultyTrackDown(gesture('touchstart', range.low));
-    page.updateDifficultyTrack(gesture('touchmove', 5, 2));
-    expect(page.data.difficultySlider).toMatchObject({ low: 4, high: 6 });
-    page.updateDifficultyTrack(gesture('touchend', 5));
-    expect(page.data.difficultySlider).toMatchObject({ low: 5, high: 6 });
+    expect(page.data).toMatchObject({ difficultyLevel: 'medium', difficultyColorKey: 'WY' });
+    page.chooseDifficultyStage({ detail: { value: '4' } } as WechatMiniprogram.PickerChange);
+    page.chooseDifficultyLevel(event({ level: 'hard' }));
+    page.toggleDifficultyMenu();
+    page.chooseDifficultyColor(event({ key: 'W' }));
     expect(timer.settings.wcaDifficultyOn).toBe(false);
     page.saveDifficulty();
-    expect(timer.settings).toMatchObject({ wcaDifficultyOn: true, wcaDiffVariant: 'std', wcaDiffStage: 'cross', wcaDiffSteps: [5, 6] });
+    expect(timer.settings).toMatchObject({ wcaDifficultyOn: true, wcaDiffVariant: 'std', wcaDiffStage: 'xxxxcross', wcaDiffColors: 'W' });
+    expect(timer.settings.wcaDiffSteps[0]).toBe(14);
   });
 
   it('shows arrows for nested methods and keeps the last method reachable in both mini programs', () => {
@@ -871,47 +860,8 @@ describe('native timer source sheet lifecycle', () => {
     const column = template.split('<template name="nt-method-stage-options">')[1].split('</scroll-view>')[0];
     expect(column).toContain('<scroll-view scroll-y');
     expect(column).toContain('wx:for="{{methods}}"');
-    expect(column).toContain('bindtap="chooseDifficultyMethod"');
+    expect(column).toContain('bindtap="previewSolverMethod"');
     expect(column).toMatch(/wx:if="{{!item.direct}}"[^>]*'chevron-right'/);
-  });
-
-  it('opens the complete shared WCA menu in order and selects length directly', () => {
-    const { page } = fixture(true);
-    page.openSheet(event({ sheet: 'difficulty' }));
-    page.toggleDifficultyMenu(event({ field: 'method' }));
-    const methods = timerWcaDifficultyMethods('333');
-    expect(page.data.difficultyMethodOptions).toEqual(methods.map(key =>
-      expect.objectContaining({ key, direct: key === 'length' })));
-    for (const method of methods) {
-      page.chooseDifficultyMethod(event({ method }));
-      if (method === 'length') {
-        expect(page.data.difficultyOptionPanel).toBe('');
-        expect(page.data.difficultySelectedMethod).toBe('length');
-      } else {
-        expect(page.data.difficultyOptionMethod).toBe(method);
-        expect(page.data.difficultyStageOptions).toEqual(timerWcaDifficultyStagesOf(method)
-          .map(key => expect.objectContaining({ key })));
-      }
-    }
-  });
-
-  it('keeps difficulty method browsing and selected colors separate from the saved settings', () => {
-    const { page, timer } = fixture(true);
-    page.openSheet(event({ sheet: 'difficulty' }));
-    page.toggleDifficultyMenu(event({ field: 'method' }));
-    expect(page.data.difficultyOptionMethod).toBe('std');
-    expect(page.data.difficultyStageOptions).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'cross' })]));
-    page.chooseDifficultyMethod(event({ method: 'eo' }));
-    expect(page.data.difficultyOptionMethod).toBe('eo');
-    expect(page.data.difficultySelectedMethod).toBe('std');
-    page.chooseDifficultyStage(event({ stage: 'eo' }));
-    expect(page.data).toMatchObject({ difficultySelectedMethod: 'eo', difficultySelectedStage: 'eo', difficultyOptionPanel: '' });
-    page.toggleDifficultyMenu(event({ field: 'colors' }));
-    page.chooseDifficultyColor(event({ key: 'W' }));
-    expect(page.data.difficultyColorKey).toBe('W');
-    expect(timer.settings).toMatchObject({ wcaDifficultyOn: false, wcaDiffVariant: 'std', wcaDiffStage: 'cross' });
-    page.saveDifficulty();
-    expect(timer.settings).toMatchObject({ wcaDifficultyOn: true, wcaDiffVariant: 'eoline', wcaDiffStage: 'eo', wcaDiffColors: 'W' });
   });
 
   it('preserves a restored font scale between slider increments until explicitly changed', () => {

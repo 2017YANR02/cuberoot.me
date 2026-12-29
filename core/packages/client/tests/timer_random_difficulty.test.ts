@@ -64,6 +64,7 @@ describe('shared timer random difficulty', () => {
 
   it('snaps gaps and produces a stable identity from the effective spec', () => {
     const cnXcross = enabled({
+      genDiffColors: 'BGORWY',
       genDiffStage: 'xcross',
       genDiffSteps: [9, 10],
     });

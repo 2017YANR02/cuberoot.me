@@ -7024,6 +7024,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                       disabled={!sourceControlsEnabled}
                       language={language}
                       onChange={updateRandomDifficultySettings}
+                      onWca={patch => {
+                        updateWcaSourceSettings(patch);
+                        setScrambleSource('wca');
+                      }}
                       settings={randomDifficultySettings}
                       toggleSlot={wcaDifficultyToggleSlot}
                     />

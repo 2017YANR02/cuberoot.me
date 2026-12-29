@@ -1,3 +1,4 @@
+import { TIMER_CROSS_DEFAULT_COLORS, timerCrossColors } from './cross-difficulty';
 import {
   canTrain,
   EO_AXIS_LABELS,
@@ -39,7 +40,7 @@ export const DEFAULT_TIMER_RANDOM_DIFFICULTY_SETTINGS: TimerRandomDifficultySett
   genDiffOn: false,
   genDiffVariant: 'std',
   genDiffStage: 'cross',
-  genDiffColors: 'BGORWY',
+  genDiffColors: TIMER_CROSS_DEFAULT_COLORS,
   genDiffSlot: TIMER_RANDOM_DIFFICULTY_BEST_SLOT,
   genDiffEoAxis: 'best',
   genDiffSteps: [],
@@ -70,7 +71,7 @@ export function normalizeTimerRandomDifficultySettings(
     genDiffOn: value?.genDiffOn === true,
     genDiffVariant: variant,
     genDiffStage: stage,
-    genDiffColors: normalizeTimerColorSubsetKey(value?.genDiffColors),
+    genDiffColors: normalizeTimerColorSubsetKey(timerCrossColors(value?.genDiffColors, value?.genDiffOn, value?.genDiffSteps)),
     genDiffSlot: Number.isSafeInteger(value?.genDiffSlot) && value!.genDiffSlot! >= -1
       ? value!.genDiffSlot!
       : TIMER_RANDOM_DIFFICULTY_BEST_SLOT,
