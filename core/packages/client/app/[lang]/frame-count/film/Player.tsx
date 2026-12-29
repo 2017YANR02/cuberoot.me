@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from '@app-foundatio
 import { useT } from '@/hooks/useT';
 import { timecode } from '@/lib/video-recon/engine/solve-range';
 import { framingKey } from '@/lib/video-tools/round/framing';
+import { SIMULATION_ROOM_VOLUME } from '@/lib/video-tools/round/timing';
 import { showHands, simulated } from '@/lib/video-tools/round/simulation';
 import { filmCube, type FilmCube } from '@/lib/video-tools/round/cube';
 import { makePainter, type Artwork } from '@/lib/video-tools/round/paint';
@@ -116,7 +117,7 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
         await audio.resume();
         if (cancelled) return;
         scene.sound(audio, el.currentTime - audio.currentTime, from + length);
-        el.volume = volume * .42;
+        el.volume = volume * SIMULATION_ROOM_VOLUME;
       } catch {
         // Leave the original audio intact if simulated sound is unavailable.
       }

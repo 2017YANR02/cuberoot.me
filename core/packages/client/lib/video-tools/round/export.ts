@@ -1,6 +1,6 @@
 import { ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSink,
   CanvasSource, getFirstEncodableAudioCodec, Input, Mp4OutputFormat, Output } from 'mediabunny';
-import { audioBlockWindows, frameSampleTime } from './timing';
+import { audioBlockWindows, frameSampleTime, scheduleRoomAudio } from './timing';
 import { bestAttempt, bounds, filmTableKey, formats, roundFrames, type Project } from './project';
 import { simulated } from './simulation';
 import { filmCube, type FilmCube } from './cube';
@@ -24,9 +24,7 @@ async function sound(input: Input, audio: AudioBufferSource, span: Span, fps: nu
     if (cube && 'sound' in cube) {
       // Phone clips often end a few frames after the stop. Fade the room
       // recording into the simulated table resonance across the cut.
-      const cut = span.to - start;
-      original.gain.setValueAtTime(.42, Math.max(0, cut - .095));
-      original.gain.linearRampToValueAtTime(0, Math.max(0, cut));
+      scheduleRoomAudio(original.gain, span.to - start);
       cube.sound(ctx, start, start + ctx.length / rate);
     }
     original.connect(ctx.destination);
