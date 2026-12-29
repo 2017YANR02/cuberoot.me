@@ -716,6 +716,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   let currentFrame:
     | {
         snapshot?: OffscreenCanvas;
+        retry?: Extract<WorkerRequest, { type: "frame" }>;
         generation: number;
         fitPose: boolean;
         fittingOptions: PoseFittingOptions;
@@ -1355,17 +1356,21 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     detectorRuntime = undefined;
     state.status = "loading";
     cancelScheduled();
-    // Finish an admitted frame before restarting the model; keep the file cursor
-    // and camera FIFO intact while the new sessions initialize.
-    await waitForPipelineIdle();
-    if (disposed || request !== modelGeneration) return;
-    if (moveSearch) { moveSearch.dispose(); moveSearch = undefined; state.searchError = "Model changed. Restart move search to use the new results."; }
-    state.error = "";
-    state.result = undefined;
-    refreshPending = false;
-    state.fps = 0;
-    resetTracking = true;
-    resetPose = true;
+    // A GPU fault already owns the admitted frame. Waiting for it to finish
+    // here would deadlock, and discarding the active search would lose its prefix.
+    if (!gpuFailure) {
+      // Finish an admitted frame before restarting the model; keep the file cursor
+      // and camera FIFO intact while the new sessions initialize.
+      await waitForPipelineIdle();
+      if (disposed || request !== modelGeneration) return;
+      if (moveSearch) { moveSearch.dispose(); moveSearch = undefined; state.searchError = "Model changed. Restart move search to use the new results."; }
+      state.error = "";
+      state.result = undefined;
+      refreshPending = false;
+      state.fps = 0;
+      resetTracking = true;
+      resetPose = true;
+    }
     worker?.terminate();
     worker = undefined;
     state.modelDownload = undefined;
@@ -1410,15 +1415,26 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       if (disposed || request !== modelGeneration) return;
       const currentWorker = createVideoWorker("inference");
       worker = currentWorker;
-      const retryGpuInitializationOnCpu = (reason: string) => {
-        if (state.status !== 'loading' || backend !== 'webgpu') return false;
-        currentWorker.terminate();
-        worker = undefined;
-        void loadModel(reason);
+      const retryGpuOnCpu = (reason: string, retry?: Extract<WorkerRequest, { type: 'frame' }>) => {
+        if (backend !== 'webgpu' || disposed || request !== modelGeneration) {
+          retry?.bitmap.close();
+          return false;
+        }
+        pendingReviewSettings = undefined;
+        if (currentFrame) {
+          currentFrame.retry = retry;
+          currentFrame.recording.backend = 'wasm';
+          currentFrame.cacheKey = videoResultKey(size, 'wasm', currentFrame.recording.settings,
+            currentFrame.fitPose, currentFrame.fittingOptions, state.sourceTransform);
+        } else retry?.bitmap.close();
+        void loadModel(reason || 'WebGPU inference failed');
         return true;
       };
       currentWorker.onmessage = async ({ data }: MessageEvent<WorkerResponse>) => {
-        if (currentWorker !== worker) return;
+        if (currentWorker !== worker) {
+          if (data.type === 'error') data.retry?.bitmap.close();
+          return;
+        }
         if (data.type === 'native-pose') {
           const output = await nativePose?.predict(data.rgba).catch(() => undefined);
           if (currentWorker === worker)
@@ -1435,17 +1451,37 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
           detectorIdentity=data.models;detectorPreprocessing=data.preprocessing;
           state.status = "ready";
           lastResultTime = 0;
+          if (gpuFailure && currentFrame) {
+            const failed = currentFrame;
+            const retry = failed.retry;
+            failed.retry = undefined;
+            if (retry) {
+              send({ ...retry, resetTracking: true }, [retry.bitmap]);
+              return;
+            }
+            // An uncaught worker crash cannot transfer its bitmap back. Use
+            // the already cropped display snapshot when one is available.
+            const bitmap = failed.snapshot && await createImageBitmap(failed.snapshot).catch(() => undefined);
+            if (currentWorker !== worker || failed !== currentFrame) { bitmap?.close(); return; }
+            if (bitmap) {
+              send({ type: 'frame', bitmap, settings: failed.recording.settings, resetTracking: true,
+                preserveAlpha: failed.recording.sourceKind === 'image' }, [bitmap]);
+              return;
+            }
+            currentFrame = undefined;
+            markIdle();
+          }
           if (state.sourceKind === "image") void inferFrame();
           else if (state.running) scheduleNext();
           else if (presenter.snapshot) void inferFrame();
         }
         if (data.type === "error") {
-          if (retryGpuInitializationOnCpu(data.message)) return;
+          if (retryGpuOnCpu(data.message, data.retry)) return;
           state.status = "error";
           state.error = data.message;
           capture?.pause();
           if (!fallBackToMovie()) closeTimerInput(data.message);
-          if (currentFrame) presenter.releaseFrame(currentFrame.snapshot);
+          if (currentFrame) { currentFrame.retry?.bitmap.close(); presenter.releaseFrame(currentFrame.snapshot); }
           currentFrame = undefined;
           markIdle();
           void flushPose();
@@ -1474,12 +1510,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
       };
       currentWorker.onerror = event => {
-        if (currentWorker !== worker || retryGpuInitializationOnCpu(event.message || 'WebGPU worker failed to start')) return;
+        if (currentWorker !== worker || retryGpuOnCpu(event.message || 'WebGPU worker failed to start')) return;
         state.status = "error";
         state.error = "The detector worker could not start. Reload the detector.";
         capture?.pause();
         if (!fallBackToMovie()) closeTimerInput(state.error);
-        if (currentFrame) presenter.releaseFrame(currentFrame.snapshot);
+        if (currentFrame) { currentFrame.retry?.bitmap.close(); presenter.releaseFrame(currentFrame.snapshot); }
         currentFrame = undefined;
         markIdle();
         void flushPose();
@@ -1496,6 +1532,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       if (disposed || request !== modelGeneration) return;
       state.status = "error";
       state.error = cause instanceof Error ? cause.message : String(cause);
+      if (currentFrame) {
+        currentFrame.retry?.bitmap.close();
+        presenter.releaseFrame(currentFrame.snapshot);
+        currentFrame = undefined;
+        markIdle();
+      }
     }
   }
 
@@ -1571,7 +1613,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     if (busy && !(keepPendingDetection && currentFrame)) {
       worker?.terminate();
       worker = undefined;
-      if (currentFrame) presenter.releaseFrame(currentFrame.snapshot);
+      if (currentFrame) { currentFrame.retry?.bitmap.close(); presenter.releaseFrame(currentFrame.snapshot); }
       currentFrame = undefined;
       markIdle();
       if (!disposed) void loadModel();

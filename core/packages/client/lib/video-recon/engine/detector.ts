@@ -91,7 +91,7 @@ export type WorkerResponse =
       preprocessing: "cpu" | "gpu";
       models?:{pose:{file:string;size:number;bytes:number;sha256:string};bbox:{file:string;size:number;bytes:number;sha256:string}};
     }
-  | { type: "error"; message: string }
+  | { type: "error"; message: string; retry?: Extract<WorkerRequest, { type: "frame" }> }
   | { type: "result"; result: FrameResult; reused?: boolean };
 
 export const COLORS = [

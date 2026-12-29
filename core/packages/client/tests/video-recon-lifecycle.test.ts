@@ -122,3 +122,46 @@ it('bounds detector frames to the current attempt without hashing or journaling 
     workspace.cleanup();
   }
 });
+
+it('replays the first GPU frame on a clean CPU worker without draining the active search', async () => {
+  vi.stubGlobal('isSecureContext', true);
+  Object.defineProperty(navigator, 'gpu', { value: { requestAdapter: async () => ({}) }, configurable: true });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    version: 3, bbox: {}, tracking: {}, layout: 'NCHW-xywh-classes-keypoint',
+    classes: Array(9), keypointShape: [1, 3], classThresholds: [], variants: [],
+  })));
+  const providers: string[] = [];
+  const frames: ImageBitmap[] = [];
+  const stopped = vi.fn();
+  vi.stubGlobal('Worker', class {
+    onmessage?: (event: {data: object}) => void;
+    postMessage(message: import('@/lib/video-recon/engine/detector').WorkerRequest) {
+      if (message.type === 'native-pose-result') return;
+      if (message.type === 'init') providers.push(message.backend);
+      else frames.push(message.bitmap);
+      const data = message.type === 'init' ? { type: 'ready' }
+        : providers.at(-1) === 'webgpu' ? { type: 'error', message: 'Device lost', retry: message }
+        : { type: 'result', result: {} };
+      queueMicrotask(() => this.onmessage?.({ data }));
+    }
+    terminate = stopped;
+  });
+  const source = movie();
+  const bitmap = { width: 1280, height: 720, close() {} };
+  source.next.mockResolvedValueOnce({ bitmap, timestamp: 0 });
+  vi.mocked(openVideoFile).mockResolvedValueOnce(source);
+  const workspace = createVideoWorkspace(document.createElement('canvas'), 'detector');
+  try {
+    await workspace.loadModel();
+    await workspace.openFile(new File(['x'], 'gpu.mp4', { type: 'video/mp4' }));
+    await workspace.beginReconstruction();
+    await vi.waitFor(() => expect(workspace.getSnapshot().result?.fittedPose?.wireframes).toHaveLength(1));
+    expect(providers).toEqual(['webgpu', 'wasm']);
+    expect(frames).toEqual([bitmap, bitmap]);
+    expect(stopped).toHaveBeenCalledOnce();
+    expect(workspace.getSnapshot().status).toBe('ready');
+  } finally {
+    workspace.cleanup();
+    Reflect.deleteProperty(navigator, 'gpu');
+  }
+});
