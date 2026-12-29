@@ -1548,3 +1548,23 @@
     background: var(--glass-popover-bg);
   }
 }
+
+.globe-page .globe-retry {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding-inline: 12px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: .875rem;
+    z-index: 5;
+}
+.globe-page .globe-retry button {
+    min-height: 44px;
+    padding-inline: 12px;
+    border-radius: 999px;
+    background: var(--text);
+    color: var(--bg);
+    flex-shrink: 0;
+}

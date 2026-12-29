@@ -36,10 +36,6 @@ import Protobuf from 'pbf';
 import vtpbf from 'vt-pbf';
 import {
   fetchAllUpcomingCompsJson,
-  fetchAllPastCompsJson,
-  fetchCompetitions,
-  fetchCompetitionDetail,
-  fetchPersonByWcaId,
   WcaPersonPicker,
   searchLocalPersons,
   loadPersonsIndex,
@@ -47,7 +43,6 @@ import {
   searchPersons,
   type UpcomingCompRecord,
   type PastCompRecord,
-  type WcaCompDetail,
   type WcaPerson,
 } from '@cuberoot/shared';
 import { ClearButton } from '@/components/ClearButton';
@@ -61,6 +56,7 @@ import { Flag } from '@/components/Flag';
 import { compHref } from '@/lib/comp-link';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { exportTrailVideo, isVideoExportSupported } from './_lib/trail_video';
+import { loadPastCoordMap, useCuberPath, useGlobeHistory } from './_lib/use-globe-data';
 import './globe.css';
 import { tr } from '@/i18n/tr';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -629,60 +625,6 @@ function patchMapStyle(map: maplibregl.Map, isZh: boolean) {
 }
 
 
-async function mapWithConcurrency<T, R>(
-  items: T[],
-  limit: number,
-  fn: (t: T, i: number) => Promise<R>,
-  onProgress?: (done: number, total: number) => void,
-): Promise<(R | undefined)[]> {
-  const out: (R | undefined)[] = new Array(items.length);
-  let cursor = 0;
-  let done = 0;
-  const worker = async () => {
-    while (cursor < items.length) {
-      const i = cursor++;
-      try { out[i] = await fn(items[i], i); }
-      catch { /* */ }
-      done++;
-      onProgress?.(done, items.length);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
-}
-
-// 全量历史比赛 JSON(含坐标)单例:选手轨迹 / 比赛搜索 / includePast 共用,整页生命周期内只下载一次。
-let _pastCompsPromise: Promise<PastCompRecord[]> | null = null;
-function loadPastCompsOnce(): Promise<PastCompRecord[]> {
-  if (!_pastCompsPromise) _pastCompsPromise = fetchAllPastCompsJson();
-  return _pastCompsPromise;
-}
-
-// 比赛 id → 坐标详情 查表,从全量 JSON 构建一次后缓存。选手 /competitions 返回的都是已结束比赛,
-// 绝大多数能在此命中,无需逐场打 WCA API(Max Park 这类几百场的选手由此从「几百次请求」降到「一次本地 join」)。
-let _pastCoordMap: Map<string, WcaCompDetail> | null = null;
-async function loadPastCoordMap(): Promise<Map<string, WcaCompDetail>> {
-  if (_pastCoordMap) return _pastCoordMap;
-  const list = await loadPastCompsOnce();
-  const m = new Map<string, WcaCompDetail>();
-  for (const c of list) {
-    if (c.latitude_degrees == null || c.longitude_degrees == null) continue; // 多地代码(XW/XA)无真实坐标
-    m.set(c.id, {
-      id: c.id,
-      name: c.name,
-      city: c.city,
-      country_iso2: c.country,
-      start_date: c.start_date,
-      end_date: c.end_date,
-      latitude_degrees: c.latitude_degrees,
-      longitude_degrees: c.longitude_degrees,
-      url: `https://www.worldcubeassociation.org/competitions/${c.id}`,
-    });
-  }
-  _pastCoordMap = m;
-  return m;
-}
-
 type GlobeRange = [string, string] | null;
 export default function GlobeMapClient({ embedded = false, countries, regionLabel, clearRegion, range, onRangeChange }: {
   embedded?: boolean; countries?: ReadonlySet<string>; regionLabel?:string; clearRegion?:()=>void;
@@ -751,8 +693,6 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
   const CURRENT_YM = `${currentYear}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const MONTH_FLOOR = `${HISTORY_ABSOLUTE_MIN}-01`; // 1982-01
   const [includePast, setIncludePast] = useState(Boolean(range));
-  const [pastComps, setPastComps] = useState<PastCompRecord[] | null>(null);
-  const [pastLoading, setPastLoading] = useState(false);
   // 年+月时间窗口(YYYY-MM);null = 全范围不过滤。作用于历史+近期比赛。
   const [localRange, setLocalRange] = useState<GlobeRange>(null);
   const monthRange = range === undefined ? localRange : range;
@@ -762,12 +702,8 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
   const monthFromBtnRef = useRef<HTMLButtonElement>(null);
   const monthToBtnRef = useRef<HTMLButtonElement>(null);
 
-  const [cuber, setCuber] = useState<WcaPerson | null>(null);
-  const [cuberComps, setCuberComps] = useState<WcaCompDetail[]>([]);
-  const [skippedComps, setSkippedComps] = useState<{ id: string; name?: string }[]>([]);
-  const [loadProgress, setLoadProgress] = useState<{ done: number; total: number } | null>(null);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const { cuber, cuberComps, skippedComps, currentIndex, setCurrentIndex, playing, setPlaying,
+    loadProgress, loadCuberPath, retryPath } = useCuberPath();
   const [speed, setSpeed] = useState<Speed>(1);
   const [cuberView, setCuberView] = useState<'arc' | 'pillar'>('arc');
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -829,6 +765,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
 
   type GeoResult = { display_name: string; lat: string; lon: string; boundingbox?: [string, string, string, string] };
   const [searchQuery, setSearchQuery] = useState('');
+  const { pastComps, pastLoading, pastFailed, retryPast } = useGlobeHistory(includePast || searchQuery.trim().length >= 2);
   const [placeResults, setPlaceResults] = useState<GeoResult[]>([]);
   const [personResults, setPersonResults] = useState<WcaPerson[]>([]);
   const [personsIndexReady, setPersonsIndexReady] = useState(() => isPersonsIndexReady());
@@ -886,15 +823,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
     });
     return matches.slice(0, 8);
   }, [searchQuery, comps, pastComps, localizeCompName, inRegion]);
-  // 一旦开始搜索就把历史比赛拉进来(才能搜到 past comp);loadPastCompsOnce 整页只下一次
-  useEffect(() => {
-    if (searchQuery.trim().length < 2 || pastComps !== null || pastLoading) return;
-    setPastLoading(true);
-    loadPastCompsOnce()
-      .then((list) => setPastComps(list))
-      .catch(() => { /* */ })
-      .finally(() => setPastLoading(false));
-  }, [searchQuery, pastComps, pastLoading]);
+
   // 聚焦搜索时懒加载选手索引(28万,全站共享单例,不进首屏)
   useEffect(() => {
     if (!searchOpen || personsIndexReady) return;
@@ -918,10 +847,14 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
       return;
     }
     // 索引未就绪 → WCA API 兜底(防抖)
+    let live = true;
     const timer = setTimeout(async () => {
-      try { setPersonResults((await searchPersons(q)).slice(0, 5)); } catch { /* */ }
+      try {
+        const results = await searchPersons(q);
+        if (live) setPersonResults(results.slice(0, 5));
+      } catch { if (live) setPersonResults([]); }
     }, 320);
-    return () => clearTimeout(timer);
+    return () => { live = false; clearTimeout(timer); };
   }, [searchQuery, personsIndexReady]);
   useEffect(() => {
     if (!searchOpen) return;
@@ -1010,14 +943,6 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
     if (mode === 'cuber') loadPastCoordMap().catch(() => { /* loadCuberPath 内会兜底 */ });
   }, [mode]);
 
-  useEffect(() => {
-    if (!includePast || pastComps !== null || pastLoading) return;
-    setPastLoading(true);
-    loadPastCompsOnce()
-      .then((list) => setPastComps(list))
-      .catch(() => setError(t('globe.loadFailed')))
-      .finally(() => setPastLoading(false));
-  }, [includePast, pastComps, pastLoading, t]);
 
   // 月份窗口边界:min 固定 1982-01;max 取数据里最晚的近期比赛月(至少当前月)
   const monthBounds = useMemo(() => {
@@ -1407,97 +1332,15 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
     return { type: 'FeatureCollection' as const, features };
   }, [filteredPast]);
 
-  const loadCuberPath = useCallback(async (person: WcaPerson) => {
-    setError(null);
-    setCuberComps([]);
-    setSkippedComps([]);
-    setCurrentIndex(0);
-    setPlaying(false);
-
-    // 选手比赛列表 + 全量坐标表并行拉取;坐标表整页只构建一次,之后切换选手瞬时。
-    const compsP = fetchCompetitions(person.wcaId);
-    const coordMapP = loadPastCoordMap();
-    setLoadProgress({ done: 0, total: 0 }); // total=0 → 不确定进度(首次下载坐标表)
-
-    const comps = await compsP;
-    if (!comps || comps.length === 0) {
-      setLoadProgress(null);
-      setCuberComps([]);
-      return;
-    }
-
-    const sorted = [...comps].sort((a, b) => a.start_date.localeCompare(b.start_date));
-
-    let coordMap: Map<string, WcaCompDetail>;
-    try { coordMap = await coordMapP; }
-    catch { coordMap = new Map(); } // 坐标表挂了也能退回逐场 fetch
-
-    // 本地 join:命中坐标表的瞬时;只有缺失的少数(刚结束、未进周更 dump)才回退逐场 fetch。
-    const details: (WcaCompDetail | undefined)[] = new Array(sorted.length);
-    const missingIdx: number[] = [];
-    for (let i = 0; i < sorted.length; i++) {
-      const hit = coordMap.get(sorted[i].id);
-      if (hit) details[i] = hit;
-      else missingIdx.push(i);
-    }
-    if (missingIdx.length > 0) {
-      setLoadProgress({ done: 0, total: missingIdx.length });
-      const fetched = await mapWithConcurrency(
-        missingIdx,
-        6,
-        (i) => fetchCompetitionDetail(sorted[i].id),
-        (done, total) => setLoadProgress({ done, total }),
-      );
-      for (let k = 0; k < missingIdx.length; k++) details[missingIdx[k]] = fetched[k] ?? undefined;
-    }
-
-    const valid: WcaCompDetail[] = [];
-    const skipped: { id: string; name?: string }[] = [];
-    for (let i = 0; i < details.length; i++) {
-      const d = details[i];
-      if (d && typeof d.latitude_degrees === 'number') valid.push(d);
-      else skipped.push({ id: sorted[i].id, name: sorted[i].name });
-    }
-    valid.sort((a, b) => a.start_date.localeCompare(b.start_date));
-
-    const patched: WcaCompDetail[] = [];
-    let lastLat: number | null = null;
-    let lastLng: number | null = null;
-    for (const c of valid) {
-      const isZero = c.latitude_degrees === 0 && c.longitude_degrees === 0;
-      if (isZero) {
-        if (lastLat !== null && lastLng !== null) {
-          patched.push({ ...c, latitude_degrees: lastLat, longitude_degrees: lastLng });
-        } else {
-          skipped.push({ id: c.id, name: c.name });
-        }
-      } else {
-        patched.push(c);
-        lastLat = c.latitude_degrees;
-        lastLng = c.longitude_degrees;
-      }
-    }
-
-    setCuberComps(patched);
-    setSkippedComps(skipped);
-    setLoadProgress(null);
-    const sp = new URLSearchParams(window.location.search);
-    const urlI = parseInt(sp.get('i') || '', 10);
-    if (Number.isFinite(urlI) && urlI >= 0 && urlI < patched.length) setCurrentIndex(urlI);
-    else setCurrentIndex(Math.max(0, patched.length - 1));
-  }, []);
-
   const [urlBootstrapDone, setUrlBootstrapDone] = useState(false);
   useEffect(() => {
-    const sp = new URLSearchParams(window.location.search);
-    const wcaId = sp.get('wcaId');
+    const wcaId = new URLSearchParams(window.location.search).get('wcaId');
     if (!wcaId) { setUrlBootstrapDone(true); return; }
     setMode('cuber');
-    fetchPersonByWcaId(wcaId).then((p) => {
-      if (p) { setCuber(p); loadCuberPath(p); }
-    }).finally(() => setUrlBootstrapDone(true));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let live = true;
+    void loadCuberPath(wcaId).then(() => { if (live) setUrlBootstrapDone(true); });
+    return () => { live = false; };
+  }, [loadCuberPath]);
 
   useEffect(() => {
     if (!urlBootstrapDone) return;
@@ -2735,7 +2578,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
 
   const onSelectCuber = useCallback((person: WcaPerson) => {
     setPickerOpen(false);
-    setCuber(person);
+    setError(null);
     loadCuberPath(person);
   }, [loadCuberPath]);
 
@@ -2747,13 +2590,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
     onSelectCuber(person);
   }, [onSelectCuber]);
 
-  const clearCuber = useCallback(() => {
-    setCuber(null);
-    setCuberComps([]);
-    setCurrentIndex(0);
-    setPlaying(false);
-    setLoadProgress(null);
-  }, []);
+  const clearCuber = useCallback(() => { void loadCuberPath(null); }, [loadCuberPath]);
 
   // === 轨迹视频导出 ===
   const buildFrameState = useCallback((i: number) => {
@@ -2987,6 +2824,18 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
     ? Math.max(0, Math.round((Date.parse(currentComp.start_date) - Date.parse(prevComp.start_date)) / 86400000))
     : 0;
 
+  const showSearchResults = mode !== 'cuber' && searchOpen && searchQuery.trim().length >= 2;
+  const retryNotice = ((mode === 'cuber' && retryPath) || (mode !== 'cuber' && pastFailed)) && (
+    <div className="globe-retry" role="alert">
+      <span>{mode === 'cuber'
+        ? tr({ zh: '选手轨迹加载失败', en: 'Could not load competition trail' })
+        : tr({ zh: '往期比赛加载失败', en: 'Could not load past competitions' })}</span>
+      <button type="button" onClick={mode === 'cuber' ? retryPath ?? undefined : retryPast}>
+        {tr({ zh: '重试', en: 'Retry' });
+      </button>
+    </div>
+  );
+
   return (
     <div className={`globe-page is-${theme}`}>
       <div className="starfield" aria-hidden="true" ref={starfieldRef} />
@@ -2994,7 +2843,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
       <div className={`globe-topbar af-glass-surface ${mode === 'cuber' ? 'is-cuber' : ''}`}>
         {mode === 'cuber' ? (
           <>
-            <button className="cuber-back-btn" onClick={() => { setPlaying(false); setMode('upcoming'); }} title={tr({ zh: '返回工具栏', en: 'Back to toolbar'
+            <button className="cuber-back-btn" onClick={() => { clearCuber(); setMode('upcoming'); }} title={tr({ zh: '返回工具栏', en: 'Back to toolbar'
             })} aria-label="Back">
               <ArrowLeft size={16} strokeWidth={1.75} />
             </button>
@@ -3106,7 +2955,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
                 </button>
               </div>
             )}
-            {!loadProgress && cuber && cuberComps.length === 0 && (
+            {!retryPath && !loadProgress && cuber && cuberComps.length === 0 && (
               <div className="cuber-empty">{t('globe.noComps')}</div>
             )}
           </>
@@ -3190,10 +3039,11 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
               onClick={() => { setSearchQuery(''); setPlaceResults([]); setPersonResults([]); }}
             />
           )}
-          {searchOpen && searchQuery.trim().length >= 2 && (() => {
-            const empty = !searchLoading && compResults.length === 0 && personResults.length === 0 && placeResults.length === 0;
+          {showSearchResults && (() => {
+            const empty = !pastFailed && !pastLoading && !searchLoading && compResults.length === 0 && personResults.length === 0 && placeResults.length === 0;
             return (
               <div className="globe-search-results" data-site-surface="popover">
+                {retryNotice}
                 {compResults.length > 0 && (
                   <div className="globe-search-group">{tr({ zh: '比赛', en: 'Competitions'
                 })}</div>
@@ -3722,10 +3572,10 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
               <span>{upcomingStats.comps} {includePast ? tr({ zh: '近期', en: 'upcoming' }) : tr({ zh: '比赛', en: 'comps' })}</span>
               {includePast && (
                 <>
-                  {pastLoading && !pastComps
+                  {!pastFailed && (pastLoading && !pastComps
                     ? <span><LoadingIndicator>{tr({ zh: '加载往期…', en: 'loading past…'
                     })}</LoadingIndicator></span>
-                    : <span>{pastStats.comps} {tr({ zh: '往期', en: 'past' })}</span>}
+                    : <span>{pastStats.comps} {tr({ zh: '往期', en: 'past' })}</span>)}
                 </>
               )}
               <span>{includePast ? combinedCountries : upcomingStats.countries} {tr({ zh: '国家', en: 'countries'
@@ -3739,6 +3589,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
       </div>
 
 
+      {!showSearchResults && retryNotice}
       {error && <div className="globe-error">{error}</div>}
       {mode === 'upcoming' && !comps && !error && <div className="globe-loading">{t('globe.loading')}</div>}
 
