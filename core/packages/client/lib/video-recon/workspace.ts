@@ -599,6 +599,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   const size = 256;
   let backend: InferenceBackend = "webgpu";
+  // A detector fallback changes the provider, not the file timeline. Pin its
+  // key so earlier frames, pending fits and the retried frame stay together.
+  let frameCacheBackend: InferenceBackend = backend;
   let detectorRuntime: { backend: InferenceBackend; threads: number; isolated: boolean; fallbackReason?: string } | undefined;
   let poseExecutionProvider: InferenceBackend | 'coreml' | undefined;
   let detectorIdentity:Extract<WorkerResponse,{type:'ready'}>['models'],detectorPreprocessing='gpu';
@@ -779,7 +782,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     turningStartFrame:moveSearch ? moveSearch.config.turning_start_frame : state.openingHoldSeconds>0 ? Math.floor((searchOriginTimestamp+state.openingHoldSeconds)*clockFps()) : null,
     originSeconds:moveSearch?.config.source_origin_seconds??searchOriginTimestamp,
     endSeconds:state.sourceKind==="video"?(moveSearch?.config.source_end_seconds??state.solveEnd):undefined});
-  const currentCacheKey = (fitPose = needsPose()) => videoResultKey(size, backend, settings(), fitPose, poseFittingOptions(), state.sourceTransform);
+  const currentCacheKey = (fitPose = needsPose()) => videoResultKey(size, frameCacheBackend, settings(), fitPose, poseFittingOptions(), state.sourceTransform);
   function findSavedResult(timestamp: number, tolerance = 0.00001) {
     return videoResults.get(currentCacheKey(), timestamp, tolerance) ??
       (!needsPose() ? videoResults.get(currentCacheKey(true), timestamp, tolerance) : undefined);
@@ -1396,6 +1399,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       const gpuAvailable = gpuFailure === undefined && window.isSecureContext && await hasWebGpuAdapter(navigator.gpu);
       if (disposed || request !== modelGeneration) return;
       backend = gpuAvailable ? 'webgpu' : 'wasm';
+      if (!gpuFailure) frameCacheBackend = backend;
       const fallbackReason = gpuAvailable ? undefined : gpuFailure ??
         (window.isSecureContext ? 'No WebGPU adapter available' : 'WebGPU requires a secure context');
       if (!state.manifest) {
@@ -1442,8 +1446,6 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         if (currentFrame) {
           currentFrame.retry = retry;
           currentFrame.recording.backend = 'wasm';
-          currentFrame.cacheKey = videoResultKey(size, 'wasm', currentFrame.recording.settings,
-            currentFrame.fitPose, currentFrame.fittingOptions, state.sourceTransform);
         } else retry?.bitmap.close();
         void loadModel(reason || 'WebGPU inference failed');
         return true;
@@ -1930,7 +1932,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         backend,
         settings: appliedSettings,
       },
-      cacheKey: videoResultKey(size, backend, appliedSettings, needsPose(), fittingOptions, state.sourceTransform),
+      cacheKey: videoResultKey(size, frameCacheBackend, appliedSettings, needsPose(), fittingOptions, state.sourceTransform),
       sentAt,
       drawMs: sentAt - drawStart,
       acquireMs: counted ? acquireMs : 0,
@@ -2576,6 +2578,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   ) => measuredCubeFrame({ timestamp, result }, colors, { fps, solved: true, turningStartFrame }, step));
   function clearReviewData() {
     videoResults.clear();
+    frameCacheBackend = backend;
     decodedRange = undefined;
     state.result = undefined;
     // The memoized arguments also own the frame rows and projected geometry.

@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { openVideoFile, type VideoFileSource } from '@/lib/video-recon/engine/frame-stream';
 import { VideoResultCache } from '@/lib/video-recon/engine/video-result-cache';
 import { DetectionRecording } from '@/lib/video-recon/engine/detection-recording';
+import type { MoveSearchResult } from '@/lib/video-recon/engine/move-search-types';
 import { createVideoWorkspace } from '@/lib/video-recon/workspace';
 
 vi.mock('@/lib/video-recon/engine/frame-stream', async original => ({
@@ -12,26 +13,41 @@ vi.mock('@/lib/video-recon/engine/frame-stream', async original => ({
 vi.mock('@/lib/video-recon/engine/frame-presenter', () => ({
   FramePresenter: class {
     captureFrame() {}
+    redraw() {}
     releaseFrame() {}
     clear() {}
   },
 }));
 vi.mock('@/lib/video-recon/engine/pose-fitter', () => ({
   PoseFitter: class {
-    async fit() { return { sourceFrame: 0, bank: [], wireframes: [[[1, 2]]] }; }
+    async fit(_result: unknown, _reset: boolean, timestamp: number) {
+      const sourceFrame = Math.round(timestamp * 1000);
+      return { sourceFrame, pose: {}, bank: [{ axis: 0, params: [timestamp, 0, 0], angles: [0, 0, 0] }],
+        wireframes: [[[[sourceFrame, 2], [5, 6], [8, 9]]]] };
+    }
     async flush() {}
     dispose() {}
   },
 }));
 const searchConfig = vi.fn(), disposeSearch = vi.fn();
+let finishSearch: (result: MoveSearchResult) => void;
+function finishReview() {
+  finishSearch({
+    status: 'solved', frames_received: 3, frames_prepared: 3, frames_searchable: 3, blocked: 0, pending: 0,
+    inferred_scramble: 'R', stats: { evaluated_states: 1, furthest_frames: 3, branch_stage: 0 },
+    steps: [{ frame_index: 67, geometry_option_index: 0, state_moves: ["R'"] }],
+    solved_frame_index: 67, ended: true,
+  });
+}
 let failSearch: (reason: string) => void;
 vi.mock('@/lib/video-recon/engine/move-search', () => ({
   MoveSearch: class {
     config: unknown;
-    constructor(_base: string, config: unknown, _done: unknown, fail: typeof failSearch) {
+    constructor(_base: string, config: unknown, done: typeof finishSearch, fail: typeof failSearch) {
       this.config = config;
       searchConfig(config);
       failSearch = fail;
+      finishSearch = done;
     }
     submit() {}
     startDeadline() {}
@@ -114,7 +130,7 @@ it('bounds detector frames to the current attempt without hashing or journaling 
   }
 });
 
-it('replays the first GPU frame on a clean CPU worker without draining the active search', async () => {
+it.each([0, 1])('keeps the complete file timeline when GPU frame %i is retried on CPU', async failedIndex => {
   vi.stubGlobal('isSecureContext', true);
   Object.defineProperty(navigator, 'gpu', { value: { requestAdapter: async () => ({}) }, configurable: true });
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({
@@ -131,25 +147,37 @@ it('replays the first GPU frame on a clean CPU worker without draining the activ
       if (message.type === 'init') providers.push(message.backend);
       else frames.push(message.bitmap);
       const data = message.type === 'init' ? { type: 'ready' }
-        : providers.at(-1) === 'webgpu' ? { type: 'error', message: 'Device lost', retry: message }
-        : { type: 'result', result: {} };
+        : providers.at(-1) === 'webgpu' && frames.length === failedIndex + 1 ? { type: 'error', message: 'Device lost', retry: message }
+        : { type: 'result', result: { transform: { sourceWidth: 1280, sourceHeight: 720 } } };
       queueMicrotask(() => this.onmessage?.({ data }));
     }
     terminate = stopped;
   });
   const source = movie();
-  const bitmap = { width: 1280, height: 720, close() {} };
-  source.next.mockResolvedValueOnce({ bitmap, timestamp: 0 });
+  const timestamps = [0, .033, .067];
+  const bitmaps = timestamps.map((timestamp) => {
+    const bitmap = { width: 1280, height: 720, close() {} };
+    source.next.mockResolvedValueOnce({ bitmap, timestamp });
+    return bitmap;
+  });
   vi.mocked(openVideoFile).mockResolvedValueOnce(source);
-  const workspace = createVideoWorkspace(document.createElement('canvas'), 'detector');
+  const workspace = createVideoWorkspace(document.createElement('canvas'), 'detector', vi.fn());
+  const file = new File(['x'], 'gpu.mp4', { type: 'video/mp4' });
   try {
     await workspace.loadModel();
-    await workspace.openFile(new File(['x'], 'gpu.mp4', { type: 'video/mp4' }));
+    await workspace.openFile(file);
     await workspace.beginReconstruction();
-    await vi.waitFor(() => expect(workspace.getSnapshot().result?.fittedPose?.wireframes).toHaveLength(1));
+    await vi.waitFor(() => expect(workspace.getSnapshot().videoInputComplete).toBe(true));
+    finishReview();
+    await vi.waitFor(() => expect(workspace.getSnapshot().reconstructionComplete).toBe(true));
     expect(providers).toEqual(['webgpu', 'wasm']);
-    expect(frames).toEqual([bitmap, bitmap]);
-    expect(stopped).toHaveBeenCalledOnce();
+    expect(frames).toEqual([...bitmaps.slice(0, failedIndex), bitmaps[failedIndex], ...bitmaps.slice(failedIndex)]);
+    expect(stopped).toHaveBeenCalledTimes(2);
+    const view = workspace.getSnapshot();
+    expect(view.measuredCubeTimeline?.map(row => row.timestamp)).toEqual(timestamps);
+    expect(view.projectedTimeline.map(row => row.frame)).toEqual([0, 33, 67]);
+    expect(view.projectedTimeline[0].pose.rotation).toEqual([0, 0, 0, 1]);
+    expect(workspace.shareWireframes(file)?.map(row => row.timestamp)).toEqual(timestamps);
     expect(workspace.getSnapshot().status).toBe('ready');
   } finally {
     workspace.cleanup();
@@ -165,7 +193,7 @@ function stubDetector() {
   vi.stubGlobal('Worker', class {
     onmessage?: (event: { data: object }) => void;
     postMessage({type}: {type: string}) {
-      const data = type === 'init' ? { type: 'ready' } : { type: 'result', result: {} };
+      const data = type === 'init' ? { type: 'ready' } : { type: 'result', result: { transform: { sourceWidth: 1280, sourceHeight: 720 } } };
       queueMicrotask(() => this.onmessage?.({ data }));
     }
     terminate() {}
