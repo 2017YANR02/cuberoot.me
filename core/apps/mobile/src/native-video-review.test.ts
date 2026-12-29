@@ -62,6 +62,14 @@ it('persists selected recording format across pick() calls via Android changeFor
   expect(plugin.pick).toHaveBeenNthCalledWith(4, expect.objectContaining({ height: 1080, rate: 120 }));
 });
 
+it('keeps the selected iOS resolution and frame rate when closing the camera without recording', async () => {
+  plugin.pick.mockResolvedValueOnce({ cancelled: true, recordingHeight: 2160, recordingRate: 30 });
+  expect(await nativeVideoReview.pick('cancel', 'camera', presets)).toBeUndefined();
+  plugin.pick.mockResolvedValueOnce({ cancelled: true });
+  await nativeVideoReview.pick('reopen', 'camera', presets);
+  expect(plugin.pick).toHaveBeenLastCalledWith(expect.objectContaining({ height: 2160, rate: 30 }));
+});
+
 it('returns to camera after cancelling library opened from camera and forwards importState', async () => {
   let emitImport: ((update: { session?: string; importing?: boolean }) => void) | undefined;
   const remove = vi.fn(async () => {});
@@ -73,7 +81,7 @@ it('returns to camera after cancelling library opened from camera and forwards i
   const importingStates: boolean[] = [];
   let resolveLibrary!: (value: unknown) => void;
   plugin.pick
-    .mockResolvedValueOnce({ openLibrary: true, useScramble: true })
+    .mockResolvedValueOnce({ openLibrary: true, useScramble: true, recordingHeight: 2160, recordingRate: 30 })
     .mockImplementationOnce(() => new Promise(resolve => { resolveLibrary = resolve; }))
     .mockResolvedValueOnce({ id: 'cam-clip', url: 'capacitor://localhost/cam.mov', duration: 4, fps: 60, width: 1920, height: 1080 });
 
@@ -95,6 +103,7 @@ it('returns to camera after cancelling library opened from camera and forwards i
   expect(movie).toMatchObject({ id: 'cam-clip', source: 'camera', useScramble: true });
   expect(remember).toHaveBeenCalledWith(true);
   expect(plugin.pick.mock.calls.map(call => call[0].source)).toEqual(['camera', 'library', 'camera']);
+  expect(plugin.pick).toHaveBeenLastCalledWith(expect.objectContaining({ height: 2160, rate: 30 }));
   expect(importingStates.at(-1)).toBe(false);
   expect(remove).toHaveBeenCalledOnce();
 });

@@ -395,7 +395,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     private var endingForBackground = false
     private var device: AVCaptureDevice
     private let format: AVCaptureDevice.Format
-    private(set) var rate: Int
+    private(set) var recordingFormat: (height: Int, rate: Int)
     private let url: URL
     private let session = AVCaptureSession()
     private let movie = AVCaptureMovieFileOutput()
@@ -769,7 +769,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
                     self.device = choice.device
                 }
                 try self.applyFormat(choice.format, rate: choice.rate)
-                self.sampleQueue.sync { self.rate = choice.rate }
+                self.sampleQueue.sync { self.recordingFormat = (choice.height, choice.rate) }
                 self.session.commitConfiguration()
                 self.refreshZoomControls()
                 DispatchQueue.main.async {
@@ -812,7 +812,8 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     override var prefersStatusBarHidden: Bool { true }
 
     init(device: AVCaptureDevice, format: AVCaptureDevice.Format, rate: Int, url: URL) {
-        self.device = device; self.format = format; self.rate = rate; self.url = url
+        self.device = device; self.format = format; self.url = url
+        recordingFormat = (Int(CMVideoFormatDescriptionGetDimensions(format.formatDescription).height), rate)
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { nil }
@@ -1066,7 +1067,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
                 }
                 self.session.sessionPreset = .inputPriority
                 do {
-                    try self.applyFormat(self.format, rate: self.rate)
+                    try self.applyFormat(self.format, rate: self.recordingFormat.rate)
                 } catch { self.session.commitConfiguration(); throw error }
                 self.session.commitConfiguration()
                 guard let connection = self.movie.connection(with: .video) else { throw CocoaError(.featureUnsupported) }
@@ -1107,7 +1108,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         guard elapsed >= 0 else { return }
         // Match the file detector's FrameSelector: preserve low-rate inputs;
         // for faster inputs take the first available frame in each 1/30s bucket.
-        let bucket = ReviewSampling.bucket(elapsed, fps: Double(rate))
+        let bucket = ReviewSampling.bucket(elapsed, fps: Double(recordingFormat.rate))
         guard bucket > lastAnalysisBucket else { return }
         let timestamp = aligned ? elapsed : elapsed + firstMovieTime
         if let analyzePixel {

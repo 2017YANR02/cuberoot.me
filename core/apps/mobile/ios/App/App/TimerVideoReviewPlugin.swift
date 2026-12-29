@@ -257,7 +257,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             let library = camera?.requestedLibrary == true
             let recordingStartedAt = camera?.recordingStartedAt
             let anchor = stopAnchor
-            let recordingRate = camera?.rate ?? selection.active.rate
+            let (recordingHeight, recordingRate) = camera?.recordingFormat ?? (selection.active.height, selection.active.rate)
             let dismissed = DispatchGroup()
             if let camera, camera.presentingViewController != nil {
                 dismissed.enter()
@@ -274,7 +274,8 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                     guard self.pickerCall === call else { return }
                     self.setPickerCall(nil)
                     self.picker = nil
-                    call.resolve(["cancelled": !library, "openLibrary": library, "useScramble": useScramble, "recordingRate": recordingRate])
+                    call.resolve(["cancelled": !library, "openLibrary": library, "useScramble": useScramble,
+                                  "recordingHeight": recordingHeight, "recordingRate": recordingRate])
                 }
                 return
             }
