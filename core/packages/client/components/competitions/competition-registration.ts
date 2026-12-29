@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
 import { competitionDateTime } from '@/lib/competition-date';
 import { COMPETITION_PAID_BRACKET_LEAD_MS, COMPETITION_REFUND_TEMPLATES, COMPETITION_RESERVATION_MS, competitionProjectSupported } from '@cuberoot/shared/timer';
 import type { CompetitionDevice, CompetitionMode, CompetitionProject, OnlineCompetitionSummary, CompetitionRegistration, CompetitionSession, OnlineCompetition } from '@/lib/online-competition-api';
@@ -73,7 +74,7 @@ export function competitionSessionTime(session: Pick<CompetitionSession, 'starts
   const [endDate, endTime = '—'] = competitionDateTime(session.endsAt).split(' ');
   return {
     time: `${startTime} – ${endTime}`,
-    date: startDate === endDate ? startDate : `${startDate} – ${endDate}`,
+    date: formatDateRangeIso(startDate, endDate),
     minutes: Math.max(0, Math.round((Date.parse(session.endsAt) - Date.parse(session.startsAt)) / 60_000)),
   };
 }

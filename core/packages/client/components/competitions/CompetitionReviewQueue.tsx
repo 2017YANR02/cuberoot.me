@@ -5,13 +5,18 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
-import { competitionRefundText } from './competition-registration';
+import { competitionRefundText, competitionSessionTime } from './competition-registration';
 import { competitionErrorMessage } from './competition-error';
 import { competitionDateTime as date } from '@/lib/competition-date';
 import { competitionHref, competitionTitle } from '@/lib/competition-links';
 import { listCompetitionReviewQueue, reviewCompetition, type OnlineCompetition, type CompetitionSupervisor } from '@/lib/online-competition-api';
 import { CompetitionWorkspaceSplit } from './CompetitionWorkspaceSplit';
 import { CompetitionFeePreview, CompetitionSettlementFields, competitionFormatName, competitionModeName, parseCompetitionSettlementTerms } from './CompetitionDraftForm';
+
+function sessionSchedule(session: OnlineCompetition['sessions'][number]) {
+  const { date, time } = competitionSessionTime(session);
+  return `${date} ${time}`;
+}
 
 export function CompetitionReviewQueue() {
   const t = useT();
@@ -102,7 +107,7 @@ function ReviewDetails({ item, supervisors, onSaved }: { item: OnlineCompetition
     </AppLink>
     {item.supervisorPool && <p>{t('由主办机构裁判领取系统分配的席位。', 'Referees from the host organization claim system-assigned seats.')}</p>}
     {!item.supervisorPool && item.sessions.filter(s => !s.kind || s.kind === 'supervised').map(s => <div className="competition-field competition-review-session" key={s.id}>
-      <span>{date(s.startsAt)} – {date(s.endsAt)} ({t(`${s.capacity} 位`, `${s.capacity} places`)})</span>
+      <span>{sessionSchedule(s)} ({t(`${s.capacity} 位`, `${s.capacity} places`)})</span>
       {s.staffed ? <span>{t('已排班', 'Assigned')}</span> : s.assistanceRequested && <label className="competition-field">
         {t('指派平台监督员', 'Assign a platform supervisor')}
         <select className="platform-field-control" value={assignments[s.id] ?? ''} onChange={event => setAssignments(current => ({ ...current, [s.id]: Number(event.target.value) }))}>

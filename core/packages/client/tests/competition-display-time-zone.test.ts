@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { computeCalendarLayout, localParts, simpleTimeLabel, type ScheduleData } from '@/lib/comp-schedule';
 import { compDeadlinePassed, formatCompDateTime, formatCubingDeadline } from '@/lib/wca-date';
+import { competitionSessionTime } from '@/components/competitions/competition-registration';
 
 const losAngeles = 'America/Los_Angeles';
 
 describe('competition display time zone', () => {
+  it('compacts online sessions across Shanghai midnight without dropping the month boundary', () => {
+    const startsAt = '2026-06-29T15:30:00Z';
+    expect(competitionSessionTime({ startsAt, endsAt: '2026-06-29T16:30:00Z' }))
+      .toEqual({ date: '2026-06-29~30', time: '23:30 – 00:30', minutes: 60 });
+    expect(competitionSessionTime({ startsAt, endsAt: '2026-06-30T16:30:00Z' }).date).toBe('2026-06-29~07-01');
+  });
   it('reuses formatters across a full schedule without mixing locales, zones, or DST offsets', () => {
     const zone = 'America/New_York';
     const summer = '2026-07-01T04:00:00Z';
