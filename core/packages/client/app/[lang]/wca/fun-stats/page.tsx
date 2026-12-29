@@ -1,4 +1,5 @@
 'use client';
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { FunStatsLayout } from '@/components/FunStatsLayout';
 import PageHeading from '@/components/PageHeading';
 import '@cuberoot/timer-ui/compact-select.css';
@@ -81,6 +82,7 @@ function FunStatsInner() {
   const [selEvents, setSelEvents] = useState<Set<string>>(new Set());  // A 子集多选
   const [size, setSize] = useState(100);
 
+  const [retryRevision, retry] = useWcaRetry();
   const [result, setResult] = useState<{ path: string; data: ApiResp; error?: never } |
     { path: string; error: string; data?: never } | null>(null);
 
@@ -109,7 +111,7 @@ function FunStatsInner() {
       .then(d => { if (!controller.signal.aborted) setAnnualOptions(d); })
       .catch(() => { /* The main request displays errors. */ });
     return () => controller.abort();
-  }, [stat.needsYear, region]);
+  }, [stat.needsYear, region, retryRevision]);
 
   const effectiveTypeAvg = stat.typeToggle && !NO_AVERAGE.has(event) && typeAvg;
 
@@ -131,7 +133,7 @@ function FunStatsInner() {
         if (!controller.signal.aborted) setResult({ path, error: String(error?.message || error) });
       });
     return () => controller.abort();
-  }, [path]);
+  }, [path, retryRevision]);
 
   const selectStat = (id: string) => {
     const nextStat = STAT_BY_ID.get(id) ?? FUN_STATS[0];
@@ -226,9 +228,9 @@ function FunStatsInner() {
             zh: '尝试含 DNF，不含 DNS；一轮有至少一次尝试才计入轮次。地区按参赛时代表地区，年份按比赛开始日期。',
             en: 'Attempts include DNF, exclude DNS. A round counts with at least one attempt. Region is representation at the competition; year follows its start date.',
           })}</p>}
-          {err && <div className="fun-stats-error" role="alert">{err === 'STATS_NOT_READY'
+          {err && <WcaLoadError className="fun-stats-error" onRetry={retry} message={err === 'STATS_NOT_READY'
             ? tr({ zh: '年度分项目数据尚未更新。', en: 'Annual event data is not available yet.' })
-            : tr({ zh: '加载失败，请稍后重试。', en: 'Could not load data. Please try again later.' })}</div>}
+            : tr({ zh: '加载失败，请稍后重试。', en: 'Could not load data. Please try again later.' })} />}
           {!current && <ContentSkeleton variant="table" />}
 
           {resp && (

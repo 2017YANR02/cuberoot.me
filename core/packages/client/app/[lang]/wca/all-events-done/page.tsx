@@ -1,6 +1,7 @@
 'use client';
 
 // Ported from packages/client-vite/src/pages/wca_stats/AllEventsDonePage.tsx.
+import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
 import { Suspense, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
@@ -65,6 +66,7 @@ function AllEventsDonePageInner() {
   const qs = new URLSearchParams({ v: '3', onlyDone: onlyDone ? '1' : '0', order, page: String(page), size: String(size) });
   if (country) qs.set('country', country);
   const request = qs.toString();
+  const [retryRevision, retry] = useWcaRetry();
   const [result, setResult] = useState<{ request: string; data?: { rows: Row[]; total: number }; error?: string } | null>(null);
   const current = result?.request === request ? result : null;
   const loading = current === null;
@@ -82,7 +84,7 @@ function AllEventsDonePageInner() {
         setResult({ request, error: userErrorMessage(e, { zh: '数据加载失败，请重试。', en: 'Could not load data.' }) });
       });
     return () => controller.abort();
-  }, [request]);
+  }, [request, retryRevision]);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
 
@@ -109,7 +111,7 @@ function AllEventsDonePageInner() {
 
       <WcaStatsTableSection>
         {loading && <ContentSkeleton variant="table" />}
-        {error && <div className="wse-state wse-state-error">{error}</div>}
+        {error && <WcaLoadError message={error} onRetry={retry} />}
         {data && !loading && (
           <>
             <div className="wse-result-meta">{tr({ zh: `共 ${data.total.toLocaleString()} 人`, en: `${data.total.toLocaleString()} cubers` })}</div>

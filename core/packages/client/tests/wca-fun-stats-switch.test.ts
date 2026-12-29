@@ -36,6 +36,13 @@ it('never renders medal rows as annual solves while switching boards, even if th
     await act(async () => rejectAnnual(new Error('offline')));
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not load data');
     expect(host.querySelector('tbody')).toBeNull();
+    expect(host.querySelector('.content-skeleton')).toBeNull();
+    const failedPath = vi.mocked(fetch).mock.lastCall?.[0];
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ rows: [], total: 0 }));
+    await act(async () => host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+    expect(vi.mocked(fetch).mock.lastCall?.[0]).toBe(failedPath);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector('.fun-stats-empty')).not.toBeNull();
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();
