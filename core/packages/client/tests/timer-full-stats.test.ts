@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { dayKeyOf, TIMER_TRAINER_CASE_TRACKED_EVENT_IDS, timerTrainerCases, type Solve } from '@cuberoot/shared/timer';
+import { TimerBestWindows, dayKeyOf, TIMER_TRAINER_CASE_TRACKED_EVENT_IDS, timerTrainerCases, type Solve } from '@cuberoot/shared/timer';
 import { TimerStatsModal } from '@cuberoot/timer-ui/workspace';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -126,4 +126,28 @@ it('localizes period comparisons and their copied labels', async () => {
   await click('复制文本');
   expect(copy.mock.calls[0][0]).toContain('今日: n=1  最佳=8.00');
   expect(copy.mock.calls[0][0]).not.toMatch(/best=|mean=/);
+});
+
+it('defers the long window until requested and reuses the same report after switching tabs', async () => {
+  const average = vi.spyOn(TimerBestWindows.prototype, 'average');
+  try {
+    const history = Array.from({ length: 3000 }, (_, i) => ({
+      ...solve(20, 8400 + i), id: String(i),
+    }));
+    const copy = await open(history);
+    expect(average).not.toHaveBeenCalledWith(1000);
+    const firstWindow = average.mock.results[0].value;
+    expect(firstWindow).toBeTruthy();
+    await click('Cases');
+    await click('Overview');
+    expect(average).not.toHaveBeenCalledWith(1000);
+    expect(average.mock.results.filter((_, i) => average.mock.calls[i][0] === 5)
+      .every(result => result.value === firstWindow)).toBe(true);
+    await click('Copy text');
+    expect(average).toHaveBeenCalledWith(1000);
+    expect(copy.mock.calls[0][0]).toContain('Best ao1000:');
+    expect(document.querySelector('.stats-modal-grid')).toBeNull();
+  } finally {
+    average.mockRestore();
+  }
 });

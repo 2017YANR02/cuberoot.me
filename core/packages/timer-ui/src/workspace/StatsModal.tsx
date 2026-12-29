@@ -4,17 +4,14 @@ import { browserClipboardTransport, useClipboardFeedback } from '../browser-clip
 import MoreToggle from '../MoreToggle';
 import { TimerRoomDialog } from '../TimerRoomDialog';
 
-import { useId, useMemo, useState, type CSSProperties } from 'react';
+import { useId, useLayoutEffect, useMemo, useState, type CSSProperties } from 'react';
 import { BarChart3, CalendarDays, Layers, LayoutDashboard } from 'lucide-react';
 import type { EventId, Solve } from '@cuberoot/shared/timer';
 import { effectiveMs } from '@cuberoot/shared/timer';
 import { eventInfo } from '@cuberoot/shared/timer';
 import {
   dayKeyOf,
-  summarize,
   timerTracksTrainerCase,
-  pbSingleIndex,
-  subXBreakdown,
   mbldPoints,
   eventDefaultFormat,
   sdOfLastN,
@@ -23,12 +20,10 @@ import {
   formatSolveResult,
 } from '@cuberoot/shared/timer';
 import {
-  timerStatsPeriodPairs,
-  filterSolvesByStatsDateRange,
-  longestSolveDayStreak,
   type BucketStats,
   type TimerStatsDateRange,
 } from '@cuberoot/shared/timer';
+import { createStatsReport } from './stats-report';
 import ScatterChart from './charts/ScatterChart';
 import HistogramChart from './charts/HistogramChart';
 import HourChart from './charts/HourChart';
@@ -59,32 +54,26 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
 
   // The range control only belongs to Overview. Keep its choice when navigating back.
   const activeRange = tab === 'overview' ? range : 'all';
-  const solves = useMemo(
-    () => activeRange === 'all' ? rawSolves : filterSolvesByStatsDateRange(rawSolves, activeRange),
-    [rawSolves, activeRange],
-  );
+  const report = useMemo(() => createStatsReport(rawSolves, event), [rawSolves, event]);
+  const selection = useMemo(() => report.range(activeRange), [report, activeRange]);
+  const { solves, windows } = selection;
 
   const evInfo = eventInfo(event);
   const evName = evInfo ? ((tr({zh: evInfo.nameZh, en: evInfo.nameEn}))) : event;
   const multi = event === '333mbld';
 
-  const summary = useMemo(() => summarize(solves, event), [solves, event]);
-  /** Event-aware value formatter — FMC values are move counts, not times. */
   const f = (ms: number | null) => formatEventMs(event, ms);
-  const pbIdx = useMemo(() => pbSingleIndex(solves, event), [solves, event]);
-  const pbDate = pbIdx >= 0 ? dayKeyOf(solves[pbIdx].ts) : null;
-  // Whole-solve render so a DNS-flavoured row can't come out as a time.
+  const pbIdx = tab === 'overview' ? selection.pbIndex() : -1;
   const pbStr = pbIdx >= 0 ? formatSolveResult(solves[pbIdx]) : '—';
-  const subX = useMemo(() => subXBreakdown(solves, event), [solves, event]);
-  const streak = useMemo(() => longestSolveDayStreak(solves), [solves]);
-  const best = event === '333mbld' && pbIdx >= 0 ? tr(rankedMultiBlindLabel(solves[pbIdx])) : summary.best;
+  const subX = tab === 'cases' ? selection.distribution() : [];
 
-  // Time-period buckets — current and previous period, computed once per render.
-  const periods = useMemo(() => timerStatsPeriodPairs(rawSolves, new Date(), event), [rawSolves, event]);
-
-  // Selecting a tab, expanding metrics or copying should never rescan best windows.
   const language = isZh ? 'zh' : 'en';
-  const lines = useMemo(() => {
+  function metricLines() {
+    const summary = selection.summary();
+    const index = selection.pbIndex();
+    const pbDate = index >= 0 ? dayKeyOf(solves[index].ts) : null;
+    const best = multi && index >= 0 ? tr(rankedMultiBlindLabel(solves[index])) : summary.best;
+    const streak = selection.streak();
     const label = (copy: {zh: string; en: string}) => copy[language];
     const rows: Array<[string, string]> = [
       [label({ zh: '项目', en: 'Event' }), evName],
@@ -105,16 +94,16 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
         rows.push(['bo3', summary.bo3]);
         rows.push([label({ zh: '最佳 bo3', en: 'Best bo3' }), summary.bestBo3]);
       }
-      const windows = [5, 12, 50, 100, 1000] as const;
-      for (const n of windows) rows.push([`ao${n}`, summary[`ao${n}`] + suffix(sdOfLastN(solves, n))]);
-      for (const n of windows) rows.push([
-        label({ zh: `最佳 ao${n}`, en: `Best ao${n}` }), summary[`bestAo${n}`] + suffix(sdOfBestAoN(solves, n)),
+      const sizes = [5, 12, 50, 100, 1000] as const;
+      for (const n of sizes) rows.push([`ao${n}`, summary[`ao${n}`] + suffix(sdOfLastN(solves, n))]);
+      for (const n of sizes) rows.push([
+        label({ zh: `最佳 ao${n}`, en: `Best ao${n}` }), summary[`bestAo${n}`] + suffix(sdOfBestAoN(solves, n, windows)),
       ]);
     }
     if (streak > 0) rows.push([label({ zh: '最长连续天数', en: 'Longest streak' }),
       `${streak} ${label({ zh: '天', en: 'days' })}`]);
     return rows;
-  }, [solves, event, multi, summary, best, pbDate, streak, evName, language]);
+  }
 
   // Format helper for a single row of period stats (used by JSX + copy text).
   const fmtBest = (b: BucketStats) => b.bestMbld ? tr(rankedMultiBlindLabel(b.bestMbld)) : f(b.best);
@@ -131,31 +120,36 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
     month: [tr({ zh: '本月', en: 'Month' }), tr({ zh: '上月', en: 'last month' })],
     year: [tr({ zh: '今年', en: 'Year' }), tr({ zh: '去年', en: 'last year' })],
   };
-  const periodRows = periods.map(({ key, current, previous }) => ({
+  const periodRows = () => report.periods().map(({ key, current, previous }) => ({
     key, label: periodLabels[key][0], vsLabel: periodLabels[key][1], cur: current, prev: previous,
   }));
 
   const distributionTitle = multi ? tr({ zh: '积分达标占比', en: 'Score thresholds' })
     : tr({ zh: 'sub-X 分布', en: 'Sub-X breakdown' });
-  const textVersion = useMemo(() => {
+  function textVersion() {
+    const summary = selection.summary();
+    const subX = selection.distribution();
     const header = `${evName} — ${tr({ zh: '统计', en: 'Stats'
     })} (n=${summary.count})`;
-    const body = lines.map(([k, v]) => `${k}: ${v}`).join('\n');
+    const body = metricLines().map(([k, v]) => `${k}: ${v}`).join('\n');
     const subxBody = subX.length
       ? '\n\n' + distributionTitle + '\n' +
           subX.map(s => `  ${s.label}: ${s.pct.toFixed(1)}%`).join('\n')
       : '';
     const periodsBody = '\n\n' + tr({ zh: '时间段：', en: 'Time periods:'
         }) + '\n' +
-      periodRows.map(r => `  ${r.label}: ${fmtBucketRow(r.cur)}`).join('\n');
+      periodRows().map(r => `  ${r.label}: ${fmtBucketRow(r.cur)}`).join('\n');
     return header + '\n' + body + subxBody + periodsBody;
-    // periodRows uses the raw session, independent of the overview filter.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [evName, isZh, event, summary, subX, lines, periods, distributionTitle]);
+  }
 
-  const { copy, feedback } = useClipboardFeedback(textVersion, onCopyText ?? browserClipboardTransport);
+  const { copy, feedback, reset } = useClipboardFeedback(
+    JSON.stringify([event, language, activeRange]),
+    onCopyText ?? browserClipboardTransport,
+  );
+  // A penalty edit can change the copied report without changing its row count.
+  useLayoutEffect(reset, [selection, reset]);
   const copied = feedback?.copied;
-  const onCopy = () => copy(textVersion);
+  const onCopy = () => copy(textVersion());
 
   // Arrows show direction. Color accounts for opposite time and score scales.
   // Returns null when either side lacks the metric (no comparison possible).
@@ -215,7 +209,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
         </div>
 
         <div className="modal-section" data-tab="overview">
-          <TimerStatsPanel summaryOnly event={event} solves={solves}
+          <TimerStatsPanel summaryOnly event={event} solves={solves} windows={windows}
             labels={timerStatsPanelLabels(isZh ? 'zh' : 'en')}
             rollingColumns={[]} onRollingColumnsChange={() => {}} />
           <MoreToggle type="button" className="modal-action-btn" expanded={metricsExpanded}
@@ -223,7 +217,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
             {metricsExpanded ? tr({zh:'收起指标',en:'Fewer metrics'}) : tr({zh:'更多指标',en:'More metrics'})}
           </MoreToggle>
           {metricsExpanded && <div id={metricsId} className="stats-modal-grid">
-            {lines.map(([k, v]) => (
+            {metricLines().map(([k, v]) => (
               <div className="stats-modal-row" key={k}>
                 <span className="stats-modal-lbl">{k}</span>
                 <span className="stats-modal-val">{v}</span>
@@ -245,6 +239,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
 
         <div data-tab="overview">
           <RecordsOverlay
+            windows={windows}
             event={event}
             solves={solves}
             isZh={isZh}
@@ -272,7 +267,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
               </tr>
             </thead>
             <tbody>
-              {periodRows.map(r => (
+              {periodRows().map(r => (
                 <tr key={r.key}>
                   <td style={cellStyle}>{r.label}</td>
                   <td style={numCellStyle}>{r.cur.count}</td>

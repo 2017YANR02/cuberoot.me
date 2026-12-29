@@ -26,6 +26,7 @@ import {
   worstSingle,
   wpa,
   type EventId,
+  type TimerBestWindows,
   type RollingStatKey,
   type Solve,
 } from '@cuberoot/shared/timer';
@@ -59,6 +60,7 @@ export interface TimerStatsPrBadgeContext {
 
 export interface TimerStatsPanelProps {
   summaryOnly?: boolean;
+  windows?: TimerBestWindows;
   className?: string;
   defaultExpanded?: boolean;
   event?: EventId;
@@ -89,6 +91,7 @@ function isEmptyValue(value: string): boolean {
  */
 export function TimerStatsPanel({
   summaryOnly = false,
+  windows,
   className,
   defaultExpanded = false,
   event,
@@ -131,12 +134,12 @@ export function TimerStatsPanel({
         key,
         label: key,
         current: format(rollingStatCurrent(solves, key)),
-        best: format(rollingStatBest(solves, key)),
+        best: format(rollingStatBest(solves, key, windows)),
         stat: key,
       });
     }
     return rows;
-  }, [columns, event, singleLabel, solves]);
+  }, [columns, event, singleLabel, solves, windows]);
 
   const sd = useMemo(() => summaryOnly || multi ? null : stdDev(solves), [solves, summaryOnly, multi]);
   const subX = useMemo(() => summaryOnly ? [] : subXBreakdown(solves, event), [solves, summaryOnly, event]);

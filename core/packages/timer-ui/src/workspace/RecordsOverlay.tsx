@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { compareTimerWcaRecord, hasTimerWcaRecords, selectTimerWcaRecords, type EventId, type Solve } from '@cuberoot/shared/timer';
+import { compareTimerWcaRecord, hasTimerWcaRecords, selectTimerWcaRecords, type EventId, type Solve, type TimerBestWindows } from '@cuberoot/shared/timer';
 import { parseWcaRecordsBundle, WCA_WORLD_RECORDS_PATH, type WcaRecordRow, type WcaRecordsBundle } from '@cuberoot/shared/wca-records';
 import { statsUrl } from '@cuberoot/shared/stats-base';
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
@@ -10,6 +10,7 @@ import { useWorkspaceText } from './localization';
 interface Props {
   event: EventId;
   solves: Solve[];
+  windows?: TimerBestWindows;
   isZh: boolean;
 }
 
@@ -41,13 +42,14 @@ function recordRow(tr: (copy: {en:string;zh:string}) => string, opts: {
   yourLabel: string;
   records: WcaRecordRow[];
   solves: Solve[];
+  windows?: TimerBestWindows;
   isZh: boolean;
   gapLabel: string;
 }) {
   const { label, yourLabel, records, solves, isZh, gapLabel } = opts;
   const record = records[0];
   if (!record) return null;
-  const { recordText, pbText, gap, gapText } = compareTimerWcaRecord(record, solves);
+  const { recordText, pbText, gap, gapText } = compareTimerWcaRecord(record, solves, opts.windows);
 
   return (
     <div style={rowStyle}>
@@ -89,6 +91,7 @@ function recordRow(tr: (copy: {en:string;zh:string}) => string, opts: {
 export default function RecordsOverlay({
   event,
   solves,
+  windows,
   isZh,
 }: Props) {
   const tr = useWorkspaceText();
@@ -123,6 +126,7 @@ export default function RecordsOverlay({
     yourLabel: tr({ zh: '你的 PB', en: 'your PB' }),
     records: records.filter(row => row.t === 's'),
     solves,
+    windows,
     isZh,
     gapLabel: tr({ zh: '差', en: 'gap' }),
   });
@@ -132,6 +136,7 @@ export default function RecordsOverlay({
     yourLabel: tr({ zh: '你的最佳平均', en: 'your best avg' }),
     records: records.filter(row => row.t === 'a'),
     solves,
+    windows,
     isZh,
     gapLabel: tr({ zh: '差', en: 'gap' }),
   });
