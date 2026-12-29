@@ -52,6 +52,7 @@ import { LiveSmartCubeAnchor } from '@cuberoot/shared/smart-cube/anchor';
 import { applyOrientation, mirrorForBrand, sensorBasisForBrand, type Quat } from '@cuberoot/shared/smart-cube/orientation';
 import type { SmartCubeRelayEvent } from '@cuberoot/shared/smart-cube/relay';
 import { getMiniProgramLocale, tr } from './i18n';
+import { markNativeWcaSolve } from './native-timer-wca-mark';
 import { appendTimerSolve, loadOrCreateTimerStore, NATIVE_TIMER_STORE_KEY as KEY, LEGACY_NATIVE_TIMER_SETTINGS_KEY as LEGACY_SETTINGS_KEY } from './timer-store';
 import { nativeTimerTextBytes } from './native-timer-text';
 
@@ -312,6 +313,18 @@ export class NativeTimer {
     if (moved) this.clearLastSolveIf(id);
     return moved;
   }
+  private saveSoloSolve(solve: Solve) {
+    // Preserve the individual competition slot on the solve, not the pool key used by scramble history.
+    if (solve.scrambleSource?.kind === 'wca' && this.wcaRow?.slot && this.wcaRow.scramble === solve.scramble) {
+      solve.scrambleSource = { kind: 'wca', identity: this.wcaRow.slot };
+    }
+    this.store = appendTimerSolve(this.store, solve);
+    if (!this.persist()) return;
+    if (solve.scrambleSource?.kind === 'wca') {
+      void markNativeWcaSolve(solve, this.settings.autoMarkWcaScramble).catch(() => undefined);
+    }
+    this.onPersistedSolve?.();
+  }
   manualEntry(input: string) {
     if (timerManualEntryKind(this.event) !== 'time') return false;
     const entry = parseTimerEntry(input);
@@ -320,9 +333,8 @@ export class NativeTimer {
   }
   saveManualEntry(value: TimerManualEntryValue) {
     if (this.busy || this.loading || value.event !== this.event || (!value.scramble && !this.canUseCurrentScramble)) return false;
-    this.store = appendTimerSolve(this.store, { id: `manual-${Date.now()}-${++this.generation}`, ts: Date.now(),
+    this.saveSoloSolve({ id: `manual-${Date.now()}-${++this.generation}`, ts: Date.now(),
       ...value, ...(value.scramble === this.scramble ? { scrambleSource: this.sourceSnapshot } : {}) });
-    if (this.persist()) this.onPersistedSolve?.();
     this.nextScramble(); return true;
   }
   recordNetSolve({ context, solve }: NetRecordedAttempt): void {
@@ -845,13 +857,12 @@ export class NativeTimer {
     if (result.solve) {
       this.lastPenalty = result.solve.autoPenalty;
       this.lastSolveId = `${Date.now()}-${++this.generation}-${Math.random().toString(36).slice(2, 9)}`;
-      this.store = appendTimerSolve(this.store, { id: this.lastSolveId,
+      this.saveSoloSolve({ id: this.lastSolveId,
         ts: Date.now(), event: this.event, scramble: this.scramble, timeMs: result.solve.timeMs,
         penalty: result.solve.autoPenalty, inspectionMs: result.solve.inspectionMs || undefined,
         ...this.recording.finishSolveFields({ event: this.event, scramble: this.scramble, timeMs: result.solve.timeMs }),
         ...this.attemptSplits.finish(result.solve.timeMs),
         scrambleSource: this.sourceSnapshot });
-      if (this.persist()) this.onPersistedSolve?.();
       this.nextScramble();
     } else if (before.phase === 'running' && this.state.phase !== 'running') this.attemptSplits.cancel();
     return result.accepted !== false && before !== this.state;

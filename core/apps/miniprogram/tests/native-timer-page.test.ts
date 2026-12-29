@@ -510,6 +510,27 @@ describe('native timer source sheet lifecycle', () => {
     timer.dispose();
   });
 
+  it.each([true, false])('opens the completed smart cube move list only when enabled (%s)', async enabled => {
+    let now = 1_000;
+    const { page, timer } = fixture(false, () => now);
+    timer.updateSettings({ autoRecap: false, autoOpenSolution: enabled });
+    timer.setManualScrambles('F R U');
+    page.onShow();
+    try {
+      timer.receiveCube({ type: 'status', phase: 'connected', brand: 'gan-v4', deviceName: 'GAN16' });
+      timer.receiveCube({ type: 'state', facelets: smartCubeTargetFacelets("F R U R'")! });
+      for (const move of ['R', "U'", "R'", "F'"]) {
+        now += 500;
+        timer.receiveCube({ type: 'move', move, deviceTs: now });
+      }
+      expect(timer.lastResult?.moves).toHaveLength(3);
+      if (enabled) {
+        await vi.waitFor(() => expect(page.data.recapMovesOpen).toBe(true));
+        expect(page.data.recapScramble).toBe('F R U');
+      } else expect(page.data.sheet).not.toBe('recap');
+    } finally { (page as unknown as { onHide(): void }).onHide(); }
+  });
+
   it('blocks gesture readiness while the device center is open and restores it on close', () => {
     vi.useFakeTimers();
     try {

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { nativeTimerSettingPatch } from '../src/lib/native-timer-settings';
+import { markNativeWcaSolve } from '../src/lib/native-timer-wca-mark';
 import { NativeTimer } from '../src/lib/native-timer';
 import { isTimedWcaEvent } from '@cuberoot/shared/timer/seeded/wca';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
@@ -11,6 +13,8 @@ import { createWcaScramblePool } from '@cuberoot/shared/timer/wca-scramble-pool'
 import { createTimerWcaDifficultyDataAdapter } from '@cuberoot/shared/timer/wca-difficulty-data';
 import { timerGoalProgress, timerRoundProgress, timerTargetIndicator } from '@cuberoot/shared/timer/training-view';
 import { timerAttemptSplitChips } from '@cuberoot/shared/timer/attempt-splits';
+
+vi.mock('../src/lib/native-timer-wca-mark', () => ({ markNativeWcaSolve: vi.fn(async () => {}) }));
 
 function fixture() {
   const data = new Map<string, unknown>();
@@ -216,6 +220,19 @@ describe('native timer adapter', () => {
     expect(timer.sourceLine).toBe(''); timer.dispose();
   });
 
+  it('retains smart cube and 2x2 settings and regenerates an 11-move scramble', async () => {
+    const { timer, storage } = fixture();
+    timer.updateSettings(nativeTimerSettingPatch(timer, 'smart-cube', 'autoOpenSolution', false, { recapAvailable: true })!);
+    expect(nativeTimerSettingPatch(timer, 'scramble', 'scramble222Mode', 'wca')).toBeUndefined();
+    timer.selectEvent('222');
+    timer.updateSettings(nativeTimerSettingPatch(timer, 'scramble', 'scramble222Mode', 'wca')!);
+    await vi.waitFor(() => expect(timer.scramble.trim().split(/\s+/)).toHaveLength(11));
+    timer.dispose();
+    const restored = new NativeTimer(storage);
+    expect(restored.settings).toMatchObject({ autoOpenSolution: false, scramble222Mode: 'wca' });
+    restored.dispose();
+  });
+
   it('sends the selected cross difficulty to the official scramble pool', async () => {
     const fetcher = vi.fn(async (_url: string) => ({
       ok: true, status: 200, json: async () => ({
@@ -235,6 +252,14 @@ describe('native timer adapter', () => {
       expect(query.get('variant')).toBe('std');
       expect(query.get('stage')).toBe('cross');
       expect(query.get('steps')).toBe('4,5,6');
+      timer.updateSettings(nativeTimerSettingPatch(timer, 'scramble', 'autoMarkWcaScramble', false)!);
+      expect(timer.manualEntry('10')).toBe(true);
+      expect(markNativeWcaSolve).toHaveBeenCalledWith(expect.objectContaining({
+        scrambleSource: { kind: 'wca', identity: expect.stringContaining('Fixture2026') },
+      }), false);
+      const restored = new NativeTimer(storage);
+      expect(restored.settings.autoMarkWcaScramble).toBe(false);
+      restored.dispose();
     } finally { timer.dispose(); }
   });
 

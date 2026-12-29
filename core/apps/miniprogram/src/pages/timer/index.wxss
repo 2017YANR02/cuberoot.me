@@ -200,10 +200,11 @@
 .nt-settings-help-trigger[aria-expanded='true'] { opacity: 1; }
 .nt-settings-help-trigger .nt-settings-icon { width: 12px; height: 12px; flex-basis: 12px; }
 .nt-settings .nt-setting { min-height: 44px; gap: 8px; padding: 0; border-bottom: 0; }
-.nt-settings .nt-setting > view:first-child { flex: 1; min-width: 0; }
+.nt-settings .nt-setting > view:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .nt-settings .nt-setting > view:first-child .nt-hint { font-size: 13px; }
 .nt-setting-segments { display: flex; padding: 3px; border-radius: 99px; background: var(--cr-line); }
 .nt-setting-segments button { flex: 1 0 auto; margin: 0; padding: 0 8px; line-height: 32px; font-size: 13px; border-radius: 99px; background: transparent; color: var(--cr-text); }
+.nt-settings .nt-setting-segments button { min-height: 44px; min-width: 44px; }
 .nt-setting-segments button.is-selected { background: var(--cr-surface); font-weight: 600; }
 .nt-settings .nt-setting switch { transform: scale(.72); transform-origin: right center; }
 .nt-settings .nt-control { min-height: 44px; min-width: 0; padding: 0 8px; }
@@ -812,10 +813,11 @@
 .native-timer.nt-theme-dark { --nt-switch-on: var(--classic-dark-switch, #30d158); }
 .nt-settings-switch {
   display: flex; align-items: center; justify-content: flex-start; flex: 0 0 auto;
-  width: 38px; height: 22px; padding-inline: 2px; box-sizing: border-box; border-radius: 999px;
-  background: color-mix(in srgb, var(--cr-text) 14%, transparent); border: 1px solid var(--cr-line);
+  width: 44px; height: 44px; padding-inline: 3px; box-sizing: border-box; border-radius: 22px;
+  background-color: color-mix(in srgb, var(--cr-text) 14%, transparent); background-clip: padding-box;
+  border: solid transparent; border-width: 11px 3px;
 }
-.nt-settings-switch.is-checked { background: var(--nt-switch-on); border-color: var(--nt-switch-on); }
+.nt-settings-switch.is-checked { background-color: var(--nt-switch-on); }
 .nt-settings-switch[disabled] { opacity: .45; }
 .nt-settings-switch-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--classic-light-background, #fafafa); }
 .nt-settings-switch.is-checked .nt-settings-switch-thumb { transform: translateX(14px); }

@@ -1704,9 +1704,10 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         const solve = timer.lastResult;
         if (p.active && !p.sheet && !p.layoutEditing && solve && solve.id !== p.autoRecapId) {
           p.autoRecapId = solve.id;
-          if (shouldAutoRecap(solve, timer.settings)) {
+          const openMoves = Boolean(timer.settings.autoOpenSolution && solve.device && solve.moves?.length);
+          if (openMoves || shouldAutoRecap(solve, timer.settings)) {
             p.resultId = solve.id;
-            this.openSheet({ currentTarget: { dataset: { sheet: 'recap' } } });
+            this.openSheet({ currentTarget: { dataset: { sheet: 'recap', openMoves } } });
           }
         }
       };
@@ -2040,7 +2041,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       p.nativeTimer?.setAutoReadyBlocked(Boolean(p.sheet || p.layoutEditing));
       refresh(p);
     },
-    openSheet(e: { currentTarget: { dataset: { sheet?: string } } }) {
+    openSheet(e: { currentTarget: { dataset: { sheet?: string; openMoves?: boolean } } }) {
       const p = this as unknown as NativePage;
       const sheet = String(e.currentTarget.dataset.sheet);
       if (sheet === 'video' || (!solutionHints && (sheet === 'solver' || sheet === 'puzzle-hints'))) return;
@@ -2140,7 +2141,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         openDifficulty(p, sheetGeneration);
       }
       if (p.sheet === 'puzzle-hints') void this.loadPuzzleHints();
-      if (p.sheet === 'recap') void this.loadRecap();
+      if (p.sheet === 'recap') void this.loadRecap(e.currentTarget.dataset.openMoves === true);
       if (p.sheet === 'solver') {
         this.cancelSolverScrambleEdit();
         const stageAvailable = nativeStageSolverAvailability().available;
@@ -4147,7 +4148,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         }
       }
     },
-    async loadRecap() {
+    async loadRecap(openMoves = false) {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       const replay = p.replaySolve;
       const solve = replay ?? t?.records.find(row => row.id === p.resultId), generation = p.sheetGeneration;
@@ -4166,7 +4167,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         p.recapSetup = initialFrame.setup;
         p.recapIndex = initialFrame.index;
         p.recapTimeMs = initialFrame.timeMs;
-        this.setData({ recapFrame: initialFrame, recapRows: report.rows, recapHasGyro: report.hasGyro, recapGyro: p.recapGyro,
+        this.setData({ recapFrame: initialFrame, recapRows: report.rows, recapMovesOpen: openMoves && report.rows.length > 0, recapHasGyro: report.hasGyro, recapGyro: p.recapGyro,
           recapCanvas: false, recapCanvasReady: false,
           recapRing: report.ring,
           recapSummary: { time: formatMs(effectiveMs(solve)), moves: report.summary.stm, tps: report.summary.tps.toFixed(2), fluency: report.summary.fluency },

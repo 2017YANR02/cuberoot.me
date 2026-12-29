@@ -1,3 +1,4 @@
+import { isScramble222Mode, SCRAMBLE_222_MODES, SCRAMBLE_222_UI_LABELS } from '@cuberoot/shared/timer/scramble-222';
 import {
   TIMER_SCRAMBLE_CLICK_TITLE_COPY,
   TIMER_COLOR_NEUTRAL_MODE_COPY,
@@ -80,7 +81,7 @@ export interface NativeTimerSettingsContext {
 // effects and bounds are owned by the shared field contract.
 const controlKeys = new Set<string>([
   'timingEnabled', 'inspectionSec', 'holdMs', 'hideTime', 'runningPrecision', 'precision',
-  'autoSessionForEvent', 'autoEventForSession', 'wcaUseOptimal',
+  'autoSessionForEvent', 'autoEventForSession', 'wcaUseOptimal', 'autoMarkWcaScramble', 'autoOpenSolution',
   'timerFont', 'timerFontScale', 'scrambleFont', 'scrambleFontScale', 'compactScramble', 'showCubePreview',
   'scrambleClickAction', 'hideAllUiWhileRunning', 'autoBackupEvery', 'bluetoothAutoReady', 'autoRecap', 'smartCubeCorrectionLimit',
   'gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveCubeTurnSound', 'liveSolutionAnalysis', 'preScr', 'preScrT',
@@ -99,6 +100,7 @@ const controlAvailability: Partial<Record<string, keyof NativeTimerSettingsConte
   liveSolutionAnalysis: 'liveAnalysisAvailable',
   smartCubeCorrectionLimit: 'correctionAvailable',
   autoRecap: 'recapAvailable',
+  autoOpenSolution: 'recapAvailable',
   metronomeOn: 'metronomeAvailable',
   metronomeBpm: 'metronomeAvailable',
   soundsEnabled: 'soundAvailable',
@@ -333,7 +335,7 @@ const soloSettingsSections = {
   'smart-cube': [
     { id: 'smart-cube-ready', title: TIMER_SMART_CUBE_SECTION_COPY.ready, keys: ['bluetoothAutoReady', 'smartCubeCorrectionLimit'] },
     { id: 'smart-cube-live', title: TIMER_SMART_CUBE_SECTION_COPY.live, keys: ['gyroEnabled', 'autoCalibrateGyro', 'liveCubeView', 'liveCubeFinish', 'liveCubeTurnSound', 'preScrT', 'liveSolutionAnalysis'] },
-    { id: 'smart-cube-after-solve', title: TIMER_SMART_CUBE_SECTION_COPY.solved, keys: ['autoRecap'] },
+    { id: 'smart-cube-after-solve', title: TIMER_SMART_CUBE_SECTION_COPY.solved, keys: ['autoRecap', 'autoOpenSolution'] },
   ],
   appearance: [
     { id: 'fonts', title: { en: 'Fonts', zh: '字体' }, keys: ['timerFont', 'timerFontScale', 'scrambleFont', 'scrambleFontScale'] },
@@ -374,8 +376,20 @@ export function nativeTimerSettingsModel(
   const categories = TIMER_SETTING_CATEGORY_CONTRACTS.filter(category => nativeTimerSettingsCategories.includes(category)
     || (category.id === 'advanced' && (context.resetDefaultsAvailable || context.syncSeedAvailable))
     || (category.id === 'sound' && (context.soundAvailable || context.metronomeAvailable)) || category.id === 'training');
-  const rows = fields.flatMap(field =>
+  type Mode222Control = {
+    id: 'native.scramble.222-mode'; key: 'scramble222Mode'; category: 'scramble'; kind: 'segments'; label: string;
+    disabled: boolean; selected: TimerStoreSettings['scramble222Mode']; choices: { value: string; label: string }[];
+  };
+  const rows: (ReturnType<typeof settingsControl> | Mode222Control)[] = fields.flatMap(field =>
     hasSettingsControl(settingStorageKey(field), context, timer.event) ? [settingsControl(field, timer, context, language)] : []);
+  if (timer.event === '222' && timer.currentSource === 'random') {
+    rows.push({
+      id: 'native.scramble.222-mode', key: 'scramble222Mode', category: 'scramble', kind: 'segments',
+      label: tr(SCRAMBLE_222_UI_LABELS.typeAriaLabel, language), disabled: timer.busy, selected: timer.settings.scramble222Mode,
+      choices: SCRAMBLE_222_MODES.map(value => ({ value,
+        label: tr(SCRAMBLE_222_UI_LABELS[value === 'wca' ? 'wca11Move' : 'optimal'], language) })),
+    });
+  }
   const sections = categories.flatMap(category => {
     const categoryRows = rows.filter(row => row.category === category.id);
     const groups = category.id === 'timer' || category.id === 'appearance' || category.id === 'sound'
@@ -579,6 +593,10 @@ export function nativeTimerSettingPatch(
   selection: unknown,
   context: NativeTimerSettingsContext = {},
 ): Partial<TimerStoreSettings> | undefined {
+  if (key === 'scramble222Mode') {
+    return !timer.busy && category === 'scramble' && timer.event === '222' && timer.currentSource === 'random'
+      && isScramble222Mode(selection) ? { scramble222Mode: selection } : undefined;
+  }
   if (timer.busy || typeof key !== 'string' || !hasSettingsControl(key, context, timer.event)) return;
   const field = settingFieldStates(timer, context)
     .find(candidate => settingStorageKey(candidate) === key && candidate.category === category && candidate.visible && !candidate.disabled);
