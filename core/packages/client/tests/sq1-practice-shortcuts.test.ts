@@ -2,6 +2,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { TrainingHostProvider } from '@/lib/training-host';
 import Sq1AlgorithmTrainer from '@/components/Sq1AlgorithmTrainer';
 import { Sq1ParityGame, Sq1ShapeTrainer } from '@/components/Sq1PracticeTools';
 
@@ -104,4 +105,26 @@ it('keeps the SQ1 algorithm round when Space belongs to a summary, link or short
   expect(link.href).toBe(initial);
   expect(space(document.body)).toBe(true);
   expect(link.href).not.toContain('?alg=');
+});
+
+it.each([
+  { trainer: Sq1ParityGame, key: 'ArrowRight' },
+  { trainer: Sq1ShapeTrainer, key: ' ' },
+  { trainer: Sq1AlgorithmTrainer, key: ' ' },
+])('pauses $trainer.name shortcuts behind a hosted menu', async ({ trainer, key }) => {
+  const render = (inputBlocked: boolean) => act(async () => {
+    root.render(React.createElement(TrainingHostProvider, {
+      value: { inputBlocked, path: '/sq1', params: {}, mapHref: href => href },
+      children: React.createElement(trainer),
+    }));
+  });
+  await render(true);
+  for (const shortcut of [' ', 'ArrowLeft', 'ArrowRight', 'r']) {
+    expect(await press(shortcut)).toBe(false);
+    expect(await press(shortcut, { shiftKey: true })).toBe(false);
+  }
+  expect(record).not.toHaveBeenCalled();
+  expect(generate).not.toHaveBeenCalled();
+  await render(false);
+  expect(await press(key)).toBe(true);
 });

@@ -20,6 +20,7 @@ import {
   type Sq1AlgTrainerRound,
   type Sq1MiddleStrategy,
 } from '@/lib/sq1-alg-trainer';
+import { useTrainingHost } from '@/lib/training-host';
 import { allowsTrainingShortcut } from '@/lib/training-shortcut';
 import { persistItem } from '@/lib/safe-storage';
 import styles from './Sq1AlgorithmTrainer.module.css';
@@ -56,6 +57,7 @@ function readPreferences(): { selected: Set<string>; middle: Sq1MiddleStrategy }
 }
 
 export default function Sq1AlgorithmTrainer() {
+  const inputBlocked = useTrainingHost()?.inputBlocked;
   const lang = useLang();
   const [selected, setSelected] = useState<Set<string>>(() => new Set(ALL_IDS));
   const [middle, setMiddle] = useState<Sq1MiddleStrategy>('random');
@@ -111,6 +113,7 @@ export default function Sq1AlgorithmTrainer() {
   }, [hydrated, middle, selected]);
 
   useEffect(() => {
+    if (inputBlocked) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.code !== 'Space' || event.repeat || event.shiftKey || !allowsTrainingShortcut(event)) return;
       event.preventDefault();
@@ -118,7 +121,7 @@ export default function Sq1AlgorithmTrainer() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [generate]);
+  }, [inputBlocked, generate]);
 
   const selectedCount = selected.size;
   const inspectHref = round ? `/alg/sq1/inspect?alg=${encodeURIComponent(round.scramble)}` : '/alg/sq1/inspect';

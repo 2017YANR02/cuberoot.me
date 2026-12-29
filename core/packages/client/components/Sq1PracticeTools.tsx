@@ -3,6 +3,7 @@
 import MoreToggle from '@/components/MoreToggle';
 import { SettingsPopover } from '@/components/TrainingSettings';
 import TrainingStatsPanel, { TrainingSelfPractice } from '@/components/TrainingStatsPanel';
+import { useTrainingHost } from '@/lib/training-host';
 import { allowsTrainingShortcut } from '@/lib/training-shortcut';
 import { useTrainingStats } from '@/hooks/useTrainingStats';
 
@@ -136,6 +137,7 @@ function parityExplanation(sequence: readonly ColorLetter[]): { missing: ColorLe
 }
 
 export function Sq1ParityGame() {
+  const inputBlocked = useTrainingHost()?.inputBlocked;
   const [sequence, setSequence] = useState<ColorLetter[]>(['O', 'B', 'R']);
   const [streak, setStreak] = useState(0);
   const [correct, setCorrect] = useState<boolean | null>(null);
@@ -158,6 +160,7 @@ export function Sq1ParityGame() {
   }, [sequence, record]);
 
   useEffect(() => {
+    if (inputBlocked) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!allowsTrainingShortcut(event) || event.shiftKey) return;
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -166,7 +169,7 @@ export function Sq1ParityGame() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [answer]);
+  }, [inputBlocked, answer]);
 
   return <>
     <div className={styles.gameSequence} aria-label={sequence.join(' ')}>
@@ -229,6 +232,7 @@ function uniqueOrientations(group: Sq1ShapePairGroup<TrainingCase>) {
 }
 
 export function Sq1ShapeTrainer() {
+  const inputBlocked = useTrainingHost()?.inputBlocked;
   const allNames = useMemo<Set<string>>(() => new Set(SQ1_SHAPES.map((shape) => shape.name)), []);
   const [cases, setCases] = useState<TrainingCase[]>([]);
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
@@ -400,6 +404,10 @@ export function Sq1ShapeTrainer() {
   }, [current, eligibleGroups]);
 
   useEffect(() => {
+    if (inputBlocked) {
+      repeatPrefixUntil.current = 0;
+      return;
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (!allowsTrainingShortcut(event)) return;
       if (event.code === 'Space') {
@@ -431,7 +439,7 @@ export function Sq1ShapeTrainer() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [countdown, excludeCurrent, generating, pick, pickParity, repeat, swap]);
+  }, [inputBlocked, countdown, excludeCurrent, generating, pick, pickParity, repeat, swap]);
 
   const toggle = (which: 'top' | 'bottom', name: string) => {
     const setter = which === 'top' ? setSelectedTop : setSelectedBottom;
