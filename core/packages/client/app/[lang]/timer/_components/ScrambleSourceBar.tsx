@@ -25,6 +25,7 @@ import { use222Type } from '@/lib/scramble-222-mode';
 import { SCRAMBLE_222_TYPES, WCA_SCRAMBLE_222_TYPES, timerSupportsRealWcaScrambles, type Scramble222Type } from '@cuberoot/shared/timer';
 
 interface Props {
+  source?: ReturnType<typeof useSettings>['scrambleSource'];
   disabled?: boolean;
   onDifficultyOpenChange?(open: boolean): void;
   event: EventId;
@@ -35,10 +36,10 @@ interface Props {
   wcaSourceSlot?: HTMLElement | null;
 }
 
-export default function ScrambleSourceBar({ disabled = false, onDifficultyOpenChange, event, isZh, diffSlot, mergeSlot, wcaSourceSlot }: Props) {
+export default function ScrambleSourceBar({ source, disabled = false, onDifficultyOpenChange, event, isZh, diffSlot, mergeSlot, wcaSourceSlot }: Props) {
   const s = useSettings();
   const hasSteps = !!stepPuzzleOf(event);
-  const src = s.scrambleSource;
+  const src = source ?? s.scrambleSource;
   const [type222] = use222Type();
   // 随机来源支持 csTimer 全部类型；WCA 真题只显示能从最终状态精确判定的类型。
   // 3-gen 只是一种生成过程，切到真题时按完整状态显示，但不覆盖用户保存的随机来源偏好。

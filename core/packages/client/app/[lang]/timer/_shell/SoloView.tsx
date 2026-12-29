@@ -252,6 +252,7 @@ import {
   getSessionSnapshot, getActiveSessionId, moveSolveToSession,
   getSelectedSessionEvent, selectSessionForEvent, saveSessionScramble,
 } from '../_lib/storage/db';
+import { soloEntrySource, soloSourceParam, soloSourceSettings } from './soloSource';
 import { useSettings, getSettings, updateSettings } from '../_lib/settings';
 import { warmupSound } from '../_lib/sound';
 import { setMetronomeHold } from '@/lib/metronome';
@@ -498,7 +499,12 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const competition = assessment?.competition;
   const testing = assessment !== undefined;
   const guided = testing;
-  const settings = useMemo(() => guided ? assessmentSettings(preferences) : preferences, [guided, preferences]);
+  const [sourceParam, setSourceParam] = useQueryState('source');
+  const [offlineEntry] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  const settings = useMemo(() => {
+    if (guided) return assessmentSettings(preferences);
+    return soloSourceSettings(preferences, sourceParam, offlineEntry);
+  }, [guided, preferences, offlineEntry, sourceParam]);
   const padMode = usesStackmatPads(settings);
   const assessmentRef = useRef(assessment);
   assessmentRef.current = assessment;
@@ -630,7 +636,6 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // A physical 3×3 can project its corners onto an assigned 2×2 drill.
   const smartEvent = lesson?.sensor && event === '222' ? '333' : event;
   const supportsSmartCube = lesson ? !!lesson.sensor : timerSupportsSmartCubeAutoTiming(event);
-  const [sourceParam, setSourceParam] = useQueryState('source');
   useEffect(() => { if (!guided) persistItem('cuberoot-timer.event', event); }, [event, guided]);
 
   // Session actions reload byEvent. Ordinary toolbar renders can reuse the same metadata.
@@ -712,7 +717,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   }, [guided, event, type222Param, setType222]);
   const appliedSourceParam = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if (guided || douyin || settings !== getSettings() || getActiveSessionId() !== activeSessionId) return;
+    if (guided || douyin || preferences !== getSettings() || getActiveSessionId() !== activeSessionId) return;
     const first = appliedSession.current === null;
     const switching = appliedSession.current !== activeSessionId;
     const routeChanged = appliedSourceParam.current !== sourceParam;
@@ -730,9 +735,9 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       const next = first ? event : getSelectedSessionEvent(activeSessionId, event, settings.autoEventForSession);
       if (!first && next !== queryEvent) void setEvent(next);
       if (first && sourceParam !== null) {
-        patch.scrambleSource = sourceParam === 'manual' ? 'manual' : sourceParam === 'wca' ? 'wca' : 'random';
+        patch.scrambleSource = soloEntrySource(patch.scrambleSource, sourceParam);
       }
-      const param = patch.scrambleSource === 'wca' ? null : patch.scrambleSource;
+      const param = soloSourceParam(patch.scrambleSource, offlineEntry, first && sourceParam !== null);
       if (param !== sourceParam) void setSourceParam(param);
       if (!first || !isScramble222Type(type222Param)) {
         setType222(scramble222Type);
@@ -752,20 +757,19 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       }
     }
     if (first || routeChanged) {
-      const source = sourceParam === null && navigator.onLine === false ? 'random'
-        : sourceParam === 'manual' ? 'manual' : sourceParam === null || sourceParam === 'wca' ? 'wca' : 'random';
-      if (settings.scrambleSource !== source) {
+      const source = soloEntrySource('wca', sourceParam);
+      if (preferences.scrambleSource !== source) {
         updateSettings({ scrambleSource: source });
         return;
       }
     }
     const profile = timerSessionScramble({
-      ...settings, scramble222Mode: mode222,
+      ...preferences, scramble222Mode: mode222,
       scramble222Type: event === '222' ? type222 : saved?.scramble222Type ?? savedType222,
-    }, settings.scrambleSource);
+    }, preferences.scrambleSource);
     if (event === 'ivy') profile.ivyMode = ivyMode;
     saveSessionScramble(activeSessionId, event, profile);
-  }, [activeSessionId, guided, douyin, event, entrySessionEvent, queryEvent, settings, mode222, type222, savedType222, type222Param, sourceParam,
+  }, [activeSessionId, guided, douyin, event, entrySessionEvent, queryEvent, preferences, offlineEntry, settings, mode222, type222, savedType222, type222Param, sourceParam,
     ivyMode, setIvyMode, setEvent, setMode222, setType222, setSourceParam, setType222Param, sessionSnapshot]);
   const wca222Type = event === '222' && settings.scrambleSource === 'wca'
     && isCube222StateType(type222) ? type222 : undefined;
@@ -3860,7 +3864,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
               } else {
                 updateSettings({ scrambleSource });
               }
-              void setSourceParam(scrambleSource === 'wca' ? null : scrambleSource);
+              void setSourceParam(soloSourceParam(scrambleSource, offlineEntry, true));
             }}
             realValue="wca"
             realMenuContent={<div ref={setWcaSourceSlot} />}
@@ -3887,7 +3891,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           rankings: !assessment && settings.rankScopes.length > 0 && rankBadgePhase && solves.length > 0 ? (
             <RankBadge eventId={event} centis={rankCentis} type="single" country={rankCountry} isZh={isZh} scopes={settings.rankScopes} wcaId={authUser?.wcaId} />
           ) : undefined,
-          source: competition ? null : assessment?.progress ?? (!guided && !douyin && !isPllChain && <ScrambleSourceBar onDifficultyOpenChange={setDifficultyOpen} disabled={!sourceControlsEnabled || !timerCanSwitchScramble(timer.phase)} event={event} isZh={isZh} diffSlot={diffSlot} mergeSlot={mergeSlot} wcaSourceSlot={wcaSourceSlot} />),
+          source: competition ? null : assessment?.progress ?? (!guided && !douyin && !isPllChain && <ScrambleSourceBar source={settings.scrambleSource} onDifficultyOpenChange={setDifficultyOpen} disabled={!sourceControlsEnabled || !timerCanSwitchScramble(timer.phase)} event={event} isZh={isZh} diffSlot={diffSlot} mergeSlot={mergeSlot} wcaSourceSlot={wcaSourceSlot} />),
           devices: !lesson || timer.phase === 'idle' ? assessment?.devices : undefined,
           statistics: assessment ? assessment.statistics : <TimerStatRail
             ariaExpanded={panelTab != null}
