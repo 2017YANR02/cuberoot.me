@@ -43,24 +43,26 @@ describe('classifySmartCubeDriver', () => {
   });
 
   it.each([
-    [['00000010-0000-FFF7-FFF6-FFF5FFF4FFF0'], 'gan-v4'],
-    [['8653000a-43e6-47b7-9cb0-5fc21d4ae340'], 'gan-v4'],
-    [['6e400001-b5a3-f393-e0a9-e50e24dc4179'], 'gan-v4'],
-    [['FFF0', '180A'], 'gan-v4'],
-    [['FFF0'], 'qiyi'],
-    [['AaDb'], 'giiker'],
-    [['0000AAAA'], 'giiker'],
-    [['6e400001-b5a3-f393-e0a9-e50e24dcca9e'], 'gocube'],
-    [['1000'], 'moyu'],
-    [['0783b03e-7735-b5a0-1760-a305d2795cb0'], 'moyu32'],
-    [['180a', '180f'], null],
-  ] as const)('uses advertised services %j when no name was broadcast', (services, expected) => {
-    expect(classifySmartCubeDriver({ deviceId: 'cube', name: ' ', localName: '', advertisServiceUUIDs: [...services] })).toBe(expected);
+    [['00000010-0000-FFF7-FFF6-FFF5FFF4FFF0']],
+    [['8653000a-43e6-47b7-9cb0-5fc21d4ae340']],
+    [['6e400001-b5a3-f393-e0a9-e50e24dc4179']],
+    [['FFF0', '180A']],
+    [['FFF0']],
+    [['AaDb']],
+    [['0000AAAA']],
+    [['6e400001-b5a3-f393-e0a9-e50e24dcca9e']],
+    [['1000']],
+    [['0783b03e-7735-b5a0-1760-a305d2795cb0']],
+    [['180a', '180f']],
+  ] as const)('rejects unrelated devices advertising cube-like services %j', (services) => {
+    for (const name of [' ', 'Headphones']) {
+      expect(classifySmartCubeDriver({ deviceId: 'cube', name, localName: '', advertisServiceUUIDs: [...services] })).toBeNull();
+    }
   });
 
-  it('prefers recognized names over overlapping services and accepts service data alone', () => {
+  it('requires a recognized name even when service data is available', () => {
     expect(classifySmartCubeDriver({ deviceId: 'cube', name: 'QY-QYSC-X-12AF', advertisServiceUUIDs: ['180A', 'FFF0'] })).toBe('qiyi');
-    expect(classifySmartCubeDriver({ deviceId: 'cube', serviceData: { AADB: new ArrayBuffer(1) } })).toBe('giiker');
+    expect(classifySmartCubeDriver({ deviceId: 'cube', serviceData: { AADB: new ArrayBuffer(1) } })).toBeNull();
     expect(classifySmartCubeDriver({ deviceId: 'cube', connectable: false, advertisServiceUUIDs: ['1000'] })).toBeNull();
   });
 
@@ -120,12 +122,6 @@ describe('discoverSmartCubeDriver', () => {
           name: 'Bluetooth Device',
         },
         driver: 'gan-v4',
-      }, {
-        device: {
-          deviceId: 'cube-2',
-          advertisServiceUUIDs: ['AADB'],
-        },
-        driver: 'giiker',
       }]);
 
     expect(offBluetoothDeviceFound).toHaveBeenCalledOnce();
@@ -177,7 +173,7 @@ describe('discoverSmartCubeDriver', () => {
       }]);
 
       deviceListener?.({
-        devices: [{ deviceId: 'cube-1', name: 'GAN16ui Test', RSSI: -35 }],
+        devices: [{ deviceId: 'cube-1', name: '  ', localName: 'cube-1', RSSI: -35 }],
       });
       deviceListener?.({
         devices: [{ deviceId: 'cube-2', name: 'GoCube Edge', RSSI: -50 }],
