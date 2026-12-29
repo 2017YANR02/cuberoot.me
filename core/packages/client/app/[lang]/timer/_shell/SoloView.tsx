@@ -4200,6 +4200,7 @@ children: <>
           <TimerResultsBody value={visiblePanelTab} context={`${activeSessionId}|${event}`}
             query={historyQuery} toolbar={(
               <SessionSwitcher
+                snapshot={sessionSnapshot}
                 precision={settings.precision}
                 onSelectSolves={!assessment && solves.length ? () => historyWorkspaceRef.current?.selectSolves() : undefined}
                 query={historyQuery}
