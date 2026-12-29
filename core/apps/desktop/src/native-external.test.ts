@@ -54,3 +54,34 @@ it('grants only the three external URL protocols in the desktop capability', () 
   expect(capability.local).toBe(true);
   expect(capability.windows).toEqual(['main']);
 });
+
+it.each([true, false])('prepares account linking through the native auth session (handled=%s)', async handled => {
+  ports.isTauri.mockReturnValue(true);
+  ports.invoke.mockResolvedValueOnce(handled);
+  const href = 'https://cuberoot.me/auth/callback#app_link=' + 'a'.repeat(43);
+  await openDesktopExternal(href);
+  expect(ports.invoke).toHaveBeenCalledExactlyOnceWith('open_auth_session', { url: href });
+  if (handled) expect(ports.open).not.toHaveBeenCalled();
+  else {
+    expect(ports.invoke).toHaveBeenCalledBefore(ports.open);
+    expect(ports.open).toHaveBeenCalledExactlyOnceWith(href);
+  }
+});
+
+it('keeps other callback-like links out of the account session', async () => {
+  vi.stubGlobal('navigator', { userAgent: 'Macintosh' });
+  ports.isTauri.mockReturnValue(true);
+  try {
+    const ticket = 'a'.repeat(43);
+    for (const href of [
+      'https://other.example/auth/callback#app_link=' + ticket,
+      'https://cuberoot.me/auth/callback?redirect=x#app_link=' + ticket,
+      'https://cuberoot.me/auth/callback#app_link=' + ticket + '&next=x',
+    ]) {
+      await openDesktopExternal(href);
+      expect(ports.invoke).toHaveBeenLastCalledWith('open_web_link', { href });
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

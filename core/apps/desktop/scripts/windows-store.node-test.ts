@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { readIdentity, renderManifest, verifyX64Executable } from './windows-store.ts';
@@ -50,4 +51,16 @@ test('declares the push COM identity and framework only for a configured MSIX', 
   const push = renderManifest(identity, appId);
   assert.ok(push.includes('<com:Class Id="' + appId + '"'));
   assert.ok(push.includes('Name="Microsoft.WindowsAppRuntime.1.8"'));
+});
+
+test('desktop backup associations pass one quoted path and do not claim the default editor', () => {
+  const manifest = renderManifest(readIdentity(env));
+  assert.ok(manifest.includes('Name="cuberoottimer" Parameters="&quot;%1&quot;" MultiSelectModel="Single"'));
+  const installer = readFileSync(new URL('../src-tauri/installer.nsi', import.meta.url), 'utf8');
+  for (const ext of ['json', 'txt', 'db', 'sqlite', 'sqlite3']) {
+    assert.ok(manifest.includes('<uap:FileType>.' + ext + '</uap:FileType>'));
+    for (const op of ['WriteRegStr', 'DeleteRegValue']) {
+      assert.ok(installer.includes(op + ' SHCTX "Software\\Classes\\.' + ext + '\\OpenWithProgids" "CubeRoot.Timer"'));
+    }
+  }
 });

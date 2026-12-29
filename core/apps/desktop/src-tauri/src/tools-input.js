@@ -1,6 +1,6 @@
-// Inside the canonical Tools frame, keyboard and mouse events do not bubble to the shell.
-if (window === window.parent || location.origin !== 'https://cuberoot.me'
-    || !/^cuberoot-mobile-tools(?:-no-generative-ai|-apple-store)?$/.test(window.name)) return;
+// Embedded documents do not bubble mouse or keyboard events to the shell.
+const desktopSurface = /^cuberoot-mobile-(account|tools)(?:-no-generative-ai|-apple-store)?$/.exec(window.name)?.[1];
+if (window === window.parent || location.origin !== 'https://cuberoot.me' || !desktopSurface) return;
 let shellOrigin;
 let searchExpanded = false;
 let pendingFocus;
@@ -22,8 +22,9 @@ function focusSearch() {
 }
 window.addEventListener('message', event => {
   if (event.source !== window.parent || !parentOrigins.includes(event.origin)) return;
-  if (event.data?.type === 'cuberoot:mobile:init' && event.data.surface === 'tools') {
+  if (event.data?.type === 'cuberoot:mobile:init' && event.data.surface === desktopSurface) {
     shellOrigin = event.origin;
+    if (desktopSurface !== 'tools') return;
     const expanded = event.data.chrome?.toolsSearch?.expanded === true;
     if (expanded && !searchExpanded) focusSearch();
     if (!expanded) pendingFocus?.disconnect();
@@ -36,7 +37,7 @@ function send(command) {
   if (shellOrigin) window.parent.postMessage({ type: 'cuberoot:desktop:tools-input', command }, shellOrigin);
 }
 window.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !event.isComposing && document.documentElement.hasAttribute('data-embedded-search-open')) {
+  if (desktopSurface === 'tools' && event.key === 'Escape' && !event.isComposing && document.documentElement.hasAttribute('data-embedded-search-open')) {
     event.preventDefault();
     send('escape');
   }

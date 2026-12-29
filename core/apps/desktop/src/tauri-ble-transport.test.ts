@@ -160,3 +160,21 @@ it('falls back if the optional Apple address lookup fails or times out', async (
   await vi.advanceTimersByTimeAsync(4_000);
   expect(await result).toBeNull();
 });
+
+it('discovers unnamed peripherals by advertised service independently from optional GATT permissions', async () => {
+  const services = ['0000fff0-0000-1000-8000-00805f9b34fb'];
+  const results = vi.fn();
+  const stop = await new TauriBleTransport().scanDevices({ ...options, services, optionalServices: ['other'] }, results);
+  const scan = command('ble_start_scan');
+  expect(scan.services).toEqual(services);
+  scan.onDevices.onmessage([
+    { ...ad('cube', '', -49), serviceMatch: true },
+    { ...ad('second', 'Unknown', -39), serviceMatch: true },
+    ad('noise', '', -10),
+  ]);
+  expect(results.mock.lastCall?.[0]).toMatchObject([
+    { id: 'second', name: 'Unknown' },
+    { id: 'cube', name: 'cube' },
+  ]);
+  await stop();
+});

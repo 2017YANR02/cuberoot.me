@@ -78,6 +78,17 @@ export function renderManifest(identity: StoreIdentity, pushAppId?: string): str
       <Extensions>
         <uap3:Extension Category="windows.protocol">
           <uap3:Protocol Name="me.cuberoot.app" Parameters="&quot;%1&quot;" />
+        </uap3:Extension>
+        <uap3:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="cuberoottimer" Parameters="&quot;%1&quot;" MultiSelectModel="Single">
+            <uap:SupportedFileTypes>
+              <uap:FileType>.json</uap:FileType>
+              <uap:FileType>.txt</uap:FileType>
+              <uap:FileType>.db</uap:FileType>
+              <uap:FileType>.sqlite</uap:FileType>
+              <uap:FileType>.sqlite3</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
         </uap3:Extension>${com}
       </Extensions>
     </Application>
