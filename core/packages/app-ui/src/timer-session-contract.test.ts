@@ -6,9 +6,9 @@ const repository = readFileSync(new URL('./data/timer-repository.ts', import.met
 
 describe('Mobile timer session single-source contract', () => {
   it('mounts the real shared switcher in History with a snapshot-gated host', () => {
-    expect(app).toContain('<TimerResultsSessionBar');
+    expect(app).toMatch(/const sessionChoices = useMemo\([\s\S]*?saveTimerSessionScramble\(store\.database,[\s\S]*?\.sessions/);
     expect(app).toMatch(
-      /view === 'history'[\s\S]*?<TimerSessionSwitcher[\s\S]*?sessions=\{store!?\.database\.sessions\}/,
+      /showHistoryPanel &&[\s\S]*?<TimerResultsSessionBar\b[\s\S]*?host=\{sessionHost\}[\s\S]*?sessions=\{sessionChoices\}/,
     );
     expect(app).toContain('const sessionHost = useMemo<TimerSessionSwitcherHost>');
     expect(app).toMatch(
