@@ -24,6 +24,6 @@ export interface SearchConfig {
   source_fps?:number;frame_clock?:'camera_milliseconds'|'video_milliseconds';
 }
 export function createSearchConfig(options:{scramble:string;fps?:number;camera?:boolean;video?:boolean;openingHoldSeconds?:number;
-  originSeconds?:number;startSeconds?:number;endSeconds?:number;motionCostWeight?:number;diagnostics?:boolean;bidirectional?:boolean;inferScramble?:boolean;
+  originSeconds?:number;startSeconds?:number;endSeconds?:number;motionCostWeight?:number;diagnostics?:boolean;bidirectional?:boolean;inferScramble?:boolean;skipFailedSpans?:boolean;
   postprocessIdentityLoops?:boolean;postprocessColorTolerance?:number}):SearchConfig;
 export function videoFrameIdentity(timestamp:number,config:Pick<SearchConfig,'fps'|'source_origin_seconds'>):{sourceFrame:number;sequence:number};

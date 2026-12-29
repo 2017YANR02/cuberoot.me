@@ -6,6 +6,17 @@ import type { Detection, FrameResult } from '@/lib/video-recon/engine/detector';
 import type { FittedPose } from '@/lib/video-recon/engine/pose-types';
 import { createSearchConfig } from '@/lib/video-recon/pose-fitter/runtime/reconstruction-policy.mjs';
 
+it('recovers unsupported spans for native and timer inference without changing supplied scrambles or manual opt-out', async () => {
+  const { configuration } = await import('@/lib/video-recon/native-review-runtime');
+  const native = (scramble: string) => JSON.parse(configuration(scramble, 30, 0, 4)).config;
+  expect(native('').skip_failed_spans).toBe(true);
+  expect(native('R U').skip_failed_spans).toBeUndefined();
+  const input = { scramble: '', inferScramble: true, camera: true };
+  expect(createSearchConfig(input).skip_failed_spans).toBe(true);
+  expect(createSearchConfig({ ...input, skipFailedSpans: false }).skip_failed_spans).toBeUndefined();
+  expect(createSearchConfig({ ...input, scramble: 'R' }).skip_failed_spans).toBeUndefined();
+});
+
 it('closes blind video search when the decoded frames skip clock buckets', async () => {
   const postMessage = vi.fn();
   vi.stubGlobal('Worker', class {

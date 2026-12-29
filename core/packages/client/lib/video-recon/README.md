@@ -154,10 +154,13 @@ sequence and ends at its last sample. The opening and finish checks stay unchang
 The inferred moves must also match an independent bidirectional search
 over the complete original timeline.
 
-The file review option `skip_failed_spans` is experimental and off by default.
-It applies to video-only scramble inference. If all rejected candidates identify
-the same support gap, retry without its interior frames (at least two), retaining
-both boundary frames. Repeat for further unanimous gaps within the original
+The standalone file review option `skip_failed_spans` is off by default.
+Timer, submission and installed local review enable it for missing scrambles.
+Only the inferred search discounts orange read as yellow and blue/green
+confusion. Known scrambles and independent full replay keep the original costs.
+If a strict majority of rejected candidates report overlapping support gaps,
+retry without the longest shared interior (at least two frames), retaining
+both boundary frames. Repeat for further supported gaps within the original
 search budget. The retry retains up to 500 ms between the boundary frames,
 with at most 270 degrees of travel across that gap. The ordinary video-only
 limit remains 180 degrees. Only this inference pass shortens the clock. A successful retry
@@ -188,7 +191,7 @@ type. The `video-gap-recovery` cases use 24 synthetic observations and
 require a second search over all original frames. The half turn and two-
 and three-turn sequences isolate motion limits with one candidate branch.
 A separate two-turn sequence exercises the three-branch setting. Recovery
-requires unanimous evidence of a gap. Camera retries, equal-frame caption
+requires majority support for a common interval. Camera retries, equal-frame caption
 boundaries and edited MP4 timestamps are separate regression checks.
 These controlled inputs measure the individual stages. Use the real clips
 below to assess end-to-end reconstruction.
