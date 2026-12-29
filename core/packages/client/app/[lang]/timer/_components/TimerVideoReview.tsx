@@ -25,6 +25,7 @@ const Workspace = dynamic(() => import('../../video-recon/VideoReconClient').the
   { ssr: false, loading: LoadingWorkspace });
 
 interface Props {
+  reviewEvent?: '333' | '333oh';
   cubeComparison?: ReviewCubeComparison;
   onComparisonWindow?: (window?: RecordingWindow) => void;
   onReviewComplete?: (review: ReviewResult, id: string, start: number) => void;
@@ -37,7 +38,7 @@ interface Props {
   onViewfinderChange?: (active: boolean) => void;
 }
 
-export function TimerVideoReview({ scramble, cubeComparison, onComparisonWindow, onReviewComplete, shareHost, onTimedCapture, onSimulateCamera, onBusyChange, onSourceOpen, onViewfinderChange }: Props) {
+export function TimerVideoReview({ reviewEvent = '333', scramble, cubeComparison, onComparisonWindow, onReviewComplete, shareHost, onTimedCapture, onSimulateCamera, onBusyChange, onSourceOpen, onViewfinderChange }: Props) {
   const t = useT();
   const [source, setSource] = useState<{ mode: 'record' | 'detector'; scramble: string; availableScramble?: string; file?: File; recorded?: { live?: TimerReconstructionResult } }>({ mode: 'record', scramble: scramble.trim() });
   const [busy, setBusy] = useState(false);
@@ -97,7 +98,7 @@ export function TimerVideoReview({ scramble, cubeComparison, onComparisonWindow,
       event.currentTarget.value = '';
       if (file) openFile(file, selectedOpening.current);
     }} />
-    {source && <Workspace mode={source.mode} onTimerBusyChange={reportBusy}
+    {source && <Workspace mode={source.mode} reviewEvent={reviewEvent} onTimerBusyChange={reportBusy}
         timerSource={{ cubeComparison, comparisonScramble: scramble, onComparisonWindow, onReviewComplete, shareHost, scramble: source.mode === 'record' && !useTimerScramble ? '' : source.scramble, captureOptions: source.mode === 'record' ? captureOptions : undefined, availableScramble: source.availableScramble, file: source.file, recorded: source.recorded, takeCamera, onSelectFile: file => openFile(file, fileSelection), onReviewFile: reviewTake, onTimedCapture: useTimerScramble ? onTimedCapture : undefined, onViewfinderChange,
           switchSourceAction: source.mode === 'record' ? undefined : recordButton }} />}
   </div>;

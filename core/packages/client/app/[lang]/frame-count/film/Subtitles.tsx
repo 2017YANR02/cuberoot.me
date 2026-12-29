@@ -77,7 +77,7 @@ export function Subtitles({ project, index, apply, analyze, simulate }: {
   return <details className="rf-subtitles">
     <MoreToggle as="summary">{'S' + (row?.attempt ?? index + 1)}　{manual ? t('已添加人工复盘', 'Manual replay added') : clip.captions?.length ? t('已添加复盘字幕', 'Reconstruction added') : t('复盘字幕与仿真复盘', 'Captions and simulated replay')}</MoreToggle>
     <div className="rf-row">
-      {project.event === '333' && <button className="rf-button rf-soft" onClick={() => analyze(scramble)}>{t('视频复盘', 'Analyze video')}</button>}
+      {(project.event === '333' || project.event === '333oh') && <button className="rf-button rf-soft" onClick={() => analyze(scramble)}>{t('视频复盘', 'Analyze video')}</button>}
       {solver && row && <button className="rf-button" disabled={loading} onClick={() => setRequest(n => n + 1)}>{t('读取本站复盘', 'Load reconstruction')}</button>}
     </div>
     {!clip.replay?.captured && <small>{t('粘贴完整解法即可生成仿真复盘。打乱留空时，从解法反推起始状态。', 'Paste a full solution for a simulated replay. Leave the scramble blank to infer the starting state.')}</small>}

@@ -1,5 +1,6 @@
 'use client';
 
+import type { VideoImageTransform } from '@cuberoot/timer-ui/video/image-tools';
 import type { FilmHandoff } from './handoff';
 import dynamic from 'next/dynamic';
 import { getRecon } from '@/lib/recon-api';
@@ -61,7 +62,7 @@ export default function FilmEditor({ active, incoming, consume }: {
   const [key, setKey] = useState('');
   const [saved, setSaved] = useState(false);
   const [index, select] = useState(0);
-  const [review, setReview] = useState<{ scramble: string; range: { start: number; end: number } }>();
+  const [review, setReview] = useState<{ scramble: string; transform: VideoImageTransform; range: { start: number; end: number } }>();
   const [playing, play] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -297,7 +298,7 @@ export default function FilmEditor({ active, incoming, consume }: {
       <h3>{'S' + number}　{t('复盘字幕', 'Reconstruction captions')}</h3>
       <button className="rf-button rf-soft" onClick={() => setReview(undefined)}>{t('返回成片', 'Back to film')}</button>
     </div>
-    <Review mode="detector" submission={{ ...review, file: clip.source.file, onApply: draft => {
+    <Review mode="detector" reviewEvent={p.event === '333oh' ? '333oh' : '333'} submission={{ ...review, file: clip.source.file, onApply: draft => {
       const scramble = draft.inferredScramble || review.scramble;
       if (draft.cues?.length) edit({ captions: draft.cues, replay: scramble ? { scramble, solution: draft.solution, captured: draft.captured } : undefined });
       else setMessage(t('未获得分段时间，请粘贴解法', 'No stage times available. Paste the solution instead.'));
@@ -390,7 +391,8 @@ export default function FilmEditor({ active, incoming, consume }: {
             }}
             apply={captions => edit({ captions })} analyze={scramble => {
               const { from, to, start, stop } = bounds(clip, index === clips.length - 1);
-              setReview({ scramble, range: { start: Math.max(from, start - .2), end: Math.min(to, stop + .15) } });
+              setReview({ scramble, transform: { rotation: clip.rotation, flipH: !!clip.flipH, flipV: !!clip.flipV },
+                range: { start: Math.max(from, start - .2), end: Math.min(to, stop + .15) } });
             }} />}
           {clip.replay && !clip.replay.manual && !clip.replay.captured && !clip.captions && <small role="alert">
             {t('原解法无法直接仿真。标记拍表后，可展开复盘核对打乱和解法。', 'Replay unavailable. Mark the stop and open the reconstruction to check the scramble and solution.')}

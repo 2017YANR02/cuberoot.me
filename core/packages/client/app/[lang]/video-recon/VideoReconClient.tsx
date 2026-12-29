@@ -94,7 +94,7 @@ export interface VideoReviewSurface {
 export function VideoReconWorkspace({ mode, handoff, submission: submitReview, onModeChange, onTimerBusyChange, onWorkspace, simulatedCamera, timedCameraControls, timerSource, reviewEvent, onEventChange }: {
   mode: WorkspaceTab | null;
   handoff?: VideoReconHandoff;
-  submission?: NonNullable<VideoSolveAnalysisProps['draftTarget']> & { file: File; range?: TimeRange; captions?: (surface: VideoReviewSurface) => ReactNode };
+  submission?: NonNullable<VideoSolveAnalysisProps['draftTarget']> & { file: File; transform?: VideoImageTransform; range?: TimeRange; captions?: (surface: VideoReviewSurface) => ReactNode };
   onModeChange?: (mode: Exclude<WorkspaceTab, 'timer'>) => void | Promise<unknown>;
   reviewEvent?: VideoEvent;
   onEventChange?: (event: VideoEvent) => void;
@@ -164,7 +164,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const view = useSyncExternalStore(workspace?.subscribe ?? noSubscription, workspace?.getSnapshot ?? noWorkspace, noWorkspace);
   // Timer and submission hosts supply their own 3x3 scramble and result contract.
   const standalone = !!(reviewEvent && onEventChange && onModeChange && !timerSource && !submitReview);
-  const selectedEvent = standalone || submitReview ? reviewEvent : undefined;
+  const selectedEvent = standalone || submitReview || timerSource ? reviewEvent : undefined;
   const videoEvent = view?.videoEvent ?? selectedEvent ?? '333';
   const multi = !usesThreeDetector(videoEvent);
   const threeEvent = selectedEvent && !multi ? videoEvent : undefined;
@@ -190,6 +190,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const finishedTake = processingFile ? undefined : timerFileStarted ? timerFile : liveMovie;
   const takeCamera = timerSource?.takeCamera;
   const submissionRange = submitReview?.range;
+  const submissionTransform = submitReview?.transform;
   const submissionFile = submitReview?.file ?? timerFile;
   const submissionScramble = submitReview?.scramble ?? timerScramble;
   const [captionSettings, setCaptionSettings] = useState<HTMLDivElement | null>(null);
@@ -289,8 +290,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
 
   useEffect(() => {
     if (!workspace || !submissionFile || submissionScramble === undefined) return;
-    void workspace.openLocalReview({ file: submissionFile, scramble: submissionScramble, autoStart, range: submissionRange });
-  }, [workspace, submissionFile, submissionScramble, autoStart, submissionRange]);
+    void workspace.openLocalReview({ file: submissionFile, scramble: submissionScramble, autoStart, range: submissionRange, transform: submissionTransform });
+  }, [workspace, submissionFile, submissionScramble, autoStart, submissionRange, submissionTransform]);
 
   const beginReconstruction = useCallback(() => {
     if (!workspace || starting.current === workspace) return;
@@ -539,7 +540,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   if (finishedTake) {
     if (liveClip && liveTimelines && liveTake?.result && liveTake.config) {
       const config = liveTake.config;
-      recordingNotation = <TimerSolution solutionOnly onAnalysisResolved={resolveLiveOpening} onReviewComplete={timerSource?.onReviewComplete} shareHost={timerSource?.shareHost} scramble={config.scramble} steps={liveTake.result.steps}
+      recordingNotation = <TimerSolution solutionOnly reviewEvent={threeEvent} onAnalysisResolved={resolveLiveOpening} onReviewComplete={timerSource?.onReviewComplete} shareHost={timerSource?.shareHost} scramble={config.scramble} steps={liveTake.result.steps}
         inferredScramble={!!liveTake.result.inferred_scramble} measured={liveTimelines.measured} shareMovie={{ file: finishedTake, transform: finishedTake === view?.sourceFile ? view?.sourceTransform : undefined, wireframes: () => workspace?.shareWireframes(finishedTake), origin: liveClip.start, frames: liveTimelines.projected }} fps={config.source_fps ?? 30} clockFps={liveClip.clockFps}
         start={liveClip.start} end={liveClip.end} position={liveClip.start + playbackTime}
         onSeek={time => { if (originalPlayer.current) originalPlayer.current.currentTime = time - liveClip.start; }} />;
