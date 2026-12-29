@@ -191,6 +191,10 @@ function chineseError(error: TimerManualEntryError): string {
   }
 }
 
+function englishMoveCount(count: number): string {
+  return `${count} ${count === 1 ? 'move' : 'moves'}`;
+}
+
 const TIMER_MANUAL_ENTRY_COPY: Record<'en' | 'zh', TimerManualEntryCopy> = {
   en: {
     backspace: 'Backspace',
@@ -200,16 +204,16 @@ const TIMER_MANUAL_ENTRY_COPY: Record<'en' | 'zh', TimerManualEntryCopy> = {
     comment: 'Comment',
     commentPlaceholder: 'Optional notes…',
     error: englishError,
-    fmcChecking: (count) => `Checking — ${count} moves`,
+    fmcChecking: (count) => `Checking — ${englishMoveCount(count)}`,
     fmcComment: 'Comment (saved below the solution)',
     fmcInvalidToken: (token) => `Invalid token: ${token}`,
     fmcMoveCount: 'Move count (optional — derived from the solution)',
     fmcMoveCountPlaceholder: 'e.g. 26',
-    fmcSolved: (count) => `Solved — ${count} moves`,
+    fmcSolved: (count) => `Solved — ${englishMoveCount(count)}`,
     fmcSolution: 'Solution',
     fmcSolutionPlaceholder: "e.g. R U R' U' F2 …",
-    fmcUnchecked: (count) => `Could not verify — ${count} moves`,
-    fmcUnsolved: (count) => `Not solved — ${count} moves`,
+    fmcUnchecked: (count) => `Could not verify — ${englishMoveCount(count)}`,
+    fmcUnsolved: (count) => `Not solved — ${englishMoveCount(count)}`,
     mbldDnf: 'Scored DNF by Regulation 9f12c (net score below 0, or only 1 solved)',
     mbldPoints: (points) => `${points} point${points === 1 || points === -1 ? '' : 's'}`,
     mbldTime: 'Time (mm:ss)',
