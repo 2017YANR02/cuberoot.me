@@ -19,6 +19,7 @@ const clipboard = vi.hoisted(() => ({
   fs: null as null | Record<string, unknown>,
   session: null as null | { token: string; user: { uid: number; wcaId?: string } },
   mountCube: vi.fn(),
+  scanCube: vi.fn(),
 }));
 
 vi.mock('../src/lib/native-timer-wca', () => ({
@@ -61,7 +62,7 @@ vi.mock('../src/lib/native-timer-cube-view', () => ({
 vi.mock('../src/lib/appearance', () => ({ applyNativeAppearance: vi.fn() }));
 vi.mock('../src/lib/external-timer/session', () => ({ disconnectExternalTimer: vi.fn(), startExternalTimer: vi.fn() }));
 vi.mock('../src/lib/smart-cube/session', () => ({ getSmartCubeSession: () => ({
-  stopLocal: vi.fn(),
+  stopLocal: vi.fn(), startLocal: vi.fn(), scan: clipboard.scanCube,
   subscribe(listener: (snapshot: { phase: string; battery: null }) => void) {
     listener({ phase: 'disconnected', battery: null });
     return () => {};
@@ -90,6 +91,7 @@ function fixture(useWca = false, now?: () => number, solutionHints = true) {
     markAttemptSplit(event: WechatMiniprogram.TouchEvent): void;
     openSheet(event: WechatMiniprogram.TouchEvent): void;
     openDeviceCenter(): void;
+    selectDevice(e: WechatMiniprogram.TouchEvent): void;
     openScrambleOrientation(): void;
     selectScrambleOrientation(event: WechatMiniprogram.TouchEvent): void;
     clearWca(event: WechatMiniprogram.TouchEvent): void;
@@ -496,6 +498,18 @@ describe('native timer source sheet lifecycle', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it.each(['333bld', '333ni', '222', '444'])('checks pairing against the timing capability for %s', async id => {
+    const { page, timer } = fixture();
+    clipboard.scanCube.mockClear();
+    timer.selectEvent(id);
+    page.openDeviceCenter();
+    page.selectDevice(event({ kind: 'smart-cube' }));
+    await flush();
+    expect(timer.event).toBe(id);
+    expect(clipboard.scanCube).toHaveBeenCalledTimes(id.startsWith('333') ? 1 : 0);
+    timer.dispose();
+  });
+
   it('blocks gesture readiness while the device center is open and restores it on close', () => {
     vi.useFakeTimers();
     try {
@@ -562,6 +576,9 @@ describe('native timer source sheet lifecycle', () => {
     page.setData({ liveCanvas: true, liveCanvasReady: true });
 
     page.openDeviceCenter();
+    expect(page.data.sheet).toBe('devices');
+    expect(page.data.deviceCenter).toMatchObject({ items: [{ kind: 'smart-cube' }, { kind: 'smart-timer' }, { kind: 'stackmat' }] });
+    page.selectDevice(event({ kind: 'smart-cube' }));
     expect(page.data.sheet).toBe('device-management');
     expect(page.data.deviceManagement).toMatchObject({ kind: 'smart-cube', deviceName: 'QiYi', battery: '5%' });
     expect(page.data.preview).toBe('');

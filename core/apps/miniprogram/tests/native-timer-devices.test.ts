@@ -33,14 +33,16 @@ describe('native timer device center', () => {
     expect(nativeTimerDeviceCenter(fixture({ bluetoothAvailable: false })).items.map(item => item.kind)).toEqual(['stackmat']);
   });
 
-  it('distinguishes connection from management and uses the active-cube shortcut', () => {
+  it('distinguishes connection from management and keeps all devices accessible alongside a connected cube', () => {
     const cube = { phase: 'connected' as const, deviceName: 'GAN-i', battery: 0, lastMove: 'R', brand: 'gan-v4' as const, error: '' };
     const state = fixture({ cube, cubeConnected: true, canResetCube: true, externalConnected: true, externalName: 'Timer' });
     expect(nativeTimerDeviceCenter(state, 'en')).toMatchObject({
-      directKind: 'smart-cube',
+      directKind: undefined,
       active: true,
-      ariaLabel: 'Smart cube',
+      ariaLabel: 'Timer devices',
     });
+    expect(nativeTimerDeviceCenter({ ...state, stackmatAvailable: true }).directKind).toBeUndefined();
+    expect(nativeTimerDeviceCenter(fixture({ bluetoothAvailable: false, stackmatAvailable: true })).directKind).toBe('stackmat');
     expect(nativeTimerDeviceSelection(state, 'smart-cube')).toBe('manage-cube');
     expect(nativeTimerDeviceSelection(state, 'smart-timer')).toBe('manage-timer');
     expect(nativeTimerDeviceManagement(state, 'smart-cube', 'zh')).toMatchObject({

@@ -62,7 +62,7 @@ import { timerWcaDifficultyRangePatch, timerWcaDraftQuery } from '@cuberoot/shar
 import { TIMER_SCRAMBLE_SOURCE_COPY, TIMER_WCA_COMPETITION_PERIODS, availableTimerWcaCompetitions, resolveTimerWcaSourceCore, timerWcaCompetitionPeriodStart,
   timerWcaCompetitionSuggestions, timerWcaRoundGroupOptions, timerWcaRoundShortLabel,
   type TimerWcaCompetition, type TimerWcaCompetitionPeriod, type TimerWcaCompetitionScramble } from '@cuberoot/shared/timer/wca-source-config';
-import { timerEventNxnSize, timerSupportsStageSolver, timerFullPracticeContent, timerSupportsRealWcaScrambles, timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
+import { timerEventNxnSize, timerSupportsSmartCubeAutoTiming, timerSupportsStageSolver, timerFullPracticeContent, timerSupportsRealWcaScrambles, timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
 import { miniProgramApi } from './platform';
 import { applyNativeAppearance } from './appearance';
 import { tr, getMiniProgramLocale, type BilingualText, type MiniProgramLocale } from './i18n';
@@ -4003,8 +4003,8 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || t.busy || p.connecting || p.cubeConnectingId || p.sheet !== 'device-management' || p.deviceManagementKind !== 'smart-cube') return;
       if (t.cubeConnected) return;
-      if (t.event !== '333' && t.event !== '333oh') {
-        p.deviceError = tr({ en: 'Select 3×3 or OH first', zh: '请先选择三阶或单手' }); refresh(p, true); return;
+      if (!timerSupportsSmartCubeAutoTiming(t.event)) {
+        p.deviceError = tr({ en: 'Select a supported 3×3 event first', zh: '请先选择支持智能魔方的三阶项目' }); refresh(p, true); return;
       }
       const sheetGeneration = p.sheetGeneration, session = getSmartCubeSession();
       const current = () => p.active && p.sheetGeneration === sheetGeneration;

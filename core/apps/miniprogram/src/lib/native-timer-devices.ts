@@ -59,11 +59,9 @@ export function nativeTimerDeviceCenter(state: NativeTimerDevicesState, language
       disabled: state.busy || state.connecting === true || pairing,
     };
   });
-  // Match the shared device center's shortcut when exactly one cube adapter
-  // offers management of its connected cube.
-  const directKind = items.find(item => item.kind === 'smart-cube' && item.active && !item.disabled)?.kind;
   if (!state.stackmatAvailable) items.push({ id: 'stackmat-info', kind: 'stackmat', label: tr(TIMER_DEVICE_CENTER_LABELS.stackmat, language),
     active: false, detail: '', disabled: state.busy || state.connecting === true });
+  const directKind = items.length === 1 && !items[0].disabled ? items[0].kind : undefined;
   return {
     items,
     directKind,
