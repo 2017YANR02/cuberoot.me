@@ -6,7 +6,7 @@ export class ParallelSearch {
   constructor({spawn,report,error,maxMeetingKeys=Infinity,now=()=>performance.now()}) {
     Object.assign(this,{spawn,report,error,now,maxMeetingKeys});this.workers=[];this.stopped=false;this.paused=false;this.ready=false;
     this.frames=[];this.actions=[];this.snapshots=[];this.inflight=[null,null];this.reserved=[0,0];this.finished=[false,false];
-    this.seen=[new Map(),new Map()];this.lastReport=0;this.prepareMs=0;this.searchStart=0;
+    this.seen=[new Map(),new Map()];this.meetings=[];this.lastReport=0;this.prepareMs=0;this.searchStart=0;
   }
   request(request) {
     if(this.stopped)return;
@@ -99,23 +99,32 @@ export class ParallelSearch {
       if(direction===0&&['solved','already_solved'].includes(result.status)){
         this.directResult(result);return;
       }
-      if(this.finishing)return;
-      const meeting=!this.fallback&&this.meet(direction,result.meeting_buffer,result.meeting_states);
-      if(meeting){this.finishing=true;void this.join(meeting).catch(error=>this.fail(error));return;}
+      // A terminal batch can contain multiple joins. Also keep the other
+      // direction's final records if it settles while a join is pending.
       if(['exhausted','state_limit'].includes(result.status)||result.stats.evaluated_states>=this.config.state_limit)this.finished[direction]=true;
-      if(this.finished.every(Boolean)){this.finishUnsolved();return;}
-      this.publish(this.snapshot());this.pump(direction);this.pump(1-direction);
+      if(!this.fallback)this.meet(direction,result.meeting_buffer,result.meeting_states);
+      this.resumeSearch(direction);
     }).catch(error=>{
       this.inflight[direction]=null;this.reserved[direction]=0;
       if(this.stopped)return;
-      if(direction===1 && error?.message!==SEARCH_MEMORY_ERROR){
-        // A failed reverse worker must not take the independent forward search down with it.
-        this.finished[1]=true;this.fallback='Backward worker stopped; continuing forward';
-        this.workers[1].dispose();this.seen[0].clear();this.seen[1].clear();
-        if(this.finished[0]){this.finishUnsolved();return;}
-        this.publish(this.snapshot(),true);this.pump(0);
-      }else this.fail(error);
+      if(direction===1)this.backwardFailed(error);
+      else this.fail(error);
     });
+  }
+  backwardFailed(error){
+    if(this.stopped)return;
+    if(error?.message===SEARCH_MEMORY_ERROR){this.fail(error);return;}
+    this.finished[1]=true;this.fallback='Backward worker stopped; continuing forward';
+    this.workers[1].dispose();this.seen[0].clear();this.seen[1].clear();this.meetings.length=0;
+    this.resumeSearch(0,true);
+  }
+  resumeSearch(direction,force=false){
+    if(this.stopped||this.finishing)return;
+    if(this.meetings.length){
+      this.finishing=true;void this.join().catch(error=>this.fail(error));return;
+    }
+    if(this.finished.every(Boolean)){this.finishUnsolved();return;}
+    this.publish(this.snapshot(),force);this.pump(direction);this.pump(1-direction);
   }
   meet(direction,buffer,records){
     if(buffer){
@@ -124,7 +133,10 @@ export class ParallelSearch {
     }
     for(const [id,depth,cue,state]of records??[]){
       const key=depth+':'+cue+':'+String.fromCharCode(...state);
-      const other=this.seen[1-direction].get(key);if(other!==undefined){this.meetingKey=key;return direction===0?[id,other]:[other,id];}
+      const other=this.seen[1-direction].get(key);
+      if(other!==undefined){
+        this.meetings.push(direction===0?[id,other,key]:[other,id,key]);continue;
+      }
       if(!this.seen[direction].has(key)){
         if(this.seen[0].size + this.seen[1].size >= this.maxMeetingKeys)throw Error(SEARCH_MEMORY_ERROR);
         this.seen[direction].set(key,id);
@@ -137,22 +149,26 @@ export class ParallelSearch {
       ...(this.fallback?{bidirectional_fallback:this.fallback}:{}),
       join_frame_index:null,solved_anchor_frame:this.snapshots[1]?.solved_anchor_frame});
   }
-  async join([forward,backward]){
-    const key=this.meetingKey;
+  async join(){
     await this.settle();
-    if(this.fallback){this.finishing=false;this.pump(0);return;}
-    const fragment=await this.workers[1].request({type:'path',direction:1,node:backward});
-    const request={type:'complete_join',forward_node:forward,backward_steps:fragment.steps,backward_state:fragment.state,stats:this.stats()};
-    let result;
-    try{result=await this.workers[0].request(request);}catch(error){
-      if(!String(error).includes('Incompatible meeting basis'))throw error;
-      this.rejectedJoins=(this.rejectedJoins??0)+1;this.lastRejectedJoin=String(error);
-      if(this.seen[0].get(key)===forward)this.seen[0].delete(key);
-      if(this.seen[1].get(key)===backward)this.seen[1].delete(key);
-      this.finishing=false;this.pump(0);this.pump(1);return;
+    for(const [forward,backward,key] of this.meetings){
+      let fragment;
+      try{fragment=await this.workers[1].request({type:'path',direction:1,node:backward});}
+      catch(error){this.finishing=false;this.backwardFailed(error);return;}
+      if(this.stopped)return;
+      const request={type:'complete_join',forward_node:forward,backward_steps:fragment.steps,backward_state:fragment.state,stats:this.stats()};
+      let result;
+      try{result=await this.workers[0].request(request);}catch(error){
+        if(!String(error).includes('Incompatible meeting basis'))throw error;
+        this.rejectedJoins=(this.rejectedJoins??0)+1;this.lastRejectedJoin=String(error);
+        if(this.seen[0].get(key)===forward)this.seen[0].delete(key);
+        if(this.seen[1].get(key)===backward)this.seen[1].delete(key);
+        continue;
+      }
+      this.record(request);
+      this.finish({...result,solved_anchor_frame:this.snapshots[1]?.solved_anchor_frame});return;
     }
-    this.record(request);
-    this.finish({...result,solved_anchor_frame:this.snapshots[1]?.solved_anchor_frame});
+    this.meetings.length=0;this.finishing=false;this.resumeSearch(0);
   }
   finish(result){this.publish(result,true);this.dispose();}
   fail(error){if(this.stopped)return;this.dispose();this.error(error);}
@@ -160,7 +176,7 @@ export class ParallelSearch {
     if(this.stopped)return;
     this.stopped=true;
     for(const worker of this.workers)worker.dispose();
-    this.workers=[];this.frames=[];this.snapshots=[];this.seen[0].clear();this.seen[1].clear();
+    this.workers=[];this.frames=[];this.snapshots=[];this.meetings.length=0;this.seen[0].clear();this.seen[1].clear();
   }
 }
 

@@ -1,0 +1,14 @@
+{
+  "scramble": "R U F",
+  "steps": [
+    {"frame_index": 3, "state_moves": ["F'"]},
+    {"frame_index": 6, "state_moves": ["U'"]},
+    {"frame_index": 9, "state_moves": ["R'"]}
+  ],
+  "observations": [
+    {"forward": 41, "reverse": 13, "depth": 1, "suffix": ["D'", "R'"]},
+    {"forward": 52, "reverse": 11, "depth": 2, "suffix": ["R'"]}
+  ],
+  "joined": {"join_frame_index": 6, "moves": ["F'", "U'", "R'"]},
+  "fallback": {"join_frame_index": null, "moves": ["F'", "U'", "R'"]}
+}
