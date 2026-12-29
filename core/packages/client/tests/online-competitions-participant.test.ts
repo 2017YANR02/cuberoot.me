@@ -64,6 +64,7 @@ const api = vi.hoisted(() => ({
   getCompetitionAttempts: vi.fn(),
   listCompetitionDisputes: vi.fn(),
   getCompetitionSettlement: vi.fn(),
+  recordCompetitionSettlement: vi.fn(),
   reviewCompetitionSelfAttempt: vi.fn(),
   uploadCompetitionEvidence: vi.fn(),
   completeCompetitionSelfAttempt: vi.fn(),
@@ -1090,6 +1091,39 @@ describe('online competition views', () => {
     })));
     expect(button('处理缺赛成绩').disabled).toBe(true);
     expect(button('定稿比赛成绩').disabled).toBe(status !== 'completed');
+  });
+
+  it('accepts a transfer made after opening post-event management and warns about future times', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(new Date('2026-11-05T03:00:00Z'));
+    api.user = { uid: 7, isAdmin: true };
+    const competition = fixture('paid', { status: 'completed', canManage: true, canPublish: true,
+      startsAt: '2026-11-04T01:00:00Z', endsAt: '2026-11-04T02:00:00Z', finalizedAt: '2026-11-04T03:00:00Z' });
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    api.getCompetitionSettlement.mockResolvedValue({ settlement: {
+      currency: 'CNY', eligible: true, outstandingMinor: 1200, commissionBps: 0, settlementDays: 0, settlementAnchor: 'ended',
+    } });
+    await renderWorkspace(['manage', competition.id]);
+    await act(async () => button('赛后处理与结算').click());
+    const submit = button('确认登记');
+    const form = submit.closest('details')!;
+    const [reference, time] = form.querySelectorAll('input');
+    vi.setSystemTime(new Date('2026-11-05T03:05:00Z'));
+    await act(async () => {
+      fill(reference, 'receipt');
+      fill(time, '2026-11-05T11:04');
+      form.querySelector<HTMLElement>('[role="switch"]')!.click();
+    });
+    expect(submit.disabled).toBe(false);
+    await act(async () => fill(time, '2026-11-05T11:05:02'));
+    expect(submit.disabled).toBe(true);
+    expect(form.querySelector('[role="alert"]')?.textContent).toContain('不能晚于当前时间');
+    await act(async () => vi.advanceTimersByTime(2000));
+    expect(submit.disabled).toBe(false);
+    await act(async () => submit.click());
+    expect(api.recordCompetitionSettlement).toHaveBeenCalledWith('paid', {
+      amountMinor: 1200, direction: 'payout', providerReference: 'receipt', transferredAt: '2026-11-05T03:05:02.000Z',
+    });
   });
 
   it('opens supervision from the 1v1 management roster using the assigned match', async () => {
