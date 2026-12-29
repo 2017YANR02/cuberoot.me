@@ -2670,7 +2670,11 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
 
   // ── Press input wiring (pointer + mouse fallback) ───────────────
   const { cancelArm, cancelPress } = timer;
-  useCancelSoloPressOnBlur(cancelPress);
+  const spaceHeld = useRef(false);
+  useCancelSoloPressOnBlur(useCallback(() => {
+    spaceHeld.current = false;
+    cancelPress();
+  }, [cancelPress]));
   const reset = useCallback(() => {
     timer.reset();
     phaseSnapshotRef.current = 'idle';
@@ -3149,7 +3153,11 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           return;
         case 'press-down':
           if (padMode) return;
-          onPressDown(command.warmupSound);
+          if (event.code === 'Space') spaceHeld.current = onPressDown(command.warmupSound);
+          else onPressDown(command.warmupSound);
+          return;
+        case 'cancel-press':
+          cancelPress();
           return;
         case 'press-up':
           if (padMode) return;
@@ -3229,7 +3237,10 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       }), e, modal);
     };
     const onKeyUp = (e: KeyboardEvent) => {
+      const owned = spaceHeld.current;
+      if (e.code === 'Space') spaceHeld.current = false;
       executeKeyboardDecision(timerKeyUpDecision({
+        spaceHeld: owned,
         event,
         input: e,
         target: timerKeyboardTargetContext(e.target),
@@ -3243,7 +3254,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [onPressDown, onPressUp, reset, resetLessonSensor, smartCubeInputBlocked, smartCubeSoloController, updateSolve, swipeDeleteLast, nextScramble, prevScramble,
+  }, [onPressDown, onPressUp, cancelPress, reset, resetLessonSensor, smartCubeInputBlocked, smartCubeSoloController, updateSolve, swipeDeleteLast, nextScramble, prevScramble,
     sheetNextScramble, sheetPrevScramble, toggleFullscreen, multiStageActive, bldMemoActive, timingOn, padMode]);
 
   // 计时进行中:点屏幕任何地方都停表。计时面板内由 useGestureWheel(surfaceRef)处理,

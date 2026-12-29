@@ -338,6 +338,25 @@ describe('keyup, phase, and external pointer policy', () => {
       expect(down(key('KeyC', modifiers), { phase: 'running' })).toEqual(pass);
     });
 
+  it.each([{ metaKey: true }, { ctrlKey: true }, { altKey: true }])(
+    'cancels an owned Space press if a modifier arrived before release: %j', modifiers => {
+      const input = key('Space', modifiers);
+      const release = shared.timerKeyUpDecision({
+        input, event: '333', target: PLAIN_TARGET, modalOpen: false, timingEnabled: true, spaceHeld: true,
+      });
+      expect(release.command).toEqual({ id: 'cancel-press' });
+      expect(release.preventDefault).toBe(false);
+      const config = { inspectionSec: 0 };
+      const held = shared.transitionTimer(shared.initialTimerMachineState(), { type: 'press-down', nowMs: 100 }, config).state;
+      const ready = shared.transitionTimer(held, { type: 'hold-ready' }, config).state;
+      expect([held.phase, ready.phase]).toEqual(['holding', 'ready']);
+      for (const state of [held, ready]) {
+        const result = shared.transitionTimer(state, { type: 'cancel-press' }, config);
+        expect(result.state.phase).toBe('idle');
+        expect(result.solve).toBeUndefined();
+      }
+    });
+
   it('keeps Alt+Enter for memo despite the running stop guard', () => {
     expect(down(key('Enter', { altKey: true }), { phase: 'running', bldMemoActive: true })
       .command).toEqual({ id: 'mark-bld-memo' });

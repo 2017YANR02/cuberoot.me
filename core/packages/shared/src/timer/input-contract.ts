@@ -236,6 +236,7 @@ export type TimerKeyboardCommand =
   | { id: 'none' }
   | { id: 'press-down'; warmupSound: boolean }
   | { id: 'press-up' }
+  | { id: 'cancel-press' }
   | { id: 'reset' }
   | { id: 'mark-stage'; stage: 'cross' | 'f2l' | 'oll' }
   | { id: 'mark-bld-memo' }
@@ -262,6 +263,8 @@ export interface TimerKeyDownContext {
 }
 
 export interface TimerKeyUpContext {
+  /** The timer took ownership of an unmodified Space keydown. */
+  spaceHeld?: boolean;
   event?: EventId;
   input: TimerKeyboardInput;
   target: TimerKeyboardTargetContext;
@@ -385,6 +388,10 @@ export function timerKeyDownDecision(context: TimerKeyDownContext): TimerKeyboar
 
 /** Keyup owns only Space release; all other actions are keydown-only. */
 export function timerKeyUpDecision(context: TimerKeyUpContext): TimerKeyboardDecision {
+  // Release the hold without starting a run or consuming the OS shortcut.
+  if (context.spaceHeld && context.input.code === 'Space' && !bindingForEvent(context.input)) {
+    return decision({ id: 'cancel-press' });
+  }
   if (context.modalOpen || context.target.textEntry) {
     return decision();
   }
