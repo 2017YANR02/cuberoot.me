@@ -313,6 +313,37 @@ describe('shared derived timer history tags', () => {
     expect(tags.get('window-4')).toContain('pb-ao5');
   });
 
+  it('only reads 5,000 results again for a PB filter whose column is absent', () => {
+    let reads = 0;
+    const history = Array.from({ length: 5_000 }, (_, index) => ({
+      ...makeSolve(String(index), { timeMs: 0, penalty: 'ok', ts: index }),
+      get timeMs() { reads++; return 20_000 - index; },
+    }));
+    const columns = projectRollingStats(history, ['ao25', 'ao100']);
+    const fullTags = computeTimerHistoryTags(history);
+    const selected = new Set<TimerHistoryTagId>();
+    reads = 0;
+    const rowTags = computeTimerHistoryTags(history, columns, selected);
+    expect(reads).toBe(history.length); // Only the running single.
+    expect(rowTags.get('4999')).toEqual(['pb-single']);
+
+    selected.add('pb-ao5');
+    reads = 0;
+    const filtered = computeTimerHistoryTags(history, columns, selected);
+    expect(reads).toBe(2 * history.length);
+    expect(filtered.get('4')).toEqual(['pb-single', 'pb-ao5']);
+    const filters = { ...createTimerHistoryFilters(), tags: selected };
+    expect(filterTimerHistorySolves(history, filters, filtered).solves)
+      .toEqual(filterTimerHistorySolves(history, filters, fullTags).solves);
+
+    selected.add('pb-ao12');
+    const visible = projectRollingStats(history, ['ao5', 'ao12']);
+    reads = 0;
+    const all = computeTimerHistoryTags(history, visible, selected);
+    expect(reads).toBe(history.length);
+    expect(all).toEqual(fullTags);
+  });
+
   it('ranks MBLD singles canonically and never creates rolling-average tags', () => {
     const mbld = (id: string, solved: number, attempted: number, timeMs: number, penalty: Penalty = 'ok') => (
       makeSolve(id, { event: '333mbld', mbld: { solved, attempted }, penalty, timeMs, ts: Number(id.slice(1)) })
@@ -372,7 +403,7 @@ describe('shared timer history mutations and Web consumers', () => {
     expect(readFileSync(new URL('../app/[lang]/timer/_components/HistoryPanel.tsx', import.meta.url), 'utf8')).toContain('<TimerHistoryWorkspace');
     expect(historySource).toContain('<TimerHistoryRow');
     expect(historySource).toContain('filterTimerHistorySolves(solves');
-    expect(historySource).toContain('computeTimerHistoryTags(solves, rollingProjection)');
+    expect(historySource).toContain('computeTimerHistoryTags(solves, rollingProjection, tagSet)');
     expect(historySource).toContain('projectRollingStats(solves, visibleStatColumns)');
     expect(historySource).toContain('groupSolvesByLocalDay(filteredReversed)');
     expect(historySource).toContain('panelEvent && visibleStatColumns.length > 0 ? (');

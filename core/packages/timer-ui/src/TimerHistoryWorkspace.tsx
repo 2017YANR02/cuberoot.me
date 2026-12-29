@@ -352,7 +352,10 @@ export function TimerHistoryWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [solves, statColumnKey],
   );
-  const tagsById = useMemo(() => computeTimerHistoryTags(solves, rollingProjection), [solves, rollingProjection]);
+  // HIDDEN_ROW_TAGS suppresses both average badges. Only the tag filter
+  // can require an average not already computed for the visible columns.
+  const tagsById = useMemo(() => computeTimerHistoryTags(solves, rollingProjection, tagSet),
+    [solves, rollingProjection, tagSet]);
 
   const historyFilterResult = useMemo(() => filterTimerHistorySolves(solves, {
     query,

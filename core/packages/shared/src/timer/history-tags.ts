@@ -45,14 +45,22 @@ export function toggleTimerHistoryTag(
   return next;
 }
 
-/** Derived tags for one chronologically ordered event history. Never persist this map. */
+/** Derived tags for one chronologically ordered event history. Never persist this map.
+ * Omit averageFilters for a complete tag set. Compact rows hide rolling PB
+ * badges, so their caller only needs the averages used by active tag filters.
+ */
 export function computeTimerHistoryTags(
   history: readonly Solve[],
   projection?: RollingStatProjection,
+  averageFilters?: ReadonlySet<TimerHistoryTagId>,
 ): Map<string, readonly TimerHistoryTagId[]> {
   const tagsBySolveId = new Map<string, readonly TimerHistoryTagId[]>();
-  const ao5 = projection?.get('ao5') ?? rollingStatSeries(history, 'ao5');
-  const ao12 = projection?.get('ao12') ?? rollingStatSeries(history, 'ao12');
+  const average = (key: 'ao5' | 'ao12') => {
+    if (history[0]?.event === '333mbld' || (averageFilters && !averageFilters.has(`pb-${key}`))) return;
+    return projection?.get(key) ?? rollingStatSeries(history, key);
+  };
+  const ao5 = average('ao5');
+  const ao12 = average('ao12');
   let bestSingle = Infinity;
   let bestMbld: Solve | null = null;
 
@@ -82,8 +90,8 @@ export function computeTimerHistoryTags(
       }
     }
 
-    if (!isMbld && ao5[index]?.isPb) tags.push('pb-ao5');
-    if (!isMbld && ao12[index]?.isPb) tags.push('pb-ao12');
+    if (!isMbld && ao5?.[index]?.isPb) tags.push('pb-ao5');
+    if (!isMbld && ao12?.[index]?.isPb) tags.push('pb-ao12');
 
     tagsBySolveId.set(solve.id, tags);
   }
