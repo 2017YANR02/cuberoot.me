@@ -62,6 +62,19 @@ function fixture(overrides?: Partial<NetRoomState>) {
 }
 
 describe('native online rooms', () => {
+  it('arms immediately when hold delay is zero', async () => {
+    vi.useFakeTimers();
+    const { client, sessions } = fixture();
+    const net = createNativeTimerNetRoom({ client, sessions, restoreOnMount: false, settings: () => ({ holdMs: 0 }) });
+    try {
+      await net.create('333', { name: 'One' });
+      net.down(1);
+      expect(net.snapshot().phase).toBe('ready');
+      net.up(1);
+      expect(net.snapshot().phase).toBe('running');
+    } finally { net.dispose(); }
+  });
+
   it('creates, times, submits a result, changes the penalty, advances and leaves over the shared client', async () => {
     vi.useFakeTimers();
     const { client, fetcher, sessions } = fixture();

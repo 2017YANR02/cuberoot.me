@@ -1896,10 +1896,15 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || p.sheet || p.layoutEditing || !t.canUseCurrentScramble || this.data.generating) return;
       cancelHold(p); t.down();
-      if (t.state.phase === 'holding') p.holdTimer = setTimeout(() => {
-        t.dispatch({ type: 'hold-ready' }); refresh(p);
-        try { miniProgramApi().vibrateShort({ type: 'light' }); } catch { /* optional */ }
-      }, t.settings.holdMs);
+      if (t.state.phase === 'holding') {
+        const ready = () => {
+          p.holdTimer = undefined;
+          t.dispatch({ type: 'hold-ready' }); refresh(p);
+          try { miniProgramApi().vibrateShort({ type: 'light' }); } catch { /* optional */ }
+        };
+        if (t.settings.holdMs <= 0) ready();
+        else p.holdTimer = setTimeout(ready, t.settings.holdMs);
+      }
       refresh(p, true);
     },
     timerUp() { const p = this as unknown as NativePage; if (p.layoutEditing) return; cancelHold(p); p.nativeTimer?.up(); refresh(p, true); },

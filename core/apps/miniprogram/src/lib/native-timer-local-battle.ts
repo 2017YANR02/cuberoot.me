@@ -108,10 +108,13 @@ export function createNativeTimerLocalBattle(options: NativeTimerLocalBattleOpti
     }
     if (effect.effect === 'hold-started') {
       clearHold(effect.playerId);
-      holds.set(effect.playerId, setTimeout(() => {
+      const ready = () => {
         holds.delete(effect.playerId);
         playerTimer(effect.playerId, { type: 'hold-ready' });
-      }, settings().holdMs));
+      };
+      const delay = settings().holdMs;
+      if (delay <= 0) ready();
+      else holds.set(effect.playerId, setTimeout(ready, delay));
     } else if (effect.effect === 'hold-cancelled' || effect.effect === 'run-started') clearHold(effect.playerId);
   }
 

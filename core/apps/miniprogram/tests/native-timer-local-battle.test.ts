@@ -16,6 +16,20 @@ function memory() {
 }
 
 describe('native local battle', () => {
+  it('arms immediately when hold delay is zero', async () => {
+    vi.useFakeTimers();
+    const { storage } = memory();
+    const battle = createNativeTimerLocalBattle({ storage, requestScramble: async () => ({ scramble: 'R U' }),
+      settings: () => ({ holdMs: 0 }) });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      battle.down(0);
+      expect(battle.snapshot().players[0].phase).toBe('ready');
+      battle.up(0);
+      expect(battle.snapshot().players[0].phase).toBe('running');
+    } finally { battle.dispose(); }
+  });
+
   it('pairs independent touches, stores both attempts once and edits penalties in the same round', async () => {
     vi.useFakeTimers();
     let now = 1000;

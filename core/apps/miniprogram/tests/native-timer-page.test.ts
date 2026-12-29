@@ -125,6 +125,7 @@ function fixture(useWca = false, now?: () => number, solutionHints = true) {
     chooseDifficultyMethod(event: WechatMiniprogram.TouchEvent): void;
     chooseDifficultyStage(event: WechatMiniprogram.TouchEvent): void;
     saveDifficulty(): void;
+    timerDown(): void;
     timerUp(): void;
     stageTouch(event: WechatMiniprogram.TouchEvent): void;
     pageTimerTouch(event: WechatMiniprogram.TouchEvent): void;
@@ -364,6 +365,19 @@ describe('native timer source sheet lifecycle', () => {
       vi.clearAllTimers();
       vi.useRealTimers();
     }
+  });
+
+  it('arms a zero-delay solo tap before the finger lifts', () => {
+    const { page, timer } = fixture();
+    try {
+      timer.settings.holdMs = 0;
+      timer.setManualScrambles('R U');
+      page.data.generating = false;
+      page.timerDown();
+      expect(timer.state.phase).toBe('ready');
+      page.timerUp();
+      expect(timer.state.phase).toBe('running');
+    } finally { timer.dispose(); }
   });
 
   it('uses empty stage space to time while ignoring controls and cancelling a swipe', () => {

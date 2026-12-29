@@ -163,7 +163,9 @@ export function createNativeTimerNetRoom(options: NativeTimerNetRoomOptions = {}
     if (changed.effects.includes('hold-cancelled') || changed.effects.includes('run-started')) clearHold();
     if (changed.effects.includes('hold-started')) {
       clearHold();
-      hold = setTimeout(() => { hold = undefined; dispatch({ type: 'hold-ready' }); }, settings().holdMs);
+      const delay = settings().holdMs;
+      if (delay <= 0) return dispatch({ type: 'hold-ready' });
+      hold = setTimeout(() => { hold = undefined; dispatch({ type: 'hold-ready' }); }, delay);
     }
     if (timer.phase === 'inspecting' && before.phase !== 'inspecting') void postStatus('inspecting', true);
     if (changed.effects.includes('run-started')) {
