@@ -575,18 +575,40 @@ private struct WatchScrambleText: View {
             return text
         }
         guard let hint = guidance.hint else { return AttributedString(scramble) }
-        var parts: [(String, Color)] = hint.done.map { ($0, Color(uiColor: .lightGray)) }
-        if let current = hint.current { parts.append((current, .green)) }
-        parts += hint.pending.map { ($0, .primary) }
         var text = AttributedString()
-        for (index, part) in parts.enumerated() {
-            var token = AttributedString((index == 0 ? "" : " ") + part.0)
-            token.foregroundColor = part.1
+        func append(_ move: String, _ color: Color, remaining: String? = nil) {
+            if !text.characters.isEmpty { text.append(AttributedString(" ")) }
+            var token = AttributedString(move)
+            if let remaining, move.hasSuffix("2"), remaining != move {
+                // Keep both monospaced columns when only a clockwise turn remains.
+                token = AttributedString(remaining + (remaining.count == 1 ? "\u{2007}" : ""))
+            }
+            token.foregroundColor = color
             text.append(token)
+        }
+        if let moves = hint.displayMoves {
+            for step in moves {
+                switch step.state {
+                case "done": append(step.move, Color(uiColor: .lightGray))
+                case "correction": append(step.move, .red, remaining: step.token)
+                case "current": append(step.move, .green, remaining: step.token)
+                default: append(step.move, .primary)
+                }
+            }
+        } else {
+            for move in hint.done { append(move, Color(uiColor: .lightGray)) }
+            if let current = hint.current { append(current, .green, remaining: hint.currentRemaining) }
+            for move in hint.pending { append(move, .primary) }
         }
         return text
     }
-    var body: some View { Text(content) }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        let display = content
+        Text(display)
+            .contentTransition(.opacity)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: display)
+    }
 }
 
 private extension WatchTimerSlot {

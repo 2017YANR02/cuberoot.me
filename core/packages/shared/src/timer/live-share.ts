@@ -116,6 +116,7 @@ function parseGuidance(v: unknown): TimerLiveState['guidance'] {
       && text(m.move, 32) && text(m.token, 32) && ['done', 'current', 'pending', 'correction'].includes(String(m.state))))) return;
   return { correctionActive: v.correctionActive, match: v.match, hint: {
     done: h.done, pending: h.pending, current: h.current, complete: h.complete,
+    ...(text(h.currentRemaining, 2) && { currentRemaining: h.currentRemaining }),
     ...(h.corrections !== undefined && { corrections: h.corrections as string[] }),
     ...(Array.isArray(h.displayMoves) && { displayMoves: h.displayMoves.map(m => ({ id: m.id, move: m.move, token: m.token, state: m.state })) }),
   } };

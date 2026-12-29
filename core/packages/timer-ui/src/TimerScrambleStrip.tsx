@@ -9,7 +9,6 @@ import {
   type SmartCubeScrambleHint,
   type SmartCubeScrambleDisplayMove as HintMove,
   type SmartCubeScrambleDisplayState,
-  type SmartCubeScrambleMoveState as ScrambleMoveState,
 } from '@cuberoot/shared/smart-cube/scramble-hint';
 import type { TimerScrambleStatusKind } from '@cuberoot/shared/timer';
 import {
@@ -96,7 +95,10 @@ function useHintMoves(hint: TimerScrambleHint | null, scramble?: string): HintMo
   return projection.moves;
 }
 
-function ScrambleMove({ move, state }: { move: string; state: ScrambleMoveState }) {
+function ScrambleMove({ move, token, state }: HintMove) {
+  const double = move.length === 2 && move.endsWith('2');
+  const partial = double && (state === 'current' || state === 'correction')
+    && (token === move[0] || token === move[0] + "'");
   const previous = useRef(state);
   const completing = useRef<'current' | 'correction' | null>(null);
   if (previous.current !== state) {
@@ -105,7 +107,12 @@ function ScrambleMove({ move, state }: { move: string; state: ScrambleMoveState 
   }
   useLayoutEffect(() => { previous.current = state; }, [state]);
   return <span className="scramble-move" data-hint={state} data-completing={completing.current ? true : undefined}
-    data-correction-completing={completing.current === 'correction' || undefined}>{move}</span>;
+    data-correction-completing={completing.current === 'correction' || undefined}
+    data-remaining={partial ? token : undefined}>
+    {double ? <>{move[0]}<span className="scramble-turn-suffix">
+      <span aria-hidden={partial || undefined}>2</span>
+    </span></> : move}
+  </span>;
 }
 
 /**
@@ -120,11 +127,11 @@ export function TimerScrambleHintText({ hint, tailExtra }: TimerScrambleHintText
 function ScrambleHintMoves({ moves, tailExtra }: { moves: HintMove[]; tailExtra?: ReactNode }) {
   return (
     <>
-      {moves.map(({ id, move, state }, index) => {
+      {moves.map((move, index) => {
         const isLast = index === moves.length - 1;
-        const node = <ScrambleMove move={move} state={state} />;
+        const node = <ScrambleMove {...move} />;
         return (
-          <Fragment key={id}>
+          <Fragment key={move.id}>
             {index > 0 ? ' ' : null}
             {isLast
               ? <span className="scramble-copied-tail">{node}{tailExtra}</span>

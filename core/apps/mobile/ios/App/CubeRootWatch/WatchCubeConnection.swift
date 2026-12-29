@@ -7,7 +7,14 @@ import WatchJS
 final class WatchCubeConnection: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     struct Device: Identifiable { let id: UUID; let name: String }
     struct ScrambleGuidance: Decodable {
-        struct Hint: Decodable { let done: [String]; let current: String?; let pending: [String] }
+        struct Hint: Decodable {
+            struct Move: Decodable { let move: String; let token: String; let state: String }
+            let done: [String]
+            let current: String?
+            let currentRemaining: String?
+            let pending: [String]
+            let displayMoves: [Move]?
+        }
         let contextId: String
         let matched: Bool?
         let hint: Hint?

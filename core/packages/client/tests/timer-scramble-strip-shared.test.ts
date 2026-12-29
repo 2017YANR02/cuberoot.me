@@ -65,8 +65,9 @@ describe('shared TimerScrambleStrip', () => {
     expect(originalNodes[1].dataset.hint).toBe('done');
     expect(originalNodes[1].dataset.completing).toBe('true');
     expect(originalNodes[1].dataset.correctionCompleting).toBe('true');
-    // A split half turn keeps L2 displayed until both quarters are done.
+    // Keep the L2 slot while the visible instruction counts down.
     render({ hint: { done: ['R'], corrections: ['L'], current: 'U', pending: ['B'], complete: false } });
+    expect(originalNodes[2].dataset.remaining).toBe('L');
     expect(originalNodes[2].textContent).toBe('L2');
     expect(originalNodes[2].dataset.hint).toBe('correction');
     render({ hint: { done: ['R'], current: 'U', pending: ['B'], complete: false } });
@@ -109,14 +110,43 @@ describe('shared TimerScrambleStrip', () => {
     expect(strip.querySelector('.scramble-moves')?.textContent).toBe('D F2');
   });
 
-  it('keeps the normal half-turn text stable while an intervening correction completes', () => {
-    const strip = render({ scramble: 'R2 U', hint: { done: [], current: 'R2', pending: ['U'], complete: false } });
-    const normal = strip.querySelector('.scramble-move');
-    render({ scramble: 'R2 U', hint: { done: [], corrections: ["F'"], current: 'R', pending: ['U'], complete: false } });
-    expect(strip.querySelectorAll('.scramble-move')[1]).toBe(normal);
-    expect(normal?.textContent).toBe('R2');
-    render({ scramble: 'R2 U', hint: { done: [], current: 'R2', pending: ['U'], complete: false } });
-    expect(strip.querySelector('.scramble-moves')?.textContent).toBe("F' R2 U");
+  it.each(['B', "B'"])('keeps the remaining %s through a split red correction and a restart', quarter => {
+    const scramble = 'B2 R2';
+    const controller = createSmartCubeGuidanceController({ solve: async () => null });
+    controller.setConnected(true);
+    controller.setContext({ id: 1, scramble, targetFacelets: smartCubeTargetFacelets(scramble)! });
+    let facelets = SOLVED_3X3;
+    const turn = (move: string) => {
+      facelets = cubeMove(facelets, move);
+      render({ scramble, ...controller.observe(facelets, move).state });
+    };
+    const strip = render({ scramble, ...controller.syncFacelets(facelets) });
+    const normal = strip.querySelector<HTMLElement>('.scramble-move')!;
+    turn(quarter);
+    expect(normal.dataset.remaining).toBe(quarter);
+    expect(normal.textContent).toBe('B2');
+    turn('U');
+    turn('U');
+    const undo = strip.querySelector<HTMLElement>('[data-hint="correction"]')!;
+    expect(undo.textContent).toBe('U2');
+    turn("U'");
+    expect(undo.textContent).toBe('U2');
+    expect(undo.dataset.remaining).toBe("U'");
+    expect(strip.querySelector('[data-hint="current"]')).toBe(normal);
+    expect(normal.dataset.remaining).toBe(quarter);
+    turn("U'");
+    expect(undo.textContent).toBe('U2');
+    expect(undo.dataset.remaining).toBeUndefined();
+    expect(normal.dataset.remaining).toBe(quarter);
+    turn(quarter === 'B' ? "B'" : 'B');
+    expect(normal.textContent).toBe('B2');
+    expect(normal.dataset.remaining).toBeUndefined();
+    turn(quarter);
+    turn(quarter);
+    expect(normal.dataset.hint).toBe('done');
+    expect(normal.textContent).toBe('B2');
+    expect(strip.querySelector('[data-hint="current"]')?.textContent).toBe('R2');
+    controller.dispose();
   });
 
   it('retains completed correction and normal moves when a GAN batch ends with a new error', () => {

@@ -8,6 +8,27 @@
 .scramble-move[data-hint='pending'] { color: var(--scramble-fg, var(--foreground)); }
 .scramble-move[data-hint='correction'] { color: var(--destructive); transform: scale(1.12); }
 .scramble-move[data-hint='current'] { color: var(--signal-success, #5aac7e); transform: scale(1.12); }
+/* The face and 2 always occupy their original columns. Fade just the suffix
+   so a fast pair of sensor events never flashes a re-centred letter. */
+.scramble-turn-suffix { position: relative; }
+.scramble-turn-suffix > span { transition: opacity 140ms ease-out; }
+.scramble-turn-suffix::after {
+  content: "'";
+  position: absolute;
+  left: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 120ms ease-out, visibility 120ms;
+}
+.scramble-move[data-remaining] .scramble-turn-suffix > span {
+  opacity: 0;
+  transition-delay: 60ms;
+}
+.scramble-move[data-remaining$="'"] .scramble-turn-suffix::after {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 60ms;
+}
 .scramble-move[data-hint='done'][data-completing] {
   transition: transform 160ms ease-out;
   animation: scramble-move-complete 140ms ease-out both;
@@ -18,6 +39,7 @@
   100% { color: var(--scramble-done-fg); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .scramble-turn-suffix::after, .scramble-turn-suffix > span { transition: none !important; }
   .scramble-move { transition: none; }
   .scramble-move[data-hint='done'][data-completing] { animation: none; transition: none; }
 }

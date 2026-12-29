@@ -21,6 +21,8 @@ export interface SmartCubeScrambleHint {
   /** Stable display history, including completed undo turns; never used for cube state or storage. */
   displayMoves?: SmartCubeScrambleDisplayMove[];
   current: string | null;
+  /** The last quarter of a split 180° move, in the displayed orientation. */
+  currentRemaining?: string;
   pending: string[];
   complete: boolean;
 }
@@ -29,7 +31,7 @@ export type SmartCubeScrambleMoveState = 'done' | 'correction' | 'current' | 'pe
 export interface SmartCubeScrambleDisplayMove {
   id: number;
   move: string;
-  /** Live remaining turn; a split half turn keeps its original display text. */
+  /** Live remaining turn. The original move still determines the slot width. */
   token: string;
   state: SmartCubeScrambleMoveState;
 }
@@ -40,7 +42,10 @@ function hintMoves(hint: SmartCubeScrambleHint): Omit<SmartCubeScrambleDisplayMo
     ...(hint.corrections ?? []).map(move => ({ move, state: 'correction' as const })),
     ...(hint.current === null ? [] : [{ move: hint.current, state: 'current' as const }]),
     ...hint.pending.map(move => ({ move, state: 'pending' as const })),
-  ].map(move => ({ ...move, token: move.move }));
+  ].map(move => ({
+    ...move,
+    token: move.state === 'current' ? hint.currentRemaining ?? move.move : move.move,
+  }));
 }
 
 export interface SmartCubeScrambleDisplayState {
@@ -78,8 +83,11 @@ export function projectSmartCubeScrambleDisplay(
       const newMove = after[after.length - 1 - common];
       const sameNormalFace = oldMove.state !== 'correction' && newMove.state !== 'correction'
         && oldMove.token[0] === newMove.token[0];
-      const partialCorrection = oldMove.state === 'correction' && newMove.state === 'correction'
-        && oldMove.token.endsWith('2') && oldMove.token[0] === newMove.token[0];
+      // Undoing the first quarter may restore the full red turn. A merged
+      // correction can also return directly to the original green quarter.
+      const partialCorrection = oldMove.state === 'correction' && oldMove.move.endsWith('2')
+        && (newMove.state === 'correction' || newMove.state === 'current')
+        && oldMove.move[0] === newMove.token[0];
       if (oldMove.token !== newMove.token && !sameNormalFace && !partialCorrection) break;
       common++;
     }
@@ -186,7 +194,7 @@ function scrambleProgress(
     currentFacelets = cubeMove(currentFacelets, turn.token);
   }
   if (next < 0) return null;
-  const hint = {
+  const hint: SmartCubeScrambleHint = {
     done: turns.slice(0, next).map((turn) => turn.displayToken),
     current: next < turns.length ? turns[next].displayToken : null,
     pending: turns.slice(next + 1).map((turn) => turn.displayToken),
@@ -195,6 +203,7 @@ function scrambleProgress(
   const remaining = turns.slice(next).map((turn) => turn.displayToken);
   if (partial && remaining.length) {
     remaining[0] = turnToken(remaining[0][0], ((turns[next].quarters - partial + 4) % 4) as 1 | 2 | 3);
+    if (turns[next].quarters === 2) hint.currentRemaining = remaining[0];
   }
   return { hint, remaining };
 }
