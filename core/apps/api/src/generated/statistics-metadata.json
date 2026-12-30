@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "ef745230559d4930e46cc4ef1b20a01464375a0531c39ec32cff68ace7945145",
+  "version": "40795cb9255df9558d121251539e4cca5e4529432ecae2f1f1544a7894bb227f",
   "coverage": {
     "level": "registered-families",
     "statement": "Returns all registered main families including dependencies, not proof that every costly statistic or experimental solver has been enumerated.",
@@ -33,12 +33,12 @@
   "provenance": [
     {
       "path": ".github/workflows/stats.yml",
-      "sha256": "fbfd6977180092f7db18fb874cc832d19c5e95a222688f2dd49011423017eddf",
+      "sha256": "638149c7b5814483b4e3a2c2ce6f8c1b1a93f8cbbf3b378d88b78ee3038043db",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/.github/workflows/stats.yml"
     },
     {
       "path": "core/jobs/stats-build/src/bin/compute_all.ts",
-      "sha256": "28512969889a3ea2920f40d50595b08e00e8b2dd8449ca3f2bdda53977e02fd1",
+      "sha256": "c5eec86349747b2c4cf7aa93b535b32cc1588d5aabcbdb730651d6ac95a3ea98",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/core/jobs/stats-build/src/bin/compute_all.ts"
     },
     {
@@ -48,7 +48,7 @@
     },
     {
       "path": "core/jobs/stats-build/src/bin/sor_over_time_build.ts",
-      "sha256": "65369e9d6998bc8131d6f643cb8ef1bc581077e0a08de49f303db8c9c45494a2",
+      "sha256": "f020698f0613c96f7ded2f53467498c9ece8765bed84f2e11420d58c424ee0cd",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/core/jobs/stats-build/src/bin/sor_over_time_build.ts"
     },
     {
@@ -58,7 +58,7 @@
     },
     {
       "path": "core/package.json",
-      "sha256": "e1aa3be59c8cfc128454bf02e1c5c3f18893900e2dfdb212d8f9d3a2d858782e",
+      "sha256": "81c8099064d983310045dac0e06442b394e48f05d3161af62fdc0e9421fa4ed0",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/core/package.json"
     },
     {
@@ -73,12 +73,12 @@
     },
     {
       "path": "docs/contributing/compute.md",
-      "sha256": "525921e43287cd56b0b5923d02eac7c87bc871351eb505fb8e4b0794f83a2ad8",
+      "sha256": "9c9f50ff8158f523d1f27d6b69691c13ad1f3f3538cef0d954ed04cac98debe9",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/docs/contributing/compute.md"
     },
     {
       "path": "docs/data/artifacts/generated-artifacts.json",
-      "sha256": "ab4a945cb5e1730993b0a3bf0301ac21863fdeca784ad21db4de69089a923df1",
+      "sha256": "9b210b1f32b0daf47783f5d3655833c631a2dc9d3eba6debfeb9a2bdcf09bb21",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/docs/data/artifacts/generated-artifacts.json"
     },
     {
@@ -98,17 +98,17 @@
     },
     {
       "path": "scripts/stats/shared-publication-baseline.ts",
-      "sha256": "52f7e23f8e145df75a70b44509dce687dea1702f4453be6828ef1b2ec1e9a5e0",
+      "sha256": "22c9eec53988bf1e83f2e7995d0c9281f99fc58d026232e149b362b477106b6c",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/scripts/stats/shared-publication-baseline.ts"
     },
     {
       "path": "scripts/stats/update-local.ts",
-      "sha256": "ced4b981ad7b8ec3565994e6df10a9859fbfe158dce5496a7875f2bbd5548d2f",
+      "sha256": "104a1819b76b6c2e8864b693e345db2008f4504e000674d6e15993269247c8aa",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/scripts/stats/update-local.ts"
     },
     {
       "path": "scripts/stats/update-published.ts",
-      "sha256": "2029a5875485e691289d42094cd47a8741ee204f7f5200aa8f6637e3e89f895a",
+      "sha256": "5d04d7e4681da465b628cc4b0ef4285dc14ad19de1c29ff5ce3e67fb02dc75de",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/scripts/stats/update-published.ts"
     },
     {
@@ -180,6 +180,7 @@
         }
       },
       "heavyStatIds": [
+        "longest_wait_to_break_pr",
         "longest_streak_of_podiums",
         "longest_streak_of_personal_records",
         "wr_dominance",
