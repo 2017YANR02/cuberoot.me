@@ -12,7 +12,7 @@ import {
   snapAllowed,
   trainerDepthBounds,
 } from '@cuberoot/puzzle-solvers/cross-trainer/reach';
-import { normalizeTimerColorSubsetKey } from './color-subsets';
+import { DEFAULT_TIMER_COLOR_SUBSET, normalizeTimerColorSubsetKey } from './color-subsets';
 import { dataVariantOfStage, methodStageLabel, uiStagesOf, uiVariantOf, uiVariantOptions } from './scramble-variants';
 
 export { EO_AXIS_LABELS };
@@ -39,7 +39,7 @@ export const DEFAULT_TIMER_RANDOM_DIFFICULTY_SETTINGS: TimerRandomDifficultySett
   genDiffOn: false,
   genDiffVariant: 'std',
   genDiffStage: 'cross',
-  genDiffColors: 'BGORWY',
+  genDiffColors: DEFAULT_TIMER_COLOR_SUBSET,
   genDiffSlot: TIMER_RANDOM_DIFFICULTY_BEST_SLOT,
   genDiffEoAxis: 'best',
   genDiffSteps: [],

@@ -48,6 +48,7 @@ function SolverViewSelect({ view, onViewChange, language }: ViewProps & { langua
 }
 
 export interface TimerSolverPanelProps {
+  commandMenu?: import('./native-timer-menu').NativeTimerMenu;
   solutionsFooter?: ReactNode;
   renderStudyLink?: ScrambleStatisticsProps['renderLink'];
   suppressRail?: boolean;
@@ -220,6 +221,7 @@ export default function TimerSolverPanel({
   onBlockingChange,
   dockSelection,
   resultsPanelOpen = false,
+  commandMenu,
   suppressRail = false,
   autoCollapseOnReady = false,
   autoOpenOnSolve = 0,
@@ -363,7 +365,25 @@ export default function TimerSolverPanel({
     <SolverStudyLinkContext.Provider value={renderStudyLink}>
       {triggerSlot && createPortal(
         <SolverLightTrigger label={title} expanded={open || sheetOpen}
-          onClick={() => { if (sheetOpen) closeSolutions(); else toggle(); }} />, triggerSlot)}
+          onClick={async anchor => {
+            if (!commandMenu) { if (sheetOpen) closeSolutions(); else toggle(); return; }
+            const id = await commandMenu(anchor, { selected: open || sheetOpen ? view : undefined, groups: [
+              { label: '', items: [
+                { id: 'solutions', label: title },
+                { id: 'steps', label: tr(STEP_TITLE) },
+              ] },
+              { label: '', items: [
+                ...(isDesktopRail && !sheetOpen ? [{ id: 'fullscreen', label: layoutActionLabel }] : []),
+                ...(open || sheetOpen ? [{ id: 'close', label: tr({ zh: '关闭解法', en: 'Close solutions' }) }] : []),
+              ] },
+            ].filter(group => group.items.length) });
+            if (id === 'close') closeSolutions();
+            if (id === 'fullscreen') expandFullscreen();
+            if (id === 'solutions' || id === 'steps') {
+              setView(id);
+              if (!open && !sheetOpen) toggle();
+            }
+          }} />, triggerSlot)}
       {((isDesktopRail && open) || !triggerSlot) && <aside className={`solver-panel timer-no-selection${isDesktopRail ? '' : ' surface-chrome'}`} data-open={open} data-layout={isDesktopRail ? 'rail' : 'trigger'} data-no-timer>
         {/* display:contents 兜底(见 shell.css):除「桌面左栏已展开」外,头部仍是
             单独一颗 pill,加这层不改任何现有形态。 */}

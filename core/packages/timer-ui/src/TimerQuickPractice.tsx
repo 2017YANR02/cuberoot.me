@@ -57,7 +57,7 @@ export function TimerQuickPractice({ language, settings, source, onDifficulty, d
       <span>{{ zh: '训练', en: 'Practice' }[language]}</span>
     </button>
     <TimerMenuPresence>{open && !disabled && <TimerToolbarDialog anchorRef={anchorRef} title={title}
-      className="timer-quick-panel" onClose={() => changeOpen(false, 'outside')}>
+      className="timer-quick-panel" placement="above" onClose={() => changeOpen(false, 'outside')}>
       <header className="timer-room-dialog-head">
         <h2>{title}</h2>
         <button type="button" aria-label={difficultyCloseLabel[language]} onClick={() => changeOpen(false, 'clear')}>

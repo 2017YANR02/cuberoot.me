@@ -2,6 +2,7 @@ import {
   DEFAULT_TIMER_RANDOM_DIFFICULTY_SETTINGS, timerRandomDifficultyStagesOf, timerRandomDifficultyUiModel,
   type TimerRandomDifficultySettings,
 } from './random-difficulty';
+import { DEFAULT_TIMER_COLOR_SUBSET } from './color-subsets';
 import { timerInclusiveRange, type TimerWcaDifficultySettings } from './wca-difficulty';
 
 /** Breakpoints are in optimal moves, independent of the current scramble source.
@@ -41,7 +42,7 @@ export function quickCrossSelection(source: string, saved: TimerWcaDifficultySet
   const active = wca ? saved.wcaDifficultyOn && saved.wcaDiffVariant === 'std'
     : source === 'random' && saved.genDiffOn && saved.genDiffVariant === 'std';
   const stage = TIMER_CROSS_STAGES.find(item => item.id === (wca ? saved.wcaDiffStage : saved.genDiffStage))?.id;
-  if (!active || !stage) return { stage: 'cross', colors: 'WY', level: null };
+  if (!active || !stage) return { stage: 'cross', colors: DEFAULT_TIMER_COLOR_SUBSET, level: null };
   const colors = wca ? saved.wcaDiffColors : saved.genDiffColors;
   const steps = wca ? saved.wcaDiffSteps : saved.genDiffSteps;
   return { stage, colors, level: timerCrossLevel(stage, steps, wca ? undefined : allowedDepths(stage, colors)) };

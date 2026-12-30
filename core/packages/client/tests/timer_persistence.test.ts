@@ -303,7 +303,7 @@ describe('shared timer persistence schema', () => {
       wcaDifficultyOn: false,
       wcaDiffVariant: 'std',
       wcaDiffStage: 'cross',
-      wcaDiffColors: 'BGORWY',
+      wcaDiffColors: 'WY',
       wcaDiffSteps: [],
       wcaDiffMerged: true,
     });

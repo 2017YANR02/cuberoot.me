@@ -105,7 +105,6 @@
     width: calc(100vw - 16px);
     padding-inline: clamp(8px, 2.5vw, 20px);
   }
-  .timer-quick-panel section + section { margin-top: clamp(14px, 2.5vh, 24px); }
   .timer-quick-grid button {
     justify-content: center;
     min-height: clamp(84px, 22vw, 100px);

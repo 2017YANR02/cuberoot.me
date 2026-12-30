@@ -21,7 +21,7 @@ const catalog = {
     sets: {
       wca: {
         variants: {
-          std: { data: { cross: { BGORWY: { min: 4, max: 8 } } } },
+          std: { data: { cross: { WY: { min: 4, max: 8 } } } },
         },
       },
     },
@@ -226,11 +226,12 @@ describe('shared WCA difficulty UI', () => {
     await open();
     const colors = document.querySelector<HTMLButtonElement>('.subset-picker-mode')!;
     await act(async () => colors.click());
-    await act(async () => document.querySelector<HTMLButtonElement>('.subset-picker-panel button[aria-label="White+Yellow"]')!.click());
+    expect(document.querySelector('.subset-picker-panel [aria-pressed="true"]')?.getAttribute('aria-label')).toBe('White+Yellow');
+    await act(async () => document.querySelector<HTMLButtonElement>('.subset-picker-panel button[aria-label="White"]')!.click());
     await choose('Standard', 'XC');
     expect(JSON.parse(host.querySelector('output')!.textContent!).wcaDiffStage).toBe('cross');
     await apply();
-    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({ wcaDiffColors: 'WY', wcaDiffStage: 'xcross' });
+    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({ wcaDiffColors: 'W', wcaDiffStage: 'xcross' });
     await open();
     await choose('Scramble length');
     expect(document.querySelector('select[aria-label="Stage"]')).toBeNull();

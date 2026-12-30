@@ -95,7 +95,7 @@ describe('shared random-difficulty timer UI', () => {
     await act(async () => white.click());
     await choose('Standard', 'XC');
     expect(document.querySelector('button[aria-label="F2L slot"]')).not.toBeNull();
-    expect(JSON.parse(host.querySelector('output')!.textContent!).genDiffColors).toBe('BGORWY');
+    expect(JSON.parse(host.querySelector('output')!.textContent!).genDiffColors).toBe('WY');
     await apply();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({ genDiffColors: 'W', genDiffStage: 'xcross' });

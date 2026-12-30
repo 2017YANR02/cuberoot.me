@@ -547,7 +547,7 @@
   z-index: 2;
 }
 .trainer-more-trigger { display: none; }
-.trainer-more-panel { display: contents; }
+.trainer-more, .trainer-more-panel { display: contents; }
 @container practice-bar (max-width: 680px) {
   .timer-training-workspace .timer-training-workspace__toolbar[data-has-settings] .timer-training-workspace__navigation {
     --timer-toolbar-heading: 20px;
@@ -586,6 +586,14 @@
     min-inline-size: var(--practice-tap);
     justify-content: center;
   }
+  /* The host has already inset the toolbar. Anchor to the actual tap target. */
+  .trainer-more {
+    display: flex;
+    position: relative;
+    flex: none;
+    align-items: center;
+    min-block-size: 48px;
+  }
   .trainer-more-trigger {
     display: inline-flex;
     align-items: center;
@@ -600,7 +608,7 @@
   .trainer-more-panel[data-open] {
     /* anchored-panel: clamped (toolbar width and remaining viewport height). */
     position: absolute;
-    inset-inline-end: max(6px, var(--sar, env(safe-area-inset-right)));
+    inset-inline-end: 0;
     top: 100%;
     display: flex;
     flex-wrap: wrap;

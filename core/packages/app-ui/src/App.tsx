@@ -147,6 +147,7 @@ import {
   TIMER_EVENT_PICKER_GROUPS,
   TIMER_MANUAL_SCRAMBLE_EMPTY_COPY,
   TIMER_SCRAMBLE_CLICK_TITLE_COPY,
+  TIMER_SETTING_ACTION_CATEGORY,
   TIMER_SETTING_CATEGORY_CONTRACTS,
   WCA_SCRAMBLE_222_TYPES,
   CloudOptimalScrambleHttpError,
@@ -858,6 +859,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     competition: '',
   });
   const windowsWebView = host.nativePlatform === 'windows';
+  const needsColdEntryRecovery = useCallback((surface: WebSurface) => (
+    windowsWebView || (host.nativePlatform === 'android' && surface === 'chat')
+  ), [host.nativePlatform, windowsWebView]);
   const retriedEntries = useRef(new Set<WebSurface>());
   const webHandshakeRetryRef = useRef<Record<WebSurface, (() => void) | null>>({
     account: null,
@@ -926,17 +930,20 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     () => timerPhaseRef.current === 'running' || practiceRunning.current || battleModeActiveRef.current,
   );
   const [difficultyOpen, setDifficultyOpen] = useState(false);
-  const topbarPickerOpen = openOverlay === TIMER_OVERLAY_IDS.practiceContent
+  const anchoredPickerOpen = openOverlay === TIMER_OVERLAY_IDS.quickPractice
+    || openOverlay === TIMER_OVERLAY_IDS.practiceContent
     || openOverlay === TIMER_OVERLAY_IDS.practiceMethod
     || openOverlay === TIMER_OVERLAY_IDS.puzzlePicker
     || openOverlay === TIMER_OVERLAY_IDS.scrambleSource
     || openOverlay === TIMER_OVERLAY_IDS.smartCubeDevice
     || openOverlay === TIMER_OVERLAY_IDS.smartTimerDevice;
+  const commandMenu = host.nativePlatform === 'macos' ? timerMenu : undefined;
+  const [reviewSource, setReviewSource] = useState<'record' | 'file'>('record');
   const videoReviewOpen = openOverlay === TIMER_OVERLAY_IDS.videoReview;
   const [localReviewDialogVisible, setLocalReviewDialogVisible] = useState(false);
   const videoReviewCoversNavigation = videoReviewOpen && (!host.videoReviewProcessing || localReviewDialogVisible);
   // The review covers the timer instead of changing its navigation clearance.
-  const timerCoversNavigation = timerPanelBlocking || (openOverlay !== null && !topbarPickerOpen && !videoReviewOpen);
+  const timerCoversNavigation = timerPanelBlocking || (openOverlay !== null && !anchoredPickerOpen && !videoReviewOpen);
   const openOverlayRef = useRef<TimerOverlayId | null>(openOverlay);
   const [linkedSolver, setLinkedSolver] = useState<URLSearchParams | null>(null);
   useEffect(() => {
@@ -2619,21 +2626,22 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   // Only replace an unconfirmed entry. Never replay an in-page action or an account handoff.
   const retryInitialEntry = useCallback((surface: WebSurface) => {
-    if (!windowsWebView) return surface === 'tools' && recoverToolsHome();
+    if (!needsColdEntryRecovery(surface)) return surface === 'tools' && recoverToolsHome();
     if (retriedEntries.current.has(surface) || webSurfaceLoadedRef.current[surface]
       || webBridgeReadyRef.current[surface] || (surface === 'account' && accountHandoffRetriedRef.current)) return false;
     retriedEntries.current.add(surface);
     retryWebSurface(surface, true);
     return true;
-  }, [windowsWebView, recoverToolsHome, retryWebSurface]);
+  }, [needsColdEntryRecovery, recoverToolsHome, retryWebSurface]);
 
   const beginWebSurfaceHandshake = useCallback((surface: WebSurface, entryLoaded = false) => {
     clearWebSurfaceHandshake(surface);
     if (connection !== 'online') return;
+    const coldEntry = needsColdEntryRecovery(surface);
     webHandshakeRetryRef.current[surface] = startWebSurfaceHandshake(
       () => postWebSurfaceInit(surface),
       MOBILE_EMBED_INIT_RETRY_MS,
-      windowsWebView ? 30_000 / MOBILE_EMBED_INIT_RETRY_MS : MOBILE_EMBED_INIT_RETRIES,
+      coldEntry ? 30_000 / MOBILE_EMBED_INIT_RETRY_MS : MOBILE_EMBED_INIT_RETRIES,
       () => {
         if (webBridgeReadyRef.current[surface] || webSurfaceLoadedRef.current[surface]
           || (surface === 'account' && !isAccountDetailsPage(accountPageRef.current))) return;
@@ -2641,8 +2649,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         setWebSurfaceStatus((current) => current[surface] === 'loading'
           ? { ...current, [surface]: 'error' } : current);
       },
-      // A separate policy request can time out during WebView2 cold start even when the page succeeds.
-      !windowsWebView && entryLoaded && surface !== 'account' ? {
+      // A slow Android chat or WebView2 entry can succeed even when the independent policy probe fails.
+      !coldEntry && entryLoaded && surface !== 'account' ? {
         origin: SITE_ORIGIN,
         onUnavailable: () => {
           if (webBridgeReadyRef.current[surface]) return;
@@ -2653,7 +2661,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         },
       } : undefined,
     );
-  }, [clearWebSurfaceHandshake, connection, postWebSurfaceInit, retryInitialEntry, windowsWebView]);
+  }, [clearWebSurfaceHandshake, connection, postWebSurfaceInit, retryInitialEntry, needsColdEntryRecovery]);
 
   const recoverAccountHandoff = useCallback(() => {
     if (accountHandoffRetriedRef.current || !authSessionRef.current) return false;
@@ -6626,7 +6634,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         event={activeEvent} scramble={scramble} mode={store?.settings.cnMode ?? 'none'} language={language}
         onBlockingChange={setSolverBlocking} onDismissChange={registerSolverDismiss} />
     : hasStageSolver ? <Suspense fallback={null}>
-    <StageSolverDialog renderLink={(path, label, content) => renderToolsLink(path, content, { 'aria-label': label })}
+    <StageSolverDialog commandMenu={commandMenu} renderLink={(path, label, content) => renderToolsLink(path, content, { 'aria-label': label })}
       official={scrambleSource === 'wca' ? currentReal : null} suppressRail={timer.machine.phase === 'running' && !idleSolverWide.current && !foldPaneVisible} dockSelection={foldPaneVisible ? {
         open: foldSolverOpen,
         select: selectFoldSolver,
@@ -6727,7 +6735,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
 
 
-      {videoReviewOpen && <Suspense fallback={null}><InstalledTimerVideoReview retryInitialLoad={windowsWebView} shareTransport={communityAvailable ? { token: () => activeAuthSession?.token,
+      {videoReviewOpen && <Suspense fallback={null}><InstalledTimerVideoReview initialSource={reviewSource} retryInitialLoad={windowsWebView} shareTransport={communityAvailable ? { token: () => activeAuthSession?.token,
         apiUrl: mobileApiUrl, fetcher: fetch, copy: text => host.writeClipboardText(text), origin: SITE_ORIGIN } : undefined} onDialogVisibilityChange={setLocalReviewDialogVisible}
         cubeComparison={reviewCube && { capture: reviewCube, solveOpening: solveMobileSmartCubeAnchor, render: solve =>
           <Suspense fallback={null}><ReconstructReport key={solve.id} solve={solve} isZh={language === 'zh'} host={reconstructionHost} hideDate hideActions /></Suspense> }}
@@ -6872,7 +6880,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                   {!training && <button type="button" className="timer-solo-control" data-no-timer aria-haspopup="dialog"
                     aria-label={{ zh: '视频复盘', en: 'Video review' }[language]}
                     disabled={!sourceControlsEnabled}
-                    onClick={() => {
+                    onClick={async event => {
+                      if (commandMenu) {
+                        const source = await commandMenu(event.currentTarget, { groups: [{ label: '', items: [
+                          { id: 'record', label: { zh: '录制', en: 'Record' }[language] },
+                          { id: 'file', label: { zh: '选视频', en: 'Choose video' }[language] },
+                        ] }] });
+                        if (source !== 'record' && source !== 'file') return;
+                        setReviewSource(source);
+                      }
                       if (connectedSmartCubeRef.current && (timer.machine.phase === 'ready' || timer.machine.phase === 'inspecting')) timer.cancelArm();
                       setOpenOverlay(TIMER_OVERLAY_IDS.videoReview);
                     }}>
@@ -6949,7 +6965,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         open={openOverlay === TIMER_OVERLAY_IDS.scrambleSource}
                         popupClassName="shell-scramble-source-popup"
                         realAvailable={timerSupportsRealWcaScrambles(activeEvent)}
-                        realMenuContent={<div ref={setWcaSourceSlot} />}
+                        nativeDetails={!!host.nativeCompetitionPicker}
+                        realMenuContent={<div ref={setWcaSourceSlot} hidden={!!host.nativeCompetitionPicker} />}
                         realValue="wca"
                         triggerClassName="shell-players-select"
                         value={scrambleSource}
@@ -6962,7 +6979,21 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                     settings={{
                       label: copy.settings,
                       disabled: timer.machine.phase === 'running' || timerContextMutationBusy,
-                      onOpen: () => { setSettingsCategory('timer'); setView('settings'); },
+                      onOpen: async anchor => {
+                        if (!commandMenu) { setSettingsCategory('timer'); setView('settings'); return; }
+                        const actions = moreItems.filter(item => item.visible && item.onSelect);
+                        const items = TIMER_SETTING_CATEGORY_CONTRACTS.map(({ id, label }) => {
+                          const commands = actions.filter(action => TIMER_SETTING_ACTION_CATEGORY[action.id] === id);
+                          return { id, label: label[language], children: commands.length ? [
+                            { id, label: label[language] + '…' },
+                            ...commands.map(action => ({ id: action.id, label: action.label, disabled: action.disabled, checked: action.active })),
+                          ] : undefined };
+                        });
+                        const id = await commandMenu(anchor, { groups: [{ label: '', items }] });
+                        const category = items.find(item => item.id === id);
+                        if (category) { setSettingsCategory(category.id); setView('settings'); }
+                        else actions.find(item => item.id === id && !item.disabled)?.onSelect?.();
+                      },
                     }}
                   />
                 </>
@@ -6985,6 +7016,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                   >
                     {wcaSourceSlot && createPortal(<TimerWcaSourceConfig
                       popupContainer={wcaSourceSlot}
+                      nativePicker={host.nativeCompetitionPicker}
+                      dismissPicker={() => setOpenOverlay(current => current === TIMER_OVERLAY_IDS.scrambleSource ? null : current)}
                       competitionFilters={wcaCompetitionFilters}
                       adapter={wcaSourceAdapter}
                       competitionDisplayName={(competitionId, canonicalName) => (
@@ -7776,7 +7809,7 @@ children: <>
                   } else {
                     markWebSurfaceLoaded(surface);
                   }
-                  if (windowsWebView && initialEntry && webHandshakeRetryRef.current[surface]) {
+                  if (needsColdEntryRecovery(surface) && initialEntry && webHandshakeRetryRef.current[surface]) {
                     postWebSurfaceInit(surface);
                   } else {
                     beginWebSurfaceHandshake(surface, initialEntry);

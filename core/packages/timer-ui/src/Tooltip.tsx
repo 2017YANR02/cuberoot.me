@@ -7,6 +7,34 @@ import './tooltip.css';
 
 const HOVER_DELAY_MS = 500; // Chromium Aura's default tooltip delay.
 
+// Restored focus after Escape can also match :focus-visible. Only navigation
+// should open a label. Capture before menus or dialogs handle the key.
+const navigationKeys = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+let subscribers = 0;
+let navigating = false;
+function trackNavigation(event: KeyboardEvent) {
+  navigating = navigationKeys.has(event.key);
+}
+function endNavigation() {
+  navigating = false;
+}
+function watchNavigation() {
+  if (++subscribers === 1) {
+    window.addEventListener('keydown', trackNavigation, true);
+    window.addEventListener('keyup', endNavigation, true);
+    window.addEventListener('pointerdown', endNavigation, true);
+    window.addEventListener('blur', endNavigation);
+  }
+  return () => {
+    if (--subscribers !== 0) return;
+    window.removeEventListener('keydown', trackNavigation, true);
+    window.removeEventListener('keyup', endNavigation, true);
+    window.removeEventListener('pointerdown', endNavigation, true);
+    window.removeEventListener('blur', endNavigation);
+    endNavigation();
+  };
+}
+
 /** Short, non-interactive hover/focus labels. Spread trigger props onto the actual button/link. */
 export function Tooltip({ content, children, disabled = false, onlyWhenOverflow = false, openOnClick = false, placement = 'top' }: {
   content: string;
@@ -21,7 +49,7 @@ export function Tooltip({ content, children, disabled = false, onlyWhenOverflow 
   const id = useId();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const focused = useRef(false);
+  const keyboardFocused = useRef(false);
   const hovered = useRef(false);
   const pinned = useRef(false);
   const cancelPendingHover = useRef<(() => void) | null>(null);
@@ -37,6 +65,8 @@ export function Tooltip({ content, children, disabled = false, onlyWhenOverflow 
   const close = useCallback(() => {
     clearHover();
     clearLeave();
+    keyboardFocused.current = false;
+    hovered.current = false;
     pinned.current = false;
     setAnchor(null);
   }, [clearHover, clearLeave]);
@@ -44,9 +74,10 @@ export function Tooltip({ content, children, disabled = false, onlyWhenOverflow 
     clearLeave();
     leaveTimer.current = setTimeout(() => {
       leaveTimer.current = null;
-      if (!focused.current && !hovered.current && !pinned.current) setAnchor(null);
+      if (!keyboardFocused.current && !hovered.current && !pinned.current) setAnchor(null);
     }, 120);
   };
+  useEffect(watchNavigation, []);
   useEffect(() => () => {
     clearHover();
     clearLeave();
@@ -127,8 +158,9 @@ export function Tooltip({ content, children, disabled = false, onlyWhenOverflow 
           if (!canOpen(event.currentTarget)) return;
           clearHover();
           clearLeave();
-          pinned.current = !pinned.current;
-          setAnchor(pinned.current ? event.currentTarget : null);
+          if (pinned.current) return close();
+          pinned.current = true;
+          setAnchor(event.currentTarget);
         },
       } : { onClickCapture: close }),
       onPointerEnter: (event) => {
@@ -143,13 +175,13 @@ export function Tooltip({ content, children, disabled = false, onlyWhenOverflow 
         if (anchor) leave();
       },
       onFocus: (event) => {
-        if (!canOpen(event.currentTarget)) return;
-        focused.current = true;
+        if (!navigating || !canOpen(event.currentTarget)) return;
+        keyboardFocused.current = true;
         clearHover();
         clearLeave();
         setAnchor(event.currentTarget);
       },
-      onBlur: () => { focused.current = false; leave(); },
+      onBlur: () => { keyboardFocused.current = false; leave(); },
     })}
     {anchor && createPortal(<div
       popover={supportsPopover && anchor.closest('[popover]:popover-open') ? 'manual' : undefined}

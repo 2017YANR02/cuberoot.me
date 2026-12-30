@@ -9,6 +9,7 @@ import {
   variantDataRef,
 } from './scramble-variants';
 import {
+  DEFAULT_TIMER_COLOR_SUBSET,
   normalizeTimerColorSubsetKey,
 } from './color-subsets';
 
@@ -43,7 +44,7 @@ export const DEFAULT_TIMER_WCA_DIFFICULTY_SETTINGS: TimerWcaDifficultySettings =
   wcaDifficultyOn: false,
   wcaDiffVariant: 'std',
   wcaDiffStage: 'cross',
-  wcaDiffColors: 'BGORWY',
+  wcaDiffColors: DEFAULT_TIMER_COLOR_SUBSET,
   wcaDiffSteps: [],
   wcaDiffMerged: true,
 };

@@ -57,7 +57,7 @@ describe('shared timer WCA difficulty contract', () => {
       { wcaUseOptimal: false },
       { wcaDiffVariant: 'eo' },
       { wcaDiffStage: 'xcross' },
-      { wcaDiffColors: 'WY' },
+      { wcaDiffColors: 'BGORWY' },
       { wcaDiffSteps: [5, 6] },
       { wcaDiffMerged: false },
       { wcaDateTo: '2024-03-05' },
@@ -73,7 +73,7 @@ describe('shared timer WCA difficulty contract', () => {
       optimal: '1',
       variant: 'std',
       stage: 'cross',
-      colors: 'BGORWY',
+      colors: 'WY',
       steps: '4,5,6',
       family: '1',
     });

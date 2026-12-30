@@ -168,6 +168,7 @@ export interface InstalledAppHost {
   toolsPreloadDelayMs?: number;
   syncSystemAppearance?(state: SystemAppearanceState): void;
   triggerHaptic?(kind: 'selection' | 'impact' | 'warning'): void;
+  nativeCompetitionPicker?: import('@cuberoot/timer-ui').TimerWcaSourceConfigProps['nativePicker'];
   nativeDifficulty?: import('@cuberoot/timer-ui').DifficultyHost;
   focusManualScrambleInput?(): Promise<void>;
   nativeTimerEventMenu?: import('@cuberoot/timer-ui').NativeTimerMenu;

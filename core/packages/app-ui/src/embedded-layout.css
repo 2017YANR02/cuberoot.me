@@ -649,9 +649,50 @@ html:root .landing-page.landing-page--navigation {
 }
 :root[data-embedded-bottom-nav] .globe-page .globe-statusbar { bottom: var(--embedded-nav-clearance, 0px); }
 
+/* On phones the sidebar is a drawer, so the header belongs to the page. */
+@media (max-width: 767px) {
+  :root[data-installed-embed] .cuberoot-workspace-navigation:has(.admin-navigation__content) > .workspace-navigation-header {
+    background: var(--af-nav-content-bg);
+  }
+}
+
+/* Keep the primary action on the title row when the system shrinks the
+   reconstruction header. View controls and account actions wrap together. */
+@media (max-width: 767px) {
+  :root[data-installed-embed] .recon-page-header {
+    gap: 8px 10px;
+  }
+  :root[data-installed-embed] .recon-page-header > :first-child {
+    order: -2;
+  }
+  :root[data-installed-embed] .recon-page-header > .recon-submit-link {
+    order: -1;
+    min-height: 36px;
+    padding-inline: 12px;
+    gap: 4px;
+  }
+  :root[data-installed-embed] .recon-page-header > .recon-actions {
+    margin-inline-start: auto;
+    gap: 8px;
+  }
+}
+@media (min-width: 481px) and (max-width: 767px) {
+  :root[data-installed-embed] .recon-page-header > :has(> .recon-filter-trigger) {
+    order: -2;
+  }
+}
+
 /* The dedicated chat tab owns its header. Place just its controls inside the
    host's unobstructed band, leaving the conversation at full width. */
 @media (max-width: 767px) {
+  /* WebKit still reports the outer screen insets inside the fitted chat frame.
+     The host has already excluded the side navigation and system controls. */
+  :root[data-installed-chat-tab][data-installed-tools-insets] .deskpet-search-workspace:not([role="dialog"]) .deskpet-navigation-header {
+    padding-inline: 7px 8px;
+  }
+  :root[data-installed-chat-tab][data-installed-tools-insets] .site-assistant-embedded .site-assistant-compose {
+    padding: 8px 14px;
+  }
   :root[data-installed-chat-tab][data-installed-top-bar] .deskpet-search-workspace:not([role="dialog"]) {
     padding-top: var(--tools-top-offset);
   }
