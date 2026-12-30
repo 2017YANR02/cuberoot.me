@@ -16,8 +16,10 @@
   "counts": {
     "height": 342,
     "levels": 1527,
-    "fallback": 14540,
-    "incompleteRelations": 0
+    "fallback": 11417,
+    "incompleteRelations": 0,
+    "3d-globfp-2020": 3120,
+    "crystal-plaza-permit": 3
   },
   "snapshots": [
     {
@@ -385,6 +387,77 @@
       }
     }
   ],
+  "heightEstimates": {
+    "3d-globfp-2020": {
+      "name": "3D-GloBFP part X, Yangzi Che et al.",
+      "epoch": 2020,
+      "published": "2025-11-01",
+      "doi": "https://doi.org/10.6084/m9.figshare.28906499.v3",
+      "paper": "https://doi.org/10.5194/essd-16-5357-2024",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "method": "WGS84 footprints and XGBoost remote sensing estimates. Projected to local metres and matched to OSM, rounded to 0.1 m.",
+      "uncertainty": "Published RMSE range 1.9 to 14.6 m across subregions. No per-building accuracy guarantee. New construction since 2020 may differ.",
+      "files": [
+        {
+          "grid": 2433,
+          "url": "https://ndownloader.figshare.com/files/54116810",
+          "file": "2433_121.25_31.25_122.5_32.5_jiangsuCN_shanghaiCN.zip",
+          "bytes": 70633792,
+          "sha256": "4861f7fda8711c7fb9e376b6ddcae9123a53b0620bf61cb3603549d0936e2f50"
+        },
+        {
+          "grid": 2435,
+          "url": "https://ndownloader.figshare.com/files/54116807",
+          "file": "2435_121.25_30.0_122.5_31.25_shanghaiCN_zhejiangCN.zip",
+          "bytes": 68248006,
+          "sha256": "0d984a22c6e502f0a9ef973c665a877b6f1616d277490fc47f181dbb7e5a47bc"
+        }
+      ],
+      "buildings": 3120
+    },
+    "crystal-plaza-permit": {
+      "project": "Crystal Plaza, Qiantan, lots 22-01 and 24-01",
+      "method": "Design height from planning permits. Tower numbering cross-checked against the labelled aerial on page 1. Not a field measurement.",
+      "disclosure": "https://static.sse.com.cn/bond/bridge2/disclosure/announcement/c/202606/6fa0b7_20260622_YWN8.pdf",
+      "aerial": "https://f.tlcollect.com/fr2/420/31851/CRYSTAL_PLAZA_E-FLYER_20200615.pdf",
+      "towers": [
+        {
+          "id": "way/862246964",
+          "mapIndex": 8269,
+          "site": "bankE11",
+          "tower": "T1",
+          "lot": "22-01",
+          "page": 88,
+          "floors": 15,
+          "height": 80,
+          "outlineSha256": "0a11026587150ad93764efc7a3cae408fe3f03666799bae41ce9046373c21b6f"
+        },
+        {
+          "id": "way/862246966",
+          "mapIndex": 8091,
+          "site": "bankE12",
+          "tower": "T2",
+          "lot": "22-01",
+          "page": 88,
+          "floors": 15,
+          "height": 80,
+          "outlineSha256": "c2a82e10c3f21f2e4a59d64400fd596210100752c957844427921209ed39c764"
+        },
+        {
+          "id": "way/862246965",
+          "mapIndex": 8090,
+          "site": "bankE13",
+          "tower": "T3",
+          "lot": "24-01",
+          "page": 102,
+          "floors": 14,
+          "height": 75.8,
+          "outlineSha256": "abd6701db1c53b1ba1845b3130101b0b26b895156124e563c554e6979627ec05"
+        }
+      ]
+    }
+  },
   "textures": [
     {
       "file": "waternormals.jpg",

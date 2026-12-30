@@ -38,11 +38,23 @@ function coverageLimit(mesh:THREE.Mesh,diameter:number,a:THREE.Vector3,b:THREE.V
   const length=index?.count ?? position.count;
   const scale=mesh.matrixWorld.getMaxScaleOnAxis()**2;
   const cutoff=32000/scale;
+  // The exported city has tightly packed Float32 positions. Avoid nine
+  // virtual attribute reads per triangle while measuring distant detail.
+  // Interleaved and quantized inputs still need Three's accessor conversion.
+  const xyz = position instanceof THREE.BufferAttribute && position.itemSize===3 &&
+    !position.normalized && position.array instanceof Float32Array ? position.array : null;
+  const ids=index?.array;
   let area=0;
   for (let i=0;i+2<length;i+=3) {
-    a.fromBufferAttribute(position,index?index.getX(i):i);
-    b.fromBufferAttribute(position,index?index.getX(i+1):i+1);
-    c.fromBufferAttribute(position,index?index.getX(i+2):i+2);
+    if (xyz) {
+      a.fromArray(xyz,(ids?ids[i]:i)*3);
+      b.fromArray(xyz,(ids?ids[i+1]:i+1)*3);
+      c.fromArray(xyz,(ids?ids[i+2]:i+2)*3);
+    } else {
+      a.fromBufferAttribute(position,index?index.getX(i):i);
+      b.fromBufferAttribute(position,index?index.getX(i+1):i+1);
+      c.fromBufferAttribute(position,index?index.getX(i+2):i+2);
+    }
     area+=.5*b.sub(a).cross(c.sub(a)).length();
     if (area>=cutoff) return Infinity;
   }

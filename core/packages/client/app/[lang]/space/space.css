@@ -149,13 +149,25 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
   gap: 8px;
   font-variant-numeric: tabular-nums;
 }
-/* Leave the tank's instrument panel readable in the rider camera. */
-.space-travel-status[data-mode="motorcycle"] {
+/* Keep the camera selector clear of the steering pad and the rider's instruments. */
+.space-travel-status:has(> .space-perspective) {
   right: var(--space-right);
   left: auto;
   transform: none;
   justify-content: flex-end;
 }
+.space-perspective {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+  white-space: nowrap;
+}
+.space-perspective > span { font-weight: 550; }
+.space-perspective kbd { color: var(--muted-foreground); }
+.space-travel-status .space-perspective { max-width: 150px; }
+.space-travel-status .space-perspective .site-segment-label { font-size: 13px; font-weight: 600; }
 .space-tour {
   @apply site-glass-menu;
   left: var(--space-left);
@@ -484,6 +496,21 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
 .space-delete { color: var(--destructive); }
 
 .space-navigation { left: var(--space-left); bottom: calc(var(--space-bottom) + var(--space-dock) + 12px); }
+@media (min-width: 1181px) and (min-height: 466px) and (pointer: fine) {
+  /* Keep the Cybercab's gear and odometer visible when zoomed in. */
+  .cube-space[data-cockpit="cybercab"] .space-navigation {
+    left: auto;
+    right: var(--space-right);
+    pointer-events: none;
+  }
+  .cube-space[data-cockpit="cybercab"] .space-direction-pad { margin-left: auto; pointer-events: auto; }
+  /* Leave 16px beside the 304px pad. The wider shortcut hint must not intercept taps below it. */
+  .cube-space[data-cockpit="cybercab"] .space-travel-status {
+    left: auto;
+    right: max(calc(50% - 376px), calc(var(--space-right) + 320px));
+    transform: none;
+  }
+}
 .space-flight-settings { width: 100%; gap: 4px 10px; font-size: 13px; }
 .space-weather-label, .space-altitude { display: inline-flex; gap: 6px; align-items: center; }
 .space-trip-meter, .space-trip-distance { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -516,6 +543,11 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
 .space-swim-speed [role="meter"] { height: 3px; background: color-mix(in srgb,currentColor 21%,transparent); border-radius: 4px; overflow: hidden; }
 .space-swim-speed [role="meter"] span { display: block; height: 100%; background: var(--accent); }
 .space-jump kbd { font-size: 11px; color: var(--muted-foreground); }
+.cube-space .space-jump[data-shore]:enabled:not(:focus-visible) {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.space-jump[data-shore] kbd { color: inherit; }
 @media (pointer: coarse), (max-width: 560px) {
   .space-jump { grid-column: 3 / 5; justify-self: end; }
   .space-jump kbd { display: none; }
@@ -602,6 +634,19 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
   border-radius: 22px;
 }
 .space-load-status { font-variant-numeric: tabular-nums; }
+.space-arrival { pointer-events: none; }
+/* A location announcement must not cover the throttle or camera switch. */
+@media (min-width: 561px) {
+  .cube-space[data-navigating] .space-feedback {
+    top: calc(var(--space-top) + 66px);
+    bottom: auto;
+    left: var(--space-left);
+    max-width: calc(100% - var(--space-left) - var(--space-right) - 136px);
+    transform: none;
+    justify-items: start;
+  }
+  .cube-space[data-navigating] .space-feedback:has(> .space-arrival:only-child) { pointer-events: none; }
+}
 .space-message, .space-placement { display: flex; align-items: center; gap: 12px; }
 .space-placement { bottom: var(--space-bottom); }
 .space-unavailable { top: 32%; text-align: center; max-width: min(85%,460px); }

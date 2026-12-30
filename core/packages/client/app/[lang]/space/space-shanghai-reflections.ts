@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { releaseShanghaiBuffer } from './space-shanghai-buffer';
 import { bands, bins, projectGlass, type Edge, type SkylineInput } from './space-shanghai-glass-rays';
 import type { ShanghaiPolygon } from './space-shanghai-geometry';
 import type { Point } from './space-shanghai-block';
@@ -210,6 +211,13 @@ function roofHeight(p: ShanghaiPolygon) {
   if (p.id === 'relation/12981304') return p.points.some(([x]) => x < 535) ? 32.17 : 167.56;
   return correction.get(p.id) ?? p.height!;
 }
+// The three modelled entrance faces have a stone lining up to local Y=14.3.
+// A CCW edge's outward X component is dz/width. Keep the facade probes
+// on the mapped heights and leave the two moving mirror paths unchanged.
+const crystalEntranceX = new Map([
+  ['way/862246964', -1], ['way/862246966', 1], ['way/862246965', -1],
+]);
+
 // The fixed facade probes cover the central districts. A driving mirror
 // has already limited its input to a neighbourhood around the vehicle.
 export function edges(polygons: ShanghaiPolygon[], scope: 'facade' | 'vehicle' = 'facade') {
@@ -220,7 +228,8 @@ export function edges(polygons: ShanghaiPolygon[], scope: 'facade' | 'vehicle' =
     const [px, pz] = p.points[0];
     if (!(height > 0)) continue;
     const outside = scope === 'facade' && (px < -3050 || px > 2850 || pz < -1400 || pz > 4840);
-    if ((height < 9 || outside) && !correction.has(p.id)) continue;
+    const entranceX = scope === 'facade' ? crystalEntranceX.get(p.id) : undefined;
+    if ((height < 9 || (outside && !entranceX)) && !correction.has(p.id)) continue;
     let area = 0;
     for (let i = 1; i < p.points.length; i++) {
       const [x, z] = p.points[i-1], [a, b] = p.points[i];
@@ -234,7 +243,9 @@ export function edges(polygons: ShanghaiPolygon[], scope: 'facade' | 'vehicle' =
       if (width < .1) continue;
       // One tone per building and a continuous facing term on curved roofs.
       const shade = .52 + .32 * ((seed % 19) / 18) + .19 * (.86 * dz - .5 * dx) / width;
-      result.push({ x, z, dx, dz, width, height, shade, phase: seed % 103 });
+      // The float texture stores positive shade. Its sign flags an opaque lobby.
+      const lined = entranceX && entranceX * dz > .8 * width;
+      result.push({ x, z, dx, dz, width, height, shade: lined ? -shade : shade, phase: seed % 103 });
     }
   }
   return result;
@@ -284,7 +295,7 @@ const probes = new WeakMap<THREE.Material, Probe>();
 // Overlap the facade probe projection with spatial batching, vegetation
 // and water preparation. The same rays run locally on a worker failure or
 // in the authoring renderer, which has no worker bundle.
-function bake(input: SkylineInput, signal?: AbortSignal): Promise<Float32Array<ArrayBuffer> | null> {
+function bakeRows(input: SkylineInput, signal?: AbortSignal): Promise<Float32Array<ArrayBuffer> | null> {
   if (signal?.aborted) return Promise.resolve(null);
   if (!signal || typeof Worker === 'undefined') return Promise.resolve(projectGlass(input));
   return new Promise(resolve => {
@@ -314,6 +325,32 @@ function bake(input: SkylineInput, signal?: AbortSignal): Promise<Float32Array<A
   });
 }
 
+// Each anchor occupies independent, contiguous rows. On larger Macs one
+// worker used to leave scene preparation waiting after the last mesh had
+// been batched. Bound parallelism and keep the same ray order per anchor.
+async function bake(input: SkylineInput, signal?: AbortSignal) {
+  if (!signal || signal.aborted || typeof Worker === 'undefined' ||
+      typeof navigator === 'undefined' || !(navigator.hardwareConcurrency >= 8) ||
+      input.centres.length < 64) return bakeRows(input, signal);
+  const { centres, walls } = input;
+  const split = Math.ceil(centres.length / 2);
+  const [first, second] = await Promise.all([
+    bakeRows({ walls, centres: centres.slice(0, split) }, signal),
+    bakeRows({ walls, centres: centres.slice(split) }, signal),
+  ]);
+  try {
+    if (!first || !second || signal.aborted) return null;
+    const pixels = new Float32Array(first.length + second.length);
+    pixels.set(first);
+    pixels.set(second, first.length);
+    return pixels;
+  } finally {
+    // Both workers transfer private rows. The atlas owns the joined copy.
+    if (first) releaseShanghaiBuffer(first.buffer);
+    if (second) releaseShanghaiBuffer(second.buffer);
+  }
+}
+
 export function reflectCity(root: THREE.Object3D, polygons: ShanghaiPolygon[], roads: ShanghaiRoad[], signal?: AbortSignal) {
   const entries = new Map<string, { centre: Point; materials: Set<THREE.Material> }>();
   root.updateWorldMatrix(true, true);
@@ -338,7 +375,10 @@ export function reflectCity(root: THREE.Object3D, polygons: ShanghaiPolygon[], r
   map.name = 'Shanghai reflected skyline';
   map.wrapS = THREE.RepeatWrapping;
   const ready = pending.then(data => {
-    if (!data || signal?.aborted) return;
+    if (!data) return;
+    if (signal?.aborted) { releaseShanghaiBuffer(data.buffer); return; }
+    // Keep the source intact for every upload until this city is retired.
+    signal?.addEventListener('abort', () => releaseShanghaiBuffer(data.buffer), { once: true });
     map.image.data = data;
     map.needsUpdate = true;
   });
@@ -379,6 +419,12 @@ export const skylineShader = /* glsl */ `
     float y=pdPoint.y+.65+t*rise;
     float blur=.36+wall.x*(pixel*.65+.002);
     float mask=step(.5,t)*smoothstep(-blur,blur,y)*(1.-smoothstep(wall.y-blur,wall.y+blur,y));
+    // Every consumer composites the window colours with mask. Keep the
+    // sampled wall depth and every partially covered edge for mirrors.
+    if (mask == 0.) return vec4(0.);
+    bool lined=wall.z<0.;
+    float windows=lined ? smoothstep(14.3,14.9,y) : 1.;
+    wall.z=abs(wall.z);
     float h=y/3.95;
     float s=wall.w/2.3;
     float resolve=1.-smoothstep(.45,4.5,pixel*wall.x);
@@ -390,7 +436,18 @@ export const skylineShader = /* glsl */ `
     float warm=pdNoise(floor(vec2(s*.5+wall.z*3.,h+rowHash*.37)));
     float tone=mix(.88,1.08,pdWindowHash(vec2(wall.z*17.+wall.w*.013,floorIndex*.71)));
     float day=wall.z*tone*(.72-.22*resolve*(pane-.39)+.095*(warm-.5)*resolve);
-    float night=mix(.06,.015+.63*step(.73,warm)*pane*mix(.72,1.08,rowHash),resolve);
+    float lamp=.63*step(.73,warm)*pane*mix(.72,1.08,rowHash);
+    if(lined && y>14.3) {
+      // The marked face belongs to the building in the reflection.
+      // T3 is 75.8 m high. T1 and T2 both have the lower retail podium.
+      float podium=abs(wall.y-75.8)<.01 ? 23.93 : 16.8;
+      if(y<podium) {
+        // Broad shop lighting meets the offices across the .62 m fascia.
+        float shop=.068+.031*cos(.47*wall.w)+.021*cos(.87*wall.w+.21*y);
+        lamp=mix(shop,lamp,smoothstep(podium-.62,podium,y));
+      }
+    }
+    float night=mix(.06,.015+windows*lamp,resolve);
     float depthFade=1.-.61*smoothstep(140.,2070.,wall.x);
     return vec4(day,night,depthFade,mask);
   }

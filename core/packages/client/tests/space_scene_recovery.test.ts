@@ -33,7 +33,8 @@ vi.mock('@/app/[lang]/space/space-room', async () => {
 });
 vi.mock('@/app/[lang]/space/space-shanghai', async () => {
   const { Group } = await import('three');
-  return { SHANGHAI_VIEWS: {}, ShanghaiScene: class {
+  const {default: views} = await import('@/app/[lang]/space/space-shanghai-cameras.json');
+  return { SHANGHAI_VIEWS: {tankMeadow: views.tankMeadow}, ShanghaiScene: class {
     root = new Group();
     resolve!: () => void;
     reject!: (error: Error) => void;
@@ -62,6 +63,7 @@ function fixture(environment: Environment = 'original') {
     entrance: { clear: vi.fn() }, parking: new StreetParking(), audio: { enable: vi.fn(), dispose: vi.fn() },
     room: null, city: null, cityPreparation: 0, preparingCity: false, cityCompilation: null,
     weather, renderer, composer: { readBuffer: null }, environment: { texture: new THREE.Texture() },
+    limitCityBloom: { value: false }, riverEye: new THREE.Vector4(-1, 0, 0, 0), riverUp: new THREE.Vector4(),
     hemisphere: new THREE.HemisphereLight(), sun: new THREE.DirectionalLight(), fill: new THREE.DirectionalLight(), bloom: {}, ao: {},
     floorMaterial: new THREE.MeshStandardMaterial(), pedestalMaterial: new THREE.MeshStandardMaterial(),
     orbit: { target: new THREE.Vector3(4, 5, 6) }, transform: { getHelper: () => new THREE.Group(), setMode: vi.fn(), setTranslationSnap: vi.fn(), setRotationSnap: vi.fn(), attach: vi.fn(), detach: vi.fn() },
@@ -238,6 +240,45 @@ describe('space asset recovery', () => {
     expect(f.weather.patchSurfaces).not.toHaveBeenCalled(); expect(f.render).not.toHaveBeenCalled();
     const current = assets.rooms[1] as Asset & { invalidate: () => void };
     current.invalidate(); expect(f.weather.patchSurfaces).toHaveBeenCalledExactlyOnceWith(current.root);
+  });
+
+  it('offers a guided retry only when the failed walk was a guided tour', async () => {
+    const {scene, callbacks, camera} = fixture('shanghai');
+    const {default: views} = await import('@/app/[lang]/space/space-shanghai-cameras.json');
+    camera.position.fromArray(views.tankMeadow.camera);
+    const walkState = vi.fn(), stream = {prepareWalk: vi.fn(async () => false), releaseWalk: vi.fn()};
+    Object.assign(callbacks, {walkState});
+    Object.assign(scene, {currentView: 'tankMeadow', city: {terrain: {}, stream}, room: {},
+      walkKeys: new Map(), motion: {stop: vi.fn()}, cancelTouches: vi.fn()});
+    scene.setNavigation('walk');
+    scene.startVisit();
+    await vi.waitFor(() => expect(walkState).toHaveBeenLastCalledWith('guideError'));
+    scene.setNavigation('walk');
+    await vi.waitFor(() => expect(walkState).toHaveBeenLastCalledWith('error'));
+    expect(scene.navigation).toBe('orbit');
+  });
+
+  it('keeps a failed vessel download distinct from an invalid boarding location', async () => {
+    const {scene, callbacks, camera} = fixture('shanghai');
+    const shipState = vi.fn(), start = camera.position.clone();
+    Object.assign(callbacks, {shipState});
+    Object.assign(scene, {city: {terrain: {}}, room: {}, walkKeys: new Map(), motion: {stop: vi.fn()}, cancelTouches: vi.fn()});
+    vi.doMock('@/app/[lang]/space/space-vessel-ride', () => { throw new Error('503'); });
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      scene.setNavigation('ship');
+      expect(shipState).toHaveBeenLastCalledWith('loading');
+      await vi.waitFor(() => expect(shipState).toHaveBeenLastCalledWith('loadError'));
+      expect(scene.saveSuspended).toBe(false);
+      Object.assign(scene, {vesselType: class { constructor() { throw new Error('No navigable water'); } }});
+      scene.setNavigation('ship');
+      expect(shipState).toHaveBeenLastCalledWith('boardingError');
+      expect(scene.navigation).toBe('orbit');
+      expect(camera.position).toEqual(start);
+    } finally {
+      vi.doUnmock('@/app/[lang]/space/space-vessel-ride');
+      log.mockRestore();
+    }
   });
 
   it('recovers a failed city compilation and waits for the new assets before reporting ready', async () => {

@@ -93,6 +93,28 @@ function controls() {
   return { scene, pad, focus, look };
 }
 
+it.each([true,false])('toggles drone perspective once with Y and levels with RB (city %s)',city=>{
+  const {scene,pad,focus}=controls();
+  const setPerspective=vi.fn(),flightAction=vi.fn();
+  Object.assign(scene,{navigation:'drone',drone:{},city:city?{}:null,setPerspective,flightAction});
+  pad.axes.fill(0);
+  pad.buttons[3].value=1;
+  scene['sampleGamepad']();
+  scene['sampleGamepad']();
+  expect(setPerspective).toHaveBeenCalledTimes(1);
+  expect(flightAction).not.toHaveBeenCalled();
+  pad.buttons[3].value=0;
+  pad.buttons[5].value=1;
+  scene['sampleGamepad']();
+  expect(flightAction).toHaveBeenCalledWith('horizon');
+  focus.mockReturnValue(false);
+  pad.buttons[3].value=1;
+  scene['sampleGamepad']();
+  focus.mockReturnValue(true);
+  scene['sampleGamepad']();
+  expect(setPerspective).toHaveBeenCalledTimes(1);
+});
+
 it('keeps the initial stick push into walking, then waits for neutral after an exit', () => {
   const { scene, pad } = controls();
   scene['sampleGamepad']();

@@ -57,7 +57,7 @@ export function cubic(a:Point,b:Point,c:Point,d:Point,n=24):Plan {
 // profiles are proportional estimates, not survey heights.
 export const plaza = -.34;
 // The dry-deck jets and the web mist share the exact brass outlet positions.
-export const fountain={x:43.5,z:55,rows:6};
+export const fountain={x:43.5,z:55,rows:6,wetRadius:19.5};
 export function nozzleRing(j:number) {
   const radius=4.92+j*1.74,count=9+j*2;
   const nozzles=Array.from({length:count},(_,i)=>{
@@ -86,3 +86,8 @@ export function polar3(x:number,z:number,r:number,t:number,h:number):Vec3 {
   return [x+Math.sin(t)*r,h,z+Math.cos(t)*r];
 }
 export const half = Math.PI, right = half/2, deg = half/180;
+
+// The tower generator and the west-facing lobby glass share the same axes.
+export const officeCentre:Point=[-248.078,339.047];
+export const officeYaw=Math.atan2(-21.145,52.378);
+export const officeRadius=(h:number)=>24.875+4.535*(1-((h-119)/157)**2);

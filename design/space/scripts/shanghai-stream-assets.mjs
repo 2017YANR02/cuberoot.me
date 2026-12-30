@@ -156,7 +156,7 @@ export function fileDigest(path,expected,watched) {
 export function payloadHash({lineage,...payload}) {
   return sha256(jsonBytes(payload));
 }
-export function bindLineage(pack,document) {
+export function bindLineage(pack,document,bindSurvey=!!document.collision) {
   const {glb,blender}=document.authoritativeVisualSource;
   assert.equal(glb.sha256,pack.source,'Manifest source mismatch');
   const payload=payloadHash(pack);
@@ -165,6 +165,12 @@ export function bindLineage(pack,document) {
   const manifest=jsonBytes({...body,revision},2);
   const lineage={version:1,revision,manifestSha256:sha256(manifest),sourceSha256:pack.source,
     blendSha256:blender.sha256,blendBinding:blender.binding};
+  // Extend v1 without changing its payload, geometry, or the resource revision.
+  if(bindSurvey) {
+    const {sha256,bytes}=document.collision;
+    assert(digest(sha256) && positive(bytes),'Invalid Shanghai collision map');
+    Object.assign(lineage,{collisionSha256:sha256,collisionBytes:bytes});
+  }
   const index=jsonBytes({...pack,lineage});
   return {manifest,index,lineage};
 }
@@ -173,7 +179,9 @@ export function checkLineage(pack,bytes) {
   if(pack.lineage===undefined)return;
   const {revision,...document}=JSON.parse(bytes);
   assert.equal(document.streaming.indexPayloadSha256,payloadHash(pack),'Shanghai stream payload changed. Run refresh-manifest.');
-  const result=bindLineage(pack,document);
+  // Archived v1 indexes lack both fields. A partial or modified binding must fail.
+  const bound=Object.hasOwn(pack.lineage,'collisionSha256') || Object.hasOwn(pack.lineage,'collisionBytes');
+  const result=bindLineage(pack,document,bound);
   assert.equal(result.lineage.revision,revision,'Stale resource manifest revision');
   assert.deepEqual(pack.lineage,result.lineage,'Stale Shanghai lineage. Run refresh-manifest.');
   assert.equal(pack.lineage.manifestSha256,sha256(bytes),'Resource manifest byte mismatch');

@@ -11,7 +11,8 @@ const bandWidth = 1024;
 
 // Index once while loading the city. The seed from Footprints.add is not
 // unique, so also check grade, height and a measured vertex of the ring.
-export function districtRoofMapper(polygons: readonly Plan[]) {
+export function districtRoofMapper(polygons: readonly Plan[],
+  finishWalls?: (geometry: BufferGeometry, plan: Plan, start: number, end: number) => boolean) {
   const plans: Plan[][] = [];
   for (const p of polygons) {
     if (p.kind !== 'building' || !p.id) continue;
@@ -24,6 +25,7 @@ export function districtRoofMapper(polygons: readonly Plan[]) {
     if (!data) return;
     const pos = geometry.getAttribute('position'), uv = geometry.getAttribute('uv'), n = geometry.getAttribute('normal');
     if (!pos || !uv || !n) return;
+    let moved = false;
     for (let start = 0, end; start < data.count; start = end) {
       const seed = data.getX(start), height = data.getY(start), base = data.getZ(start);
       end = start + 1;
@@ -34,6 +36,7 @@ export function districtRoofMapper(polygons: readonly Plan[]) {
         && Math.abs(p.minHeight! - .65 - base) < .03
         && (p.points.some(atStart) || p.holes?.some(h => h.some(atStart))));
       if (!plan) continue;
+      if (finishWalls && Math.abs(base+.65)<.01 && finishWalls(geometry,plan,start,end)) moved = true;
 
       // The longest mapped edge gives the frame. Reject curves and irregular
       // plans without a dominant pair of axes rather than guessing a heading.
@@ -72,7 +75,13 @@ export function districtRoofMapper(polygons: readonly Plan[]) {
       }
     }
     // A streamed GLB can have drawn its preview before the material pass.
+    if (moved) {
+      pos.needsUpdate = true;
+      if (geometry.boundingBox) geometry.computeBoundingBox();
+      if (geometry.boundingSphere) geometry.computeBoundingSphere();
+    }
     uv.needsUpdate = true;
+    return moved;
   };
 }
 

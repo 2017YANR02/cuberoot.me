@@ -1,8 +1,8 @@
-import { localNavigation } from './atlas/map-regions';
+import { localNavigation, localProgressHref } from './atlas/map-regions';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Glass, GlassButton, GlassToolbar } from '@cuberoot/app-ui/appearance';
 import {
-  ArrowDownToLine, ArrowUpFromLine, Box, Camera, Check, ChevronDown, ChevronRight, CircleHelp, Ellipsis, Expand,
+  ArrowDownToLine, ArrowUpFromLine, Box, Camera, ChartNoAxesColumn, Check, ChevronDown, ChevronRight, CircleHelp, Ellipsis, Expand,
   Eye, EyeOff, Globe2, Info, Maximize2, Minimize2, Minus, PanelTop, Plus, Redo2, Route, Search, Undo2,
 } from '@app-foundation/icons/lucide';
 import BackHome from '@/components/BackHome';
@@ -20,7 +20,7 @@ type ChromeState = {
 };
 export type Photo = 'saving' | 'ready' | 'error' | null;
 
-export function useSpacePanels() {
+export function useSpacePanels(getCanvas: () => HTMLCanvasElement | null | undefined) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   function toggle(key: Panel) {
@@ -34,13 +34,17 @@ export function useSpacePanels() {
     // Travel buttons reappear on the next paint, after the sheet unmounts.
     const button = opener.current;
     requestAnimationFrame(() => {
-      if (button?.isConnected && !button.closest('[data-open]')) button.focus({ preventScroll: true });
+      // Pausing unmounts the header, including a keyboard-focused More button.
+      if (panel === 'pause' && document.activeElement !== document.body) return;
+      const target = panel === 'pause' && (!button?.isConnected || button === document.body) ? getCanvas() : button;
+      if (target?.isConnected && !target.closest('[inert],[data-open]')) target.focus({ preventScroll: true });
     });
   }
   useEffect(() => {
     if (!panel) return;
     function key(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing) return;
+      if (event.defaultPrevented || event.key !== 'Escape' || event.repeat || event.isComposing ||
+          event.keyCode === 229 || event.metaKey || event.ctrlKey || event.altKey) return;
       if (!(event.target instanceof Element) || !event.target.closest('.cube-space') && !(panel==='pause' && event.target===document.body)) return;
       if (document.querySelector('.compact-select-popup, .cube-space [role="menu"], dialog[open]')) return;
       event.preventDefault();
@@ -117,6 +121,8 @@ export function SpaceHeader({ panel, toggle, scene, place, tour, city, company =
   const compact = useIsMobile(670);
   const narrow = useIsMobile(498);
   const touch = useMediaQuery('(pointer: coarse)');
+  const progress = city && !immersive && localProgressHref();
+  const roomForProgress = useMediaQuery('(min-width: 790px)');
   const WeatherIcon = weatherIcon(weather, time);
   const currentWeather = tr(WEATHER[weather]);
   const location = city ? tr({ zh: '黄浦江沿岸', en: 'Huangpu waterfront' }) : tr({ zh: '前往房间', en: 'Go to a room' });
@@ -157,6 +163,10 @@ export function SpaceHeader({ panel, toggle, scene, place, tour, city, company =
         </GlassButton>}
       </div>
       <div className="space-head-end">
+        {progress && roomForProgress && <GlassButton type="button" size="lg" className="touch-target"
+          icon={<ChartNoAxesColumn/>} onClick={() => window.open(progress, '_blank', 'noopener,noreferrer')}>
+          {tr({ zh: '项目进度', en: 'Progress' })}
+        </GlassButton>}
         <GlassButton key={narrow ? "sun" : compact ? "clock" : "weather"} size="lg" className="space-weather-trigger touch-target" data-space-panel="weather"
           icon={<WeatherIcon/>} onClick={()=>toggle('weather')} aria-expanded={panel === 'weather'}
           aria-label={sceneSettings} aria-description={currentWeather+' '+time}>
@@ -201,12 +211,22 @@ export function SpaceCorners({ panel, toggle, city, disabled, zoom, setZoom, res
   </>;
 }
 
-export function MoreTools({atlas, atlasHref='/space/atlas', toggle, ready, undo, redo, load, save, takePhoto, immerse, canEdit, city, company = false}: SceneTools & {
-  atlas?: () => void; atlasHref?: string; toggle: ChromeState['toggle']; ready: boolean; undo?: () => void; redo?: () => void; load: () => void;
+export function AtlasShortcut({href, onOpen}: {href: string; onOpen?: () => void}) {
+  return <AppLink className="space-shortcut" href={href} prefetch={false}
+    onClick={event => {
+      if (!onOpen || !localNavigation(event)) return;
+      event.preventDefault();
+      onOpen();
+    }}><Globe2/><span>{tr({zh:'世界地图',en:'World map'})}</span><ChevronRight/></AppLink>;
+}
+
+export function MoreTools({atlasShortcut, toggle, ready, undo, redo, load, save, takePhoto, immerse, canEdit, city, company = false}: SceneTools & {
+  atlasShortcut: ReactNode; toggle: ChromeState['toggle']; ready: boolean; undo?: () => void; redo?: () => void; load: () => void;
   save: () => void; takePhoto: () => void; immerse: () => void; canEdit: boolean;
 }) {
   const compact = useIsMobile(670);
   const narrow = useIsMobile(498);
+  const progress = city && localProgressHref();
   const showEditor = city && compact;
   const showCamera = (city || company) && narrow;
   return <>
@@ -222,12 +242,10 @@ export function MoreTools({atlas, atlasHref='/space/atlas', toggle, ready, undo,
       <Shortcut icon={<ArrowDownToLine/>} label={tr({zh:'导出布局',en:'Export layout'})} disabled={!ready} onClick={save}/>
     </div>
     <div className="space-group">
-      <AppLink className="space-shortcut" href={atlasHref} prefetch={false}
-        onClick={event => {
-          if (!atlas || !localNavigation(event)) return;
-          event.preventDefault();
-          atlas();
-        }}><Globe2/><span>{tr({zh:'世界地图',en:'World map'})}</span><ChevronRight/></AppLink>
+      {progress && <a className="space-shortcut" href={progress} target="_blank" rel="noreferrer" data-entry-navigation="none">
+        <ChartNoAxesColumn/><span>{tr({ zh: '项目进度', en: 'Project progress' })}</span><ChevronRight/>
+      </a>}
+      {atlasShortcut}
       <AppLink className="space-shortcut" href="/sim" prefetch={false}><Box/><span>{tr({zh:'模拟器',en:'Simulator'})}</span><ChevronRight/></AppLink>
       <Shortcut icon={<CircleHelp/>} label={tr({zh:'操作与快捷键',en:'Controls and shortcuts'})} onClick={()=>toggle('help')} hint={<ChevronRight/>}/>
       <Shortcut icon={<Info/>} label={tr({zh:'建模说明与来源',en:'Modeling notes and credits'})} onClick={()=>toggle('sources')}

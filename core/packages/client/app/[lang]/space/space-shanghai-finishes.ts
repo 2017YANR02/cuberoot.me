@@ -12,15 +12,21 @@ export function finishType(key: string) {
 export function exteriorFinish(m: Material, role: typeof finishes[number]) {
   const compile = m.onBeforeCompile;
   m.userData.spaceShaderKey = 'pudong-finish-'+role+'-v1';
-  m.customProgramCacheKey = () => role==='silver' ? 'pudong-sculpture-v1' : 'pudong-surface-joints-v1';
+  const plinth = role === 'cladding' && /^Crystal Plaza T[1-3] Honed entrance stone$/.test(m.name);
+  const pulls = role === 'aluminium' && /^Crystal Plaza T[1-3] Aluminium wings$/.test(m.name);
+  m.customProgramCacheKey = () => role==='silver' ? 'pudong-sculpture-v1'
+    : pulls ? 'pudong-crystal-pulls-v1'
+    : plinth ? 'pudong-crystal-plinth-v1' : 'pudong-surface-joints-v1';
   m.onBeforeCompile = (shader, renderer) => {
     compile.call(m,shader,renderer);
     shader.uniforms.pdFinish = { value: finishes.indexOf(role) };
-    const prefix = 'varying vec2 kerbUV; varying vec3 kerbP,kerbN;\n';
+    const prefix = 'varying vec2 kerbUV; varying vec3 kerbP,kerbN;\n' +
+      (pulls ? 'varying float crystalPull;\n' : '');
     shader.vertexShader = prefix + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       kerbUV=uv;
       kerbP=position;
       kerbN=normal;
+      ${pulls ? 'crystalPull=step(1.06,position.y)*(1.-step(2.11,position.y));' : ''}
     `);
     shader.fragmentShader = prefix + `
       uniform float pdFinish;
@@ -238,6 +244,18 @@ export function exteriorFinish(m: Material, role: typeof finishes[number]) {
         totalEmissiveRadiance+=mix(vec3(1.223,1.397,1.443),vec3(.939,.496,.187),cityNight)*kerbPool;
       }
     `);
+    // These three slab edges span the street at local y=-.3485 and
+    // the lobby floor at .21. Both the soffit wash and the authored
+    // night emission need to fade before the stone meets the paving.
+    if (plinth) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float footShade = 1. - smoothstep(-.3485, .21, kerbP.y);
+      outgoingLight *= 1. - .82 * cityNight * footShade;
+      #include <opaque_fragment>`);
+    // Only the grips and mounts have vertices in this interval. Testing
+    // fragments instead would also brighten the piers that cross it.
+    if (pulls) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      outgoingLight *= 1. + .38 * cityNight * crystalPull;
+      #include <opaque_fragment>`);
     if(role==='silver')shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
       rotundaReflection+'\n#include <opaque_fragment>');
   };

@@ -60,7 +60,7 @@ export class WeatherSystem {
       this.clouds = new Clouds(renderer, this.atmosphere, textures, {
         envSize: narrow ? 256 : 512, cloudSteps: 256, cloudLightSteps: narrow ? 3 : 5,
       }, this.U);
-      this.sky.setCloudTextures(this.clouds.screenRT.texture, this.clouds.envTexture);
+      this.sky.setCloudTextures(this.clouds.screenRT.texture, this.clouds.envTexture, this.clouds.screenTransform);
       this.status = 'ready'; this.ensureOcean(); this.dirty = true; invalidate();
     }).catch(error => {
       if (this.abort.signal.aborted) return;
@@ -101,7 +101,18 @@ export class WeatherSystem {
     this.dirty = true;
   }
 
-  update(camera, time, dt, motion) {
+  renderClouds(time, refreshEnvironment, detail) {
+    // The ray-marched sky is a separate texture. Retain all 256 ray steps
+    // and the full lighting integral, even behind a moving city foreground.
+    const width = detail === 1 ? 900 : detail >= .8 ? 640 : 416;
+    // Only reuse distant clouds during travel below the cloud deck. Full
+    // quality, photos, and the first frame of a weather change recast all rays.
+    const camera = this.sky.mainCamera;
+    const reuse = this.city && detail < .8 && !this.dirty && camera.position.y < 200;
+    this.clouds?.update(time, this.size.x, this.size.y, refreshEnvironment, width, reuse ? camera : null);
+  }
+
+  update(camera, time, dt, motion, detail = 1) {
     this.time = time;
     const U = this.U;
     if (this.motion && !motion) { this.lightning.clear(); this.flash.intensity = 0; this.dirty = true; }
@@ -139,13 +150,13 @@ export class WeatherSystem {
     this.sky.update(time);
     this.sky.shared.uCloudEnabled.value = this.clouds && this.weather.state.cloudCoverage > 0 ? 1 : 0;
 
-    // Screen rays follow the camera each frame; distant reflection probes update at 4 Hz.
+    // The sky follows the camera each frame; distant reflection probes update at 4 Hz.
     const refreshEnvironment = this.dirty || time - this.cloudAt >= 0.25 || Math.abs(camera.position.y - this.skyHeight) > 1;
     if (refreshEnvironment) {
-      this.atmosphere.update(camera, camera.position);
+      this.atmosphere.update(camera, camera.position, !this.city);
       this.atmosphere.syncUniforms(U);
     }
-    this.clouds?.update(time, this.size.x, this.size.y, refreshEnvironment);
+    this.renderClouds(time, refreshEnvironment, detail);
     if (refreshEnvironment) {
       this.sky.renderEnv();
       this.environment = this.generator.fromEquirectangular(this.sky.envRT.texture, this.environment);

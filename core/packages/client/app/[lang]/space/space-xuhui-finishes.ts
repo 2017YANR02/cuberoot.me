@@ -5,7 +5,7 @@ import { gateSurface } from './space-xuhui-theatre-skin';
 import { domeOpal, gateMMesh } from './space-xuhui-dome-skin';
 import { groundField } from './space-xuhui-field';
 import { westBundLightLayers } from './space-xuhui-exposure';
-import { bearing, fountain, world } from './space-xuhui-survey';
+import { bearing, fountain, officeCentre, officeRadius, officeYaw, plaza, right, world } from './space-xuhui-survey';
 
 // Keep the material identity in Blender. Both load paths reattach these
 // finishes to the same metre-scale positions and developed cylinder UVs.
@@ -25,6 +25,7 @@ varying vec2 xhUV;
 `;
 const common = /* glsl */ `
 uniform float xhRole;
+uniform bool xhLumina;
 uniform float xhFacadeStrip, xhStreetLamp, xhRailReflection;
 float xhHash(vec2 p) {
   vec3 q=fract(p.xyx*vec3(.1017,.1039,.1153));
@@ -99,7 +100,19 @@ xrelief=vec2((scale-.5)*.061,(pit-.5)*.044)+vec2(xhGroove(xcoord.y*5.8,.011),xhG
 xrough=.12+.07*oxide;
 xlight=diffuseColor.rgb*vec3(.052,.034,.025);
 `;
+const westYaw=officeYaw-3*right;
+const westCos=Math.cos(westYaw).toFixed(9), westSin=Math.sin(westYaw).toFixed(9);
 const metal = /* glsl */ `
+const mat2 westFrame=mat2(${westCos},-${westSin},${westSin},${westCos});
+vec3 westDoor=vec3(0.);
+float lobbyWeight=0.;
+if (xhLumina && xp.y<${(plaza+10).toFixed(3)} && xfade>0. && abs(xn.y)<.5) {
+  vec2 p=westFrame*(xp.xz-vec2(${officeCentre[0]},${officeCentre[1]}));
+  westDoor=vec3(p.x,xp.y-(${plaza}),p.y-${officeRadius(0).toFixed(6)});
+  // The rear skin is recessed by 927 mm. Other elevations stay unchanged.
+  if (westDoor.z>-.97 && westDoor.z<1.981 && abs(westDoor.x)<${(officeRadius(0)*.837-.14+.01).toFixed(5)})
+    lobbyWeight=xfade*(1.-smoothstep(8.95,9.69,westDoor.y));
+}
 if(xhRole>7.5) {
   ${gateMMesh}
 } else if(xhRole>6.5) {
@@ -150,19 +163,55 @@ if(xhRole>7.5) {
   vec3 ray=reflect(-xe,xn);
   float horizon=atan(ray.x,ray.z+.00001);
   float ridge=.023+xhNoise(vec2(horizon*33.,.3))*.063;
-  float cut=xhHash(vec2(floor(horizon*28.),.36));
+  float skyCell=horizon*28.;
+  float cut=xhHash(vec2(floor(skyCell),.36));
   float skyline=max(ridge,.023+.182*cut*cut);
   float v=ray.y+(.037-.0038*xp.y);
   vec3 trees=mix(vec3(.032,.074,.049),vec3(.145,.229,.17),xhNoise(vec2(horizon*159.,v*49.)));
   vec3 sky=mix(vec3(.53,.71,.84),vec3(.10,.29,.52),smoothstep(.063,.91,v));
-  vec3 image=mix(trees,vec3(.135,.21,.274)*(.8+.58*cut),smoothstep(ridge-.012,ridge+.013,v));
+  float aboveTrees=smoothstep(ridge-.012,ridge+.013,v);
+  vec3 facadeTint=vec3(.135,.21,.274);
+  vec3 image=mix(trees,facadeTint*(.8+.58*cut),aboveTrees);
   image=mix(image,sky,smoothstep(skyline-.007,skyline+.008,v));
-  image=mix(vec3(.173,.181,.179),image,smoothstep(-.41,-.062,v));
   float facing=pow(clamp(1.-abs(dot(xn,xe)),0.,1.),3.);
   float pane=xhHash(floor(xcoord*vec2(.69,.26)));
   float room=.41+.59*smoothstep(.29,.51,pane);
   float band=1.-smoothstep(.032,.083,abs(fract(xp.y*.24+.028)-.52));
   float mullion=max(xhJoint(xcoord.x*.69,.0032),xhJoint(xcoord.y*.26,.0044));
+  // Revolving doors and side lights from portico(). The real frames
+  // divide these panes. Omit the generic office grid across the lobby.
+  vec3 doorLight=vec3(0.);
+  if (lobbyWeight>0.) {
+    // Keep the original bearings and roof heights. Filter the two
+    // reflected colours only within a roughness-sized edge on the glass.
+    float spread=min(.22,2.5*roughness*roughness);
+    float side=fract(skyCell)-.5;
+    if (cityNight<1. && abs(side)>.5-spread) {
+      float adjacent=xhHash(vec2(floor(skyCell)+sign(side),.36));
+      float roof=max(ridge,.023+.182*adjacent*adjacent);
+      vec3 other=mix(trees,facadeTint*(.8+.58*adjacent),aboveTrees);
+      other=mix(other,sky,smoothstep(roof-.007,roof+.008,v));
+      image=mix(image,other,lobbyWeight*(1.-cityNight)*smoothstep(-spread,spread,abs(side)-.5));
+    }
+    float h=westDoor.y, u=abs(westDoor.x)-3.12;
+    float jamb=abs(abs(u)-1.571);
+    float sideLamp=(1.-smoothstep(.02,.55,jamb))*smoothstep(.03,.51,h)*(1.-smoothstep(2.8,3.54,h));
+    float soffit=(1.-smoothstep(.22,1.69,abs(u)))*(1.-smoothstep(.04,1.23,abs(h-3.094)));
+    // Intersect the reflected view with the two existing overhead lamps.
+    // A rough specular lobe leaves a soft, moving return on the door wings.
+    vec2 r=westFrame*ray.xz;
+    float t=(1.981-westDoor.z)/max(.18,r.y);
+    vec2 miss=max(abs(vec2(abs(westDoor.x+t*r.x)-3.12,h+t*ray.y-3.094))-vec2(.557,.022),0.);
+    float reflected=smoothstep(.16,.47,r.y)*(1.-smoothstep(.018,.32,length(miss)));
+    float clearPane=step(3.5,xhRole);
+    float indirect=.51+.13*smoothstep(.2,3.2,h)+.10*(1.-smoothstep(.43,1.62,abs(u)));
+    room=mix(room,indirect*(1.-.57*clearPane),lobbyWeight);
+    band*=1.-lobbyWeight;
+    mullion*=1.-lobbyWeight;
+    doorLight=lobbyWeight*cityNight*(vec3(.96,.64,.36)*(.058*sideLamp+.039*soffit)*(1.-.51*clearPane)
+      +vec3(1.,.85,.64)*reflected*(.076+.17*clearPane));
+  }
+  image=mix(vec3(.173,.181,.179),image,smoothstep(-.41,-.062,v));
   float rain=smoothstep(.64,.89,xhNoise(vec2(xcoord.x*2.7,xcoord.y*.075)+vec2(.7,2.1)));
   float glare=pow(clamp(1.-abs(dot(xn,xe)),0.,1.),5.)*(.18+.27*xhNoise(xcoord*vec2(.19,1.6)));
   image*=1.-mullion*.21;
@@ -178,7 +227,7 @@ if(xhRole>7.5) {
   // gives each strip a little depth instead of a uniform wall glow.
   float stripNoise=.72+.28*xhNoise(xp.xz*vec2(.11,1.7));
   float stripGain=(.018*(1.-cityNight)+.13*cityNight)*band*stripNoise;
-  xlight+=xhFacadeStrip*vec3(1.,.46,.2)*stripGain;
+  xlight+=doorLight+xhFacadeStrip*vec3(1.,.46,.2)*stripGain;
   // Transparent guards and handrails catch a cool edge from the river. Keep
   // it view-dependent so the reflection disappears when the rail faces away.
   float railFresnel=pow(clamp(1.-abs(dot(xn,xe)),0.,1.),4.);
@@ -197,7 +246,7 @@ if(xhRole>7.5) {
 if(xhFacadeStrip>.5 && xhRole<2.5) {
   float facadeBand=1.-smoothstep(.014,.048,abs(fract(xp.y*.19+.041)-.5));
   float facadeNoise=.76+.24*xhNoise(xp.xz*vec2(.14,1.1));
-  xlight+=vec3(1.,.39,.14)*facadeBand*facadeNoise*(.007+.047*cityNight);
+  xlight+=vec3(1.,.39,.14)*facadeBand*facadeNoise*(.007+.047*cityNight)*(1.-lobbyWeight);
 }
 `;
 const ground = /* glsl */ `
@@ -233,7 +282,7 @@ if(xhRole<1.5) {
   vec2 radial=xp.xz-vec2(${fountain.x.toFixed(2)},${fountain.z.toFixed(2)});
   float d=length(radial);
   float runoff=xhNoise(radial*.48)*2.91+mottle*3.812+detail*.332;
-  float wet=1.-smoothstep(15.3,19.5,d+runoff);
+  float wet=1.-smoothstep(15.3,${fountain.wetRadius.toFixed(1)},d+runoff);
   wet*=.46+.54*smoothstep(2.13,6.2,d+runoff*.42);
   float fres=pow(1.-clamp(abs(xe.y),0.,1.),3.);
   wet*=step(xp.y,.06)*max(xn.y,0.);
@@ -392,6 +441,7 @@ export function finishWestBund(m:THREE.MeshStandardMaterial,key:string,plants:()
     if(foliage||family==='ground')shader.uniforms.xhWind=wind;
     if(family==='ground')shader.uniforms.xhField={value:lightField()};
     shader.uniforms.xhRole={value:role==='deck'?1:(families[family] as readonly string[]).indexOf(role)};
+    if (family==='metal') shader.uniforms.xhLumina={ value:/^Lumina Shanghai (quiet-suite|lit-suite|rail|panel)$/.test(m.name) };
     shader.uniforms.xhFacadeStrip={value:layers.facadeStrip};
     shader.uniforms.xhStreetLamp={value:layers.streetLamp};
     shader.uniforms.xhRailReflection={value:layers.railReflection};

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ShanghaiCanopy } from './space-shanghai-canopy';
+import { TankVisibility } from './space-shanghai-tank-visibility';
 import { releaseProxyAfterUpload, releaseShanghaiBuffer, trackShanghaiGeometry, writeWorldPositions } from './space-shanghai-buffer';
 import { cityReflectionUniforms } from './space-shanghai-reflections';
 import { curtain, curtainSystem } from './space-shanghai-curtain';
@@ -122,6 +123,8 @@ function batchMaterial(night:{value:number}, transparent:boolean) {
 function supports(o:THREE.Object3D):o is Face {
   if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || o instanceof THREE.SkinnedMesh ||
       o.children.length || !o.visible || !o.userData.spaceId || !o.layers.isEnabled(0) ||
+      // Tree crowns remain visible outside the facade detail radius.
+      o.userData.spaceName?.endsWith(' Forecourt bark') ||
       o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender ||
       o.onAfterRender !== THREE.Object3D.prototype.onAfterRender) return false;
   const m = o.material, g = o.geometry;
@@ -197,6 +200,7 @@ function merge(sources:Face[], material:THREE.MeshStandardMaterial):Silhouette {
 export class ShanghaiBatches {
   private cells:Cell[]=[];
   private canopy: ShanghaiCanopy;
+  private tanks:TankVisibility;
   private active:Cell[]=[];
   private origin=new THREE.Vector3(Infinity,0,0);
   private lens=0;
@@ -206,6 +210,7 @@ export class ShanghaiBatches {
   private capturing=false;
   constructor(private readonly root:THREE.Group, nodes:Map<string,THREE.Object3D>, night:{value:number}) {
     this.canopy = new ShanghaiCanopy(nodes);
+    this.tanks = new TankVisibility(nodes);
     const solid=batchMaterial(night,false), glass=batchMaterial(night,true);
     const glassSystems=new Map<string,THREE.MeshStandardMaterial>();
     const materialFor=(f:Face)=>{
@@ -279,8 +284,13 @@ export class ShanghaiBatches {
         if (layer) layer.push(source);
         else layers.set(m,[source]);
       }
+      // Changing the T2 crown tier invalidates the sun map. At wide angles
+      // the three towers' originals are hidden during that redraw. Keep
+      // authored shadows on their proxies, excluding non-casting glass.
+      const crystal = [...cell.sites].every(site => /^bankE1[123]$/.test(site));
       for (const [material,faces] of layers) {
         const lod=merge(faces,material);
+        if (crystal && faces.every(face => face.castShadow)) lod.mesh.castShadow=true;
         cell.lod.push(lod);
         proxies.add(lod.mesh);
       }
@@ -322,6 +332,8 @@ export class ShanghaiBatches {
   }
 
   reflect(run:()=>void) {
+    // The mirror sees a different projection. The main draw list is already built.
+    this.tanks.end();
     if (this.capturing) { run(); return; }
     try {
       for (const c of this.active) for (const lod of c.lod) {
@@ -391,7 +403,7 @@ export class ShanghaiBatches {
 
   // Visibility changes are scoped to the draw. Selection, collision and LOD
   // swaps between frames continue to read the original authored meshes.
-  draw(run:()=>void) {
+  draw(run:()=>void, eye?:THREE.Vector3) {
     if (this.capturing) { run(); return; }
     const restore=this.active;
     try {
@@ -404,8 +416,10 @@ export class ShanghaiBatches {
         cell.proxies.visible=true;
         for (const mesh of cell.sources) mesh.visible=false;
       }
+      if (eye && this.detail<.8) this.tanks.begin(eye,this.cells);
       run();
     } finally {
+      this.tanks.end();
       for (const cell of restore) {
         for (const mesh of cell.sources) mesh.visible=true;
         cell.proxies.visible=false;
@@ -436,7 +450,11 @@ export class ShanghaiBatches {
 export function visitShanghaiFinishes(root:THREE.Group, visit:(item:THREE.Object3D)=>void) {
   const variants=new Set<string>();
   root.traverseVisible(object=>{
-    if (!(object instanceof THREE.Mesh) || !object.layers.isEnabled(0)) return;
+    // skylineDetail clears the camera layer on distant facades. A teleport
+    // or the reverse camera can bring them straight back. Include authored
+    // surfaces in the shader pass without re-enabling any drawing layers.
+    if (!(object instanceof THREE.Mesh) || (!object.layers.isEnabled(0) &&
+        !object.userData.spaceId && !object.parent?.userData.spaceId)) return;
     const m=object.material;
     if (!(m instanceof THREE.MeshStandardMaterial) || !m.visible) return;
     const key=[m.type,m.customProgramCacheKey(),m.side,+m.transparent,+m.flatShading,

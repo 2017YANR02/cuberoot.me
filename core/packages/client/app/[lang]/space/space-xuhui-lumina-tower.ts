@@ -1,14 +1,12 @@
-import type { Point } from './space-shanghai-block';
 import type { Plot } from './space-xuhui-plot';
 import { facade, type Facade } from './space-xuhui-elements';
-import { mix, plaza, right } from './space-xuhui-survey';
+import { mix, officeCentre, officeRadius as radius, officeYaw, plaza, right } from './space-xuhui-survey';
 import { crown, lobby } from './space-xuhui-lumina-entries';
 
 // Henderson's 280 m, 61 physical storeys and 10 m lobby replace the OSM
 // height inferred from marketed floor numbers. The two opposite corners of
 // 863990736 fix the centre and the long northern edge fixes the orientation.
-export const officeCentre:Point=[-248.078,339.047];
-export const officeYaw=Math.atan2(-21.145,52.378);
+export { officeCentre, officeYaw };
 const storey=(i:number)=>10+i*4.445+(i>=35?1.17:0);
 const parapet=275.86;
 const plant=new Set([3,14,25,36,47]);
@@ -16,7 +14,6 @@ const plant=new Set([3,14,25,36,47]);
 // Interpolate the published 2,600 to 3,400 m² floor plates, including
 // the cut corners. Use a common generator for glass, fins and corner lights
 // so the profile remains continuous through the wider sky lobby.
-const radius=(h:number)=>24.875+4.535*(1-((h-119)/157)**2);
 const half=(h:number)=>radius(h)*.837-.14;
 const blade=(h:number)=>.247+Math.min(1,Math.max(0,(h-storey(54))/10))*1.267;
 const at=(f:Facade,u:number,h:number,d=0,dx=0)=>f.at(u*half(h)+dx,h+plaza,radius(h)+d);

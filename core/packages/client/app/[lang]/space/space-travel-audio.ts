@@ -11,6 +11,7 @@ import { distanceAttenuation, SpaceSoundMixer } from './space-sound-mixer';
 import { TravelAcoustics } from './space-travel-acoustics';
 import { VesselAudio, type VesselMotion } from './space-vessel-audio';
 import type { SpaceWeather } from './space-weather';
+import { watchSpaceWindow } from './space-window';
 
 export const SOUND_KEY = 'cuberoot.space.travel-sound.v1';
 export type SoundSettings = { enabled: boolean; volume: number };
@@ -61,6 +62,7 @@ export class TravelAudio {
   private nextHorn = 0;
   private nextThunder = 0;
   private step = 0;
+  private landing = false;
   private left = false;
   private lastShoe = -1;
   private officeStep = 0;
@@ -73,6 +75,7 @@ export class TravelAudio {
   private lastTime = 0;
   private ride?: Ride;
   private blurred = false;
+  private stopWatchingWindow?: () => void;
   private exterior?: Vector3;
   private ship?: VesselAudio;
   private swimmer?:Swim;
@@ -106,6 +109,19 @@ export class TravelAudio {
       this.blurred = !document.hasFocus();
       window.addEventListener('blur', this.onBlur);
       window.addEventListener('focus', this.onFocus);
+      // A Mac window can reactivate before WebKit becomes visible and
+      // without a DOM focus. A visibility change alone must not undo blur.
+      if (process.env.NEXT_PUBLIC_SPACE_OFFLINE === '1') {
+        const hostInactive = () => document.documentElement.hasAttribute('data-space-inactive');
+        let awaitingReturn = hostInactive();
+        this.stopWatchingWindow = watchSpaceWindow(() => {
+          if (hostInactive()) awaitingReturn = true;
+          else if (awaitingReturn && !document.hidden) {
+            awaitingReturn = false;
+            if (this.blurred) this.onFocus();
+          }
+        });
+      }
     }
   }
 
@@ -140,6 +156,7 @@ export class TravelAudio {
     this.active = active;
     this.mode = '';
     if (!active) {
+      this.landing = false;
       this.mix?.level(0);
       // Reset position history but preserve the ship's horn edge. A held
       // control must not sound again when the context resumes.
@@ -182,7 +199,7 @@ export class TravelAudio {
 
   land() {
     // Sample the surface at contact, including its indoor reflections.
-    this.step=STEP_METRES;
+    this.landing = true;
   }
 
   office(time: number, camera: PerspectiveCamera, stride: number, tour?: { footfall?: ShoeContact }, contact?: boolean) {
@@ -246,10 +263,14 @@ export class TravelAudio {
 
   update(time: number, navigation: Navigation, gait: number | WalkGait, weather: SpaceWeather,
     ...scene: Parameters<TravelAcoustics['sample']>) {
+    // Contact belongs to this frame, even if the mixer has just resumed
+    // and the mode below must reset its stride accumulator.
+    const landed = this.landing;
+    this.landing = false;
     const mix = this.mix;
     if (!mix || !this.active || !this.volume || mix.ctx.state !== 'running') return;
     const stride = typeof gait === 'number' ? gait : gait.distance;
-    const contact = typeof gait === 'number' ? undefined : gait.contact;
+    const contact = landed || (typeof gait === 'number' ? undefined : gait.contact);
     const [camera, city, hotel, room, promenade] = scene;
     if (!city && navigation === 'walk' && room?.style === 'company' && room.environment === 'original') {
       this.office(time, camera, stride, undefined, contact);
@@ -293,7 +314,9 @@ export class TravelAudio {
     const ride = isRoadVehicle(mode) ? this.ride : undefined;
     const motor = mode === 'motorcycle' ? ride?.motor : undefined;
     const fleet = car ? ride?.fleet : undefined;
-    const exterior=(car || motor) && this.exterior ? this.acoustics.vehicle(camera,this.exterior) : undefined;
+    const exterior=(car || motor || bike) && this.exterior ? this.acoustics.vehicle(camera,this.exterior) : undefined;
+    const bicycle = bike ? exterior : undefined;
+    const bikeGain = bicycle?.gain ?? 1;
     // The gearbox needs quicker pitch changes than the 78 ms street sampler.
     if (motor) mixMotorcycle(mix, motor, !!ride?.brake, exterior);
     const ship = this.ship;
@@ -309,7 +332,7 @@ export class TravelAudio {
       mix.play('thunder',random(.56,.81),random(.78,1.06),random(-.6,.6),6200,0,undefined,random(1.25,3.2),true);
     }
     if (!this.braking && ride?.brake && speed > (bike ? .3 : 6))
-      mix.play('rubber',bike ? .27 : exterior ? .21*exterior.gain : .075,bike ? 1.65 : 1.08,
+      mix.play('rubber',bike ? .27*bikeGain : exterior ? .21*exterior.gain : .075,bike ? 1.65 : 1.08,
         exterior?.pan ?? -.1,bike || exterior ? 3800 : 1420,1.4,.54);
     const changedBrake = !!ride?.brake !== this.braking;
     this.braking = !!ride?.brake;
@@ -324,14 +347,17 @@ export class TravelAudio {
     if (!changed && time < this.nextSample && !step && !changedBrake && !changedMotion && !weatherChanged) return;
     this.lastWeather=wet;
     this.nextSample = time + 78;
-    const dt = Math.max(.015,(time-this.lastTime)/1000);
+    const elapsed = (time-this.lastTime)/1000;
+    const dt = Math.max(.015,elapsed);
     this.lastTime = time;
     const eye = camera.position;
-    const distance = this.previous.distanceTo(eye);
+    // A camera cut or a retracting chase arm can move several metres in
+    // one frame. Count road travel from wheel speed between live samples.
+    const distance = ride ? (changed || elapsed > .4 ? 0 : speed*Math.max(0,elapsed)) : this.previous.distanceTo(eye);
     this.previous.copy(eye);
     const place = this.acoustics.sample(camera,city,hotel,room,promenade,now);
     if (step) {
-      this.step %= STEP_METRES;
+      this.step = landed ? 0 : this.step % STEP_METRES;
       this.footfall(mix,place,wet);
     }
     const flight = mode === 'drone', aboard = !!cruise && cruise !== 'air';
@@ -380,7 +406,7 @@ export class TravelAudio {
           indoor ? 470 : 1650,!indoor);
         mix.loop('cabin',aboard ? .39 : 0,.79,0,1050);
       }
-      mix.loop('rubber',Math.sqrt(rolling)*.23*(wet.wet ? 1.36 : 1),.69+rolling*.55,0,8200);
+      mix.loop('rubber',Math.sqrt(rolling)*.23*(wet.wet ? 1.36 : 1)*bikeGain,.69+rolling*.55,bicycle?.pan ?? 0,8200);
     }
     this.lastSpeed=speed;
     mix.loop('street',city ? (.18+.17*wet.day)*ground*(motor ? .82 : 1)*(1-.48*place.shore-.22*place.trees) : 0,.97,0,wet.snow ? 2850 : 12400);
@@ -416,8 +442,8 @@ export class TravelAudio {
       traffic?.pan,traffic?.screened ? 780 : 2100+pass*8700);
 
     const pedal = ride?.powered && !ride.brake;
-    mix.loop('drive',bike && pedal ? .34*Math.sqrt(rolling) : 0,.57+rolling*.77,.12);
-    mix.loop('cycle',bike ? Math.sqrt(rolling)*(pedal ? .17 : .52) : 0,.56+rolling*.83,-.08);
+    mix.loop('drive',bike && pedal ? .34*Math.sqrt(rolling)*bikeGain : 0,.57+rolling*.77,bicycle?.pan ?? .12);
+    mix.loop('cycle',bike ? Math.sqrt(rolling)*(pedal ? .17 : .52)*bikeGain : 0,.56+rolling*.83,bicycle?.pan ?? -.08);
     const cruisePower=unit(cruiseSpeed/16);
     mix.loop('motor',aboard ? .1+.2*cruisePower : 0,.47+.4*cruisePower,0,560);
     mix.loop('rotor',flight ? .22 : 0,1+.16*unit(motion/10)+.014*Math.sin(now*2.9));
@@ -429,7 +455,7 @@ export class TravelAudio {
       mix.loop('wake',aboard ? wash*(.4+cruisePower) : 0,.83+.9*cruisePower,.08);
     }
     if (ride && speed > 1 && distance < 8 && (this.bump -= distance) <= 0) {
-      mix.play('steps',.115+rolling*.1,car ? .56 : .91,random(-.3,.3),car ? 300 : 2100,4,.34);
+      mix.play('steps',(.115+rolling*.1)*bikeGain,car ? .56 : .91,bicycle?.pan ?? random(-.3,.3),car ? 300 : 2100,4,.34);
       this.bump = random(8,24);
     }
   }
@@ -438,6 +464,7 @@ export class TravelAudio {
     if (typeof document !== 'undefined') {
       window.removeEventListener('blur', this.onBlur);
       window.removeEventListener('focus', this.onFocus);
+      this.stopWatchingWindow?.();
     }
     this.mix?.dispose();
   }

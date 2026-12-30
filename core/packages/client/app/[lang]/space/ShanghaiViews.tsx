@@ -125,7 +125,8 @@ export function ShanghaiSearch({query, hint, change, list, pick}: {
         list.current?.scrollTo(0, 0);
       }}
       onKeyDown={event => {
-        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 ||
+            event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         if (event.key === 'ArrowDown') {
           event.preventDefault();
           list.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
@@ -212,7 +213,9 @@ export default function ShanghaiViews({ current, choose, starts, journal }: {
     </button>;
   }
   return <div className="space-view-menu" onKeyDown={event => {
-    if (!event.defaultPrevented && collection && event.key==='Escape' && !event.nativeEvent.isComposing) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 ||
+        event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+    if (collection && event.key==='Escape') {
       event.preventDefault();
       back();
     }
@@ -233,6 +236,8 @@ export default function ShanghaiViews({ current, choose, starts, journal }: {
       <small>{tr({zh:'返回',en:'Back'})}</small>
     </button>}
     <div className="space-view-choices" ref={list} onKeyDown={event => {
+      if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 ||
+          event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === 'ArrowLeft' && collection) { event.preventDefault(); back(); return; }
       navigateChoices(event);
     }}>

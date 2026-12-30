@@ -26,9 +26,11 @@ compileFunction(outputFiles[0].text,['module','exports','require'],
 outputFiles.length=0;
 const {FontLoader,lujiazuiSites,siteMaterial,silhouetteFile,encodeSilhouette,decodeSilhouette}=bundle.exports;
 const path=name=>resolve(client,'public/assets/space/shanghai-v1',name);
+const staging=process.env.CUBEROOT_SPACE_STAGE_MAP==='1'
+  ? fileURLToPath(new URL('../../../.local-data/space/shanghai-stage/shanghai-v1/',import.meta.url)) : null;
 const read=name=>JSON.parse(readFileSync(path(name),'utf8'));
 const font=new FontLoader().parse(read('sign-font.json'));
-const {polygons,roads}=read('huangpu.json');
+const {polygons,roads}=staging?JSON.parse(readFileSync(resolve(staging,'huangpu.json'),'utf8')):read('huangpu.json');
 const sites=lujiazuiSites(polygons,roads);
 // Reuse untouched, already encoded districts. A refresh replaces entire
 // sites so the worker and the silhouette agree on material names and order.
@@ -53,7 +55,12 @@ const preview=[];
 let triangles=0,detail=0;
 for(const site of sites){
   if(mode && !rebuild.has(site.key))continue;
-  const group=site.create(siteMaterial,font);
+  let group;
+  try {
+    group=site.create(siteMaterial,font);
+  } catch (cause) {
+    throw new Error('Cannot generate Shanghai district '+site.key,{cause});
+  }
   const parts=[];
   assert(group.children.length, 'No geometry for '+site.key);
   assert(!preview.some(p=>p.key===site.key), 'Duplicate district '+site.key);
@@ -64,7 +71,11 @@ for(const site of sites){
     assert(mesh.isMesh && !mesh.children.length && !Array.isArray(mesh.material));
     const m=mesh.material, g=mesh.geometry;
     const key=m.userData.spaceShaderKey??m.customProgramCacheKey();
-    const exact=/pudong-glass-mirror|vanity|spa-v1/.test(key);
+    // Decimetre rounding can bury a 98.5 mm curb or flatten a trunk.
+    // Keep the small entrance meshes intact and thin only whole leaf cards.
+    const forecourt=mesh.name.includes(' Forecourt ');
+    const crowns=forecourt && key==='pudong-branches-v1' && mesh.name.endsWith(' crowns');
+    const exact=forecourt || /pudong-glass-mirror|vanity|spa-v1/.test(key);
     const tank=site.key.startsWith('westBund');
     const tiny=tank&&(/xuhui-(flower|shrub|reed)-v1/.test(key) || site.key.startsWith('westBundMeadow'));
     // Six-metre clustering collapses both sides of the recessed atriums
@@ -97,7 +108,8 @@ for(const site of sites){
       return cells.get(id);
     };
     for(let i=0;!tiny && i<size;i+=3){
-      if((campus&&!skin)||riverBlock) {
+      if(crowns && size%6===0 && i%24>=6) continue;
+      if(!forecourt && ((campus&&!skin)||riverBlock)) {
         const a=(idx?idx[i]:i)*3,b=(idx?idx[i+1]:i+1)*3,c=(idx?idx[i+2]:i+2)*3;
         const u=pos[b]-pos[a],v=pos[b+1]-pos[a+1],w=pos[b+2]-pos[a+2];
         const x=pos[c]-pos[a],y=pos[c+1]-pos[a+1],z=pos[c+2]-pos[a+2];
@@ -159,7 +171,7 @@ assert.equal(districts.length,byKey.size,'District catalogue contains repeated k
 const data=gzipSync(JSON.stringify({version:3,districts}),{level:9});
 console.log({sites:preview.length,triangles,detail,bytes:data.length});
 // Readers can refresh the city while a preview is being rebuilt.
-const target=path(output??silhouetteFile);
+const target=staging?resolve(staging,output??silhouetteFile):path(output??silhouetteFile);
 const stage=target+'.'+process.pid+'.tmp';
 try {
   writeFileSync(stage,data,{flag:'wx'});

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wheelShadow } from './space-wheel-shadow';
 import type { TravelKit } from './space-bund-traveller';
 import type { BundJourney } from './space-bund-journey';
 import { motorcycleSize } from './space-motorcycle-drive';
@@ -366,34 +367,7 @@ function instruments(head: Part) {
   };
 }
 
-function contactShadow(parent:Part) {
-  if (typeof document==='undefined') return;
-  const canvas=document.createElement('canvas');
-  canvas.width=128;
-  canvas.height=256;
-  const ctx=canvas.getContext('2d');
-  if (!ctx) return;
-  for(const [y,w,h,weight] of [[128,62,123,.53],[52,28,29,.76],[204,28,29,.76]]) {
-    const gradient=ctx.createRadialGradient(0,0,0,0,0,1);
-    gradient.addColorStop(0,'rgba(0,0,0,'+weight+')');
-    gradient.addColorStop(1,'rgba(0,0,0,0)');
-    ctx.setTransform(w,0,0,h,64,y);
-    ctx.fillStyle=gradient;
-    ctx.fillRect(-1,-1,2,2);
-  }
-  const map=new THREE.CanvasTexture(canvas);
-  const plane=new THREE.Mesh(new THREE.PlaneGeometry(1.34,wheelbase*256/152),new THREE.MeshBasicMaterial({
-    map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
-  }));
-  plane.rotation.x=-Math.PI/2;
-  plane.position.y=.018;
-  const root=new THREE.Group();
-  root.add(plane);
-  parent.add(root);
-  return {root,dispose(){map.dispose();}};
-}
-
-export function motorcycle(k: TravelKit) {
+export function buildMotorcycle(k: TravelKit) {
   const paint=finishes(k);
   const body=k.joint(k.root);
   const head=k.joint(body,0,.972,-.452);
@@ -406,14 +380,19 @@ export function motorcycle(k: TravelKit) {
   const wheels=[wheel(k,paint,fork,true),wheel(k,paint,rear,false)];
   chassis(k,paint,body);
   steering(k,paint,head,fork);
+  return {paint,body,head,fork,rear,hands,stand,wheels};
+}
+
+export function motorcycle(k: TravelKit) {
+  const {paint,body,head,fork,rear,hands,stand,wheels}=buildMotorcycle(k);
   const mirrors=motorcycleMirrors(k,head);
   const pose=rider(k,paint,body,hands);
   const up=new THREE.Vector3(), nose=new THREE.Vector3(), tail=new THREE.Vector3();
   const inverse=new THREE.Quaternion();
   let panel: ReturnType<typeof instruments>;
-  let shadow: ReturnType<typeof contactShadow>;
+  let shadow: ReturnType<typeof wheelShadow>;
   return {
-    ready(){panel=instruments(head);shadow=contactShadow(k.root);},
+    ready(){panel=instruments(head);shadow=wheelShadow(k.root,wheelbase);},
     update(ride: BundJourney, angle: number, exterior: boolean, brake: boolean, parked: boolean) {
       const dive=ride.motor?.dive ?? 0;
       const compression=dive*.064;

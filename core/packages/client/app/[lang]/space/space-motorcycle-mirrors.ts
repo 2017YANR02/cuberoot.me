@@ -157,7 +157,7 @@ const reflection = /* glsl */ `
   outgoingLight = mix(outgoingLight,image*vec3(.84,.93,.98),facing*closeUp);
 `;
 
-export function motorcycleMirrors(k: TravelKit, head: THREE.Group) {
+export function motorcycleLenses(k: TravelKit, head: THREE.Group) {
   const glass = k.paint(0xd9ebfa,.095,.98,0);
   for (const side of [-1,1]) {
     const shell = k.box(head,k.graphite,[side*.397,.341,-.081],[.181,.103,.048],.024);
@@ -177,6 +177,11 @@ export function motorcycleMirrors(k: TravelKit, head: THREE.Group) {
       normal.setXYZ(j,n.x,n.y,n.z);
     }
   }
+  return glass;
+}
+
+export function motorcycleMirrors(k: TravelKit, head: THREE.Group) {
+  const glass = motorcycleLenses(k, head);
   const skyline = new THREE.DataTexture(null,bins,bands,THREE.RGBAFormat,THREE.FloatType);
   skyline.name = 'Motorcycle mirror building profiles';
   skyline.wrapS = THREE.RepeatWrapping;

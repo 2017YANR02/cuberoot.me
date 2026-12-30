@@ -17,7 +17,7 @@ import { travelKeys } from '@/app/[lang]/space/space-travel-settings';
 import { BundWalk, outdoorStart } from '@/app/[lang]/space/space-bund-walk';
 import { WalkJump } from '@/app/[lang]/space/space-walk-jump';
 import { SpaceRoom } from '@/app/[lang]/space/space-room';
-import { cityHorizon, sceneDaylight, weatherRoof } from '@/app/[lang]/space/space-weather';
+import { cityFogDensity, cityHorizon, sceneDaylight, weatherRoof } from '@/app/[lang]/space/space-weather';
 import { createUniforms } from '@/app/[lang]/space/abyssal/core/SharedUniforms.js';
 import { OceanMesh } from '@/app/[lang]/space/abyssal/ocean/OceanMesh.js';
 import { Lightning } from '@/app/[lang]/space/abyssal/weather/Lightning.js';
@@ -372,6 +372,27 @@ it('keeps roadway triangles walkable for a standalone first-person index', () =>
   mesh.geometry.dispose(); mesh.material.dispose();
 });
 
+it('reuses the same outdoor walk until a streamed floor changes', () => {
+  const root = new THREE.Group();
+  root.userData.spaceBundSite = 'bundRoadway';
+  const x = -1351.26, z = 1199.69;
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(18, .2, 18), new THREE.MeshBasicMaterial());
+  slab.position.set(x, -.1, z);
+  root.add(slab);
+  const city = { root, stream: { geometryRevision: 1 } };
+  const visit = () => BundWalk.forCity(city, 'bundBeijingFront', 1.65);
+  const first = visit();
+  expect(visit()).toBe(first);
+  expect(first.stand(new THREE.Vector3(x, 1.65, z))?.[1]).toBeCloseTo(0, 5);
+  slab.position.y += .15;
+  city.stream.geometryRevision++;
+  const next = visit();
+  expect(next.stand(new THREE.Vector3(x, 1.8, z))?.[1]).toBeCloseTo(.15, 5);
+  expect(first.stand(new THREE.Vector3(x, 1.65, z))?.[1]).toBeCloseTo(0, 5);
+  slab.geometry.dispose();
+  slab.material.dispose();
+});
+
 describe('space walking and tabletop placement', () => {
   it('walks through the 406 doorway and lounge into the X5 foyer without crossing the glass', () => {
     const step = (p: Vec3, dx: number, dz: number) => walkStep(p, dx, dz, 'company', []);
@@ -532,6 +553,15 @@ describe('cube space saved layouts', () => {
     expect(cityHorizon(sceneDaylight('12:00').day, .8).getHex()).toBe(0x869aa9);
     expect(cityHorizon(sceneDaylight('18:00').day, .8).r).toBeCloseTo(.04836633, 7);
     expect(cityHorizon(sceneDaylight('23:59').day, .8).getHex()).toBe(0x283344);
+  });
+
+  it('keeps the river visible through a finite rain layer at overview altitude', () => {
+    const rain = .000365;
+    expect(cityFogDensity(632, rain)).toBe(cityFogDensity(0, rain));
+    const transmission = (fog: number) => Math.exp(-((cityFogDensity(7200, fog) * 12000) ** 2));
+    expect(transmission(rain)).toBeGreaterThan(.15);
+    expect(transmission(rain)).toBeLessThan(transmission(.00002));
+    expect(transmission(.0008)).toBeLessThan(transmission(rain));
   });
 
   it('preserves cubes and environment across every style/weather combination, including undo and legacy imports', () => {

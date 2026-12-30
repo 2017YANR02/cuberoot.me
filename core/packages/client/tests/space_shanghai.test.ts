@@ -21,7 +21,8 @@ import { ShanghaiFacadeLighting } from '@/app/[lang]/space/space-shanghai-lighti
 import { HuangpuSailing } from '@/app/[lang]/space/space-shanghai-sailing';
 import { postBridgeTrack } from '@/app/[lang]/space/space-shanghai-bund-post-bridge-grade';
 import { ShanghaiTerrain } from '@/app/[lang]/space/space-shanghai-terrain';
-import { boxOrigin, boxBearing, boxId, groundFootprints, mangoBoxPass } from '@/app/[lang]/space/space-shanghai-xuhui26-mango-box-plan';
+import { TravelMotion } from '@/app/[lang]/space/space-travel-motion';
+import { boxOrigin, boxBearing, boxId, groundFootprints, mangoBoxPass, mangoOverhead } from '@/app/[lang]/space/space-shanghai-xuhui26-mango-box-plan';
 import { bindQiantanPark } from '@/app/[lang]/space/space-shanghai-qiantan-riverfront-public-safe';
 import { zhapuBridgeTrack } from '@/app/[lang]/space/space-shanghai-bund-zhapu-bridge-grade';
 
@@ -212,10 +213,61 @@ describe('Shanghai geographic asset and river cruise', () => {
 
   it('keeps the Qiantan coping slope, running track and raised wooden floor at their rendered heights', () => {
     const terrain = new ShanghaiTerrain([], [], []);
+    // Even a camera or landing query can build the index before the park arrives.
+    expect(terrain.footLevel(-3002.2,10362.2)).toBe(-.73);
     bindQiantanPark(new THREE.Group(), -.65, terrain);
     expect(terrain.floor(-3048.1 + .6,10339.4)).toBeCloseTo(-.444,2);
     expect(terrain.floor(-3048.1 + 7,10339.4)).toBeCloseTo(-.605,3);
     expect(terrain.floor(-3002.2,10362.2)).toBeCloseTo(-.521,3);
+  });
+
+  it('updates both indexed walls of the streamed Mango arcade without opening its cores or admitting cars', () => {
+    const terrain = new ShanghaiTerrain(data.roads, shanghaiRoadElevations(data.roads), data.polygons);
+    const host = data.polygons.find(p => p.id === boxId)!;
+    const c = Math.cos(boxBearing), s = Math.sin(boxBearing);
+    const point = (u: number, v = 0) => [boxOrigin[0]+u*c-v*s, boxOrigin[1]+u*s+v*c] as const;
+    const eye = (u: number, v = 0) => {
+      const [x,z] = point(u,v);
+      return new THREE.Vector3(x, 1, z);
+    };
+    const from = eye(-21), to = eye(21);
+    terrain.prepareCollisionIndex();
+    expect(terrain.footLevel(...boxOrigin)).toBeNull();
+    expect(terrain.cameraFraction(from, to)).toBeLessThan(1);
+    expect(terrain.openArcade(host, mangoBoxPass, groundFootprints, mangoOverhead)).toBe(true);
+    expect(terrain.openArcade(host, mangoBoxPass, groundFootprints, mangoOverhead)).toBe(false);
+    terrain.prepareCollisionIndex();
+    expect(terrain.cameraFraction(from, to)).toBe(1);
+    for (const v of [-8,8]) {
+      const hit = terrain.cameraFraction(eye(0), eye(0,v));
+      expect(hit).toBeGreaterThan(.5);
+      expect(hit).toBeLessThan(.75);
+      // Axis-by-axis sliding must not squeeze the camera through its margin
+      // on a facade rotated relative to the world axes.
+      const motion = new TravelMotion(), step = eye(0,v).sub(eye(0)).multiplyScalar(1/40);
+      let drone = eye(0);
+      for (let i=0; i<40; i++) drone = motion.fly(drone,step,terrain,1,3000);
+      expect((drone.z-boxOrigin[1])*c-(drone.x-boxOrigin[0])*s).toBeCloseTo(v*hit,3);
+    }
+    // The suspended offices replace the 12 m map solid. Keep the clear air
+    // above the link and catch both the underside and rooftop plant.
+    expect(terrain.cameraFraction(from.clone().setY(8), to.clone().setY(8))).toBe(1);
+    expect(terrain.cameraFraction(from.clone().setY(24), to.clone().setY(24))).toBeLessThan(1);
+    const low = eye(0), high = eye(0).setY(64);
+    expect(low.clone().lerp(high,terrain.cameraFraction(low,high)).y).toBeCloseTo(4.13,2);
+    expect(high.clone().lerp(low,terrain.cameraFraction(high,low)).y).toBeCloseTo(41.33,2);
+    const base = terrain.footLevel(from.x, from.z)!;
+    expect(base).not.toBeNull();
+    let feet: [number, number, number] = [from.x, base, from.z];
+    for (const direction of [1, -1]) {
+      for (let i = 0; i < 42; i++) feet = terrain.walk(feet, direction*c, direction*s);
+      const goal = direction === 1 ? to : from;
+      expect(feet[0]).toBeCloseTo(goal.x, 4);
+      expect(feet[2]).toBeCloseTo(goal.z, 4);
+    }
+    for (const [x,z] of [point(0,-8), point(0,8), point(25,-10)]) expect(terrain.footLevel(x,z)).toBeNull();
+    const [x,z] = point(-16);
+    expect(terrain.fits(x, base, z, 0, { width: 1.85, length: 4.4 })).toBe(false);
   });
   const settleLights = (pool: ShanghaiFacadeLighting, camera: THREE.Camera, night = 1) => {
     for (let frame = 0; frame < 40; frame++) pool.update(camera, night, 1 / 60);
@@ -558,7 +610,16 @@ describe('Shanghai geographic asset and river cruise', () => {
 
   it('uses the rendered road elevations for every traffic track and connects only matching endpoints', () => {
     const tracks = shanghaiTrafficTracks(data.roads), heights = shanghaiRoadElevations(data.roads);
-    expect(tracks).toHaveLength(4517);
+    // Keep the original track indices stable. Westbound Dongchang turns north
+    // on Fucheng and rejoins Shibu Street instead of entering the ferry access.
+    const base = 4517, west = [12655537, 1126658995, 961322851, 1192341097, 1298335698, 1126658976];
+    expect(tracks).toHaveLength(base + west.length);
+    for (const [i, id] of west.entries()) {
+      const leg = tracks[base + i];
+      expect(data.roads[leg.road].id).toBe(id);
+      expect(leg.localOrigin).toBe(base);
+      expect(leg.next.map(j => data.roads[tracks[j].road].id)).toEqual([west[i + 1] ?? 10211620]);
+    }
     const position = new THREE.Vector3(), direction = new THREE.Vector3();
     for(const track of tracks) {
       const road=data.roads[track.road];
@@ -568,6 +629,9 @@ describe('Shanghai geographic asset and river cruise', () => {
       if (deck) {
         if (road.oneway === -1 || (!road.oneway && track.points[0].equals(deck.at(-1)!))) deck.reverse();
         expect(track.points).toEqual(deck);
+      } else if (road.id === west[0]) {
+        // Enter after both Dongtai Road crossings, on the last mapped segment.
+        expect(track.points.map(({ x, z }) => [x, z])).toEqual(road.points.slice(2));
       } else if (road.oneway===1) expect(track.points[0].x).toBe(road.points[0][0]);
       for(let i=0;i<track.points.length;i++) {
         const p=track.points[i], ri=road.points.findIndex(([x,z])=>x===p.x&&z===p.z);

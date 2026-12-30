@@ -4,7 +4,7 @@ import {spaceHidden,watchSpaceWindow} from '../space-window';
 import {studio,contactShadow} from '../space-vehicle-studio';
 import {idlePose,releaseVehicleBuffers,roadFactory} from './assembly';
 import {initial,inspection,piece,type InspectState,type Corner} from './inspection';
-import {advanceWheels,steeringCurvature} from './wheel-roll';
+import {advanceWheels,steeringCurvature,wheelSteering} from './wheel-roll';
 import {benchPower} from './drive';
 import {wheelRoll,specs,type FleetModel,type PartId} from './kit';
 
@@ -125,12 +125,15 @@ export async function showroom(canvas:HTMLCanvasElement,model:FleetModel,
     const slice=state.cut===null?null:book.cuts[state.cut];
     // The displays and the wheel face the driver, away from the exterior camera.
     const part=state.selected;
-    const axis=recenter?(part==='head'?new THREE.Vector3(1,.19,.07):
+    // A side view keeps the six rods separated throughout the crank stroke.
+    const axis=recenter?(part==='pistons'?new THREE.Vector3(1,.13,-.12):
+      part==='head'?new THREE.Vector3(1,.19,.07):
       part==='dash'||part==='console'||part==='wheel'?
         new THREE.Vector3(tractor&&part!=='wheel'?-.58:-.17,part==='dash'?.19:.61,1):
       slice&&!state.corner?new THREE.Vector3(...slice.view):
       state.corner?new THREE.Vector3(state.corner.endsWith('r')?1:-1,.13,-.3):
-      state.section==='frame'?new THREE.Vector3(-.6,.9,-.69):startDirection.clone()):
+      // From the full vehicle, use the chassis view for both steering axles.
+      state.section==='frame'||part==='shafts'||part==='axles'?new THREE.Vector3(-.6,.9,-.69):startDirection.clone()):
       aiming&&!reposition?destination.clone().sub(aim):camera.position.clone().sub(controls.target);
     if (recenter && state.unit) {
       if (state.unit[1]==='r') axis.x=-axis.x;
@@ -146,17 +149,35 @@ export async function showroom(canvas:HTMLCanvasElement,model:FleetModel,
     const inset=state.selected||slice?1.24:1.13;
     const width=tan*camera.aspect/1.10,height=tan/inset;
     let r=-Infinity,l=-Infinity,t=-Infinity,b=-Infinity;
+    function include() {
+      const x=v.dot(right),y=v.dot(up),z=v.dot(axis);
+      bounds.expandByPoint(v);
+      r=Math.max(r,z+x/width);l=Math.max(l,z-x/width);t=Math.max(t,z+y/height);b=Math.max(b,z-y/height);
+    }
+    // Include the centre and both steering stops when framing a wheel part.
+    // A turn then stays in the original shot, even in a narrow window.
+    const centre=new THREE.Vector3(),point=new THREE.Vector3(),vertical=new THREE.Vector3(0,1,0);
     car.root.traverseVisible(node=>{
       if (!(node instanceof THREE.Mesh)) return;
       const geometry=node instanceof THREE.InstancedMesh?node:node.geometry;
       if (!geometry.boundingBox) geometry.computeBoundingBox();
       if (!geometry.boundingBox||geometry.boundingBox.isEmpty()) return;
       box.copy(geometry.boundingBox);
+      let wheel=part?node.parent:null;
+      while (wheel&&!wheel.userData.corner) wheel=wheel.parent;
+      const front=wheel?.userData.corner[0]==='f'?wheel:null;
+      if (front) centre.setFromMatrixPosition(front.matrixWorld);
+      const stops=front?[-spec.lock,0,spec.lock].map(steer=>
+        wheelSteering(model,steer,Math.sign(centre.x))-front.rotation.y):null;
       for (let i=0;i<8;i++) {
         v.set(i&1?box.max.x:box.min.x,i&2?box.max.y:box.min.y,i&4?box.max.z:box.min.z).applyMatrix4(node.matrixWorld);
-        const x=v.dot(right),y=v.dot(up),z=v.dot(axis);
-        bounds.expandByPoint(v);
-        r=Math.max(r,z+x/width);l=Math.max(l,z-x/width);t=Math.max(t,z+y/height);b=Math.max(b,z-y/height);
+        include();
+        if (!stops) continue;
+        point.copy(v).sub(centre);
+        for (const yaw of stops) {
+          v.copy(point).applyAxisAngle(vertical,yaw).add(centre);
+          include();
+        }
       }
     });
     if (bounds.isEmpty()) return;
@@ -222,7 +243,12 @@ export async function showroom(canvas:HTMLCanvasElement,model:FleetModel,
     advanceWheels(pose.wheels!,model,ds,ds*steeringCurvature(model,pose.steer));
     pose.phase+=pose.rpm*(Math.PI/30)*dt/state.rate;
     showParts();
-    if (!reposition&&(previous!==spread||opening!==pose.open||raising!==pose.lift)) fit=true;
+    if (!reposition&&(previous!==spread||opening!==pose.open||raising!==pose.lift)) {
+      fit=true;
+      // The parts already ease towards their targets. Easing the camera again
+      // lets the expanding assembly overtake the frame for several draws.
+      if (!recenter) instant=true;
+    }
     if (fit) frame();
     if (aiming) {
       const k=1-Math.exp(-dt*12);

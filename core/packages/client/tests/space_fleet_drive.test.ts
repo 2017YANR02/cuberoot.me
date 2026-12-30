@@ -258,6 +258,28 @@ it('adds translational inertia without upgrading the brakes when hitching a weig
   expect(laden.brakeDistance!).toBeGreaterThan(light.brakeDistance!);
 });
 
+it('uses the tyre contact limit on a wet road with either tractor payload', () => {
+  const speed = 50 / 3.6;
+  // At full grip, F = ma uses translating mass. Wet tyres and rolling
+  // resistance alone give this range, with drag shortening it slightly.
+  const noDrag = speed ** 2 / (2 * 9.81 * (.44 + .024 * 1.18));
+  const [light, laden] = [false, true].map(weight => {
+    const drive = new FleetDrive('tractor', weight);
+    drive.reset(speed);
+    const wetBrake = { ...full, throttle: 0, wet: 1, brake: 1 };
+    const first = drive.step(1 / 60, wetBrake);
+    expect(drive.gripUse).toBeCloseTo(1, 5);
+    const stop = drive.step(4, wetBrake);
+    expect(stop.speed).toBe(0);
+    const distance = first.distance + stop.distance;
+    expect(distance).toBeLessThan(noDrag);
+    expect(distance).toBeGreaterThan(noDrag - .2);
+    return distance;
+  });
+  // The same aerodynamic drag slows the lighter tractor slightly more.
+  expect(laden).toBeGreaterThan(light);
+});
+
 it('lets the driver take the cones at speed but scores only gates cleared by the whole car', () => {
   const run = new TestRun('u9x', false, true);
   const course = run.course!;

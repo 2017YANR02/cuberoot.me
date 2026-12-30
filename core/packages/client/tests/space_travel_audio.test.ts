@@ -161,6 +161,17 @@ it('transitions between pedalling, coasting, the cab, the chase camera and an im
   expect(loops.has('rubber')).toBe(false);
 });
 
+it.each(['bike','motorcycle'] as const)('does not hit a false bump when switching %s cameras',mode=>{
+  const {audio,tick,camera}=fixture();
+  const ride={speed:3,powered:true,brake:false,steer:0,pedal:0,moving:true,info:undefined,
+    motor:mode==='motorcycle'?new MotorcycleDrive():undefined,fleet:undefined};
+  audio.vehicle(ride); tick(mode);
+  audio['bump']=2;
+  camera.position.z=4;
+  audio.vehicle(ride,new Vector3()); tick(mode,0,.1);
+  expect(audio['bump']).toBeCloseTo(1.7);
+});
+
 it('crossfades the engine through its rev range and releases all three bands on dismount',()=>{
   const {audio,tick,loops}=fixture();
   const motor=new MotorcycleDrive();

@@ -164,6 +164,7 @@ export class TravelAcoustics {
   private hull = new Vector3();
   private lastBoat?: { index:number; x:number; z:number; time:number };
   private probe?: Pick<BundWalk, 'acoustics'>;
+  private groundEye = new Vector3(Infinity,0,0);
   private ground = { finish:'', covered:false };
 
   vehicle(camera:PerspectiveCamera, base:Vector3) {
@@ -220,6 +221,11 @@ export class TravelAcoustics {
     if (sources?.banks !== this.borders || this.probe !== hotel || this.last.distanceToSquared(eye) > .09) {
       this.survey(sources?.banks,eye);
       this.last.copy(eye);
+    }
+    // Keep the broad river survey cached. A short step across a doorway can
+    // change both the ceiling and floor before the next 30 cm survey.
+    if (this.probe !== hotel || (hotel && !this.groundEye.equals(eye))) {
+      this.groundEye.copy(eye);
       this.probe = hotel;
       this.ground = hotel?.acoustics(eye) ?? { finish:'', covered:false };
     }

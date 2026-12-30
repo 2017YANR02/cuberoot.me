@@ -120,15 +120,21 @@ export function crownUnderstory(
 // light through the blades on the reverse side of the double-sided cards.
 // Scope the response to the Pudong trees, preserving all older plantings.
 export function packedFoliage(m: THREE.Material) {
+  // The convention centre grove has a white base colour under its cutout.
+  // Route its night wash through the sampled leaves, preserving one shader.
+  const mappedWash = m.userData.spaceMaterialId?.includes('/authored/pudong/northGrove/');
   m.alphaToCoverage = true;
   const compile = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
     compile.call(m, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    const off = { value: 0 };
+    shader.uniforms.branchWash = mappedWash ? shader.uniforms.cityIllumination : off;
+    if (mappedWash) shader.uniforms.cityIllumination = off;
+    shader.fragmentShader = 'uniform float branchWash;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec3 branchBase=diffuseColor.rgb;
       diffuseColor.rgb=clamp(branchBase*vec3(5.15,5.32,3.15),0.,.56);
     `).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance+=diffuseColor.rgb*(.29-.27*cityNight);
+      totalEmissiveRadiance+=diffuseColor.rgb*(.29-.27*cityNight+branchWash*cityNight);
     `);
   };
   m.customProgramCacheKey = () => LEAF_KEY;

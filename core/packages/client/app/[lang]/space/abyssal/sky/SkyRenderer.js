@@ -87,9 +87,14 @@ vec3 renderSky(vec3 dir, vec3 camPos) {
   vec3 viewPos = vec3(0.0, groundRadiusMM + max(camPos.y, 0.2) * 1e-6, 0.0);
   vec3 lum = getValFromSkyLUT(uSkyViewLUT, viewPos, dir, uSunDir);
 
-  vec3 tr = getValFromTLUT(uTransmittanceLUT, viewPos, dir);
-  if (dir.y > -0.02) {
-    lum += sunDisc(dir, uSunDir, tr) * 0.00025;
+  // Only directions above -0.02 can draw the disc. A 0.02 separation
+  // in Y alone exceeds its outer radius of 0.00744 rad. Keep the LUT
+  // fetch in uniform control flow for implicit texture derivatives.
+  if (uSunDir.y >= -0.04) {
+    vec3 tr = getValFromTLUT(uTransmittanceLUT, viewPos, dir);
+    if (dir.y > -0.02) {
+      lum += sunDisc(dir, uSunDir, tr) * 0.00025;
+    }
   }
 
   // night sky
@@ -120,6 +125,7 @@ uniform vec2 uResolution;
 uniform sampler2D uCloudTex;
 uniform sampler2D uCloudEnvTex;
 uniform bool uScreenClouds;
+uniform mat4 uCloudTransform;
 uniform float uCloudEnabled;
 uniform float uTimeStars;
 uniform float uUrbanGlow;
@@ -148,11 +154,13 @@ void main(){
   if (uCloudEnabled > 0.5) {
     vec4 cl = vec4(0.0);
     if (uScreenClouds) {
+      vec4 projected = uCloudTransform * vec4(ndc, 0., 1.);
+      vec2 cloudUV = projected.xy / projected.w * .5 + .5;
       vec2 texel = 1.0 / vec2(textureSize(uCloudTex, 0));
       // Spatial resolve for the fixed march jitter; no stale temporal history on orbit.
       for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
         float weight = (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0);
-        cl += texture(uCloudTex, vUv + vec2(float(x), float(y)) * texel) * weight / 16.0;
+        cl += texture(uCloudTex, cloudUV + vec2(float(x), float(y)) * texel) * weight / 16.0;
       }
     } else cl = texture(uCloudEnvTex, dirToEquirect(dir));
     sky = sky * cl.a + cl.rgb;
@@ -267,6 +275,7 @@ export class SkyRenderer {
         uCloudTex: { value: null },
         uCloudEnvTex: { value: null },
         uScreenClouds: { value: false },
+        uCloudTransform: { value: new THREE.Matrix4() },
       },
       depthTest: false,
       depthWrite: false,
@@ -302,7 +311,8 @@ export class SkyRenderer {
     this.U.uEnvWidth.value = 256;
   }
 
-  setCloudTextures(screenTex, envTex) {
+  setCloudTextures(screenTex, envTex, transform) {
+    this.bgMaterial.uniforms.uCloudTransform.value = transform;
     this.bgMaterial.uniforms.uCloudTex.value = screenTex;
     this.bgMaterial.uniforms.uCloudEnvTex.value = envTex;
     this.envPass.uniforms.uCloudEnvTex.value = envTex;

@@ -165,7 +165,7 @@ void main(){
 `;
 
 export const waveFragment = /* glsl */ `
-uniform float rain, riverNight, riverTint, cloud;
+uniform float rain, riverNight, riverTint, cloud, swimClearance;
 uniform sampler2D tDiffuse, drops;
 uniform vec3 sunDirection, sunColor, waterColor;
 uniform mat4 reflectedVP;
@@ -206,7 +206,7 @@ float sunGlint(vec3 n, vec3 v, float nv, float rough) {
   return energy/(1.+energy*.84);
 }
 
-vec3 reflectedLight(vec3 v,vec3 n,float rough) {
+vec3 reflectedLight(vec3 v,vec3 n,float rough,float range,out float trust) {
   // Project the *change* in reflected world direction through the same
   // virtual camera as the cached reflection. In particular a yaw must not
   // rotate ripple slopes with the screen.
@@ -216,6 +216,17 @@ vec3 reflectedLight(vec3 v,vec3 n,float rough) {
   vec2 d=(shift.xy-(2.*uv-1.)*shift.w)*.5;
   d*=.32/(1.+length(d)*2.1);
   vec2 edge=min(uv,1.-uv);
+  // At emergence the current wave may be below the reflector plane.
+  // A stale camera projects through w=0 and repeats the border texel.
+  // Keep valid distant reflections, fading only unsupported near rays.
+  trust=1.;
+  if(swimming && swimClearance>0. && swimClearance<.12){
+    float inside=smoothstep(0.,.045,min(edge.x,edge.y));
+    // Measure facing relative to this ray so a valid close-up stays sharp.
+    float span=min(1.,range);
+    float valid=inside*smoothstep(.25*span,.55*span,mirrorCoord.w);
+    trust=mix(valid,1.,smoothstep(.055,.12,swimClearance));
+  }
   uv+=d*smoothstep(0.,.065,min(edge.x,edge.y));
   // One trilinear footprint follows the local distortion. Separated taps
   // copied bright windows into parallel bands on passing waves. Cap the
@@ -283,7 +294,8 @@ void main() {
   float baseRough=.029+.042*wind+.021*rain+.043*smoothstep(.01,.65,footprint);
   float rough=sqrt(baseRough*baseRough+variance);
   float F=fresnel(sqrt(nv*nv+rough*rough));
-  vec3 reflection=reflectedLight(v,n,rough);
+  float trust;
+  vec3 reflection=reflectedLight(v,n,rough,range,trust);
 
   // The Huangpu carries suspended sediment. Keep the preset hue in the
   // volume and the sky / building radiance in the reflected component.
@@ -306,6 +318,7 @@ void main() {
   // At city overview distances a single unresolved crest can turn the direct
   // sun glint into a circular white bloom. Keep the close-water sparkle, then
   // fade the subpixel highlight before it reaches the overview camera.
+  if(trust<1.) reflection=mix(mix(body,sky,.22),reflection,trust);
   vec3 radiance=mix(body,reflection,F);
   if(sunColor.r>0. && range<760.){
     float glintDistance=1.-smoothstep(300.,760.,range);

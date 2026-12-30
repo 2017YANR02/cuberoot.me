@@ -59,6 +59,20 @@ export async function worldAssets(root) {
   }
   // The same survey drives city collisions and the offline vector chart.
   await select(prefix + 'shanghai-v1/huangpu.json', audit.collision.bytes, audit.collision.sha256);
+  // checkLineage binds the manifest to the stream, not to files on disk.
+  for (const name of ['atlas/regions.ts', 'atlas/map-regions.ts', 'space-shanghai-cameras.json']) {
+    const record = audit.atlas.inputs.find(row => row.path === 'core/packages/client/app/[lang]/space/' + name);
+    if (!record || sha256(await readFile(join(game, name))) !== record.sha256)
+      throw Error('Atlas input changed since the stream was prepared: ' + name);
+  }
+  // Register before visit() so snapshot.py verifies the actual cloned bytes.
+  for (const name of ['SOURCE.json', 'skyline-261218.json.gz']) {
+    const key = prefix + 'shanghai-v1/' + name;
+    const record = audit.sourceAssessment.inputs.find(row => row.path === 'core/packages/client/public/' + key);
+    if (!record || !/^[a-f0-9]{64}$/.test(record.sha256) || !Number.isSafeInteger(record.bytes))
+      throw Error('Missing or invalid map input in the Shanghai manifest: ' + name);
+    await select(key, record.bytes, record.sha256);
+  }
   for (const clip of audit.audio.clips) {
     if (!/^[a-z0-9-]+$/.test(clip.id) || !/^[a-f0-9]{64}$/.test(clip.sha256) || !Number.isSafeInteger(clip.bytes))
       throw Error('Invalid Shanghai sound record ' + clip.id);
@@ -99,10 +113,20 @@ export async function worldAssets(root) {
     }
   }
   for (const dir of ['atlas', 'shanghai-v1', 'sounds', 'v1', 'v2', 'v3']) await visit(prefix + dir);
+  // A directory walk alone silently skips a missing local map image.
+  // Offline mode disables remote tiles. Require its full overview pyramid.
+  for (const name of ['east-asia', 'haizhou-bay', 'liandao-preview', 'liandao-coast', 'liandao-20261201']) {
+    await select(prefix + 'atlas/' + name + '.webp');
+  }
+  for (let z = 0; z <= 2; z++)
+    for (let y = 0; y < 2 ** z; y++)
+      for (let x = 0; x < 2 ** z; x++)
+        await select(prefix + 'atlas/blue-marble/' + [z, y, x].join('-') + '.jpg');
   await visit('vendor/space-basis');
   await visit('icons');
   const { version } = JSON.parse(await readFile(join(root, 'node_modules/maplibre-gl/package.json'), 'utf8'));
   await select('maplibre/' + version + '/maplibre-gl-worker.mjs');
+  await select('maplibre/' + version + '/maplibre-gl-shared.mjs');
   await visit('maplibre/' + version);
   await select('countries-110m.geojson');
   await select('cn_disputed_patches.geojson');

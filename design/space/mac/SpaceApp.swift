@@ -14,8 +14,14 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
   // through startup and while WebKit replies to an in-scene visit.
   private var pendingVisit: (id: UUID, path: String)?
   private var interactive = false
-  private var pageActive = true
+  private var pageActive: Bool? = true
+  private var closing = false
+  private var showingFailure = false
+  private var automaticRecovery = true
+  private var loading: WKNavigation?
+  private var activityID = UUID()
   private var quitting = false
+  private let soak = LocalSoak.requested()
   private let zh = Locale.preferredLanguages.first?.hasPrefix("zh") ?? true
   private func label(_ en: String, _ cn: String) -> String { zh ? cn : en }
   private var basePath: String { zh ? "/zh/space" : "/space" }
@@ -27,7 +33,7 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
     #if SPACE_REVIEW
       app.setActivationPolicy(.accessory)
     #else
-      app.setActivationPolicy(.regular)
+      app.setActivationPolicy(controller.soak == nil ? .regular : .accessory)
     #endif
     withExtendedLifetime(controller) { app.run() }
   }
@@ -40,6 +46,11 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
     #if SPACE_REVIEW
       config.preferences.inactiveSchedulingPolicy = .none
       Review.shared.prepare(config)
+    #else
+      if let soak {
+        do { try soak.prepare(config) }
+        catch { soak.fail(error.localizedDescription); return }
+      }
     #endif
     game = WKWebView(frame: .zero, configuration: config)
     game.uiDelegate = self
@@ -47,23 +58,33 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
     game.allowsBackForwardNavigationGestures = false
     game.allowsMagnification = false
     let rect = CGRect(x: 0, y: 0, width: 1440, height: 900)
-    window = NSWindow(
-      contentRect: rect, styleMask: [.titled, .resizable, .miniaturizable, .closable],
-      backing: .buffered, defer: false)
+    if let soak {
+      window = soak.panel(rect)
+    } else {
+      window = NSWindow(
+        contentRect: rect, styleMask: [.titled, .resizable, .miniaturizable, .closable],
+        backing: .buffered, defer: false)
+    }
     window.title = label("Cube Space", "魔方空间")
     window.contentView = game
     window.delegate = self
     window.minSize = NSSize(width: 760, height: 520)
     window.isReleasedWhenClosed = false
-    window.collectionBehavior.insert(.fullScreenPrimary)
-    installMenu()
+    if soak == nil {
+      window.collectionBehavior.insert(.fullScreenPrimary)
+      installMenu()
+    }
     #if SPACE_REVIEW
       Review.shared.show(window, game)
     #else
-      window.center()
-      window.setFrameAutosaveName("SpaceWindow")
-      window.makeKeyAndOrderFront(nil)
-      NSApp.activate()
+      if let soak {
+        soak.show(window, game)
+      } else {
+        window.center()
+        window.setFrameAutosaveName("SpaceWindow")
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+      }
     #endif
     guard let directory = Bundle.main.resourceURL?.appendingPathComponent("World"),
       FileManager.default.fileExists(atPath: directory.appendingPathComponent("index.html").path)
@@ -71,9 +92,9 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
       failure(label("The offline world is missing.", "找不到离线场景文件。"))
       return
     }
-    server = WorldServer(root: directory)
+    server = WorldServer(root: directory, defaults: soak == nil ? .standard : nil)
     server.start { [weak self] result in
-      guard let self else { return }
+      guard let self, !self.closing, !self.quitting else { return }
       switch result {
       case .success(let url):
         self.origin = url
@@ -84,16 +105,20 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
             self.window.title = self.label(
               "Cube Space (Temporary save, progress stays separate)", "魔方空间（临时存档，进度单独保存）")
           }
-          self.openScene(self.pendingVisit?.path ?? self.basePath)
+          self.openScene(self.soak?.start ?? self.pendingVisit?.path ?? self.basePath)
         #endif
-      case .failure(let error): self.failure(error.localizedDescription)
+      case .failure(let error):
+        // The listener can fail after .ready. Its previous URL is no longer ours.
+        self.origin = nil
+        self.loading = nil
+        self.failure(error.localizedDescription)
       }
     }
   }
 
   // A WKWebView can remain visible behind the front application. Pause the
   // game clock and voices without changing a player's manual pause setting.
-  private func activity(_ active: Bool, completion: (() -> Void)? = nil) {
+  private func activity(_ active: Bool, retry: Bool = true, completion: (() -> Void)? = nil) {
     guard interactive else {
       completion?()
       return
@@ -106,21 +131,42 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
       document.documentElement.toggleAttribute('data-space-inactive', \(active ? "false" : "true"));
       document.dispatchEvent(new Event('space:activity'));
       """
-    game.evaluateJavaScript(js) { _, _ in completion?() }
+    let id = UUID()
+    activityID = id
+    game.evaluateJavaScript(js) { [weak self] _, error in
+      defer { completion?() }
+      guard error != nil, let self, self.activityID == id, self.interactive,
+        !self.closing, !self.quitting, self.soak == nil else { return }
+      self.pageActive = nil
+      if retry { self.activity(active, retry: false) }
+    }
   }
   private func syncWindowActivity() {
     #if !SPACE_REVIEW
+      if soak != nil { return }
       activity(
-        NSApp.isActive && !quitting && window.isVisible && !window.isMiniaturized
+        NSApp.isActive && !closing && !quitting && !showingFailure && window.isVisible && !window.isMiniaturized
           && window.occlusionState.contains(.visible))
     #endif
   }
+  func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    // Host loads are registered in openScene. A link in the running document
+    // gets its own identity as well, while its predecessor is still visible.
+    guard interactive, !closing, !quitting, !showingFailure, let navigation else { return }
+    pendingVisit = nil
+    loading = navigation
+  }
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    guard !closing, !quitting, !showingFailure, let navigation, navigation === loading else { return }
+    loading = nil
+    activityID = UUID()
     interactive = true
     pageActive = true
     syncWindowActivity()
   }
-  func applicationDidResignActive(_ notification: Notification) { activity(false) }
+  func applicationDidResignActive(_ notification: Notification) {
+    if soak == nil { activity(false) }
+  }
   func applicationDidBecomeActive(_ notification: Notification) {
     #if SPACE_REVIEW
       // Review simulates activation with an intentionally offscreen window.
@@ -132,9 +178,23 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
   func windowDidMiniaturize(_ notification: Notification) { activity(false) }
   func windowDidDeminiaturize(_ notification: Notification) { syncWindowActivity() }
   func windowDidChangeOcclusionState(_ notification: Notification) { syncWindowActivity() }
-  func windowWillClose(_ notification: Notification) { activity(false) }
+  func windowWillClose(_ notification: Notification) {
+    closing = true
+    pendingVisit = nil
+    activity(false)
+  }
+  // Menu tracking can consume keyUp even if no command is chosen.
+  @objc private func releaseSceneKeys(_ notification: Notification) {
+    guard soak == nil, interactive else { return }
+    game.evaluateJavaScript("document.dispatchEvent(new Event('space:release-keyboard'))")
+  }
+  func windowDidResignKey(_ notification: Notification) { releaseSceneKeys(notification) }
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    guard interactive else { return .terminateNow }
+    // No path below cancels termination. Keep this latched after the save
+    // callback replies, including the gap before applicationWillTerminate.
+    closing = true
+    pendingVisit = nil
+    guard interactive, soak == nil else { return .terminateNow }
     guard !quitting else { return .terminateLater }
     quitting = true
     // WKWebView needn't fire pagehide on Cmd-Q. Give localStorage time
@@ -154,10 +214,12 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
     server?.stop()
   }
   private func openScene(_ path: String) {
-    guard let origin, let url = URL(string: path, relativeTo: origin)?.absoluteURL else { return }
+    guard !closing, !quitting, !showingFailure, let origin,
+      let url = URL(string: path, relativeTo: origin)?.absoluteURL else { return }
     pendingVisit = nil
     interactive = false
-    game.load(server.launchRequest(url))
+    loading = game.load(server.launchRequest(url))
+    if loading == nil { failure(URLError(.cannotOpenFile).localizedDescription) }
   }
   private func installMenu() {
     let main = NSMenu()
@@ -213,9 +275,12 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
       keyEquivalent: "w")
     NSApp.windowsMenu = view
     NSApp.mainMenu = main
+    NotificationCenter.default.addObserver(self, selector: #selector(releaseSceneKeys(_:)),
+      name: NSMenu.didBeginTrackingNotification, object: nil)
   }
   @objc private func choose(_ item: NSMenuItem) {
-    guard let suffix = item.representedObject as? String else { return }
+    guard !closing, !quitting, !showingFailure,
+      let suffix = item.representedObject as? String else { return }
     let path = basePath + suffix
     let id = UUID()
     pendingVisit = (id, path)
@@ -224,12 +289,29 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
       openScene(path)
       return
     }
+    // Slow frames may recover on their own. Only ask about an unanswered
+    // command, never replace a live document on a timer.
+    #if !SPACE_REVIEW
+      if soak == nil {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15.0) { [weak self] in
+          guard let self, self.pendingVisit?.id == id else { return }
+          self.failure(self.label(
+            "The scene is not responding. Continuing reloads the game. Recent changes may be lost.",
+            "场景未响应。继续游玩会重新载入游戏，最近的操作可能还没保存。"))
+        }
+      }
+    #endif
     let visit = """
       return !window.dispatchEvent(new CustomEvent('space:visit', {detail: query, cancelable: true}));
       """
     game.callAsyncJavaScript(visit, arguments: ["query": suffix], in: nil, in: .page) {
       [weak self] result in
       guard let self, self.pendingVisit?.id == id else { return }
+      // The dead process can reject the JavaScript request before its
+      // delegate notification. Leave that one recovery to the delegate.
+      if case .failure(let error) = result, self.soak == nil,
+        (error as NSError).domain == WKError.errorDomain,
+        (error as NSError).code == WKError.Code.webContentProcessTerminated.rawValue { return }
       self.pendingVisit = nil
       if case .success(let handled) = result, handled as? Bool == true { return }
       self.openScene(path)
@@ -244,7 +326,7 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
       decisionHandler(.cancel)
       return
     }
-    if url.scheme == "blob" && action.shouldPerformDownload {
+    if soak == nil && url.scheme == "blob" && action.shouldPerformDownload {
       decisionHandler(.download)
     } else if let origin, url.scheme == origin.scheme, url.host == origin.host,
       url.port == origin.port
@@ -252,7 +334,7 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
       decisionHandler(.allow)
     } else {
       decisionHandler(.cancel)
-      if action.navigationType == .linkActivated && url.scheme == "https" {
+      if soak == nil && action.navigationType == .linkActivated && url.scheme == "https" {
         NSWorkspace.shared.open(url)
       }
     }
@@ -277,6 +359,7 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
     _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void
   ) {
+    guard soak == nil else { completionHandler(nil); return }
     let panel = NSOpenPanel()
     panel.allowsMultipleSelection = parameters.allowsMultipleSelection
     panel.canChooseDirectories = parameters.allowsDirectories
@@ -288,13 +371,43 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
     _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
     withError error: Error
   ) {
-    if (error as NSError).code != NSURLErrorCancelled { failure(error.localizedDescription) }
+    navigationFailed(navigation, error)
+  }
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    navigationFailed(navigation, error)
+  }
+  private func navigationFailed(_ navigation: WKNavigation?, _ error: Error) {
+    guard let navigation, navigation === loading else { return }
+    loading = nil
+    let issue = error as NSError
+    if interactive, issue.domain == NSURLErrorDomain, issue.code == NSURLErrorCancelled { return }
+    interactive = false
+    failure(error.localizedDescription)
   }
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    let wasInteractive = interactive
     interactive = false
-    failure(label("The scene stopped. Your last save is available.", "场景已停止，可以从上次保存的位置继续。"))
+    loading = nil
+    let path = pendingVisit?.path ?? basePath
+    pendingVisit = nil
+    #if !SPACE_REVIEW
+      // A process that died cannot flush a final save. Restore once per
+      // launch. Keep a startup failure or crash loop visible to the user.
+      if wasInteractive, pageActive == true, automaticRecovery, soak == nil, origin != nil,
+        !closing, !quitting, !showingFailure {
+        automaticRecovery = false
+        openScene(path)
+        return
+      }
+    #endif
+    failure(label("The scene stopped. Recent changes may not have been saved.", "场景已停止，最近的操作可能还没保存。"))
   }
   private func failure(_ description: String) {
+    pendingVisit = nil
+    if let soak { soak.fail(description); return }
+    guard !closing, !quitting, !showingFailure else { return }
+    showingFailure = true
+    activity(false)
     #if SPACE_REVIEW
       print("Host failure:", description)
       NSApp.terminate(nil)
@@ -306,7 +419,13 @@ final class SpaceApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavig
       if retry { alert.addButton(withTitle: label("Continue", "继续游玩")) }
       alert.addButton(withTitle: label("Quit", "退出"))
       alert.beginSheetModal(for: window) { answer in
+        self.showingFailure = false
+        guard !self.closing, !self.quitting else { return }
         if retry && answer == .alertFirstButtonReturn {
+          guard self.origin != nil else {
+            self.failure(URLError(.cannotConnectToHost).localizedDescription)
+            return
+          }
           self.openScene(self.basePath)
         } else {
           NSApp.terminate(nil)

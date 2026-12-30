@@ -128,7 +128,8 @@ export class FleetDrive {
     // Option 896A has eight 43 kg suitcase weights on a 110 kg carrier.
     const bare = ev ? evMass : 7900 + 300 + 110 + 8 * 43;
     const mass = bare + (!ev && this.rearWeight ? rearBallastKg : 0);
-    const inertia = mass + bare * (ev ? .04 : .10);
+    const rotating = bare * (ev ? .04 : .10);
+    const inertia = mass + rotating;
     const wet = clamp(input.wet, 0, 1);
     const mu = ev ? 1.39 - .66 * wet : .72 - .28 * wet;
     const normal = mass * g * Math.cos(input.slope);
@@ -184,11 +185,15 @@ export class FleetDrive {
       // The speed governor can shed torque or brake. Lowering the limit in
       // motion cannot discard momentum, and an uphill grade still costs power.
       const governor = Math.max(-3.5 * mass, resistance + inertia * (top - speed) / h);
-      const requestedForce = Math.min(drive - braking, governor);
+      // Wheel torque / radius also has to accelerate the rotating parts.
+      // The tyre only transmits the remainder to the road. Apply the grip
+      // limit to that contact force before solving F = ma for the chassis.
+      const wheelForce = Math.min(drive - braking, governor);
+      const requestedForce = wheelForce - rotating * (wheelForce - resistance) / inertia;
 
       // Use an upper bound on speed through this entire step. A lock computed
       // from the starting speed alone can exceed the limit under acceleration.
-      const fastest = speed + Math.max(0, Math.min(grip, requestedForce) - resistance) / inertia * h;
+      const fastest = speed + Math.max(0, Math.min(grip, requestedForce) - resistance) / mass * h;
       const lateralLimit = Math.min(.85 * grip / mass, ev ? 12 : 3.4);
       const lock = Math.atan(1 / Math.hypot(1 / Math.tan(specs[this.model].lock),
         fastest ** 2 / (lateralLimit * wheelbase)));
@@ -201,18 +206,17 @@ export class FleetDrive {
       const curvature = steeringCurvature(this.model, clamp((previous + this.steer) / 2, -lock, lock));
       const lateral = fastest ** 2 * curvature;
       const traction = Math.sqrt(Math.max(0, grip ** 2 - (mass * lateral) ** 2));
-      // Two motors per axle. The axle gaining normal load can only supply
-      // half the available motor thrust. With a symmetric static split
-      // and 0.45 m estimated CG height the lighter axle can supply at most
-      // Fgrip/2 − μ·m·a·h/L. Solve that bound for total forward thrust.
+      // Two motors per axle. The lighter axle loses grip as load shifts.
+      // The other axle gets half the motor torque and spins up half the
+      // rotating inertia. Solve both limits together for contact force.
       let ceiling = traction;
       if (ev && requestedForce > 0) {
-        const shift = traction / load * mass * .45 / (wheelbase * inertia);
+        const shift = traction / load * .45 / wheelbase + rotating / (2 * mass);
         const motorPair = .5 * available * (dir < 0 ? .24 : 1);
         ceiling = Math.min(traction, (motorPair + .5 * traction + shift * resistance) / (1 + shift));
       }
       const force = clamp(requestedForce, -traction, ceiling);
-      const acceleration = (force - resistance) / inertia;
+      const acceleration = (force - resistance) / mass;
       const next = Math.max(0, speed + acceleration * h);
       const movingTime = next ? h : speed ? speed / -acceleration : 0;
       const travel = dir * (speed + next) * movingTime / 2;
@@ -224,9 +228,10 @@ export class FleetDrive {
 
       // Read shaft work along the rolling direction, also in reverse.
       // A negative value is battery recovery relative to maxRecovery.
-      this.output = ev && force < 0 && next > 0
-        ? -Math.min(1, -force * next * .85 / maxRecovery) * Math.min(1, next / 2)
-        : clamp(force * next / (ev ? evPower : dieselPower), 0, 1);
+      const shaftForce = force + rotating * acceleration;
+      this.output = ev && shaftForce < 0 && next > 0
+        ? -Math.min(1, -shaftForce * next * .85 / maxRecovery) * Math.min(1, next / 2)
+        : clamp(shaftForce * next / (ev ? evPower : dieselPower), 0, 1);
       if (ev) {
         this.revs = next * evShaft / radPerRpm;
         this.shaft -= travel * evShaft;

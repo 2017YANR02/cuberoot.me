@@ -12,7 +12,7 @@ import { trFor, useLang } from '@/i18n/tr';
 import { useAtlasRegions } from './AtlasData';
 import type { AtlasGlobe, AtlasMapState } from './globe';
 import type { AtlasRegion, AtlasRegionId } from './regions';
-import { localNavigation, sceneHref, type AtlasMode, type VisitScene } from './map-regions';
+import { localNavigation, localProgressHref, sceneHref, type AtlasMode, type VisitScene } from './map-regions';
 
 export function AtlasRegionLegend({ active, mode, locate, visit }: {
   visit?: VisitScene;
@@ -29,6 +29,7 @@ export function AtlasRegionLegend({ active, mode, locate, visit }: {
     if (reason === 'escape') trigger.current?.focus();
   }, panel, trigger);
   usePanelClamp(open, panel);
+  const progress = open && localProgressHref();
   const title = t({ zh: '地图分区', en: 'Map regions' });
   function show(region: AtlasRegion) {
     setOpen(false);
@@ -44,6 +45,13 @@ export function AtlasRegionLegend({ active, mode, locate, visit }: {
     {open && <Glass ref={panel} id={panelId} className="atlas-region-legend" variant="regular" role="region"
       aria-label={title} data-site-surface="popover">
       <div className="atlas-region-scroll">
+        {progress && (
+          <a className="atlas-region-link" href={progress} target="_blank"
+            rel="noreferrer" data-entry-navigation="none">
+            <strong>{t({ zh: '上海黄浦江项目进度', en: 'Huangpu River project progress' })}</strong>
+            <span aria-hidden="true">↗</span>
+          </a>
+        )}
         <h2>{t({ zh: '上海可探索区域', en: 'Explore Shanghai' })}</h2>
         <ul>
           {regions.filter(r => r.kind === 'scene').map(region => {

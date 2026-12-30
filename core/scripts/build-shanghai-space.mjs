@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
+import { applyShanghaiEstimates } from './shanghai-height-estimates.mjs';
 
 const cache = process.argv[2];
 assert(cache, 'Supply a directory of cached OSM JSON responses');
@@ -119,9 +120,10 @@ for (let i = 1; i < river.length; i++) {
   }
 }
 const result = { version: 1, origin, bounds, source: 'OpenStreetMap contributors', license: 'ODbL-1.0', acquired: '2026-09-07', counts, river, polygons, roads };
+const heightEstimates = applyShanghaiEstimates(result);
 const dest = resolve('packages/client/public/assets/space/shanghai-v1'); mkdirSync(dest, { recursive: true });
 writeFileSync(resolve(dest, 'huangpu.json'), JSON.stringify(result) + '\n');
-writeFileSync(resolve(dest, 'SOURCE.json'), JSON.stringify({ source: 'https://www.openstreetmap.org/copyright', license: 'ODbL-1.0', api: 'https://api.openstreetmap.org/api/0.6/map', acquired: result.acquired, bounds, origin, counts, snapshots,
+writeFileSync(resolve(dest, 'SOURCE.json'), JSON.stringify({ source: 'https://www.openstreetmap.org/copyright', license: 'ODbL-1.0', api: 'https://api.openstreetmap.org/api/0.6/map', acquired: result.acquired, bounds, origin, counts, snapshots, heightEstimates,
   textures: [{ file: 'waternormals.jpg', source: 'https://raw.githubusercontent.com/mrdoob/three.js/r183/examples/textures/waternormals.jpg', license: 'MIT', sha256: 'add9912b158a4fe9c12421745babe68c44c8af75631ac4837236cb2a03bc373f' }],
 }, null, 2) + '\n');
 console.log(JSON.stringify({ polygons: polygons.length, buildings: polygons.filter(p => p.kind === 'building').length, water: polygons.filter(p => p.kind === 'water').length, roads: roads.length, riverPoints: river.length, counts, bytes: Buffer.byteLength(JSON.stringify(result)) }));

@@ -1,0 +1,11 @@
+.atlas-progress .atlas-zoom {
+  top: auto;
+  bottom: calc(var(--atlas-credits, 36px) + 14px);
+  flex-direction: row;
+  right: 12px;
+  transform: none;
+  gap: 5px;
+}
+.atlas-progress .atlas-zoom .lg-button { --lg-control-size: 36px; }
+/* Leave space for the development indicator at the bottom left. */
+.atlas-progress .atlas-map .maplibregl-ctrl-bottom-right { max-width: calc(100% - 76px); }

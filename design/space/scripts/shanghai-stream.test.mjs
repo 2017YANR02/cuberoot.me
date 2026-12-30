@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {bindLineage,checkLineage,protectMetadata,retainMetadata,validateRecords} from './shanghai-stream-assets.mjs';
 import {checkFootprints,footprintIds} from './shanghai-stream-manifest.mjs';
+import {encode,readGLB,splitCity} from './shanghai-geometry.mjs';
 
 const sha=n=>String(n).repeat(64);
 const source=sha(1);
@@ -16,6 +17,37 @@ const profile={readyMs:1,fps:60,frameMs:17,baseBytes:200,textureBytes:90,residen
 const budgets={version:1,source,profiles:{desktop:profile,touch:profile,mobile:profile},
   tiles:[{id:tile.id,triangles:20,far:10,decoded:300,bytes:100,textures:0}]};
 const basis={version:1,source,variants:[variant]};
+
+test('independent façades may share Blender indices without changing the full mesh left in the base',()=>{
+  const blocks=[];
+  const json={accessors:[],bufferViews:[],materials:[{}],meshes:[],
+    nodes:[{extras:{spaceId:'authored/pudong/bankE12',spacePudongSite:'bankE12'},children:[1,2,3]}]};
+  function field(array,type) {
+    const bufferView=blocks.push(Buffer.from(array.buffer))-1;
+    json.bufferViews.push({buffer:0});
+    return json.accessors.push({bufferView,type,componentType:type==='SCALAR'?5123:5126,
+      count:type==='SCALAR'?array.length:array.length/3})-1;
+  }
+  const indices=field(Uint16Array.from({length:384},(_,i)=>i),'SCALAR');
+  // A tree supporting a sparse crown and a mesh outside the site must
+  // keep their shared indices even if both facades can be reduced.
+  for(const [mesh,name] of ['north','south','Opening | Crystal Plaza T2 Forecourt bark','fixed'].entries()) {
+    const points=new Float32Array(384*3);
+    // One large face survives. The small fixtures share one distant grid cell.
+    points.set([0,0,0,5,0,0,0,5,0]);
+    for (let i=3;i<384;i++) points.set([mesh+0.01*(i%3),0.02*(i%2),0],i*3);
+    json.nodes.push({mesh,extras:{spaceId:name,spaceName:name}});
+    json.meshes.push({primitives:[{indices,material:0,attributes:{
+      POSITION:field(points,'VEC3'),NORMAL:field(new Float32Array(points.length),'VEC3')}}]});
+  }
+  const {base,tiles}=splitCity(readGLB(encode(json,blocks)),readGLB);
+  assert.deepEqual(tiles.map(t=>t.ids),[['north','south']]);
+  const indexCounts=({json})=>json.meshes.map(m=>json.accessors[m.primitives[0].indices].count);
+  assert.deepEqual(indexCounts(base),[3,3,384,384]);
+  assert.deepEqual(indexCounts(tiles[0]),[384,384]);
+  const original=base.json.bufferViews[base.json.accessors[indices].bufferView];
+  assert.deepEqual(base.bin.subarray(original.byteOffset,original.byteOffset+original.byteLength),blocks[indices]);
+});
 
 test('same-source rebuilds preserve variants, budgets and unknown nested fields',()=>{
   const previous={...pack,tiles:[{...tile,extra:1}],basis,budgets,other:{future:true}};
@@ -34,6 +66,29 @@ test('the digest chain is repeatable, detects metadata drift and binds the exact
   assert.throws(()=>checkLineage({...linked,budgets},first.manifest),/payload changed/);
   assert.throws(()=>checkLineage(linked,Buffer.concat([first.manifest,Buffer.from(' ')])),/byte mismatch/);
   assert.notEqual(bindLineage(pack,{...document,audio:{sha256:sha(9)}}).lineage.revision,first.lineage.revision);
+});
+
+test('binds collision bytes and SHA-256 to v1 without invalidating archived manifests',()=>{
+  const collision={bytes:123,sha256:sha(9)};
+  const document={authoritativeVisualSource:{glb:{sha256:source},blender:{sha256:sha(7),binding:'observed'}},
+    streaming:{},collision};
+  const {index,manifest,lineage}=bindLineage(pack,document);
+  assert.equal(lineage.version,1);
+  assert.equal(lineage.collisionBytes,collision.bytes);
+  assert.equal(lineage.collisionSha256,collision.sha256);
+  assert.deepEqual(checkLineage(JSON.parse(index),manifest).collision,collision);
+  const archived=bindLineage(pack,document,false);
+  assert.equal(Object.hasOwn(archived.lineage,'collisionBytes'),false);
+  assert.equal(Object.hasOwn(archived.lineage,'collisionSha256'),false);
+  assert.deepEqual(archived.manifest,manifest);
+  assert.deepEqual(checkLineage(JSON.parse(archived.index),manifest).collision,collision);
+  for(const change of [{collisionBytes:124},{collisionSha256:sha(8)},{collisionBytes:undefined},{collisionSha256:undefined}]) {
+    const corrupted=JSON.parse(JSON.stringify({...pack,lineage:{...lineage,...change}}));
+    assert.throws(()=>checkLineage(corrupted,manifest),/Stale Shanghai lineage/);
+  }
+  for(const bad of [{bytes:123},{sha256:sha(9)},{...collision,bytes:0},{...collision,sha256:'bad'}]) {
+    assert.throws(()=>bindLineage(pack,{...document,collision:bad}),/Invalid Shanghai collision map/);
+  }
 });
 
 test('the variant is an optional transport with one actual WebP and a compatible profile budget',()=>{

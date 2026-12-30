@@ -11,6 +11,7 @@
 - [魔方空间跟踪](cube-space-tracker.md)
 - [镜面大别墅：概念设计与出图提示词](cube-space-villa-prompts.md)
 - [上海黄浦江双岸场景跟踪](shanghai-huangpu-space-tracker.md)
+- [上海黄浦江项目进度看板](../../../design/space/progress/index.html)（功能验收与地理分区）。本地开发网页右上角点「项目进度」，窄窗口从「更多」进入。[查看骑车、摩托和无人机的视角对比](../../../design/space/progress/index.html#work/pov)。
 - [上海 3A 级开放城市跟踪](shanghai-3a-game-tracker.md)
 - [上海 3A 最小回归验收矩阵](shanghai-3a-qa-matrix.md)
 - [上海建筑与桥梁精细复刻跟踪](shanghai-replica-tracker.md)

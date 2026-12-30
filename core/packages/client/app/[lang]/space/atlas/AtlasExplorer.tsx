@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { Bike, Motorbike, Camera, CarFront, ChevronLeft, ChevronRight, Compass, Drone, Footprints, Globe2, Maximize2, Minimize2, Minus, Plus, Ship, Sun, Sunset, Volume2, VolumeX } from '@app-foundation/icons/lucide';
@@ -11,7 +11,7 @@ import PageBackLink from '@/components/PageBackLink';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Tooltip } from '@/components/Tooltip';
 import { trFor, useLang } from '@/i18n/tr';
-import { mountGlobe, type AtlasGlobe, type AtlasMapState } from './globe';
+import { mountGlobe, type AtlasGlobe, type AtlasInset, type AtlasMapState } from './globe';
 import pier from './liandao.json';
 import { Photos } from './Photos';
 import { AtlasRegionLegend, SceneMarker } from './AtlasRegionLegend';
@@ -30,6 +30,66 @@ function focusRegion(globe: AtlasGlobe, region: AtlasRegion) {
   return globe.focus(region.focus, region.zoom);
 }
 
+export function useAtlasMap(inset?: AtlasInset) {
+  const lang = useLang();
+  const regions = useAtlasRegions();
+  const mapHost = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<MapState | null>(null);
+  const [mapState, setMapState] = useState<AtlasMapState | null>(null);
+  const [mapFailed, setMapFailed] = useState(false);
+  const [mapAttempt, setMapAttempt] = useState(0);
+  useEffect(() => {
+    // A pending import may resolve after Strict Mode has remounted the map.
+    // Give each renderer its own node so disposal cannot remove its successor.
+    const host = document.createElement('div');
+    host.className = 'atlas-globe';
+    mapHost.current!.append(host);
+    const controller = new AbortController();
+    let mounted: AtlasGlobe | undefined;
+    mountGlobe(host, lang, regions, controller.signal, inset).then(instance => {
+      if (controller.signal.aborted) return instance.dispose();
+      mounted = instance;
+      const marker = document.createElement('div');
+      marker.className = 'atlas-pin';
+      if (!inset) {
+        instance.pin(marker, pier.lon, pier.lat);
+        instance.onStateChange(setMapState);
+      }
+      setMapFailed(false);
+      setMap({ globe: instance, marker });
+    }).catch(() => {
+      if (controller.signal.aborted) return;
+      mounted?.dispose();
+      setMapFailed(true);
+    });
+    return () => {
+      controller.abort();
+      setMap(null);
+      setMapState(null);
+      mounted?.dispose();
+      host.remove();
+    };
+  }, [lang, regions, mapAttempt, inset]);
+
+  return { mapHost, map, mapState, mapFailed, retry: () => { setMapFailed(false); setMapAttempt(n => n + 1); } };
+}
+
+export function AtlasZoom({ home, zoom }: {
+  home?: { icon: ReactNode; label: string; action: () => void }; zoom: (delta: number) => void;
+}) {
+  const t = trFor(useLang());
+  const tools = [
+    ...(home ? [home] : []),
+    { icon: <Plus/>, label: t({ zh: '放大', en: 'Zoom in' }), action: () => zoom(1) },
+    { icon: <Minus/>, label: t({ zh: '缩小', en: 'Zoom out' }), action: () => zoom(-1) },
+  ];
+  return <div className="atlas-zoom">
+    {tools.map(tool => <Tooltip key={tool.label} content={tool.label}>
+      {tip => <GlassButton {...tip} size="lg" className="touch-target" icon={tool.icon} aria-label={tool.label} onClick={tool.action}/>}
+    </Tooltip>)}
+  </div>;
+}
+
 type AtlasProps = {
   place: 'liandao' | null;
   setPlace: (value: 'liandao' | null, options?: { history: 'replace' }) => void;
@@ -46,7 +106,7 @@ type AtlasProps = {
 export default function AtlasExplorer({ place, setPlace, selected, setSelected, mode, setMode, onClose, visit }: AtlasProps) {
   const lang = useLang();
   const t = trFor(lang);
-  const mapHost = useRef<HTMLDivElement>(null);
+  const { mapHost, map, mapState, mapFailed, retry } = useAtlasMap();
   const harbourHost = useRef<HTMLDivElement>(null);
   const pin = useRef<HTMLButtonElement>(null);
   const harbourBack = useRef<HTMLButtonElement>(null);
@@ -55,10 +115,6 @@ export default function AtlasExplorer({ place, setPlace, selected, setSelected, 
   const renderer = useRef<Harbour | null>(null);
   const direct = useRef(!!place);
   const returning = useRef(false);
-  const [map, setMap] = useState<MapState | null>(null);
-  const [mapState, setMapState] = useState<AtlasMapState | null>(null);
-  const [mapFailed, setMapFailed] = useState(false);
-  const [mapAttempt, setMapAttempt] = useState(0);
   const [scene, setScene] = useState<'waiting' | 'ready' | 'error'>('waiting');
   const [attempt, setAttempt] = useState(0);
   const [view, setView] = useState<View>('photo');
@@ -71,37 +127,6 @@ export default function AtlasExplorer({ place, setPlace, selected, setSelected, 
   const inside = !!place && scene === 'ready';
   const title = t({ zh: '世界地图', en: 'World map' });
   const landmark = t({ zh: '连岛渔港灯塔', en: 'Liandao Harbour Lighthouse' });
-
-  useEffect(() => {
-    // A pending import may resolve after Strict Mode has remounted the map.
-    // Give each renderer its own node so disposal cannot remove its successor.
-    const host = document.createElement('div');
-    host.className = 'atlas-globe';
-    mapHost.current!.append(host);
-    const controller = new AbortController();
-    let mounted: AtlasGlobe | undefined;
-    mountGlobe(host, lang, regions, controller.signal).then(instance => {
-      if (controller.signal.aborted) return instance.dispose();
-      mounted = instance;
-      const marker = document.createElement('div');
-      marker.className = 'atlas-pin';
-      instance.pin(marker, pier.lon, pier.lat);
-      instance.onStateChange(setMapState);
-      setMapFailed(false);
-      setMap({ globe: instance, marker });
-    }).catch(() => {
-      if (controller.signal.aborted) return;
-      mounted?.dispose();
-      setMapFailed(true);
-    });
-    return () => {
-      controller.abort();
-      setMap(null);
-      setMapState(null);
-      mounted?.dispose();
-      host.remove();
-    };
-  }, [lang, regions, mapAttempt]);
 
   // Only an explicit locator action is shareable. Panning and zooming never
   // write to the URL, including when a local photo supplied the coordinates.
@@ -277,11 +302,6 @@ export default function AtlasExplorer({ place, setPlace, selected, setSelected, 
     { value: 'port', label: <><Ship size={16}/>{t({ zh: '渔港', en: 'Harbour' })}</> },
   ] as const;
   const zoom = (delta: number) => (inside ? renderer.current : globe)?.zoom(delta);
-  const tools = [
-    ...(!inside ? [{ icon: <Globe2/>, label: t({ zh: '中国全景', en: 'View China' }), action: () => locate(regions[0]) }] : []),
-    { icon: <Plus/>, label: t({ zh: '放大', en: 'Zoom in' }), action: () => zoom(1) },
-    { icon: <Minus/>, label: t({ zh: '缩小', en: 'Zoom out' }), action: () => zoom(-1) },
-  ];
   const travelModes = [
     { id: 'orbit', label: t({ zh: '环绕', en: 'Orbit' }), icon: <Compass /> },
     { id: 'walk', label: t({ zh: '步行', en: 'Walk' }), icon: <Footprints /> },
@@ -348,11 +368,9 @@ export default function AtlasExplorer({ place, setPlace, selected, setSelected, 
         <span className="atlas-location" aria-hidden="true"/>
       </button>, map.marker)}
     </>}
-    {(inside || (!place && globe)) && <div className="atlas-zoom">
-      {tools.map(tool => <Tooltip key={tool.label} content={tool.label}>
-        {tip => <GlassButton {...tip} size="lg" className="touch-target" icon={tool.icon} aria-label={tool.label} onClick={tool.action}/>}
-      </Tooltip>)}
-    </div>}
+    {(inside || (!place && globe)) && <AtlasZoom zoom={zoom} home={inside ? undefined : {
+      icon: <Globe2/>, label: t({ zh: '中国全景', en: 'View China' }), action: () => locate(regions[0]),
+    }} />}
     {!place && mapState && (() => {
       const { region } = mapState;
       return <div className="atlas-map-status" data-site-surface="popover" role="status" aria-live={mapState.moving ? 'off' : 'polite'} aria-atomic="true">
@@ -390,7 +408,7 @@ export default function AtlasExplorer({ place, setPlace, selected, setSelected, 
         {place ? t({ zh: '灯塔场景加载失败', en: 'Could not load the lighthouse' })
           : t({ zh: '地图加载失败', en: 'Could not load the map' })}
         <button type="button" className="btn-primary" onClick={() => {
-          if (!place) { setMapFailed(false); setMapAttempt(n => n + 1); }
+          if (!place) retry();
           else { setScene('waiting'); setAttempt(n => n + 1); }
         }}>{t({ zh: '重试', en: 'Retry' })}</button>
       </Glass>

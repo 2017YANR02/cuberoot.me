@@ -45,6 +45,17 @@ const collisionDependency=Object.freeze({
   builder:'core/packages/client/app/[lang]/space/space-shanghai-terrain.ts',
   contract:'ShanghaiTerrain-v1',
 });
+// Opt in only for an export that also updates the survey. Older staged maps
+// can remain on disk without affecting a later Blender-only export.
+const survey=new Map();
+if (process.env.CUBEROOT_SPACE_STAGE_MAP==='1') {
+  assert(staged,'Staging a Shanghai map requires a staged Blender export');
+  for(const name of ['huangpu.json','SOURCE.json']) {
+    const path=join(source,'shanghai-v1',name);
+    assert.equal(realpathSync(path),path);
+    survey.set(collisionDependency.map.replace(/huangpu\.json$/,name),path);
+  }
+}
 const audioDependency=Object.freeze({
   kind:'shared-city',
   root:'core/packages/client/public/assets/space/sounds',
@@ -231,7 +242,7 @@ function verifyLink(pack) {
   const inputs=[...atlas.inputs,...audio.inputs,...audio.clips,...collision.inputs,
     {path:collision.map,sha256:collision.sha256},...visual.generator,...sourceAssessment.inputs];
   const changed=inputs.filter(({path,sha256})=>{
-    const file=resolve(root,path);
+    const file=survey.get(path)??resolve(root,path);
     return !existsSync(file)||fileDigest(file).sha256!==sha256;
   });
   if(changed.length)console.warn('Shanghai metadata inputs changed. Run refresh-manifest before publishing.',
@@ -411,6 +422,20 @@ function installStage(pack) {
   const sidecar=readFileSync(join(source,'shanghai.json'));
   const input=JSON.parse(sidecar);
   assert.equal(input.sha256,pack.source,'Staged source changed');
+  const manifest=pack.lineage && checkLineage(pack,readFileSync(resourceManifest));
+  const surveyFiles=[];
+  if(survey.size)assert(manifest,'Refresh the staged map manifest before installation');
+  if(manifest) {
+    const expected=new Map(manifest.sourceAssessment.inputs.map(row=>[row.path,row.sha256]));
+    expected.set(manifest.collision.map,manifest.collision.sha256);
+    for(const [relative,path] of survey) {
+      const data=readFileSync(path);
+      assert.equal(hash(data),expected.get(relative),'Staged survey changed '+relative);
+      surveyFiles.push({relative,data});
+    }
+    if(!survey.size)assert.equal(fileDigest(resolve(root,manifest.collision.map)).sha256,manifest.collision.sha256,
+      'Use the matching staged Shanghai map');
+  }
   for(const relative of input.textures) {
     const match=/^textures\/([a-f0-9]{24})\.(png|jpg|webp)$/.exec(relative);
     assert(match);
@@ -424,6 +449,7 @@ function installStage(pack) {
     assert.equal(lstatSync(next).size,input.bytes);
     readCitySource(pack.source,next,true);
     assert(readFileSync(join(source,'shanghai.json')).equals(sidecar));
+    for(const {relative,data} of surveyFiles)atomic(dirname(resolve(root,relative)),basename(relative),data);
     renameSync(next,join(published,'shanghai.glb'));
     atomic(published,'shanghai.json',sidecar);
   } finally { rmSync(next,{force:true}); }
@@ -474,7 +500,7 @@ async function inspect(pack,dirs,basisDir) {
     if(from!==library)imports.set(name,{from,record});
   }
   const headers=await checkStreamHeaders(pack,paths);
-  const result=compileManifest({root,source,incrementDir,pack,sourcePaths,collisionDependency,audioDependency,watched,headers});
+  const result=compileManifest({root,source,incrementDir,pack,sourcePaths,collisionDependency,audioDependency,watched,headers,survey});
   checkLineage(JSON.parse(result.index),result.manifest);
   assertUnchanged(watched);
   return {...result,watched,imports,objects:records.size};

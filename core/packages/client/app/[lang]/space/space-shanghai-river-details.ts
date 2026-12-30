@@ -11,8 +11,10 @@ import { bindExpo26Bridge, expo26Sites } from './space-shanghai-expo26';
 import { xuhui26Sites } from './space-shanghai-xuhui26';
 import { mediaCentre } from './space-shanghai-xuhui26-mango-box';
 import { commitMangoBox } from './space-shanghai-xuhui26-mango-box-host';
-import { groundFootprints, boxId } from './space-shanghai-xuhui26-mango-box-plan';
+import { groundFootprints, mangoOverhead, boxId } from './space-shanghai-xuhui26-mango-box-plan';
 import { bindQiantanPark } from './space-shanghai-qiantan-riverfront-public-safe';
+import { dongchangPaving } from './space-shanghai-dongchang-paving';
+import { attachMagnoliaSouth } from './space-shanghai-magnolia-south';
 
 export { applyPudong26 } from './space-shanghai-pudong-lujia26';
 export { applyExpo26Lighting } from './space-shanghai-expo26-lighting';
@@ -27,12 +29,14 @@ const reach = (list: Detail[], distance: number) =>
 // A missing source lot must never detach hardware and leave it over an empty quay.
 export const riverDetails = [
   ...reach(bund26, 270), ...reach(north26Sites, 370), ...reach(pudongDetailSites, 450),
+  ...reach([{ key: 'dongchangPaving', ways: [],
+    build: (_lots, material, _font, roads) => dongchangPaving(roads,material) }], 385),
   ...reach(expo26Sites, 420), ...reach(xuhui26Sites, 290),
 ];
 
 export function addRiverDetails(parent: Group, data: ShanghaiData, material: MaterialFactory, font: Font,
   source: 'bootstrap' | 'blender', bindFinish: (material: MeshStandardMaterial, key: string) => void,
-  authored?: ReadonlySet<string>, terrain?: ShanghaiTerrain) {
+  authored?: ReadonlySet<string>, terrain?: ShanghaiTerrain, preflight?: Mesh[]) {
   bindExpo26Bridge(parent, source);
   const baseSites = new Set<string>();
   if (source === 'bootstrap') parent.traverse(node => {
@@ -66,7 +70,7 @@ export function addRiverDetails(parent: Group, data: ShanghaiData, material: Mat
       const { shell, detail } = mediaCentre(lots, material, font);
       const envelope = bind(shell), bounds = bind(detail);
       if (!envelope.isEmpty() && !bounds.isEmpty() &&
-          commitMangoBox(parent, lots, source, (p, open) => terrain.openArcade(p, open, groundFootprints))) {
+          commitMangoBox(parent, lots, source, (p, open) => terrain.openArcade(p, open, groundFootprints, mangoOverhead))) {
         shell.userData.spaceRiverDetail = 'mangoHub';
         detail.userData.spaceRiverDetail = 'mangoArcade';
         layers.add(shell, detail);
@@ -97,10 +101,25 @@ export function addRiverDetails(parent: Group, data: ShanghaiData, material: Mat
       layers.add(node);
       node.visible = false;
       active.push({ node, bounds, range: site.maxDistance });
+      // Keep only real meshes from attached lots. These three groups are
+      // otherwise hidden at startup and enter range mid-flight.
+      if (preflight && (site.key === 'auroraFacadeDetail' || site.key === 'ifcFacadeDetail' || site.key === 'shangrilaFacadeDetail')) {
+        const key = site.key === 'auroraFacadeDetail' ? 'pudong-glass-structural-v1' :
+          site.key === 'ifcFacadeDetail' ? 'pudong-branches-v1' : 'pudong-hotel-stone-v1';
+        for (const part of node.children) {
+          if (part instanceof Mesh && part.material instanceof MeshStandardMaterial &&
+              part.material.userData.spaceShaderKey === key && preflight.length < 4) preflight.push(part);
+        }
+      }
     } catch (error) {
       // Keep the authored building playable if an optional lot has changed.
       console.error('Unable to attach Shanghai frontage', site.key, error);
     }
+  }
+  // Resolve the existing 27 instances after Friendship Park compacts the grove.
+  if (source === 'blender') {
+    try { attachMagnoliaSouth(parent, layers, data.polygons, material, data.roads); }
+    catch (error) { console.warn('Shanghai Magnolia planting retained its original survey', error); }
   }
   parent.add(layers);
   return (camera: PerspectiveCamera) => {

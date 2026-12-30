@@ -196,6 +196,12 @@ export function paveXuhuiShore(pave:Pave,edge:Edge,contains:Contains) {
   };
 
   shoreApproaches(slab,edge);
+  // North and west sides of the Tencent entrance slab (tencentGarden).
+  // Grade the bare verge to the granite so an approaching shoe clears
+  // the 300–390 mm exposed side before the centre reaches its top.
+  const corner=world(-408.8,405.2);
+  edge(corner,world(-274.4,404.39),plaza,plaza);
+  edge(corner,world(-408.25,511.69),plaza,plaza);
   slab(riverWalk,plaza);
   slab(forecourt,plaza-.042);
   // Terrain applies edge grades only on bare land. This also joins the

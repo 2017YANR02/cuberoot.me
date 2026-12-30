@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { prepareT5Pairs } from './space-shanghai-t5-prefilter';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { SpaceAssetProgress } from './space-blender';
-import { cityStreamPath as dir } from './space-shanghai-policy';
+import { cityMapPath, citySourcePath, cityStreamPath as dir } from './space-shanghai-policy';
+import { boundSurvey, verifiedSurvey } from './space-shanghai-survey';
 import { withShanghaiTextures, type ShanghaiBasis } from './space-shanghai-textures';
 import { ShanghaiBuffer, releaseShanghaiBuffer, trackShanghaiGeometry } from './space-shanghai-buffer';
 import type { ShanghaiSightlines } from './space-shanghai-sightlines';
+import type { ShanghaiFlightMeshes } from './space-shanghai-flight-meshes';
 import limits from './space-shanghai-budgets.json';
 import { forEachWalkMesh, siteKey } from './space-shanghai-walk-mesh';
 
@@ -35,7 +38,7 @@ type Pack = Layer & {
   version: 1; source: string; textures?: TextureRecord[]; meshoptBase?: Model; increment?: Layer;
   basis?: ShanghaiBasis;
   budgets?: {version:1; source:string; profiles:typeof limits; tiles:TileBudget[]};
-  lineage?: {version:1; revision:string; sourceSha256:string; manifestSha256:string; blendSha256:string};
+  lineage?: {version:1; collisionSha256?:string; collisionBytes?:number; revision:string; sourceSha256:string; manifestSha256:string; blendSha256:string};
 };
 
 export function shanghaiProfile(narrow: boolean) {
@@ -146,10 +149,43 @@ type ModelOptions = {
   renderer?: THREE.WebGLRenderer;
   cache?: DetailCache;
 };
+// Even a 503 can have an explicit cache lifetime. Retrying a failed digest
+// must replace that entry, without re-fetching the base or healthy neighbours.
+const failedTransfers = new Set<string>();
+const failedTransferKey='cuberoot.space.shanghai.failed.v1';
+const failedTransferLimit=128;
+// Only failed content hashes survive a reload in this tab. A disabled or full
+// session store must not prevent retries or affect other saved game state.
+try {
+  const saved=typeof window==='undefined' ? null : sessionStorage.getItem(failedTransferKey);
+  if (saved && saved.length<=failedTransferLimit*65) {
+    for (const key of saved.split('\n')) if (digest.test(key)) failedTransfers.add(key);
+  }
+} catch { /* Fall back to this page's Set. */ }
+function syncFailedTransfers() {
+  try {
+    if (failedTransfers.size) sessionStorage.setItem(failedTransferKey,[...failedTransfers].join('\n'));
+    else sessionStorage.removeItem(failedTransferKey);
+  } catch { /* Private storage can be disabled. */ }
+}
+function rememberFailedTransfer(key:string) {
+  if (failedTransfers.has(key)) return;
+  if (failedTransfers.size >= failedTransferLimit) failedTransfers.delete(failedTransfers.values().next().value!);
+  failedTransfers.add(key);
+  syncFailedTransfers();
+}
+function forgetFailedTransfer(key:string) {
+  if (failedTransfers.delete(key)) syncFailedTransfers();
+}
 async function model(m: Model, signal: AbortSignal, {notify,loader=new GLTFLoader(),pack,renderer,cache}:ModelOptions={}) {
   const prior = cache?.get(m.sha256);
-  const response = prior ? new Response(prior) : await fetch(dir + m.sha256 + '.glb.gz', { signal, cache: 'force-cache' });
-  if (!response.ok || !response.body) throw Error('Shanghai package HTTP ' + response.status);
+  const response = prior ? new Response(prior) : await fetch(dir + m.sha256 + '.glb.gz', {
+    signal, cache: failedTransfers.has(m.sha256) ? 'reload' : 'force-cache',
+  });
+  if (!response.ok || !response.body) {
+    if (!signal.aborted && !prior) rememberFailedTransfer(m.sha256);
+    throw Error('Shanghai package HTTP ' + response.status);
+  }
   // Inflate while the bytes arrive. The base city is hundreds of MB when
   // decoded, so write directly to the GLB buffer instead of joining chunks
   // in a second Response. Keep compressed bytes only for the integrity check.
@@ -172,6 +208,7 @@ async function model(m: Model, signal: AbortSignal, {notify,loader=new GLTFLoade
     },
   });
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let received = false;
   try {
     reader = response.body.pipeThrough(progress, {signal}).pipeThrough(new DecompressionStream('gzip')).getReader();
     for (;;) {
@@ -192,6 +229,8 @@ async function model(m: Model, signal: AbortSignal, {notify,loader=new GLTFLoade
       if (Array.from(hash, b => b.toString(16).padStart(2,'0')).join('') !== m.sha256) throw Error('Shanghai package checksum mismatch');
     }
     signal.throwIfAborted();
+    received = true;
+    if (!prior) forgetFailedTransfer(m.sha256);
     const parse = () => bytes.parse(loader, dir);
     const parsed=await (pack ? withShanghaiTextures(loader, renderer, signal, pack, parse) : parse());
     if (pack) {
@@ -207,6 +246,7 @@ async function model(m: Model, signal: AbortSignal, {notify,loader=new GLTFLoade
     // A cache hit is borrowed and must never be released by this request.
     return {scene:parsed.scene, bytes, compressed:cache ? data : undefined, key:m.sha256};
   } catch (error) {
+    if (!received && !prior && !signal.aborted) rememberFailedTransfer(m.sha256);
     // A rejected transport can take time to finish cancelling. The GLB and
     // checksum copy are private to this request and can be dropped now.
     void reader?.cancel().catch(()=>{});
@@ -304,19 +344,41 @@ function closeMatrix(a: THREE.Matrix4, b: THREE.Matrix4, epsilon = 1e-6) {
 
 // A saved Blender edit immediately invalidates yesterday's packages. The
 // regular full-GLB path remains available to the authoring verifier.
-export async function streamedCity(signal: AbortSignal, progress?: (p: SpaceAssetProgress) => void,
-  renderer?: THREE.WebGLRenderer) {
+export async function shanghaiMetadata(signal: AbortSignal) {
   if (typeof DecompressionStream === 'undefined' || typeof TransformStream === 'undefined') return;
+  signal.throwIfAborted();
+  // Decoder setup is independent of the map. Keep geometry behind the binding check.
+  const decoder = typeof WebAssembly === 'undefined' ? undefined :
+    import('three/addons/libs/meshopt_decoder.module.js').then(async ({ MeshoptDecoder }) => {
+      if (!MeshoptDecoder.supported) return;
+      await MeshoptDecoder.ready;
+      return MeshoptDecoder;
+    }).catch(() => undefined);
   const options = { cache: 'no-store' as const, signal };
-  const response = await fetch(dir + 'index.json', options);
+  const [response, original] = await Promise.all([
+    fetch(dir + 'index.json', options),
+    fetch(citySourcePath, options),
+  ]);
   if (response.status === 404) return;
   if (!response.ok) throw Error('Shanghai stream index HTTP ' + response.status);
   const pack: unknown = await response.json();
   validatePack(pack);
   // A deployment without the audited release can still open its bundled city.
   if (process.env.NODE_ENV === 'production' && (!pack.lineage || !pack.budgets || !globalThis.crypto?.subtle)) return;
-  const original = await fetch('/assets/space/blender-v1/shanghai.json', options);
   if (!original.ok || (await original.json()).sha256 !== pack.source) return;
+  signal.throwIfAborted();
+  return {...pack, decoder};
+}
+
+export async function streamedCity(signal: AbortSignal, progress?: (p: SpaceAssetProgress) => void,
+  renderer?: THREE.WebGLRenderer, metadata?: Awaited<ReturnType<typeof shanghaiMetadata>>) {
+  const pack = metadata ?? await shanghaiMetadata(signal);
+  if (!pack || !boundSurvey(pack.lineage)) return;
+  signal.throwIfAborted();
+  if (!metadata) {
+    const response = await fetch(cityMapPath, {signal, cache:'no-cache'});
+    if (!(await verifiedSurvey(response, signal, pack.lineage)).matched) return;
+  }
   signal.throwIfAborted();
   // A v1 manifest always keeps the checked plain base for older clients.
   // Fetch only one base on the successful path. Never retry a cancelled load.
@@ -324,9 +386,8 @@ export async function streamedCity(signal: AbortSignal, progress?: (p: SpaceAsse
   if (compact && valid(compact) && compact.bytes < pack.base.bytes &&
       compact.decoded <= pack.base.decoded && typeof WebAssembly !== 'undefined') {
     try {
-      const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
-      if (MeshoptDecoder.supported) {
-        await MeshoptDecoder.ready;
+      const MeshoptDecoder = await pack.decoder;
+      if (MeshoptDecoder) {
         signal.throwIfAborted();
         const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
         const { scene } = await model(compact, signal, {notify:progress,loader,pack,renderer});
@@ -340,6 +401,7 @@ export async function streamedCity(signal: AbortSignal, progress?: (p: SpaceAsse
   // The normal first-load budget applies to the preferred encoding.
   // Allow the checked original as a recovery path only, still bounded
   // independently of manifest input and by the same decoded-size ceiling.
+  signal.throwIfAborted();
   const fallbackBudget = Math.min(limits.desktop.loadingBytes, maxCompressedPackage);
   if (pack.budgets && pack.base.bytes > fallbackBudget) return;
   const { scene } = await model(pack.base, signal, {notify:progress,pack,renderer});
@@ -359,6 +421,7 @@ type Tile = {
   // the other visible tiles from the LRU order.
   useStamp: number;
   pending?: Promise<void>;
+  heldAt?: THREE.Vector3;
   retryAt: number;
   retryTimer?: ReturnType<typeof setTimeout>;
   releasePlanting?: () => void;
@@ -369,9 +432,31 @@ const mib = 1024 * 1024;
 // The Blender layer and the worker both retain one group per site. Defer
 // the foliage modules until that site's full geometry is requested.
 function plantingFor(site?: string) {
+  if (site === 'bankAH03') return import('./space-shanghai-nijiabang-finish').then(m => m.finishNijiabang);
   if (site === 'bankE02') return import('./space-shanghai-expo26').then(m => m.finishWoodBridge);
   if (site === 'eastBankCanopy') return import('./space-shanghai-canopy-finish').then(m => m.finishCanopy);
   if (site === 'mapQuayside') return import('./space-shanghai-map-garden-finish').then(m => m.finishGarden);
+}
+
+// The separate Zhapu cornice strips are at most 0.136 m wide. The distant
+// proxy can join two courses into a bright triangle. Reject only wide,
+// tall joins, never a long, narrow lamp following the grade of the bridge.
+function trimZhapuLensProxy(g: THREE.BufferGeometry) {
+  const index = g.index, position = g.getAttribute('position');
+  if (!index || !position || g.groups.length || g.drawRange.start || g.drawRange.count !== Infinity) return;
+  const face = new THREE.Triangle();
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i), b = index.getX(i+1), c = index.getX(i+2);
+    face.setFromAttributeAndIndices(position, a, b, c);
+    const { a: p, b: q, c: r } = face;
+    const height = Math.max(p.y, q.y, r.y) - Math.min(p.y, q.y, r.y);
+    const longest = Math.max(p.distanceTo(q), q.distanceTo(r), r.distanceTo(p));
+    if (height > .5 && 2 * face.getArea() > .32 * longest) continue;
+    kept.push(a, b, c);
+  }
+  // Index accessors can be shared by other meshes in the city buffer.
+  if (kept.length < index.count) g.setIndex(kept);
 }
 
 // Position, material and application bindings stay on the base object. Only
@@ -386,10 +471,13 @@ export class ShanghaiStream {
   private readonly pinned = new Set<string>();
   private readonly baseWalkSites = new Set<string>();
   private subject?: string;
+  private crystalCrownRange = 0;
   private readonly lastView = new THREE.Matrix4();
   private readonly forward = new THREE.Vector3();
   private readonly center = new THREE.Vector3();
-  private dirty = false;
+  // A new facade changes the main view immediately. Its shadow only needs
+  // repainting if either LOD intersects the light's last shadow volume.
+  private readonly shadowChanges = new Set<THREE.Box3>();
   private loading = 0;
   // Count decoded detail geometry while it is being fetched and parsed. A
   // request count alone lets the two largest landmark tiles overlap.
@@ -413,6 +501,8 @@ export class ShanghaiStream {
   private needsSelection = true;
   private wasFlying = false;
   private flightActive = false;
+  private drone?: ShanghaiFlightMeshes;
+  private droneEye?: THREE.Vector3;
   private useClock = 0;
   private nightMode = false;
   private readonly failed=new Set<Tile>();
@@ -435,6 +525,8 @@ export class ShanghaiStream {
         const mesh = nodes.get(id);
         if (!(mesh instanceof THREE.Mesh) || seen.has(id)) throw Error('Unbound Shanghai detail ' + id);
         seen.add(id);
+        if (part.site === 'bundZhapuBridge' && 'far' in part && Array.isArray(mesh.userData.spaceDetailBounds) &&
+            /\/Zhapu Road Bridge cove lens [1-8]$/.test(id)) trimZhapuLensProxy(mesh.geometry);
         meshes.set(id, { mesh, far: mesh.geometry });
         if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
         const box = mesh.userData.spaceDetailBounds;
@@ -518,15 +610,34 @@ export class ShanghaiStream {
     owned?.forEach(releaseShanghaiBuffer);
   }
 
+  // Keep rendering and colliding with the same LOD when the next one
+  // would trap the drone. Discard the decoded candidate as usual. Retry
+  // after half a metre of movement or immediately when leaving flight.
+  private held(tile:Tile) {
+    return !!(tile.heldAt && this.droneEye && tile.heldAt.distanceToSquared(this.droneEye)<.25);
+  }
+
+  private canSwap(tile:Tile,incoming?:Map<string,THREE.BufferGeometry>) {
+    if (this.drone && this.droneEye && !this.walkPreparing && !this.wantsWalk(tile)) {
+      if (this.held(tile)) return false;
+      if (!this.drone.canSwap(this.droneEye,tile.bounds,tile.meshes,incoming)) {
+        tile.heldAt=this.droneEye.clone();
+        return false;
+      }
+    }
+    tile.heldAt=undefined;
+    return true;
+  }
+
   private evict(tile: Tile) {
-    if (!tile.close || tile.pending) return false;
+    if (!tile.close || tile.pending || !this.canSwap(tile)) return false;
     tile.releasePlanting?.();
     tile.releasePlanting = undefined;
     this.retireDetail(tile);
     if ('build' in tile.part) tile.part.display?.(false);
     tile.close = false;
     this.geometryRevision++;
-    this.dirty = true;
+    this.shadowChanges.add(tile.bounds);
     return true;
   }
 
@@ -569,7 +680,7 @@ export class ShanghaiStream {
       if (!controller.signal.aborted) console.warn('Keeping original planting', tile.part.site, error);
     });
     tile.pending = request.then(async ({incoming, detail}) => {
-      let installed = false;
+      let installed = false, deferred = false;
       let cancelPlanting: (() => void) | undefined;
       const previous = new Map<string,THREE.BufferGeometry>();
       try {
@@ -614,12 +725,18 @@ export class ShanghaiStream {
         }
         if ('full' in tile.part && (!Number.isInteger(triangles) || triangles>tile.part.full || bytes>tile.part.decoded))
           throw Error('Unexpected Shanghai mesh size '+tile.part.id);
+        if (!this.canSwap(tile,incoming)) {
+          deferred=true; // the verified compressed bytes remain eligible for the bounded LRU
+          return;
+        }
+        if (tile.part.site==='bankE10') prepareT5Pairs(tile.meshes,incoming);
         for (const [id, { mesh }] of tile.meshes) mesh.geometry = incoming.get(id)!;
         for (const [id, { far }] of tile.meshes) {
           if (far !== incoming.get(id)) far.dispose();
         }
         if (controller.signal.aborted) return;
-        installed = tile.close = this.dirty = true;
+        installed = tile.close = true;
+        this.shadowChanges.add(tile.bounds);
         this.geometryRevision++;
         tile.useStamp = ++this.useClock;
         if ('build' in tile.part) {
@@ -649,7 +766,7 @@ export class ShanghaiStream {
           for (const geometry of rejected) geometry.dispose();
           detail?.bytes.discard();
         }
-        if (detail?.compressed && (!installed || this.closed || this.signal.aborted ||
+        if (detail?.compressed && ((!installed && !deferred) || this.closed || this.signal.aborted ||
             !this.cache.add(detail.key, detail.compressed))) {
           releaseShanghaiBuffer(detail.compressed.buffer);
         }
@@ -718,8 +835,8 @@ export class ShanghaiStream {
     // Night materials add a light-uniform pass per visible batch. Keep the
     // nearby 220 m ring detailed, while leaving the horizon in its compact
     // silhouette. Indoor sites stay pinned by the walk controller above.
-    if (this.night.value > 0.01) return this.narrow ? 150 : 220;
-    return this.narrow ? 185 : 290;
+    const range = this.night.value > 0.01 ? (this.narrow ? 150 : 220) : (this.narrow ? 185 : 290);
+    return key === 'bankE12' ? Math.max(range, this.crystalCrownRange) : range;
   }
 
   private wanted(t: Tile) {
@@ -731,6 +848,18 @@ export class ShanghaiStream {
   private retained(t: Tile, distance = t.distance) {
     const margin = t.part.indoor ? 30 : this.narrow ? 65 : 100;
     return this.wantsWalk(t) || distance <= this.detailRange(t) + margin;
+  }
+
+  // Query the actual eye, not the last streaming selection. Bounds already
+  // include the full-detail envelope, even while a tile is still loading.
+  orbitClearance(eye:THREE.Vector3) {
+    if (!this.sightlines || !this.tiles.length) return 0;
+    let clear=this.sightlines.planClearance(eye,32);
+    for (const {bounds} of this.tiles) {
+      if (clear<=8) break;
+      if (bounds.max.y+clear>=eye.y) clear=Math.min(clear,bounds.distanceToPoint(eye));
+    }
+    return clear;
   }
 
   get detailErrors() {
@@ -762,7 +891,8 @@ export class ShanghaiStream {
     if (this.closed || this.suspended || this.signal.aborted) return;
     this.trimResident();
     const now = performance.now();
-    const candidates = this.tiles.filter(t => !t.pending && !t.close && t.retryAt <= now && this.wanted(t));
+    const candidates = this.tiles.filter(t => !t.pending && !t.close && t.retryAt <= now &&
+      this.wanted(t) && (!this.held(t) || this.wantsWalk(t)));
     candidates.sort((a,b) => this.priority(a)-this.priority(b));
     let resident = this.residentDecodedBytes();
     for (const t of candidates) {
@@ -827,7 +957,10 @@ export class ShanghaiStream {
   }
 
   update(camera: THREE.PerspectiveCamera, flight: {to: THREE.Vector3; target: THREE.Vector3} | null,
-    subject?: string) {
+    subject?: string, shadowVolume?: THREE.Frustum, drone?: ShanghaiFlightMeshes) {
+    if (drone!==this.drone) this.needsSelection=true;
+    this.drone=drone;
+    this.droneEye=drone ? camera.position : undefined;
     if (subject !== this.subject) {
       this.subject = subject;
       this.needsSelection = true;
@@ -855,6 +988,12 @@ export class ShanghaiStream {
       this.lastView.copy(this.matrix);
       this.needsSelection = false;
       this.eye.copy(camera.position);
+      // T2's ~5 m crowns share one detail tile. Restore the original cards
+      // above ~3.5% of frame height, using the nearest tile distance.
+      // Ease in below 36 degrees of vertical FOV, keeping the normal
+      // rings and the existing load/retention gap on both device profiles.
+      const focal = camera.projectionMatrix.elements[5];
+      this.crystalCrownRange = Math.min(620, 2.5 * focal / 0.035) * THREE.MathUtils.smoothstep(focal, 3.1, 4);
       camera.getWorldDirection(this.forward);
       this.frustum.setFromProjectionMatrix(this.matrix);
       this.sightlines?.prepare(this.eye);
@@ -874,13 +1013,18 @@ export class ShanghaiStream {
       }
       this.pump();
     }
-    const changed = this.dirty;
-    this.dirty = false;
-    return changed;
+    if (!this.shadowChanges.size) return false;
+    let redrawShadow = !shadowVolume;
+    if (shadowVolume) for (const bounds of this.shadowChanges) {
+      if (shadowVolume.intersectsBox(bounds)) { redrawShadow = true; break; }
+    }
+    this.shadowChanges.clear();
+    return redrawShadow;
   }
 
   dispose() {
     this.closed = true;
+    this.shadowChanges.clear();
     this.cache.clear();
     this.failed.clear();
     for (const tile of this.tiles) {

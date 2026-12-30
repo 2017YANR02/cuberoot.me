@@ -6,8 +6,11 @@ import type { Swim } from './space-swim';
 import type { RoadCar } from './road-fleet/assembly';
 import type { Cybercab } from './cybercab/assembly';
 import { eye } from './cybercab/kit';
-import { motorcycle } from './space-bund-motorcycle';
-import { bicycle } from './space-bund-vehicles';
+import { buildMotorcycle, motorcycle } from './space-bund-motorcycle';
+import { motorcycleLenses } from './space-motorcycle-mirrors';
+import type { MotorcyclePart } from './cybercab/explorer';
+import { bicycle, bicycleSize } from './space-bund-vehicles';
+import { wheelShadow } from './space-wheel-shadow';
 import { defaultOutfit, jackets, type Outfit } from './space-bund-outfit';
 
 import { WalkGait } from './space-walk-gait';
@@ -166,13 +169,16 @@ function walkBody(k:TravelKit) {
     const fore=k.joint(elbow,-s*.058,.287,-.019);
     k.bar(fore,k.jacket,[s*.058,-.289,.019],[s*.055,-.531,-.109],.061,.042);
     k.bar(fore,k.cuff,[s*.055,-.506,-.093],[s*.055,-.544,-.116],.046,.043);
-    if(s<0)watch(k,fore,[-.055,-.552,-.12]).rotation.x=.4;
-    k.oval(fore,k.skin,[s*.055,-.585,-.13],[.036,.071,.044]);
+    const band=s<0 ? watch(k,fore,[-.055,-.552,-.12]) : null;
+    if (band) band.rotation.x=.4;
+    const wrist=k.joint(fore);
+    wrist.pivot=new THREE.Vector3(s*.055,-.55,-.12);
+    k.oval(wrist,k.skin,[s*.055,-.585,-.13],[.036,.071,.044]);
     for(let i=0;i<4;i++){
       const z=i*.018-.164;
-      k.bar(fore,k.skin,[s*.06,-.61,z],[s*.047,-.687+.006*Math.abs(i-1),z+.006],.011,.008);
+      k.bar(wrist,k.skin,[s*.06,-.61,z],[s*.047,-.687+.006*Math.abs(i-1),z+.006],.011,.008);
     }
-    k.oval(fore,k.skin,[s*.031,-.595,-.17],[.018,.042,.015]);
+    k.oval(wrist,k.skin,[s*.031,-.595,-.17],[.018,.042,.015]);
     const hip=k.joint(body,s*.095,.91,.079);
     k.bar(hip,k.trouser,[0,0,0],[0,-.427,0],.092,.071);
     const knee=k.joint(hip,0,-.421,0);
@@ -181,7 +187,7 @@ function walkBody(k:TravelKit) {
     k.box(knee,k.white,[0,-.424,-.048],[.118,.105,.263],.045);
     k.box(knee,k.cuff,[0,-.462,-.05],[.122,.037,.268],.016);
     for(let i=0;i<4;i++)k.bar(knee,k.metal,[-.032,-.379,-.031-i*.019],[.032,-.379,-.039-i*.019],.003);
-    return {s,arm,elbow,hip,knee};
+    return {s,arm,elbow,wrist,band,hip,knee};
   });
   return (gait:WalkGait, pitch:number,still:boolean,tuck:number,swim?:Swim) => {
     const phase = gait.phase;
@@ -196,14 +202,70 @@ function walkBody(k:TravelKit) {
     const kick=ease(t,.12,.44)-ease(t,.44,.71);
     // Pivot round the shoulders, leaving the head free to look around.
     // The hips rise behind the swimmer on the glide and drop when treading.
-    const lean=wet*(.46+effort*(.86-.22*pull));
+    // Fold both forearms before a stroke reaches a solid quay. Keep the
+    // shoulder pivot and kick cadence while the camera follows the eyes.
+    const brace=swim?.armBrace(k.root.rotation.y) ?? 0;
+    const mix=THREE.MathUtils.lerp;
+    const arms=mix(wet,ease(wet,.45,.83),brace);
+    // Keep the elbows bent until the shoulders clear the lip on ascent.
+    const release=Math.max(ease(wet,.02,.22),swim?.armHold ?? 0);
+    const forearms=mix(wet,release,brace);
+    // Draw the upper arms back briefly while the bent elbows straighten.
+    // The fingertips otherwise swing through the quay between the two poses.
+    const drawBack=.8*brace*release*(1-release);
+    const lean=wet*mix(.46+effort*(.86-.22*pull),.84,brace);
+    const reach=mix(1.49+.15*Math.cos(2*Math.PI*t)-.74*pull,.74+.025*pull,brace);
+    const spread=mix(wet*(.05+.94*sweep),-.21*forearms,brace);
+    const bend=forearms*mix(.15+.89*pull,1.7,brace);
+    const curl=forearms*mix(-.62-1.42*pull,.66,brace);
     body.rotation.x=-lean;
     body.position.set(0,1.411*(1-Math.cos(lean)),.143+1.411*Math.sin(lean));
-    for(const {s,arm,elbow,hip,knee} of joints) {
+    // Solve to the wrist using the rig's two fixed links in the shoulder plane.
+    const grip=swim?.stoneGrip;
+    let press=0,upper=0,fore=0,plant=0,braceCuff=0;
+    if (grip) {
+      // Rest the underside of the palm on the stone. Keep the cuff outside.
+      const depth=grip.reach+.143+.082*Math.cos(lean)-.035;
+      const rise=grip.top+.036-(k.root.position.y+1.411+.082*Math.sin(lean));
+      const progress=swim?.gripProgress ?? 0;
+      press=ease(rise,-.92,-.46)*ease(progress,0,.125);
+      // Pronate before contact, then unwind after lifting off the coping.
+      // Keep this separate from the faster elbow fold at either end.
+      plant=ease(progress,.105,.18)-ease(progress,.36,.59);
+      braceCuff=ease(progress,0,.15)-ease(progress,.51,.8);
+      if (press>0) {
+        const inwards=ease(rise,.15,.40),outwards=ease(-rise,.15,.46);
+        const run=depth-.235*(inwards+outwards);
+        const height=THREE.MathUtils.clamp(rise,-.3,.415)+.085*inwards+.075*outwards;
+        const a=Math.hypot(.287,.019),b=Math.hypot(.263,.139);
+        const joint=Math.acos(THREE.MathUtils.clamp((run*run+height*height-a*a-b*b)/(2*a*b),-1,1));
+        const axis=Math.atan2(run,-height)-Math.atan2(b*Math.sin(joint),a+b*Math.cos(joint));
+        upper=axis+Math.atan2(.019,.287);
+        fore=axis+joint-Math.atan2(.139,.263);
+        // Fold inward on approach so the fingertips clear the fascia.
+        const fold=1.6*(1-press)*ease(rise,.12,.20);
+        upper+=fold;
+        fore+=fold;
+      }
+    }
+    for(const {s,arm,elbow,wrist,band,hip,knee} of joints) {
       const step=Math.sin(phase)*s*gain;
-      const reach=1.49+.15*Math.cos(2*Math.PI*t)-.74*pull;
-      arm.rotation.set(-step*.324+tuck*(.47+s*.12)+lean+wet*reach,0,s*wet*(.05+.94*sweep),'XZY');
-      elbow.rotation.set(wet*(.15+.89*pull),0,-s*wet*(.62+1.42*pull),'ZXY');
+      arm.rotation.set(-step*.324+tuck*(.47+s*.12)+lean+arms*reach-drawBack,0,s*spread,'XZY');
+      elbow.rotation.set(bend,0,s*curl,'ZXY');
+      wrist.rotation.set(ease(press,.6,.98)*(Math.PI/2-fore-.18*plant),s*1.47*plant,0);
+      // Flatten the rounded hand along the palm normal around its fixed pivot.
+      wrist.scale.x=1-.28*plant;
+      if (band) {
+        // Pull the watch back with the cuff before the thumb rolls in.
+        band.rotation.y=.3*plant;
+        band.position.set(-.055,-.552+.035*braceCuff,-.12+.017*braceCuff);
+      }
+      if (press) {
+        arm.rotation.x=mix(arm.rotation.x,lean+upper,press);
+        arm.rotation.z*=1-press;
+        elbow.rotation.x=mix(bend,Math.max(0,fore-upper),press);
+        elbow.rotation.z*=1-press;
+      }
       hip.rotation.set(step*.392+.068+tuck*(1.32-s*.09)+wet*.57*kick,0,s*wet*.57*kick);
       knee.rotation.x=-.097-Math.max(0,Math.cos(phase)*s)*.517*gain-tuck*2.34-wet*1.53*kick;
     }
@@ -250,6 +312,7 @@ export class Traveller {
   readonly steps?: WalkGait;
   private gait?: ReturnType<typeof walkBody>;
   private vehicle?: ReturnType<typeof bicycle>;
+  private bikeShadow?: ReturnType<typeof wheelShadow>;
   private motorbike?: ReturnType<typeof motorcycle>;
   private passenger?: THREE.Group;
   constructor(mode:'walk'|'bike'|'motorcycle'|Cybercab|RoadCar, outfit=defaultOutfit) {
@@ -262,6 +325,7 @@ export class Traveller {
     else if (mode==='motorcycle') this.motorbike=motorcycle(this.kit);
     else if (!('model' in mode)) passenger(this.kit,this.passenger=this.kit.joint(this.root));
     this.kit.bake(this.root);
+    if (this.vehicle) this.bikeShadow=wheelShadow(this.root,bicycleSize.wheelbase,.8);
     this.motorbike?.ready();
     this.dress(outfit);
     if (typeof mode!=='string') {
@@ -278,25 +342,32 @@ export class Traveller {
     if (glasses) glasses.visible=outfit.glasses;
   }
 
-  walk(camera:THREE.PerspectiveCamera,still:boolean,tuck=0,swim?:Swim) {
+  walk(camera:THREE.PerspectiveCamera,still:boolean,tuck=0,swim?:Swim,overRail=false) {
     const euler=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');
-    this.root.rotation.y=euler.y;
+    this.root.rotation.y=swim?.bodyYaw ?? euler.y;
     // Lean over the toes as the gaze goes down. The camera stays on the
     // checked standing point, including when standing right beside a sink.
     this.root.position.copy(camera.position);
-    this.root.translateZ(.089*THREE.MathUtils.smoothstep(-euler.x,.7,1.39));
+    if (!swim) this.root.translateZ(.089*THREE.MathUtils.smoothstep(-euler.x,.7,1.39));
     this.root.position.y-=1.65;
-    if (this.steps) this.gait?.(this.steps,euler.x,still,still ? 0 : tuck,swim);
+    if (this.steps) this.gait?.(this.steps,euler.x,still,still && !overRail ? 0 : tuck,swim);
   }
 
   ride(route:BundJourney,pedal:number,steer:number,exterior:boolean,brake:boolean,parked=false) {
     this.root.position.copy(route.base);
     this.root.rotation.copy(route.rotation);
+    // The close-up cockpit and eyes share the soft curb response. An
+    // external camera sees the real wheel contacts throughout the step.
+    if (!parked && !exterior && route.bikeStep) {
+      this.root.position.y+=route.bikeStep.rise;
+      this.root.rotation.x+=route.bikeStep.tilt;
+    }
     if (this.passenger) this.passenger.visible=!exterior;
     this.fleet?.pose(route.roadPose(exterior,brake,parked));
     this.fleet?.mirrors?.update(route,exterior || parked);
     this.cab?.street(exterior,brake,route.odometer,steer);
-    this.vehicle?.(pedal,steer,parked);
+    this.vehicle?.(pedal,steer,parked,exterior);
+    if (this.bikeShadow) this.bikeShadow.root.rotation.z=-this.root.rotation.z;
     this.motorbike?.update(route,steer,exterior,brake,parked);
   }
 
@@ -304,11 +375,39 @@ export class Traveller {
     this.fleet?.dispose();
     this.cab?.dispose();
     this.motorbike?.dispose();
-    this.root.removeFromParent();
-    const materials=new Set<THREE.Material>();
-    this.root.traverse(part=>{
-      if (part instanceof THREE.Mesh) { part.geometry.dispose(); materials.add(part.material); }
-    });
-    materials.forEach(m=>m.dispose());
+    this.bikeShadow?.dispose();
+    releaseTravelModel(this.root);
   }
+}
+
+function releaseTravelModel(root:THREE.Group) {
+  root.removeFromParent();
+  const materials=new Set<THREE.Material>();
+  root.traverse(part=>{
+    if (part instanceof THREE.Mesh) { part.geometry.dispose(); materials.add(part.material); }
+  });
+  materials.forEach(m=>m.dispose());
+}
+
+// Build the same joints without a rider, street reflections or a second world.
+// attach() preserves their assembled transforms below independent picking roots.
+export function motorcycleStudio() {
+  const kit=new TravelKit(),root=kit.root;
+  const {body,head,fork,stand,rear,wheels}=buildMotorcycle(kit);
+  motorcycleLenses(kit,head);
+  root.name='motorcycle';
+  const pieces:Record<MotorcyclePart,THREE.Group>={
+    motorFrame:body, motorBars:head, motorFork:fork, motorFront:wheels[0], motorRear:rear, motorStand:stand,
+  };
+  const groups=new Map<MotorcyclePart,THREE.Group>();
+  for (const id of Object.keys(pieces) as MotorcyclePart[]) {
+    const group=kit.joint(root);
+    group.name=group.userData.partId=id;
+    group.attach(pieces[id]);
+    groups.set(id,group);
+  }
+  kit.bake(root);
+  root.traverse(o=>{if (o instanceof THREE.Mesh) o.castShadow=true;});
+  return {root,groups,pose:(angle:number)=>{for (const wheel of wheels) wheel.rotation.x=angle;},
+    dispose:()=>releaseTravelModel(root)};
 }

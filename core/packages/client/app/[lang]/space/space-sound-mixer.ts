@@ -47,35 +47,21 @@ function mechanical(ctx: BaseAudioContext, rotor: boolean) {
   return buffer;
 }
 
-// Initialise the context before the nodes. A film pass supplies predecoded
-// local samples and advances this same graph with OfflineAudioContext.
-class SoundContext {
+export class SpaceSoundMixer {
   readonly ctx: AudioContext | OfflineAudioContext;
-  protected readonly live?: AudioContext;
-
-  constructor(offline?: OfflineAudioContext) {
-    // OfflineAudioContext can also expose close(). Only manage playback
-    // and lifetime for the live context we create here.
-    if (offline) this.ctx = offline;
-    else {
-      this.live = new AudioContext({latencyHint:'interactive'});
-      this.ctx = this.live;
-    }
-  }
-}
-
-export class SpaceSoundMixer extends SoundContext {
-  private readonly master = this.ctx.createGain();
-  private readonly limiter = this.ctx.createDynamicsCompressor();
-  private readonly outside = this.ctx.createBiquadFilter();
-  private readonly exteriorLevel = this.ctx.createGain();
-  private readonly reflectionSend = this.ctx.createGain();
-  private reflectionDelay = this.ctx.createDelay(1);
-  private readonly reflectionFilter = this.ctx.createBiquadFilter();
-  private readonly reflectionReturn = this.ctx.createGain();
-  private readonly reflectionFeedback = this.ctx.createGain();
+  private readonly live?: AudioContext;
+  private readonly master: GainNode;
+  private readonly limiter: DynamicsCompressorNode;
+  private readonly outside: BiquadFilterNode;
+  private readonly exteriorLevel: GainNode;
+  private readonly reflectionSend: GainNode;
+  private reflectionDelay: DelayNode;
+  private readonly reflectionFilter: BiquadFilterNode;
+  private readonly reflectionReturn: GainNode;
+  private readonly reflectionFeedback: GainNode;
   private readonly buffers = new Map<Sample | Generated, AudioBuffer>();
   private readonly pending = new Set<Sample>();
+  private readonly retries = new Set<number>();
   private readonly loops = new Map<Loop,Voice>();
   private readonly shots = new Set<Voice>();
   private readonly abort = new AbortController();
@@ -85,8 +71,32 @@ export class SpaceSoundMixer extends SoundContext {
 
   constructor(private invalidate: () => void,
     offline?: { context: OfflineAudioContext; samples: ReadonlyMap<Sample, AudioBuffer> }) {
-    super(offline?.context);
-    if (offline) for (const [name, clip] of offline.samples) this.cacheSample(name, clip);
+    // Offline film passes own their context. A failed live graph must
+    // release its device before the next user gesture opens another one.
+    if (offline) this.ctx = offline.context;
+    else {
+      this.live = new AudioContext({latencyHint:'interactive'});
+      this.ctx = this.live;
+    }
+    try {
+      this.master = this.ctx.createGain();
+      this.limiter = this.ctx.createDynamicsCompressor();
+      this.outside = this.ctx.createBiquadFilter();
+      this.exteriorLevel = this.ctx.createGain();
+      this.reflectionSend = this.ctx.createGain();
+      this.reflectionDelay = this.ctx.createDelay(1);
+      this.reflectionFilter = this.ctx.createBiquadFilter();
+      this.reflectionReturn = this.ctx.createGain();
+      this.reflectionFeedback = this.ctx.createGain();
+      if (offline) for (const [name, clip] of offline.samples) this.cacheSample(name, clip);
+      this.connectGraph();
+    } catch (error) {
+      this.closeLive();
+      throw error;
+    }
+  }
+
+  private connectGraph() {
     this.master.gain.value = 0;
     this.limiter.threshold.value = -10;
     this.limiter.knee.value = 9;
@@ -179,13 +189,15 @@ export class SpaceSoundMixer extends SoundContext {
         if (signal.aborted) return;
         // Avoid retrying every animation frame on a missing/corrupt file.
         console.warn('Space sound unavailable', key, error);
-        window.setTimeout(() => {
+        const retry = window.setTimeout(() => {
+          this.retries.delete(retry);
           if (signal.aborted) return;
           this.pending.delete(key);
-          // A tractor can idle with no new render frames. Request a fresh
-          // frame for a retry, never start a voice from a stale request.
-          if (!this.sleeping && this.road && key.startsWith(this.road.model + '-')) this.invalidate();
+          // A stationary player may have no new frames. Let the current
+          // scene request its active loops again without replaying old sounds.
+          if (!this.sleeping) this.invalidate();
         }, 30000);
+        this.retries.add(retry);
       });
   }
 
@@ -339,9 +351,15 @@ export class SpaceSoundMixer extends SoundContext {
     clearTimeout(this.timer);
     this.stopFleet();
     this.abort.abort();
-    if (this.live) {
-      this.live.onstatechange = null;
-      void this.live.close().catch(() => {});
-    }
+    for (const retry of this.retries) clearTimeout(retry);
+    this.retries.clear();
+    this.closeLive();
+  }
+
+  private closeLive() {
+    if (!this.live) return;
+    // Keep the original graph error if the device is already unavailable.
+    try { this.live.onstatechange = null; } catch { /* Still attempt close. */ }
+    try { void this.live.close().catch(() => {}); } catch { /* Already torn down. */ }
   }
 }

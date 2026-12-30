@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { companyPlaces } from './space-company';
 import { opensInShanghai } from './space-storage';
 import { silhouetteFile } from './space-shanghai-silhouettes';
-import { cityMapPath, cityStreamPath, useCityStream } from './space-shanghai-policy';
+import { cityMapPath, citySourcePath, cityStreamPath, useCityStream } from './space-shanghai-policy';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { posters } from './space-shanghai-photos';
 
@@ -30,6 +30,7 @@ export function SpaceLoading() {
     preload(cityMapPath,options);
     if (useCityStream) {
       preload(cityStreamPath+'index.json',options);
+      preload(citySourcePath,options);
     } else if (process.env.NODE_ENV==='production' && process.env.NEXT_PUBLIC_SPACE_BLENDER!=='1') {
       preload('/assets/space/shanghai-v1/skyline-261218.json.gz',options);
       preload('/assets/space/shanghai-v1/'+silhouetteFile,options);

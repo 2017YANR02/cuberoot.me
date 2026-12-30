@@ -130,7 +130,7 @@ export class ShanghaiBuffer {
     const json=new TextDecoder().decode(this.preamble.subarray(20,-8));
     releaseShanghaiBuffer(this.preamble.buffer);
     this.preamble=new Uint8Array();
-    loader.register(parser=>{
+    const install:Parameters<GLTFLoader['register']>[0]=parser=>{
       const doc=parser.json;
       if (!doc.buffers?.length || doc.buffers[0].uri || Math.abs(doc.buffers[0].byteLength-binary.length)>3)
         throw Error('Unbound Shanghai binary buffer');
@@ -152,7 +152,10 @@ export class ShanghaiBuffer {
         return Promise.resolve(new BufferAttribute(new type(binary.buffer,offset,count),size,accessor.normalized===true));
       };
       return {name:'ShanghaiSharedGeometry'};
-    });
-    return loader.parseAsync(json,dir);
+    };
+    loader.register(install);
+    // Three r183 creates its parser synchronously inside parseAsync.
+    try { return loader.parseAsync(json,dir); }
+    finally { loader.unregister(install); }
   }
 }

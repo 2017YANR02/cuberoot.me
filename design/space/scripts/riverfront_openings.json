@@ -618,5 +618,22 @@
   "westBundTanks": {
     "TANK planted roof precast": [2032, 278, 0, "d59b050d185d4e76894a5066b41a31f5df41aa8687cd46593fad9e64e315729d"],
     "TANK planted roof verge": [79416, 8146, 0, "60365bbb0f8059e6477e6073ae1ccca63f9bd21d0536c32d3b9638373e94ee50"]
+  },
+  "bankE11": {
+    "Crystal Plaza T1 Forecourt edging": [0, 0, 12, "52612468fbbe0e88bcddeb6424582225e500662754984f10576a0bdcab2c39e6"],
+    "Crystal Plaza T1 Forecourt pavers": [0, 0, 12, "e1c12b48efc3b7c3f1e0a68e09df082118946820b5f020ef70056680c72bbef1"]
+  },
+  "bankE12": {
+    "Crystal Plaza T2 Forecourt bark": [0, 0, 1284, "3dd3d8df81364b1c0c81ef929a125ddaaba2dee0d3920b4646f0733734aa77b0"],
+    "Crystal Plaza T2 Forecourt beds": [0, 0, 27, "0ed5f4d0f6b152c35a33916024f9d6be50b0da1e30ba748200457becae47236c"],
+    "Crystal Plaza T2 Forecourt crowns": [0, 0, 810, "15518687a6b5a49ca728516ddf0678956acb98ea50472250e3c50c12ceabdf06"],
+    "Crystal Plaza T2 Forecourt edging": [0, 0, 62, "1960b6a41480080a57c3868a4f37fa08355a016e845aef3de9674c967129b317"],
+    "Crystal Plaza T2 Forecourt inlay": [0, 0, 1, "e4040ef2b15279e1fcbd61917c7104643e8dd3c08b92b3806609ed6c87e2dd13"],
+    "Crystal Plaza T2 Forecourt pavers": [0, 0, 40, "6f237e5a2c811508fe73bbf32881151237d94b99e7468dac5974db62068ee46b"]
+  },
+  "bankE13": {
+    "Crystal Plaza T3 Forecourt beds": [0, 0, 24, "d7133689007bdda850bab8e74c169a93494bc1e8431a4441515b262487c046e5"],
+    "Crystal Plaza T3 Forecourt edging": [0, 0, 54, "212f9198e4aa4e198a9226c01abda3a4612d6801dda61f00c59ca578035bb621"],
+    "Crystal Plaza T3 Forecourt pavers": [0, 0, 29, "2346ba751ed04c1bb0aa7abe32b9e9d612a3cce06cc5b9be75ff4c3c88163872"]
   }
 }

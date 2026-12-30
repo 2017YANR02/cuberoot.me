@@ -4,7 +4,7 @@ import { SpaceSoundMixer } from '../space-sound-mixer';
 import { travelKeys } from '../space-travel-settings';
 import { spaceHidden, watchSpaceWindow } from '../space-window';
 import { releaseVehicleBuffers, roadFactory, type RoadCar } from './assembly';
-import { backingView, chaseHeading, mirrorGlance } from './driving-view';
+import { backingView, chaseHeading, mirrorGlance, ReverseLook } from './driving-view';
 import { specs, type FleetModel } from './kit';
 import { TestRun } from './run';
 import { coneStrike, slalomField } from './slalom-field';
@@ -29,9 +29,10 @@ function cameraRig(car: RoadCar, run: TestRun) {
   const turn = new THREE.Euler(0, 0, 0, 'YXZ'), gaze = new THREE.Quaternion();
   let yaw = 0, pitch = 0, follow = 0, arm = 0, linger = 0;
 
+  const rearLook = new ReverseLook();
   let backing = false, settling = false;
   function centre() {
-    if (!run.pose.time) backing = false;
+    if (!run.pose.time) { backing = false; rearLook.reset(); }
     follow = chaseHeading(run.yaw, run.pose.speed, run.pose.steer, reduced.matches);
     yaw = run.pose.exterior && !run.elapsed && !backing && !reduced.matches ? -.39 : 0;
     pitch = arm = linger = 0;
@@ -52,15 +53,9 @@ function cameraRig(car: RoadCar, run: TestRun) {
     const bodyPitch = drive.bodyPitch, bodyRoll = drive.bodyRoll;
     pose.surfaceWater = quiet ? 0 : Number(wet);
     car.pose(pose);
-    const next = backingView(backing, pose.speed);
-    if (next !== backing) {
-      // A direction cut must not sweep the camera through the vehicle.
-      // Re-probe the new side before rendering, even at a corner.
-      if (!dragging && !linger) yaw = 0;
-      arm = 0;
-      backing = next;
-    }
-    settling = false;
+    backing = backingView(backing, pose.speed);
+    const rear = rearLook.advance(backing, quiet, pose.exterior, dt);
+    settling = rearLook.moving;
     linger = Math.max(0, linger - dt);
     if (!dragging && !linger && Math.abs(pose.speed) > .3) {
       yaw = damp(yaw, 0, 4, dt);
@@ -72,8 +67,8 @@ function cameraRig(car: RoadCar, run: TestRun) {
       if (tractor && !quiet) camera.position.y += stroke(pose);
       body.localToWorld(camera.position);
       camera.rotation.set(quiet ? 0 : bodyPitch * .6, run.yaw, quiet ? 0 : bodyRoll * .5, 'YXZ');
-      const down = backing ? .04 : tractor ? .314 : .246;
-      const glance = backing ? mirrorGlance(tractor, camera.aspect, yaw) : 0;
+      const down = THREE.MathUtils.lerp(tractor ? .314 : .246, .04, rear);
+      const glance = rear * mirrorGlance(tractor, camera.aspect, yaw);
       camera.quaternion.multiply(gaze.setFromEuler(turn.set(pitch - down, yaw - glance, 0)));
       camera.near = .035;
       camera.fov = 71 + 13 * narrow + 4 * speed;
@@ -81,7 +76,7 @@ function cameraRig(car: RoadCar, run: TestRun) {
       const heading = chaseHeading(run.yaw, pose.speed, pose.steer, quiet);
       follow = quiet ? heading : damp(follow, heading, 10, dt);
       if (Math.abs(heading - follow) < .0001) follow = heading;
-      const angle = follow + yaw + (backing ? Math.PI : 0), s = Math.sin(angle), c = Math.cos(angle);
+      const angle = follow + yaw + rear * Math.PI, s = Math.sin(angle), c = Math.cos(angle);
       const distance = (tractor ? 8.62 : 7.25) + 1.6 * narrow + speed * .6;
       // Keep the whole boom inside the safety walls, below both gantries.
       // At a wall pull up and widen the lens instead of entering the body.
@@ -90,7 +85,7 @@ function cameraRig(car: RoadCar, run: TestRun) {
       const room = Math.min(distance, limitX, limitZ);
       arm = !arm || quiet ? room : Math.min(room, damp(arm, room, 7, dt));
       if (room - arm < .001) arm = room;
-      settling = follow !== heading || arm !== room;
+      settling ||= follow !== heading || arm !== room;
       const close = 1 - smoothstep(arm, 2.6, tractor ? 7 : 5.6);
       const focus = tractor ? 1.48 : .68;
       // Look over the 6R roof to see both cones in the next 30 m gate.

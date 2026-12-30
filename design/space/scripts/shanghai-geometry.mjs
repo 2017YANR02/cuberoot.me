@@ -136,6 +136,7 @@ export function splitCity({json,bin}, emit) {
   assert.equal(new Set(nodes.map(n=>n.extras.spaceId)).size,nodes.length);
   const blocks=bufferViews.map(v=>bin.subarray(v.byteOffset??0,(v.byteOffset??0)+v.byteLength));
   const refs=new Set(), modified=new Set(), groups=new Map();
+  const uses=new Map();
   const parents=new Map(nodes.flatMap(o=>(o.children??[]).map(k=>[k,o])));
   for(const [i,n] of nodes.entries()) {
     if(n.mesh===undefined) continue;
@@ -146,6 +147,7 @@ export function splitCity({json,bin}, emit) {
       for(const id of [primitive.indices,...Object.values(primitive.attributes)]) {
         if(refs.has(id)) modified.add(id);
         refs.add(id);
+        uses.set(id,(uses.get(id)??0)+1);
       }
     }
     // GLTFLoader expands a multi-material node into a group. No single
@@ -165,6 +167,10 @@ export function splitCity({json,bin}, emit) {
     const id=parent.extras.spaceId;
     if(!/^authored\/(bund\/|pudong\/|xuhui\/|alibaba-)|^root\/(132|147)\//.test(id) ||
        id==='authored/pudong/skyline'||id==='root/132/1'||/^(swfc-|.*Customs.*hand)/i.test(n.extras.spaceId)) continue;
+    // Forecourt trunks are narrow, connected supports. A facade reduction
+    // drops all but one face, leaving the sparse crowns floating until the
+    // tile arrives. Keep the scaffold once in the base at both distances.
+    if (n.extras.spaceName?.endsWith(' Forecourt bark')) continue;
     if(!groups.has(id))groups.set(id,{
       site:parent.extras.spaceBundSite??parent.extras.spacePudongSite,
       bund:!!parent.extras.spaceBundSite, entries:[],
@@ -185,7 +191,8 @@ export function splitCity({json,bin}, emit) {
     const indoor=Object.hasOwn(interiors, site ?? id.split('/').at(-1));
     for(const {n,p} of entries) {
       const attr={...p.attributes,indices:p.indices};
-      if(Object.values(attr).some(k=>modified.has(k)||shared.has(accessors[k].bufferView)))continue;
+      if(Object.values(p.attributes).some(k=>modified.has(k)) ||
+         Object.values(attr).some(k=>shared.has(accessors[k].bufferView)))continue;
       const data={};
       for(const [semantic,index] of Object.entries(attr)) {
         const a=accessors[index], v=bufferViews[a.bufferView], b=blocks[a.bufferView];
@@ -204,6 +211,18 @@ export function splitCity({json,bin}, emit) {
         :simplify(data.POSITION,data.indices,grid);
       if (!coarse) continue;
       const {retained,vertices,first}=coarse;
+      // Blender can intern identical index arrays across unrelated meshes.
+      // Keep their common full-resolution bytes for every remaining reader.
+      // Only split off the proxy we are about to rewrite. The last owner
+      // reuses the original view when no unsimplified mesh still refers to it.
+      const source=p.indices;
+      if (uses.get(source)>1) {
+        const a=accessors[source];
+        const bufferView=bufferViews.push({...bufferViews[a.bufferView]})-1;
+        blocks.push(blocks[a.bufferView]);
+        p.indices=attr.indices=accessors.push({...a,bufferView})-1;
+        uses.set(source,uses.get(source)-1);
+      }
       const primitive={attributes:{}};
       for(const [semantic,index] of Object.entries(attr)) {
         const a=accessors[index], v=bufferViews[a.bufferView], field=data[semantic];

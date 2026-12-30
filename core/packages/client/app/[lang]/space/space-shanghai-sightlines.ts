@@ -47,7 +47,15 @@ export class ShanghaiSightlines {
   private eye=new Vector3(Infinity,0,0);
   private maxHeight=0;
 
-  constructor(polygons:ShanghaiPolygon[],private readonly open:(p:ShanghaiPolygon)=>boolean=()=>false) {
+  constructor(polygons:ShanghaiPolygon[],private readonly replaced:(p:ShanghaiPolygon)=>boolean=()=>false) {
+    this.addBuildings(polygons);
+  }
+
+  addBuildings(polygons: readonly ShanghaiPolygon[]) {
+    // A verified arcade can replace a wall without the camera having moved.
+    // Drop cached occluders but retain the original city index and its users.
+    this.eye.x=Infinity;
+    this.walls.length=0;
     for (const p of polygons) {
       if (p.kind!=='building' || !p.height || p.height<=0 || p.points.length<3) continue;
       this.maxHeight=Math.max(this.maxHeight,p.height);
@@ -75,7 +83,7 @@ export class ShanghaiSightlines {
       const entries=this.cells.get(id(x,z));
       if (!entries) continue;
       for (const p of entries) {
-        if (seen.has(p) || (p.minHeight??0)>.05 || p.height!<8 || p.holes?.length || this.open(p)) continue;
+        if (seen.has(p) || (p.minHeight??0)>.05 || p.height!<8 || p.holes?.length || this.replaced(p)) continue;
         seen.add(p);
         const ring=p.points;
         if (inside(p,eye.x,eye.z)) continue;
@@ -92,6 +100,29 @@ export class ShanghaiSightlines {
     }
   }
 
+  // Keep even replaced footprints and holes solid here. An OSM outline can
+  // carry a nominal 12 m height while the authored tower rises hundreds of
+  // metres. Distance to its plan bounds underestimates the true clearance.
+  planClearance(eye:Vector3, radius:number) {
+    let clear=radius;
+    const scan=(p:ShanghaiPolygon)=>{
+      let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+      for (const [x,z] of p.points) {
+        x0=Math.min(x0,x); x1=Math.max(x1,x);
+        z0=Math.min(z0,z); z1=Math.max(z1,z);
+      }
+      clear=Math.min(clear,Math.hypot(Math.max(x0-eye.x,eye.x-x1,0),Math.max(z0-eye.z,eye.z-z1,0)));
+    };
+    for (const p of this.wide) scan(p);
+    for (let x=cell(eye.x-radius);x<=cell(eye.x+radius);x++) {
+      for (let z=cell(eye.z-radius);z<=cell(eye.z+radius);z++) {
+        const rows=this.cells.get(id(x,z));
+        if (rows) for (const p of rows) scan(p);
+      }
+    }
+    return clear;
+  }
+
   occluded(box:Box3) {
     for (const wall of this.walls) if (covers(wall,this.eye,box)) return true;
     return false;
@@ -104,17 +135,17 @@ export class ShanghaiSightlines {
     const dx=end.x-eye.x,dy=end.y-eye.y,dz=end.z-eye.z;
     const length=Math.hypot(dx,dy,dz);
     if (!length || Math.min(eye.y,end.y)>this.maxHeight+margin) return 1;
-    let hit=Infinity;
+    let hit=1;
     const scan=(p:ShanghaiPolygon)=>{
       const low=(p.minHeight??0)-margin,high=p.height!+margin;
-      if (Math.min(eye.y,end.y)>high || Math.max(eye.y,end.y)<low ||
-          (this.open(p) && Math.max(eye.y,end.y)<3)) return;
+      if (Math.min(eye.y,end.y)>high || Math.max(eye.y,end.y)<low || this.replaced(p)) return;
       if (eye.y<=high && eye.y>=low && inside(p,eye.x,eye.z) &&
           (eye.y<=p.height! && eye.y>=(p.minHeight??0) || (eye.y>p.height! ? dy>=0 : dy<=0))) return;
       if (dy) {
         const y=dy<0?p.height!:(p.minHeight??0);
         const t=(y-eye.y)/dy;
-        if (t>=0 && t<=1+margin/length && t<hit && inside(p,eye.x+dx*t,eye.z+dz*t)) hit=t;
+        const stop=Math.max(0,t-margin/Math.abs(dy));
+        if (t>=0 && stop<hit && inside(p,eye.x+dx*stop,eye.z+dz*stop)) hit=stop;
       }
       if (dx===0 && dz===0) return;
       const intersect=(ring:Point[])=>{
@@ -124,11 +155,22 @@ export class ShanghaiSightlines {
           if (Math.abs(d)<1e-9) continue;
           const ox=a[0]-eye.x,oz=a[1]-eye.z;
           const t=(ox*z-oz*x)/d;
-          if (t<=0 || t>=hit || t>1+margin/length) continue;
-          const u=(ox*dz-oz*dx)/d;
-          if (u<0 || u>1) continue;
-          const h=eye.y+t*dy;
-          if (h>=low && h<=high) hit=t;
+          if (t<=0) continue;
+          // Measure the clearance along the wall normal. Backing up along
+          // the ray lets oblique slide steps creep inside the near plane.
+          const span2=x*x+z*z;
+          const stop=Math.max(0,t-margin*Math.sqrt(span2)/Math.abs(d));
+          if (stop>=hit) continue;
+          const along=(dx*stop-ox)*x+(dz*stop-oz)*z;
+          const h=eye.y+stop*dy;
+          if (along>=0 && along<=span2 && h>=low && h<=high) {
+            hit=stop;
+          } else {
+            // Near a corner the offset plane can meet the line beyond
+            // the finite segment. Still stop a direct crossing of its tip.
+            const u=(ox*dz-oz*dx)/d, y=eye.y+t*dy;
+            if (u>=0 && u<=1 && y>=low && y<=high) hit=Math.min(hit,Math.max(0,t-margin/length));
+          }
         }
       };
       intersect(p.points);
@@ -141,6 +183,6 @@ export class ShanghaiSightlines {
       const rows=this.cells.get(id(x,z));
       if (rows) for (const p of rows) scan(p);
     }
-    return Math.max(0,Math.min(1,hit-margin/length));
+    return hit;
   }
 }

@@ -1,22 +1,23 @@
 import { MathUtils } from 'three';
 import type { BundWalk } from './space-bund-walk';
+import { northRail, railStand, stoneHalf, quayEdge, quayHalf, shoulderRadius, shoulderSweep, swimQuays, type Quay } from './space-swim-quay';
 import { STREET_STEP, WATER_LEVEL, type ShanghaiTerrain } from './space-shanghai-terrain';
 import type { Vec3 } from './space-state';
 import { GRAVITY } from './space-walk-jump';
 
 type Direction={x:number;z:number};
-type Exit={end:Vec3;top:number};
-type Climb=Exit & {start:Vec3;elapsed:number;duration:number};
+type Exit={end:Vec3;top:number;grip?:{yaw:number;reach:number;top:number};lip?:{top:number;distance:number}};
+type Climb=Exit & {start:Vec3;elapsed:number;duration:number;through:boolean};
 export type SwimStatus={speed:number;stamina:number;shore:boolean;climbing:boolean};
 const tau=2*Math.PI;
 const smooth=MathUtils.smoothstep;
 const bodyCentreAboveFeet=.85;
 const waterImmersionRange=1.45;
 const maxSwimPace=4;
+const catchDuration=.48;
 const armReach=.79;
 const maxClimb=1.57;
 const gripSamples=9;
-
 // Metres and seconds. The view tracks the eyes; feet are a standing-height
 // reference only. Legs fold up behind the body as it becomes buoyant.
 export class Swim {
@@ -27,12 +28,14 @@ export class Swim {
   private vz:number;
   private vy:number;
   private boost=0;
+  private firstCatch?:number;
   private boostDirection:Direction={x:0,z:0};
   private exhausted=false;
   private check=0;
   private shore?:Exit;
   private climb?:Climb;
   private water=WATER_LEVEL;
+  private readonly quays:Quay[];
   readonly impact:number;
   elapsed=0;
   phase=0;
@@ -41,7 +44,8 @@ export class Swim {
   strokes=0;
   done=false;
 
-  constructor(readonly home:Vec3, landing:Vec3, velocity:Vec3, private terrain:ShanghaiTerrain, private walk?:BundWalk) {
+  constructor(readonly home:Vec3, landing:Vec3, velocity:Vec3, private terrain:ShanghaiTerrain, private walk?:BundWalk, private shoulderYaw?:number) {
+    this.quays=swimQuays(terrain);
     this.x=Number.isFinite(landing[0]) ? landing[0] : 0;
     this.eye=(Number.isFinite(landing[1]) ? landing[1] : WATER_LEVEL)+1.65;
     this.z=Number.isFinite(landing[2]) ? landing[2] : 0;
@@ -51,10 +55,66 @@ export class Swim {
     this.impact=Math.min(1,Math.hypot(this.vx,this.vy,this.vz)/8);
   }
 
+  // The view and swim input turn immediately. Only the shoulders need
+  // time to sweep past a wall. Use the same heading for contact and pose.
+  get stoneGrip(){ return this.climb?.grip; }
+  get gripProgress(){ return this.climb ? this.climb.elapsed/this.climb.duration : 0; }
+  get bodyYaw(){
+    const c=this.climb,yaw=this.shoulderYaw;
+    if (!c?.grip || yaw===undefined) return yaw;
+    const t=c.elapsed/c.duration;
+    // Square the shoulders to the stone, leaving the gaze and exit unchanged.
+    const turn=MathUtils.euclideanModulo(c.grip.yaw-yaw+Math.PI,tau)-Math.PI;
+    return yaw+turn*(smooth(t,0,.08)-smooth(t,.43,.58));
+  }
+  private shoulderFacing(facing:Direction,dt:number) {
+    if (!Number.isFinite(facing.x) || !Number.isFinite(facing.z) || (!facing.x && !facing.z)) {
+      const yaw=this.shoulderYaw ?? 0;
+      return {x:-Math.sin(yaw),z:-Math.cos(yaw)};
+    }
+    const target=Math.atan2(-facing.x,-facing.z);
+    const yaw=this.shoulderYaw ?? target;
+    const delta=MathUtils.euclideanModulo(target-yaw+Math.PI,tau)-Math.PI;
+    const limit=Math.PI*Math.min(dt,.05);
+    if (Math.abs(delta)>limit && this.quayContact(this.x,this.z,armReach)) {
+      const next=yaw+Math.sign(delta)*limit;
+      this.shoulderYaw=next;
+      return {x:-Math.sin(next),z:-Math.cos(next)};
+    }
+    this.shoulderYaw=target;
+    return facing;
+  }
+
+  get armHold() {
+    const c=this.climb;
+    return c?.lip && c.elapsed<c.duration*.6 ? 1-smooth(this.eye-c.lip.top,.8,1.5) : 0;
+  }
+
+  // Keep the eye position and the shoulder collision radius independent
+  // of the arm pose. Facing open water leaves the stroke unrestricted.
+  armBrace(yaw:number) {
+    const x=Math.sin(yaw),z=Math.cos(yaw);
+    let brace=0;
+    // A stroke can hit either face of a corner. A scan in tile order
+    // must not stop at the first wall behind the swimmer.
+    this.quayContact(this.x,this.z,armReach,undefined,(nx,nz,depth)=>{
+      brace=Math.max(brace,smooth(depth,0,armReach-.38)*smooth(nx*x+nz*z,-.875,-.6));
+      return brace===1;
+    });
+    return brace;
+  }
+
+  get climbLanding(){ return this.climb?.end; }
   get speed(){ return Math.hypot(this.vx,this.vz); }
   get feet():Vec3 { return [this.x,this.eye-1.65,this.z]; }
   get depth(){ return this.water-this.eye; }
   get floating(){ return smooth(this.depth,-1.45,-.14); }
+  // Only aim at the first visible lip of an already validated landing.
+  get quayPitch() {
+    const lip=this.shore?.lip;
+    if (lip && !this.terrain.passThrough && this.depth<=0 && this.depth>=-.42 && this.vy>-.8)
+      return Math.atan2(lip.top-this.eye,lip.distance);
+  }
   get status():SwimStatus {
     return {speed:Math.round(this.speed*10)/10,stamina:Math.round(this.stamina*100),
       shore:!!this.shore,climbing:!!this.climb};
@@ -65,6 +125,33 @@ export class Swim {
       this.terrain.swimClear(x,z) && (this.terrain.passThrough || !this.walk || this.walk.swimClear(x,z));
   }
 
+  // Disc against a finite, rotated box. Rounding the whole wall into a
+  // capsule would close the short gaps beside stairs and gangways.
+  private quayContact(x:number,z:number,radius:number,facing?:Direction,
+      accept?:(nx:number,nz:number,depth:number)=>boolean) {
+    if (this.terrain.passThrough) return;
+    const scan=facing ? shoulderSweep : radius;
+    for (const q of this.quays) {
+      const dx=x-q.x,dz=z-q.z;
+      const side=dx*q.uz-dz*q.ux;
+      if (Math.abs(side)>quayHalf+scan) continue;
+      const along=dx*q.ux+dz*q.uz;
+      const end=along-MathUtils.clamp(along,0,q.length);
+      if (Math.abs(end)>scan) continue;
+      const outside=side-MathUtils.clamp(side,-quayHalf,quayHalf);
+      if (!outside && !end) {
+        // A saved pose or an entry from a low step can start inside the
+        // section. Recover towards the water instead of locking the player.
+        const sign=Math.sign((this.x-q.x)*q.uz-(this.z-q.z)*q.ux)||Math.sign(side)||1;
+        const nx=q.uz*sign,nz=-q.ux*sign,depth=quayHalf+radius-sign*side;
+        if (!accept || accept(nx,nz,depth)) return {top:q.top,nx,nz,depth};
+        continue;
+      }
+      const hit=quayEdge(q,end,outside,radius,facing);
+      if (hit && (!accept || accept(hit.nx,hit.nz,hit.depth))) return {top:q.top,...hit};
+    }
+  }
+
   private findShore(facing:Direction):Exit|undefined {
     if (this.depth>.05 || this.depth<-.56 || this.climb) return;
     const fx=Number.isFinite(facing?.x) ? facing.x : 0;
@@ -72,29 +159,63 @@ export class Swim {
     const length=Math.hypot(fx,fz);
     if (length<.001) return;
     const dx=fx/length,dz=fz/length;
-    const exit=(distance:number,level:number,crest:number):Exit|undefined=>{
+    let quayTop:number|undefined, lip:Exit['lip'];
+    const exit=(distance:number,level:number,crest:number,room=false):Exit|undefined=>{
       // Put both feet on the landing, beyond the edge of the quay. A
       // handrail cap alone cannot support a standing player.
-      const reach=distance+.18, x=this.x+reach*dx,z=this.z+reach*dz;
+      let reach=distance+.18;
+      if (quayTop!==undefined) {
+        // Include the landward half of the wall, even on an oblique approach.
+        // Do not use an almost parallel grip to skip along the entire bank.
+        while (this.quayContact(this.x+reach*dx,this.z+reach*dz,room ? .5 : .18)) {
+          reach+=.05;
+          if (reach>distance+(room ? 1.95 : 1.25)) return;
+        }
+      }
+      const x=this.x+reach*dx,z=this.z+reach*dz;
       const shore=this.walk?.shoreAt(x,z);
       const floor=shore ? (shore.stand ? shore.top : null) : this.terrain.footLevel(x,z,WATER_LEVEL);
-      if (floor===null || floor-this.water>maxClimb || Math.abs(floor-level)>STREET_STEP ||
+      if (floor===null || floor-this.water>maxClimb || (quayTop===undefined && Math.abs(floor-level)>STREET_STEP) ||
           this.terrain.atVehicle(x,z,floor)) return;
       const top=Math.max(floor,crest);
+      let guard=0;
       if (!this.terrain.passThrough) {
         // A detailed landing can overlap a mapped wall. Check both
         // collision sources all the way from open water to the dry tread.
         const steps=Math.ceil(reach/.095);
+        let previous:number|undefined;
         for (let i=0;i<=steps;i++) {
           const d=reach*i/steps, px=this.x+d*dx, pz=this.z+d*dz;
           if (this.walk && !this.walk.climbClear(px,pz,top)) return;
+          // An oblique pull can brush a post with both endpoints clear.
+          if (quayTop!==undefined && !this.walk) {
+            const r=northRail(this.terrain,px,floor,pz,.54);
+            if (r) guard=Math.max(guard,r.cap);
+          }
           if (!this.terrain.swimClear(px,pz)) {
             const support=this.terrain.footLevel(px,pz,WATER_LEVEL);
             if (support===null || support>top+.08) return;
+            if (quayTop!==undefined && previous!==undefined && Math.abs(support-previous)>STREET_STEP) return;
+            previous=support;
           }
         }
       }
-      return {end:[x,floor,z],top};
+      // A high wall can still meet the forearms during the drop behind it.
+      // Try a deeper landing only after the original crossing was accepted.
+      // Check the extended corridor too, preserving narrow exits if blocked.
+      // Keep the reachable stone grip. Only raise the crossing after
+      // the original corridor passes, and require a full dry stride.
+      if (!room && quayTop!==undefined && (guard || quayTop-floor>.75)) {
+        const deeper=exit(distance,level,crest,true);
+        if (deeper && Math.abs(deeper.end[1]-floor)<.04) return deeper;
+        if (guard) return;
+      }
+      if (guard && northRail(this.terrain,x,floor,z)) return;
+      // Keep both palms over one continuous, reachable stone tread.
+      const edge=guard && lip && northRail(this.terrain,this.x,floor,this.z,stoneHalf+.32);
+      const grip=edge && lip && edge.u>.4 && edge.u<edge.q.length-.4
+        ? {yaw:Math.atan2(-edge.nx,-edge.nz),reach:edge.d-stoneHalf,top:lip.top} : undefined;
+      return {end:[x,floor,z],top:Math.max(top,guard),lip,grip};
     };
     // Only grab an edge within arm's reach, never an isolated dry point on
     // the far side of a wall. Walk back from a handrail to a clear landing.
@@ -105,7 +226,17 @@ export class Swim {
     for (let i=1;i<=16;i++) {
       if (!touched && i>gripSamples) return;
       const d=armReach*i/gripSamples, x=this.x+d*dx,z=this.z+d*dz;
+      // Reach is measured to the outer lip, not to the dry side behind it.
+      const contact=this.quayContact(x,z,0);
+      if (contact) {
+        if (contact.top-this.water>maxClimb) return;
+        touched=true;
+        lip ??= {top:contact.top,distance:d};
+        quayTop=contact.top;
+        crest=Math.max(crest,contact.top);
+      }
       if (this.open(x,z)) {
+        if (contact) continue;
         if (touched) return;
         continue;
       }
@@ -124,7 +255,7 @@ export class Swim {
         // fascia may, however, touch the shoulders just before its tread.
         const floor=this.terrain.footLevel(x,z,WATER_LEVEL);
         if (floor===null && this.walk && this.terrain.swimClear(x,z)) continue;
-        if (floor===null || floor-this.water>maxClimb || crest-floor>=1.37) return;
+        if (floor===null || floor-this.water>maxClimb || (crest!==quayTop && crest-floor>=1.37)) return;
         return exit(d,floor,Math.max(crest,floor));
       }
     }
@@ -134,7 +265,8 @@ export class Swim {
     if (this.climb || this.depth<-.56 || this.depth>.05) return;
     const shore=this.findShore(facing);
     if (shore) {
-      this.climb={...shore,start:this.feet,elapsed:0,
+      this.shoulderYaw=shore.lip ? Math.atan2(this.x-shore.end[0],this.z-shore.end[2]) : undefined;
+      this.climb={...shore,start:this.feet,elapsed:0,through:this.terrain.passThrough,
         duration:Math.max(.42,.78+.36*(shore.top-this.water))};
       this.shore=undefined;
       this.vx=this.vy=this.vz=0;
@@ -149,12 +281,45 @@ export class Swim {
     }
   }
 
-  private pullUp(c:Climb,dt:number) {
+  private pullUp(c:Climb,dt:number,facing:Direction) {
+    // A through-mode exit had no validated grip or rail clearance.
+    // If solid collision returns, abandon that exit before clipping.
+    if (c.through && !this.terrain.passThrough) {
+      c.through=false;
+      if (northRail(this.terrain,...c.end,1.1)) {
+        const [sx,sy,sz]=c.start;
+        if (this.open(sx,sz) && !this.quayContact(sx,sz,shoulderRadius,facing)) {
+          this.x=sx; this.eye=sy+1.65; this.z=sz;
+          this.climb=undefined; this.shoulderYaw=undefined; this.check=0;
+          return;
+        }
+        const [x,y,z]=railStand(this.terrain,this.home);
+        this.x=x; this.eye=y+1.65; this.z=z; this.done=true;
+        return;
+      }
+    }
+    const before=smooth(c.elapsed/c.duration,.51,1);
     const t=Math.min(1,(c.elapsed+=dt)/c.duration);
     const across=smooth(t,.51,1);
+    // Face the grip during the lift. Follow the moving gaze again while
+    // crossing the cap, taking the short arc even when yaw wraps at pi.
+    if (c.lip && this.shoulderYaw!==undefined) {
+      const yaw=this.shoulderYaw, target=Math.atan2(-facing.x,-facing.z);
+      const delta=MathUtils.euclideanModulo(target-yaw+Math.PI,tau)-Math.PI;
+      this.shoulderYaw=across>=1 ? undefined : yaw+(Number.isFinite(delta) ? delta : 0)*(across-before)/(1-before);
+    }
     this.x=MathUtils.lerp(c.start[0],c.end[0],across);
     this.z=MathUtils.lerp(c.start[2],c.end[2],across);
     const high=c.top+.07;
+    if (high-c.end[1]>STREET_STEP) {
+      // Cross the cap before dropping to the dry pavement behind it. A
+      // high quay can have a much larger drop than a normal walking step.
+      const fall=Math.max(0,c.elapsed-c.duration);
+      const height=high-.5*GRAVITY*fall*fall;
+      this.eye=1.65+(t<1 ? MathUtils.lerp(c.start[1],high,smooth(t,0,.6)) : Math.max(c.end[1],height));
+      this.done=height<=c.end[1];
+      return;
+    }
     this.eye=1.65+MathUtils.lerp(MathUtils.lerp(c.start[1],high,smooth(t,0,.6)),c.end[1],smooth(t,.79,1));
     this.done=t>=1;
   }
@@ -164,9 +329,10 @@ export class Swim {
     this.elapsed+=dt;
     this.water=Number.isFinite(water) ? water : WATER_LEVEL;
     if (this.climb) {
-      this.pullUp(this.climb,dt);
+      this.pullUp(this.climb,dt,facing);
       return this.feet;
     }
+    const shoulders=this.shoulderFacing(facing,dt);
     const mx=Number.isFinite(move?.x) ? move.x : 0;
     const mz=Number.isFinite(move?.z) ? move.z : 0;
     const length=Math.hypot(mx,mz);
@@ -180,6 +346,15 @@ export class Swim {
       const strength=this.boost>0 ? 1 : Math.min(1,length);
       const active=!!input && this.floating>.55;
       const sprint=active && (fast || this.boost>0) && !this.exhausted;
+      // From a settled tread, angle the first scull into the requested
+      // direction even if the arms are in the glide. Keep the limb phase
+      // continuous and leave entry momentum and power strokes alone.
+      if (!active) this.firstCatch=undefined;
+      else if (this.firstCatch===undefined) {
+        const settled=!this.boost && this.effort<.015 && this.speed<.025 && Math.abs(this.vy)<.35 && this.depth<0;
+        this.firstCatch=settled ? catchDuration : 0;
+      }
+      if (this.firstCatch) this.firstCatch=Math.max(0,this.firstCatch-h);
       this.boost=Math.max(0,this.boost-h);
       this.stamina=MathUtils.clamp(this.stamina+h*(sprint ? -.19*strength : active ? .063 : .158),0,1);
       if (this.stamina===0) this.exhausted=true;
@@ -196,7 +371,9 @@ export class Swim {
       if (active && before<.16 && this.phase>=.16 && this.effort>.18) this.strokes++;
       const pull=Math.max(0,Math.sin(tau*(this.phase+.04)))**2;
       const kick=Math.max(0,Math.sin(tau*(this.phase-.4)))**4;
-      const drive=active ? this.effort**2*(.51+3.62*pull+5.33*kick)*Math.min(1.45,paceValue) : 0;
+      const stroke=this.effort**2*(.51+3.62*pull+5.33*kick);
+      const start=this.firstCatch ? 1.25*strength*Math.sin(Math.PI*this.firstCatch/catchDuration) : 0;
+      const drive=active ? Math.max(stroke,start)*Math.min(1.45,paceValue) : 0;
       // Linear skin friction plus quadratic form drag. Integrate implicitly
       // so even a fast entry cannot reverse motion in a long frame.
       // Buoyancy follows the torso volume, not the camera's eye point. The
@@ -211,12 +388,34 @@ export class Swim {
       const drag=1+h*Math.min(1,wet)*(.29+.51*this.speed+1.45*treading);
       this.vx=(this.vx+(input?.x ?? 0)*drive*h)/drag;
       this.vz=(this.vz+(input?.z ?? 0)*drive*h)/drag;
-      const nx=this.x+this.vx*h,nz=this.z+this.vz*h;
+      let nx=this.x+this.vx*h,nz=this.z+this.vz*h;
+      // Resolve both faces at a corner. Cancel only incoming normal speed
+      // so the swimmer can still slide along the bank or push away from it.
+      let px=0,pz=0;
+      for (let j=0;j<3;j++) {
+        const hit=this.quayContact(nx,nz,shoulderRadius,shoulders);
+        if (!hit) break;
+        // In an acute corner slide along the previous face. Projecting
+        // back and forth can otherwise exhaust all three contact passes.
+        const dot=Math.min(0,px*hit.nx+pz*hit.nz);
+        const slide=dot>-.96 ? dot : 0;
+        const push=(hit.depth+.00001)/(1-slide*slide);
+        nx+=(hit.nx-slide*px)*push;
+        nz+=(hit.nz-slide*pz)*push;
+        px=hit.nx; pz=hit.nz;
+        const inward=Math.min(0,this.vx*hit.nx+this.vz*hit.nz);
+        this.vx-=inward*hit.nx;
+        this.vz-=inward*hit.nz;
+        if (j===2 && this.quayContact(nx,nz,shoulderRadius,shoulders)) {
+          nx=this.x; nz=this.z;
+          this.vx=this.vz=0;
+        }
+      }
       if (this.open(nx,nz)) { this.x=nx; this.z=nz; }
       else {
-        if (this.vx && this.open(nx,this.z)) this.x=nx;
+        if (this.vx && this.open(nx,this.z) && !this.quayContact(nx,this.z,shoulderRadius,shoulders)) this.x=nx;
         else this.vx=0;
-        if (this.vz && this.open(this.x,nz)) this.z=nz;
+        if (this.vz && this.open(this.x,nz) && !this.quayContact(this.x,nz,shoulderRadius,shoulders)) this.z=nz;
         else this.vz=0;
       }
 

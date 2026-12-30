@@ -77,3 +77,11 @@ export function sceneGroups(scenes: readonly AtlasScene[], zoom: number, project
   }
   return groups;
 }
+
+// A local development report. Keep the link out of public pages and the offline Mac build.
+export function localProgressHref() {
+  if (process.env.NODE_ENV !== 'development' || typeof window === 'undefined') return;
+  if (['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) {
+    return '/api/local/space-progress/index.html';
+  }
+}

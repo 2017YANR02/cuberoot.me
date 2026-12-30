@@ -95,3 +95,8 @@ export function atlasRegionAt(longitude: number, latitude: number): AtlasRegionI
 export function atlasRegion(id: AtlasRegionId) {
   return atlasRegions.find(item => item.id === id) ?? atlasRegions[0];
 }
+
+// Text-only index for the review list, never a second set of map coordinates.
+export function atlasSiteIndex() {
+  return atlasScenes.map(({ id, sceneId, label }) => ({ id, sceneId, name: label.zh }));
+}

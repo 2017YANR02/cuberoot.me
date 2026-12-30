@@ -16,12 +16,18 @@ function reflectedSurface(m: THREE.Material, water: boolean, room = false) {
   m.onBeforeCompile=(shader,renderer)=>{
     compile.call(m,shader,renderer);
     Object.assign(shader.uniforms,cityReflectionUniforms(m));
+    // A second curtain shader already supplies the image behind these
+    // exterior panes. Preserve grazing highlights and attenuate only the
+    // additional reflected window lamps in the outer sheet.
+    const lined = /^Crystal Plaza T[1-3] Low iron outer glass$/.test(m.name);
+    if (!water && !room) shader.uniforms.pdLampGain = { value: lined ? .22 : 1 };
     const varyings='varying vec3 pdPoint, pdNormal;\n';
     shader.vertexShader=varyings+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       pdPoint=(modelMatrix*vec4(position,1.)).xyz;
       pdNormal=normalize(mat3(modelMatrix)*normal);
     `);
     shader.fragmentShader=varyings+`
+      ${water || room ? '' : 'uniform float pdLampGain;'}
       float pdNoise(vec2 xy){
         vec3 a=fract(xy.yxx*vec3(.087,.317,.193));
         a+=dot(a,a.zyx+43.91);
@@ -60,6 +66,7 @@ function reflectedSurface(m: THREE.Material, water: boolean, room = false) {
       // the observer. Keep a weak reflection, including the grazing sheen.
       float lampImage=paneCity.y*paneCity.z;
       ${water?'':`lampImage*=mix(.081+.224*paneFresnel,1.,smoothstep(3.5,22.,distance(cameraPosition,pdPoint)));`}
+      ${water || room ? '' : 'lampImage*=mix(pdLampGain,1.,paneFresnel);'}
       vec3 refracted=(1.-cityNight)*daySky*sheen*paneShade+cityNight*(vec3(.023,.034,.043)+lampImage*vec3(.79,.667,.469));
       outgoingLight*=.24+.69*clamp(paneShade,.0,1.);
       outgoingLight+=refracted;

@@ -14,6 +14,8 @@ export class WestBundWater {
   private eye=new THREE.Vector3(0,1e6,0);
   private orientation=new THREE.Quaternion();
   private inverse=new THREE.Matrix4();
+  private frustum=new THREE.Frustum();
+  private deckCentre=new THREE.Vector3(...world3(fountain.x,plaza,fountain.z));
   private lens=0;
   private stamp=-Infinity;
   private mainTime=0;
@@ -25,6 +27,17 @@ export class WestBundWater {
   private projection={value:new THREE.Matrix4()};
 
   constructor(private narrow:boolean) {}
+  // The plaza slab is much wider than the wet film. Only its horizontal
+  // disk can reflect. Allow for the shader's runoff noise and slab seams.
+  private deckVisible(camera:THREE.PerspectiveCamera) {
+    this.frustum.setFromProjectionMatrix(this.inverse.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    for (const plane of this.frustum.planes) {
+      const {x,z}=plane.normal;
+      const reach=(fountain.wetRadius+.5)*Math.hypot(x,z);
+      if (plane.distanceToPoint(this.deckCentre)<-reach-.05) return false;
+    }
+    return true;
+  }
   update(camera:THREE.PerspectiveCamera,time:number,elapsed:number,travelling:boolean) {
     this.active=camera;
     this.mainTime=time;
@@ -85,7 +98,7 @@ export class WestBundWater {
       const region=east?1:clamp((deck?gardenDistance-plazaDistance:plazaDistance-gardenDistance)/9);
       const limit=this.narrow?39:59;
       blend.value=region*clamp((limit-distance)/14);
-      if(!blend.value||camera.position.y<.48){blend.value=0;return;}
+      if(!blend.value||camera.position.y<.48||(deck&&!this.deckVisible(camera))){blend.value=0;return;}
       const lens=camera.projectionMatrix.elements[5];
       const shift=this.eye.distanceToSquared(camera.position);
       const turn=Math.abs(this.orientation.dot(camera.quaternion));

@@ -1,5 +1,5 @@
 import type { ShanghaiSite } from './space-shanghai-lujiazui';
-import { litColumn, panel, segment, shops } from './space-xuhui-dome-mall-common';
+import { litColumn, mallFinishes, panel, segment, shops } from './space-xuhui-dome-mall-common';
 import { steps } from './space-xuhui-elements';
 import { plot } from './space-xuhui-plot';
 import { plaza } from './space-xuhui-survey';
@@ -14,6 +14,7 @@ export const westFinishPodium: ShanghaiSite = {
   ways: [],
   requires: [863990735],
   build: plot('Lumina podium corner glass clamps', [-193, 334], p => {
+    mallFinishes(p);
     // The existing podium has the complete inclined wall, but its Long'ai /
     // Yunxiu edge still reads as a blank sheet at pedestrian height. Keep
     // this increment on that edge so the shopfront and arrival can be

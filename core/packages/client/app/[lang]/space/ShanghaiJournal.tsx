@@ -159,7 +159,8 @@ export function JournalPage({ journal, section, choose, back, navigate }: {
   }
   const title = tr(route?.title ?? sections[section].label);
   return <div className="space-view-menu" onKeyDown={event => {
-    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 ||
+        event.metaKey || event.ctrlKey || event.altKey || (event.key === 'Escape' && event.repeat)) return;
     if (event.key === 'Escape' || event.key === 'ArrowLeft') { event.preventDefault(); up(); }
     else navigate(event);
   }}>

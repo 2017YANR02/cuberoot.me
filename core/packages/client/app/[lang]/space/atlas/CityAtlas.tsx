@@ -34,7 +34,7 @@ export default function CityAtlas({ initialMode, onClose, visit }: Props) {
       const root = panel.current;
       if (!root || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === 'Tab') return containTab(root, event);
-      if (event.key !== 'Escape' || place || event.repeat) return;
+      if (event.key !== 'Escape' || place || event.repeat || event.keyCode === 229) return;
       event.preventDefault();
       // usePopoverDismiss defers Escape to the containing modal. Toggle the
       // owner's button so both the region and photo menus keep their state.

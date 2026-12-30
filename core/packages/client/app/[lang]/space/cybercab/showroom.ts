@@ -6,10 +6,11 @@ import { buildChassis } from './chassis';
 import { buildWheels } from './wheels';
 import { buildDrive } from './drive';
 import { buildBattery } from './battery';
-import { sections, type Inspection, type Section } from './explorer';
-import { axles, type XYZ, type PartId } from './kit';
+import { isMotorcyclePart, motorcycleIds, motorcycleParts, sections, type Inspection, type PartId, type Section } from './explorer';
+import { axles, type XYZ, type PartId as CabPart } from './kit';
+import type { motorcycleStudio } from '../space-bund-traveller';
 
-const offsets:Record<PartId,XYZ>={
+const offsets:Record<CabPart,XYZ>={
   shell:[0,.83,0], roof:[0,2.03,0], glass:[0,1.43,-.37],
   leftDoor:[-1.45,.6,0], rightDoor:[1.45,.6,0],
   front:[0,.54,-1.48], tail:[0,.48,1.35], lights:[0,1.38,0],
@@ -37,7 +38,17 @@ const closeup:Partial<Record<PartId,XYZ>>={
   tail:[.75,.35,1], cells:[.45,1,-.9], charger:[-.81,.47,1],
 };
 
-export function showroom(canvas:HTMLCanvasElement,pick:(id:PartId)=>void) {
+function assembleCab() {
+  const cab=new Cybercab(false);
+  buildChassis(cab);
+  buildWheels(cab);
+  buildBattery(cab);
+  const field=buildDrive(cab);
+  cab.finish();
+  return {cab,field};
+}
+
+export function showroom(canvas:HTMLCanvasElement,pick:(id:PartId)=>void,bike?:typeof motorcycleStudio) {
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.8));
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -60,12 +71,7 @@ export function showroom(canvas:HTMLCanvasElement,pick:(id:PartId)=>void) {
   ground.receiveShadow=true;
   const contact=contactShadow(axles);
   scene.add(contact);
-  const cab=new Cybercab(false);
-  buildChassis(cab);
-  buildWheels(cab);
-  buildBattery(cab);
-  const field=buildDrive(cab);
-  cab.finish();
+  const {cab,field}=bike?{cab:bike(),field:undefined}:assembleCab();
   scene.add(cab.root,sun,ground,new THREE.HemisphereLight(0xfffaff,0xa3a3ae,.5));
 
   const camera=new THREE.PerspectiveCamera(28,1,.006,80);
@@ -77,9 +83,9 @@ export function showroom(canvas:HTMLCanvasElement,pick:(id:PartId)=>void) {
   controls.target.set(0,.65,0);
   camera.position.set(5,2.6,-6);
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const corners:{node:THREE.Object3D; x:number; id:PartId; code:string}[]=[];
+  const corners:{node:THREE.Object3D; x:number; id:CabPart; code:string}[]=[];
   for (const [id,group] of cab.groups) for (const node of group.children) {
-    if (node.userData.wheelCorner) corners.push({node,id,x:node.position.x,code:node.userData.wheelCorner});
+    if (!isMotorcyclePart(id) && node.userData.wheelCorner) corners.push({node,id,x:node.position.x,code:node.userData.wheelCorner});
   }
   let state:Inspection;
   let spread=0, opened=0, wheel=0, floor=0, targetFloor=0;
@@ -93,7 +99,8 @@ export function showroom(canvas:HTMLCanvasElement,pick:(id:PartId)=>void) {
       // Each corner separates along its own outward axis. Offsetting the
       // four-wheel parent too would double one side and cancel the other.
       if (part.children[0]?.userData.wheelCorner) continue;
-      if (part.visible) part.position.set(...(details[section]?.[id]??offsets[id])).multiplyScalar(amount);
+      const offset=isMotorcyclePart(id)?motorcycleParts[id].offset:details[section]?.[id]??offsets[id];
+      if (part.visible) part.position.set(...offset).multiplyScalar(amount);
     }
     for (const {x,node,id} of corners) {
       node.position.x=x+Math.sign(x)*amount*offsets[id][0];
@@ -120,7 +127,8 @@ export function showroom(canvas:HTMLCanvasElement,pick:(id:PartId)=>void) {
     if (box.isEmpty()) return;
     box.getCenter(target);
     targetFloor=box.min.y-.003;
-    const dir=reset?new THREE.Vector3(...((selected && closeup[selected])||views[section]))
+    const angle:XYZ=bike?[1.45,.38,-.88]:(selected && closeup[selected])||views[section];
+    const dir=reset?new THREE.Vector3(...angle)
       :camera.position.clone().sub(controls.target);
     dir.normalize();
     const right=new THREE.Vector3().crossVectors(camera.up,dir).normalize();
@@ -157,7 +165,7 @@ export function showroom(canvas:HTMLCanvasElement,pick:(id:PartId)=>void) {
     opened=smooth(opened,Number(state.open));
     floor=smooth(floor,targetFloor);
     ground.position.y=floor;
-    contact.visible=state.section==='car' && !state.selected && !state.removed.size && spread<.3;
+    contact.visible=!bike && state.section==='car' && !state.selected && !state.removed.size && spread<.3;
     contact.material.opacity=Math.max(0,1-spread/.3);
     contact.position.y=floor+.001;
     if (framing) {
@@ -200,10 +208,16 @@ export function showroom(canvas:HTMLCanvasElement,pick:(id:PartId)=>void) {
   const ray=new THREE.Raycaster();
   let start:PointerEvent|undefined;
   canvas.addEventListener('pointerdown',e=>{start=e.isPrimary && e.button===0?e:undefined;},{signal});
-  canvas.addEventListener('pointercancel',()=>{start=undefined;},{signal});
+  const cancelPick=()=>{start=undefined;};
+  canvas.addEventListener('pointermove',e=>{
+    if (start && start.pointerId===e.pointerId && Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>5) cancelPick();
+  },{signal});
+  canvas.addEventListener('pointercancel',cancelPick,{signal});
+  window.addEventListener('blur',cancelPick,{signal});
   canvas.addEventListener('pointerup',e=>{
-    if (!start || start.pointerId!==e.pointerId || Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>5) return;
-    start=undefined;
+    const origin=start;
+    cancelPick();
+    if (!origin || origin.pointerId!==e.pointerId || Math.hypot(e.clientX-origin.clientX,e.clientY-origin.clientY)>5) return;
     const rect=canvas.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)*2/rect.width-1,1-(e.clientY-rect.top)*2/rect.height),camera);
     const meshes:THREE.Object3D[]=[];
@@ -216,7 +230,7 @@ export function showroom(canvas:HTMLCanvasElement,pick:(id:PartId)=>void) {
     update(next:Inspection) {
       const previous=state;
       state=next;
-      const list:readonly PartId[]=sections[state.section];
+      const list:readonly PartId[]=bike?motorcycleIds:sections[state.section];
       for (const [id,group] of cab.groups) {
         group.visible=state.selected?state.selected===id:list.includes(id) && !state.removed.has(id);
       }

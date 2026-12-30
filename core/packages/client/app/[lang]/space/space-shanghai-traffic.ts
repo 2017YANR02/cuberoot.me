@@ -29,6 +29,9 @@ type Track = {
   laneCount: number;
   laneWidth: number;
   next: number[];
+  localOrigin?: number;
+  stopBar?: boolean;
+  bend?: (pose: CarPose, distance: number) => boolean;
 };
 const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
 
@@ -65,13 +68,76 @@ export function shanghaiTrafficTracks(roads: ShanghaiRoad[], elevations = shangh
     t.next = (starts.get(key(last)) ?? []).filter(i => tracks[i].road !== t.road &&
       tracks[i].points[1].clone().sub(tracks[i].points[0]).normalize().dot(direction) > -.65);
   });
+  dongchangWest(roads,elevations,tracks);
   return tracks;
+}
+
+// Allow one northbound flow across the shared lane on Fucheng Road.
+// Leave the southern ferry entrance and its pedestrian access alone.
+// Append after the ordinary network so existing routes and seeds stay put.
+function dongchangWest(roads: ShanghaiRoad[], levels: number[][], tracks: Track[]) {
+  const ids = [12655537,1126658995,961322851,1192341097,1298335698,1126658976];
+  const legs: Track[] = [];
+  const ends = (id: number) => tracks.find(t => roads[t.road].id === id)?.points.at(-1);
+  const counterpart = ends(961322852);
+  if (!counterpart || !ends(961322853)?.equals(counterpart)) return;
+  const outlet = tracks.findIndex(t => roads[t.road].id === 10211620 && t.width === 6 && t.offset === 1.5 &&
+    t.points[0].x === -127.8 && t.points[0].z === 2192 && t.next.length > 0);
+  const ferry = roads.find(r => r.id === 1192341096);
+  if (outlet < 0 || !ferry || ferry.kind !== 'residential' || ferry.bridge || ferry.layer ||
+      ferry.points[0]?.[0] !== 24.7 || ferry.points[0]?.[1] !== 2346.1) return;
+  for (const [k, id] of ids.entries()) {
+    const ri = roads.findIndex(r => r.id === id), road = roads[ri];
+    if (!road || road.name !== (k < 4 ? '东昌路' : '富城路') || road.bridge || road.layer ||
+        road.oneway !== (k < 4 ? 1 : 0) || road.width !== 4.5 || road.lanes !== 1 ||
+        road.kind !== (k < 2 ? 'secondary' : 'residential')) return;
+    const points = road.points.map(([x,z],i) => new THREE.Vector3(x,levels[ri][i],z));
+    if (k >= 4) points.reverse();
+    if (points.length !== [4,2,2,2,2,6][k] || points.some(p => !Number.isFinite(p.y) || Math.abs(p.y + .64) > .001) ||
+        (k && !points[0].equals(legs[k-1].points.at(-1)!))) return;
+    if (!k) {
+      if (points[2].x !== 347.9 || points[2].z !== 2243.7) return;
+      points.splice(0,2); // Begin beyond the two Dongtai crossings.
+    }
+    if (k === 3 && (points[1].x !== 24.7 || points[1].z !== 2346.1)) return;
+    const distances = [0];
+    for (let i = 1; i < points.length; i++) distances.push(distances[i-1] + points[i].distanceTo(points[i-1]));
+    const length = distances.at(-1)!;
+    if (length < 8) return;
+    legs.push({road:ri,points,distances,length,width:road.width,localOrigin:tracks.length,
+      stopBar:k===3,stops:[],offset:0,laneCount:1,laneWidth:road.width,
+      next:[k===ids.length-1?outlet:tracks.length+k+1]});
+  }
+  if (!ends(1126658994)?.equals(legs[1].points[0]) || !ends(164957801)?.equals(legs[2].points[0]) ||
+      !legs[5].points.at(-1)!.equals(tracks[outlet].points[0])) return;
+  tracks.push(...legs);
+}
+
+// This divided junction has four OSM corner nodes. Borrow the existing
+// opposing phases at the southern stop. Never queue across its 12.9 m
+// northern connector. The two stop bars come from crossOuter 584 and 589.
+// Allow half the 0.31 m paint strip and 0.30 m bumper clearance.
+function dongchangLights(roads: ShanghaiRoad[], tracks: Track[]) {
+  const final = tracks.find(t => t.stopBar);
+  if (final?.localOrigin === undefined || !final.stops[0]) return;
+  const first = tracks[final.localOrigin];
+  if (!first || roads[first.road].id !== 12655537 || first.width !== 4.5) return;
+  const byRoad = (id: number) => tracks.find(t => roads[t.road].id === id);
+  const east = byRoad(961322853)?.stops[0], south = byRoad(961322852)?.stops[0];
+  const west = byRoad(1126658995), north = byRoad(1126658994), entry = byRoad(164957801);
+  if (!east || !south || !west || !entry || !north) return;
+  const radius = 11.03 + .155 + .30;
+  first.stops = [{distance:first.length,radius,signal:east.signal}];
+  entry.stops = [{distance:entry.length,radius,signal:south.signal}];
+  north.stops = [{distance:north.length,radius:north.width/2,signal:south.signal}];
+  west.stops = [];
+  final.stops[0].radius = radius; // crossWest 206
 }
 
 // Piecewise-linear positions stay on the actual OSM alignment; smoothing the
 // road itself with Catmull-Rom would cut across adjacent blocks.
-export function sampleShanghaiTraffic(track: Track, distance: number, position: THREE.Vector3, direction: THREE.Vector3) {
-  sampleSegment(track, distance, position, direction, 0);
+export function sampleShanghaiTraffic(track: Track, distance: number, position: THREE.Vector3, direction: THREE.Vector3, lane?: number) {
+  sampleSegment(track, distance, position, direction, 0, lane === undefined ? 0 : laneOffsetAt(track, lane));
 }
 
 // A moving car can reuse its segment direction until the next road vertex.
@@ -91,6 +157,46 @@ function sampleSegment(track: Track, distance: number, position: THREE.Vector3, 
 // At most four lanes per directed track. Keep the keys numeric in the hot loop.
 function laneKey(track: number, lane: number) { return track * 4 + lane; }
 function laneOffsetAt(track: Track, lane: number) { return (lane - (track.laneCount - 1) / 2) * track.laneWidth * .72; }
+
+// OSM way, approach endpoint XZ, lens XZ and upstream edge of the paint
+// measured back along the lane in metres. cross-core-plan heads 47–49,
+// beams 509/514/519. Allow for the slant across the first lane's bumper.
+const MINGSHANG_HEADS = [
+  [1211164731, -282.5, 1665.4, -289.802, 1665.624, 9.15],
+  [1211164733, -272.7, 1665.1, -270.699, 1674.451, 11.185],
+  [1213521705, -282.5, 1665.4, -284.060, 1655.965, 11.185],
+] as const;
+
+// South plan 12-14. The Shibu head is upstream of the first junction,
+// not the far end of its 13 m connector. Only the ring road has bars (194/199).
+const SHIBU_HEADS = [
+  [10211620, -54.6, 2111.1, -56.181, 2114.894],
+  [1211164736, -49.6, 2099.1, -40.264, 2097.030, 11.185],
+  [1211164735, -54.6, 2111.1, -61.586, 2104.570, 11.185],
+] as const;
+
+// OSM way and approach endpoint, then the lens centre in world XZ.
+// Each site shares one mesh per colour, including unrelated pedestrian lights.
+const SIGNAL_SITES = [
+  { id: 'crossCore', label: 'core', heads: MINGSHANG_HEADS },
+  { id: 'crossSouth', label: 'south', heads: SHIBU_HEADS },
+  // Dongchang and Yincheng Middle roads, outer plan 37/38 (bars 584/589).
+  { id: 'crossOuter', label: 'outer', heads: [
+    [12655537, 120.8, 2302.1, 129.962, 2299.744],
+    [164957801, 108.8, 2306.8, 103.844, 2298.622],
+  ] },
+  // Dongchang and Fucheng roads, west plan 12 (bar 206).
+  { id: 'crossWest', label: 'west', heads: [
+    [1192341097, 24.7, 2346.1, 33.007, 2341.574],
+  ] },
+] as const;
+
+const STOP_BARS = [...MINGSHANG_HEADS, SHIBU_HEADS[1], SHIBU_HEADS[2]];
+function stopRadius(road: ShanghaiRoad, track: Track) {
+  const end = track.points.at(-1)!;
+  const head = STOP_BARS.find(([way, x, z]) => road.id === way && end.x === x && end.z === z);
+  return head ? head[5] + .30 : Math.max(3, track.width / 2);
+}
 
 const TRAFFIC_RANGE = 2480;
 const LOW_DENSITY_SPACING = 68;
@@ -115,6 +221,34 @@ type Car = {
 
 type CarPose = Pick<Car, 'position' | 'direction' | 'roll' | 'length' | 'width'>;
 
+// The two 1.5 m offset lines at the northbound Shibu bend meet beyond
+// the OSM vertex. Spread their extra run over the approach, then ease
+// the heading locally. Return to the exact lane before the second car
+// queues. Road stations, signal distances and junction curves stay fixed.
+function shibuBend(track: Track) {
+  const [, a, b, c] = track.points;
+  if (track.points.length !== 4 || track.laneCount !== 1 || track.offset !== 1.5 ||
+      c.z >= b.z || a.y !== b.y || b.y !== c.y) return;
+  const from = track.distances[1], vertex = track.distances[2], end = vertex + 1.8;
+  const u = b.clone().sub(a).normalize(), v = c.clone().sub(b).normalize();
+  const extra = track.offset * (u.z*v.x - u.x*v.z) / (1 + u.dot(v));
+  if (!(extra > 0 && extra < .1) || vertex-from < 27 || track.length-end < 11.75) return;
+  const pivot = b.clone().addScaledVector(u, extra);
+  pivot.x -= u.z*track.offset;
+  pivot.z += u.x*track.offset;
+  const span = 1.8 + extra;
+  return (pose: CarPose, distance: number) => {
+    if (distance <= from || distance >= end) return false;
+    const s = distance - vertex + extra*(2*THREE.MathUtils.smoothstep(distance,from,end)-1);
+    const t = Math.max(0, (s+span)/(2*span));
+    // Integrate smoothstep so the car points along the path it follows.
+    const run = span*t*t*t*(2-t);
+    pose.position.copy(pivot).addScaledVector(u,s-run).addScaledVector(v,run);
+    pose.direction.lerpVectors(u,v,t*t*(3-2*t)).normalize();
+    return true;
+  };
+}
+
 // Render and collision checks must follow the same curve, including the
 // signed distance on either side of the road boundary and the lane offset.
 function samplePose(pose: CarPose, track: Track, distance: number, offset: number,
@@ -123,11 +257,13 @@ function samplePose(pose: CarPose, track: Track, distance: number, offset: numbe
   const turn = entering ? entry : exit && track.length - distance < exit.before ? exit : undefined;
   if (turn) {
     pose.roll = sampleJunction(turn, entering ? distance : distance - track.length, pose.position, pose.direction);
+    if (turn.firstLane) offset = 0; // This curve already ends on the reserved lane.
     pose.position.x -= pose.direction.z * offset;
     pose.position.z += pose.direction.x * offset;
     return -1; // Curved pose, no reusable straight segment.
   }
   pose.roll = 0;
+  if (track.bend?.(pose, distance)) return -1;
   return sampleSegment(track, distance, pose.position, pose.direction, Math.max(0, previous), offset);
 }
 
@@ -189,6 +325,7 @@ export class ShanghaiTraffic {
   private localTarget = 0;
   private pedestrians?: ShanghaiPedestrianBikeAI;
   private simulation = 0;
+  private signalLenses?: (elapsed: number) => void;
   private disposed = false;
   private meshes: THREE.InstancedMesh[] = [];
   private beamMaterial?: THREE.ShaderMaterial;
@@ -220,12 +357,17 @@ export class ShanghaiTraffic {
     this.junction = bundJunctions(roads, this.tracks, sampleShanghaiTraffic);
     const signals = trafficSignals(this.tracks);
     this.tracks.forEach((track, i) => {
+      if (roads[track.road].id === 10211620) track.bend = shibuBend(track);
       const signal = signals.get(trafficSignalKey(track.points.at(-1)!, i));
-      if (signal) track.stops.push({ distance: track.length, radius: Math.max(3, track.width / 2), signal });
+      if (signal) track.stops.push({ distance: track.length, radius: stopRadius(roads[track.road], track), signal });
     });
+    dongchangLights(roads,this.tracks);
     // Deterministic spread, with the dense central waterfront loaded first.
     const order = this.tracks.map((t, i) => ({ i, priority: Math.min(...t.points.map(p => Math.hypot(p.x + 650, (p.z - 1900) * .7))) })).sort((a, b) => a.priority - b.priority);
     for (const { i } of order) {
+      // Reuse out-of-range sedans on arrival. Do not displace an existing
+      // origin from the capped initial fleet or add buses to a narrow lane.
+      if (this.tracks[i].localOrigin !== undefined) continue;
       const track = this.tracks[i], count = Math.floor(track.length / LOW_DENSITY_SPACING);
       for (let j = 0; j < count && this.cars.length < (narrow ? 300 : 820); j++) {
         const seed = (i * 37 + j * 19) % 997;
@@ -247,7 +389,7 @@ export class ShanghaiTraffic {
     this.root.userData.cars = this.cars.length; this.root.userData.tracks = this.tracks.length;
     this.root.userData.trafficDensity = 'low';
     this.root.userData.trafficAi = 'lane-following-signals-avoidance-bus-v1';
-    this.root.userData.signals = signals.size;
+    this.root.userData.signals = this.tracks.filter(t => t.stops.length).length;
     if (!this.cars.length) return;
 
     const parts = authored?.children.filter((o): o is THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> => o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && !o.material.userData.spaceRuntimeShader);
@@ -313,6 +455,70 @@ export class ShanghaiTraffic {
     const sphere=bounds.expandByScalar(20).getBoundingSphere(new THREE.Sphere());
     for(const mesh of this.meshes) mesh.boundingSphere=sphere;
     this.update(0);
+  }
+
+  bindSignalLenses(roads: ShanghaiRoad[], ...sites: (THREE.Object3D | undefined)[]) {
+    if (this.signalLenses) return;
+    const updates: ((elapsed: number) => void)[] = [];
+    for (const group of SIGNAL_SITES) {
+      const site = sites.find(s => s?.userData.spacePudongSite === group.id);
+      if (!site) continue;
+      const update = this.bindLensGroup(roads, site, group);
+      if (update) updates.push(update);
+    }
+    if (!updates.length) return;
+    this.signalLenses = elapsed => { for (const update of updates) update(elapsed); };
+    this.signalLenses(this.simulation);
+  }
+
+  private bindLensGroup(roads: ShanghaiRoad[], site: THREE.Object3D, group: typeof SIGNAL_SITES[number]) {
+    const { heads, label } = group;
+    const signals: TrafficStop['signal'][] = [];
+    for (const [road, x, z] of heads) {
+      const track = this.tracks.find(t => roads[t.road].id === road &&
+        t.points.at(-1)!.x === x && t.points.at(-1)!.z === z);
+      const stop = track?.stops.find(s => s.distance === track.length);
+      if (!stop) return;
+      signals.push(stop.signal);
+    }
+
+    // Select discs by position so replacing the streamed geometry preserves the binding.
+    const lamps: {
+      colour: ReturnType<typeof trafficSignalPhase>;
+      material: THREE.MeshStandardMaterial;
+      positions: THREE.Vector3[];
+    }[] = [];
+    for (const colour of ['red', 'amber', 'green'] as const) {
+      const lens = site.children.find(o => o.userData.spaceId?.endsWith('/Lujiazui crossings ' + label + ' lens-' + colour));
+      if (!(lens instanceof THREE.Mesh) || !(lens.material instanceof THREE.MeshStandardMaterial)) return;
+      lamps.push({ colour, material: lens.material, positions: heads.map(([, , , x, z]) => new THREE.Vector3(x, z, 0)) });
+    }
+    for (const { material, positions } of lamps) {
+      const compile = material.onBeforeCompile, key = material.customProgramCacheKey();
+      material.onBeforeCompile = (shader, renderer) => {
+        compile.call(material, shader, renderer);
+        shader.uniforms.signalHeads = { value: positions };
+        shader.vertexShader = `uniform vec3 signalHeads[${heads.length}]; varying float signalLit;\n` + shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          vec3 streetLamp = (modelMatrix * vec4(position, 1.)).xyz;
+          signalLit = 0.;
+          for (int i = 0; i < ${heads.length}; ++i) {
+            if (streetLamp.y > 4. && distance(streetLamp.xz, signalHeads[i].xy) < .25) signalLit = signalHeads[i].z;
+          }`);
+        shader.fragmentShader = 'varying float signalLit;\n' + shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuse * signalLit * 8.;');
+      };
+      // Programs with different uniform array lengths cannot share a cache entry.
+      material.customProgramCacheKey = () => key + (label === 'core' ? '-mingshang-signals-v1' : `-dongchang-signals-${heads.length}-v1`);
+      material.needsUpdate = true;
+    }
+    return (elapsed: number) => {
+      for (let i = 0; i < signals.length; i++) {
+        const phase = trafficSignalPhase(signals[i], elapsed);
+        for (const lamp of lamps) lamp.positions[i].z = Number(phase === lamp.colour);
+      }
+    };
   }
 
   // Install only after the shared floor and collision surfaces are registered.
@@ -498,7 +704,11 @@ export class ShanghaiTraffic {
     const sites: { track: number; distance: number; priority: number }[] = [];
     this.tracks.forEach((t, track) => {
       if (eye.distanceToSquared(t.points[0]) > (220 + t.length) ** 2) return;
-      const count = Math.floor(t.length / LOW_DENSITY_SPACING);
+      // Count the split westbound block once. Keep initial placements
+      // upstream of its stop bar and out of the shared lane on Fucheng.
+      const tail = t.localOrigin === undefined ? undefined : this.tracks[t.next[0]];
+      if (tail && t.localOrigin !== track && !tail.stopBar) return;
+      const count = Math.floor((t.length + (tail?.stopBar ? tail.length : 0)) / LOW_DENSITY_SPACING);
       for (let j = 0; j < count; j++) {
         const distance = (j + .3 + ((track * 37 + j * 19) % 17) / 42) * t.length / count;
         sampleShanghaiTraffic(t, distance, p, heading);
@@ -516,7 +726,8 @@ export class ShanghaiTraffic {
       if ((viewer && p.distanceToSquared(viewer) < 12 ** 2) || this.obstacles.some(o => p.distanceToSquared(o.position) < 12 ** 2)
           || local.some(c => p.distanceToSquared(c.position) < 15 ** 2)
           || this.pedestrians?.actors.some(a => p.distanceToSquared(a.position) < 8 ** 2)) continue;
-      car.track = car.origin = site.track;
+      car.track = site.track;
+      car.origin = track.localOrigin ?? site.track;
       car.routeSeed = car.seed;
       car.distance = site.distance;
       car.position.copy(p);
@@ -684,6 +895,7 @@ export class ShanghaiTraffic {
     const dt = this.lastTime === null ? 0 : THREE.MathUtils.clamp(elapsed - this.lastTime, 0, .1);
     this.lastTime = elapsed;
     this.simulation += dt;
+    if (dt) this.signalLenses?.(this.simulation);
     if (this.pedestrians) {
       if (eye && (dt || !this.populationEye)) this.populateRoads(eye, walker);
       this.nearby.length = 0;
@@ -779,6 +991,7 @@ export class ShanghaiTraffic {
     this.disposed = true;
     this.pedestrians?.dispose();
     this.pedestrians = undefined;
+    this.signalLenses = undefined;
     for (const mesh of this.meshes) {
       mesh.geometry.dispose();
       mesh.dispose();

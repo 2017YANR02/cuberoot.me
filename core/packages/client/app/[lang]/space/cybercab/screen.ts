@@ -135,7 +135,7 @@ function panelGeometry() {
   return g.translate(-w/2,-h/2,0);
 }
 
-export function addScreen(k:CabKit):{update(time:number,ride:BundJourney):void} {
+export function addScreen(k:CabKit):{update(time:number,ride:BundJourney,immediate?:boolean):void} {
   if (typeof document==='undefined') return {update(){}};
   const face=document.createElement('canvas');
   // The live panel spans about 170 CSS pixels. Keep the higher resolution
@@ -167,8 +167,8 @@ export function addScreen(k:CabKit):{update(time:number,ride:BundJourney):void} 
   scheme.addEventListener('change',theme);
   texture.addEventListener('dispose',()=>{observer.disconnect();scheme.removeEventListener('change',theme);});
 
-  return {update(time,ride) {
-    if (!k.ride || !ride.terrain || time-stamp<100 && !dirty) return;
+  return {update(time,ride,immediate=false) {
+    if (!k.ride || !ride.terrain || time-stamp<100 && !dirty && !immediate) return;
     stamp=time;
     const {x,z}=ride.base, yaw=ride.rotation.y, info=ride.instruments;
     if (terrain!==ride.terrain) {

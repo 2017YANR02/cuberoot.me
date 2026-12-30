@@ -7,14 +7,16 @@ import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useDialogMotion } from '@/hooks/useModalDismiss';
 import { tr } from '@/i18n/tr';
 import { labels, partNote } from './catalogue';
-import { initial, sections, type Section } from './explorer';
-import { reductionRatio, type PartId } from './kit';
+import { initial, isMotorcyclePart, motorcycleIds, motorcycleParts, sections, type PartId, type Section } from './explorer';
+import { reductionRatio } from './kit';
 import type { showroom } from './showroom';
 import './workshop.css';
 
 const choices=Object.keys(sections) as Section[];
 
-export function CybercabWorkshop({onClose,standalone=false}:{onClose:()=>void;standalone?:boolean}) {
+export function VehicleWorkshop({onClose,standalone=false,motorcycle=false}:{
+  onClose:()=>void;standalone?:boolean;motorcycle?:boolean;
+}) {
   const {motionRef,close}=useDialogMotion(onClose,{surface:true});
   const dialog=useRef<HTMLDialogElement>(null);
   const canvas=useRef<HTMLCanvasElement>(null);
@@ -24,9 +26,13 @@ export function CybercabWorkshop({onClose,standalone=false}:{onClose:()=>void;st
   const [view,setView]=useState(()=>initial());
   const {section,selected,removed,running,open,spread,wheelRpm,regenerating}=view;
   const {names,titles,details}=labels();
-  const parts:readonly PartId[]=sections[section];
-  const canOpen=section==='car'||section==='cabin';
-  const canRun=section!=='pack' && section!=='cabin';
+  const title=motorcycle?tr({zh:'摩托车',en:'Motorcycle'}):'Cybercab';
+  const name=(id:PartId)=>isMotorcyclePart(id)?tr(motorcycleParts[id]):names[id];
+  const parts:readonly PartId[]=motorcycle?motorcycleIds:sections[section];
+  const canOpen=!motorcycle && (section==='car'||section==='cabin');
+  const canRun=motorcycle ? (['motorFront','motorRear'] as const).some(id=>selected?selected===id:!removed.has(id))
+    : section!=='pack' && section!=='cabin';
+  const runningNow=running && canRun;
   const inspect=(id:PartId)=>setView(v=>({...v,selected:v.selected===id?null:id}));
   function remove(id:PartId) {
     const next=new Set(removed);
@@ -38,13 +44,13 @@ export function CybercabWorkshop({onClose,standalone=false}:{onClose:()=>void;st
     const modal=dialog.current!;
     modal.showModal();
     let active=true;
-    import('./showroom').then(({showroom})=>{
+    Promise.all([import('./showroom'),motorcycle?import('../space-bund-traveller'):null]).then(([{showroom},bike])=>{
       if (!active) return;
-      studio.current=showroom(canvas.current!,inspect);
+      studio.current=showroom(canvas.current!,inspect,bike?.motorcycleStudio);
       setReady('ready');
     }).catch(error=>{
       if (active) {
-        console.error('Cybercab',error);
+        console.error('Vehicle workshop',error);
         setReady('failed');
       }
     });
@@ -54,8 +60,8 @@ export function CybercabWorkshop({onClose,standalone=false}:{onClose:()=>void;st
       studio.current=null;
       modal.close();
     };
-  },[]);
-  useEffect(()=>{studio.current?.update(view);},[ready,view]);
+  },[motorcycle]);
+  useEffect(()=>{studio.current?.update(motorcycle?{...view,running:runningNow}:view);},[ready,view,motorcycle,runningNow]);
   useEffect(()=>{
     const scroll=list.current;
     if (!scroll) return;
@@ -67,29 +73,29 @@ export function CybercabWorkshop({onClose,standalone=false}:{onClose:()=>void;st
   const back=standalone?tr({zh:'进入魔方空间',en:'Open Cube Space'}):tr({zh:'返回上海',en:'Back to Shanghai'});
   const reset=tr({zh:'还原整车',en:'Reset car'});
   const reveal=tr({zh:'展开',en:'Explode'});
-  return <dialog className="cab-workshop" ref={dialog} role="dialog" aria-label="Cybercab"
+  return <dialog className="cab-workshop" ref={dialog} role="dialog" aria-label={title}
     onCancel={e=>{e.preventDefault();close();}}>
     <div className="cab-layout" ref={motionRef}>
       <header className="cab-header">
         <div className="cab-brand">
           <GlassButton icon={<ArrowLeft/>} size="lg" aria-label={back} title={back} onClick={close}/>
-          <h1>Cybercab</h1>
+          <h1>{title}</h1>
         </div>
-        <div className="cab-choices">
+        {!motorcycle && <div className="cab-choices">
           <LiquidGlassChips ariaLabel={tr({zh:'查看总成',en:'Assembly'})} items={choices} getLabel={s=>titles[s]}
             value={section} onChange={s=>setView(initial(s))}/>
-        </div>
+        </div>}
         <button className="space-control cab-reset" title={reset} aria-label={reset}
           onClick={()=>{setView(initial());studio.current?.reset();}}>
           <RotateCcw size={17}/><span>{reset}</span>
         </button>
       </header>
       <section className="cab-stage">
-        <canvas ref={canvas} aria-label={tr({zh:'Cybercab 三维模型',en:'Cybercab 3D model'})}/>
+        <canvas ref={canvas} aria-label={motorcycle?tr({zh:'摩托车三维模型',en:'Motorcycle 3D model'}):tr({zh:'Cybercab 三维模型',en:'Cybercab 3D model'})}/>
         {ready!=='ready' && <div role="status" className="cab-message">{ready==='loading'
           ?tr({zh:'正在装配车辆…',en:'Assembling car…'}):tr({zh:'无法显示车辆，请返回后重试。',en:'Could not display the car. Go back and try again.'})}</div>}
         {selected && <div className="cab-selected">
-          <h2>{names[selected]}</h2>
+          <h2>{name(selected)}</h2>
         </div>}
       </section>
       <div className="cab-bar">
@@ -106,7 +112,7 @@ export function CybercabWorkshop({onClose,standalone=false}:{onClose:()=>void;st
           <button className="space-control" aria-pressed={open} onClick={()=>setView({...view,open:!open})}>
             <CarFront size={17}/>{open?tr({zh:'关门',en:'Close doors'}):tr({zh:'开门',en:'Open doors'})}
           </button>}
-        {canRun && (!selected||['tires','covers','rims','brakes','motor','rotor','shafts','gears'].includes(selected)) &&
+        {canRun && (motorcycle||!selected||['tires','covers','rims','brakes','motor','rotor','shafts','gears'].includes(selected)) &&
           <button className="space-control" aria-pressed={running} onClick={()=>setView({...view,running:!running})}>
             {running?<Pause size={16}/>:<Play size={16}/>}{running?tr({zh:'暂停',en:'Pause'}):tr({zh:'运转',en:'Run'})}
           </button>}
@@ -114,7 +120,7 @@ export function CybercabWorkshop({onClose,standalone=false}:{onClose:()=>void;st
       <aside className="cab-parts">
         <div className="cab-info">
           <h2>{titles[section]} <span>{parts.length-removed.size} / {parts.length}</span></h2>
-          <p>{selected?partNote(selected):section==='drive' && regenerating
+          <p>{selected && !isMotorcyclePart(selected)?partNote(selected):section==='drive' && regenerating
             ?tr({zh:'前轮继续向前转，通过半轴和齿轮带动转子发电。绕组里的电流改变方向，反向扭矩减慢车辆，电能返回电池。',
               en:'The wheels keep turning forward and spin the rotor through the shafts and gears. Current reverses to oppose motion and recharge the battery.'})
             :details[section]}</p>
@@ -138,10 +144,10 @@ export function CybercabWorkshop({onClose,standalone=false}:{onClose:()=>void;st
           {parts.map((part,i)=>{
             const off=removed.has(part);
             const toggle=off?tr({zh:'装回',en:'Install'}):tr({zh:'拆下',en:'Remove'});
-            const label=toggle+' '+names[part];
+            const label=toggle+' '+name(part);
             return <div className="cab-item" key={part} data-removed={off&&!selected||undefined}>
               <button className="space-shortcut" aria-pressed={selected===part} onClick={()=>inspect(part)}>
-                <span aria-hidden="true">{String(i+1).padStart(2,'0')}</span>{names[part]}
+                <span aria-hidden="true">{String(i+1).padStart(2,'0')}</span>{name(part)}
               </button>
               <button className="space-icon" title={label} aria-label={label}
                 disabled={!off&&removed.size===parts.length-1} onClick={()=>remove(part)}>
@@ -150,7 +156,7 @@ export function CybercabWorkshop({onClose,standalone=false}:{onClose:()=>void;st
             </div>;
           })}
         </div>
-        <p className="cab-note">{tr({zh:'根据公开资料还原，内部构造与运转为原理示意。',en:'Reconstructed from public references. Internals and motion are illustrative.'})}</p>
+        {!motorcycle && <p className="cab-note">{tr({zh:'根据公开资料还原，内部构造与运转为原理示意。',en:'Reconstructed from public references. Internals and motion are illustrative.'})}</p>}
       </aside>
     </div>
   </dialog>;

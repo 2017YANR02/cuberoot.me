@@ -12,16 +12,16 @@ final class WorldServer {
   private let launchHeader = "X-Space-Launch"
   private var listener: NWListener?
   private var connections: [ObjectIdentifier: Request] = [:]
-  private let defaults: UserDefaults
+  private let defaults: UserDefaults?
   private let savedPort = "WorldPort"
   private var preferredPort: UInt16 {
-    UInt16(exactly: defaults.integer(forKey: savedPort)) ?? 0
+    UInt16(exactly: defaults?.integer(forKey: savedPort) ?? 0) ?? 0
   }
   private var port: UInt16 = 0
   private var host: String { "127.0.0.1:\(port)" }
   private var cookie: String { "CubeSpace\(port)=\(ticket)" }
   private var running = false
-  init(root: URL, defaults: UserDefaults = .standard) {
+  init(root: URL, defaults: UserDefaults? = .standard) {
     self.root = root.resolvingSymlinksInPath()
     self.defaults = defaults
   }
@@ -65,7 +65,7 @@ final class WorldServer {
           // The port is part of WebKit's storage origin. Keep the original
           // save reachable next launch even when this run needs a fallback.
           if self.preferredPort == 0 {
-            self.defaults.set(Int(self.port), forKey: self.savedPort)
+            self.defaults?.set(Int(self.port), forKey: self.savedPort)
           }
           let url = URL(string: "http://\(self.host)")!
           DispatchQueue.main.async { completion(.success(url)) }

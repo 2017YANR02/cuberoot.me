@@ -10,6 +10,8 @@ import {compileFunction} from 'node:vm';
 import {createGunzip} from 'node:zlib';
 import {bindLineage,fileDigest,filename,fingerprint,jsonBytes,sha256} from './shanghai-stream-assets.mjs';
 
+import {checkCrystalHeights} from './shanghai-crystal-heights.mjs';
+
 const client='core/packages/client/app/[lang]/space/';
 const refs='design/space/references/';
 const bankRecords=refs+'riverfront-banks-20261227.json';
@@ -226,6 +228,7 @@ const revisionDocuments=[
 // Coordinate references for the reviewed sites. A current authoring module
 // locates the site, but does not certify the age or accuracy of a mesh.
 const siteCoordinates=new Map([
+  ...['bankE11','bankE12','bankE13'].map(site=>['authored/pudong/'+site,[code+'shanghai-crystal-heights.mjs']]),
   ['root/146/0',[bridgeRegistry]],['root/146/1',[bridgeRegistry]],
   ['root/146/2',[bridgeRegistry,bridgeGrade,refs+'bund-riverside.md']],
   ['authored/bund/waibaiduDetails',[bridgeRegistry,bridgeGrade,client+'space-bund-waibaidu.ts']],
@@ -393,7 +396,10 @@ function dependencies(reference,read,collision,audio) {
       geometry:'Terrain and road data plus nearby authored surfaces for walking.',
       inputs:scripts(['space-shanghai-terrain.ts','space-shanghai-jingan-ground.ts','space-xuhui-shore-ground.ts',
         'space-shanghai-walk-mesh.ts','space-bund-walk.ts',
-        'space-shanghai-bridges.ts','space-street-play.ts','space-shanghai-interiors.json']),
+        'space-shanghai-crystal-ground.ts','space-shanghai-crystal-ground.json',
+        'space-shanghai-bridges.ts','space-street-play.ts','space-shanghai-interiors.json',
+        'space-shanghai-bridge-roam.ts','space-shanghai-dongchang-lanes.ts',
+        'space-shanghai-promenade-plan.json','space-swim-quay.ts']),
     },
     audio:{
       ...audio,source:audio.root,ownership:'shared-city',loadedOnDemand:true,clips,
@@ -407,20 +413,23 @@ export function assertUnchanged(watched) {
   for(const [path,stamp] of watched)assert.equal(fingerprint(statSync(path)),stamp,'Changed during Shanghai audit '+path);
 }
 
-export function compileManifest({root,source,incrementDir,pack,sourcePaths,collisionDependency,audioDependency,watched,headers}) {
+export function compileManifest({root,source,incrementDir,pack,sourcePaths,collisionDependency,audioDependency,watched,headers,survey}) {
   const path=resolve(root,sourcePaths.blend);
   checkSourceVolume(path);
   const blend=fileDigest(path,null,watched);
   const references=new Map();
+  // A staged map must be hashed and read from the same physical file. The
+  // receipt always names the final runtime location, even before installation.
+  const absolutePath=relative=>survey?.get(relative) ?? resolve(root,relative);
   function reference(relative) {
     if(!references.has(relative)) {
-      const absolute=resolve(root,relative);
+      const absolute=absolutePath(relative);
       references.set(relative,{path:relative,...fileDigest(absolute,null,watched)});
     }
     return references.get(relative);
   }
   function read(relative,json=true) {
-    const contents=readFileSync(resolve(root,reference(relative).path),'utf8');
+    const contents=readFileSync(absolutePath(reference(relative).path),'utf8');
     return json?JSON.parse(contents):contents;
   }
   const {collision,audio,map}=dependencies(reference,read,collisionDependency,audioDependency);
@@ -491,11 +500,29 @@ export function compileManifest({root,source,incrementDir,pack,sourcePaths,colli
   const linked=new Set(sites.map(s=>s.evidence.bank?.id).filter(Boolean));
   const sourcePathsUsed=new Set([bankRecords,...sites.flatMap(site=>site.evidence.references??[])]);
   sourcePathsUsed.add(reference(code+'shanghai-stream-manifest.mjs').path);
+  const calibrated=map.counts?.['3d-globfp-2020'];
+  if(calibrated) {
+    const estimates=refs+'shanghai-height-estimates-20261229.json';
+    const attribution=collision.map.replace(/huangpu\.json$/,'SOURCE.json');
+    const review=read(estimates), sources=read(attribution);
+    checkCrystalHeights(map,sites,sources);
+    assert.equal(review.applied.length,calibrated);
+    assert.deepEqual(sources.counts,map.counts);
+    assert.deepEqual(sources.heightEstimates?.['3d-globfp-2020'],{...review.sources['3d-globfp-2020'],buildings:calibrated});
+    for (const row of review.applied) {
+      const p=map.polygons[row.mapIndex];
+      assert(p?.id===row.id && p.heightSource==='3d-globfp-2020' && p.height===row.height &&
+        sha256(Buffer.from(JSON.stringify([p.points,p.holes??[]])))===row.outlineSha256,'Mismatched estimated height '+row.id);
+    }
+    for(const path of [estimates,attribution,code+'refine_shanghai_heights.py','core/scripts/shanghai-height-estimates.mjs']) {
+      sourcePathsUsed.add(reference(path).path);
+    }
+  }
   const inputs=[...references.values()].filter(entry=>sourcePathsUsed.has(entry.path));
   const generator=['shanghai-geometry.mjs','shanghai-compact.mjs','batch.mts','pack_gltf.py','export_scene.py',
     ...(addition?['export_city_increment.py']:[])].map(name=>reference(code+name));
   const document={
-    version:'2026-12-28',kind:'shanghai-city-resource-manifest',schemaVersion:2,sceneId:'shanghai',
+    version:calibrated?'2026-12-29':'2026-12-28',kind:'shanghai-city-resource-manifest',schemaVersion:2,sceneId:'shanghai',
     coordinateSystem:'Shanghai web Y-up metres',originWgs84:map.origin,
     sourceAssessment:{
       status:'mixed',oneToOne:false,

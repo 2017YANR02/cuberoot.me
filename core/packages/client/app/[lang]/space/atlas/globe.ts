@@ -1,5 +1,5 @@
 import { spaceHidden, watchSpaceWindow } from '../space-window';
-import type { ImageSource, ImageSourceSpecification, JumpToOptions, Source, StyleSpecification, VectorTileSource } from 'maplibre-gl';
+import type { Map as MapLibreMap, ImageSource, ImageSourceSpecification, JumpToOptions, Source, StyleSpecification, VectorTileSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { trFor } from '@/i18n/tr';
 import pier from './liandao.json';
@@ -144,17 +144,20 @@ function overview(host: HTMLElement): JumpToOptions {
   return { center, zoom, pitch: 0, bearing: 0 };
 }
 
-export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh', regions: readonly AtlasRegion[], signal?: AbortSignal): Promise<AtlasGlobe> {
+export type AtlasInset = (map: MapLibreMap) => () => void;
+
+export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh', regions: readonly AtlasRegion[], signal?: AbortSignal, inset?: AtlasInset): Promise<AtlasGlobe> {
   const { Map, Marker, LngLatBounds, getVersion, setWorkerUrl } = await import('maplibre-gl');
   signal?.throwIfAborted();
   setWorkerUrl(`/maplibre/${getVersion()}/maplibre-gl-worker.mjs`);
   const t = trFor(locale);
-  const offline = process.env.NEXT_PUBLIC_SPACE_OFFLINE === '1'
+  const offline = !!inset || process.env.NEXT_PUBLIC_SPACE_OFFLINE === '1'
     || (process.env.NEXT_PUBLIC_SPACE_OFFLINE !== '0' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname));
+  const city = regions.find(r => r.id === 'shanghai');
   const map = new Map({
     container: host,
     style: offline ? offlineAtlas(satelliteStyle()) : satelliteStyle(),
-    ...overview(host),
+    ...(inset && city ? { center: [...city.focus] as [number, number], zoom: city.zoom, minZoom: 9 } : overview(host)),
     maxZoom: 17,
     pixelRatio: Math.min(window.devicePixelRatio, 2),
     attributionControl: { customAttribution: '<a href="https://maplibre.org/" target="_blank">MapLibre</a>' },
@@ -168,7 +171,6 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh', regions
   });
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const scenes = regions.filter(r => r.kind === 'scene');
-  const city = regions.find(r => r.id === 'shanghai');
   const port = new LngLatBounds(coastExtent);
   const pins = new Set<() => void>();
   const stateListeners = new Set<(state: AtlasMapState) => void>();
@@ -180,10 +182,12 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh', regions
     const { width, height, top } = host.getBoundingClientRect();
     const header = atlas?.querySelector('.atlas-top')?.getBoundingClientRect();
     const status = atlas?.querySelector('.atlas-map-status')?.getBoundingClientRect();
+    const dock = atlas?.querySelector('.atlas-travel-dock')?.getBoundingClientRect();
+    const footer = status?.height ? status : dock;
     return {
       width: width || host.clientWidth || 400, height: height || host.clientHeight || 300,
       top: header?.height ? header.bottom - top : 0,
-      bottom: status?.height ? status.top - top : height || host.clientHeight || 300,
+      bottom: footer?.height ? footer.top - top : height || host.clientHeight || 300,
     };
   }
   let view = measure();
@@ -194,7 +198,8 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh', regions
     if (atlas.style.getPropertyValue('--atlas-credits') !== height) atlas.style.setProperty('--atlas-credits', height);
   });
   if (credits) creditSize.observe(credits);
-  let framing: 'world' | 'waiting' | 'shanghai' | null = 'world';
+  let framing: 'world' | 'waiting' | 'shanghai' | null = inset ? null : 'world';
+  let detachInset: (() => void) | undefined;
   let resumeCity: (() => void) | undefined;
   let survey: VectorTileSource['bounds'] | undefined;
   let chartVisible = false;
@@ -216,7 +221,7 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh', regions
   function readState(): AtlasMapState {
     const center = map.getCenter();
     const zoom = map.getZoom();
-    const groups = placeLabels(sceneGroups(scenes, zoom, project).filter(group => inView(group.focus)), zoom, project, view);
+    const groups = inset ? [] : placeLabels(sceneGroups(scenes, zoom, project).filter(group => inView(group.focus)), zoom, project, view);
     return {
       // At the globe overview the camera can sit over East Asia while still
       // showing every continent. Keep the status at the world level until the
@@ -308,6 +313,7 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh', regions
     // latest camera choice, even if the user has already flown elsewhere.
     map.on('style.load', () => {
       if (disposed) return;
+      if (inset && !detachInset) detachInset = inset(map);
       localApproach(useLocalApproach);
       if (useLocalApproach || nearPort()) loadPort();
     }),
@@ -327,7 +333,9 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh', regions
     }),
     map.on('move', () => { syncChart(); emitState(); }),
     map.on('moveend', () => {
-      if (!disposed && nearPort()) loadPort();
+      if (disposed) return;
+      if (nearPort()) loadPort();
+      view = measure();
       emitState();
     }),
     // MapLibre observes its container. Reframe only an untouched overview.
@@ -475,6 +483,7 @@ export async function mountGlobe(host: HTMLElement, locale: 'en' | 'zh', regions
       resumeCity?.();
       canvas.removeEventListener('pointerdown', pointerdown);
       canvas.removeEventListener('keydown', keydown);
+      detachInset?.();
       creditSize.disconnect();
       atlas?.style.removeProperty('--atlas-credits');
       stateListeners.clear();

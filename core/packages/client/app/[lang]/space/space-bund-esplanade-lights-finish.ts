@@ -40,7 +40,10 @@ if (canopyPart==0 && gl_FrontFacing) {
   vec2 edge=abs(canopyUV*2.-1.);
   float cloth=1.-.4*smoothstep(.41,1.,edge.x)-.19*edge.y*edge.y;
   float transmission=gl_FrontFacing ? .36 : .013;
-  totalEmissiveRadiance+=canopyWarm*cloth*mix(transmission,.77,canopyNight);
+  // At city scale the backlit spans blend into one bright strip. Ease
+  // the night wash into the haze, retaining the street-level exposure.
+  float nightTransmission=mix(.77,.055,smoothstep(500.,4600.,length(vViewPosition)));
+  totalEmissiveRadiance+=canopyWarm*cloth*mix(transmission,nightTransmission,canopyNight);
 } else if (canopyPart==2) {
   // The seat is a turned surface. Its UVs are radius and height in metres.
   float r=canopyUV.x, h=canopyUV.y;

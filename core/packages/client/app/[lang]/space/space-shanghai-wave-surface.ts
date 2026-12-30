@@ -51,7 +51,7 @@ export class HuangpuSurface {
     this.vesselWake=new VesselWake(mesh.material,narrow);
     Object.assign(mesh.material.uniforms,this.wakes.uniforms,{
       normalSampler:{value:normals}, riverNight:night, reflectedVP:{value:this.reflectedVP},
-      swimming:{value:false}, strokes:{value:this.strokes},
+      swimming:{value:false}, swimClearance:{value:0}, strokes:{value:this.strokes},
     });
   }
 
@@ -67,6 +67,7 @@ export class HuangpuSurface {
 
   swim(motion:Swim|undefined,forward:THREE.Vector3) {
     this.mesh.material.uniforms.swimming.value=!!motion;
+    this.mesh.material.uniforms.swimClearance.value=motion ? -motion.depth : 0;
     if (!motion) {
       this.lastStroke=-1;
       this.swimClock=0;

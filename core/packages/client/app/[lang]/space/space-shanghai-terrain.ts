@@ -1,4 +1,5 @@
 import { ShanghaiSightlines, contains, inside } from './space-shanghai-sightlines';
+import { droneRadius, type ShanghaiFlightMeshes } from './space-shanghai-flight-meshes';
 import { MathUtils, Vector3 } from 'three';
 import { axles as cabAxles } from './cybercab/kit';
 import type { FleetFootprint } from './road-fleet/footprint';
@@ -17,12 +18,14 @@ import { hotelFloor } from './space-shanghai-gate-m-porch-plan';
 import { bankLots, bankStrips } from './space-shanghai-east-bank-ground';
 import { xuhui26Ground } from './space-shanghai-xuhui26-ground';
 import { paveXuhui26 } from './space-shanghai-xuhui26-grade';
+import { paveCrystalForecourt } from './space-shanghai-crystal-ground';
 import { inRegentBarrier } from './space-bund-regent-ground';
 import { stationEquipment } from './space-shanghai-hongkou-edge-pumps';
 import { stationId } from './space-shanghai-hongkou-station-base';
 import { huangpuGroundPatches } from './space-bund-huangpu-road';
 import publicGround from './space-shanghai-public-ground.json';
 import taipingLayout from './space-shanghai-taiping.json';
+import { northRail, railRoom, railStand } from './space-swim-quay';
 import type { StepOff, Vec3 } from './space-state';
 
 type Point = [number,number];
@@ -39,7 +42,7 @@ const sameGrade=(y:number,a:number|null,b:number|null)=>
 type Landing = {position:Vector3;yaw:number};
 type Occupied = (center:Vector3,yaw:number)=>boolean;
 type Passage = (x:number,z:number)=>boolean;
-type Wall = {a:Point;b:Point; passage?: Passage};
+type Wall = {a:Point;b:Point; owner: ShanghaiPolygon};
 
 // Match the outer granite kerb of taipingEntranceStone in the east lobby's
 // frame. The 320 mm corner cuts keep both turns of service way 964446745 open.
@@ -89,7 +92,7 @@ function paved(tile:Tile|undefined,x:number,z:number) {
 }
 
 // Streets supply elevation, never a constraint on heading or a destination.
-// The grid is built on first ground travel, independently of visible LODs.
+// Both the base survey and later verified street details feed the same grid.
 export class ShanghaiTerrain {
   private tiles = new Map<number,Tile>();
   private wide: Tile = {land:[],streets:[]};
@@ -97,11 +100,10 @@ export class ShanghaiTerrain {
   private vision?:ShanghaiSightlines;
   readonly additionalBuildings: readonly ShanghaiPolygon[] = jinganBuildings;
   get sightlines() {
-    return this.vision??=new ShanghaiSightlines([...this.polygons,...this.additionalBuildings],p=>this.passages.has(p));
+    return this.vision??=new ShanghaiSightlines([...this.polygons,...this.additionalBuildings,...this.arcadeObstacles],p=>this.passages.has(p));
   }
   private readonly passages = new Map<ShanghaiPolygon, Passage>();
   private readonly arcadeObstacles: ShanghaiPolygon[] = [];
-  private readonly sitePaving: {points: Point[]; surface: Surface}[] = [];
   private readonly bridgeSegments: ReturnType<typeof bridgeRoadSegments>;
   private readonly mediaPort?:MediaPortGround;
   private lastGround?:Vec3;
@@ -122,28 +124,26 @@ export class ShanghaiTerrain {
 
   // Only a verified replacement of the original solid can open its walls.
   // Keep the original perimeter for vehicles and for other scene instances.
-  openArcade(host: ShanghaiPolygon, passage: Passage, surrounds: ShanghaiPolygon[] = []) {
-    if (this.ready || this.passages.has(host) || !this.polygons.includes(host)) return false;
+  openArcade(host: ShanghaiPolygon, passage: Passage, surrounds: ShanghaiPolygon[] = [],
+    overhead: ShanghaiPolygon[] = [{ ...host, minHeight: 3 }]) {
+    if (this.passages.has(host) || !this.polygons.includes(host)) return false;
     this.passages.set(host, passage);
-    this.arcadeObstacles.push(...surrounds);
+    // Camera volumes replace the solid at every height. Ground travel only
+    // gets the extra supports, and the road-vehicle perimeter stays closed.
+    const camera = [...surrounds, ...overhead];
+    if (this.vision) this.vision.addBuildings(camera);
+    else this.arcadeObstacles.push(...camera);
+    surrounds.forEach(this.indexLand);
     return true;
   }
 
   addPaving(points: Point[], elevation: Surface) {
-    if (this.ready) return false;
-    this.sitePaving.push({ points, surface: (x,z) => contains(points,x,z) ? elevation(x,z) : -Infinity });
+    this.pave(points, (x,z) => contains(points,x,z) ? elevation(x,z) : -Infinity);
     return true;
   }
 
-  /**
-   * Build the complete collision index before the first navigation input.
-   *
-   * Most terrain queries still lazily call `index()` so small fixtures and
-   * preview scenes stay cheap. The production Shanghai loader uses this
-   * entrypoint once the map is parsed, avoiding a first-frame hitch and
-   * ensuring every loaded district has the same collision contract before a
-   * player can enter a travel mode.
-   */
+  // Prebuild the map once. A first camera/landing query may do this too.
+  // Opening an arcade or adding paving updates only affected cells either way.
   prepareCollisionIndex() {
     if (!this.ready) this.index();
   }
@@ -159,44 +159,59 @@ export class ShanghaiTerrain {
     for (const road of extra.values()) visit(road);
   }
 
-  private index() {
-    this.ready = true;
-    const add = (points: Point[], pad: number, insert: (tile:Tile)=>void) => {
-      let left = Infinity, right = -Infinity, near = Infinity, far = -Infinity;
-      for (const [x,z] of points) {
-        left = Math.min(left,x); right = Math.max(right,x);
-        near = Math.min(near,z); far = Math.max(far,z);
-      }
-      const x1=cell(left-pad), x2=cell(right+pad), z1=cell(near-pad), z2=cell(far+pad);
-      if ((x2-x1+1)*(z2-z1+1)>360) { insert(this.wide); return; }
-      for (let u=x1;u<=x2;u++) for (let v=z1;v<=z2;v++) {
-        const id=key(u,v);
-        let tile=this.tiles.get(id);
-        if (!tile) { tile={land:[],streets:[]}; this.tiles.set(id,tile); }
-        insert(tile);
-      }
-    };
-    const indexLand=(p:ShanghaiPolygon)=>{
-      if (p.kind==='green' || (p.minHeight ?? 0)>2.1 || (p.height ?? 10)<.4) return;
-      add(p.points,0,tile=>tile.land.push(p));
-      if (p.kind==='building') {
-        const passage = this.passages.get(p);
-        for (const ring of [p.points,...p.holes??[]]) {
-          let a=ring[ring.length-1];
-          for (const b of ring) {
-            if (a[0]!==b[0] || a[1]!==b[1]) {
-              const wall=passage ? {a,b,passage} : {a,b};
-              add([a,b],3,tile=>(tile.walls??=[]).push(wall));
-            }
-            a=b;
+  private readonly add = (points: Point[], pad: number, insert: (tile:Tile)=>void) => {
+    let left = Infinity, right = -Infinity, near = Infinity, far = -Infinity;
+    for (const [x,z] of points) {
+      left = Math.min(left,x); right = Math.max(right,x);
+      near = Math.min(near,z); far = Math.max(far,z);
+    }
+    const x1=cell(left-pad), x2=cell(right+pad), z1=cell(near-pad), z2=cell(far+pad);
+    if ((x2-x1+1)*(z2-z1+1)>360) { insert(this.wide); return; }
+    for (let u=x1;u<=x2;u++) for (let v=z1;v<=z2;v++) {
+      const id=key(u,v);
+      let tile=this.tiles.get(id);
+      if (!tile) { tile={land:[],streets:[]}; this.tiles.set(id,tile); }
+      insert(tile);
+    }
+  };
+
+  private readonly pave = (points:Point[], surface:Surface) =>
+    this.add(points,.001,tile=>(tile.paving ??= []).push(surface));
+
+  private readonly indexLand=(p:ShanghaiPolygon)=>{
+    if (p.kind==='green' || (p.minHeight ?? 0)>2.1 || (p.height ?? 10)<.4) return;
+    this.add(p.points,0,tile=>tile.land.push(p));
+    if (p.kind==='building') {
+      for (const ring of [p.points,...p.holes??[]]) {
+        let a=ring[ring.length-1];
+        for (const b of ring) {
+          if (a[0]!==b[0] || a[1]!==b[1]) {
+            // Look up permission on contact. The wall may predate its arcade.
+            const wall={a,b,owner:p};
+            this.add([a,b],3,tile=>(tile.walls??=[]).push(wall));
           }
+          a=b;
         }
       }
-    };
+    }
+  };
+
+  private index() {
+    this.ready = true;
+    const { add, indexLand, pave } = this;
     const replacedGate = this.mediaPort?.indexGate(indexLand);
     let hospital=false;
     for (const p of this.polygons) {
       if(replacedGate?.has(p.id))continue;
+      // T5 north shops extend beyond the office lot. These are the six
+      // street-level edges of bankE10 Retail bays in the source GLB.
+      // Close inside the tower so the forecourt and service lane stay open.
+      if (p.id==='way/862246973' && p.kind==='building' && inside(p,-2427,11027)) {
+        indexLand({ ...p, points: [
+          [-2439.157,11005.656],[-2448,10997.5],[-2455,10976],[-2446.6,10961.3],
+          [-2391.2,10978.5],[-2398.3,11002],[-2403.15,11007.141],
+        ] });
+      }
       if (this.mediaPort && p.id===mediaCinemaLot) {
         indexLand({...p,points:cinemaGround});
         continue;
@@ -208,6 +223,18 @@ export class ShanghaiTerrain {
       if (this.mediaPort && p.id==='way/'+hotelWay) {
         for(const points of hotelFloor(p.points)) indexLand({...p,points});
         continue;
+      }
+      // Times Plaza south annex. Keep the north drop-off and side paths open.
+      if (p.id==='way/862246962' && p.kind==='building' && inside(p,-2277,11171)) {
+        indexLand({ ...p, points: [
+          [-2286.558,11195.001],[-2261.568,11190.454],[-2258.848,11205.409],[-2283.837,11209.955],
+        ] });
+      }
+      // CWI east link at street level only. Exclude the courtyard and gate.
+      if (p.id==='way/1332566578' && p.kind==='building' && inside(p,-2440,11494)) {
+        indexLand({ ...p, points: [
+          [-2434.496,11502.626],[-2424.305,11500.763],[-2418.909,11530.274],[-2429.1,11532.137],
+        ] });
       }
       // The upper floors bridge the emergency court and a public arcade.
       // Index the clinic, school and columns at pedestrian height only.
@@ -238,7 +265,6 @@ export class ShanghaiTerrain {
     // Keep their solid faces in the terrain even as facade LODs are swapped.
     xuhui26Ground(this.polygons).forEach(indexLand);
     this.additionalBuildings.forEach(indexLand);
-    this.arcadeObstacles.forEach(indexLand);
     // The authored island requires the Taiping lot. Index it once with the
     // ordinary ground walls, independent of how often the visible mesh loads.
     if (this.polygons.some(p=>p.id==='way/135635393') && !this.polygons.some(p=>p.id==='taipingEntranceStone')) {
@@ -247,15 +273,13 @@ export class ShanghaiTerrain {
     // These decks replace OSM ground, including where the pontoon and
     // its two gangways cross the water polygon. Do not depend on the
     // visible mesh or its current LOD when switching travel modes.
-    const pave = (points:Point[], surface:Surface) =>
-      add(points,.001,tile=>(tile.paving ??= []).push(surface));
     const edge = (a:Point,b:Point,from:number,to:number) => {
       const lip={a,b,from,to};
       add([a,b],6,tile=>(tile.edges ??= []).push(lip));
     };
     paveXuhui26(this.polygons, pave, inside, edge);
+    paveCrystalForecourt(this.polygons, pave, indexLand);
     paveXuhuiShore(pave, edge, contains);
-    for (const {points, surface} of this.sitePaving) pave(points, surface);
     for (const [y,outline] of bankLots) {
       const points:Point[] = [];
       for (let i=0;i<outline.length;i+=2) points.push([outline[i],outline[i+1]]);
@@ -311,6 +335,47 @@ export class ShanghaiTerrain {
     const deck=bridgeSurfaceAt(x,z,previous,width,segments);
     if (deck===undefined && width>pedestrian.width && tile?.steps && onSteps(tile.steps,x,z,previous,width)) return null;
     return deck;
+  }
+
+  // The drone and two-wheel camera booms sweep detailed architecture.
+  // Foot, vessel and road permissions stay independent.
+  flightMeshes?: ShanghaiFlightMeshes;
+
+  droneFraction(from:Vector3,to:Vector3) {
+    if (this.passThrough) return 1;
+    const limit=this.cameraFraction(from,to,droneRadius);
+    return this.flightMeshes?.fraction(from,to,limit,droneRadius) ?? limit;
+  }
+
+  // On re-entry the eye can already be inside several walls. Approach it
+  // from outside using the ordinary drone sweep. A clear lateral approach
+  // preserves a legal spot under a canopy or bridge instead of lifting it.
+  recoverDrone(eye:Vector3,ceiling:number) {
+    if (this.passThrough) return eye;
+    const top=eye.clone().setY(ceiling);
+    const safe=top.clone().lerp(eye,this.droneFraction(top,eye));
+    let best=safe.distanceToSquared(eye);
+    if (best<1e-10) return eye;
+    const side=eye.clone(),below=eye.clone().setY(Math.max(1,eye.y-1));
+    for (const level of [eye,below]) for (let i=0;i<8;i++) {
+      const dx=Math.cos(i*Math.PI/4),dz=Math.sin(i*Math.PI/4);
+      for (let r=.5;r<=128;r*=2) {
+        side.set(eye.x+r*dx,level.y,eye.z+r*dz);
+        top.copy(side).setY(ceiling);
+        if (this.droneFraction(top,side)<1) continue;
+        // A legal contact with a soffit may have no straight side entry.
+        if (level!==eye) {
+          if (this.droneFraction(side,level)<1) break;
+          side.copy(level);
+        }
+        side.lerp(eye,this.droneFraction(side,eye));
+        const distance=side.distanceToSquared(eye);
+        if (distance<1e-10) return eye;
+        if (distance<best) { safe.copy(side); best=distance; }
+        break;
+      }
+    }
+    return safe;
   }
 
   // Use the full deck for the camera, retaining the inset rails for travellers.
@@ -450,8 +515,9 @@ export class ShanghaiTerrain {
     if (y!==null && (!size || this.fits(x,y,z,0,size))) {
       this.lastLandingSafe = true;
       this.lastLandingFallback = false;
-      if (!size && !this.passThrough) this.lastGround=[x,y,z];
-      return new Vector3(x,y,z);
+      if (size || this.passThrough) return new Vector3(x,y,z);
+      this.lastGround=railStand(this,[x,y,z]);
+      return new Vector3(...this.lastGround);
     }
     // Keep the launch on the same connected level while searching. Without
     // this continuity gate a camera beside a bridge can be recovered onto its
@@ -477,7 +543,10 @@ export class ShanghaiTerrain {
     if (near) {
       this.lastLandingSafe = true;
       this.lastLandingFallback = true;
-      if (!size && !this.passThrough) this.lastGround=[near.x,near.y,near.z];
+      if (!size && !this.passThrough) {
+        this.lastGround=railStand(this,near.toArray());
+        near.fromArray(this.lastGround);
+      }
       return near;
     }
     // There is no indexed surface in the requested radius. Preserve the
@@ -551,7 +620,26 @@ export class ShanghaiTerrain {
     return bridgeOverheadBlocked(x,z,y,height,spans);
   }
 
+  // A saved 6R may predate the mirrors. Search across the lane only if
+  // the original tyres, chassis and roof fit, and leave the heading alone.
+  mirrorLanding(x:number,y:number,z:number,yaw:number,size:Footprint,clear:(p:Vector3)=>boolean) {
+    if (!size.axles || size.model!=='tractor' || this.fits(x,y,z,yaw,size) ||
+        !this.fitsBody(x,y,z,yaw,size,false)) return;
+    const c=Math.cos(yaw), s=Math.sin(yaw);
+    for (let i=1;i<=9;i++) for (const side of [-1,1]) {
+      const d=i*side*.025, u=x+d*c, v=z-d*s;
+      const h=this.floor(u,v,y,size.width);
+      if (h===null || Math.abs(h-y)>STREET_STEP) continue;
+      const p=new Vector3(u,h,v);
+      if (clear(p)) return p;
+    }
+  }
+
   fits(x:number,y:number,z:number,yaw:number,size:Footprint) {
+    return this.fitsBody(x,y,z,yaw,size,!!size.axles && size.model==='tractor');
+  }
+
+  private fitsBody(x:number,y:number,z:number,yaw:number,size:Footprint,mirrors:boolean) {
     if (!this.ready) this.index();
     if (this.passThrough) return true;
     if(this.mediaPort&&nearMediaPort(x,z)&&this.mediaPort.obstructed(x,z,y,size.width/2))return false;
@@ -593,7 +681,12 @@ export class ShanghaiTerrain {
     for (const area of [tile,this.wide]) {
       if (!area) continue;
       if (area.walls) for (const wall of area.walls) {
-        if (touchesWall(wall,x,z,c,s,w,h) && !(size.width<=pedestrian.width && wall.passage?.(x,z))) return false;
+        // Both 6R mirror pods share one short cross-section with the cab.
+        // Ride mesh reaches +/-1.442 m at z=-.251. Include cab roll and
+        // pitch here only, keeping the tyre tracks and bumpers unchanged.
+        if (mirrors && (wall.owner.height??Infinity)>y+.65+2.48 &&
+            touchesWall(wall,x-.21*s,z-.21*c,c,s,1.46,.15)) return false;
+        if (touchesWall(wall,x,z,c,s,w,h) && !(size.width<=pedestrian.width && this.passages.get(wall.owner)?.(x,z))) return false;
       }
       // A road centreline can overlap a mapped building at its driveway.
       // Never let that override a whole building when spawning inside it.
@@ -664,6 +757,8 @@ export class ShanghaiTerrain {
         for (const angle of angles) if (clear(position,angle)) return {position,yaw:angle};
       };
       if (level!==null) {
+        const aligned=this.mirrorLanding(origin.x,level,origin.z,yaw,size,p=>clear(p,yaw));
+        if (aligned) return {position:aligned,yaw};
         const here=at(origin.x,level,origin.z);
         if (here) return here;
       }
@@ -815,7 +910,7 @@ export class ShanghaiTerrain {
       const along=offset ? back : back*(size.length/2+.56);
       const x=center.x+offset*c+along*s,z=center.z-offset*s+along*c;
       const y=this.footLevel(x,z,center.y);
-      if (y===null || Math.abs(y-center.y)>.48 || occupied?.(foot.set(x,y,z))) continue;
+      if (y===null || Math.abs(y-center.y)>.48 || northRail(this,x,y,z) || occupied?.(foot.set(x,y,z))) continue;
       // A passing vehicle can block the step even when the landing is clear.
       const steps=Math.ceil(Math.hypot(offset,along)/.15);
       let i=1;
@@ -904,8 +999,20 @@ export class ShanghaiTerrain {
     const startX=x, startZ=z;
     // A running step can span a narrow corner even on a 50 ms frame.
     const n=Math.max(1,Math.ceil(length/.1));
-    dx/=n; dz/=n;
+    const sx=dx/n,sz=dz/n;
     for (let i=0;i<n;i++) {
+      dx=sx; dz=sz;
+      // Should a parked body obstruct recovery, allow an outward step
+      // from an old save without letting it drift further into the rail.
+      const room=northRail(this,x,y,z)?.d ?? railRoom;
+      for (let pass=0;pass<4;pass++) {
+        const r=northRail(this,x+dx,y,z+dz,room);
+        if (!r) break;
+        // Resolve the full radial deficit. A tangent to a rounded end
+        // changes as we move, so the final normal alone is insufficient.
+        dx+=(room-r.d)*r.nx; dz+=(room-r.d)*r.nz;
+      }
+      if (dx*dx+dz*dz>sx*sx+sz*sz+1e-9 || northRail(this,x+dx,y,z+dz,room)) break;
       const next=this.footLevel(x+dx,z+dz,y);
       if (next!==null && Math.abs(next-y)<=STREET_STEP) { x+=dx; y=next; z+=dz; continue; }
       // The crossing preference deliberately bypasses static walls and
@@ -913,9 +1020,9 @@ export class ShanghaiTerrain {
       // with BundWalk.move so both collision backends switch modes alike.
       if (this.passThrough) { x+=dx; z+=dz; continue; }
       if ((next===null || next<y) && drop?.([x,y,z],[x+dx,y,z+dz])) return [x+dx,y,z+dz];
-      const side=dx ? this.footLevel(x+dx,z,y) : null;
+      const side=dx && !northRail(this,x+dx,y,z) ? this.footLevel(x+dx,z,y) : null;
       if (side!==null && Math.abs(side-y)<=STREET_STEP) { x+=dx; y=side; continue; }
-      const front=dz ? this.footLevel(x,z+dz,y) : null;
+      const front=dz && !northRail(this,x,y,z+dz) ? this.footLevel(x,z+dz,y) : null;
       if (front===null || Math.abs(front-y)>STREET_STEP) break;
       z+=dz; y=front;
     }

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 export function shanghaiDistantGlass(scene:THREE.Object3D, owned:Set<THREE.Material>) {
   const proxies = new Map<THREE.MeshPhysicalMaterial, THREE.MeshPhysicalMaterial>();
   const panes: {
-    mesh: THREE.Mesh; bounds: THREE.Box3; range: number;
+    mesh: THREE.Mesh; bounds: THREE.Box3; range: number; campus: boolean;
     near: THREE.MeshPhysicalMaterial; far: THREE.MeshPhysicalMaterial;
   }[] = [];
   scene.traverse(o => {
@@ -32,12 +32,15 @@ export function shanghaiDistantGlass(scene:THREE.Object3D, owned:Set<THREE.Mater
     // that distance a pane occupies a few pixels, but refraction still
     // triggers a second city pass in both the river and fountain probes.
     const campus=String(o.userData.spaceId ?? '').startsWith('authored/alibaba-xuhui-');
-    panes.push({mesh:o, near, far, bounds, range:campus?78:400});
+    panes.push({mesh:o, near, far, bounds, campus, range:campus?78:400});
   });
-  return (eye:THREE.Vector3) => {
+  return (eye:THREE.Vector3, moving = false) => {
     for (const pane of panes) {
       const distance = pane.bounds.distanceToPoint(eye);
-      if (distance > pane.range*1.15) pane.mesh.material = pane.far;
+      // These long curtain walls use single sheets of glass. During travel
+      // retain their tint, reflections and opacity without rendering the
+      // entire city a second time. Stills recover the refractive material.
+      if ((moving && pane.campus) || distance > pane.range*1.15) pane.mesh.material = pane.far;
       else if (distance < pane.range) pane.mesh.material = pane.near;
     }
   };

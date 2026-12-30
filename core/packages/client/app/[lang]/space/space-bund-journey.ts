@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import type { Vehicle } from './space-travel-modes';
 import { FleetDrive } from './road-fleet/drive';
 import { cabinKmh, speedDigits } from './road-fleet/cabin-speed';
-import { backingView, chaseHeading, mirrorGlance } from './road-fleet/driving-view';
+import { backingView, chaseHeading, mirrorGlance, ReverseLook } from './road-fleet/driving-view';
 import { specs, wheelRoll, type CarModel, type VehiclePose } from './road-fleet/kit';
 import { advanceWheels } from './road-fleet/wheel-roll';
 import { fleetFootprint } from './road-fleet/footprint';
 import { MotorcycleDrive, motorcycleSize } from './space-motorcycle-drive';
+import { bicycleSize } from './space-bund-vehicles';
 import type { SavedVehicle } from './space-save';
 import { travelForward, travelLateral } from './space-input-controller';
 import { body, eye as passengerEye } from './cybercab/kit';
@@ -20,7 +21,7 @@ import type { ShanghaiTerrain } from './space-shanghai-terrain';
 // A sightseeing route inside the model. No directions service or location
 // permission: both carriageways retrace the shipped Huangpu street graph.
 export type { Vehicle } from './space-travel-modes';
-export const vehicleSize={car:body,bike:{width:.72,length:2.58},motorcycle:motorcycleSize};
+export const vehicleSize={car:body,bike:bicycleSize,motorcycle:motorcycleSize};
 const northStops = {
   regent: { zh: '丽晶酒店', en: 'Regent' },
   astor: { zh: '浦江饭店', en: 'Astor House' },
@@ -197,17 +198,27 @@ export class BundJourney {
   readonly rotation=new THREE.Euler(0,0,0,'YXZ');
   readonly eye=new THREE.Vector3();
   readonly gaze=new THREE.Quaternion();
+  bikeStep?: {rise:number; tilt:number};
   private west:boolean;
   private free=false;
   private brakeTime=0;
   private braking=false;
   private blocked:RideInfo['blocked']=null;
+  private blockedSpan=0;
   private chase=false;
   // An explicit view reset starts at the requested range. Zero means the
   // camera had to retreat into the cabin and still needs a safe way out.
   private boom?:number;
   private followYaw=0;
   private backing=false;
+  private readonly rearLook = new ReverseLook();
+  private orbitSide = 1;
+  private orbitRoom = Infinity;
+  private wallTilt = 0;
+  private ceilingScale = 1;
+  private panSide = 0;
+  private panRoom = Infinity;
+  private centring=false;
   get reversingView(){return this.backing;}
   cameraSettling=false;
   private distance=0;
@@ -238,6 +249,7 @@ export class BundJourney {
 
   private selectModel(kind:Vehicle,model:CarModel) {
     this.backing=false;
+    this.rearLook.reset();
     this.fleet=kind==='car' && model!=='cybercab' ? new FleetDrive(model) : undefined;
     this.phaseAtStop=this.tourSteer=0;
     this.wheels=wheelRoll(this.total);
@@ -327,13 +339,20 @@ export class BundJourney {
       ...(this.fleet?.model==='tractor'&&this.lowered ? {lowered:true}:{}),
       ...(!this.free?{route:{west:this.west,reverse:this.reverse,at:this.s,shift:this.shift}}:{})};
   }
+  private stationaryPose(x:number,y:number,z:number,yaw:number) {
+    const occupied=this.launchCheck();
+    if (occupied?.(this.proposal.set(x,y,z),yaw)) return;
+    const floor=this.supportedFloor(x,y,z,yaw);
+    if (floor!==null) return Math.abs(floor-y)<=.65 ? this.proposal.set(x,floor,z) : undefined;
+    if (this.fleet?.model==='tractor') return this.terrain?.mirrorLanding(x,y,z,yaw,this.size,
+      p=>!occupied?.(p,yaw) && this.supportedFloor(p.x,p.y,p.z,yaw)!==null);
+  }
   resume(saved:SavedVehicle) {
-    const [x,y,z]=saved.base;
-    if (this.launchCheck()?.(this.proposal.set(x,y,z),saved.yaw)) return false;
-    const floor=this.supportedFloor(x,y,z,saved.yaw);
     // Validate against today's lane and building geometry, even if a saved
     // trip started in pass-through mode. Keep the safe spawn on failure.
-    if (floor===null || Math.abs(floor-y)>.65) return false;
+    const pose=this.stationaryPose(...saved.base,saved.yaw);
+    if (!pose) return false;
+    const {x,y:floor,z}=pose;
     this.free=true;
     // Routes can move between releases. Only rejoin when today's centreline
     // still agrees with the parked position, otherwise stay in free drive.
@@ -363,11 +382,12 @@ export class BundJourney {
   // Keep the trip even when traffic or terrain requires a different spawn.
   resumeProgress(saved:SavedVehicle) {
     this.backing=false;
+    this.rearLook.reset();
     this.lowered=this.fleet?.model==='tractor' && !!saved.lowered;
     this.lift=this.lowered?0:1;
     this.distance=this.total=saved.distance;
     this.wheels=wheelRoll(this.total);
-    this.chase=saved.chase && this.kind!=='bike';
+    this.chase=saved.chase;
     this.followYaw=this.rotation.y;
     this.centre();
     this.look(saved.look,saved.pitch-this.pitch);
@@ -380,59 +400,223 @@ export class BundJourney {
 
   // A spring arm follows the actual rear axle, not the road polyline.
   // Collapse immediately against a wall, extend gradually after clearing it.
-  follow(camera:THREE.PerspectiveCamera,dt:number,reduced:boolean) {
-    this.cameraSettling=false;
+  follow(camera:THREE.PerspectiveCamera,dt:number,reduced:boolean):boolean {
+    const previous=this.rearLook.amount;
+    const tractor=this.carModel==='tractor';
+    const bike=this.kind==='bike', saddle=bike || !!this.motor;
+    const height=bike ? 1.02+(this.bikeStep?.rise??0) : tractor ? 1.63 : .83;
+    const probe={width:.46,length:.46};
+    const normal=saddle ? 2.12 : tractor ? 4.15 : 3.2;
+    // If a wall leaves no room on the new centreline, hold an oblique
+    // view of the requested end until the vehicle itself clears the wall.
+    let restricted=false;
+    const aiming=this.boom===undefined || previous!==Number(this.backing);
+    if (aiming && this.chase && this.fleet && this.terrain && !reduced && this.boom!==0) {
+      const yaw=this.rotation.y;
+      const d=(normal+.28)*(this.backing ? -1 : 1);
+      const a=this.base.clone(),b=a.clone();
+      a.y+=height;
+      b.set(a.x+Math.sin(yaw)*d,a.y,a.z+Math.cos(yaw)*d);
+      restricted=this.terrain.cameraFraction(a,b,.3,this.base.y)<1 || !this.terrain.fits(b.x,this.base.y,b.z,yaw,probe);
+      // A newly requested chase view may start at the safe oblique angle.
+      if (restricted && this.boom===undefined && !previous && !this.backing) this.rearLook.reset(.28);
+    }
+    // Slow only the departure from a long arm in a confined lane.
+    const travel=this.backing ? 1-previous : previous;
+    const rate=this.chase && this.orbitRoom<1.5*normal && !reduced
+      ? 1.5-1.1*THREE.MathUtils.smoothstep(travel,.4,.85) : 1;
+    const rear=this.rearLook.advance(this.backing,reduced,this.chase,dt*rate,restricted);
+    const returning=this.centring, fromYaw=this.yaw, fromPitch=this.pitch;
+    if (returning) {
+      // Ease only the driver's look angles. Keep steering, arm and wall history.
+      const error=Math.hypot(fromYaw,fromPitch-this.centrePitch);
+      const h=clamp(dt,0,.05);
+      const step=reduced || error<.0001 ? 1 : Math.min(1-Math.exp(-12*h),2.4*h/error);
+      this.yaw=fromYaw*(1-step);
+      this.pitch=this.centrePitch+(fromPitch-this.centrePitch)*(1-step);
+      this.centring=step<1;
+    }
+    this.cameraSettling=this.rearLook.moving || this.centring;
     // Start from the cockpit gaze installed by updateJourney. A valid
     // chase position replaces it, an obstructed arm retains it.
-    if (this.backing) camera.rotateY(-mirrorGlance(this.carModel==='tractor',camera.aspect,this.chase ? 0 : this.yaw));
-    if (!this.chase || this.kind==='bike' || !this.terrain) return false;
+    if (rear) {
+      // A narrow lens crops out the interior mirror. Keep a manually
+      // zoomed view on its subject instead of turning towards hidden glass.
+      // Spread the turn over the full zoom range. A short ramp can
+      // swing the road across the display in one trackpad step.
+      const weight=this.chase ? 1 : clamp((camera.getEffectiveFOV()-15)/(65-15),0,1);
+      camera.rotateY(-rear*weight*mirrorGlance(tractor,camera.aspect,this.chase ? 0 : this.yaw));
+    }
+    if (!this.chase || !this.terrain) return false;
     const {x,y,z}=this.base;
     const heading=this.fleet ? chaseHeading(this.rotation.y,this.speed,this.steer,reduced) : this.rotation.y;
     const delta=angleDiff(heading,this.followYaw);
     const snapYaw=reduced || !this.boom || Math.abs(delta)>1.4 || Math.abs(delta)<.001;
     this.followYaw+=delta*(snapYaw ? 1 : 1-Math.exp(-dt*9));
-    const angle=this.followYaw+this.yaw+(this.backing ? Math.PI : 0),s=Math.sin(angle),c=Math.cos(angle);
-    const probe={width:.46,length:.46};
-    const tractor=this.carModel==='tractor';
-    const height=tractor ? 1.63 : .83;
-    const ideal=(this.motor ? 3.92 : tractor ? 8.66 : this.fleet ? 7.22 : 6.35)+(reduced ? 0 : Math.abs(this.speed)*.064);
-    let range=ideal;
-    for (let d=.25;d<=ideal+.24;d+=.22) {
+    const ideal=(bike ? 3.8 : this.motor ? 3.92 : tractor ? 8.66 : this.fleet ? 7.22 : 6.35)+(reduced ? 0 : Math.abs(this.speed)*.064);
+    const rise=clamp((saddle ? .161 : .268)-this.pitch,.11,.98);
+    const anchor=this.base.clone().setY(y+height);
+    // Choose the clearer side only on departure. Keep that side through
+    // braking and mid-orbit reversals, including a steering yaw wrap.
+    const manual=(saddle || !!this.fleet) && Math.abs(this.yaw)>.0001;
+    const leaving=previous!==rear && (previous===0 || previous===1);
+    const recalc=rear>0 && rear<1 && this.boom===undefined;
+    let panSide=manual ? Math.sign(Math.sin(this.yaw+rear*this.orbitSide*Math.PI)) : 0;
+    if (leaving || recalc || (panSide && (panSide!==this.panSide || !this.stopped))) {
+      const sideRoom=(sign:number)=>{
+        const tip=new THREE.Vector3();
+        let room=Infinity;
+        for (let i=1;i<=3;i++) {
+          const offset=i*Math.PI/4,side=this.followYaw+sign*offset;
+          const sx=Math.sin(side),sz=Math.cos(side);
+          tip.set(x+sx*ideal,y+height,z+sz*ideal);
+          const clear=this.terrain!.cameraFraction(anchor,tip,.33,y);
+          if (clear<1) room=Math.min(room,ideal*clear*Math.sin(offset));
+          for (let d=.5;d<ideal*clear;d+=.5) {
+            if (!this.terrain!.fits(x+sx*d,y,z+sz*d,side,probe)) {
+              room=Math.min(room,(d-.35)*Math.sin(offset));
+              break;
+            }
+          }
+        }
+        return room;
+      };
+      const right=sideRoom(1),left=sideRoom(-1);
+      if (leaving) this.orbitSide=right>=left ? 1 : -1;
+      if (leaving || recalc) this.orbitRoom=Math.max(.1,this.orbitSide===1 ? right : left);
+      if (manual) panSide=Math.sign(Math.sin(this.yaw+rear*this.orbitSide*Math.PI));
+      if (panSide) this.panRoom=Math.max(.1,panSide===1 ? right : left);
+    }
+    this.panSide=panSide;
+    // When the original chase position is already blocked, stay with
+    // the mirror through the manoeuvre instead of jumping out of the cab.
+    if (this.boom===0 && (rear>0 || (this.fleet && this.stopped && !this.yaw))) return false;
+    const room=manual ? this.panRoom : this.orbitRoom;
+    const bound=manual && room<this.size.width/2+.36
+      ? Math.asin(Math.min(1,.80*room/(normal+.45))) : Math.PI;
+    const arc=rear*this.orbitSide*Math.PI+(bound<Math.PI ? bound*Math.tanh(this.yaw/bound) : this.yaw);
+    const angle=this.followYaw+arc,s=Math.sin(angle),c=Math.cos(angle);
+    // In a narrow lane shorten the arm gradually before reaching the wall.
+    // Each frame still goes through the full collision and sightline checks.
+    const side=Math.abs(Math.sin(angle-this.rotation.y));
+    const partial=manual || rear>0 && rear<1;
+    const minSide=this.fleet && partial && side>.01 ? (this.size.width/2+.36)/side : Infinity;
+    let minimum=Math.min(minSide,normal);
+    const confined=partial && room<ideal;
+    let range=confined
+      ? Math.max(minimum,1/Math.hypot(Math.cos(arc)/ideal,Math.sin(arc)/room)) : ideal;
+    // An intentional orbit contraction must not trigger the wall-avoidance
+    // pitch. Hold the subject at a stable elevation as the arm shortens.
+    const planned=range, scale=planned/ideal;
+    let slope=Math.tan(rise)/scale;
+    for (let d=.25;d<=range+.24;d+=.22) {
       if (!this.terrain.fits(x+s*d,y,z+c*d,angle,probe)) { range=d-.23; break; }
     }
-    const rise=clamp((this.motor ? .161 : .268)-this.pitch,.11,.98);
-    const anchor=this.base.clone().setY(y+height);
-    const end=new THREE.Vector3(x+s*range,y+height+range*Math.tan(rise),z+c*range);
-    range*=this.terrain.cameraFraction(anchor,end,.24,y);
+    const end=new THREE.Vector3(x+s*range,y+height+range*slope,z+c*range);
+    let clear=this.terrain.cameraFraction(anchor,end,.24,y);
+    if (this.fleet || saddle) {
+      // A bridge constrains eye height before it constrains side clearance.
+      // Anticipate a low slab over the car, then recheck the actual ray.
+      const top=y+height+range*slope;
+      let ceiling=this.terrain.cameraFraction(anchor,end.set(x,top,z),.24),tipLimit=1;
+      if (rear!==previous && ceiling===1) {
+        // An arm sweeping sideways can cross a deck before its centre does.
+        // Keep the previous bearing low through the edge, then preview a quarter-turn.
+        const tip=new THREE.Vector3();
+        const remaining=rear>previous ? 1-rear : -rear;
+        const step=clamp(remaining,-.5,.5)/2;
+        for (let i=-1;i<=2;i++) {
+          const a=angle+this.orbitSide*Math.PI*(i<0 ? previous-rear : step*i);
+          tip.set(x+Math.sin(a)*range,anchor.y,z+Math.cos(a)*range);
+          const limit=this.terrain.cameraFraction(tip,end.set(tip.x,top,tip.z),.30);
+          if (i===0) tipLimit=limit;
+          ceiling=Math.min(ceiling,limit);
+        }
+      }
+      if (clear<1 || ceiling<1 || this.ceilingScale<1) {
+        end.set(x+s*range,y+height,z+c*range);
+        const limit=Math.min(tipLimit,clear<1 && this.terrain.cameraFraction(anchor,end,.24,y)>clear+.001
+          ? .90*clear : 1);
+        const target=Math.min(limit,ceiling<1 ? .90*ceiling : 1);
+        this.ceilingScale=reduced || this.boom===undefined || Math.abs(target-this.ceilingScale)<.001
+          ? target : Math.min(limit,THREE.MathUtils.damp(this.ceilingScale,target,6,dt));
+        this.cameraSettling ||= this.ceilingScale!==target;
+        slope*=this.ceilingScale;
+        clear=this.terrain.cameraFraction(anchor,end.setY(anchor.y+range*slope),.24,y);
+      }
+    }
+    // Detailed awnings can overhang beyond the survey footprint. Sweep
+    // the final camera ray after the roof probe has adjusted its slope.
+    if (saddle && clear>0 && !this.terrain.passThrough && this.terrain.flightMeshes) {
+      end.set(x+s*range,anchor.y+range*slope,z+c*range);
+      clear=this.terrain.flightMeshes.fraction(anchor,end,clear,.24);
+    }
+    range*=clear;
+    if (tractor && !manual && !returning && rear>0 && rear<1 && range<minimum && slope>0) {
+      // A high orbit can round the cab within the usual arm length. Keep
+      // the eye beyond the footprint and .36 m above the tilted antenna.
+      const size=fleetFootprint('tractor');
+      const reach=.5/Math.max(Math.abs(Math.cos(angle-this.rotation.y))/size.length,side/size.width);
+      const roof=size.height+(size.length*Math.abs(this.rotation.x)+size.width*Math.abs(this.rotation.z))/2;
+      minimum=Math.min(minimum,Math.max(reach,(roof+.36-height)/slope));
+    }
     // Clear a full probe step before leaving the cabin. Start just outside
     // the vehicle so the return never sweeps through the bodywork.
-    const minimum=this.motor ? 2.12 : tractor ? 4.15 : 3.2;
     if (range<minimum+(this.boom===0 ? .24 : 0)) {
+      if (returning && this.boom && !reduced && (fromYaw!==this.yaw || fromPitch!==this.pitch)) {
+        // A corner may block just the return step. Recheck the last look once
+        // at the current vehicle position, without advancing the spring twice.
+        this.centring=false;
+        this.yaw=fromYaw;
+        this.pitch=fromPitch;
+        camera.quaternion.copy(this.gaze);
+        const outside=this.follow(camera,0,reduced);
+        this.centring=outside;
+        return outside;
+      }
       this.boom=0;
       // Recheck the final heading even if the vehicle stopped on the same frame.
       // A collapsed boom snaps yaw on that recheck, avoiding a redraw loop.
-      this.cameraSettling=!snapYaw;
+      this.cameraSettling ||= !snapYaw;
       return false;
     }
     if (this.boom===undefined || reduced || range<=this.boom+.01) this.boom=range;
-    else this.boom=this.boom===0 ? minimum : THREE.MathUtils.damp(this.boom,range,5,dt);
-    this.cameraSettling=!snapYaw || this.boom<range;
-    camera.position.set(x+s*this.boom,y+height+this.boom*Math.tan(rise),z+c*this.boom);
-    let tilt=rise-.145;
-    if (this.fleet && this.boom<ideal) {
+    else this.boom=Math.max(minimum,THREE.MathUtils.damp(this.boom,range,5,dt));
+    this.cameraSettling ||= !snapYaw || this.boom<range;
+    if (!manual && this.boom===range) this.panRoom=Infinity;
+    camera.position.set(x+s*this.boom,y+height+this.boom*slope,z+c*this.boom);
+    const halfView=THREE.MathUtils.degToRad(65/2);
+    const elevation=Math.atan(slope);
+    const tilt=elevation-(bike ? .032 : this.motor ? .095 : .145)*scale;
+    let correction=0;
+    if ((this.fleet || saddle) && this.boom<planned) {
       // A wall shortens the arm. Keep the near edge of the vehicle above
       // the toolbar without extending the camera through the obstacle.
-      const halfView=THREE.MathUtils.degToRad(Math.min(65,camera.getEffectiveFOV())/2);
       const relative=angle-this.rotation.y, pitch=this.rotation.x;
       const reach=this.boom-Math.abs(Math.sin(relative))*this.size.width/2;
       const distance=Math.cos(relative)*Math.cos(pitch)*this.size.length/2;
       const drop=Math.sin(pitch)*this.size.length/2;
       const h=camera.position.y-y;
       const edge=Math.max(Math.atan2(h+drop,reach-distance),Math.atan2(h-drop,reach+distance));
-      const weight=THREE.MathUtils.smoothstep(ideal-this.boom,0,1.1);
-      tilt+=weight*Math.max(0,Math.min(.85,edge-.72*halfView)-tilt);
+      const weight=THREE.MathUtils.smoothstep(planned-(confined || this.panRoom<ideal ? range : this.boom),0,1.1);
+      correction=weight*Math.max(0,Math.min(.85,edge-.72*halfView)-tilt);
     }
-    camera.rotation.set(-tilt,angle,0,'YXZ');
+    // The near edge moves across both axles during a turn. Ease only its
+    // framing correction, never the actual wall or floor clearance.
+    this.wallTilt=(confined || returning) && !reduced
+      ? THREE.MathUtils.damp(this.wallTilt,correction,7,dt) : correction;
+    const tilting=Math.abs(this.wallTilt-correction)>.0005;
+    this.centring ||= returning && tilting;
+    this.cameraSettling ||= tilting;
+    // Preserve the vehicle's screen position as the lens zooms in. A fixed
+    // pitch offset can push the subject completely outside a narrow view.
+    let pitch=-tilt-this.wallTilt;
+    const fov=this.fleet || saddle ? camera.getEffectiveFOV() : 65;
+    if (fov<65) {
+      const ratio=Math.tan(THREE.MathUtils.degToRad(fov/2))/Math.tan(halfView);
+      pitch=Math.atan(Math.tan(elevation+pitch)*ratio)-elevation;
+    }
+    camera.rotation.set(pitch,angle,0,'YXZ');
     return true;
   }
 
@@ -445,13 +629,31 @@ export class BundJourney {
     this.centre();
   }
 
+  private get centrePitch(){ return this.motor ? -.206 : this.kind==='bike'||this.carModel==='tractor'?-.123:-.079; }
+  get following(){return this.chase;}
+  setFollowing(chase:boolean) {
+    if (this.chase===chase) return;
+    const yaw=this.yaw, pitch=this.pitch;
+    this.chase=chase;
+    this.rearLook.reset(this.rearLook.amount);
+    this.centre();
+    // Keep the rider's glance. Reset only the boom, never the wheel or throttle.
+    if (this.kind!=='car') this.look(yaw,pitch-this.pitch);
+  }
   private centre(){
+    this.centring=false;
     this.boom=undefined;
+    this.wallTilt=0;
+    this.ceilingScale=1;
+    this.panSide=0;
+    this.panRoom=Infinity;
+    this.orbitRoom=Infinity;
     this.cameraSettling=false;
     this.yaw=0;
-    this.pitch=this.motor ? -.206 : this.kind==='bike'||this.carModel==='tractor'?-.123:-.079;
+    this.pitch=this.centrePitch;
   }
   look(yaw:number,pitch:number) {
+    this.centring=false;
     const limit=this.chase ? Math.PI : this.kind==='car'?2.1:2.413;
     this.yaw=clamp(this.yaw+yaw,-limit,limit);
     this.pitch=clamp(this.pitch+pitch,-1.127,.983);
@@ -496,10 +698,17 @@ export class BundJourney {
       return;
     }
     if (which==='camera') {
-      if (this.kind!=='bike') {this.chase=!this.chase;this.centre();}
+      this.setFollowing(!this.chase);
       return;
     }
-    if (which==='centre') {this.centre();return;}
+    if (which==='centre') {
+      if ((!this.fleet && this.kind==='car') || !this.chase) this.centre();
+      else if (this.yaw!==0 || this.pitch!==this.centrePitch) {
+        if (this.boom) this.centring=true;
+        else this.centre();
+      }
+      return;
+    }
     if (which==='pause' || which==='recover' || which==='turn' || which==='tour' || Object.hasOwn(stops,which)) {
       this.gearbox.reset();
       this.stopDrive();
@@ -508,7 +717,7 @@ export class BundJourney {
       if (this.motor) this.rotation.z=0;
     }
     if (which==='pause') {this.auto=false;this.speed=0;return;}
-    if (which==='recover' || which==='turn') this.backing=false;
+    if (which==='recover' || which==='turn') { this.backing=false; this.rearLook.reset(); }
     if (which==='recover') {
       if (!this.terrain) return;
       this.speed=this.steer=this.brakeTime=0;
@@ -530,8 +739,17 @@ export class BundJourney {
       return;
     }
     if (this.free && which==='turn') {
-      this.rotation.y+=Math.PI;
+      // Turning in place cancels free-drive cruise before the next physics step.
+      this.auto=false;
       this.speed=this.steer=0;
+      if (this.fleet?.model==='tractor' && this.terrain) {
+        // The opposite mirror moves fore/aft when turning in place.
+        const {x,y,z}=this.base;
+        const pose=this.stationaryPose(x,y,z,this.rotation.y+Math.PI);
+        if (!pose) return;
+        this.base.copy(pose);
+      }
+      this.rotation.y+=Math.PI;
       this.centre();
       return;
     }
@@ -696,9 +914,13 @@ export class BundJourney {
     this.speed=toward(this.speed,target,dt*force*(pedal ? Math.max(.18,pedal) : 1));
     const limit=Math.min(.89,(car ? .58 : .69)*this.steeringScale)/(1+.011*this.speed**2);
     this.steer=THREE.MathUtils.damp(this.steer,side*limit,8.7,dt);
-    const length=car ? body.wheelbase : 1.07;
+    const length=car ? body.wheelbase : bicycleSize.wheelbase;
     const distance=dt*this.speed;
-    return this.advance(dt,keys,reducedMotion,distance,distance*Math.tan(this.steer)/length,length,brake,target!==0);
+    // Bicycle speed measures the centre of the frame. The rear contact
+    // travels a shorter arc; use its speed to calculate the heading change.
+    const tangent=Math.tan(this.steer);
+    const rearDistance=car ? distance : distance/Math.hypot(1,tangent/2);
+    return this.advance(dt,keys,reducedMotion,distance,rearDistance*tangent/length,length,brake,target!==0);
   }
 
   // A stationary pose must have the same support as the first driving step.
@@ -709,7 +931,8 @@ export class BundJourney {
     const size=this.size;
     const y=terrain.floor(x,z,previous,size.width);
     if (y===null) return null;
-    const span=this.motor ? motorcycleSize.wheelbase : this.fleet ? specs[this.fleet.model].wheelbase : size.length;
+    const span=this.motor ? motorcycleSize.wheelbase : this.kind==='bike' ? bicycleSize.wheelbase
+      : this.fleet ? specs[this.fleet.model].wheelbase : size.length;
     const half=sign*span/2, ax=half*Math.sin(yaw), az=half*Math.cos(yaw);
     const leading=terrain.floor(x-ax,z-az,y,size.width);
     if (leading===null) return null;
@@ -751,20 +974,35 @@ export class BundJourney {
     const d=distance/count, turn=yawStep/count;
     // Only project the map displacement. Wheel travel and the odometer
     // still measure the signed distance along the road.
-    const planar=this.fleet || this.motor ? d*Math.cos(this.rotation.x) : d;
+    const previousY=this.base.y;
+    const planar=this.fleet || this.motor || this.kind==='bike' ? d*Math.cos(this.rotation.x) : d;
     const size=this.size;
     const sign=Math.sign(d), straight=d!==0 && Math.abs(turn*length/d)<.001;
     let yaw=this.rotation.y;
     for (let i=0;i<count && d!==0;i++) {
-      // FleetDrive integrates curvature around the centre of the wheelbase.
+      // FleetDrive and bicycles integrate curvature around the axle midpoint.
       // The centre's velocity includes the rear axle's half-wheelbase offset.
-      const mid=yaw+turn*.5+(this.fleet ? Math.asin(clamp(.5*length*turn/d,-1,1)) : 0), dx=-Math.sin(mid), dz=-Math.cos(mid);
+      const mid=yaw+turn*.5+(this.fleet || this.kind==='bike' ? Math.asin(clamp(.5*length*turn/d,-1,1)) : 0), dx=-Math.sin(mid), dz=-Math.cos(mid);
       const x=this.base.x+dx*planar, z=this.base.z+dz*planar;
       const nextYaw=yaw+turn;
       const y=this.supportedFloor(x,this.base.y,z,nextYaw,sign,straight ? yaw : undefined);
-      if (y===null ||
+      // A shorter tick may fit in the gap to a wall after a rejected step.
+      // Recheck the rejected distance at the current steering angle so the gearbox
+      // cannot keep switching in and out of park. Reverse remains immediate.
+      const side=d>0?'front':'rear';
+      const retry=this.blocked===side && this.blockedSpan>Math.abs(d);
+      let pinned=false;
+      if (y!==null && retry) {
+        const ratio=this.blockedSpan/Math.abs(d);
+        const span=planar*ratio, heading=mid+turn*(ratio-1)*.5;
+        pinned=this.supportedFloor(this.base.x-span*Math.sin(heading),this.base.y,
+          this.base.z-span*Math.cos(heading),yaw+turn*ratio,sign,straight ? yaw : undefined)===null;
+      }
+      if (y===null || pinned ||
           this.blockedByTraffic?.({center:this.proposal.set(x,y,z),yaw:nextYaw,size},this.base,yaw)) {
-        this.blocked=d>0?'front':'rear';
+        if (y!==null && !pinned) this.blockedSpan=0;
+        else if (!retry) this.blockedSpan=Math.abs(d);
+        this.blocked=side;
         this.auto=false; this.speed=0;
         this.fleet?.stopAtBarrier(distance-d*i);
         break;
@@ -789,11 +1027,29 @@ export class BundJourney {
       if (this.fleet) bank=this.roadBank(yaw,pitch,front,rear);
       this.base.y=(front+rear)/2;
     }
+    // One wheel crossing a curb can swing the rider through several degrees
+    // in one tick. Ease that step for the eyes and bars together. Keep the
+    // checked ground pose, steering and ordinary gradients untouched.
+    if (this.kind==='bike' && dt>0) {
+      const rise=previousY-this.base.y, tilt=this.rotation.x-pitch;
+      if (Math.abs(rise)>.012 && Math.abs(rise)<.13 && Math.abs(tilt)>.023 && Math.abs(tilt)<.24) {
+        const offset=this.bikeStep ??= {rise:0,tilt:0};
+        offset.rise+=rise;
+        offset.tilt+=tilt;
+      }
+      if (this.bikeStep) {
+        const retain=Math.exp(-12*Math.min(dt,.05));
+        this.bikeStep.rise*=retain;
+        this.bikeStep.tilt*=retain;
+        if (Math.max(Math.abs(this.bikeStep.rise),Math.abs(this.bikeStep.tilt))<.0004) this.bikeStep=undefined;
+      }
+    }
     return this.frame(dt,keys,reducedMotion,pitch,yaw,brake,powered,bank);
   }
 
   private frame(dt:number,keys:Set<string>,reducedMotion:boolean,pitch:number,yaw:number,brake:boolean,powered:boolean,bank=0) {
     const car=this.kind==='car', speed=Math.abs(this.speed);
+    if (this.kind!=='bike' || !this.free || !dt) this.bikeStep=undefined;
     const pedal=this.total*1.53;
     const gain=reducedMotion?0:Math.min(1,speed*.423);
     const motor=this.motor;
@@ -806,27 +1062,29 @@ export class BundJourney {
     } else {
       if (this.fleet) this.eye.fromArray(specs[this.fleet.model].eye);
       else if (car) this.eye.set(...passengerEye);
-      else this.eye.set(0,1.626,0);
+      else this.eye.set(0,1.626,bicycleSize.eyeZ);
       const bounce=car?.002*Math.sin(pedal*2.2):.009*Math.sin(pedal*2);
       this.eye.y+=bounce*gain;
-      this.gaze.setFromEuler(this.rotation);
+      this.gaze.setFromEuler(this.bikeStep
+        ? new THREE.Euler(pitch+this.bikeStep.tilt,yaw,this.rotation.z,'YXZ') : this.rotation);
       if (this.fleet && !reducedMotion) {
         this.gaze.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.fleet.bodyPitch*.63,0,this.fleet.bodyRoll*.56)));
       }
     }
     // In steady mode follow the road slope without the bike's lateral head travel.
-    if (motor && reducedMotion) this.eye.applyQuaternion(this.gaze);
+    if (motor && reducedMotion || this.bikeStep) this.eye.applyQuaternion(this.gaze);
     else this.eye.applyEuler(this.rotation);
     this.eye.add(this.base);
-    const backing=!!this.fleet && this.free && backingView(this.backing,this.speed);
-    if (backing!==this.backing) {
-      this.backing=backing;
-      this.boom=undefined;
-    }
+    if (this.bikeStep) this.eye.y+=this.bikeStep.rise;
+    this.backing=!!this.fleet && this.free && backingView(this.backing,this.speed);
     // If a building forces a chase view into the cab, do not carry the
     // exterior orbit through the head restraint or into the driver's lap.
-    const fallback=this.chase && !!this.fleet;
-    const down=fallback ? (this.carModel==='tractor' ? -.123 : -.079) : this.pitch;
+    const fallback=this.chase && (!!this.fleet || !car);
+    // Aim over the handlebar instead of putting both hands under the mode dock.
+    // Fade this framing offset as the rider deliberately looks up, down or aside.
+    const glance=fallback ? 0 : Math.hypot(this.yaw,this.pitch-this.centrePitch);
+    const handlebar=!car && !motor ? .163*(1-THREE.MathUtils.smoothstep(glance,0,1.05)) : 0;
+    const down=(fallback ? this.centrePitch : this.pitch)-handlebar;
     this.gaze.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(down,fallback ? 0 : this.yaw,0,'YXZ')));
     const kmh=this.fleet ? cabinKmh(speed) : Math.round(speed*3.6);
     const info:RideInfo={speed:kmh,auto:this.auto,free:this.free,blocked:this.blocked,chase:this.chase,reverse:this.free ? this.speed<0 : this.reverse,
@@ -842,7 +1100,7 @@ export class BundJourney {
     return {info:changed?info:undefined,pedal,steer:this.steer,speed,brake,powered,motor,
       fleet:this.fleet ? {model:this.fleet.model,rpm:this.fleet.rpm,power:this.fleet.power,
         gripUse:this.fleet.gripUse,sideUse:this.fleet.sideUse}:undefined,
-      moving:!!this.fleet && (Math.abs(this.steer)>.001 || Math.abs(this.fleet.bodyPitch)>.00005 ||
+      moving:!!this.bikeStep || !!this.fleet && (Math.abs(this.steer)>.001 || Math.abs(this.fleet.bodyPitch)>.00005 ||
         Math.abs(this.fleet.bodyRoll)>.00005 || this.lift!==(this.lowered?0:1)) || speed>0 || keys.size>0 || this.auto || !!motor &&
         (Math.abs(motor.bank)>.001 || Math.abs(motor.dive)>.001 || motor.rpm>1251 || Math.abs(this.steer)>.001)};
   }

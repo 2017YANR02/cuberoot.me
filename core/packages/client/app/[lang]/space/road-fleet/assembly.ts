@@ -82,19 +82,33 @@ function weave() {
 
 // The panels are single sheets with outward winding. Keep the reverse face
 // visible through open doors without a second pass or a bright far window.
-function finishGlazing(pane:THREE.MeshPhysicalMaterial) {
+function finishGlazing(pane:THREE.MeshPhysicalMaterial, wetNight?:{value:number}) {
   pane.forceSinglePass=true;
   const compile=pane.onBeforeCompile, key=pane.customProgramCacheKey();
   pane.onBeforeCompile=(shader,renderer)=>{
     compile.call(pane,shader,renderer);
+    if (wetNight) {
+      shader.uniforms.fleetWetNight=wetNight;
+      shader.fragmentShader='uniform float fleetWetNight;\n'+shader.fragmentShader;
+    }
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',/* glsl */ `
       float fleetRim = 1. - saturate(abs(dot(normal, geometryViewDir)));
       float fleetGlaze = fleetRim * fleetRim * fleetRim;
       diffuseColor.a *= gl_FrontFacing ? .42 + 1.28 * fleetGlaze : .36 + .48 * fleetGlaze;
+      ${wetNight ? /* glsl */ `
+        // A wet outer sheet spreads the existing hemisphere response near
+        // the reflected horizon. Keep the cabin, coverage and dry paint intact.
+        if (gl_FrontFacing && fleetWetNight > 0.) {
+          float fleetY = dot(viewMatrix[1].xyz, reflect(-geometryViewDir, normal));
+          float horizon = 1. - smoothstep(.015, .34, abs(fleetY + .025));
+          vec3 tint = mix(vec3(.10,.16,.23), vec3(.60,.47,.34), horizon);
+          outgoingLight += irradiance * tint * (fleetWetNight * (.52 + .48*fleetRim));
+        }
+      ` : ''}
       #include <opaque_fragment>
     `);
   };
-  pane.customProgramCacheKey=()=>key+'-fleet-glazing-v1';
+  pane.customProgramCacheKey=()=>key+(wetNight?'-u9-wet-glazing-v1':'-fleet-glazing-v1');
 }
 
 function shadow(width:number,length:number) {
@@ -139,6 +153,8 @@ function suspension(car: RoadCar) {
 
 export class RoadCar implements RoadKit {
   readonly root=new THREE.Group();
+  private readonly glassFilm={value:0};
+  set rainOnGlass(amount:number) { this.glassFilm.value=amount; }
   readonly pedals=new PedalMotion();
   readonly signals=new VehicleSignals();
   get pedalsMoving() {return this.pedals.moving;}
@@ -168,7 +184,7 @@ export class RoadCar implements RoadKit {
     try {
       for (const build of builders) build(this);
       wheels(this);
-      finishGlazing(this.glass);
+      finishGlazing(this.glass,ev && ride ? this.glassFilm : undefined);
       if (ride) {
         const {width,length}=specs[model];
         this.root.add(shadow(width,length));
@@ -237,8 +253,15 @@ export class RoadCar implements RoadKit {
     this.signals.update(p,this.ride);
     const ev=this.model==='u9x';
     this.glass.opacity=p.exterior?(ev?.34:.332):(ev?.046:.043);
+    if (p.parked || !p.exterior) this.glassFilm.value=0;
     if (this.driver) this.driver.visible=!p.parked;
     for (const update of this.updates) update(p);
+  }
+
+  // Reset the driver's two moving pedals and the brake-light history. Journey,
+  // collision and input state are owned by the new ride, never by this mesh.
+  resetForReuse() {
+    this.pose({...idlePose(this.model),parked:true});
   }
 
   dispose() {

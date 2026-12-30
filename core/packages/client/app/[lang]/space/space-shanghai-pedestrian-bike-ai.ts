@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { promenadeLane, promenadeExit } from './space-shanghai-dongchang-lanes';
 import type { MaterialFactory } from './space-shanghai-geometry';
 import { shanghaiRoadElevations, type ShanghaiRoad } from './space-shanghai-bridges';
 import { isShanghaiWalkway } from './space-shanghai-streets';
@@ -47,6 +48,7 @@ export type ShanghaiPedestrianBikeRoute = {
   width: number;
   next: number[];
   gates: Gate[];
+  deck?: boolean;
 };
 
 type Actor = {
@@ -58,6 +60,7 @@ type Actor = {
   seed: number;
   waiting: boolean;
   hidden: boolean;
+  detailed?: boolean;
   travel: number;
   position: THREE.Vector3;
   tangent: THREE.Vector3;
@@ -109,15 +112,20 @@ export function buildShanghaiPedestrianBikeRoutes(roads: ShanghaiRoad[], supplie
   function addWay(ri: number, indices: number[]) {
     if (indices.length < 2) return;
     const road = roads[ri], bike = bikePath(road);
+    const lane=promenadeLane(road), exit=promenadeExit(road);
+    if (exit) indices=indices.filter(i=>i>=exit.i);
+    if (indices.length<2) return;
+    if (lane) indices=lane.points.map((_,i)=>i);
     for (const direction of road.oneway ? [road.oneway] : [1, -1]) {
       const order = direction === -1 ? [...indices].reverse() : indices;
-      const points = order.map(i => road.points[i]), elevations = order.map(i => heights[ri][i]);
+      const points = order.map(i => i===exit?.i ? exit.end : (lane?.points ?? road.points)[i]);
+      const elevations = order.map(i => i===exit?.i ? exit.y : (lane?.levels ?? heights[ri])[i]);
       const gates: Gate[] = [], distances = [0];
       for (let j = 1; j < points.length; j++) {
         const [x, z] = points[j], a = points[j - 1];
         const d = distances[j - 1] + Math.hypot(x - a[0], z - a[1]);
         distances.push(d);
-        const crossing = junctions.get(`${x},${z}`) ?? crossings?.get(ri)?.get(order[j]);
+        const crossing = lane ? undefined : junctions.get(`${x},${z}`) ?? crossings?.get(ri)?.get(order[j]);
         if (!crossing) continue;
         const { radius, signal } = crossing;
         const line = Math.max(0, d - radius - (bike ? .96 : .36));
@@ -130,7 +138,7 @@ export function buildShanghaiPedestrianBikeRoutes(roads: ShanghaiRoad[], supplie
       if (length < .75) continue;
       const route: ShanghaiPedestrianBikeRoute = {
         id: `${road.id ?? ri}:${direction}`, kind: bike ? 'bike' : 'pedestrian',
-        points, elevations, distances, length, width: road.width, next: [], gates,
+        points, elevations, distances, length, width: road.width, next: [], gates, deck: !!lane,
       };
       const start = key(route, 0), links = starts.get(start) ?? [];
       links.push(routes.length);
@@ -222,10 +230,12 @@ export class ShanghaiPedestrianBikeAI {
     return this.center.distanceToSquared(point) < (this.range + 65) ** 2;
   }
 
-  private floor(position: THREE.Vector3, previous = position.y) {
+  private floor(position: THREE.Vector3, previous?: number) {
     if (!this.options.terrain) return true;
-    const y = this.options.terrain.footLevel(position.x, position.z, previous);
-    if (y === null || Math.abs(y - previous) > .6 || Math.abs(y - position.y) > .85) return false;
+    const y = this.options.terrain.footLevel(position.x, position.z, previous ?? position.y);
+    // The initial route sample has a map grade but no previous footfall.
+    // Preserve the step limit once an actor has actually moved onto the path.
+    if (y === null || (previous !== undefined && Math.abs(y - previous) > .6) || Math.abs(y - position.y) > .85) return false;
     position.y = y;
     return true;
   }
@@ -268,7 +278,7 @@ export class ShanghaiPedestrianBikeAI {
       if (counts[kind] >= this.capacity[kind] || this.actors.some(a => a.seed === seed)) continue;
       const bike = kind === 'bike';
       sample(path, distance, this.scratch, this.heading);
-      if (eye.distanceToSquared(this.scratch) > r * r || !this.floor(this.scratch)) continue;
+      if (eye.distanceToSquared(this.scratch) > r * r || (!path.deck && !this.floor(this.scratch))) continue;
       if (viewer && viewer.distanceToSquared(this.scratch) < 25 || this.carInWay(this.scratch, cars, 1.4)) continue;
       if (this.actors.some(a => a.position.distanceToSquared(this.scratch) < (bike ? 16 : 9) ** 2)) continue;
       if (this.options.obstacles?.some(o => Math.hypot(o.x - site.x, o.z - site.z) < o.radius + 1)) continue;
@@ -354,7 +364,7 @@ export class ShanghaiPedestrianBikeAI {
       if (viewer && Math.abs(viewer.y - y) < 2.3 && Math.hypot(viewer.x - p.x, viewer.z - p.z) < r + .6) continue;
       if (this.options.obstacles?.some(o => Math.hypot(p.x - o.x, p.z - o.z) < r + o.radius)) continue;
       if (this.actors.some(b => b !== a && b.position.distanceToSquared(p) < (r + radius(b.kind === 'bike')) ** 2)) continue;
-      if (this.carInWay(p, cars, bike ? .95 : .48) || !this.floor(p, a.position.y)) continue;
+      if (this.carInWay(p, cars, bike ? .95 : .48) || (!next.deck && !this.floor(p, a.position.y))) continue;
       a.travel += Math.min(moved, reach);
       a.distance = distance;
       a.route = route;
@@ -392,12 +402,16 @@ export class ShanghaiPedestrianBikeAI {
       const clearance = a.kind === 'bike' ? 1.55 : 1;
       const hidden = !!((eye && Math.abs(eye.y - a.position.y) < 2.3 && Math.hypot(eye.x - a.position.x, eye.z - a.position.z) < clearance)
         || (viewer && Math.abs(viewer.y - a.position.y) < 2.3 && Math.hypot(viewer.x - a.position.x, viewer.z - a.position.z) < clearance));
-      if (a.hidden !== hidden) dirty = true;
+      // Keep the near model through small changes in camera distance. This
+      // also updates when reduced motion pauses the simulation clock.
+      const detailed = a.kind === 'bike' && !!eye && eye.distanceToSquared(a.position) < (a.detailed ? 27 : 23) ** 2;
+      if (a.hidden !== hidden || a.detailed !== detailed) dirty = true;
+      a.detailed = detailed;
       a.hidden = hidden;
     }
     if (!dirty) return;
     this.models.begin();
-    for (const a of this.actors) if (!a.hidden) this.models.actor(a.position, a.tangent, a.kind === 'bike', a.travel, a.seed, a.waiting);
+    for (const a of this.actors) if (!a.hidden) this.models.actor(a.position, a.tangent, a.kind === 'bike', a.travel, a.seed, a.waiting, a.detailed);
     this.models.finish();
   }
 

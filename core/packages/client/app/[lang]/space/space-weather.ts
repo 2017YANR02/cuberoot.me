@@ -5,6 +5,52 @@ import { WEATHER_NOISE_GLSL as noiseShader, precipitationGeometry, debrisFlowSam
 import { WeatherSystem } from './abyssal/WeatherSystem.js';
 import { COMPANY_ROOMS, companyRoomAt, RUBIK_RESIDENCE_ROOFS, rubikAtriumRoofHeight, VILLA_ROOMS, sceneTimePhase, validSceneTime, type RoomStyle, type Weather } from './space-state';
 
+// Map the eye ray reflected by a thin wet film into the existing road light
+// coordinates. No scene pass, screen history or new texture on distant roads.
+const wetStreetGLSL = /* glsl */ `
+  if (uWet>0.) {
+    vec3 viewToEye=cameraPosition-vWeatherSurface.xyz;
+    vec2 xStep=dFdx(vWeatherSurface.xz), yStep=dFdy(vWeatherSurface.xz);
+    vec2 uStep=dFdx(streetLightUV), vStep=dFdy(streetLightUV);
+    float det=xStep.x*yStep.y-xStep.y*yStep.x;
+    float viewRange=length(viewToEye);
+    float amount=exposed*uWet*(1.-uSnow)*(1.-smoothstep(38.,95.,viewRange));
+    if (amount>0. && viewToEye.y>0.) {
+      float grazing=1.-clamp(viewToEye.y/max(.01,viewRange),0.,1.);
+      float film=amount*mix(.12,1.,streetPool);
+      // Matte patches stay dark between ribbons of cold skylight.
+      outgoingLight*=1.-amount*(.12+.24*streetPool);
+      float fresnel=.02+.98*pow(grazing,5.);
+      outgoingLight+=mix(vec3(.16,.21,.26),vec3(.026,.041,.064),cityNight)*film*fresnel;
+      if (cityNight>0. && (streetLightUV.x>=-999. || shibuMix>0.) && abs(det)>1.e-10) {
+        // Reconstruct the local road basis, including opposite travel and
+        // varying lane widths. The virtual lamp is 5.6 m behind the road.
+        vec2 ray=-viewToEye.xz*(5.6/max(viewToEye.y,.35));
+        vec2 screen=vec2(ray.x*yStep.y-ray.y*yStep.x,xStep.x*ray.y-xStep.y*ray.x)/det;
+        vec2 hit=streetLightUV+uStep*screen.x+vStep*screen.y;
+        vec2 offset=fract(hit.x+vec2(.5,0.))-.5;
+        vec2 side=hit.y+vec2(-.85,.85);
+        float reach=length(ray);
+        // Broader lobes on rougher ground. Fade unresolved highlights before
+        // they alias on the horizon, or cross into another street.
+        float width=mix(1.35,.75,streetPool)+.014*reach;
+        vec2 lobe=exp(-(offset*offset*130.+side*side*5.5)/(width*width));
+        float blur=max(length(uStep),length(vStep))*(1.+5.6/max(viewToEye.y,.35));
+        float visible=(1.-smoothstep(.07,.36,blur))*(1.-smoothstep(32.,64.,reach));
+        float reflected=visible*(lobe.x+lobe.y)*step(-999.,streetLightUV.x);
+        if (shibuMix>0.) {
+          // Coplanar lanes disagree on UV derivatives. Project and filter in metres here.
+          float spread=max(length(xStep),length(yStep))*(1.+5.6/max(viewToEye.y,.35))/5.75;
+          float fade=(1.-smoothstep(.07,.36,spread))*(1.-smoothstep(32.,64.,reach));
+          reflected=mix(reflected,fade*shibuLight(shibuLocal+ray,vec2(130.,5.5)/(width*width)),shibuMix);
+        }
+        float spec=film*cityNight*(.06+.4*fresnel)*reflected;
+        outgoingLight+=vec3(1.,.69,.42)*spec;
+      }
+    }
+  }
+`;
+
 export function sceneDaylight(timeOfDay: string) {
   if (!validSceneTime(timeOfDay)) throw new Error('timeOfDay');
   const [hours, minutes] = timeOfDay.split(':').map(Number);
@@ -24,6 +70,18 @@ export function sceneDaylight(timeOfDay: string) {
 // sunset the old 50% daylight fog sat next to an already-dark atmosphere LUT.
 export function cityHorizon(day: number, cloud: number, sand = false) {
   return new THREE.Color(0x283344).lerp(new THREE.Color(sand ? 0x978267 : cloud > .7 ? 0x869aa9 : 0xadc4d2), day ** 3);
+}
+
+// Approximate the vertical integral of a dense surface layer and an
+// exponentially thinning column above it. Applying street density to the
+// entire overview ray made the city disappear on rainy nights.
+export function cityFogDensity(altitude: number, weather: number) {
+  const height = Math.max(0, altitude - 650);
+  const haze = .000134 / (1 + height / 1580);
+  if (!height) return Math.hypot(haze, weather);
+  const scale = 1700 / (1 + (weather / .00042) ** 2);
+  const column = 650 - scale * Math.expm1(-height / scale);
+  return Math.hypot(haze, weather * column / altitude);
 }
 
 // Bounds: weather never enters layout geometry or picking; roofs shelter interiors,
@@ -77,6 +135,66 @@ float roofAt(vec2 p) {
   ${Object.values(VILLA_ROOMS).map(r => `if(abs(p.x - ${r.x.toFixed(2)}) <= ${(r.width / 2 + .35).toFixed(2)} && abs(p.y - ${r.z.toFixed(2)}) <= ${(r.depth / 2 + .35).toFixed(2)}) h = max(h, ${r.ceiling.toFixed(2)});`).join('\n')}
   return h;
 }`;
+
+// Reuse Three's sun projection, depth texture and PCF comparison. The light's
+// orthographic UV scale and the camera lens are independent of adaptive DPR.
+const citySunPCF = `
+#if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF) && NUM_DIR_LIGHT_SHADOWS == 1
+  uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
+  #ifndef USE_TRANSMISSION
+    uniform mat4 projectionMatrix;
+  #endif
+  float citySunShadow(sampler2DShadow depthMap, vec2 size, float strength, float bias, float radius, vec4 coord) {
+    vec3 p = coord.xyz / coord.w;
+    p.z += bias;
+    if (p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1. || p.z > 1.) return 1.;
+
+    mat4 m = directionalShadowMatrix[0];
+    vec3 u = vec3(m[0].x,m[1].x,m[2].x);
+    float metres = inversesqrt(max(dot(u,u),1e-14)) / size.x;
+    float height = .5 * projectionMatrix[1][1] * metres * gl_FragCoord.w;
+    float t = smoothstep(.4,1.,metres) * smoothstep(.006,.025,height);
+
+    // Centre and two orthogonal pairs at sqrt(5/8) of the disk radius,
+    // turned 67.5 degrees to avoid lining up with the shadow texel grid.
+    vec2 x = vec2(.30253782,.73039090), y = vec2(-x.y,x.x);
+    vec2 a = vec2(0.), b = y, c = -y, d = x, e = -x;
+    if (t < 1.) {
+      // Slide each quadrant to its midpoint. At full strength all four
+      // rotations yield the same taps, up to permutation.
+      float turn = interleavedGradientNoise(gl_FragCoord.xy);
+      float phi = (turn - .25*t*(fract(turn*4.)-.5)) * PI2;
+      vec2 axis = vec2(cos(phi),sin(phi));
+      x = mat2(axis,vec2(-axis.y,axis.x))*vec2(.73039090,.30253782);
+      y = vec2(-x.y,x.x);
+      a = (1.-t)*vogelDiskSample(0,5,phi);
+      b = mix(vogelDiskSample(1,5,phi), y,t);
+      c = mix(vogelDiskSample(2,5,phi),-y,t);
+      d = mix(vogelDiskSample(3,5,phi), x,t);
+      e = mix(vogelDiskSample(4,5,phi),-x,t);
+      // Preserve mean squared radius through the offset interpolation.
+      radius *= inversesqrt(1.-.21551611*t*(1.-t));
+    }
+    float r = radius * (1./size.x);
+    float sum = texture(depthMap,vec3(p.xy+r*a,p.z)) + texture(depthMap,vec3(p.xy+r*b,p.z))
+              + texture(depthMap,vec3(p.xy+r*c,p.z)) + texture(depthMap,vec3(p.xy+r*d,p.z))
+              + texture(depthMap,vec3(p.xy+r*e,p.z));
+    return mix(1.,sum*.2,strength);
+  }
+#else
+  #define citySunShadow getShadow
+#endif
+`;
+
+function citySunFilter(fragment: string) {
+  const pars = '#include <shadowmap_pars_fragment>';
+  if (!fragment.includes(pars)) return fragment;
+  // The street has already inlined its light loop. Water uses the mask.
+  return fragment.replace(pars, pars + '\n' + citySunPCF)
+    .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin)
+    .replace('#include <shadowmask_pars_fragment>', THREE.ShaderChunk.shadowmask_pars_fragment)
+    .replaceAll('getShadow( directionalShadowMap[', 'citySunShadow( directionalShadowMap[');
+}
 
 export class SpaceWeather {
   readonly root = new THREE.Group();
@@ -163,13 +281,8 @@ export class SpaceWeather {
     this.uniforms.uCityNightLight.value.copy(horizon).multiplyScalar(this.daylight.night);
   }
 
-  // The overview camera sits several kilometres above the city. In the
-  // thinner air the extra horizon haze falls off, while fog and rain keep
-  // their own optical depth. Street and tower views stay unchanged.
   cityFogDensity(altitude: number) {
-    const height = Math.max(0, altitude - 650);
-    const haze = .000134 / (1 + height / 1580);
-    return Math.hypot(haze, this.fogDensity);
+    return cityFogDensity(altitude, this.fogDensity);
   }
 
   lighting() {
@@ -275,11 +388,17 @@ export class SpaceWeather {
     room.traverse(o => {
       if (!(o instanceof THREE.Mesh)) return;
       for (const material of Array.isArray(o.material) ? o.material : [o.material]) {
-        if (!(material instanceof THREE.MeshStandardMaterial) || this.patched.has(material)) continue;
+        if (this.patched.has(material)) continue;
+        const weather = material instanceof THREE.MeshStandardMaterial;
+        if (!weather && !(city && (material instanceof THREE.MeshLambertMaterial ||
+          material instanceof THREE.ShaderMaterial && material.lights))) continue;
         this.patched.add(material);
         const compile = material.onBeforeCompile, key = material.customProgramCacheKey();
+        const street = city && key.includes('-bund-street-false-true');
         material.onBeforeCompile = (shader, renderer) => {
           compile.call(material, shader, renderer);
+          if (city) shader.fragmentShader = citySunFilter(shader.fragmentShader);
+          if (!weather) return;
           shader.uniforms.uCompany = this.uniforms.uCompany; shader.uniforms.uAtrium = this.uniforms.uAtrium; shader.uniforms.uSnow = this.uniforms.uSnow; shader.uniforms.uWet = this.uniforms.uWet; shader.uniforms.uCity = this.uniforms.uCity;
           shader.vertexShader = 'varying vec4 vWeatherSurface;\n' + shader.vertexShader;
           shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
@@ -299,6 +418,7 @@ export class SpaceWeather {
               if (uCity<.5) diffuseColor.rgb*=1.-exposed*uWet*.14;
             }`);
           shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+            ${street ? 'float streetPool=0.;' : ''}
             // Rain darkens porous surfaces but does not turn an entire city into
             // polished metal. Broad puddle variation stays stable while flying.
             if (uWet>0.) {
@@ -307,6 +427,7 @@ export class SpaceWeather {
                 // Pooling changes absorption and gloss together. Keep the same
                 // mean darkening on distant paving as the detail fades out.
                 float pool=smoothstep(.30,.70,weatherPuddle(vWeatherSurface.xz,exposed));
+                ${street ? 'streetPool=pool;' : ''}
                 diffuseColor.rgb*=1.-exposed*uWet*mix(.08,.20,pool);
                 wetRoughness=mix(.64,.37,pool);
               }
@@ -314,19 +435,26 @@ export class SpaceWeather {
             }
             roughnessFactor=mix(roughnessFactor,.88,exposed*uSnow);
           `);
+          if (street) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
+            wetStreetGLSL + '\n#include <opaque_fragment>');
         };
-        material.customProgramCacheKey = () => key + (city ? '-city-weather' : '-space-weather'); material.needsUpdate = true;
+        material.customProgramCacheKey = () => key + (city ? '-city-weather-sun-1' : '-space-weather'); material.needsUpdate = true;
       }
     });
   }
 
-  update(time: number, camera: THREE.PerspectiveCamera, motion: boolean) {
+  captureClouds() {
+    // A photo taken while moving needs the full sky, without advancing time.
+    this.engine.renderClouds(this.elapsed, false, 1);
+  }
+
+  update(time: number, camera: THREE.PerspectiveCamera, motion: boolean, detail = 1) {
     const running = motion && this.animated;
     const dt = running && this.lastTime ? Math.min(.1, (time - this.lastTime) / 1000) : 0;
     this.elapsed += dt;
     this.lastTime = running ? time : 0;
     this.uniforms.uTime.value = this.elapsed; this.uniforms.uAnchor.value.copy(camera.position);
-    this.engine.update(camera, this.elapsed, dt, motion);
+    this.engine.update(camera, this.elapsed, dt, motion, detail);
     if (this.rainbowSky) {
       this.rainbowSky.position.copy(camera.position);
       this.rainbowSky.scale.setScalar(camera.far * .8);

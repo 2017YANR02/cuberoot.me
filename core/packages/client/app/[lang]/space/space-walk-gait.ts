@@ -12,6 +12,7 @@ export class WalkGait {
   private previousSteps = .72;
   private grounded = true;
   private intensity = 0;
+  private stepOffset = 0;
   private running = 0;
   private position = new Vector3();
   private orientation = new Quaternion();
@@ -24,10 +25,24 @@ export class WalkGait {
   roll = 0;
   pitch = 0;
 
+  // Called only for accepted ground movement. Orbit, respawns, falls
+  // and water transitions must never be treated as single stair treads.
+  stepHeight(delta: number) {
+    const height = Math.abs(delta);
+    if (height >= .025 && height <= .25) {
+      this.stepOffset = MathUtils.clamp(this.stepOffset - delta, -.22, .15);
+    }
+  }
+
   advance(time: number, travelled: number, grounded: boolean, steady: boolean) {
     const elapsed = this.time === undefined ? 1/60 : (time-this.time)/1000;
     const dt = Number.isFinite(time) ? MathUtils.clamp(elapsed, 0, .1) : 0;
     if (dt) this.time = time;
+    // A real change of level remains gradual even with cosmetic bob disabled.
+    if (this.stepOffset) {
+      this.stepOffset = grounded ? MathUtils.damp(this.stepOffset, 0, 12, dt) : 0;
+      if (Math.abs(this.stepOffset) < .0005) this.stepOffset = 0;
+    }
     // Ignore residual sliding against walls below the same threshold as
     // the body movement. It must not accumulate a footfall while standing.
     this.distance = grounded && dt > 0 && travelled > idleSpeed*dt && travelled < 1.6 ? travelled : 0;
@@ -70,19 +85,19 @@ export class WalkGait {
   }
 
   // Preserve the step phase without counting time away as a long frame.
-  suspend() { this.time = undefined; }
+  suspend() { this.time = undefined; this.stepOffset = 0; }
 
-  get settling() { return this.distance === 0 && (this.intensity > 0 || this.swing > 0); }
+  get settling() { return !!this.stepOffset || this.distance === 0 && (this.intensity > 0 || this.swing > 0); }
 
   // Keep the checked eye, orbit target and save location invariant. Even a
   // failed draw may not leak a roll into the next movement or photo.
   render(camera: PerspectiveCamera, draw: () => void) {
-    if (!this.intensity) { draw(); return; }
+    if (!this.intensity && !this.stepOffset) { draw(); return; }
     this.position.copy(camera.position);
     this.orientation.copy(camera.quaternion);
     try {
       camera.translateX(this.lateral);
-      camera.position.y += this.rise;
+      camera.position.y += this.rise + this.stepOffset;
       camera.rotateX(this.pitch);
       camera.rotateZ(this.roll);
       camera.updateMatrixWorld();

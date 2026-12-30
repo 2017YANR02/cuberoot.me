@@ -1,6 +1,57 @@
-import { describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cityMapPath } from '@/app/[lang]/space/space-shanghai-policy';
+import { verifiedSurvey } from '@/app/[lang]/space/space-shanghai-survey';
 import * as THREE from 'three';
 import { ShanghaiStream, streamedCity } from '@/app/[lang]/space/space-shanghai-stream';
+
+describe('Shanghai collision map binding',()=>{
+  const data={site:'前滩',height:80}, fresh=JSON.stringify(data), stale=JSON.stringify({...data,height:12});
+  const link={collisionBytes:Buffer.byteLength(fresh),collisionSha256:createHash('sha256').update(fresh).digest('hex')};
+  const signal=new AbortController().signal;
+  const reload=vi.fn<typeof fetch>();
+  beforeEach(()=>{vi.stubGlobal('fetch',reload.mockReset());});
+  afterEach(()=>{vi.unstubAllGlobals();});
+
+  it('keeps an unbound or malformed map readable without permitting mixed scene versions',async()=>{
+    for(const binding of [undefined,{}, {collisionBytes:link.collisionBytes},{collisionSha256:link.collisionSha256},
+      {...link,collisionBytes:0},{...link,collisionSha256:'bad'}]) {
+      expect(await verifiedSurvey(new Response(fresh),signal,binding)).toEqual({data,matched:false});
+    }
+    expect(await verifiedSurvey(new Response(fresh),signal,link)).toEqual({data,matched:true});
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it.each([['byte count',fresh+' '],['same-size SHA mismatch',stale]])('reloads once after %s',async(_,body)=>{
+    reload.mockResolvedValueOnce(new Response(fresh));
+    expect(await verifiedSurvey(new Response(body),signal,link)).toEqual({data,matched:true});
+    expect(reload).toHaveBeenCalledExactlyOnceWith(cityMapPath,{signal,cache:'reload'});
+  });
+
+  it('rejects an incorrect byte count even with the right digest',async()=>{
+    const invalid={...link,collisionBytes:link.collisionBytes+1};
+    reload.mockResolvedValueOnce(new Response(fresh));
+    expect(await verifiedSurvey(new Response(fresh),signal,invalid)).toEqual({data,matched:false});
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('falls back on repeated mismatch, HTTP failure or offline and recovers on a later load',async()=>{
+    reload.mockResolvedValueOnce(new Response(stale)).mockResolvedValueOnce(new Response(null,{status:503}))
+      .mockRejectedValueOnce(new Error('offline'));
+    for(let i=1;i<=3;i++) {
+      expect(await verifiedSurvey(new Response(stale),signal,link)).toEqual({data:JSON.parse(stale),matched:false});
+      expect(reload).toHaveBeenCalledTimes(i);
+    }
+    expect(await verifiedSurvey(new Response(fresh),signal,link)).toEqual({data,matched:true});
+    expect(reload).toHaveBeenCalledTimes(3);
+  });
+
+  it('propagates initial HTTP failure and cancellation without retrying',async()=>{
+    await expect(verifiedSurvey(new Response(null,{status:503}),signal,link)).rejects.toThrow('Shanghai map HTTP 503');
+    await expect(verifiedSurvey(new Response(stale),AbortSignal.abort(),link)).rejects.toMatchObject({name:'AbortError'});
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
 
 function fixture(base = new Map<string, THREE.Object3D>()) {
   const far = new THREE.BoxGeometry();
@@ -19,6 +70,25 @@ function fixture(base = new Map<string, THREE.Object3D>()) {
 }
 
 describe('Shanghai district streaming',()=>{
+  it('keeps the street shadow map when distant facades arrive and refreshes it on a local LOD swap', async () => {
+    const { stream, mesh, close, far, camera, move } = fixture();
+    const sun = new THREE.OrthographicCamera(-5, 5, 5, -5, .1, 100);
+    const volume = (x: number) => {
+      sun.position.set(x, 0, 10);
+      sun.updateMatrixWorld();
+      return new THREE.Frustum().setFromProjectionMatrix(
+        new THREE.Matrix4().multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse));
+    };
+    move(10);
+    await vi.waitFor(() => expect(mesh.geometry).toBe(close));
+    expect(stream.update(camera, null, undefined, volume(200))).toBe(false);
+    camera.position.z = 800;
+    expect(stream.update(camera, null, undefined, volume(0))).toBe(true);
+    expect(mesh.geometry).toBe(far);
+    expect(stream.update(camera, null, undefined, volume(0))).toBe(false);
+    stream.dispose();
+  });
+
   it('mixes resident and streamed walk meshes without admitting empty, nested or missing sites', async () => {
     const yard = new THREE.Group(), wrapper = new THREE.Group(), empty = new THREE.Group();
     yard.userData.spacePudongSite = 'shipyard1862';

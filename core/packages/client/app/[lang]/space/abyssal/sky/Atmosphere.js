@@ -225,9 +225,10 @@ export class Atmosphere {
     const half = { type: THREE.HalfFloatType };
     this.transmittanceRT = makeRT(TLUT_W, TLUT_H, { ...half, name: 'tLUT' });
     this.multiScatterRT = makeRT(MSLUT, MSLUT, { ...half, name: 'msLUT' });
+    // All active sky-view consumers sample explicit LOD zero. Keep the
+    // full linear image and omit the unused chain on every LUT refresh.
     this.skyViewRT = makeRT(SKY_W, SKY_H, {
       ...half, name: 'skyLUT', wrap: THREE.RepeatWrapping,
-      minFilter: THREE.LinearMipmapLinearFilter, mipmaps: true,
     });
     this.aerialRT = makeRT(AP_RES * AP_SLICES, AP_RES, { ...half, name: 'apLUT' });
 
@@ -282,19 +283,23 @@ export class Atmosphere {
     this.msPass.render(this.renderer, this.multiScatterRT);
   }
 
-  update(camera, camPos) {
+  update(camera, camPos, renderAerial = true) {
     this.buildStaticLUTs();
     this._syncCommon(this.skyPass);
     this.skyPass.uniforms.uSunDir.value.copy(this.sunDir);
     this.skyPass.uniforms.uViewHeightMM.value = 6.360 + Math.max(camPos.y, 0.4) * 1e-6;
     this.skyPass.render(this.renderer, this.skyViewRT);
 
-    this._syncCommon(this.apPass);
-    this.apPass.uniforms.uSunDir.value.copy(this.sunDir);
-    this.apPass.uniforms.uCamPos.value.copy(camPos);
-    this.apPass.uniforms.uInvViewProj.value
-      .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
-    this.apPass.render(this.renderer, this.aerialRT);
+    // The island ocean owns the aerial atlas binding. Shanghai uses FogExp2
+    // and the shared horizon colour for the river, buildings and sky.
+    if (renderAerial) {
+      this._syncCommon(this.apPass);
+      this.apPass.uniforms.uSunDir.value.copy(this.sunDir);
+      this.apPass.uniforms.uCamPos.value.copy(camPos);
+      this.apPass.uniforms.uInvViewProj.value
+        .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
+      this.apPass.render(this.renderer, this.aerialRT);
+    }
 
     this._updateLightColors();
   }

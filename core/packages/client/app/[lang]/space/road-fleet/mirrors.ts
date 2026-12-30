@@ -103,16 +103,20 @@ function followers(root: THREE.Group) {
     const uniforms = { trafficCount:count, trafficPos:{value:position}, trafficAxis:{value:axis},
       trafficPaint:{value:paint}, mirrorNight:night ?? {value:-1} };
     const origin = new THREE.Vector3(), offset = new THREE.Vector3();
-    const normalPitch = optics.y;
-    const main = aperture(optics.x,optics.z,normalPitch+(split ? splitAt : -1)*optics.w,normalPitch+optics.w);
-    const parking = parkingPitch===normalPitch ? main :
-      aperture(optics.x,optics.z,parkingPitch-optics.w,parkingPitch+optics.w);
+    const normal = optics.clone();
+    // Preserve the lower ray at the bumper, but include both kerbs on
+    // unmarked streets. Expand both axes equally to keep traffic in scale.
+    const parked = parkingPitch===normal.y ? normal :
+      new THREE.Vector4(normal.x,parkingPitch+.5*normal.w,1.5*normal.z,1.5*normal.w);
+    const main = aperture(normal.x,normal.z,normal.y+(split ? splitAt : -1)*normal.w,normal.y+normal.w);
+    const parking = parked===normal ? main :
+      aperture(parked.x,parked.z,parked.y-parked.w,parked.y+parked.w);
     const wide = split ? aperture(wideAim*optics.x,wideHalf,
       widePitch-wideTilt*(1+wideCentre),widePitch+wideTilt*(splitAt-wideCentre)) : undefined;
     function project(inverse: THREE.Matrix3, backing: boolean) {
       // Keep CPU traffic selection and the shader on the same mirror angle,
       // including empty streets where no traffic buffer exists.
-      optics.y = backing ? parkingPitch : normalPitch;
+      optics.copy(backing ? parked : normal);
       const visible = backing ? parking : main;
       if (!body?.instanceColor || !visibility) return;
       origin.setFromMatrixPosition(mesh.matrixWorld);

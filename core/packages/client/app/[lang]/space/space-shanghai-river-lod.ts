@@ -10,10 +10,13 @@ const batchSize = 60_000;
 const maxBytes = 64 * 1024 * 1024;
 
 export function riverSilhouette(nodes: Map<string, THREE.Object3D>, night: THREE.IUniform<number>,
-                                 water: THREE.ShaderMaterial, vessels: readonly THREE.InstancedMesh[]) {
+                                 water: THREE.ShaderMaterial, vessels: readonly THREE.InstancedMesh[],
+                                 facadeLights: THREE.Group) {
   // Keep the actual tower cladding, bridge lamps and moving boats. Their
   // lighting and animation cannot be represented by a static base colour.
-  const live: THREE.Object3D[] = [...vessels];
+  // Hiding the city must not drop its six lights. The same live meshes
+  // would otherwise link new shader variants during the first camera turn.
+  const live: THREE.Object3D[] = [...vessels, facadeLights];
   for (const id of ['root/132', 'root/133', 'root/146']) {
     const site = nodes.get(id);
     if (site) live.push(site);

@@ -2,7 +2,7 @@ import { persistItem } from '@/lib/safe-storage';
 import { onIdle } from '@/lib/on-idle';
 import {
   BRIDGE_LIGHTS, ENVIRONMENTS, RIVER_COLORS, ROOMS, WEATHER, validSceneTime,
-  type BridgeLight, type Environment, type RiverColor, type RoomStyle, type Weather,
+  layoutTime, type Layout, type BridgeLight, type Environment, type RiverColor, type RoomStyle, type Weather,
 } from './space-state';
 import { controlModes, isRoadVehicle, SPACE_NAVIGATIONS, type Vehicle } from './space-travel-modes';
 import { checkedControls, SHANGHAI_ORBIT, type ControlMode, type TravelPreferences, type TravelSettings } from './space-travel-settings';
@@ -271,6 +271,44 @@ function tabEntry() {
   return JSON.stringify([pathname,query.size?'?'+query.toString():'',key]);
 }
 
+// Remember only controls that must return to neutral, never a driving command.
+// A new Gamepad API can report an empty list until after the trip has loaded.
+const TAB_PAD=TAB_SAVE+'.blocked';
+type TabPadBlock={entry:string;mask:number};
+function tabPadBlocks():TabPadBlock[] {
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(TAB_PAD) || 'null');
+    return (Array.isArray(saved)?saved:[saved]).filter(v=>typeof v?.entry==='string' &&
+      Number.isInteger(v.mask) && v.mask>0 && v.mask<=0xfff).slice(0,4);
+  } catch { return []; }
+}
+
+export function loadTabPadBlock():number {
+  try {
+    const nav=performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    if (nav?.type!=='reload' && nav?.type!=='back_forward') return 0;
+    const entry=tabEntry(),blocks=tabPadBlocks(),index=blocks.findIndex(v=>v.entry===entry);
+    if (index<0) return 0;
+    const [saved]=blocks.splice(index,1);
+    if (blocks.length) sessionStorage.setItem(TAB_PAD,JSON.stringify(blocks));
+    else sessionStorage.removeItem(TAB_PAD);
+    return saved.mask;
+  } catch { return 0; }
+}
+
+export function saveTabPadBlock(mask:number|undefined) {
+  if (mask===undefined) return;
+  try {
+    if (!mask) { sessionStorage.removeItem(TAB_PAD); return; }
+    // Bound history as for checkpoints. A confirmed release applies to
+    // older entries too, but a new press belongs only to this entry.
+    const entry=tabEntry();
+    const older=tabPadBlocks().filter(v=>v.entry!==entry && (v.mask & mask))
+      .slice(0,3).map(v=>({entry:v.entry,mask:v.mask & mask}));
+    sessionStorage.setItem(TAB_PAD,JSON.stringify([{entry,mask},...older]));
+  } catch { /* Session storage is optional. */ }
+}
+
 // Opening and then reloading the vehicle workshop creates a second history
 // key. Keep a bounded set of recent landings, including legacy single saves.
 function tabCheckpoints(): {entry:string;session:unknown}[] {
@@ -316,7 +354,29 @@ export function saveSpaceQuality(value: SpaceQuality): boolean {
   return persistItem(SPACE_QUALITY_KEY, value);
 }
 
-let cancelPendingSave: (() => void) | undefined;
+let pendingSave: { input: SpaceSessionInput; cancel: () => void } | undefined;
+
+// A committed edit can outlive a pending camera save. Drop only superseded
+// fields, so recovery uses the layout without replacing a newer checkpoint.
+export function clearStaleSessionWeather(stored: Layout, shown: Layout, next: Layout) {
+  const keys = ['weather', 'weatherMotion', 'timeOfDay', 'riverColor', 'bridgeLight'] as const;
+  const changed = keys.filter(key => stored[key] !== next[key] || shown[key] !== next[key]);
+  if (!changed.length) return;
+  const before = [stored, shown].map(layout => ({
+    ...layout, weather: layout.weather ?? 'sunny', timeOfDay: layoutTime(layout),
+  }));
+  const clear = (session: SpaceSessionInput) => {
+    if ((session.room && session.room !== (next.room ?? 'minimal')) ||
+        (session.environment && session.environment !== (next.environment ?? 'original'))) return false;
+    const stale = changed.filter(key => session[key] !== undefined && session[key] !== next[key] &&
+      before.some(layout => session[key] === layout[key]));
+    for (const key of stale) delete session[key];
+    return stale.length > 0;
+  };
+  if (pendingSave) clear(pendingSave.input);
+  const saved = loadSpaceSession();
+  if (saved && clear(saved)) persistItem(SPACE_SESSION_KEY, JSON.stringify(saved));
+}
 
 function writeSpaceSession(input: SpaceSessionInput): boolean {
   const session = normalizedInput(input);
@@ -326,17 +386,20 @@ function writeSpaceSession(input: SpaceSessionInput): boolean {
 /** Write when the browser is idle so frequent camera updates never block a frame. */
 export function scheduleSpaceSessionSave(input: SpaceSessionInput) {
   if (typeof window === 'undefined') return;
-  cancelPendingSave?.();
-  cancelPendingSave = onIdle(() => {
-    cancelPendingSave = undefined;
-    writeSpaceSession(input);
+  pendingSave?.cancel();
+  const queued = { ...input };
+  const cancel = onIdle(() => {
+    if (pendingSave?.input !== queued) return;
+    pendingSave = undefined;
+    writeSpaceSession(queued);
   }, { timeout: 1_000, fallbackDelay: 250 });
+  pendingSave = { input: queued, cancel };
 }
 
 /** Flush the latest snapshot for pagehide or visibility changes. */
 export function flushSpaceSessionSave(input: SpaceSessionInput): boolean {
   if (typeof window === 'undefined') return false;
-  cancelPendingSave?.();
-  cancelPendingSave = undefined;
+  pendingSave?.cancel();
+  pendingSave = undefined;
   return writeSpaceSession(input);
 }

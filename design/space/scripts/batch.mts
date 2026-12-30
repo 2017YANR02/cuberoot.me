@@ -40,7 +40,15 @@ const threads = availableParallelism();
 for (const key of keys) {
   const blendPath = join(repository, 'design/space/scenes', `${key}.blend`);
   const script = join(here, previewCamera ? 'preview_scene.py' : 'export_scene.py');
-  const args = ['--background', blendPath, '--threads', String(threads), '--python-exit-code', '1', '--python', script];
+  // Loading the author's saved UI can dirty the main file even before a
+  // background export. Open the city explicitly, without UI or load handlers,
+  // so export_scene can attest a clean read against the pre-launch stamp.
+  const args = key === 'shanghai' && !previewCamera
+    ? ['--background', '--factory-startup', '--disable-autoexec', '--threads', String(threads),
+      '--python-exit-code', '1', '--python-expr',
+      `import bpy; bpy.ops.wm.open_mainfile(filepath=${JSON.stringify(blendPath)}, load_ui=False, use_scripts=False)`,
+      '--python', script]
+    : ['--background', blendPath, '--threads', String(threads), '--python-exit-code', '1', '--python', script];
   if (previewCamera) args.push('--', '--camera', previewCamera);
   const logKey = previewCamera ? `${key}-preview` : key;
   if (plan) {

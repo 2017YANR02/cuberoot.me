@@ -186,9 +186,16 @@ export class VesselBerth {
       this.landingFailure='obstructed';
       const inland=Math.atan2(-nx,-nz);
       for (const [x,,z] of entrances) {
-        if (Math.hypot(x-px,z-pz)>30 || (x-px)*nx+(z-pz)*nz>0) continue;
-        const exit=this.foot(x,z,undefined,inland,heading,true);
-        if (exit) return {pose,exit,inland};
+        if ((x-px)*nx+(z-pz)*nz>0) continue;
+        // Dongchang's public gate is 37 m behind the bank. After a short
+        // braking run prefer the original approach over a spot behind the
+        // terminal. Keep the new berth pose and recheck the full corridor.
+        const offset=Math.hypot(x-px,z-pz),extended=offset>30;
+        if (extended && (offset>30+deckReach || distance(departure,nav)>deckReach ||
+          Math.hypot(x-entry.x,z-entry.z)>=boardingRadius)) continue;
+        const forward=extended ? Math.atan2(x-departure.x,z-departure.z) : inland;
+        const exit=this.foot(x,z,undefined,forward,extended ? undefined : heading,true);
+        if (exit) return {pose,exit,inland:forward};
       }
       // Work inland from this bank only. Never search radially out of the
       // river centre, which could put the passenger on an overhead road.

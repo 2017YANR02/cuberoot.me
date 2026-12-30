@@ -97,22 +97,34 @@ type Entrance = {city:ShanghaiScene; site:'regent'|'westBundTanks'; walk?:BundWa
 export class StreetEntrance {
   private active?:Entrance;
 
-  at(city:ShanghaiScene,eye:Vector3,door:readonly number[]) {
+  constructor(private readonly onReady?:(walk:BundWalk,restoring:boolean)=>void) {}
+
+  at(city:ShanghaiScene,eye:Vector3,door:readonly number[],saved?:readonly number[]) {
     const d=Math.hypot(eye.x-door[0],eye.z-door[2]);
     const [u,v]=local(eye.x,eye.z);
     // Distance from the planted roof in survey coordinates. Preload before
     // reaching the foot of the slope and keep it through a short detour.
     const park=Math.max(-40-u,u-142,-64-v,v-80);
     if (this.active && (city!==this.active.city || (this.active.site==='regent' ? d>90 : park>32))) this.clear();
-    if (this.active) return this.active.walk;
+    if (this.active) {
+      const request=this.active;
+      // At the western apron use the shipped TANK slope before the OSM
+      // footprint can trap a walker under the rising exhibition roof.
+      if (!request.walk && request.site==='westBundTanks' && u>=-46 && u<=-41.3 && v>=-64 && v<=24)
+        request.walk=BundWalk.forCity(city,request.site,eye.y);
+      return request.walk;
+    }
     const site=park<14 && eye.y<11 ? 'westBundTanks' : d<=44 && Math.abs(eye.y-door[1])<=3 ? 'regent' : undefined;
     if (!site) return;
     const request:Entrance={city,site};
     this.active=request;
     const build=(loaded:boolean)=>{
       if (this.active!==request) return;
-      if (loaded) request.walk=new BundWalk(city.root,site,eye.y);
-      else city.stream?.releaseWalk();
+      if (loaded) {
+        request.walk=BundWalk.forCity(city,site,eye.y);
+        // A late tile may only correct the exact saved pose, never a later step.
+        this.onReady?.(request.walk,!!saved && eye.x===saved[0] && eye.y===saved[1] && eye.z===saved[2]);
+      } else city.stream?.releaseWalk();
     };
     if (city.stream) void city.stream.prepareWalk(walkingSites(site,eye.y,city.root)).then(build,()=>build(false));
     else build(true);
@@ -122,5 +134,32 @@ export class StreetEntrance {
   clear() {
     this.active?.city.stream?.releaseWalk();
     this.active=undefined;
+  }
+
+  // Preload hints only. Cover the three planted-roof stair runs and
+  // landings in space-xuhui-land. All heights and clearance come from
+  // the streamed collision meshes, including any usable lower surface.
+  static needsParkLanding(eye:Vector3) {
+    const [u,v]=local(eye.x,eye.z);
+    return (Math.abs(u-45)<1.7 && v>-22.8 && v < -11.1) ||
+      (Math.abs(u-108.4)<1.9 && v>-19.5 && v < -6.6) ||
+      (Math.abs(u-111.92)<1.7 && v>67.7 && v<87.3);
+  }
+
+  // Commit the same prepared surface that validated the first shoe
+  // position. No second tile request, coarse frame or late callback.
+  landOnPark(city:ShanghaiScene,origin:Vector3) {
+    const terrain=city.terrain;
+    if (!terrain || terrain.passThrough) return;
+    const feet=terrain.land(origin);
+    if (!terrain.lastLandingSafe || Math.hypot(feet.x-origin.x,feet.z-origin.z)>.55) return;
+    const eye=feet.clone();
+    eye.y+=walker.height;
+    const site='westBundTanks';
+    const walk=BundWalk.forCity(city,site,eye.y);
+    const point=walk.parkLanding(eye,terrain);
+    if (!point || Math.hypot(point[0]-origin.x,point[2]-origin.z)>.55) return;
+    this.active={city,site,walk};
+    return feet.fromArray(point);
   }
 }

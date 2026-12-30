@@ -158,7 +158,10 @@ export class VesselRide {
     const throttle=travelForward(keys);
     const steer=travelLateral(keys)*
       (Number.isFinite(settings.steering)?clamp(settings.steering,.5,1.5):1);
-    nav.step(dt,{throttle,steer,brake:keys.has('brake')});
+    // Neutral holds the last engine order. Opposing commands must stop the
+    // ship, just like overlapping triggers, without cancelling the rudder.
+    const brake=keys.has('brake') || keys.has('forward') && keys.has('back');
+    nav.step(dt,{throttle,steer,brake});
     const {kind,x,z,yaw,speed,targetSpeed,rudder,blocked}=nav;
     const spec=vesselSpecs[kind];
     const power=targetSpeed/(targetSpeed>=0?nav.maxSpeed:-nav.minSpeed);

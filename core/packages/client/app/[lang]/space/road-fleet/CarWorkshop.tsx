@@ -9,7 +9,7 @@ import {useDialogMotion} from '@/hooks/useModalDismiss';
 import {tr} from '@/i18n/tr';
 import {persistItem} from '@/lib/safe-storage';
 import {basePaint,finishes,paintChoice,paintKey,recolor,type Finish} from './paint';
-import {CybercabWorkshop} from '../cybercab/CybercabWorkshop';
+import {VehicleWorkshop} from '../cybercab/CybercabWorkshop';
 import {carNames} from './Garage';
 import {corners,initial,inspection,piece,sections,type Corner,type Piece,type InspectState} from './inspection';
 import type {CarModel,FleetModel,PartId} from './kit';
@@ -17,11 +17,13 @@ import type {showroom} from './showroom';
 import {TrialUI} from './TrialUI';
 import './workshop.css';
 
-type Props = {initialSound?:import('../space-travel-audio').SoundSettings; onSound?:(settings:import('../space-travel-audio').SoundSettings)=>void; model:CarModel; onClose:()=>void; standalone?:boolean};
+type Props = {initialSound?:import('../space-travel-audio').SoundSettings; onSound?:(settings:import('../space-travel-audio').SoundSettings)=>void; model:CarModel|'motorcycle'; onClose:()=>void; standalone?:boolean};
 type Studio = Awaited<ReturnType<typeof showroom>>;
 
 export function CarWorkshop({model,...props}:Props) {
-  return model==='cybercab'?<CybercabWorkshop {...props}/>:<Workshop key={model} model={model} {...props}/>;
+  return model==='cybercab'||model==='motorcycle'
+    ?<VehicleWorkshop key={model} motorcycle={model==='motorcycle'} {...props}/>
+    :<Workshop key={model} model={model} {...props}/>;
 }
 
 function Workshop({model,onClose,standalone,initialSound,onSound}:Props & {model:FleetModel}) {

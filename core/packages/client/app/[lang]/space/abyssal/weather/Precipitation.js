@@ -81,7 +81,7 @@ void main(){
   float fall = mod(h.z * uBox.y + uTime * vy, uBox.y);
   vec3 wp;
   wp.y = anchor.y + uBox.y * 0.55 - fall;
-  // All six vertices share the same centre. Skip the curtain noise and roof
+  // All four vertices share the same centre. Skip the curtain noise and roof
   // survey for inactive or submerged drops before expanding their quads.
   if (uCity > 0.5 && (live == 0.0 || wp.y <= uSeaLevel - 0.5)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -127,9 +127,15 @@ void main(){
   // Rain arrives in curtains, not as a uniform field. A slow noise sheet
   // drifting downwind gates whole swathes of the box, which is most of what
   // sells a squall — and it means the near field breathes as gusts pass.
-  vec2 curtainUv = (wp.xz - uWindDir * uTime * 9.0) * 0.0055;
-  float curtain = fbm2Tiled(curtainUv, 64.0, 3) * 0.5 + 0.55;
-  curtain = smoothstep(0.30, 0.72, curtain + uRain * 0.35);
+  // vnoise2Tiled interpolates non-negative hashes. Once even the minimum
+  // reaches the upper edge, all three noise octaves would return the same mask.
+  float curtain = 1.0;
+  float rainBias = uRain * 0.35;
+  if (0.55 + rainBias < 0.72) {
+    vec2 curtainUv = (wp.xz - uWindDir * uTime * 9.0) * 0.0055;
+    float field = fbm2Tiled(curtainUv, 64.0, 3) * 0.5 + 0.55;
+    curtain = smoothstep(0.30, 0.72, field + rainBias);
+  }
 
   // fade at the box edges and kill anything that has fallen into the sea
   float edge = 1.0 - smoothstep(uBox.x * 0.72, uBox.x, length(wp.xz - anchor.xz));
@@ -214,10 +220,10 @@ export class Rain {
     this.U = U;
     const geom = new THREE.InstancedBufferGeometry();
     const quad = new Float32Array([
-      -0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0,
-      -0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0,
+      -0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0,
     ]);
-    const uvs = new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]);
+    const uvs = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
+    geom.setIndex([0, 1, 2, 0, 2, 3]);
     geom.setAttribute('position', new THREE.BufferAttribute(quad, 3));
     geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
 

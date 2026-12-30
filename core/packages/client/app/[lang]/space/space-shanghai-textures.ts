@@ -34,6 +34,13 @@ function variantsFor({ basis, source, textures }: Pack, maxSize: number) {
   return variants;
 }
 
+// Bind only the set to the city's signal. Keep the GLTF parser, decode
+// closure and model reader out of that long-lived event listener.
+function closeBitmaps(owned:Set<ImageBitmap>) {
+  for (const bitmap of owned) bitmap.close();
+  owned.clear();
+}
+
 async function transcode(url: string, variant: Variant, decoder: KTX2Loader, signal: AbortSignal) {
   const response = await fetch(url.slice(0, url.lastIndexOf('/') + 1) + variant.sha256 + '.ktx2', {
     mode: 'same-origin', signal,
@@ -87,6 +94,49 @@ async function transcode(url: string, variant: Variant, decoder: KTX2Loader, sig
 export async function withShanghaiTextures<T>(loader: GLTFLoader, renderer: THREE.WebGLRenderer | undefined,
   signal: AbortSignal, pack: Pack, parse: () => Promise<T>): Promise<T> {
   signal.throwIfAborted();
+  // Texture.dispose() releases WebGL state, not GLTFLoader's ImageBitmaps.
+  // Only own uncached images from this parser, never shared loaders, HTML
+  // images or KTX2 textures. A failed compact parse can retry on this signal.
+  const decode=parse;
+  parse=async ()=>{
+    signal.throwIfAborted();
+    const owned=new Set<ImageBitmap>();
+    const release=closeBitmaps.bind(null,owned);
+    let failed=false;
+    let bound=false;
+    const install:Parameters<GLTFLoader['register']>[0]=parser=>{
+      const images=parser.textureLoader;
+      if (!bound && images instanceof THREE.ImageBitmapLoader && images.load===THREE.ImageBitmapLoader.prototype.load) {
+        bound=true;
+        const load=images.load.bind(images);
+        // Never overwrite a loader supplied to more than one parser.
+        const local:THREE.ImageBitmapLoader=Object.create(images);
+        parser.textureLoader=local;
+        local.load=(url,done,progress,error)=>{
+          if (THREE.Cache.enabled) return load(url,done,progress,error);
+          return load(url,bitmap=>{
+            if (!THREE.Cache.enabled) {
+              if (failed || signal.aborted) bitmap.close();
+              else owned.add(bitmap);
+            }
+            done?.(bitmap);
+          },progress,error);
+        };
+      }
+      return {name:'ShanghaiOwnedBitmaps'};
+    };
+    loader.register(install);
+    signal.addEventListener('abort',release,{once:true});
+    try { return await decode(); }
+    catch (error) {
+      failed=true;
+      signal.removeEventListener('abort',release);
+      release();
+      throw error;
+    } finally {
+      loader.unregister(install);
+    }
+  };
   // A sealed offline player can use the original WebP files directly.
   // Its strict script policy forbids the Basis worker's dynamic JS compiler.
   if (process.env.NEXT_PUBLIC_SPACE_BASIS === '0' || !pack.basis || !renderer ||

@@ -1,6 +1,6 @@
 import { ArrowDown, Bike, Motorbike, ChevronDown, ChevronRight, Compass, CarFront, Drone, Footprints, House, Pause, Play, RotateCcw, ScanEye, Ship, Waves } from '@app-foundation/icons/lucide';
 import type { CruiseView } from './space-shanghai-sailing';
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from 'react';
 import { GlassTabBar } from '@cuberoot/app-ui/appearance';
 import { useMediaQuery } from '@/hooks/useIsMobile';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
@@ -15,9 +15,28 @@ import { isTourStart, walkTours, type TourStart } from './space-bund-trails';
 import { bundPathGroups, bundPathTours, isBundPath } from './space-bund-paths';
 import { buildingStarts } from './space-bund-walk';
 import type { FlightAction, FlightPlan } from './space-bund-drone';
-import { localStops, rideSpeedDigits, stops, type RideInfo, type RideAction } from './space-bund-journey';
+import { localStops, stops, type RideInfo, type RideAction } from './space-bund-journey';
 
 export { travelModes, type TravelMode } from './space-travel-modes';
+
+export function PerspectiveChoices({follow,select,expanded=false}:{
+  follow:boolean; select:(follow:boolean)=>void; expanded?:boolean;
+}) {
+  const third=tr({zh:'跟随',en:'Follow'});
+  const first=tr({zh:'第一人称（POV）',en:'First person'});
+  const label=tr({zh:'视角',en:'Camera view'});
+  // Moving focus off the canvas releases all movement keys. Pointer users
+  // should be able to change perspective without lifting off the throttle.
+  return <div className="space-perspective" aria-keyshortcuts="V"
+    onPointerDownCapture={e=>{if (!expanded) e.preventDefault();}}>
+    {expanded && <span>{label} <kbd>V</kbd></span>}
+    <LiquidGlassChips<'follow'|'pov'> ariaLabel={label} value={follow?'follow':'pov'}
+      items={[
+        {value:'follow',label:third,title:tr({zh:'跟随视角，按 V 切换',en:'Follow view (V)'})},
+        {value:'pov',label:expanded ? first : 'POV',title:tr({zh:'第一人称（POV），按 V 切换',en:'First person POV (V)'})},
+      ]} onChange={key=>select(key==='follow')}/>
+  </div>;
+}
 
 export function CruiseChoices({ view, select }: { view: CruiseView; select: (view: CruiseView) => void }) {
   const compact = useMediaQuery('(max-width: 480px), (max-height: 465px)');
@@ -185,7 +204,8 @@ export function WalkTours({current, select, disabled}: {
   </section>;
 }
 
-export function RideControls({ride, bike, motorcycle, action, dismount}: {
+export function RideControls({ride, speedRef, bike, motorcycle, action, dismount}: {
+  speedRef: RefCallback<HTMLSpanElement>;
   ride: RideInfo; bike:boolean; motorcycle:boolean; action:(key:RideAction)=>void; dismount:()=>void;
 }) {
   const {speed,stop,metres,auto,end,reverse,free}=ride;
@@ -199,7 +219,7 @@ export function RideControls({ride, bike, motorcycle, action, dismount}: {
       ariaLabel={tr({zh:'途经地点',en:'Route stops'})} valueText={tr(stops[stop])}
       items={localStops(stop).map(value=>({value,label:tr(stops[value])}))}
       onChange={action} />}
-    <span className="space-trip-meter">{rideSpeedDigits(ride)} km/h</span>
+    <span className="space-trip-meter" ref={speedRef}/>
     {motorcycle && ride.motor && <span className="space-trip-meter">
       {ride.motor.gear === 0 ? 'N' : tr({zh:ride.motor.gear+' 挡',en:'Gear '+ride.motor.gear})} {ride.motor.rpm} rpm
     </span>}
@@ -213,8 +233,8 @@ export function RideControls({ride, bike, motorcycle, action, dismount}: {
     </button>
     <button className="space-control" onClick={()=>action('turn')}><RotateCcw size={14}/>{tr({zh:'掉头',en:'Turn around'})}</button>
     <button className="space-control" onClick={()=>action('centre')}>{tr({zh:'看前方',en:'Face forward'})}</button>
-    {!bike && <button className="space-control" aria-keyshortcuts="V" onClick={()=>action('camera')}>
-      {ride.chase ? motorcycle ? tr({zh:'骑手视角',en:'Rider view'}) : tr({zh:'切回座舱',en:'Cabin view'}) : tr({zh:'跟车视角',en:'Chase view'})} <kbd>V</kbd>
+    {!bike && !motorcycle && <button className="space-control" aria-keyshortcuts="V" onClick={()=>action('camera')}>
+      {ride.chase ? tr({zh:'切回座舱',en:'Cabin view'}) : tr({zh:'跟车视角',en:'Chase view'})} <kbd>V</kbd>
     </button>}
     <button className="space-control" aria-keyshortcuts="R" onClick={()=>action('recover')}>{tr({zh:'回到路面',en:'Return to road'})} <kbd>R</kbd></button>
     <button className="space-control" onClick={dismount}>{tr({zh:'下车',en:'Get off'})}</button>
@@ -233,8 +253,8 @@ export function FlightControls({city, plan, action}: {
     {city && <button className="space-control" aria-pressed={circling} onClick={()=>action('circle')}>
       {circling ? <Pause size={14}/> : <RotateCcw size={14}/>}{circling ? tr({zh:'悬停',en:'Hover'}) : tr({zh:'环绕航拍',en:'Orbit landmark'})}
     </button>}
-    <button className="space-control" onClick={()=>action('down')}><ArrowDown size={14}/>{tr({zh:'俯瞰',en:'Look down'})}</button>
-    <button className="space-control" onClick={()=>action('horizon')}><ScanEye size={14}/>{tr({zh:'平视',en:'Level'})}</button>
+    <button className="space-control" aria-keyshortcuts="B" onClick={()=>action('down')}><ArrowDown size={14}/>{tr({zh:'俯瞰',en:'Look down'})} <kbd>B</kbd></button>
+    <button className="space-control" aria-keyshortcuts="C" onClick={()=>action('horizon')}><ScanEye size={14}/>{tr({zh:'平视',en:'Level'})} <kbd>C</kbd></button>
     <button className="space-control" onClick={()=>action('home')}><House size={14}/>{tr({zh:'返航',en:'Return to launch'})}</button>
   </div>;
 }
@@ -242,14 +262,15 @@ export function FlightControls({city, plan, action}: {
 export function RideHelp({bike, motorcycle}:{bike:boolean; motorcycle:boolean}) {
   return <>
     {bike ? tr({zh:'W 蹬车。',en:'W pedals. '}) : motorcycle
-      ? tr({zh:'W 加油，车身随速度压弯。V 切换骑手和跟车视角。',en:'W opens the throttle. The bike leans as you turn. V switches between rider and chase views. '})
-      : tr({zh:'W 加速，V 切换座舱和跟车视角。',en:'W accelerates. V switches between cabin and chase views. '})}
+      ? tr({zh:'W 加油，车身随速度压弯。',en:'W opens the throttle. The bike leans as you turn. '})
+      : tr({zh:'按住 W 或屏幕上的前进按钮加速。V 切换座舱和跟车视角。',en:'Hold W or the on-screen forward button to accelerate. V switches between cabin and chase views. '})}
+    {(bike || motorcycle) && tr({zh:'V 切换跟随和第一人称（POV）视角。',en:'V switches between follow and first person (POV). '})}
     {tr({
-      zh:'A 和 D 转向。按住 S 刹车，停稳后继续按住可后退。方向键或拖动画面环顾，C 看前方，T 掉头，R 回到路面。按住空格制动。F 切换定速，导览时可暂停或继续。按 WASD 接管导览。在空旷处停稳后按 E 下车。Esc 退出。',
-      en:'A and D steer. Hold S to brake and keep holding to reverse once stopped. Use the arrow keys or drag to look around. C faces forward, T turns around and R returns to the road. Hold Space to brake. F toggles cruise control or pauses and resumes a tour. Use WASD to take over a tour. Stop in a clear spot, then press E to get off. Esc exits.',
+      zh:'A 和 D 转向。松开 W，按住 S 或屏幕上的后退按钮刹车，停稳后继续按住可倒车。同时按住 W 和 S 只会制动。方向键或拖动画面环顾，C 看前方，T 掉头。仍受阻时可转向挪车，或按 R 回到路面。按住空格制动。F 切换定速，导览时可暂停或继续。按 WASD 接管导览。在空旷处停稳后按 E 下车。Esc 退出。',
+      en:'A and D steer. Release W and hold S or the on-screen reverse button to brake. Keep holding after stopping to reverse. Holding W and S together applies the brakes. Use the arrow keys or drag to look around. C faces forward and T turns around. If stuck, steer as you move or press R to return to the road. Hold Space to brake. F toggles cruise control or pauses and resumes a tour. Use WASD to take over a tour. Stop in a clear spot, then press E to get off. Esc exits.',
     })}
     <br/>
-    {tr({zh:'手柄用 RT 加速，LT 刹车，停稳后继续按住 LT 可倒车。A 切换定速或导览，B 停车，X 下车。',en:'On a controller, RT accelerates and LT brakes. Hold LT after stopping to reverse. A toggles cruise or the tour, B stops and X lets you get off. '})}
-    {!bike && tr({zh:'Y 切换视角。',en:'Y switches views.'})}
+    {tr({zh:'手柄按住 RT 加速。松开 RT，按住 LT 刹车，停稳后继续按住可倒车。两个扳机同时按住只会制动。A 切换定速或导览，B 停车，X 下车。',en:'On a controller, hold RT to accelerate. Release RT and hold LT to brake. Keep holding after stopping to reverse. Holding both triggers applies the brakes. A toggles cruise or the tour, B stops and X lets you get off. '})}
+    {tr({zh:'Y 切换视角。',en:'Y switches views.'})}
   </>;
 }

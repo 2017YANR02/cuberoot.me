@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="color-scheme" content="light dark">
+  <title>上海黄浦江项目进度</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./board.css">
+  <script defer src="./ledger.js"></script>
+  <script defer src="./sites.js"></script>
+  <script defer src="./board.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="mast">
+      <h1>上海黄浦江<span>项目进度</span></h1>
+      <div class="meta"><span id="batch"></span><span id="rollout"></span><time id="updated"></time><a id="game">进入上海 ↗</a></div>
+    </div>
+    <p id="goal"><strong>第一阶段</strong>　<span id="mission"></span></p>
+  </header>
+  <main>
+    <div class="toolbar">
+      <nav aria-label="查看范围" id="sections">
+        <a href="#work">功能验收</a>
+        <a href="#places">地理分区</a>
+      </nav>
+      <div class="find">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m12.5 12.5 5.5 5.5"/></svg>
+        <input id="query" type="search" placeholder="搜索功能或地点" autocomplete="off" aria-label="搜索功能或地点">
+      </div>
+    </div>
+    <div id="filter" role="group" aria-label="按状态筛选"></div>
+    <div class="split">
+      <section class="work" aria-labelledby="list-title">
+        <div class="caption">
+          <h2 id="list-title"></h2><span id="scope" aria-live="polite"></span>
+        </div>
+        <div id="rows"></div>
+      </section>
+      <div class="side">
+        <section id="panel" aria-labelledby="detail-title" hidden></section>
+        <section id="map" aria-labelledby="map-title">
+          <div class="caption">
+            <h2 id="map-title">两岸分区</h2><div class="caption-actions"><button id="map-fullscreen" type="button" aria-controls="map" aria-expanded="false" title="放大右侧地图">全屏地图</button><a id="atlas">打开游戏地图 ↗</a></div>
+          </div>
+          <div id="chart"></div>
+          <p id="map-hint">点击色块查看进度，放大可查看相邻小区块</p>
+        </section>
+      </div>
+    </div>
+    <footer>
+      <p id="deferred"></p>
+      <details>
+        <summary>统计方式与验收标准</summary>
+        <p>按本轮的独立任务计数。仅列出本次已知工作，不按历史勾选数、相机数量或资源数量估算整座城市的完成率。区块独立评估，进入场景不代表建筑已验收。</p>
+        <dl id="key"></dl>
+        <p>交付条件包括两端各自有效移动满 900 秒，画面和声音正常，重大卡死、跳层、穿模、跳错地点等问题修复后有实测记录。暂停、转场和后台时间不计入有效时长。</p>
+        <p>每次核对结果后更新看板。色块表示项目验收范围，沿游戏地图的道路和岸线划分。未着色处不计入进度。未接入的设备和未测区域不计通过。</p>
+      </details>
+      <div id="links"></div>
+    </footer>
+  </main>
+  <noscript>需要启用 JavaScript 才能筛选进度。也可直接查看项目跟踪文档。</noscript>
+</body>
+</html>

@@ -114,7 +114,9 @@ export CUBEROOT_BLENDER="$HOME/Applications/Blender 5.3.1.app/Contents/MacOS/Ble
 | [客房内步行](http://localhost:3000/zh/space?shanghai=regentRoom&travel=walk) | 按 WASD 行走，按方向键或拖动环顾，低头看身体。「步行起点」切换样板房、套房、餐厅、上海大厦、桥面和纪念塔等。不同客房和楼层从起点菜单进入 |
 | [在黄浦路骑车](http://localhost:3000/zh/space?shanghai=regentDoor&travel=bike) | W 蹬车，A、D 转向，空格制动，F 切换定速。拖动或用方向键看两侧 |
 | [从外白渡桥乘车](http://localhost:3000/zh/space?shanghai=waibaiduNorth&travel=car) | 默认乘坐 Cybercab。按空格制动，F 切换定速，C 回正，T 掉头，E 下车。可自由驾驶或加入沿江导览 |
-| [无人机](http://localhost:3000/zh/space?shanghai=regentSky&travel=drone)和[低空航拍](http://localhost:3000/zh/space?shanghai=regentSky&travel=flyby) | WASD 平移，E 或 R 上升，Q 或 F 下降，拖动或用方向键转镜头，滚轮变焦。空格启动或暂停低空航线。默认速度下约 71 秒，从纪念塔绕过外白渡桥，经过俄罗斯总领事馆，最后升到丽晶上空。「环绕航拍」从高处环绕河口。V 俯瞰，C 平视，H 恢复此次起飞点、朝向和焦距 |
+| [无人机](http://localhost:3000/zh/space?shanghai=regentSky&travel=drone)和[低空航拍](http://localhost:3000/zh/space?shanghai=regentSky&travel=flyby) | WASD 平移，E 或 R 上升，Q 或 F 下降，拖动或用方向键转镜头，滚轮变焦。空格启动或暂停低空航线。默认速度下约 71 秒，从纪念塔绕过外白渡桥，经过俄罗斯总领事馆，最后升到丽晶上空。「环绕航拍」从高处环绕河口。键盘 B 俯瞰，C 或手柄 RB 平视，H 返航 |
+
+骑车、骑摩托车或操控无人机时，在速度旁点「跟随」或「POV」，也可以按键盘 V 或手柄 Y。跟随视角能看见骑手或机身，第一人称（POV）从骑手眼睛或无人机镜头向前看。默认使用 POV，各模式分别记住选择。遇到遮挡时跟随镜头会收近，离开后自动恢复。[查看三组视角对比](progress/index.html#work/pov)。
 
 按 I 进入沉浸模式。在桌面浏览器里按 M 或点「鼠标环顾」后，移动鼠标即可转向。M 或 Esc 释放鼠标。浏览器未允许锁定指针时，仍可拖动环顾。U 隐藏或显示操作，P 在本机保存带地图署名的 PNG。Esc 依次关闭设置、恢复操作和退出当前模式。
 
@@ -132,7 +134,7 @@ export CUBEROOT_BLENDER="$HOME/Applications/Blender 5.3.1.app/Contents/MacOS/Ble
 | --- | --- | --- | --- |
 | 仰望 U9 Xtreme | [海鸥丽晶门前](http://localhost:3000/zh/space?shanghai=regentEntrance&travel=u9x) | [车身和四电机](http://localhost:3000/zh/space?vehicle=u9x) | [直线试车](http://localhost:3000/zh/space?vehicle=u9x&track=straight) |
 | 约翰迪尔 6R 185 | [油罐花径附近](http://localhost:3000/zh/space?shanghai=tankMeadow&travel=tractor) | [直列六缸和后悬挂](http://localhost:3000/zh/space?vehicle=tractor) | [空载](http://localhost:3000/zh/space?vehicle=tractor&track=straight)、[挂 900 公斤后配重](http://localhost:3000/zh/space?vehicle=tractor&track=weighted) |
-| 摩托车 | [西岸骑行](http://localhost:3000/zh/space?shanghai=tankMeadow&travel=motorcycle) | 可切换骑手和跟车视角 | 仅在城市骑行 |
+| 摩托车 | [西岸骑行](http://localhost:3000/zh/space?shanghai=tankMeadow&travel=motorcycle) | 跟随和第一人称（POV） | 仅在城市骑行 |
 
 上海乘车时点「换车或拆解」。在装配台切分组、选具体零件、分解或单独拆下。切组保留拆装进度，「还原整车」重置装配。进入试车场时使用可行驶的整车，试车结束按 Esc 回到装配台。后配重可单独挂上或卸下试车。换漆在本机保存。直接打开装配台和试车场时无需先加载上海。
 
@@ -204,7 +206,7 @@ cd core && pnpm space:batch --asset shanghai --preview-camera jinmaoBase
 
 修改 `lujiazuiSites` 的生成器、底图或标牌字库后，在仓库根运行 `node design/space/scripts/shanghai-preview.mjs` 更新远景。发布新版本时同步修改文件名的日期和加载路径，保留旧页面引用的版本。检查对应机位的昼夜、远近切换和室内步行。生成器只读公开地图和程序化模型，不能覆盖 Blender 工程。
 
-2026-12-28 本机上海导出为 4,155,111,208 字节。分片包含 1,208 个近景区块，首批 Meshopt 基础层为 133,106,188 字节。另有清单、贴图、地图和通用资源，后续加载的区块取决于镜头与玩家位置。重新导出后在仓库根目录依次运行以下命令。
+2026-12-29 本机上海导出为 4,152,134,200 字节。分片包含 1,226 个近景区块，首批 Meshopt 基础层为 114,845,030 字节。另有清单、贴图、地图和通用资源，后续加载的区块取决于镜头与玩家位置。重新导出后在仓库根目录依次运行以下命令。
 
 ```sh
 node design/space/scripts/shanghai-stream.mjs build
@@ -215,6 +217,8 @@ node design/space/scripts/shanghai-stream.mjs manifest
 ```
 
 `build` 从当前导出生成 `.local-data/space/shanghai-stream/` 并复核几何。旧库需更新清单时运行 `node design/space/scripts/shanghai-stream.mjs refresh-manifest`，然后依次执行 `plan`、`sync`、`verify`。`plan` 只比较差异。`sync` 补齐内容变化的对象并在最后替换本机 `public/assets/space/shanghai-stream/index.json`。旧对象保留给已打开的页面。分片失败时尝试备用基础层或同源标准场景，避免自动读取整座城市的原始 GLB。要复核完整 GLB，可在本地开发环境设置 `NEXT_PUBLIC_SPACE_STREAMING=0`。
+
+同一批修改底图和模型时，参考[楼高核对方法](references/shanghai-height-estimates-20261229.md)。把新版 `huangpu.json` 和 `SOURCE.json` 放入 `.local-data/space/shanghai-stage/shanghai-v1/`，仅本批的 `build`、`refresh-manifest`、`plan` 和 `sync` 同时设置 `CUBEROOT_SPACE_STAGE=1`、`CUBEROOT_SPACE_STAGE_MAP=1`。先检查清单和底图散列，更新后取消这两个变量再运行 `verify` 和 `manifest`，核对本机网页实际使用的文件。只换模型时不要启用地图暂存开关。
 
 `manifest` 读取分片索引和 `shanghai.json`，更新 `design/space/references/shanghai-resource-manifest-20261227.json`。按 `sites[].id` 查找网格归属、轮廓、近远景、碰撞、音频及资料来源。`null` 表示未核实，`observed` 只表示事后读取到的工程哈希。运行 `node design/space/scripts/shanghai-stream.mjs audit-manifest .tmp/scratch/<独立目录>` 可单独生成审查副本。
 

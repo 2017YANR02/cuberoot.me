@@ -35,7 +35,11 @@ xcrun swiftc -parse-as-library -swift-version 5 -O -target arm64-apple-macos15.0
     "$sourceDir"/*.swift -o "$app/Contents/MacOS/CubeSpace"
 node "$sourceDir/icon.mjs" "$stage/Space.iconset"
 iconutil -c icns "$stage/Space.iconset" -o "$app/Contents/Resources/Space.icns"
+cp "$sourceDir/benchmark/soak.js" "$app/Contents/Resources/"
 node "$game/build.mjs" "$app/Contents/Resources/World" --assets
+# APFS also clones mode bits. None of the game assets are executables.
+# Keep owner-only assets private and leave the source files untouched.
+find "$app/Contents/Resources" -type f -exec chmod a-x {} +
 # APFS clonefile may inherit Finder attributes. Remove these only on the copy.
 xattr -dr com.apple.FinderInfo "$app" 2>/dev/null || true
 xattr -dr com.apple.ResourceFork "$app" 2>/dev/null || true

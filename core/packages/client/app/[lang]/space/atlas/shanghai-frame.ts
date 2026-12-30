@@ -58,17 +58,26 @@ export function shanghaiFrame([lon, lat]: AtlasFocus, scenes: readonly AtlasScen
 }
 
 export function placeLabels(groups: SceneGroup[], zoom: number, project: Project, view: View) {
-  const points = groups.map(group => project(group.focus));
+  const anchors = groups.map(group => project(group.focus));
+  const points = anchors.slice();
+  const top = view.top + 24, bottom = view.bottom - 24;
   return groups.map((group, i) => {
     let offsetY = zoom < 3 ? 32 : 0;
-    if (zoom >= 14 && group.scenes.length === 1) {
+    const p = points[i];
+    const edge = p.y < top || p.y > bottom;
+    if (group.scenes.length === 1 && (zoom >= 14 || edge)) {
       // Reserve unplaced labels at their real coordinates as well. A later
       // label can always stay put if neither side of its pin has room.
-      const p = points[i];
-      for (const offset of [64, -64]) {
+      // A neighbouring pin can land under the dock even at cluster zoom.
+      // Keep its geographic anchor and move only the label in stable steps.
+      const step = p.y > bottom ? -64 : 64;
+      const offsets = edge ? [step, 2 * step, 3 * step, 4 * step] : [64, -64];
+      for (const offset of offsets) {
         const y = p.y + offset;
-        if (y - 24 < view.top || y + 24 > view.bottom) continue;
+        if (y < top || y > bottom) continue;
         if (points.some((q, j) => j !== i && Math.abs(q.x - p.x) < 164 && Math.abs(q.y - y) < 56)) continue;
+        // A displaced label still owns the 44 px target at its original pin.
+        if (anchors.some((q, j) => j !== i && Math.abs(q.x - p.x) < 100 && Math.abs(q.y - y) < 46)) continue;
         offsetY = offset;
         points[i] = { x: p.x, y };
         break;

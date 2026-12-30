@@ -85,6 +85,10 @@ float heightProfile(float h, float type) {
   float fallTo = mix(0.38, 0.95, t);     // and where nothing is left
   float lo = smoothstep(0.0, rise, h) * (1.0 - smoothstep(fallFrom, fallTo, h));
 
+#ifdef CLOUD_DARK_LUT
+  // At type <= 0.5 the tower mix below has exactly zero weight.
+  if (type <= 0.5) return lo;
+#endif
   // column that punches the whole deck and flares into an anvil
   float tower = smoothstep(0.0, 0.04, h) * (1.0 - smoothstep(0.88, 1.0, h));
   float anvil = smoothstep(0.58, 0.74, h) * (1.0 - smoothstep(0.90, 1.0, h));
@@ -170,6 +174,12 @@ float cloudDensity(vec3 p, float h, float detail) {
   float hs = h - wm.z;
   if (hs <= 0.0 || hs >= 1.0) return 0.0;
 
+  // The normalised shape cannot exceed one. Reject empty layers before
+  // fetching the two 3D volumes, with a small margin for shader rounding.
+  float profile = heightProfile(hs, type);
+  float threshold = mix(0.99, 0.20, pow(cov, 0.67));
+  if (profile + 0.00001 < threshold) return 0.0;
+
   vec3 uvw = q / uCloudScaleM;
   uvw.y *= uCloudAspect;
   // Scattered cloud slices the top few percent of the shape field, and the
@@ -184,7 +194,7 @@ float cloudDensity(vec3 p, float h, float detail) {
   // Schneider's dilation: widen the perlin-worley field by its own fbm so the
   // billows stay connected instead of breaking into popcorn
   float base = remap(shape.r, fbmLow * 0.92 - 1.0, 1.0, 0.0, 1.0);
-  base *= heightProfile(hs, type);
+  base *= profile;
   gShapeR = max(gShapeR, shape.r);
   gBase = max(gBase, base);
 
@@ -196,7 +206,7 @@ float cloudDensity(vec3 p, float h, float detail) {
   // blob that small is a rounded box that no amount of erosion can rescue. The
   // gamma keeps both endpoints exact and gets off the tail quickly, so light
   // coverage means a few real cumulus rather than a field of bricks.
-  float d = remap(base, mix(0.99, 0.20, pow(cov, 0.67)), 1.0, 0.0, 1.0);
+  float d = remap(base, threshold, 1.0, 0.0, 1.0);
   if (d <= 0.0) return 0.0;
 
   // A cloud is not a soft blob: liquid water content ramps up fast just inside
@@ -411,6 +421,12 @@ vec4 marchClouds(vec3 ro, vec3 rd, float rayJitter, vec3 sunColor, out vec4 diag
   // pixel wide anyway.
   float nearFine = clamp(thickness * 0.005, 22.0, 48.0);
 
+#ifdef CLOUD_DARK_LUT
+  // The atmosphere LUTs reach exact black below the horizon. Test them
+  // separately so twilight and aerial views retain every non-zero contribution.
+  bool hasSun = any(notEqual(sunColor, vec3(0.0)));
+  bool hasSky = any(notEqual(gAmbBottom, vec3(0.0))) || any(notEqual(gAmbTop, vec3(0.0)));
+#endif
   float mu = dot(rd, uSunDir);
   vec3 scatter = vec3(0.0);
   float transmittance = 1.0;
@@ -476,7 +492,12 @@ vec4 marchClouds(vec3 ro, vec3 rd, float rayJitter, vec3 sunColor, out vec4 diag
       // Once the cloud in front has eaten most of the light, nothing behind it
       // is resolvable, so the light march can drop to a couple of taps.
       int ls = transmittance > 0.25 ? uLightSteps : 2;
+#ifdef CLOUD_DARK_LUT
+      vec3 lum = vec3(0.0);
+      if (hasSun) lum = sampleLight(p, mu, sunColor, dens, rayJitter, ls);
+#else
       vec3 lum = sampleLight(p, mu, sunColor, dens, rayJitter, ls);
+#endif
       // Ambient: sky from above, ocean-tinted bounce from below, attenuated by
       // how deep inside the deck we are — that vertical gradient is what gives
       // a cloud its dark base and bright shoulders.
@@ -486,6 +507,9 @@ vec4 marchClouds(vec3 ro, vec3 rd, float rayJitter, vec3 sunColor, out vec4 diag
       // relief is all there in the geometry, but nothing shades it. Two coarse
       // taps are enough, because what matters is the difference between a
       // sample under two hundred metres of cloud and one under two kilometres.
+#ifdef CLOUD_DARK_LUT
+      if (hasSky) {
+#endif
       float above = 0.0;
       {
         float span = max(uCloudTop - uCloudBottom, 200.0);
@@ -497,6 +521,9 @@ vec4 marchClouds(vec3 ro, vec3 rd, float rayJitter, vec3 sunColor, out vec4 diag
 
       vec3 amb = mix(gAmbBottom, gAmbTop, h);
       lum += amb * mix(0.55, 1.0, h) * mix(0.16, 1.0, skyVis);
+#ifdef CLOUD_DARK_LUT
+      }
+#endif
       lum += lightningGlow(p + center);
       lum += uAmbientFlash * uLightningColor * 0.25;
 
@@ -631,10 +658,15 @@ export class Clouds {
     this.screenPass = new FullScreenPass(CLOUD_ENV_FRAG, {
       ...this.shared,
       uCamPos: this.U.uCamPos,
-      uInvViewProj: this.U.uInvViewProj,
+      uInvViewProj: { value: new THREE.Matrix4() },
       uDetailFade: { value: new THREE.Vector3(9000, 34000, 95000) },
     }, { name: 'cloudScreen', defines: { SCREEN_SPACE: 1 } });
     this.screenRT = makeRT(1, 1, { name: 'cloudScreen' });
+    this.screenTransform = new THREE.Matrix4();
+    this.rayProjection = new THREE.Matrix4();
+    this.rayOrigin = new THREE.Vector3();
+    this.rayAt = -Infinity;
+    this.corner = new THREE.Vector4();
 
     this.setQuality(quality);
   }
@@ -649,16 +681,53 @@ export class Clouds {
     this.envRT.texture.wrapS = THREE.RepeatWrapping;
   }
 
-  update(time, width, height, refreshEnvironment) {
+  // Project this view's rays into the last cloud image. Reject the whole
+  // image on disocclusion rather than smearing the border during a turn.
+  reproject(camera, time) {
+    if (time < this.rayAt || time - this.rayAt >= .12 ||
+        this.rayOrigin.distanceToSquared(this.U.uCamPos.value) > 4) return false;
+    const m = this.screenTransform.copy(camera.matrixWorld).setPosition(0, 0, 0)
+      .multiply(camera.projectionMatrixInverse).premultiply(this.rayProjection);
+    for (let y = -1; y <= 1; y += 2) for (let x = -1; x <= 1; x += 2) {
+      const p = this.corner.set(x, y, 0, 1).applyMatrix4(m);
+      if (Math.max(Math.abs(p.x), Math.abs(p.y)) > .985 * p.w) return false;
+    }
+    return true;
+  }
+
+  update(time, width, height, refreshEnvironment, maxWidth = 900, camera = null) {
     const s = this.shared;
     s.uCloudTime.value = time;
     const thickness = Math.max(s.uCloudTop.value - s.uCloudBottom.value, 200);
     s.uCloudAspect.value = THREE.MathUtils.clamp(s.uCloudScaleM.value / (thickness * 4.4), 0.8, 1.7);
-    const scale = Math.min(0.5, 900 / width);
-    this.screenRT.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
     if (s.uCoverage.value > 0) {
-      this.screenPass.render(this.renderer, this.screenRT);
+      // Keep the daylight shader's original arithmetic through twilight.
+      // Only the dark variant may skip zero-valued lighting lookups.
+      const dark = s.uSunDir.value.y <= -0.12;
+      this.screenPass.define('CLOUD_DARK_LUT', dark);
+      this.envPass.define('CLOUD_DARK_LUT', dark);
+      // Reserve a small margin for head motion without reducing ray density.
+      // Lightning lives inside the volume and must never be cached.
+      const reuse = camera && s.uAmbientFlash.value < .001 && s.uCloudBottom.value > this.U.uCamPos.value.y + 400;
+      const pad = reuse ? 1.06 : 1;
+      const scale = Math.min(0.5, maxWidth / width) * pad;
+      const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
+      if (!reuse || w !== this.screenRT.width || h !== this.screenRT.height || !this.reproject(camera, time)) {
+        this.screenRT.setSize(w, h);
+        const transform = this.screenTransform.makeScale(pad, pad, 1);
+        this.screenPass.uniforms.uInvViewProj.value.multiplyMatrices(this.U.uInvViewProj.value, transform);
+        this.screenPass.render(this.renderer, this.screenRT);
+        transform.makeScale(1 / pad, 1 / pad, 1);
+        this.rayAt = reuse ? time : -Infinity;
+        if (reuse) {
+          this.rayProjection.copy(camera.matrixWorldInverse).setPosition(0, 0, 0)
+            .premultiply(camera.projectionMatrix).premultiply(transform);
+          this.rayOrigin.copy(this.U.uCamPos.value);
+        }
+      }
       if (refreshEnvironment) this.envPass.render(this.renderer, this.envRT);
+    } else {
+      this.rayAt = -Infinity;
     }
   }
 

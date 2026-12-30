@@ -22,51 +22,121 @@ function segmentDistance(p: Point, a: Point, b: Point) {
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz);
 }
 
+// One lazily allocated R8 field for the mapped asphalt. Keep it off the
+// exported meshes and release it with the last compiled street material.
+let asphaltField: THREE.DataTexture | undefined;
+let asphaltUsers = 0;
+function asphaltNoise() {
+  const bytes = new Uint8Array(256 * 256);
+  let seed = 0x57a48d6b;
+  for (let i = 0; i < bytes.length; i++) {
+    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+    bytes[i] = seed >>> 24;
+  }
+  const map = new THREE.DataTexture(bytes, 256, 256, THREE.RedFormat);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+  return map;
+}
+
+// Shibu St and both Lujiazui Ring Rd carriageways share coplanar asphalt.
+// Use the same three phase-zero lamps for every receiver, including the wet
+// mirror ray. Axes are the first spans of 1192341094, 10211620 and 1192341089.
+const junctionLights = /* glsl */ `
+  const vec2 shibuCrossing=vec2(5.,-12.);
+  float shibuLight(vec2 p, vec2 falloff) {
+    vec2 east=normalize(vec2(26.5,-1.7)), south=normalize(vec2(-8.2,11.2)), west=normalize(vec2(-48.8,-64.5));
+    vec2 q=p-shibuCrossing;
+    vec3 along=vec3(dot(p,east),dot(p,south),dot(q,west))/34.;
+    vec3 side=vec3(dot(p,vec2(-east.y,east.x)),dot(p,vec2(-south.y,south.x)),dot(q,vec2(-west.y,west.x)))/vec3(5.75,3.,5.75)-.85;
+    vec3 pool=exp(-(along*along*falloff.x+side*side*falloff.y));
+    return max(pool.x,max(pool.y,pool.z));
+  }
+`;
+
 // Meter-scale paving, with subpixel joints and aggregate fading out during flight.
 // Materials stay owned by ShanghaiScene's factory and use its day/night uniform.
 export function shanghaiStreetMaterial(material: MaterialFactory, paving: boolean, lit = false) {
   const m = material(paving ? 0xa7a69a : 0x414746, .025, .93, lit ? .001 : 0);
   const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
+  let asphalt: THREE.DataTexture | undefined;
+  if (!paving) m.addEventListener('dispose', () => {
+    if (!asphalt) return;
+    asphalt = undefined;
+    if (--asphaltUsers === 0) { asphaltField?.dispose(); asphaltField = undefined; }
+  });
   m.onBeforeCompile = (shader, renderer) => {
     compile.call(m, shader, renderer);
+    if (!paving) {
+      if (!asphalt) { asphalt = asphaltField ??= asphaltNoise(); asphaltUsers++; }
+      shader.uniforms.streetAggregate = { value: asphalt };
+    }
+    const coords = paving ? 'position.xz' : '(modelMatrix * vec4(position, 1.)).xz';
     shader.vertexShader = 'varying vec2 streetPosition,streetLightUV;\n' + shader.vertexShader;
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nstreetPosition=position.xz; streetLightUV=uv;');
-    shader.fragmentShader = 'varying vec2 streetPosition,streetLightUV;\nfloat streetHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n' + shader.fragmentShader;
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nstreetPosition=${coords}; streetLightUV=uv;`);
+    shader.fragmentShader = 'varying vec2 streetPosition,streetLightUV;\n' + (paving
+      ? 'float streetHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n'
+      : 'uniform sampler2D streetAggregate;\n' + (lit ? junctionLights : '')) + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec2 stoneUV=vec2(streetPosition.x*.992+streetPosition.y*.126,-streetPosition.x*.126+streetPosition.y*.992);
       vec2 cell=stoneUV/vec2(.6,1.2);
       vec2 footprint=max(fwidth(cell),vec2(.0001));
-      float detail=1.-smoothstep(.15,.65,max(footprint.x,footprint.y));
+    ` + (paving ? `      float detail=1.-smoothstep(.15,.65,max(footprint.x,footprint.y));
       vec2 seam=min(fract(cell),1.-fract(cell));
       float joint=1.-smoothstep(.005,.005+max(footprint.x,footprint.y),min(seam.x,seam.y));
       float grainDetail=1.-smoothstep(.1,.6,max(fwidth(stoneUV.x*55.),fwidth(stoneUV.y*55.)));
       float grain=(streetHash(floor(stoneUV*55.))-.5)*grainDetail;
-      diffuseColor.rgb*= ${paving ? '(1.-joint*.22*detail)*(1.+(streetHash(floor(cell))-.5)*.08*detail)' : '1.'} *(1.+grain*.12);
-    `);
+      diffuseColor.rgb*= (1.-joint*.22*detail)*(1.+(streetHash(floor(cell))-.5)*.08*detail) *(1.+grain*.12);
+    ` : `
+      // The two rotated scales resolve aggregate and shallow wear at roughly
+      // 18 mm and 100 mm. Filter along the view ray before fading in flight.
+      vec2 asphaltPixel = footprint * vec2(.6, 1.2);
+      float roadDetail = 1. - smoothstep(.08, .32, max(asphaltPixel.x, asphaltPixel.y));
+      float roadGrit = texture2D(streetAggregate, streetPosition * .215).r - .5;
+      float roadWear = texture2D(streetAggregate, mat2(.033, .021, -.021, .033) * streetPosition).r - .5;
+      float asphaltDelta = roadDetail * (.32 * roadGrit + .14 * roadWear);
+      diffuseColor.rgb *= 1. + asphaltDelta;
+    `));
     if (lit) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       // Analytic irradiance confined to mapped road and walk surfaces. Shared
       // path distance prevents a new bright spot at every vertex.
       float along=streetLightUV.x;
       float a=fract(along+.5)-.5, b=fract(along)-.5;
-      float pools=exp(-a*a*30.-pow(streetLightUV.y-.85,2.)*1.8)+exp(-b*b*30.-pow(streetLightUV.y+.85,2.)*1.8);
+      vec2 edge=streetLightUV.y+vec2(-.85,.85);
+      float pools=exp(-a*a*30.-edge.x*edge.x*1.8)+exp(-b*b*30.-edge.y*edge.y*1.8);
       float resolved=1.-smoothstep(.25,1.3,fwidth(along));
       pools=mix(.22,pools,resolved)*step(-999.,along);
-      totalEmissiveRadiance+=(vec3(.014,.02,.03)+vec3(1.,.67,.38)*pools*${paving ? '.1' : '.14'})*cityNight;
+      ${paving ? '' : `
+      vec2 shibuLocal=streetPosition-vec2(-54.6,2111.1);
+      float shibuMix=0.;
+      if (cityNight>0. && abs(shibuLocal.x)<19. && abs(shibuLocal.y+6.)<20.) {
+        // All overlaps end within 8.18 m of the two nodes. Fade back before the first bend.
+        vec2 delta=shibuLocal-shibuCrossing*clamp(dot(shibuLocal,shibuCrossing)/169.,0.,1.);
+        shibuMix=1.-smoothstep(8.5,13.,length(delta));
+        pools=mix(pools,shibuLight(shibuLocal,vec2(30.,1.8)),shibuMix);
+      }`}
+      totalEmissiveRadiance+=(vec3(.014,.02,.03)+vec3(1.,.67,.38)*pools*${paving ? '.1' : '.14'})*cityNight${paving ? '' : '*(1.+.65*asphaltDelta)'};
     `);
   };
-  m.customProgramCacheKey = () => `${key}-bund-street-${paving}-${lit}`;
+  m.customProgramCacheKey = () => `${key}-bund-street-${paving}-${lit}${paving ? '' : '-asphalt-grain-v1'}`;
   return m;
 }
 
-export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: MaterialFactory,
-  selection: 'bank' | 'retired-channel' | 'retired-shiliupu' | ReadonlySet<string> = 'bank') {
-  const g = new CityGeometry(); g.group.name = 'Central Huangpu illuminated quays';
+type QuaySelection = 'bank' | 'retired-channel' | 'retired-shiliupu' | ReadonlySet<string>;
+export const quayStoneWidth = .75, quayLightWidth = .78;
+
+/** The swimmer and the mesh must agree on both the wall and its openings. */
+export function shanghaiQuaySegments(polygons: ShanghaiPolygon[], selection: QuaySelection = 'bank') {
   // Only the acquired Huangpu ring, inside the photographed central waterfront.
   // Exclude cut edges outside this reach; never illuminate ponds or draw a line
   // across the river. Wall section and concealed warm fixtures are estimates.
   const river = polygons.find(p => p.id === 'way/71118583' && p.kind === 'water');
   const within = ([x, z]: Point) => x > -1500 && x < 450 && z > 700 && z < 2600;
-  if (!river) return g.group;
+  if (!river) return [];
   // Suzhou Creek shares two edges with the Huangpu. They delimit map
   // polygons, not land. Match full edges in either direction, so real
   // corners shared only at an endpoint still receive their quay.
@@ -83,7 +153,7 @@ export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: Mater
     [129,2.096], [130,2.85], [131,2.012], [135,2.065],
     [139,.46], [141,.46], [142,.497], [144,.497],
   ]);
-  const segments = river.points.flatMap((end, i) => {
+  return river.points.flatMap((end, i) => {
     const start = river.points[(i + river.points.length - 1) % river.points.length];
     const span = Math.hypot(end[0] - start[0], end[1] - start[1]);
     const lo = gaps.get(i-1) ?? 0, hi = span - (gaps.get(i) ?? 0);
@@ -100,13 +170,19 @@ export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: Mater
     const top = i > 34 && i <= 78 ? .46 : .95;
     return [{ a: lo ? at(lo) : start, b: hi<span ? at(hi) : end, length: hi-lo, top }];
   });
+}
+
+export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: MaterialFactory,
+  selection: QuaySelection = 'bank') {
+  const g = new CityGeometry(); g.group.name = 'Central Huangpu illuminated quays';
+  const segments = shanghaiQuaySegments(polygons, selection);
   if (!segments.length) return g.group;
   const stone = material(0xb6ac96, .03, .84, .07), light = material(0xffbe68, .05, .55, 2.4);
   for (const { a, b, length, top } of segments) {
     const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(b[0] - a[0], b[1] - a[1]));
     const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
-    g.add(new THREE.BoxGeometry(.75, top+.65, length), stone, [x, (top-.65)/2, z], rotation);
-    g.add(new THREE.BoxGeometry(.78, .12, length), light, [x, top-.17, z], rotation);
+    g.add(new THREE.BoxGeometry(quayStoneWidth, top+.65, length), stone, [x, (top-.65)/2, z], rotation);
+    g.add(new THREE.BoxGeometry(quayLightWidth, .12, length), light, [x, top-.17, z], rotation);
   }
   g.group.userData.segments = segments.length;
   return g.finish();

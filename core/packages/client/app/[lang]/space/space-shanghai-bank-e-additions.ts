@@ -8,6 +8,7 @@ import { bankE07 } from './space-shanghai-bank-e07';
 import { bankE08 } from './space-shanghai-bank-e08';
 import { bankE09 } from './space-shanghai-bank-e09';
 import { bankE10 } from './space-shanghai-bank-e10';
+import { bankE11, bankE12, bankE13 } from './space-shanghai-bank-e-crystal';
 import type { ShanghaiSite } from './space-shanghai-lujiazui';
 
 export const bankEAdditions: ShanghaiSite[] = [
@@ -21,4 +22,7 @@ export const bankEAdditions: ShanghaiSite[] = [
   bankE08,
   bankE09,
   bankE10,
+  bankE11,
+  bankE12,
+  bankE13,
 ];

@@ -7,7 +7,7 @@ import type { Vec3 } from './space-state';
 
 type Track = ReturnType<typeof shanghaiTrafficTracks>[number];
 type Pose = { p: THREE.Vector3; d: THREE.Vector3; roll: number };
-export type Junction = { before: number; after: number; poses: Pose[]; speedSq: number };
+export type Junction = { before: number; after: number; poses: Pose[]; speedSq: number; firstLane?: boolean };
 
 /**
  * A signal is attached to a graph endpoint rather than to a mesh.  This keeps
@@ -106,7 +106,11 @@ export function streetCrossings(roads: ShanghaiRoad[], heights: number[][], trac
 // Directed OSM ways already connected in the traffic graph. Allow a short
 // steering arc only on mapped road segments with room for the sedan's swept
 // footprint. The run on each side (m) and handle/run ratio are estimates.
-const corners: [from: number, to: number, before: number, after: number, ratio?: number][] = [
+const corners: [from: number, to: number, before: number, after: number, ratio?: number, firstLane?: boolean][] = [
+  // Fucheng Road, from Dongchang Road to Shibu Street.
+  [1192341097,1298335698,5,5,0.61], [1126658976,10211620,6,6,0.67],
+  // Shibu Street turns into the lane reserved from its sole approach.
+  [10211620,1192341094,5,16,.70,true],
   // Wuchang, Yangzijiang, Wusong and North Suzhou roads.
   [177594559,1117743237,4.8,4.8,.74], [1117743237,177594559,7,7,.74],
   [1084696953,177579674,5.9,5.9,.64], [177579664,47405756,9.3,9.3,.66], [177579674,47405756,5.9,5.9],
@@ -171,7 +175,7 @@ function ground(pose: Pose, height: ReturnType<typeof roadHeight>, blend: number
 }
 
 function connector(a: Track, b: Track, before: number, after: number, ratio: number, sample: typeof sampleShanghaiTraffic,
-  height?: ReturnType<typeof roadHeight>): Junction | undefined {
+  height?: ReturnType<typeof roadHeight>, firstLane = false): Junction | undefined {
   // A few one-way exits bend again within one car length of the turn.
   // Allow the next segment there only. Keep successive arcs disjoint.
   const endLimit = b.offset ? b.distances[1] : b.distances[2] ?? b.distances[1];
@@ -179,7 +183,7 @@ function connector(a: Track, b: Track, before: number, after: number, ratio: num
       after >= endLimit || !a.points.at(-1)!.equals(b.points[0])) return;
   const start = new THREE.Vector3(), end = new THREE.Vector3(), entry = new THREE.Vector3(), exit = new THREE.Vector3();
   sample(a,a.length-before,start,entry);
-  sample(b,after,end,exit);
+  sample(b,after,end,exit,firstLane ? 0 : undefined);
   const length = before+after, handle = .5*length*ratio;
   const curve = new THREE.CubicBezierCurve3(start,start.clone().addScaledVector(entry,handle),
     end.clone().addScaledVector(exit,-handle),end);
@@ -201,7 +205,7 @@ function connector(a: Track, b: Track, before: number, after: number, ratio: num
     }
     poses.push(pose);
   }
-  if (peak > 0) return { before, after, poses, speedSq: 3 * (length/steps)**2 / peak };
+  if (peak > 0) return { before, after, poses, firstLane, speedSq: 3 * (length/steps)**2 / peak };
 }
 
 export function bundJunctions(roads: ShanghaiRoad[], tracks: Track[], sample: typeof sampleShanghaiTraffic) {
@@ -217,7 +221,8 @@ export function bundJunctions(roads: ShanghaiRoad[], tracks: Track[], sample: ty
       if (!line || rb.bridge || rb.layer) return;
       const inclined = b.points[0].y > 0 || a.points.at(-2)!.y > -.64 || b.points[1].y > -.64;
       if (inclined) height ??= roadHeight(roads);
-      return connector(a,b,line[2],line[3],line[4] ?? 2/3,sample,inclined ? height : undefined);
+      return connector(a,b,line[2],line[3],line[4] ?? 2/3,sample,inclined ? height : undefined,
+        line[5] && a.laneCount === 1);
     }));
   }
   return (track: Track, seed: number) => turns.get(track)?.[seed % track.next.length];
@@ -244,7 +249,9 @@ export function trafficSignals(tracks: Track[]) {
   const reference = new Map<string, THREE.Vector3>();
   for (const [index, track] of tracks.entries()) {
     const end = track.points.at(-1)!, key = trafficSignalKey(end);
-    if (!track.next.length || (arms.get(key)?.size ?? 0) < 3) continue;
+    // Fucheng has a painted stop bar. Its third arm serves ferry access
+    // and is deliberately absent from the AI vehicle graph.
+    if (!track.next.length || (!track.stopBar && (arms.get(key)?.size ?? 0) < 3)) continue;
     const direction = end.clone().sub(track.points.at(-2)!).normalize();
     const axis = reference.get(key) ?? direction;
     reference.set(key, axis);

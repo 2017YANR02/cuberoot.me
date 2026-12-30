@@ -33,7 +33,18 @@ const [west,north,east,south]=[0,1,2,3].map(i=>{
   return i<2?Math.floor(Math.min(...values))-1:Math.ceil(Math.max(...values))+1;
 });
 
+// White Magnolia uses way/442978949 for its bearing, not its parcel outline.
+// Inset the 51F ceiling and the inner crown slab (world Y includes -0.65 m).
+// Give the tower its own bounds so it cannot widen the older 17-roof search.
+const mx=-521.54, mz=236.7, mc=.95141698, ms=.30790538;
+const officeTop=234.12, crownTop=305.70;
 export function bundRoof(x:number,z:number) {
+  if (Math.abs(z-mz)<32 && Math.abs(x-mx)<32) {
+    const u=Math.abs((x-mx)*mc+(z-mz)*ms), v=Math.abs((z-mz)*mc-(x-mx)*ms);
+    const side=Math.max(u,v), along=Math.min(u,v);
+    if (side<=15.5) return crownTop;
+    if (side<=Math.min(23.1+.005*along*along,24.35) && side+along<=47) return officeTop;
+  }
   if (x<west || x>east || z<north || z>south) return -120;
   let top = -120;
   for (const [cx,cz,w,d,h,a] of shelters) {
@@ -44,6 +55,13 @@ export function bundRoof(x:number,z:number) {
 }
 
 export const bundRoofShader = /* glsl */ `
+  if (abs(p.y - ${mz}) < 32. && abs(p.x - ${mx}) < 32.) {
+    vec2 d = p - vec2(${mx}, ${mz});
+    float u = abs(dot(d,vec2(${mc},${ms}))), v = abs(dot(d,vec2(${-ms},${mc})));
+    float side = max(u,v), along = min(u,v);
+    if (side <= 15.5) return ${crownTop};
+    if (side <= min(23.1+.005*along*along,24.35) && side+along <= 47.) return ${officeTop};
+  }
   if (p.x < ${east}. && p.x > ${west}. && p.y > ${north}. && p.y < ${south}.) {
     float roof = -120.;
     ${shelters.map(([x,z,w,d,h,a])=>{

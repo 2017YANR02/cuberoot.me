@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { releaseShanghaiBuffer } from './space-shanghai-buffer';
 
 // These opaque skyline batches span 30 km. Their common bounding spheres
 // include most cameras. Arrange each material's faces around the river bend
@@ -6,7 +7,7 @@ import * as THREE from 'three';
 const cellSize = 1024;
 const minGap = 3 * 2048; // Skip a second draw unless it avoids this many indices.
 type Cell = { angle: number; bounds: THREE.Box3; start: number; end: number };
-type Batch = { mesh: THREE.Mesh; source: THREE.BufferGeometry; sorted: THREE.BufferGeometry };
+type Batch = { mesh: THREE.Mesh; source: THREE.BufferGeometry; sorted: THREE.BufferGeometry; order: ArrayBufferLike };
 
 // Keep numerical loops outside the generator so the engine can optimise
 // them. Yield between bounded chunks even for a single large wall mesh.
@@ -89,7 +90,7 @@ function* arrange(source: THREE.BufferGeometry) {
   sorted.boundingBox = source.boundingBox;
   sorted.boundingSphere = source.boundingSphere;
   sorted.setIndex(new THREE.BufferAttribute(order, 1));
-  return { cells, sorted };
+  return { cells, sorted, order: order.buffer };
 }
 
 function bind({ mesh, sorted }: Batch, cells: Cell[]) {
@@ -154,7 +155,7 @@ export function prepareHorizon(root: THREE.Group, signal: AbortSignal) {
       const source = mesh.geometry;
       const result = yield* arrange(source);
       if (!result || mesh.geometry !== source) continue;
-      const batch = { mesh, source, sorted: result.sorted };
+      const batch = { mesh, source, sorted: result.sorted, order: result.order };
       bind(batch, result.cells);
       active.push(batch);
       yield;
@@ -184,11 +185,13 @@ export function prepareHorizon(root: THREE.Group, signal: AbortSignal) {
     signal.addEventListener('abort', () => {
       cancel();
       task.return();
-      for (const { mesh, source, sorted } of active) {
+      for (const { mesh, source, sorted, order } of active) {
         if (mesh.geometry === sorted) mesh.geometry = source;
         mesh.onBeforeRender = THREE.Object3D.prototype.onBeforeRender;
         mesh.onAfterRender = THREE.Object3D.prototype.onAfterRender;
         sorted.dispose();
+        // arrange() owns only this index. Its vertex attributes are borrowed.
+        releaseShanghaiBuffer(order);
       }
       active.length = 0;
     }, { once: true });

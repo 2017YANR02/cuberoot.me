@@ -24,10 +24,22 @@ export function westBundLightLayers(role: string): WestBundLightLayers {
 }
 
 export function westBundExposure(finish:string,light:number) {
+  // The folded soffit is an illuminated surface. Keep its broad wash
+  // below the city bloom threshold and leave the individual lamps intact.
+  if (/^Crystal Plaza T[1-3] Notch wash$/.test(finish)) return Math.min(light,1.08);
+  // The bluecap shader adds its own window lighting. Keep occupied suites
+  // distinct without drowning out the cooler coves and warm desk lights.
+  if (/^Crystal Plaza T[1-3] Occupied office bays$/.test(finish)) return light*.6;
   if (finish==='West Bund Dome beacon') return light*.208;
   if (finish==='West Bund Dome gallery-wash') return light*.57;
   if (finish==='West Bund Dome rib-glow') return light*.62;
   if (/^AI (Tower [WX]|Plaza) (porcelain|halo)$/.test(finish)) return light*.45;
+  // The west entrance letters sit just above a continuous strip. At eye
+  // level the two halos overlap and wash out the strokes. The crown has
+  // its own material and keeps its long-distance brightness.
+  if (finish==='Lumina Shanghai light') return Math.min(light,1.65);
+  // The opal faces of the flower walk bollards can fill the foreground.
+  if (finish==='TANK planted roof light') return Math.min(light,1.55);
   if (/^TANK [1-5] light$/.test(finish)) return light*.61;
   const name=finish.toLowerCase();
   if (light>0 && /(?:wet|puddle|rain|damp|river reflection)/.test(name)) return light*.72;
