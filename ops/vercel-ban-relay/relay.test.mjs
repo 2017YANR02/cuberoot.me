@@ -93,6 +93,7 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36',
    'Mozilla/5.0 (Linux; Android 14; CUBOT KingKong) AppleWebKit/537.36 Chrome/159.0 Mobile Safari/537.36',
    'Mozilla/5.0 (iPhone; CPU iPhone OS 19_1) AppleWebKit/605.1.15 Mobile/15E148 MicroMessenger/8.0',
+   'CubeRoot/1.0', 'CubeRoot/1.0 (wca-stats)', 'CubeRoot/1.0 (remote-access)', 'CubeRoot/1.0 (dev-preview)',
    'CubeRoot/42 CFNetwork/1234 Darwin/24', 'okhttp/4.9', 'Dalvik/2.1.0', 'AppleCoreMedia/1.0']) {
    assert.equal(agentMatches(bulk, ua), false, ua);
  }
@@ -103,7 +104,7 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
    'ExaUser', 'MistralAI-User', '360Spider', 'HeadlessChrome', 'ExampleCrawler', 'ExampleScraper',
    'WebIndexer', 'FakeGooglebot', 'Googlebot-Private', 'BingSEO-Bot', 'ArchiveXorg_bot',
    'Googlebot/2.1 OtherBot', 'OtherBot GPTBot', 'Sogou web BadBot', 'AppleWebKit/537.36 UnknownBot',
-   'Google-InspectionTool/1.0; ExaSearchBot', 'Mozilla/5.0 (compatible; UnlistedCrawler/1.0)']) {
+   'CubeRoot/1.0 (wca-stats) ExaSearchBot', 'Google-InspectionTool/1.0; ExaSearchBot', 'Mozilla/5.0 (compatible; UnlistedCrawler/1.0)']) {
    assert.ok(agentMatches(bulk, name + '/1.0'), name);
  }
  assert.ok(agentMatches(detail, 'Mozilla/5.0 Chrome/158.0 Safari/537.36'));

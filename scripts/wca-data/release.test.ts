@@ -8,8 +8,9 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { encodePersons, encodeRanks, encodeCounts } from '../../core/packages/shared/src/nemesizer_format.ts';
 import { FILES, TAG, pack, unpack, parseManifest, assertFresh, sha, resolveRelease, obsoleteAssets } from './common.ts';
-import { activate, finalize, recover } from './deploy.ts';
-import { managed } from './snapshot.ts';
+import { activate, finalize, recover, verifyStatic } from './deploy.ts';
+import { inventory, managed } from './snapshot.ts';
+import { verifySnapshot } from './snapshot-deploy.ts';
 
 const commit = '1'.repeat(40);
 function fixture(root: string, day = '2026-10-20', name = 'Test Person') {
@@ -22,6 +23,32 @@ function fixture(root: string, day = '2026-10-20', name = 'Test Person') {
 }
 function workspace(t: any) { const dir = mkdtempSync(join(tmpdir(), 'wca-data-test-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; }
 const noop = async () => {};
+
+test('both public release checks identify the publisher and verify the deployed files', async t => {
+  const dir = workspace(t), source = join(dir, 'source');
+  fixture(source);
+  const binary = pack(source, join(dir, 'out'), commit);
+  const files = ['all_past_comps.json', 'all_upcoming_comps.json', 'comp_calendar/index.json', 'scramble/distribution.json', 'world_bests.json'];
+  mkdirSync(join(source, 'comp_calendar'));
+  mkdirSync(join(source, 'scramble'));
+  for (const name of files) writeFileSync(join(source, name), JSON.stringify([name]));
+  const snapshot = await inventory(source, commit);
+  const seen = new Set<string>();
+  t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input);
+    assert.equal(url.origin, 'https://static.cuberoot.me');
+    assert.equal(init.redirect, 'error');
+    assert.equal(new Headers(init.headers).get('user-agent'), 'CubeRoot/1.0 (wca-stats)');
+    const name = url.pathname.slice('/stats/'.length);
+    const bytes = readFileSync(join(source, name));
+    assert.equal(url.search, name === 'persons_search.json.gz' ? '?wca=' + binary.archive.sha256 : '?snapshot=' + sha(bytes));
+    seen.add(url.pathname);
+    return new Response(bytes);
+  });
+  await verifyStatic(source, binary);
+  await verifySnapshot(source, snapshot);
+  assert.deepEqual(seen, new Set(['persons_search.json.gz', ...files].map(name => '/stats/' + name)));
+});
 
 test('released datasets and retired build bundles cannot re-enter the Git index', () => {
   const root = fileURLToPath(new URL('../../', import.meta.url));

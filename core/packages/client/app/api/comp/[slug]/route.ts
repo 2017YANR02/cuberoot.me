@@ -3,6 +3,7 @@
 import dns from 'node:dns';
 import { competitionOnlyVerificationEnabled, trafficDefenseEnabled } from '@/lib/traffic-defense';
 import { COMPETITION_ACCESS_COOKIE, COMPETITION_SERVICE_HEADER, competitionCookie, createCompetitionProof, verifyCompetitionProof } from '@cuberoot/shared/competition-access';
+import { SITE_READER_HEADERS } from '@/lib/api-base';
 import { isVerifiedGooglebot } from '@cuberoot/shared/googlebot';
 
 // Node fetch 默认 IPv6-first,api.cuberoot.me 的 AAAA 查询会挂起到超时 (next.config
@@ -51,7 +52,7 @@ export async function GET(
   const verifiedGoogle = trustedIngress && await isVerifiedGooglebot(
     userAgent, req.headers.get(vercel ? 'x-vercel-forwarded-for' : 'x-real-ip'),
   );
-  const headers = new Headers({ accept: 'application/json', 'x-cuberoot-relay-visitor': '1' });
+  const headers = new Headers({ ...SITE_READER_HEADERS, accept: 'application/json', 'x-cuberoot-relay-visitor': '1' });
   if (secret && (internal || countryExempt || verifiedGoogle)) {
     headers.set(COMPETITION_SERVICE_HEADER, await createCompetitionProof(secret, 'service', upstreamPath));
   } else {

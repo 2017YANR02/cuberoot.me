@@ -187,6 +187,20 @@ try {
     await expectStatus(path, '192.0.2.16', 403, 'api.cuberoot.me', { 'User-Agent': 'node' });
     await expectStatus(path, '192.0.2.16', 200, 'api.cuberoot.me', { 'User-Agent': 'CubeRoot/1.0' });
   }
+  // These checks exercise the ingress only. Backends must still authenticate the request.
+  for (const path of ['/stats/persons_search.json.gz', '/stats/comp_calendar/index.json']) {
+    await expectStatus(path, '192.0.2.16', 200, 'static.cuberoot.me', { 'User-Agent': 'CubeRoot/1.0 (wca-stats)' });
+    for (const ua of ['node', 'CubeRoot/1.0 (wca-stats) ExaSearchBot']) {
+      await expectStatus(path, '192.0.2.16', 403, 'static.cuberoot.me', { 'User-Agent': ua });
+    }
+  }
+  for (const [path, ua] of [
+    ['/v1/auth/me', 'CubeRoot/1.0'], ['/v1/remote-access/host/keys', 'CubeRoot/1.0 (remote-access)'],
+    ['/v1/dev-preview/host/next', 'CubeRoot/1.0 (dev-preview)'],
+  ]) {
+    await expectStatus(path, '192.0.2.16', 200, 'api.cuberoot.me', { 'User-Agent': ua });
+    await expectStatus(path, '192.0.2.16', 403, 'api.cuberoot.me', { 'User-Agent': ua + ' ExaSearchBot' });
+  }
   const notify = '/v1/membership/notify/wechat';
   assert.equal((await get(notify, '192.0.2.16', 'api.cuberoot.me', { 'User-Agent': 'PaymentService/1.0' }, 'POST')).status, 200);
   assert.equal((await get(notify, '192.0.2.16', 'api.cuberoot.me', { 'User-Agent': 'AwarioBot' }, 'POST')).status, 403);

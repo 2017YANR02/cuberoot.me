@@ -48,7 +48,7 @@ export async function dailySession(owner:string):Promise<MiddlewareHandler> {
     const authorization = c.req.header('Authorization');
     if (!authorization?.startsWith('Bearer ')) return c.json({error:'login_required'},401);
     const response = await fetch('https://api.cuberoot.me/v1/auth/me',{
-      headers:{authorization}, redirect:'error', signal:AbortSignal.timeout(6000),
+      headers:{'User-Agent':'CubeRoot/1.0 (dev-assistant)',authorization}, redirect:'error', signal:AbortSignal.timeout(6000),
     }).catch(()=>null);
     if (!response || response.status>=500) return c.json({error:'unavailable'},503);
     const user = response.ok && decodeWebSessionUserEnvelope(await response.json())?.user;

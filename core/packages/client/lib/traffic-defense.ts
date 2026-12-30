@@ -1,4 +1,4 @@
-import { apiUrl } from './api-base';
+import { apiUrl, SITE_READER_HEADERS } from './api-base';
 import { COMPETITION_SERVICE_HEADER, createCompetitionProof, WALK_SAMPLE_HEADER, walkSampleContext } from '@cuberoot/shared/competition-access';
 
 // Keep document, RSC and data aliases on the same record as nginx. Never
@@ -42,7 +42,7 @@ export async function walkRetryAfter(request: Request): Promise<number | undefin
     const proof = await createCompetitionProof(secret, 'service', walkSampleContext(sample));
     const response = await fetch(apiUrl('/v1/traffic-defense/walk'), {
       method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(750),
-      headers: { [WALK_SAMPLE_HEADER]: sample, [COMPETITION_SERVICE_HEADER]: proof },
+      headers: { ...SITE_READER_HEADERS, [WALK_SAMPLE_HEADER]: sample, [COMPETITION_SERVICE_HEADER]: proof },
     });
     if (response.status !== 429 || response.headers.get('x-cuberoot-crawl') !== 'wave') return;
     const seconds = Number(response.headers.get('retry-after'));
@@ -64,7 +64,7 @@ function readTrafficDefense() {
     let competitionOnlyUntil = 0;
     try {
       const response = await fetch(apiUrl('/v1/traffic-defense'), {
-        cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(3000),
+        headers: SITE_READER_HEADERS, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(3000),
       });
       if (response.ok) {
         const mode = await response.json();

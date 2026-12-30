@@ -1,4 +1,4 @@
-import { apiUrl } from '@/lib/api-base';
+import { apiUrl, SITE_READER_HEADERS } from '@/lib/api-base';
 import { readSessionJson, SessionRequestBodyError } from '@/lib/session-request-body';
 import {
   exchangeBrowserAccess, isSameOriginSessionRequest, PRIVATE_SESSION_HEADERS,
@@ -38,7 +38,7 @@ async function account(request: Request, context: { params: Promise<{ path: stri
       body = JSON.stringify(await readSessionJson(request, 256 * 1024, { allowEmpty: request.method === 'PUT' && path === 'onboarding' }));
     }
     const upstream = await fetch(apiUrl(`/v1/auth/${path}${new URL(request.url).search}`), {
-      method: request.method, headers: { Authorization: `Bearer ${stored.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      method: request.method, headers: { ...SITE_READER_HEADERS, Authorization: `Bearer ${stored.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body, redirect: 'error', cache: 'no-store', signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
     });
     const output = await upstream.json();

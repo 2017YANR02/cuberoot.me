@@ -1,4 +1,4 @@
-import { apiUrl } from '@/lib/api-base';
+import { apiUrl, SITE_READER_HEADERS } from '@/lib/api-base';
 import { PAGE_ACCESS_API_PATHS } from '@/lib/page-access-api';
 
 export const runtime = 'nodejs';
@@ -18,7 +18,7 @@ export async function GET(request: Request): Promise<Response> {
   if (check !== 'locks' && check !== 'session') {
     return Response.json({ error: 'Unknown page access check' }, { status: 400, headers });
   }
-  const upstreamHeaders = new Headers();
+  const upstreamHeaders = new Headers(SITE_READER_HEADERS);
   const requestId = request.headers.get('X-Request-ID') ?? '';
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) {
     upstreamHeaders.set('X-Request-ID', requestId);

@@ -2,6 +2,8 @@
 
 `wca-data-latest` holds the current search/Nemesizer archive and the published statistics snapshot. It is a mutable data channel, not a website software version. Other asset families sharing this transport are not managed by WCA cleanup.
 
+Both the search index and the five snapshot probes use `fetchPublicStat` in `common.ts`. It identifies the publisher as `CubeRoot/1.0 (wca-stats)` when reading files back from the public static host. A bare Node request can receive 403 from the crawler filter. Keep the byte checks and rollback behavior intact. Run `node --test scripts/wca-data/release.test.ts` from the repository root to check all six requests offline. The statistics workflow runs this check before the full calculation. See the [first-party request rules](../../docs/operations/observability/traffic-defense.md#自有程序访问本站).
+
 The Release body starts with a short Chinese introduction. A marked JSON code block inside a collapsed details section remains the publication manifest. `readReleaseBody` accepts both the original JSON body and this format; both publishers preserve the introduction. Old checkouts that parse the body directly as JSON must pull current scripts before hydration or publication.
 
 `Maintain WCA data Release` runs daily at 09:17 UTC and after the WCA publication workflow completes. Manual dispatch defaults to a dry run. It shares the `deploy-core-production` queue, defers while any data publication is running or waiting, and rechecks the manifest before each deletion. Lookup or validation errors stop cleanup.

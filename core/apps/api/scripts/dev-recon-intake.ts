@@ -44,7 +44,7 @@ if (prepareOnly) {
       const authorization = c.req.header('Authorization');
       if (!authorization?.startsWith('Bearer ')) throw new HTTPException(401, { message: 'Administrator sign-in required' });
       const response = await fetch('https://api.cuberoot.me/v1/auth/me', {
-        headers: { Authorization: authorization }, redirect: 'error', signal: AbortSignal.timeout(10000),
+        headers: { 'User-Agent': 'CubeRoot/1.0 (dev-recon)', Authorization: authorization }, redirect: 'error', signal: AbortSignal.timeout(10000),
       }).catch(() => { throw new HTTPException(503, { message: 'Cannot verify the administrator session' }); });
       if (!response.ok) {
         await response.body?.cancel();

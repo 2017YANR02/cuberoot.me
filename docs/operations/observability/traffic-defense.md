@@ -1,5 +1,16 @@
 # 网络异常流量防护与费用止损
 
+## 自有程序访问本站
+
+2026-12 的 WCA 发布校验使用了 Node 默认的 `User-Agent: node`，在静态站入口触发 `crawl=bulk` 并收到 403。选手搜索索引和后续统计快照都需要从公网读回文件。新增脚本、修改防爬规则或排查 403 时，按下列约定处理。
+
+- 服务端主动读取本站公开数据时，网页端复用 `core/packages/client/lib/api-base.ts` 的 `SITE_READER_HEADERS`，API 端复用 `core/apps/api/src/utils/site_reader.ts` 的同名常量。独立任务使用 `User-Agent: CubeRoot/1.0 (任务名)`，名称用固定的小写英文和短横线。例如 `wca-stats` 校验统计发布，`dev-preview` 负责开发预览，`remote-access` 负责远程连接。不要把凭据、账号、设备名或用户输入放入标识。
+- 此标识公开且可伪造，只用于识别调用方和查日志。不得仅凭标识授予权限、豁免限流或跳过验证码。涉及账号、后台和服务间操作，照常校验会话、令牌或签名。登录、注册、验证码使用各自的频率限制，不能因为浏览公开资料触发限制就连带封锁这些入口。
+- 浏览器自己发出的请求保留浏览器标识。代转访客的比赛验证或恢复会话等与浏览器绑定的请求，保留绑定时的原始标识。不要把外部请求统一改写成自有程序，也不要整体放行 `node`、`curl`、服务器 IP 或整个 API。
+- 排查时先按时间、域名、路径、标识和拦截原因核对日志与任务记录。单凭 `node` 或 `CubeRoot` 不能判断来源。修调用端时同时检查第二阶段校验、重试和已安装的任务副本。更新脚本后再核对实际运行版本及日志，避免旧副本继续发出匿名请求。
+
+修改规则时在本地同时验证正常浏览、自有任务和未授权采集。阿里云入口运行 `node ops/nginx/scanner-ban.integration.ts`（需要带 Lua 的 Nginx），Vercel 运行 `node --test ops/vercel-ban-relay/relay.test.mjs`。两端都要覆盖混入未获准机器人名称的请求。入口放行后还需由业务服务核验身份。统计校验的离线检查见 [WCA 发布说明](../../../scripts/wca-data/README.md)。
+
 ## Cloudflare Turnstile 人机验证
 
 2026-12-12 新增可选的自动验证。使用 [Turnstile 免费版](https://developers.cloudflare.com/turnstile/plans/) 的 Managed 组件，为 `cuberoot.me` 启用全球服务，不启用预放行。无需调整 DNS 或代理。免费版不含中国大陆专用节点，脚本加载失败或超时、验证服务异常时可继续使用原图片验证。图片验证始终是独立可选路径，原有限流与成绩访问额度仍生效。

@@ -1,5 +1,5 @@
 import { decodeWebSession, decodeWebSessionUserEnvelope } from '@cuberoot/shared/auth/web-session';
-import { apiUrl } from './api-base';
+import { apiUrl, SITE_READER_HEADERS } from './api-base';
 import { PAGE_SESSION_COOKIE } from './home-card-access';
 import { hasCompetitionSessionSeal, sealCompetitionSession } from './competition-write-session';
 
@@ -60,7 +60,7 @@ export async function exchangeBrowserAccess(token: string, signal?: AbortSignal,
   const response = await fetch(apiUrl('/v1/auth/browser-access'), {
     method: 'POST', headers: {
       Authorization: `Bearer ${token}`,
-      ...(restoreAgent ? { 'User-Agent': restoreAgent, 'X-Web-Session-Restore': '1' } : {}),
+      ...(restoreAgent ? { 'User-Agent': restoreAgent, 'X-Web-Session-Restore': '1' } : SITE_READER_HEADERS),
     }, redirect: 'error', cache: 'no-store',
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
   });
@@ -91,7 +91,7 @@ export function browserAccessClaim(token: string): boolean {
 export async function verifyBrowserAccessUser(token: string, signal: AbortSignal): Promise<number> {
   if (!browserAccessClaim(token)) throw new Error('unauthorized');
   const response = await fetch(apiUrl('/v1/auth/me'), {
-    headers: { Authorization: `Bearer ${token}` }, redirect: 'error', cache: 'no-store',
+    headers: { ...SITE_READER_HEADERS, Authorization: `Bearer ${token}` }, redirect: 'error', cache: 'no-store',
     signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
   });
   if (!response.ok) throw new Error(response.status === 401 ? 'unauthorized' : 'unavailable');
@@ -115,7 +115,7 @@ export async function prepareDurableSession(token: string, signal: AbortSignal, 
   if (needsRefresh) {
     try {
       const response = await fetch(apiUrl('/v1/auth/refresh'), {
-        method: 'POST', headers: { Authorization: `Bearer ${token}` }, redirect: 'error', cache: 'no-store',
+        method: 'POST', headers: { ...SITE_READER_HEADERS, Authorization: `Bearer ${token}` }, redirect: 'error', cache: 'no-store',
         signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
       });
       const renewed = response.ok ? decodeWebSession(await response.json()) : null;

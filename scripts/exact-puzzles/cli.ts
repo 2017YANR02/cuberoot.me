@@ -105,7 +105,7 @@ else if (command === 'prepare') {
   const manifest = await readReleaseManifest(resolve(arg)), current = await read(manifestFile) as DownloadManifest;
   assert.equal(inventoryHash(current), manifest.inventorySha256, 'Current website manifest differs');
   for (const files of records(current).values()) for (const file of files) {
-    const response = await fetch(`https://static.cuberoot.me${file.url}`, { signal: AbortSignal.timeout(300000) });
+    const response = await fetch(`https://static.cuberoot.me${file.url}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (exact-puzzles)' }, signal: AbortSignal.timeout(300000) });
     assert(response.ok && response.body, `Unavailable: ${file.url}`);
     const hash = createHash('sha256'); let bytes = 0;
     for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) { bytes += chunk.length; assert(bytes <= file.bytes); hash.update(chunk); }

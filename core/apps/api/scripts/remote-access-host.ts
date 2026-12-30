@@ -48,7 +48,7 @@ export async function syncHost(configPath = join(homedir(), '.config/cuberoot-re
   await mkdir(folder, { recursive: true, mode: 0o700 });
   const lock = join(folder, '.cuberoot-remote.lock');
   await writeFile(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
-  const headers = { Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json' };
+  const headers = { 'User-Agent': 'CubeRoot/1.0 (remote-access)', Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json' };
   const api = async (path: string, init: RequestInit = {}) => {
     const r = await fetch(config.api + '/v1/remote-access/host/' + path, { ...init, headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw Error(`Host sync HTTP ${r.status}`);

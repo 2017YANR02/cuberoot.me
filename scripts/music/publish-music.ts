@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { GIB, SHA256, fileSha256, readJson, runAsync, validateArgs, within } from './music-shared.js';
 
 const PREFIX = '/music/library/';
+const PUBLIC_HEADERS = { 'User-Agent': 'CubeRoot/1.0 (music-publish)' } as const;
 const EXTENSIONS: Record<AssetKind, ReadonlySet<string>> = {
   tracks: new Set(['.mp3', '.m4a', '.flac', '.wav']),
   covers: new Set(['.jpg', '.jpeg', '.png', '.webp']),
@@ -250,7 +251,7 @@ async function restoreManifest(config: RemoteOptions, stage: string, live: strin
 function header(response: Response, name: string): string { return response.headers.get(name) ?? ''; }
 export async function verifyPublicContract(library: Library, publicBaseUri: URL): Promise<void> {
   const manifestUri = new URL(`${PREFIX}manifest.v1.json`, publicBaseUri.origin);
-  const manifestResponse = await fetch(manifestUri, { headers: { Origin: 'https://cuberoot.me' }, cache: 'no-store', signal: AbortSignal.timeout(30_000) });
+  const manifestResponse = await fetch(manifestUri, { headers: { ...PUBLIC_HEADERS, Origin: 'https://cuberoot.me' }, cache: 'no-store', signal: AbortSignal.timeout(30_000) });
   if (manifestResponse.status !== 200) throw new Error(`Manifest HTTP status was ${manifestResponse.status}, expected 200.`);
   const publicBytes = Buffer.from(await manifestResponse.arrayBuffer());
   const { createHash } = await import('node:crypto');
@@ -260,9 +261,9 @@ export async function verifyPublicContract(library: Library, publicBaseUri: URL)
   const audio = library.assets.find(asset => asset.kind === 'tracks');
   if (!audio) throw new Error('Manifest has no audio asset.');
   const audioUri = new URL(audio.publicPath, publicBaseUri.origin);
-  const head = await fetch(audioUri, { method: 'HEAD', signal: AbortSignal.timeout(30_000) });
+  const head = await fetch(audioUri, { method: 'HEAD', headers: PUBLIC_HEADERS, signal: AbortSignal.timeout(30_000) });
   if (head.status !== 200 || !/(^|,\s*)bytes(,|$)/.test(header(head, 'Accept-Ranges'))) throw new Error('Asset HEAD response must be 200 and advertise byte ranges.');
-  const range = await fetch(audioUri, { headers: { Origin: 'https://cuberoot.me', Range: 'bytes=0-1' }, signal: AbortSignal.timeout(30_000) });
+  const range = await fetch(audioUri, { headers: { ...PUBLIC_HEADERS, Origin: 'https://cuberoot.me', Range: 'bytes=0-1' }, signal: AbortSignal.timeout(30_000) });
   if (range.status !== 206) throw new Error(`Range HTTP status was ${range.status}, expected 206.`);
   if ((await range.arrayBuffer()).byteLength !== 2 || !/^bytes 0-1\/\d+$/.test(header(range, 'Content-Range'))) throw new Error('Range response must contain exactly two bytes with a valid Content-Range.');
   if (header(range, 'Access-Control-Allow-Origin') !== '*') throw new Error('Asset CORS header is missing or incorrect.');

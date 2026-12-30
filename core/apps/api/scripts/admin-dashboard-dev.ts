@@ -25,7 +25,7 @@ app.route('/v1', createAdminDashboardRoutes({ runQuery, authorize: async c => {
   // Validate the real session with the owning administrator endpoint, with no local role override.
   // Browser data tokens intentionally cannot access /auth/admin/* directly.
   const response = await fetch('https://api.cuberoot.me/v1/sponsor-claims?status=pending', {
-    headers: { Authorization: authorization }, signal: AbortSignal.timeout(10_000),
+    headers: { 'User-Agent': 'CubeRoot/1.0 (dev-dashboard)', Authorization: authorization }, redirect: 'error', signal: AbortSignal.timeout(10_000),
   });
   await response.body?.cancel();
   if (!response.ok) throw new HTTPException(response.status === 401 ? 401 : 403);

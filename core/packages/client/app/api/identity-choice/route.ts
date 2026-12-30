@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { apiUrl } from '@/lib/api-base';
+import { apiUrl, SITE_READER_HEADERS } from '@/lib/api-base';
 import { isSameOriginSessionRequest, PRIVATE_SESSION_HEADERS, sessionCookieName, readSessionCookie } from '@/lib/web-session-server';
 import { readSessionJson, SessionRequestBodyError } from '@/lib/session-request-body';
 
@@ -45,7 +45,7 @@ export async function POST(request: Request): Promise<Response> {
     if (body.operation === 'complete' && body.action === 'create' && body.acceptedPolicies !== true) {
       return result({ error: 'registration consent required' }, 400);
     }
-    const upstreamHeaders = new Headers({ 'Content-Type': 'application/json' });
+    const upstreamHeaders = new Headers({ ...SITE_READER_HEADERS, 'Content-Type': 'application/json' });
     const authorization = request.headers.get('authorization');
     if (authorization?.startsWith('Bearer web-session:')) {
       const generation = authorization.slice('Bearer web-session:'.length);

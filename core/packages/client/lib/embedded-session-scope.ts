@@ -1,7 +1,8 @@
 import { mobileEmbedSurfaceFromFrameName } from '@cuberoot/shared/mobile-embed';
 
-const toolsFrame = typeof window !== 'undefined' && window.parent !== window
-  && mobileEmbedSurfaceFromFrameName(window.name) === 'tools';
+const appSurface = typeof window !== 'undefined' && window.parent !== window
+  ? mobileEmbedSurfaceFromFrameName(window.name) : null;
+const toolsFrame = appSurface === 'tools';
 const scopeKey = 'cuberoot.installed-tools-session';
 let isolatedTools = false;
 if (toolsFrame) {
@@ -26,8 +27,9 @@ export function isInstalledToolsSession(): boolean {
 
 export function embeddedSessionHeader(): Record<string, string> {
   if (typeof window === 'undefined' || window.parent === window) return {};
-  // An internal dialog shares the site's storage marker and must restore the
-  // matching cookie. Cross-origin parents cannot expose a frameElement.
-  if (!isolatedTools && window.frameElement?.getAttribute('data-web-session') === 'site') return {};
+  // Same-origin site frames share the top-level login marker. Requesting the
+  // embedded cookie would turn a missing cookie into a logout in every tab.
+  // Cross-origin parents expose no frameElement. App surfaces keep their own scope.
+  if (!appSurface && window.frameElement) return {};
   return { 'X-Web-Session-Embedded': isolatedTools ? 'tools' : '1' };
 }
