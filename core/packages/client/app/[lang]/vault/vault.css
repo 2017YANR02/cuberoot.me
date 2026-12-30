@@ -180,6 +180,15 @@
 .vault-icon-button:hover:where(:not(.vault-icon-button--plain)) { background: color-mix(in srgb, var(--foreground) 7%, transparent); color: var(--foreground); }
 .vault-edit-toggle[aria-pressed="true"] { color: var(--accent); }
 .vault-field .bool-toggle { margin-top: 8px; }
+.vault-copy-value.vault-notes { display: block; width: 100%; padding-block: 0; }
+.vault-field-row--notes:has(> .vault-copy-all) { position: relative; padding-inline-end: 36px; }
+.vault-copy-all { position: absolute; inset-block-start: 0; inset-inline-end: 0; align-items: center; justify-content: center; height: 1lh; }
+.vault-field-row--notes button:is(:hover, :focus-visible) { color: var(--accent); }
+@media (pointer: coarse) {
+  .vault-field-row--notes button { min-height: 44px; }
+  .vault-field-row--notes:has(> .vault-copy-all) { padding-inline-end: 48px; }
+  .vault-copy-all { width: 44px; }
+}
 .vault-entry-notes { margin-top: 30px; }
 .vault-grow-textarea { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .vault-grow-textarea > * {

@@ -2,7 +2,7 @@
 
 import { forgetVaultKey, readRememberedVaultKey, rememberVaultKey } from '@/lib/vault-device-store';
 import { sessionFetch } from '@/lib/session-fetch';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { Copy, Download, KeyRound, Loader2, Pencil, Plus, RotateCcw, Save, Trash2, X } from '@app-foundation/icons/lucide';
 import { FilledStatusMark } from '@cuberoot/app-ui/filled-status-mark';
@@ -895,15 +895,34 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
     entryNotes?: boolean;
   }) => {
     if (!editable && !value.trim()) return null;
-    return <div className={`vault-field-row--notes${entryNotes ? ' vault-entry-notes' : ''}`}>
+    const className = `vault-field-row--notes${entryNotes ? ' vault-entry-notes' : ''}`;
+    if (editable) return <div className={className}>
       <label className="sr-only" htmlFor={id}>{tr(notesSlot.label)}</label>
       <div className="vault-value-line">
-        {renderValueControl({
-          id, copyKey, copyLabel: tr({ zh: '复制备注', en: 'Copy notes' }),
-          className: 'vault-value-input vault-notes', value,
-          maxLength: 500_000, rows: 1, onChange: (event) => update(event.target.value),
-        })}
+        <VaultTextArea id={id} className="vault-value-input vault-notes" value={value}
+          maxLength={500_000} rows={1} onChange={(event) => update(event.target.value)} />
       </div>
+    </div>;
+
+    const lines = value.split(/\r\n?|\n/);
+    const allKey = `${draft?.localId}:${copyKey ?? id}:all`;
+    return <div className={className} role="group" aria-label={tr(notesSlot.label)}>
+      {lines.map((line, index) => line.trim() ? (
+        <Fragment key={index}>
+          {renderCopyValue({
+            id: index ? `${id}-line-${index}` : id, copyKey: `${copyKey ?? id}:line:${index}`,
+            copyLabel: tr({ zh: '复制此行', en: 'Copy line' }),
+            className: 'vault-value-input vault-notes', value: line,
+          })}
+        </Fragment>
+      ) : <div key={index} aria-hidden="true" style={{ height: '1lh' }} />)}
+      {lines.length > 1 && <button type="button" className="vault-icon-button vault-icon-button--plain vault-copy-all"
+        onClick={() => copy(value, allKey)}>
+        {copiedKey === allKey ? <CopySuccessIcon size={16} /> : <Copy />}
+        <span className="sr-only" aria-live="polite">{copiedKey === allKey
+          ? tr({ zh: '已复制全部', en: 'Copied all' })
+          : tr({ zh: '复制全部', en: 'Copy all' })}</span>
+      </button>}
     </div>;
   };
   const renderFields = (information: VaultInformation, groupId?: string) => {

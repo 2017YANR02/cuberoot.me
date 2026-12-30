@@ -594,7 +594,7 @@ it('drags whole account groups and retains their order after saving', async () =
     { id: 'password', label: '密码', value: `fixture-${name}`, secret: true },
   ];
   const first = { fields: accountFields('first'), accountStatus: 'verified', notes: 'First notes' };
-  const second = { id: 'second', name: '', fields: accountFields('second'), accountStatus: 'problem', notes: 'Second notes' };
+  const second = { id: 'second', name: '', fields: accountFields('second'), accountStatus: 'problem', notes: 'Second notes\n\nLast line' };
   const third = { id: 'third', name: '', fields: accountFields('third'), accountStatus: 'untested', notes: '  \n' };
   writes.push({ accesses: [{ userId: 1 }], ciphertext: JSON.stringify({
     id: 'platform', title: '账号 ｜ Platform', category: 'accounts', ...first, accounts: [second, third],
@@ -639,6 +639,13 @@ it('drags whole account groups and retains their order after saving', async () =
   expect(check(firstAccountValues[2])).not.toBeNull();
   await advance(1_200);
   expect(check(firstAccountValues[2])).toBeNull();
+  const notes = host.querySelector('#vault-account-2 .vault-field-row--notes')!;
+  const lines = notes.querySelectorAll<HTMLButtonElement>('button.vault-notes');
+  expect(lines).toHaveLength(2);
+  await act(async () => lines[1].click());
+  expect(writeClipboardText).toHaveBeenLastCalledWith('Last line');
+  await act(async () => notes.querySelector<HTMLButtonElement>('.vault-copy-all')!.click());
+  expect(writeClipboardText).toHaveBeenLastCalledWith(second.notes);
   expect(host.querySelector('#vault-account-3 .vault-field-row--notes')).toBeNull();
   expect(host.querySelector<HTMLButtonElement>('.vault-account-status button')?.disabled).toBe(true);
   await toggleEditing();
@@ -651,7 +658,7 @@ it('drags whole account groups and retains their order after saving', async () =
   const reordered = [
     ['third', 'fixture-third', '  \n', 'untested'],
     ['first', 'fixture-first', 'First notes', 'verified'],
-    ['second', 'fixture-second', 'Second notes', 'problem'],
+    ['second', 'fixture-second', second.notes, 'problem'],
   ];
   expect(visibleAccounts()).toEqual(reordered);
   expect(updates).toHaveLength(0);
