@@ -284,7 +284,7 @@ describe('LandingSearch placeholder hydration', () => {
   it('shares drafts and saved images, consumes a homepage submission once in StrictMode, and retains its background reply',async()=>{
     vi.stubGlobal('matchMedia',vi.fn(()=>({matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn()})));
     authState.user={uid:777,wcaId:'2017YANR02'};const owner=assistantOwner(authState.user);const server=queueServer();
-    function Surface(){const state=useAssistantWorkspace(owner);return createElement('div',null,createElement(LandingSearch,{cards:[],lang:'zh',workspaceEntry:true}),state.opened&&state.conversations.map(chat=>createElement(AssistantConversationView,{key:chat.id,owner,conversation:chat,active:state.open&&state.activeId===chat.id,cards:[],lang:'zh'})));}
+    function Surface({covered=false}:{covered?:boolean}){const state=useAssistantWorkspace(owner);return createElement('div',null,createElement(LandingSearch,{cards:[],lang:'zh',workspaceEntry:true}),state.opened&&state.conversations.map(chat=>createElement(AssistantConversationView,{key:chat.id,owner,conversation:chat,selected:state.open&&state.activeId===chat.id,covered,cards:[],lang:'zh'})));}
     const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);let changes=0;
     const unsubscribe=assistantConversations.subscribe(()=>{if(++changes>100)throw Error('workspace notification loop');});
     try {
@@ -306,7 +306,14 @@ describe('LandingSearch placeholder hydration', () => {
       for(let i=0;i<40&&!original().unreadReply;i++)await act(async()=>{await vi.advanceTimersByTimeAsync(25);});
       expect(original().snapshot.draft).toBe('下一问');expect(original().snapshot.turns[0].result?.answer).toBe('廉政委员会');
       expect(original().unreadReply).toBe(true);expect(assistantConversations.read(owner).activeId).toBe('other-chat');expect(server.posts).toHaveLength(1);
-      await act(async()=>assistantConversations.select(owner,chatId));expect(original().unreadReply).toBe(false);
+      await act(async()=>root.render(createElement(StrictMode,null,createElement(Surface,{covered:true}))));
+      await act(async()=>assistantConversations.select(owner,chatId));
+      const visible=host.querySelectorAll('.deskpet-conversation:not([hidden])');
+      expect(visible).toHaveLength(1);
+      expect(visible[0].querySelector('textarea')?.value).toBe('下一问');
+      expect(original().unreadReply).toBe(true);
+      await act(async()=>root.render(createElement(StrictMode,null,createElement(Surface,{covered:false}))));
+      expect(original().unreadReply).toBe(false);
     }finally{unsubscribe();await act(async()=>root.unmount());host.remove();}
   });
 
@@ -340,7 +347,7 @@ describe('LandingSearch placeholder hydration', () => {
     authState.user={uid:778,wcaId:'2017YANR02'};const owner=assistantOwner(authState.user);
     assistantConversations.create(owner,'cold-chat');assistantConversations.submit(owner,'cold-chat','首次提问',[]);
     const server=queueServer({answer:'已收到',sources:[]});
-    function Workspace(){const state=useAssistantWorkspace(owner);return createElement(AssistantConversationView,{owner,conversation:state.conversations[0],active:true,lang:'zh',cards:[]});}
+    function Workspace(){const state=useAssistantWorkspace(owner);return createElement(AssistantConversationView,{owner,conversation:state.conversations[0],selected:true,covered:false,lang:'zh',cards:[]});}
     const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
     try{await act(async()=>root.render(createElement(StrictMode,null,createElement(Workspace))));await settle();
       expect(server.posts).toHaveLength(1);expect(server.posts[0].init.signal?.aborted).toBe(false);

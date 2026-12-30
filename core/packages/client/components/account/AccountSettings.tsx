@@ -966,12 +966,12 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
         desc: tr({ zh: '把比赛成绩、个人纪录和复盘接进来', en: 'Bring your results, records and reconstructions here' }),
       },
     ]),
-    {
+    ...(isAdmin ? [{
       key: 'cube-archive',
       href: '/account/cubes',
       icon: <Box size={22} className="account-card-icon" />,
       title: tr({ zh: '魔方档案馆', en: 'Cube archive' }),
-    },
+    }] : []),
     {
       key: 'progress',
       href: '/alg/progress',

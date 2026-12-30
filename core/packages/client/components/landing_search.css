@@ -506,6 +506,11 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
   white-space: nowrap;
 }
 
+.landing-search-recon-average {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .landing-search-item-meta {
   font-size: 0.72rem;
   color: var(--faint-foreground);

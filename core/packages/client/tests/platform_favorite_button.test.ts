@@ -2,6 +2,7 @@
 import { act, createElement, type AnchorHTMLAttributes } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { tabTo } from './_keyboard_focus';
 import type { PlatformRouteDefinition } from '@/lib/platform-types';
 const mocks = vi.hoisted(() => ({ user: { current: { uid: 1, wcaId: '' } as null | { uid: number; wcaId: string } }, write: vi.fn(), fetch: vi.fn() }));
 vi.mock('@/lib/auth-store', async importOriginal => ({
@@ -73,7 +74,7 @@ it('names the guest and saved icons, dismisses keyboard tips and keeps focus dur
     await render();
     const login = host.querySelector('a')!;
     expect(login.getAttribute('aria-label')).toBe('登录后收藏');
-    await act(async () => login.focus());
+    await act(async () => tabTo(login));
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('登录后收藏');
     await act(async () => { login.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
@@ -83,7 +84,7 @@ it('names the guest and saved icons, dismisses keyboard tips and keeps focus dur
     mocks.write.mockReturnValueOnce(pending.promise);
     await render();
     const button = host.querySelector('button')!;
-    await act(async () => button.focus());
+    await act(async () => tabTo(button));
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('取消收藏');
     await act(async () => { button.click(); button.click(); });
     expect(mocks.write).toHaveBeenCalledTimes(1);

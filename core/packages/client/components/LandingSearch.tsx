@@ -53,6 +53,7 @@ import {
   METRIC_LABEL_OVERRIDE,
   INITIAL_RENDER_CAP,
   type SiteSearchCard,
+  type ReconHit,
   type GlossaryHit,
   type AlgSetHit,
 } from '@/lib/site-search';
@@ -733,7 +734,7 @@ export default function LandingSearch({
     q, formulaMatches, formulaSearchPending, formulaSearchError,
     cardMatches, toolMatches, lookupMatches, statMatches,
     personMatches, compMatches,
-    reconMatches, glossaryMatches, postMatches, aboutMatches, stackMatches, algSetMatches,
+    reconMatches, reconFirst, glossaryMatches, postMatches, aboutMatches, stackMatches, algSetMatches,
     platformMatches, platformSearchError,
     forumMatches, forumTotal, forumSearchError,
     translationMatches, translationSearchError, translationStale,
@@ -797,7 +798,9 @@ export default function LandingSearch({
   // Enter on the search box → jump to the first result, following the same
   // top-to-bottom order the dropdown renders its sections in.
   const pushInternal = (href: string) => { closeAfter(); router.push(href); };
+  const goFirstRecon = () => pushInternal(langHref(`/recon/${reconPathSeg(reconMatches[0])}`));
   const goFirstResult = () => {
+    if (reconFirst) { goFirstRecon(); return; }
     if (formulaMatches.length) { pushInternal(langHref(formulaMatches[0].href)); return; }
     if (yearMatch) { pushInternal(langHref('/wca/comp', `year=${yearMatch}`)); return; }
     if (pasteIntent) { goPasteIntent(pasteIntent); return; }
@@ -825,7 +828,7 @@ export default function LandingSearch({
       if (stackMatches.length > 0) { pushInternal(langHref(`/dev/stack/${stackMatches[0].slug}`)); return; }
       if (glossaryMatches.length > 0) { pushInternal(`${langHref('/wiki')}#${glossaryMatches[0].slug}`); return; }
     }
-    if (reconMatches.length > 0) { pushInternal(langHref(`/recon/${reconPathSeg(reconMatches[0])}`)); return; }
+    if (reconMatches.length > 0) { goFirstRecon(); return; }
     if (yearMatch && personMatches.length > 0) { pushInternal(langHref(`/wca/persons/${personMatches[0].wcaId}`)); return; }
   };
 
@@ -856,6 +859,59 @@ export default function LandingSearch({
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
   }, [plusMenuOpen]);
+
+  const reconLabel = (r: ReconHit, showRecord = false) => (
+    <>
+      {displayCuberName(r.person, isZh)}
+      {r.valueStr && <>&ensp;{r.valueStr}
+        {showRecord && r.recordTag && <RecordBadge record={r.recordTag} variant="inline" iso2={r.personIso2} />}
+      </>}
+      {r.matchedAverage && <>&ensp;<span className="landing-search-recon-average">
+        {tr({ zh: '平均', en: 'Avg' })} {r.matchedAverage}
+      </span></>}
+    </>
+  );
+
+  const reconsSection = reconMatches.length > 0 && (
+    <section className="landing-search-section">
+      <div className="landing-search-section-header">
+        <ScanSearch size={14} strokeWidth={1.75} />
+        <h3>{tr({ zh: '复盘', en: 'Recons'
+        })}</h3>
+        {!expandedRecons && reconMatches.length > RECON_INITIAL_CAP && (
+          <HeaderMore
+            overflow={reconMatches.length - RECON_INITIAL_CAP}
+            title={(isZh ? `展开全部 ${reconMatches.length} 条` : `Expand all ${reconMatches.length}`)}
+            onClick={() => setExpandedRecons(true)}
+          />
+        )}
+      </div>
+      <div className="landing-search-grid">
+        {visibleRecons.map(r => (
+          <Link
+            key={r.id}
+            href={`/recon/${reconPathSeg(r)}`}
+            prefetch={false}
+            className="landing-search-item landing-search-item--rich"
+            onClick={closeAfter}
+          >
+            {r.personIso2 && <Flag iso2={r.personIso2} className="country-flag" />}
+            <EventIcon event={r.event} className="landing-search-event-icon" />
+            <span className="landing-search-item-main">
+              <span className="landing-search-item-name">
+                {reconLabel(r, true)}
+                {r.aoType ? ` ${r.aoType}` : ''}
+              </span>
+              <span className="landing-search-item-meta">
+                {r.comp && <CompCell compId={r.compWcaId ?? ''} compName={r.comp} isZh={isZh} date={r.date ?? null} noFlag />}
+                {r.date && <span className="landing-search-date">{r.comp ? ' ' : ''}{r.date}</span>}
+              </span>
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
 
   // Persons section is rendered inline normally, but pushed to the bottom for a
   // bare year query (e.g. "2026" matches every 2026-registered WCA ID prefix —
@@ -918,7 +974,7 @@ export default function LandingSearch({
         kind:tr({zh:'比赛',en:'Competition'}),exact:c.id.toLowerCase()===term})),
       ...platformMatches.slice(0,3).map(c=>({href:c.href,label:tr({zh:c.titleZh || c.titleEn,en:c.titleEn || c.titleZh}),kind:tr({zh:'课程与商城',en:'Learning & shop'}),exact:false})),
       ...glossaryMatches.slice(0,3).map(c=>({href:'/wiki#'+c.slug,label:glossaryTitle(c),kind:tr({zh:'词典',en:'Glossary'}),exact:wikiHeadingRank(c,term)===0 || c.head.toLowerCase()===term})),
-      ...reconMatches.slice(0,3).map(c=>({href:'/recon/'+reconPathSeg(c),label:displayCuberName(c.person,isZh)+' '+c.valueStr,kind:tr({zh:'复盘',en:'Reconstruction'}),exact:false})),
+      ...reconMatches.slice(0,3).map(c=>({href:'/recon/'+reconPathSeg(c),label:reconLabel(c),kind:tr({zh:'复盘',en:'Reconstruction'}),exact:reconFirst})),
     ];
     const seen=new Set<string>();
     const top=hits.sort((a,b)=>Number(b.exact)-Number(a.exact)).filter(item=>{
@@ -945,6 +1001,7 @@ export default function LandingSearch({
 
   const searchResults = (
 <div className={conversation ? "site-assistant-search-results" : "landing-search-panel"}>
+          {reconFirst && reconsSection}
           {(formulaMatches.length > 0 || formulaSearchPending || (!conversation && formulaSearchError)) && (
             <section className="landing-search-section">
               <div className="landing-search-section-header">
@@ -1385,47 +1442,7 @@ export default function LandingSearch({
           </>
           )}
 
-          {reconMatches.length > 0 && (
-            <section className="landing-search-section">
-              <div className="landing-search-section-header">
-                <ScanSearch size={14} strokeWidth={1.75} />
-                <h3>{tr({ zh: '复盘', en: 'Recons'
-                })}</h3>
-                {!expandedRecons && reconMatches.length > RECON_INITIAL_CAP && (
-                  <HeaderMore
-                    overflow={reconMatches.length - RECON_INITIAL_CAP}
-                    title={(isZh ? `展开全部 ${reconMatches.length} 条` : `Expand all ${reconMatches.length}`)}
-                    onClick={() => setExpandedRecons(true)}
-                  />
-                )}
-              </div>
-              <div className="landing-search-grid">
-                {visibleRecons.map(r => (
-                  <Link
-                    key={r.id}
-                    href={`/recon/${reconPathSeg(r)}`}
-                    prefetch={false}
-                    className="landing-search-item landing-search-item--rich"
-                    onClick={closeAfter}
-                  >
-                    {r.personIso2 && <Flag iso2={r.personIso2} className="country-flag" />}
-                    <EventIcon event={r.event} className="landing-search-event-icon" />
-                    <span className="landing-search-item-main">
-                      <span className="landing-search-item-name">
-                        {displayCuberName(r.person, isZh)}&ensp;{r.valueStr}
-                        {r.recordTag && <RecordBadge record={r.recordTag} variant="inline" iso2={r.personIso2} />}
-                        {r.aoType ? ` ${r.aoType}` : ''}
-                      </span>
-                      <span className="landing-search-item-meta">
-                        {r.comp && <CompCell compId={r.compWcaId ?? ''} compName={r.comp} isZh={isZh} date={r.date ?? null} noFlag />}
-                        {r.date && <span className="landing-search-date">{r.comp ? ' ' : ''}{r.date}</span>}
-                      </span>
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
+          {!reconFirst && reconsSection}
 
           {yearMatch && personsSection}
         </div>

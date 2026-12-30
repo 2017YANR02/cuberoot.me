@@ -190,10 +190,10 @@ body:has(.deskpet-navigation .appearance-menu) .accent-color-menu{z-index:100030
   .deskpet-conversation-title>svg{display:none;}
   .deskpet-navigation .af-nav-link{min-height:44px;height:auto;margin-block:2px;padding-block:8px;}
   .deskpet-detail-column{z-index:3;padding:16px 12px max(12px,var(--sab,0px)) calc(12px + env(safe-area-inset-left,0px));
-    box-shadow:0 12px 36px color-mix(in srgb,var(--foreground) 18%,transparent);}
+    box-shadow:0 12px 36px color-mix(in srgb,var(--classic-dark-background) 18%,transparent);}
   .deskpet-sidebar-backdrop{display:block;position:fixed;inset:var(--af-nav-header-height) 0 0;z-index:2;border:0;padding:0;
-    background:color-mix(in srgb,var(--foreground) 32%,transparent);cursor:default;}
-  .deskpet-search-main{margin-left:0;}
+    background:color-mix(in srgb,var(--classic-dark-background) 32%,transparent);cursor:default;}
+  .deskpet-search-main{margin-left:0;isolation:isolate;}
   .deskpet-search-workspace[data-mobile-panel='true'] .deskpet-search-box{pointer-events:none;}
 }
 @media (pointer:coarse){
@@ -515,6 +515,7 @@ export default function DeskPetSearch({
   // A desktop sidebar must never make an open dialog inert when the viewport narrows.
   const [overlay, setOverlay] = useState(false);
   const sidebarOpen=mobile ? overlay : desktopSidebar;
+  const drawerOpen = mobile && sidebarOpen;
   const setSidebarOpen=mobile ? setOverlay : setDesktopSidebar;
   const [activeModal, setActiveModal] = useState<'pet' | 'feedback' | 'donate' | null>(null);
   const [scope,setScope]=useState<AssistantSearchScope>('all');
@@ -738,7 +739,7 @@ export default function DeskPetSearch({
     // This workspace closes explicitly; blank space is not a dismiss target.
     <div className="deskpet-search-workspace" role={returnTo ? 'dialog' : undefined}
       aria-modal={returnTo ? true : undefined} aria-label={returnTo === 'competition' ? t('路线', 'Routes') : returnTo ? t('复盘对话', 'Replay conversation') : undefined}
-      data-no-timer data-mobile-panel={mobile && sidebarOpen} ref={workspaceRef} style={open ? undefined : { display: 'none' }} inert={!open}>
+      data-no-timer data-mobile-panel={drawerOpen} ref={workspaceRef} style={open ? undefined : { display: 'none' }} inert={!open}>
       <style>{CSS}</style>
       <div ref={sidebarSwipe} data-sidebar-swipe className="deskpet-navigation af-navigation" data-mobile-layout="rail" data-sidebar-open={sidebarOpen}>
         <div className="deskpet-navigation-header">
@@ -755,7 +756,7 @@ export default function DeskPetSearch({
           <CubeRootLogo className="deskpet-home-logo" height={24} variant="mark" />
         </div>
         <div className="deskpet-workspace-body">
-          {mobile && sidebarOpen && <button type="button" className="deskpet-sidebar-backdrop"
+          {drawerOpen && <button type="button" className="deskpet-sidebar-backdrop"
             aria-label={t('关闭侧栏', 'Close sidebar')} onClick={() => setSidebarOpen(false)} />}
           <aside className="deskpet-detail-column"
             aria-label={t('聊天列表', 'Conversations')} aria-hidden={!sidebarOpen} inert={!sidebarOpen}>
@@ -861,8 +862,12 @@ export default function DeskPetSearch({
             getSize={handle => handle.closest('.deskpet-navigation')?.querySelector('.deskpet-detail-column')?.getBoundingClientRect().width ?? 280}
             onResize={(handle, requested) => resizePanel(handle, requested)} />}
           <div className="deskpet-search-main">
-            <div className="deskpet-search-box" ref={boxRef} inert={mobile && sidebarOpen}>
-              {chats.conversations.map(chat => <AssistantConversationView key={`${owner}:${chat.id}`} owner={owner} conversation={chat} searchTarget={messageJump?.owner === owner && messageJump.chatId === chat.id ? messageJump.location : undefined} active={open && chat.id === chats.activeId && !(mobile && sidebarOpen)} cards={searchCards} lang={lang} />)}
+            <div className="deskpet-search-box" ref={boxRef} inert={drawerOpen}>
+              {chats.conversations.map(chat => <AssistantConversationView
+                key={`${owner}:${chat.id}`} owner={owner} conversation={chat}
+                searchTarget={messageJump?.owner === owner && messageJump.chatId === chat.id ? messageJump.location : undefined}
+                selected={open && chat.id === chats.activeId} covered={drawerOpen}
+                cards={searchCards} lang={lang} />)}
             </div>
           </div>
         </div>

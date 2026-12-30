@@ -14,7 +14,7 @@ import { listRecons } from '@/lib/recon-api';
 import { observeReconViewer, useReconViewerRevision } from '@/lib/recon-cache';
 import { compNameZh } from '@/lib/country-flags';
 import { useFlagData } from '@/hooks/useFlagData';
-import { formatTime, formatAvg, expandContinentRecord } from '@/lib/recon-utils';
+import { formatReconSingle, formatAvg, expandContinentRecord } from '@/lib/recon-utils';
 import { API_ORIGIN, apiUrl } from '@/lib/api-base';
 import type { StackToolMeta } from '@/app/[lang]/dev/stack/_lib/stack_meta';
 import { WR_METRICS, resultsQueryForMetric } from '@/lib/wr-metrics';
@@ -66,6 +66,7 @@ export interface ReconHit {
   person: string;
   personIso2: string;
   valueStr: string;
+  matchedAverage?: string;
   event: string;
   comp?: string;
   compWcaId?: string;
@@ -252,18 +253,10 @@ function loadFormulaGroup(group: FormulaGroup): Promise<FormulaLookup> {
 }
 
 type ReconSolve = Awaited<ReturnType<typeof listRecons>>[number];
-interface ReconRecord { hit: ReconHit; hay: string }
-
-// 与详情页头部 (recon/[id]/page.tsx) 口径一致:展示单次 (value ?? rawTime),average 仅兜底
-function reconValueStr(r: ReconSolve): string {
-  if (r.value) return r.value;
-  if (typeof r.rawTime === 'number') return formatTime(r.rawTime);
-  if (typeof r.average === 'number' && r.average > 0) return r.average.toFixed(2);
-  return '';
-}
+interface ReconRecord { hit: ReconHit; avgStr: string; hay: string }
 
 function buildReconRecord(r: ReconSolve): ReconRecord {
-  const valueStr = reconValueStr(r);
+  const valueStr = formatReconSingle(r.event, r.value, r.rawTime);
   const avgStr = typeof r.average === 'number' && r.average > 0 ? formatAvg(r.average) : '';
   const personRaw = r.person ?? '';
   // 详情页头部徽章用单次记录;存原始值 (CR),由 RecordBadge 按 iso2 展开成 AsR/ER/…
@@ -274,6 +267,7 @@ function buildReconRecord(r: ReconSolve): ReconRecord {
     person: personRaw,
     personIso2: (r.personCountry ?? '').toLowerCase(),
     valueStr,
+    matchedAverage: !valueStr && avgStr ? avgStr : undefined,
     event: r.event,
     comp: r.comp,
     compWcaId: r.compWcaId,
@@ -291,7 +285,7 @@ function buildReconRecord(r: ReconSolve): ReconRecord {
     recordExpanded, r.method ?? '', reconMethod(r.method, false), reconMethod(r.method, true),
     r.date ?? '',
   ].join('\n').toLowerCase();
-  return { hit, hay };
+  return { hit, avgStr, hay };
 }
 
 let reconRecordsPromise: Promise<ReconRecord[] | null> | null = null;
@@ -388,6 +382,7 @@ export interface SiteSearchResult {
   personMatches: WcaPerson[];
   compMatches: Comp[];
   reconMatches: ReconHit[];
+  reconFirst: boolean;
   glossaryMatches: GlossaryHit[];
   postMatches: ReturnType<PostSearch>;
   aboutMatches: AboutHit[];
@@ -607,9 +602,31 @@ export function useSiteSearch(
   const namesVersion = useFlagData(xSearchEnabled ? 'names' : false);
   const compMatches = useMemo(() => xSearchEnabled && competitions
     ? searchComps(qRaw, competitions, competitions.length) : [], [qRaw, competitions, xSearchEnabled, namesVersion]);
+  const [, averageOnly, timeQuery] = /^(?:(平均|avg|average)\s*)?((?:\d+:)?\d+\.\d{1,3})$/.exec(q) ?? [];
   const reconMatches = useMemo(() => {
+    if (!xSearchEnabled || !recons || !tokens.length) return [];
     const hits: ReconHit[] = [];
-    if (!xSearchEnabled || !recons || !tokens.length) return hits;
+    // 单次和平均分别匹配，命中的平均随结果展示。同一把只放进优先级最高的一组。
+    if (timeQuery) {
+      const partial = /\.\d$/.test(timeQuery);
+      const exactTime = partial ? timeQuery + '0' : timeQuery;
+      const matches = (value: string) => value === exactTime || (partial && value.startsWith(timeQuery));
+      const singles: ReconHit[] = [];
+      const averages: ReconHit[] = [];
+      const averagePrefixes: ReconHit[] = [];
+      for (const { hit, avgStr } of recons) {
+        const single = !averageOnly && matches(hit.valueStr);
+        const average = matches(avgStr);
+        if (!single && !average) continue;
+        const result = average ? { ...hit, matchedAverage: avgStr } : hit;
+        if (single) {
+          if (hit.valueStr === exactTime) hits.push(result);
+          else singles.push(result);
+        } else if (avgStr === exactTime) averages.push(result);
+        else averagePrefixes.push(result);
+      }
+      return hits.concat(singles, averages, averagePrefixes).slice(0, MATCH_HARD_CAP);
+    }
     for (const rec of recons) {
       // The cached record can predate a new competition translation.
       const zh = rec.hit.comp ? compNameZh(rec.hit.comp).toLowerCase() : '';
@@ -617,7 +634,8 @@ export function useSiteSearch(
       if (hits.length >= MATCH_HARD_CAP) break;
     }
     return hits;
-  }, [tokens, recons, xSearchEnabled, namesVersion]);
+  }, [tokens, timeQuery, averageOnly, recons, xSearchEnabled, namesVersion]);
+  const reconFirst = !!timeQuery && reconMatches.length > 0;
   const algSetMatches = useMemo(() => xSearchEnabled && tokens.length
     ? matchAlgSetRecords(algSets, tokens) : [], [algSets, tokens, xSearchEnabled]);
 
@@ -722,7 +740,7 @@ export function useSiteSearch(
     localSearchError: localSearchError || personSearchError,
     cardMatches, toolMatches, lookupMatches, statMatches,
     personMatches, compMatches,
-    reconMatches, glossaryMatches, postMatches, aboutMatches, stackMatches, algSetMatches,
+    reconMatches, reconFirst, glossaryMatches, postMatches, aboutMatches, stackMatches, algSetMatches,
     platformMatches, platformSearchError,
     forumMatches, forumTotal, forumSearchPending, forumSearchError,
     translationMatches: translationSearch.matches,
