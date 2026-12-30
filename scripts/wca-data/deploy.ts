@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, cpSync, renameSync,
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { check, FILES, sha, readBounded, unpack, parseManifest, run, validateDataset, type Manifest } from './common.ts';
+import { check, fetchPublicStat, FILES, sha, readBounded, unpack, parseManifest, run, validateDataset, type Manifest } from './common.ts';
 
 const PUBLIC = ['nemesizer', 'persons_search.json.gz'];
 function present(path: string) { try { lstatSync(path); return true; } catch { return false; } }
@@ -34,7 +34,7 @@ export async function activateApi(expected: any) {
   throw new Error('API did not load the expected WCA dataset');
 }
 export async function verifyStatic(root: string, m: Manifest) {
-  const response = await fetch(`https://static.cuberoot.me/stats/persons_search.json.gz?wca=${m.archive.sha256}`, { signal: AbortSignal.timeout(45_000) });
+  const response = await fetchPublicStat('persons_search.json.gz', 'wca', m.archive.sha256);
   check(response.ok, `Static search index returned ${response.status}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   const expected = m.files.find(f => f.path === 'persons_search.json.gz')!;

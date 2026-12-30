@@ -26,6 +26,16 @@ import { importTransactionStart, refreshTable, savedImportCommit } from '../pg-r
 import { mutationCapacityGuard, stagedCapacityGuard, deltaUploadPreflightSql } from '../pg-import-capacity.js';
 import { digestFile, extractDelta, parseFingerprintSnapshot, planIncremental, FLAT_COLUMNS, PERSON_COLUMNS } from '../competition-fingerprints.js';
 import { addCountryBest, rankCountryBests, type CountryBest } from '../core/result_country.js';
+import {
+  hashLines,
+  readJsonFile,
+  STATS_BUILD_MANIFEST_FILE,
+  STATS_BUILD_PLAN_FILE,
+  type StatsBuildManifest,
+  type StatsBuildPlan,
+  type StatsSource,
+  type StatsSourceFingerprints,
+} from '../core/stats_build_manifest.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -154,6 +164,10 @@ class TopK {
 async function main() {
   const t0 = Date.now();
 
+  const manifestPath = process.env.STATS_MANIFEST_PATH || resolve(__dirname, '../../../../../stats', STATS_BUILD_MANIFEST_FILE);
+  const previousManifest = readJsonFile<StatsBuildManifest>(manifestPath);
+  const codeFingerprint = process.env.STATS_BUILD_CODE || process.env.GITHUB_SHA || 'local';
+
   // ── DB ──
   let dbConfig: { host: string; username: string; password: string; database: string };
   if (process.env.MYSQL_HOST) {
@@ -183,7 +197,8 @@ async function main() {
   // ── 1. Reference: continents/countries/persons/championships/comps ──
   console.log('[ref] loading reference data...');
   const [countries] = await conn.query<mysql.RowDataPacket[]>(
-    `SELECT id, iso2, name, continent_id FROM countries`,
+    `SELECT c.id, c.iso2, c.name, c.continent_id, ct.name AS continent_name
+       FROM countries c LEFT JOIN continents ct ON ct.id = c.continent_id`,
   );
   const continentOf = new Map<string, string>();
   const iso2Of = new Map<string, string>();
@@ -191,9 +206,10 @@ async function main() {
     continentOf.set(c['id'] as string, c['continent_id'] as string);
     if (c['iso2']) iso2Of.set(c['id'] as string, (c['iso2'] as string).toUpperCase());
   }
-  const [persons] = await conn.query<mysql.RowDataPacket[]>(
-    `SELECT wca_id, name, country_id FROM persons WHERE sub_id = 1`,
+  const [allPersons] = await conn.query<mysql.RowDataPacket[]>(
+    `SELECT wca_id, name, country_id, sub_id FROM persons ORDER BY wca_id, sub_id`,
   );
+  const persons = allPersons.filter(row => Number(row['sub_id']) === 1);
   const personCountry = new Map<string, string>();
   for (const p of persons) personCountry.set(p['wca_id'] as string, p['country_id'] as string);
   console.log(`  countries=${countries.length} persons=${persons.length}`);
@@ -203,7 +219,7 @@ async function main() {
   // city_name / iso2:选手页「点亮城市」「去过的省份」要城市串,国旗要 iso2 —— 都从这张表出,
   // 免得前端再拉一份 comp JSON(选手页刻意不加载大表,见 PersonDetailClient 的 loadFlagData 注释).
   const [comps] = await conn.query<mysql.RowDataPacket[]>(
-    `SELECT id, name, country_id, city_name, start_date, end_date FROM competitions`,
+    `SELECT id, name, cell_name, country_id, city_name, start_date, end_date, show_at_all, cancelled_at FROM competitions`,
   );
   {
     const f = createWriteStream(resolve(outDir, 'wca_competitions.copy.tsv'));
@@ -231,6 +247,14 @@ async function main() {
     });
   }
   console.log(`  competitions=${comps.length}`);
+
+  // Keep source fingerprints beside the published statistics. These are used
+  // to reuse files whose input family did not change on a small data update.
+  const peopleFingerprint = hashLines([
+    ...countries.map(row => JSON.stringify(row)).sort(),
+    ...allPersons.map(row => JSON.stringify(row)),
+  ]);
+  const competitionsFingerprint = hashLines(comps.map(row => JSON.stringify(row)).sort());
 
   // Compare actual stored rows with generated rows, identically for every competition.
   const prevFpPath = process.env.PREV_FINGERPRINTS;
@@ -1294,6 +1318,35 @@ async function main() {
   const personDigests = await digestFile(wprSource, 1, true);
   const { changed: changedComps, hashes: compHash } = planIncremental(previous, flatDigests, personDigests);
   const compMaxCount = compHash.size;
+  // The competition delta alone does not cover every source table or date-sensitive query.
+  const dump = process.env.STATS_DUMP_SHA256 ?? '';
+  const resultsFingerprint = hashLines([
+    dump, new Date().toISOString().slice(0, 10),
+    ...[...compHash].map(([id, hash]) => JSON.stringify([id, hash])).sort(),
+  ]);
+  const sources: StatsSourceFingerprints = {
+    results: resultsFingerprint,
+    people: peopleFingerprint,
+    competitions: competitionsFingerprint,
+  };
+  const changedSources = (Object.keys(sources) as StatsSource[])
+    .filter(source => previousManifest?.sources?.[source] !== sources[source]);
+  const codeChanged = previousManifest?.schema !== 1 || previousManifest.complete !== true ||
+    previousManifest.codeFingerprint !== codeFingerprint || !previousManifest.stats ||
+    !/^[a-f0-9]{64}$/.test(dump) || !/^[a-f0-9]{64}$/.test(codeFingerprint);
+  const noChange = !codeChanged && changedSources.length === 0;
+  const plan: StatsBuildPlan = {
+    schema: 1,
+    codeFingerprint,
+    sources,
+    changedComps: [...changedComps].sort(),
+    changedSources,
+    noChange,
+    fullRebuild: codeChanged || changedSources.length > 0,
+    reason: codeChanged ? 'new code or no verified baseline' : noChange ? 'WCA sources unchanged' : 'WCA source fingerprints changed',
+  };
+  const planPath = process.env.STATS_BUILD_PLAN || resolve(outDir, STATS_BUILD_PLAN_FILE);
+  writeFileSync(planPath, JSON.stringify(plan, null, 2) + '\n');
   writeFileSync(resolve(outDir, 'wca_comp_updated_at.copy.tsv'), [...compHash].map(([id, hash]) => id + '\t' + hash + '\n').join(''));
   allTopCount = await extractDelta(wrfSource, resolve(outDir, wrfFile), 5, changedComps);
   wprCount = await extractDelta(wprSource, resolve(outDir, wprFile), 1, changedComps);

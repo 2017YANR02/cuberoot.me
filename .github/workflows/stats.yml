@@ -131,6 +131,9 @@ jobs:
         with:
           node-version-file: '.node-version'
 
+      - name: Check WCA publication requests before computing statistics
+        run: node --test scripts/wca-data/release.test.ts
+
       - uses: pnpm/action-setup@v4
         with:
           # 版本单一源:core/package.json 的 packageManager(别在这里写 version,两处会打架)
@@ -152,6 +155,16 @@ jobs:
       - name: Build stats runtime dependencies
         working-directory: core
         run: pnpm --filter @cuberoot/stats-build build:deps
+
+      - name: Fingerprint statistics build code
+        id: stats_code
+        working-directory: core/${{ steps.workspace.outputs.stats }}
+        run: |
+          {
+            find src -type f -name '*.ts' -print0 | sort -z | xargs -0 sha256sum
+            find "$GITHUB_WORKSPACE/core/packages/shared/src" -type f -name '*.ts' -print0 | sort -z | xargs -0 sha256sum
+            sha256sum package.json "$GITHUB_WORKSPACE/core/pnpm-lock.yaml" "$GITHUB_WORKSPACE/.node-version" "$GITHUB_WORKSPACE/.github/workflows/stats.yml"
+          } | sha256sum | cut -d' ' -f1 | sed 's/^/sha=/' >> "$GITHUB_OUTPUT"
 
       - name: Hydrate latest published statistics
         env:
@@ -191,6 +204,7 @@ jobs:
 
       # NOTE: TS 管线——完全替代 Ruby
       - name: Download and import WCA database
+        id: wca_import
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/update_database.ts
 
@@ -205,7 +219,34 @@ jobs:
           NODE_OPTIONS: '--expose-gc --max-old-space-size=12288'
           # builder 清空 output/ 目录,故旧指纹放在 package 根而非 output 内.缺失/损坏即停止，不回退全量.
           PREV_FINGERPRINTS: ${{ github.workspace }}/core/${{ steps.workspace.outputs.stats }}/prev_fp.tsv
+          STATS_DUMP_SHA256: ${{ steps.wca_import.outputs.dump_sha256 }}
+          STATS_MANIFEST_PATH: ${{ github.workspace }}/stats/stats-build-manifest.json
+          STATS_BUILD_PLAN: ${{ runner.temp }}/stats-build-plan.json
+          STATS_BUILD_CODE: ${{ steps.stats_code.outputs.sha }}
         run: npx tsx src/bin/wca_stats_extra_build.ts
+
+      - name: Read incremental statistics plan
+        id: stats_plan
+        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        working-directory: core/${{ steps.workspace.outputs.stats }}
+        env:
+          STATS_BUILD_PLAN: ${{ runner.temp }}/stats-build-plan.json
+          STATS_FILTER: ${{ github.event.inputs.stats_filter || '' }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const plan = JSON.parse(fs.readFileSync(process.env.STATS_BUILD_PLAN, 'utf8'));
+          if (plan.schema !== 1 || !Array.isArray(plan.changedComps) || !Array.isArray(plan.changedSources)) {
+            throw new Error('Invalid incremental statistics plan');
+          }
+          const forced = Boolean(process.env.STATS_FILTER?.trim());
+          const needsFullPipeline = plan.fullRebuild || forced;
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,
+            `needs_full_pipeline=${needsFullPipeline ? 'true' : 'false'}\n` +
+            `changed_comps=${plan.changedComps.length}\n` +
+            `reason=${forced ? 'manual stats_filter' : plan.reason}\n`);
+          console.log(`incremental plan: ${forced ? 'manual stats_filter' : plan.reason}; changed competitions=${plan.changedComps.length}; full pipeline=${needsFullPipeline}`);
+          NODE
 
       - name: Package WCA stats extra import
         id: extra
@@ -227,32 +268,50 @@ jobs:
         run: npx tsx src/bin/validate_queries.ts
 
       - name: Compute all statistics
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
           STATS_FILTER: ${{ github.event.inputs.stats_filter || '' }}
+          # The scheduler keeps aggregate statistics serial and limits heavy workers.
+          PARALLEL: '2'
           NODE_OPTIONS: '--expose-gc --max-old-space-size=6144'
-        run: npx tsx src/bin/compute_all.ts
+          STATS_MANIFEST_PATH: ${{ github.workspace }}/stats/stats-build-manifest.json
+          STATS_BUILD_PLAN: ${{ runner.temp }}/stats-build-plan.json
+          STATS_BUILD_CODE: ${{ steps.stats_code.outputs.sha }}
+        run: |
+          set -euo pipefail
+          nemesizer_log="$RUNNER_TEMP/nemesizer.log"
+          node --import tsx src/bin/nemesizer.ts >"$nemesizer_log" 2>&1 &
+          nemesizer_pid=$!
+          cleanup_nemesizer() {
+            if kill -0 "$nemesizer_pid" 2>/dev/null; then
+              kill "$nemesizer_pid" 2>/dev/null || true
+              wait "$nemesizer_pid" 2>/dev/null || true
+            fi
+          }
+          trap cleanup_nemesizer EXIT
+
+          node --import tsx src/bin/compute_all.ts
+          echo "::group::Generate nemesizer dataset"
+          if ! wait "$nemesizer_pid"; then
+            cat "$nemesizer_log"
+            exit 1
+          fi
+          cat "$nemesizer_log"
+          echo "::endgroup::"
 
       - name: Generate WR IDs for calc page
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/gen_wr_ids.ts
 
       - name: Generate persons search index
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/gen_persons_search.ts
 
-      - name: Generate nemesizer dataset
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
-        working-directory: core/${{ steps.workspace.outputs.stats }}
-        env:
-          NODE_OPTIONS: '--expose-gc --max-old-space-size=6144'
-        run: npx tsx src/bin/nemesizer.ts
-
       - name: Package binary candidate
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         id: binary
         run: node scripts/wca-data/cli.ts prepare stats "$RUNNER_TEMP/binary"
 
@@ -265,32 +324,32 @@ jobs:
           path: ${{ runner.temp }}/binary/*
 
       - name: Compute index
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/compute_index.ts
 
       - name: Generate all past competitions JSON
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/gen_all_comps.ts
 
       - name: Build compact homepage competition window
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/build_landing_comps.ts
 
       - name: Generate /wca/prediction historical trends JSON
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/prediction_build.ts
 
       - name: Generate 3x3 WR history JSON
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/wr333_history_build.ts
 
       - name: Generate competition records JSON
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: |
           npx tsx src/bin/gen_comp_records.ts
@@ -299,30 +358,30 @@ jobs:
       # Per-event scramble move-length distribution (/scramble/stats length tab).
       # Streams the `scrambles` table (added to REQUIRED_TABLES) — no extra download.
       - name: Generate scramble length distribution JSON
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/build_scramble_lengths.ts
 
       - name: Generate lookup data (person_countries + comp_countries)
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/gen_lookup_data.ts
 
       - name: Build historical records JSON (WR/CR/NR)
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/records_build.ts
 
       # 非官方多盲平均(333mbf/333mbo Mo3)的区域纪录标签 → stats/records/mbld_avg_records.json
       # (WCA 不追踪多盲平均;选手页平均列用它上 WR/大洲/NR 角标)。随统计 owner 补丁一起发布到最新 Release。
       - name: Build unofficial MBLD-average records JSON
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/mbld_avg_records_build.ts
 
       # 性别(女子/男子)历史纪录进程 — /wca/records 性别下拉数据源(world + 6 大洲 + 有纪录的国家)
       - name: Build gendered historical records JSON (women/men)
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
           NODE_OPTIONS: '--max-old-space-size=8192'
@@ -336,7 +395,7 @@ jobs:
 
       # ── 历史排名 snapshot:复用上面已经导入的 MySQL,算完 scp + ssh 灌进 prod PG ──
       - name: Build historical ranks snapshot
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
           NODE_OPTIONS: '--expose-gc --max-old-space-size=12288'
@@ -346,7 +405,7 @@ jobs:
       # (追加进 load.sql,随 historical_ranks 同一 scp+apply 灌库).逐日 race 帧改由下一步 daily builder
       # 产出,故 SKIP_RACE_FILES=1 跳过年级 race/index 写盘(避免撞路径).
       - name: Build SOR best-rank (yearly; race files skipped)
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
           NODE_OPTIONS: '--max-old-space-size=8192'
@@ -356,14 +415,14 @@ jobs:
       # SOR 逐日排名演化 race:直接重放 MySQL 17 现役项目结果(historical_ranks 已加载同一 dump)→
       # stats/sor_over_time/*.json + sor_over_time.json 索引(逐比赛日帧,order 去重,commit).~15-20min.
       - name: Build SOR over-time DAILY race JSON
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
           NODE_OPTIONS: '--max-old-space-size=8192'
         run: npx tsx src/bin/sor_over_time_daily_build.ts
 
       - name: Package historical ranks import
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         id: history
         working-directory: core/${{ steps.workspace.outputs.stats }}/output/historical_ranks
         run: |
@@ -405,16 +464,19 @@ jobs:
           SNAPSHOT: ${{ steps.save_snapshot.outputs.id }}
           PATCH: ${{ steps.snapshot.outputs.candidate }}
           FULL: ${{ github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra' }}
+          REBUILD: ${{ steps.stats_plan.outputs.needs_full_pipeline }}
         run: |
           [[ "$EXTRA" =~ ^[0-9]+$ ]]
-          if [[ "$FULL" == true ]]; then
+          if [[ "$FULL" == true && "$REBUILD" == true ]]; then
             [[ "$HISTORY" =~ ^[0-9]+$ && "$BINARY" =~ ^[0-9]+$ ]]
             [[ "$PATCH" == unchanged || "$SNAPSHOT" =~ ^[0-9]+$ ]]
+          elif [[ "$FULL" == true ]]; then
+            [[ "$PATCH" == unchanged ]]
           fi
 
   history:
     needs: build
-    if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+    if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && needs.build.outputs.history_id != ''
     uses: ./.github/workflows/stats_import.yml
     permissions:
       contents: read
@@ -473,7 +535,7 @@ jobs:
 
   binary:
     needs: [build, purge-cache]
-    if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+    if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && needs.build.outputs.binary != ''
     uses: 2017YANR02/cuberoot.me/.github/workflows/wca_data_release.yml@main
     permissions:
       contents: write

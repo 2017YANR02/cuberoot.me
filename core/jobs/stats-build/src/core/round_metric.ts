@@ -105,10 +105,11 @@ export abstract class RoundMetric extends GroupedStatistic {
     });
   }
 
-  private computeRows(rows: RowDataPacket[]): ComputedMetric[] {
+  private computeRows(rows: RowDataPacket[], attempts?: number[][]): ComputedMetric[] {
     const computed: ComputedMetric[] = [];
-    for (const row of rows) {
-      const values = String(row['attempts'] || '').split(',').map(Number);
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const values = attempts?.[i] ?? String(row['attempts'] || '').split(',').map(Number);
       const metric = this.computeMetric(values, row);
       if (metric !== null) computed.push({ row, metric });
     }
@@ -191,11 +192,12 @@ export abstract class RoundMetric extends GroupedStatistic {
          WHERE (best > 0 OR average > 0) AND event_id = '${eventId}'`,
       );
 
-      // NOTE: 遍历每个子类，用各自的 computeMetric 计算排名
+      // 每行只解析一次，逐项生成排名，避免同时保留所有指标的中间结果。
+      const attempts = eventRows.map(row => String(row['attempts'] || '').split(',').map(Number));
       for (const { name, inst, eventIds } of instances) {
         if (!eventIds.has(eventId)) continue;
         const bestByPerson = new Map<string, { metric: number; row: RowDataPacket }>();
-        const computed = inst.computeRows(eventRows);
+        const computed = inst.computeRows(eventRows, attempts);
         for (const item of computed) {
           const pid = String(item.row['person_id']);
           const existing = bestByPerson.get(pid);

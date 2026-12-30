@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync, readlinkSync, renameSync, symlinkSync, rmSync, cpSync, statfsSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check, sha } from './common.ts';
+import { check, fetchPublicStat, sha } from './common.ts';
 import { archiveDescriptor, hashFile, inventory, unit, unpackSnapshot, validate, type Archive, type Inventory } from './snapshot.ts';
 const present = (p: string) => { try { lstatSync(p); return true; } catch { return false; } };
 // Production dataset pointers only; never links between development checkouts.
@@ -154,7 +154,7 @@ export async function verifySnapshot(root: string, m: Inventory) {
   for (const f of m.files) check(await hashFile(join(root, f.path)) === f.sha256, `Live statistics checksum mismatch: ${f.path}`);
   for (const name of ['all_past_comps.json', 'all_upcoming_comps.json', 'comp_calendar/index.json', 'scramble/distribution.json', 'world_bests.json']) {
     const f = m.files.find(f => f.path === name); if (!f) continue;
-    const r = await fetch(`https://static.cuberoot.me/stats/${name}?snapshot=${f.sha256}`, { signal: AbortSignal.timeout(45000) });
+    const r = await fetchPublicStat(name, 'snapshot', f.sha256);
     check(r.ok, `Static ${name}: ${r.status}`);
     const { createHash } = await import('node:crypto'); check(createHash('sha256').update(Buffer.from(await r.arrayBuffer())).digest('hex') === f.sha256, `Public statistics mismatch: ${name}`);
   }

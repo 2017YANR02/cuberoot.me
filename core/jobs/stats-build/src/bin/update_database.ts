@@ -12,6 +12,8 @@ import { fileURLToPath } from 'url';
 import { createInterface } from 'readline';
 import { execSync } from 'child_process';
 import { pipeline } from 'stream/promises';
+import { createHash } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
 import { tmpdir } from 'os';
 import { getDbConfig, REQUIRED_TABLES, INDICES } from '../core/database.js';
 import { importDumpTable, type DumpCreate } from '../core/dump_indexes.js';
@@ -58,7 +60,17 @@ async function downloadExport(destPath: string): Promise<void> {
     }
     // NOTE: 流式写入——2GB 文件不缓冲到内存
     const fileStream = createWriteStream(destPath);
-    await pipeline(response.body!, fileStream);
+    // Cover all tables, including scrambles, delegates and championship metadata.
+    const digest = createHash('sha256');
+    await pipeline(response.body!, async function* (chunks) {
+      for await (const chunk of chunks) {
+        digest.update(chunk);
+        yield chunk;
+      }
+    }, fileStream);
+    if (process.env.GITHUB_OUTPUT) {
+      appendFileSync(process.env.GITHUB_OUTPUT, `dump_sha256=${digest.digest('hex')}\n`);
+    }
     const size = statSync(destPath).size;
     console.log(`  Downloaded ${(size / 1024 / 1024).toFixed(0)} MB`);
   });
