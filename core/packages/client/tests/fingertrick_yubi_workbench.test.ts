@@ -13,6 +13,8 @@ const requirePublic = createRequire(import.meta.url);
 const load = (file: string) => requirePublic(fileURLToPath(path(file)));
 let e: Engine;
 const query: Query = { ...cleanQuery, alg: "R U R' U' F R U R' U' F'", left: 'auto', right: 'auto' };
+// These edits need the right thumb to start on F and move to U, regardless of the model's ranking.
+const wristFromF = { ...query, yl: '0-R__R_R_WRIST_CW__FROM_F' };
 const noop = () => {};
 beforeAll(async () => {
   const dist = 'engine/releases/' + readdirSync(path('engine/releases/'))[0] + '/dist/';
@@ -39,7 +41,7 @@ beforeAll(async () => {
 });
 
 it('distinguishes the same R from F and preserves the exact path on replay', async () => {
-  const doc = await openDocument(e, query, noop);
+  const doc = await openDocument(e, wristFromF, noop);
   const choices = options(e, doc.route, 0);
   expect(choices.map(r => r.action_id)).toContain('R_R_WRIST_CW');
   const ring = choices.find(r => r.action_id === 'R_R_RING_PULL_CW')!;
@@ -104,7 +106,7 @@ it('keeps the previous final grip and physical clock on repeat, reload and subse
 });
 
 it('inserts a real regrip before step 3, preserves the prefix and rolls back a conflict', async () => {
-  const doc = await openDocument(e, query, noop);
+  const doc = await openDocument(e, wristFromF, noop);
   const previous = [...doc.route.path];
   const changed = await editRoute(e, doc, 2, { kind: 'insert', hand: 'R', hold: 'F' });
   expect(changed.route.path.slice(0, 2)).toEqual(previous.slice(0, 2));
@@ -113,9 +115,10 @@ it('inserts a real regrip before step 3, preserves the prefix and rolls back a c
   const moved = await editRoute(e, changed, 3, { kind: 'move', rg, boundary: 3 });
   // U' with the left hand may already be in flight. Match the path boundary,
   // not the on-screen column (which includes setup and overlapping turns).
-  const movedGrip = moved.route.regrips.find(r => !r.initial_setup && r.hand === 'R' && r.hold_to === 'F');
-  expect(movedGrip?.after_pos).toBe(2);
-  expect(movedGrip?.path_index).toBe(moved.route.moves[2].path_index + 1);
+  // The new plan may also return to F earlier. Check both coordinates on the same regrip.
+  expect(moved.route.regrips.filter(r => !r.initial_setup)).toContainEqual(expect.objectContaining({
+    hand: 'R', hold_to: 'F', after_pos: 2, path_index: moved.route.moves[2].path_index + 1,
+  }));
   await expect(editRoute(e, changed, 3, { kind: 'move', rg, boundary: -1 })).rejects.toThrow('segment');
   const reverted = await editRoute(e, changed, 2, { kind: 'remove', rg });
   expect(reverted.route.regrips.some(r => r.after_pos === 1)).toBe(false);
