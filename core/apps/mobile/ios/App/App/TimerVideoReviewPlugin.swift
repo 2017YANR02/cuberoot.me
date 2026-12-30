@@ -205,7 +205,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         }
         let primary = supported.filter { !$0.fallbackOnly }
         let choices = primary.isEmpty ? supported : primary
-        let height = call.getInt("height") ?? 1080, rate = call.getInt("rate") ?? 60
+        let height = call.getInt("height") ?? 1080, rate = call.getInt("rate") ?? 30
         guard let active = choices.min(by: {
             (abs($0.height - height), abs($0.rate - rate)) < (abs($1.height - height), abs($1.rate - rate))
         }) else { return nil }

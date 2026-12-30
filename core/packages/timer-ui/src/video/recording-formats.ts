@@ -1,7 +1,7 @@
 /** Product presets. Each recorder filters these against its current lens and encoder. */
 export const recordingHeights = [720, 1080, 2160];
 export const recordingRates = [24, 30, 60, 120];
-export const defaultRecordingFormat = { height: 1080, rate: 60 };
+export const defaultRecordingFormat = { height: 1080, rate: 30 };
 
 type Translate = (zh: string, en: string) => string;
 export function recordingHeightLabel(height: number, t: Translate) {

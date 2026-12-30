@@ -44,10 +44,10 @@ it('persists selected recording format across pick() calls via Android changeFor
 
   const first = await nativeVideoReview.pick('s1', 'camera', presets);
   expect(first?.id).toBe('clip-1');
-  expect(plugin.pick).toHaveBeenNthCalledWith(1, expect.objectContaining({ height: 1080, rate: 60 }));
+  expect(plugin.pick).toHaveBeenNthCalledWith(1, expect.objectContaining({ height: 1080, rate: 30 }));
   expect(plugin.pick).toHaveBeenNthCalledWith(2, expect.objectContaining({ height: 2160, rate: 30 }));
 
-  // Next open reuses the persisted 4K 30fps format instead of resetting to 1080p 60fps
+  // Next open reuses the persisted 4K 30fps format instead of resetting to 1080p 30fps
   plugin.pick.mockResolvedValueOnce({
     id: 'clip-2', url: 'capacitor://localhost/2.mov', duration: 2.5, fps: 120, width: 1920, height: 1080,
     recordingHeight: 1080, recordingRate: 120,
