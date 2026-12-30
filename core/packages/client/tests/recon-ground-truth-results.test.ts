@@ -105,6 +105,11 @@ describe('durable ground-truth results', () => {
     expect(await publishResults(root, options)).toEqual({ sent: 1, pending: false });
     expect(await publishResults(root, options)).toEqual({ sent: 0, pending: false });
     expect(fetcher).toHaveBeenCalledTimes(2); expect(readFileSync(path, 'utf8')).toBe(before);
+    for (const [, init] of fetcher.mock.calls) {
+      const headers = new Headers(init?.headers);
+      expect(headers.get('user-agent')).toBe('CubeRoot/1.0 (recon-test)');
+      expect(headers.get('x-admin-key')).toBe('test-only');
+    }
   });
   it('rejects malformed reports and a passing label with unfinished cases', () => {
     const { root, context } = setup(); report(context); finishResult(root, context, 0);
