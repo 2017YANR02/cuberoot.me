@@ -28,6 +28,7 @@ function level(q: Quaternion) {
 // Optional timing overrides are for the local shot renderer. The web editor
 // estimates contact times from the shared turn and timer clocks.
 export interface FilmTake {
+  landscape?: boolean;
   zoom?: number;
   pickup?: number;
   release?: number;
@@ -55,7 +56,7 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
   }
   const { cloth, landing } = tableVariation(tableKey);
   const plate = new Image();
-  plate.src = '/images/round-film/' + cloth + '.webp';
+  plate.src = '/images/round-film/' + cloth + (take.landscape ? '-wide.webp' : '.webp');
   const selection = puzzle === '333'
     ? selectFactory(products, puzzle, { ...resetFactory, hardware: '333-gan16', edition: 'max', film: null })
     : selectFactory((await import('@/lib/wca-hardware/wca-layers')).products, puzzle,
@@ -72,10 +73,14 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
   camera.up.copy(up);
   camera.lookAt(0, .75, 0);
   camera.updateMatrixWorld();
+  // Both plates have the same optical centre and pixels per cm. Extend
+  // the camera sideways for the forearms, keeping the original G5 coordinates.
   const gate = camera.clone();
+  const side = (plate.naturalWidth - 1080) / 2;
+  if (enabled && side) camera.setViewOffset(1080, 988, -side, 0, plate.naturalWidth, 988);
   if (!enabled) camera.setViewOffset(1080, 988, 180, 0, 720, 810);
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setSize(enabled ? 1080 : 720, enabled ? 988 : 810, false);
+  renderer.setSize(enabled ? plate.naturalWidth : 720, enabled ? 988 : 810, false);
   const shutter = document.createElement('canvas');
   if (!enabled) {
     shutter.width = renderer.domElement.width;
@@ -166,7 +171,7 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
     const bounce = age > 0 && age < .065 ? .24 * Math.sin(age / .065 * Math.PI) : 0;
     model.position.set(x, y, Math.max(support, 3.64 + lift * (hands ? 8.04 : 8.64)) + bounce);
     const shadow = new Vector3(x, y, 0).project(gate);
-    ctx.drawImage(plate, 0, 0);
+    ctx.drawImage(plate, -side, 0);
     drawShadow(ctx, (1 + shadow.x) * 540, (1 - shadow.y) * 494, lift);
     if (lift < .15) {
       // Only the loaded edge touches the mat during the first rocking motion.
@@ -220,5 +225,5 @@ export async function createFilmScene(clip: Clip, signal: AbortSignal, tableKey:
   function sound(ctx: BaseAudioContext, from: number, to: number) {
     scheduleEffects(ctx, track, from, to);
   }
-  return { drawTable, dispose, zoom, sound, caption: track.caption };
+  return { drawTable, dispose, zoom, sound, tableWidth: plate.naturalWidth, caption: track.caption };
 }

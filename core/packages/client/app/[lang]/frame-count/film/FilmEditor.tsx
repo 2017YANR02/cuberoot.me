@@ -8,7 +8,7 @@ import { takeReconstruction } from '@/lib/video-tools/round/recon-handoff';
 import { useTurnSync } from './useTurnSync';
 import { framingKey } from '@/lib/video-tools/round/framing';
 import { currentSync, filmPuzzle } from '@/lib/video-tools/round/manual-timing';
-import { canShowHands, canSimulate, FilmHandsError } from '@/lib/video-tools/round/simulation';
+import { canShowHands, canSimulate, FilmHandsError, simulated } from '@/lib/video-tools/round/simulation';
 import { Subtitles } from './Subtitles';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Download, Film, Play, Plus, Trash2 } from '@app-foundation/icons/lucide';
@@ -338,7 +338,8 @@ export default function FilmEditor({ active, incoming, consume }: {
     </div> : <div className="rf-layout" ref={panel}>
       <div className="rf-view">
         {art && <Player key={index + ':' + clip.source.file.name + ':' + clip.source.file.lastModified + ':' + !!clip.estimated}
-          project={p} art={previewArt ?? art} index={index} edit={edit} active={active} disabled={busy} playing={playing} play={play} next={next} />}
+          project={p} art={previewArt ?? art} index={index} edit={edit} moveInset={inset => change({ inset })}
+          active={active} disabled={busy} playing={playing} play={play} next={next} />}
       </div>
       <ResizeDivider className="rf-divider" label={t('调整预览宽度', 'Resize preview')}
         getSize={el => el.previousElementSibling!.getBoundingClientRect().width}
@@ -414,6 +415,9 @@ export default function FilmEditor({ active, incoming, consume }: {
           {p.event !== '333oh' && canShowHands(clip) && clip.replay && <BoolToggle
             label={t('显示手指', 'Show hands')} value={!!clip.replay.hands}
             onChange={hands => edit({ replay: { ...clip.replay!, hands } })} />}
+          {clips.some(simulated) && <BoolToggle
+            label={t('横屏画中画', 'Landscape picture-in-picture')} value={!!p.landscape}
+            onChange={landscape => change({ landscape })} />}
           <Signature project={p} change={change} />
           {!ready && <small>{clips.length < formats[p.format] ? t('请补齐本轮视频，或调整赛制', 'Add missing clips or change the format') :
             t('填写成绩并逐把标记拍表。罚时可写 4.11+2，也可填 DNF 或 DNS。', 'Enter results and mark each stop. Use 4.11+2, DNF or DNS for penalties.')}</small>}

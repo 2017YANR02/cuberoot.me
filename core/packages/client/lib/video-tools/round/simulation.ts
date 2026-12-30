@@ -1,7 +1,7 @@
 import { animationWindows, prepareCaptions } from '../recon-captions';
 import { framingKey } from './framing';
 import { manualCues } from './manual-timing';
-import { bounds, type Clip } from './project';
+import { bounds, type Clip, type Project } from './project';
 
 export function filmCues(clip: Clip) {
   if (!clip.replay?.manual) return clip.captions ?? [];
@@ -20,6 +20,24 @@ export function canSimulate(clip: Clip) {
 
 export function simulated(clip: Clip) {
   return !!clip.replay?.simulation && canSimulate(clip);
+}
+
+const wide = { width: 1920, height: 1080, landscape: true, tableHeight: 944 } as const;
+
+// The hit area and the exported crop share the same coordinates at any preview size.
+export function filmInset(position?: Project['inset']) {
+  const scale = .44, width = 1080 * scale, height = 608 * scale;
+  const margin = 36;
+  const x = Math.max(margin, Math.min(position?.x ?? margin, wide.width - width - margin));
+  const y = Math.max(margin, Math.min(position?.y ?? margin, wide.tableHeight - height - margin));
+  return { x, y, width, height, scale };
+}
+
+// One frame size per film, even when only some attempts have reconstructions.
+export function filmLayout(project: Project) {
+  return project.landscape && project.clips.some(simulated)
+    ? wide
+    : { width: 1080, height: 1920, landscape: false } as const;
 }
 
 export function canShowHands(clip: Clip) {

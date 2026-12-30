@@ -252,14 +252,14 @@ export function animate({
       arm.bone.quaternion.premultiply(q.clone().invert().multiply(adjust).multiply(q));
     }
     scene.updateMatrixWorld(true);
-    // Check both wings in the same 1080 x 988 projection used by the plate.
+    // Check both wings relative to the centre of the plate in either camera gate.
     // Only test planted poses, never the staggered touch or the return arc.
     if (checkContact && ((time < start - 0.06 && !approach(time)) || (time > stop + 0.13 && time < stop + 0.25))) {
       for (const m of models) {
         const { thumb, middle, ring } = m.fingers;
         function onSensor(point, x, y, w, h) {
           point.project(camera);
-          return Math.abs(540 * (1 + point.x) - x) < w && Math.abs(494 * (1 - point.y) - y) < h;
+          return Math.abs(540 + width * point.x / 2 - x) < w && Math.abs(494 * (1 - point.y) - y) < h;
         }
         const tip = thumb.tipOffset.clone().multiplyScalar(0.63).applyMatrix4(thumb.tip.matrixWorld);
         const onWing = [middle, ring].some((f) => {
@@ -288,16 +288,18 @@ export function animate({
       }
   }
   const shadow = document.createElement('canvas');
-  shadow.width = 540;
+  const width = camera.view?.width ?? 1080;
+  const left = (1080 - width) / 2;
+  shadow.width = width / 2;
   shadow.height = 494;
   const shade = shadow.getContext('2d');
   function compose(ctx, img, t) {
-    shade.clearRect(0, 0, 540, 494);
+    shade.clearRect(0, 0, shadow.width, 494);
     shade.globalCompositeOperation = 'source-over';
-    shade.drawImage(img, 0, 0, 540, 494);
+    shade.drawImage(img, 0, 0, shadow.width, 494);
     shade.globalCompositeOperation = 'source-in';
     shade.fillStyle = '#0c0923';
-    shade.fillRect(0, 0, 540, 494);
+    shade.fillRect(0, 0, shadow.width, 494);
     const contact = Math.max(
       (1 - approach(t)) * (1 - smooth((t - start + 0.039) / 0.105)),
       smooth((t - stop + 0.104) / 0.1) *
@@ -307,14 +309,14 @@ export function animate({
     ctx.save();
     ctx.globalAlpha = 0.29 + contact * 0.15;
     ctx.filter = 'blur(' + (33 - 17 * contact) + 'px)';
-    ctx.drawImage(shadow, 23 - contact * 16, 51 - contact * 33, 1080, 988);
+    ctx.drawImage(shadow, left + 23 - contact * 16, 51 - contact * 33, width, 988);
     if (contact > 0) {
       ctx.filter = 'blur(5px)';
       ctx.globalAlpha = contact * 0.47;
-      ctx.drawImage(shadow, 5, 11, 1080, 988);
+      ctx.drawImage(shadow, left + 5, 11, width, 988);
     }
     ctx.restore();
-    ctx.drawImage(img, 0, 0);
+    ctx.drawImage(img, left, 0);
   }
   return { hand, turn: player ? turn : undefined, compose, dispose: () => player?.dispose() };
 }

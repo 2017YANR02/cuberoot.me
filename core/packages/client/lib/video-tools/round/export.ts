@@ -2,7 +2,7 @@ import { ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarg
   CanvasSource, getFirstEncodableAudioCodec, Input, Mp4OutputFormat, Output } from 'mediabunny';
 import { audioBlockWindows, frameSampleTime, scheduleRoomAudio } from './timing';
 import { bestAttempt, bounds, filmTableKey, formats, roundFrames, type Project } from './project';
-import { simulated } from './simulation';
+import { filmLayout, simulated } from './simulation';
 import { filmCube, type FilmCube } from './cube';
 import { makePainter, type Artwork } from './paint';
 
@@ -61,9 +61,8 @@ export async function exportRound(project: Project, art: Artwork, signal: AbortS
   if (spans.length !== formats[project.format] || spans.some(s => !s.ready)) throw new Error('Incomplete round');
   const total = spans.reduce((n, s) => n + s.count, 0);
   const paint = makePainter(project, art);
-  const canvas = document.createElement('canvas');
-  canvas.width = 1080;
-  canvas.height = 1920;
+  const { width, height, landscape } = filmLayout(project);
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
   const ctx = canvas.getContext('2d', { alpha: false })!;
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target });
@@ -88,7 +87,7 @@ export async function exportRound(project: Project, art: Artwork, signal: AbortS
       if (!track) throw new Error('Missing video');
       const sink = new CanvasSink(track, { poolSize: 2 });
       const firstTimestamp = span.clip.source.timeline ? 0 : await track.getFirstTimestamp();
-      const cube = await filmCube(span.clip, signal, filmTableKey(project));
+      const cube = await filmCube(span.clip, signal, filmTableKey(project), landscape);
       const pictures = async () => {
         let i = 0;
         for await (const frame of sink.canvasesAtTimestamps(sampleTimes(span, fps, firstTimestamp))) {
@@ -136,10 +135,9 @@ export async function exportCover(project: Project, art: Artwork, signal: AbortS
     const frame = await sink.getCanvas(frameSampleTime(timeline, time, timeline ? 0 : await track.getFirstTimestamp()));
     signal.throwIfAborted();
     if (!frame) throw new Error('Missing frame');
-    const canvas = document.createElement('canvas');
-    canvas.width = 1080;
-    canvas.height = 1920;
-    const cube = simulated(clip) ? await filmCube(clip, signal, filmTableKey(project)) : undefined;
+    const { width, height, landscape } = filmLayout(project);
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
+    const cube = simulated(clip) ? await filmCube(clip, signal, filmTableKey(project), landscape) : undefined;
     try {
       makePainter(project, art)(canvas.getContext('2d')!, frame.canvas, index, time, cube, true);
     } finally { cube?.dispose(); }
