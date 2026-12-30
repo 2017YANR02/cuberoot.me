@@ -11,6 +11,20 @@
           writable: true,
         });
       }
+      // WCA difficulty and solve history read the last step during initialization.
+      if (!Array.prototype.at) {
+        Object.defineProperty(Array.prototype, 'at', {
+          configurable: true,
+          writable: true,
+          value: function (index) {
+            'use strict';
+            const length = this.length;
+            const offset = Math.trunc(index) || 0;
+            const position = offset < 0 ? length + offset : offset;
+            return position >= 0 && position < length ? this[position] : undefined;
+          },
+        });
+      }
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { GAN_TIMER_PICKER_PREFIXES, GAN_TIMER_SERVICE } from '@cuberoot/shared/timer/external/gan';
+import { formatBluetoothError } from '@cuberoot/shared/user-error';
 import { QIYI_TIMER_NAME_PREFIXES, QIYI_TIMER_SERVICE } from '@cuberoot/shared/timer/external/qiyi';
 import { NativeBleTransport, type NativeBleClientPort, type NativeSmartCubePickerPort } from './native-ble-transport';
 
@@ -41,6 +42,18 @@ function fakeClient(): NativeBleClientPort {
 }
 
 describe('NativeBleTransport', () => {
+  it('distinguishes Android scan permissions from the location switch and permits retry', async () => {
+    const client = fakeClient();
+    vi.mocked(client.initialize).mockRejectedValueOnce(new Error('Permission denied.'));
+    const transport = new NativeBleTransport(client, undefined, 'android');
+    const failure = await transport.initialize().catch(error => error);
+    expect(formatBluetoothError(failure, 'zh')).toContain('位置权限');
+    expect(formatBluetoothError(failure, 'en', 'smart-timer')).toContain('Nearby devices');
+    expect(formatBluetoothError({ code: 'LOCATION_DISABLED' }, 'zh')).toContain('开启定位');
+    await transport.initialize();
+    expect(client.initialize).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps permission, picker, GATT and notification details behind one adapter', async () => {
     const client = fakeClient();
     const transport = new NativeBleTransport(client);

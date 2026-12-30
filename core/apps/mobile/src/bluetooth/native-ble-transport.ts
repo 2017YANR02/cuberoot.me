@@ -13,6 +13,7 @@ import {
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 import type { BleDeviceRef, BleRequestOptions, BleServiceRef, BleTransport } from '@cuberoot/app-ui';
+import { extractErrorInfo } from '@cuberoot/shared/user-error';
 
 export interface NativeBleClientPort {
   connect(deviceId: string, onDisconnect?: (deviceId: string) => void, options?: ConnectClientOptions): Promise<void>;
@@ -112,6 +113,12 @@ export class NativeBleTransport implements BleTransport {
     // invalidate connections already held by other players.
     const pending = this.client.initialize({ androidNeverForLocation: true }).catch(error => {
       clientInitialization.delete(this.client);
+      // Android's plugin reports the same denial for legacy location and nearby devices.
+      if (this.platform === 'android' && /^permission denied\.?$/i.test(extractErrorInfo(error).message)) {
+        throw Object.assign(new Error('Bluetooth permission is required'), {
+          code: 'BLUETOOTH_PERMISSION_DENIED', raw: error,
+        });
+      }
       throw error;
     });
     clientInitialization.set(this.client, pending);
