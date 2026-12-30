@@ -163,7 +163,7 @@ jobs:
           {
             find src -type f -name '*.ts' -print0 | sort -z | xargs -0 sha256sum
             find "$GITHUB_WORKSPACE/core/packages/shared/src" -type f -name '*.ts' -print0 | sort -z | xargs -0 sha256sum
-            sha256sum "$GITHUB_WORKSPACE/.github/workflows/stats.yml"
+            sha256sum package.json "$GITHUB_WORKSPACE/core/pnpm-lock.yaml" "$GITHUB_WORKSPACE/.node-version" "$GITHUB_WORKSPACE/.github/workflows/stats.yml"
           } | sha256sum | cut -d' ' -f1 | sed 's/^/sha=/' >> "$GITHUB_OUTPUT"
 
       - name: Hydrate latest published statistics
@@ -204,6 +204,7 @@ jobs:
 
       # NOTE: TS 管线——完全替代 Ruby
       - name: Download and import WCA database
+        id: wca_import
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/update_database.ts
 
@@ -218,6 +219,7 @@ jobs:
           NODE_OPTIONS: '--expose-gc --max-old-space-size=12288'
           # builder 清空 output/ 目录,故旧指纹放在 package 根而非 output 内.缺失/损坏即停止，不回退全量.
           PREV_FINGERPRINTS: ${{ github.workspace }}/core/${{ steps.workspace.outputs.stats }}/prev_fp.tsv
+          STATS_DUMP_SHA256: ${{ steps.wca_import.outputs.dump_sha256 }}
           STATS_MANIFEST_PATH: ${{ github.workspace }}/stats/stats-build-manifest.json
           STATS_BUILD_PLAN: ${{ runner.temp }}/stats-build-plan.json
           STATS_BUILD_CODE: ${{ steps.stats_code.outputs.sha }}
@@ -265,15 +267,12 @@ jobs:
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/validate_queries.ts
 
-      - name: Compute all statistics and Nemesizer data
+      - name: Compute all statistics
         if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
           STATS_FILTER: ${{ github.event.inputs.stats_filter || '' }}
-          # Keep the three cache-dependent aggregate statistics serial, then
-          # run the remaining statistics in isolated workers. Two workers fit
-          # the hosted runner together with MySQL while removing the old
-          # 100-minute serial tail.
+          # The scheduler keeps aggregate statistics serial and limits heavy workers.
           PARALLEL: '2'
           NODE_OPTIONS: '--expose-gc --max-old-space-size=6144'
           STATS_MANIFEST_PATH: ${{ github.workspace }}/stats/stats-build-manifest.json
@@ -282,7 +281,7 @@ jobs:
         run: |
           set -euo pipefail
           nemesizer_log="$RUNNER_TEMP/nemesizer.log"
-          npx tsx src/bin/nemesizer.ts >"$nemesizer_log" 2>&1 &
+          node --import tsx src/bin/nemesizer.ts >"$nemesizer_log" 2>&1 &
           nemesizer_pid=$!
           cleanup_nemesizer() {
             if kill -0 "$nemesizer_pid" 2>/dev/null; then
@@ -292,12 +291,14 @@ jobs:
           }
           trap cleanup_nemesizer EXIT
 
-          npx tsx src/bin/compute_all.ts
+          node --import tsx src/bin/compute_all.ts
+          echo "::group::Generate nemesizer dataset"
           if ! wait "$nemesizer_pid"; then
             cat "$nemesizer_log"
             exit 1
           fi
           cat "$nemesizer_log"
+          echo "::endgroup::"
 
       - name: Generate WR IDs for calc page
         if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
@@ -562,7 +563,7 @@ jobs:
       !cancelled() && needs.build.result == 'success' && needs.purge-cache.result == 'success' &&
       needs.extra.result == 'success' &&
       ((needs.build.outputs.history_id == '' && needs.history.result == 'skipped') ||
-       (needs.history.result == 'success' && (needs.binary.result == 'success' || needs.binary.result == 'skipped') &&
+       (needs.history.result == 'success' && needs.binary.result == 'success' &&
         (needs.snapshot.result == 'success' || needs.build.outputs.snapshot == 'unchanged')))
     runs-on: ubuntu-latest
     permissions:

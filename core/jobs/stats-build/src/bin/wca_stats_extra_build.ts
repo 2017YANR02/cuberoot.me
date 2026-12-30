@@ -198,7 +198,8 @@ async function main() {
   // ── 1. Reference: continents/countries/persons/championships/comps ──
   console.log('[ref] loading reference data...');
   const [countries] = await conn.query<mysql.RowDataPacket[]>(
-    `SELECT id, iso2, name, continent_id FROM countries`,
+    `SELECT c.id, c.iso2, c.name, c.continent_id, ct.name AS continent_name
+       FROM countries c LEFT JOIN continents ct ON ct.id = c.continent_id`,
   );
   const continentOf = new Map<string, string>();
   const iso2Of = new Map<string, string>();
@@ -219,7 +220,7 @@ async function main() {
   // city_name / iso2:选手页「点亮城市」「去过的省份」要城市串,国旗要 iso2 —— 都从这张表出,
   // 免得前端再拉一份 comp JSON(选手页刻意不加载大表,见 PersonDetailClient 的 loadFlagData 注释).
   const [comps] = await conn.query<mysql.RowDataPacket[]>(
-    `SELECT id, name, country_id, city_name, start_date, end_date, show_at_all, cancelled_at FROM competitions`,
+    `SELECT id, name, cell_name, country_id, city_name, start_date, end_date, show_at_all, cancelled_at FROM competitions`,
   );
   {
     const f = createWriteStream(resolve(outDir, 'wca_competitions.copy.tsv'));
@@ -251,19 +252,10 @@ async function main() {
   // Keep source fingerprints beside the published statistics. These are used
   // to reuse files whose input family did not change on a small data update.
   const peopleFingerprint = hashLines([
-    ...countries
-      .map(row => `country\t${row['id']}\t${row['name']}\t${row['continent_id']}`)
-      .sort(),
-    ...allPersons.map(row => `person\t${row['wca_id']}\t${row['sub_id']}\t${row['name']}\t${row['country_id']}`),
+    ...countries.map(row => JSON.stringify(row)).sort(),
+    ...allPersons.map(row => JSON.stringify(row)),
   ]);
-  const competitionsFingerprint = hashLines(
-    comps
-      .map(row => [
-        row['id'], row['name'], row['country_id'], row['city_name'], row['start_date'], row['end_date'],
-        row['show_at_all'], row['cancelled_at'],
-      ].map(value => String(value ?? '')).join('\t'))
-      .sort(),
-  );
+  const competitionsFingerprint = hashLines(comps.map(row => JSON.stringify(row)).sort());
 
   // Compare actual stored rows with generated rows, identically for every competition.
   const prevFpPath = process.env.PREV_FINGERPRINTS;
@@ -1315,19 +1307,22 @@ async function main() {
   const personDigests = await digestFile(wprSource, 1, true);
   const { changed: changedComps, hashes: compHash } = planIncremental(previous, flatDigests, personDigests);
   const compMaxCount = compHash.size;
-  const resultsFingerprint = hashLines(
-    [...compHash].sort(([a], [b]) => a.localeCompare(b)).map(([id, hash]) => `${id}\t${hash}`),
-  );
+  // The competition delta alone does not cover every source table or date-sensitive query.
+  const dump = process.env.STATS_DUMP_SHA256 ?? '';
+  const resultsFingerprint = hashLines([
+    dump, new Date().toISOString().slice(0, 10),
+    ...[...compHash].map(([id, hash]) => JSON.stringify([id, hash])).sort(),
+  ]);
   const sources: StatsSourceFingerprints = {
     results: resultsFingerprint,
     people: peopleFingerprint,
     competitions: competitionsFingerprint,
   };
-  const changedSources: StatsSource[] = [];
-  if (!previousManifest || previousManifest.sources.results !== sources.results) changedSources.push('results');
-  if (!previousManifest || previousManifest.sources.people !== sources.people) changedSources.push('people');
-  if (!previousManifest || previousManifest.sources.competitions !== sources.competitions) changedSources.push('competitions');
-  const codeChanged = !previousManifest || previousManifest.schema !== 1 || !previousManifest.complete || previousManifest.codeFingerprint !== codeFingerprint;
+  const changedSources = (Object.keys(sources) as StatsSource[])
+    .filter(source => previousManifest?.sources?.[source] !== sources[source]);
+  const codeChanged = previousManifest?.schema !== 1 || previousManifest.complete !== true ||
+    previousManifest.codeFingerprint !== codeFingerprint || !previousManifest.stats ||
+    !/^[a-f0-9]{64}$/.test(dump) || !/^[a-f0-9]{64}$/.test(codeFingerprint);
   const noChange = !codeChanged && changedSources.length === 0;
   const plan: StatsBuildPlan = {
     schema: 1,
@@ -1337,7 +1332,7 @@ async function main() {
     changedSources,
     noChange,
     fullRebuild: codeChanged || changedSources.length > 0,
-    reason: codeChanged ? 'statistics code changed' : noChange ? 'WCA sources unchanged' : 'WCA source fingerprints changed',
+    reason: codeChanged ? 'new code or no verified baseline' : noChange ? 'WCA sources unchanged' : 'WCA source fingerprints changed',
   };
   const planPath = process.env.STATS_BUILD_PLAN || resolve(outDir, STATS_BUILD_PLAN_FILE);
   writeFileSync(planPath, JSON.stringify(plan, null, 2) + '\n');

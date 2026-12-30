@@ -52,6 +52,7 @@ const PRIORITY_STATS = [
 // NOTE: HEAVY_STATS——这些统计 RSS > 3GB
 // 在子进程（child_process.fork）中隔离执行，退出后 OS 回收全部内存
 const HEAVY_STATS = new Set([
+  'longest_wait_to_break_pr',
   'longest_streak_of_podiums',
   'longest_streak_of_personal_records',
   'wr_dominance',
@@ -157,21 +158,22 @@ async function main() {
     ? readJsonFile<StatsBuildPlan>(process.env.STATS_BUILD_PLAN)
     : null;
   const forceFilter = Boolean(filter && filter.trim());
-  const allPlannedIds = orderedIds;
-  let skippedIds: string[] = [];
-  if (plan && previousManifest && previousManifest.schema === 1 && previousManifest.complete && !forceFilter && plan.codeFingerprint === previousManifest.codeFingerprint) {
-    const changedSources = new Set<StatsSource>(plan.changedSources);
-    const reusable = (statId: string) => {
+  const skippedIds = new Set<string>();
+  if (plan && previousManifest?.schema === 1 && previousManifest.complete === true && !forceFilter &&
+      plan.codeFingerprint === previousManifest.codeFingerprint) {
+    for (const statId of orderedIds) {
+      const record = previousManifest.stats?.[statId];
       const outputPath = resolve(outputDir, statId + '.json');
-      if (!existsSync(outputPath) || !previousManifest.stats[statId]) return false;
-      return plan.noChange || !statDependencies(statId).some(source => changedSources.has(source));
-    };
-    skippedIds = allPlannedIds.filter(reusable);
-    orderedIds = allPlannedIds.filter(id => !reusable(id));
+      if (record?.input === hashSourceInputs(statDependencies(statId), plan.sources) &&
+          existsSync(outputPath) && record.output === await sha256File(outputPath)) {
+        skippedIds.add(statId);
+      }
+    }
+    orderedIds = orderedIds.filter(id => !skippedIds.has(id));
   }
 
-  if (skippedIds.length) {
-    console.log(`Reusing ${skippedIds.length} hydrated statistics from the previous manifest`);
+  if (skippedIds.size) {
+    console.log(`Reusing ${skippedIds.size} hydrated statistics from the previous manifest`);
   }
 
   // 并行度:opt-in via PARALLEL=N。默认 1 = 原串行行为。聚合 stat (wr_metric/wr_aoxr/
@@ -262,26 +264,28 @@ async function main() {
   if (parallel <= 1) {
     for (const id of restIds) await execAndLog(id);
   } else {
-    let cursor = 0;
-    const workers: Promise<void>[] = [];
-    const next = async (): Promise<void> => {
-      while (cursor < restIds.length) {
-        const i = cursor++;
-        await execAndLog(restIds[i]);
+    // Only one worker may run memory-intensive tasks. Start the longest query early.
+    const heavy = [...HEAVY_STATS].filter(id => restIds.includes(id));
+    const light = restIds.filter(id => !HEAVY_STATS.has(id));
+    const next = async (canRunHeavy: boolean): Promise<void> => {
+      while (true) {
+        const id = (canRunHeavy ? heavy.shift() : undefined) ?? light.shift();
+        if (!id) return;
+        await execAndLog(id);
       }
     };
-    for (let w = 0; w < parallel; w++) workers.push(next());
-    await Promise.all(workers);
+    await Promise.all(Array.from({ length: parallel }, (_, i) => next(i === 0)));
   }
 
   const totalDuration = ((Date.now() - totalStart) / 1000).toFixed(1);
   console.log(`\nDone: ${passed} passed, ${failed} failed (${totalDuration}s total)`);
 
-  if (plan) {
-    const stats: StatsBuildManifest['stats'] = { ...(previousManifest?.stats ?? {}) };
+  if (plan && failed === 0) {
+    const stats: StatsBuildManifest['stats'] = {};
+    for (const id of skippedIds) stats[id] = previousManifest!.stats[id];
     for (const statId of orderedIds) {
       const outputPath = resolve(outputDir, statId + '.json');
-      if (!existsSync(outputPath)) continue;
+      if (!existsSync(outputPath)) throw new Error('Missing computed output for ' + statId);
       stats[statId] = {
         input: hashSourceInputs(statDependencies(statId), plan.sources),
         output: await sha256File(outputPath),
@@ -292,7 +296,7 @@ async function main() {
       codeFingerprint: plan.codeFingerprint,
       sources: plan.sources,
       stats,
-      complete: expectedIds.every(statId => {
+      complete: !forceFilter && expectedIds.every(statId => {
         const outputPath = resolve(outputDir, statId + '.json');
         return existsSync(outputPath) && Boolean(stats[statId]);
       }),
