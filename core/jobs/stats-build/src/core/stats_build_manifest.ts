@@ -1,0 +1,59 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+
+export const STATS_BUILD_MANIFEST_FILE = 'stats-build-manifest.json';
+export const STATS_BUILD_PLAN_FILE = 'stats-build-plan.json';
+
+export type StatsSource = 'results' | 'people' | 'competitions';
+
+export interface StatsSourceFingerprints {
+  results: string;
+  people: string;
+  competitions: string;
+}
+
+export interface StatBuildRecord {
+  input: string;
+  output: string;
+}
+
+export interface StatsBuildManifest {
+  schema: 1;
+  codeFingerprint: string;
+  sources: StatsSourceFingerprints;
+  stats: Record<string, StatBuildRecord>;
+  complete: boolean;
+}
+
+export interface StatsBuildPlan {
+  schema: 1;
+  codeFingerprint: string;
+  sources: StatsSourceFingerprints;
+  changedComps: string[];
+  changedSources: StatsSource[];
+  noChange: boolean;
+  fullRebuild: boolean;
+  reason: string;
+}
+
+export function readJsonFile<T>(path: string): T | null {
+  if (!existsSync(path)) return null;
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function hashLines(lines: Iterable<string>): string {
+  const hash = createHash('sha256');
+  for (const line of lines) hash.update(line + '\n');
+  return hash.digest('hex');
+}
+
+export function hashSourceInputs(
+  dependencies: readonly StatsSource[],
+  sources: StatsSourceFingerprints,
+): string {
+  return hashLines(dependencies.map(source => `${source}=${sources[source]}`));
+}
