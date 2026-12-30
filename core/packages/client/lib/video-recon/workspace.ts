@@ -119,6 +119,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     multiProgress: undefined as MultiProgress | undefined,
     multiResult: undefined as MultiResult | undefined,
     multiSegmentIndex: 0,
+    followFour: true,
     replayMoveIndex: undefined as number | undefined,
     timerBusy: false,
     timerCamera: false,
@@ -1082,7 +1083,15 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   });
   const activeMultiResult = () => segmentView(state.multiResult, state.multiSegmentIndex);
 
+  function applyFourFraming(timestamp: number) {
+    const crops = state.multiResult?.diagnostics?.followCrops;
+    if (state.multiResult?.event !== '444' || !crops?.length) return;
+    presenter.displayCropOverride = state.followFour ? crops[reviewIndex(multiTimeline, timestamp)] : null;
+  }
+
   function resetMultiReview() {
+    if (state.multiResult?.diagnostics?.followCrops) presenter.displayCropOverride = undefined;
+    state.followFour = true;
     multiController?.abort();
     multiController = undefined;
     multiTimeline = [];
@@ -1132,6 +1141,37 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     multiController = undefined;
     state.multiProgress = undefined;
     state.videoInputComplete = true;
+  }
+
+  // Reopen an already analysed movie in exactly the same review pipeline.
+  // An imported result is never supplied to the detector on a new analysis.
+  async function openSavedFourReview(file: File, range: { start: number; end: number }, result: MultiResult) {
+    if (disposed || state.videoEvent !== '444' || state.activeTab !== 'detector' || recordingBusy()) return;
+    const times = result.frameTimes;
+    if (result.event !== '444' || result.puzzle !== '444' || !times?.length || times.length !== result.frames ||
+      times.some((time, i) => !Number.isFinite(time) || time < range.start - .001 || time > range.end + .001 ||
+        i > 0 && time <= times[i - 1])) throw new Error('Invalid four-layer replay');
+    const input = result.status === 'matched' ? result.scramble : '';
+    state.initialScramble = input;
+    const opening = openFile(file, undefined, range, false);
+    const token = generation;
+    await opening;
+    if (disposed || token !== generation || file !== state.uploadedFile || state.videoEvent !== '444') return;
+    if (!fileSource || state.mediaError || !state.trimming || Math.abs(range.end - state.solveEnd) > .01)
+      throw new Error('Replay movie does not cover this solve');
+    state.fileReviewId = ++fileReviewSequence;
+    state.reviewStartedAt = performance.now();
+    releaseReviewFrame();
+    state.cropLocked = true;
+    state.trimming = false;
+    state.running = false;
+    previewVersion++;
+    state.detectorScramble = input;
+    multiTimeline = times.map(timestamp => ({ timestamp }));
+    state.multiResult = { ...result, savedReview: true };
+    state.videoInputComplete = true;
+    state.reviewInitialized = true;
+    await (seekMove(0) ?? requestReview(times[0]));
   }
 
   async function beginReconstruction() {
@@ -2136,6 +2176,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       // Use a nearby cached result for the wireframe and keep the video timestamp.
       const saved = findSavedResult(frame.timestamp, 1 / 30 + 0.001);
       const snapshot = presenter.captureFrame(frame.bitmap, inputCrop(frame.bitmap), activeTransform());
+      // Follow the actual presented frame, including jumps, pauses, and slow
+      // playback. Framing never mutates the decoder's source or its timestamps.
+      applyFourFraming(frame.timestamp);
       presenter.presentFrame(stage, snapshot, overlays(frame.timestamp, saved?.result));
       state.result = saved?.result;
       state.position = state.presentedTimestamp = frame.timestamp;
@@ -2398,6 +2441,20 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     state.multiSegmentIndex = index;
     return positionReview(segment.start);
   }
+  // More than one turn can share a frame, including whole-cube rotations.
+  // Pin explicit seeks to the requested turn, even at a shared boundary.
+  function seekMove(index: number) {
+    if (disposed || state.mediaError || !Number.isInteger(index) || index < -1) return;
+    const result = activeMultiResult();
+    // A grip rotation may end on the very first picture. Keep the zero
+    // position distinct from seeking that picture after the rotation.
+    if (index === -1 && result?.puzzle === '444' && result.moves.length) {
+      return positionReview(result.frameTimes?.[0] ?? result.moves[0].start, -1);
+    }
+    const move = result?.moves[index];
+    if (move && Number.isFinite(move.start) && Number.isFinite(move.end) && move.end >= move.start)
+      return positionReview(move.end, index);
+  }
   function replayMove(index: number) {
     const move = activeMultiResult()?.moves[index];
     if (move && move.end > move.start) return positionReview(move.start, index);
@@ -2415,7 +2472,14 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         await seekFile(target);
         if (requestedReviewTimestamp !== target || token !== generation) continue;
         requestedReviewTimestamp = undefined;
-        if (state.replayMoveIndex !== undefined && !fileEnded && !seeking && !state.mediaError && !disposed) {
+        if (state.mediaError || fileEnded) {
+          state.replayMoveIndex = undefined;
+          continue;
+        }
+        // Read the latest selection after the await. A second request can
+        // target this same frame but select a different turn or pause it.
+        const turn = state.replayMoveIndex === undefined ? undefined : activeMultiResult()?.moves[state.replayMoveIndex];
+        if (turn && target === turn.start && target < turn.end && !seeking && !disposed) {
           reviewClock.start(state.presentedTimestamp, MOVE_REPLAY_RATE, performance.now());
           state.running = true;
           scheduleNext();
@@ -2510,7 +2574,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   }
   function changePlaybackSpeed(speed: number) {
     if(!PLAYBACK_SPEEDS.includes(speed as PlaybackSpeed))return;
-    state.replayMoveIndex = undefined;
+    // Selecting a speed while paused must not skip turns on the same frame.
+    if (state.running || state.videoEvent !== '444') state.replayMoveIndex = undefined;
     const now = performance.now();
     const time = readReviewPlaybackTime(now);
     state.playbackSpeed = speed as PlaybackSpeed;
@@ -2661,6 +2726,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       multiResult: state.multiResult,
       activeMultiResult: activeMultiResult(),
       multiSegmentIndex: state.multiSegmentIndex,
+      followFour: state.followFour,
       timerBusy: state.timerBusy || recordingBusy(),
       timerBuffering: derived.timerBuffering,
       timerReconstructions: state.timerReconstructions,
@@ -2784,6 +2850,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   return {
     setVideoEvent,
+    openSavedFourReview,
     setFtoNotation(notation: FtoNotation) {
       if (disposed || state.videoEvent !== 'fto' || state.fileReviewId !== undefined ||
         state.timerBusy || recordingBusy() || state.recordingReview) return;
@@ -2801,6 +2868,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       state.showWireframe = value;
       redrawOverlay();
     },
+    setFourFollow(enabled: boolean) {
+      if (disposed || state.multiResult?.event !== '444' || !state.multiResult.diagnostics?.followCrops?.length) return;
+      state.followFour = enabled;
+      applyFourFraming(state.presentedTimestamp);
+      redrawOverlay();
+    },
     setPreviewFraming(crop: SourceCrop | null | undefined) {
       if (disposed) return;
       presenter.displayCropOverride = crop;
@@ -2808,7 +2881,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     },
     getTimerFrameProgress: (id: string) => timerReconstruction.frameProgress(id),
     isCapturingTimerTail: (id: string) => timerCaptureGate.capturingTail(id),
-    readReviewPlaybackTime, replayMove, replayMoveRate: MOVE_REPLAY_RATE, selectMultiSegment,
+    readReviewPlaybackTime, seekMove, replayMove, replayMoveRate: MOVE_REPLAY_RATE, selectMultiSegment,
     getSnapshot: () => view,
     subscribe(listener: () => void) {
       listeners.add(listener);

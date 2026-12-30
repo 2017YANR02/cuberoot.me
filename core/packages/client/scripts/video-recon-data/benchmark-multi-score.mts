@@ -205,6 +205,14 @@ export async function scoreResult(result: MultiResult, scramble: string, truth: 
   const event = archiveEvent[id];
   const notation = (text: string) => {
     if (id === 'fto') return translateFtoFaceConvention(text, 'lowcubes');
+    // Our simulator turns the two central slices together on even cubes.
+    // cubing.js needs an explicit layer range for these uppercase moves.
+    if (id === '444' || id === '666') {
+      const range = id === '444' ? '2-3' : '3-4';
+      const face = { M: 'L', E: 'D', S: 'F' };
+      return text.replace(/(^|\s)([MES])(?=2?'?(?:\s|$))/g,
+        (_, space, slice: keyof typeof face) => space + range + face[slice] + 'w');
+    }
     // Megaminx shares Kilominx's lower-ring face names. Normalize /sim
     // C/A/I/BF/E first, then DR/DL/DBL/DBR -> FR/FL/DL/DR for cubing.js.
     // This conversion belongs only at the independent archive replay boundary.

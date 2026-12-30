@@ -13,7 +13,13 @@ function blend(a: CameraPose, b: CameraPose, t: number): CameraPose {
   const mix = (u: number, v: number) => u + t * (v - u);
   const vector = (u: Vec3, v: Vec3) => normalize([mix(u[0], v[0]), mix(u[1], v[1]), mix(u[2], v[2])]);
   const toward = vector(a.toward, b.toward);
-  const right = normalize(cross(vector(a.up, b.up), toward));
+  // A quick cube rotation can make the two interpolated up vectors nearly
+  // opposite. Their cross product then has no direction and would poison
+  // every projected sticker in the continuation. Keep the last valid camera
+  // basis in that singular case, while still blending position and scale.
+  const candidate = cross(vector(a.up, b.up), toward);
+  const length = Math.hypot(candidate[0], candidate[1], candidate[2]);
+  const right = length > 1e-4 ? normalize(candidate) : normalize(a.right);
   return {
     right, up: cross(toward, right), toward,
     x: mix(a.x, b.x), y: mix(a.y, b.y), scale: mix(a.scale, b.scale),

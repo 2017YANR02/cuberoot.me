@@ -18,6 +18,8 @@ import type { ReviewTiming } from '@/lib/video-recon/engine/review-diagnostic';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
 import { VIDEO_EVENTS, videoPuzzle, type MultiIssue, type MultiProgress, type MultiResult, type VideoEvent } from '@/lib/video-recon/multi/types';
 import { VideoReconProgress } from './VideoReconProgress';
+import { fourStageText } from '@/lib/video-recon/multi/four-stages';
+import FourNotation from './FourNotation';
 
 type View = ReturnType<VideoWorkspace['getSnapshot']>;
 type Translate = ReturnType<typeof useT>;
@@ -169,6 +171,10 @@ function MoveList({ puzzle, moves, position, segment, replayIndex, workspace }: 
   const active = replayIndex ?? (pastSegment ? -1 : moves.findLastIndex(move => move.start <= position + 0.000001));
   const selected = moves[Math.max(0, active)];
   const uncertain = useMemo(() => moves.filter(turn => turn.uncertain).length, [moves]);
+  // Keep changes of reference frame on the timeline without counting them
+  // as layer turns. The four-reader emits one token per playback entry.
+  const rotations = useMemo(() => puzzle === '444'
+    ? moves.filter(move => /^[xyz]2?'?$/.test(move.token)).length : 0, [puzzle, moves]);
   const inferredTime = puzzle === 'minx'
     ? t('背面转动，时间和分步由相邻动作推断。', 'This turn was on the back. Its timing and the division into moves were inferred from adjacent turns.')
     : t('该动作的时间由附近画面推断。', 'The timing of this move was inferred from nearby frames.');
@@ -177,11 +183,12 @@ function MoveList({ puzzle, moves, position, segment, replayIndex, workspace }: 
   const renderMove = useCallback((move: MultiResult['moves'][number], index: number, current = false) =>
     <li key={index}>
       <button type="button" dir="ltr" aria-current={current ? 'step' : undefined} title={move.inferredTiming ? inferredTime : undefined}
-        onClick={() => void workspace.requestReview(move.start)}>
+        onClick={() => puzzle === '444' && move.end > move.start
+          ? void workspace.replayMove(index) : void workspace.requestReview(move.start)}>
         <strong>{move.token}{move.uncertain && <><span aria-hidden>?</span><span className="sr-only">{t('待核对', 'Uncertain')}</span></>}</strong>
         <span>{move.inferredTiming && <><span aria-hidden>≈</span><span className="sr-only">{t('时间为推测值', 'Estimated time')}</span></>}{timecode(move.start)}</span>
       </button>
-    </li>, [inferredTime, t, workspace]);
+    </li>, [inferredTime, t, workspace, puzzle]);
   const rows = useMemo(() => moves.map((move, i) => renderMove(move, i)), [moves, renderMove]);
   const marked = useMemo(() => {
     if (!moves[active]) return rows;
@@ -200,7 +207,9 @@ function MoveList({ puzzle, moves, position, segment, replayIndex, workspace }: 
   }, [active]);
   return <>
     <div className="video-recon-section-heading">
-      <h3>{t(`${moves.length} 步`, `Moves (${moves.length})`)}</h3>
+      <h3>{rotations
+        ? t(`${moves.length - rotations} 步，另有 ${rotations} 次转体`, `${moves.length - rotations} moves and ${rotations} cube rotations`)
+        : t(`${moves.length} 步`, `Moves (${moves.length})`)}</h3>
       {uncertain > 0 && <button type="button" className="btn-secondary" onClick={() => {
         const next = moves.find((move, i) => i > active && move.uncertain) ?? moves.find(move => move.uncertain);
         if (next) void workspace.requestReview(next.start);
@@ -219,17 +228,17 @@ function MoveList({ puzzle, moves, position, segment, replayIndex, workspace }: 
   </>;
 }
 
-function PuzzleEditor({ result, input, lowCubes }: { result: MultiResult; input: string; lowCubes: boolean }) {
+function PuzzleEditor({ result, input, lowCubes, solution }: { result: MultiResult; input: string; lowCubes: boolean; solution?: string }) {
   const language = useLang();
   const t = useT();
   const [link, setLink] = useState<{ result: MultiResult; href: string }>();
   useEffect(() => {
     let current = true;
-    void import('./puzzle-editor').then(({ matchedPuzzleEditor }) => matchedPuzzleEditor(result, input))
+    void import('./puzzle-editor').then(({ matchedPuzzleEditor }) => matchedPuzzleEditor(result, input, solution))
       .then(href => { if (current && href) setLink({ result, href }); })
       .catch(() => { /* Unsupported notation still has a local log and original playback. */ });
     return () => { current = false; };
-  }, [result, input]);
+  }, [result, input, solution]);
   return link?.result === result ? <>
     <ReviewEditorLink language={language} href={link.href} Link={AppLink} />
     {result.puzzle === 'fto' && !lowCubes && <span className="video-recon-muted">
@@ -274,6 +283,8 @@ export function PuzzleReviewPanel({ view, workspace }: { view: View; workspace: 
     ? result.moves.map(move => ({ ...move, token: translateFtoFaceConvention(move.token, 'lowcubes') }))
     : result?.moves ?? [], [result, lowCubes]);
   const { copy, feedback } = useCopy({ scope: String(view.multiSegmentIndex) });
+  const four = useMemo(() => result?.event === '444' && result.moves.length &&
+    (result.status === 'matched' || result.status === 'inferred') ? fourStageText(result) : undefined, [result]);
   const label = t('复盘结果', 'Reconstruction');
   if (!source || !result) return <aside className="video-recon-result-notation video-puzzle-review" aria-label={label}>
     {progress && <>
@@ -295,6 +306,7 @@ export function PuzzleReviewPanel({ view, workspace }: { view: View; workspace: 
   const solvedStart = segment?.kind === 'prefix' && !segment.setup.trim();
   const grip = result.initialGrip && display(result.initialGrip.trim());
   const exportLog = () => saveReviewLog(result.event, {
+    ...(four && { solution: four }),
     ...source, inputScramble: input, range: { start: view.solveStart, end: view.solveEnd },
     ...(result.event === 'fto' && {
       inputNotation: view.ftoNotation, resultNotation: 'simulator', detectorScramble: view.detectorScramble,
@@ -310,11 +322,13 @@ export function PuzzleReviewPanel({ view, workspace }: { view: View; workspace: 
   });
   const seconds = (result.elapsedMs / 1000).toFixed(2);
   return <aside className="video-recon-result-notation video-puzzle-review" aria-label={label} data-recon-status={result.status}>
+    {four && <FourNotation key={view.fileReviewId} view={view} result={result} workspace={workspace} solution={four} />}
     <div className="video-recon-section-heading">
       <h2><span role="status">{options?.heading ?? (segment
         ? suffix ? t('仅识别出尾段', 'Only the ending was reconstructed') : t('仅识别出开头', 'Only the opening was reconstructed')
         : resultLabel(result.status, t))}</span></h2>
-      <span className="video-recon-muted">{t(`用时 ${seconds} 秒`, `Processed in ${seconds} s`)}</span>
+      {!result.savedReview && result.elapsedMs > 0 &&
+        <span className="video-recon-muted">{t(`用时 ${seconds} 秒`, `Processed in ${seconds} s`)}</span>}
     </div>
     {options && <LiquidGlassChips items={options.items} value={view.multiSegmentIndex}
       ariaLabel={t('复盘片段', 'Reconstructed segment')} onChange={index => void workspace.selectMultiSegment(index)} />}
@@ -334,8 +348,8 @@ export function PuzzleReviewPanel({ view, workspace }: { view: View; workspace: 
     {showMoves && !input && result.event === 'fto' && <p className="video-recon-muted">
       {t('未提供打乱。持方方向不同，同一动作的面名也会不同。', 'No scramble was supplied. A different starting orientation can change the face names for the same moves.')}
     </p>}
-    {showMoves && <MoveList key={view.multiSegmentIndex} puzzle={result.puzzle} moves={moves} segment={segment} position={view.presentedTimestamp} replayIndex={view.replayMoveIndex} workspace={workspace} />}
-    {(scramble || grip || solvedStart && input) && <div className="video-puzzle-scramble">
+    {!four && showMoves && <MoveList key={view.multiSegmentIndex} puzzle={result.puzzle} moves={moves} segment={segment} position={view.presentedTimestamp} replayIndex={view.replayMoveIndex} workspace={workspace} />}
+    {!four && (scramble || grip || solvedStart && input) && <div className="video-puzzle-scramble">
       {scramble && <>
         <h3>{suffix ? t('尾段的等效打乱', 'Equivalent scramble for the ending')
           : input ? t('输入的打乱', 'Supplied scramble') : t('等效打乱', 'Equivalent scramble')}</h3>
@@ -348,19 +362,19 @@ export function PuzzleReviewPanel({ view, workspace }: { view: View; workspace: 
       </>}
     </div>}
     <div className="video-recon-actions">
-      {showMoves && <button type="button" className="btn-primary" onClick={() =>
+      {!four && showMoves && <button type="button" className="btn-primary" onClick={() =>
         void copy([grip, ...moves.map(move => move.token)].filter(Boolean).join(' '), 'moves')}>
         <Copy size={16} aria-hidden />
         {result.status === 'partial' ? t('复制部分动作', 'Copy partial moves') : t('复制候选解法', 'Copy proposed solution')}
       </button>}
-      {scramble && <button type="button" className="btn-secondary" onClick={() => void copy(scramble, 'scramble')}>
+      {!four && scramble && <button type="button" className="btn-secondary" onClick={() => void copy(scramble, 'scramble')}>
         <Copy size={16} aria-hidden />{suffix ? t('复制尾段打乱', 'Copy segment scramble')
           : input ? t('复制打乱', 'Copy scramble') : t('复制等效打乱', 'Copy equivalent scramble')}
       </button>}
       <button type="button" className="btn-secondary" onClick={exportLog}>
         <Download size={16} aria-hidden />{t('保存复盘日志', 'Save reconstruction log')}
       </button>
-      {result.status === 'matched' && input && <PuzzleEditor result={result} input={view.detectorScramble} lowCubes={lowCubes} />}
+      {result.status === 'matched' && input && <PuzzleEditor result={result} input={view.detectorScramble} lowCubes={lowCubes} solution={four} />}
       {feedback && <span role="status">{feedback.copied ? t('已复制', 'Copied') : t('复制失败', 'Copy failed')}</span>}
     </div>
     <p className="video-recon-muted">

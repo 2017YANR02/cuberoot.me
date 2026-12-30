@@ -53,6 +53,11 @@ export interface MultiResult {
   scramble: string;
   /** Whole-puzzle reorientation after applying the scramble. */
   initialGrip?: string;
+  /** Published single in seconds, when available for a recorded solve.
+   * Display only. Never estimate a competition result from clip boundaries. */
+  officialSeconds?: number;
+  /** Saved experiments can include just one stage's run time. */
+  savedReview?: true;
   /** A verified portion of a partial result. Times are in the source movie.
    * Never use the whole-solve scramble as the entry state for a suffix. */
   segment?: { kind: 'suffix' | 'prefix'; start: number; end: number; setup: string };
@@ -75,6 +80,9 @@ export interface MultiResult {
     version: string;
     width: number;
     height: number;
+    /** Optional automatic preview framing. One normalized source rectangle per
+     * frameTime, independent of the user's input crop and the stored video. */
+    followCrops?: SourceCrop[];
     /** Recolour playback only. Index by canonical sticker colour. */
     paletteOrder?: number[];
     /** Optional equivalent notation after cancelling a visible correction.

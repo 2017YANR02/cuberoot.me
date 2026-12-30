@@ -903,14 +903,60 @@
   justify-items: center;
   gap: 4px;
 }
-.video-puzzle-playback canvas {
+.video-puzzle-playback > canvas {
   width: min(100%, clamp(180px, 31dvh, 360px));
   height: auto;
   touch-action: none;
   cursor: grab;
 }
-.video-puzzle-playback canvas:active { cursor: grabbing; }
+.video-puzzle-playback > canvas:active { cursor: grabbing; }
 .video-puzzle-playback figcaption { justify-content: center; }
+.video-puzzle-playback.video-four-playback {
+  align-content: center;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+}
+.video-four-sim {
+  width: 100%;
+  height: var(--video-stage-height, clamp(200px, 36dvh, 400px));
+  min-width: 0;
+}
+.video-four-playback figcaption:not([hidden]) {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.video-four-playback figcaption strong { font: 600 1.5rem/1.25 ui-monospace, monospace; }
+.video-four-set,
+.video-four-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-variant-numeric: tabular-nums;
+}
+.video-four-set {
+  min-width: 0;
+  justify-content: center;
+  /* Let the shared selector shrink and leave room for its 16px lens. */
+  padding-inline: max(0px, 16px - var(--fc-gap, 12px));
+}
+.video-four-verified { color: var(--signal-success); }
+.video-four-check { color: var(--signal-warning); gap: 6px; }
+.video-four-set a { color: var(--accent); }
+.fc-review[data-mode="detector"] .video-recon-results:has(> .video-four-playback) {
+  grid-template-areas: "source cube" "notation notation";
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+}
+@media (max-width: 768px) {
+  .fc-review[data-mode="detector"] .video-recon-page .video-recon-results:has(> .video-four-playback) {
+    grid-template-areas: "source" "cube" "notation";
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .video-four-sim { height: clamp(160px, 26dvh, 280px); }
+}
 @media (max-width: 720px) {
   .video-puzzle-choice .pp-trigger, .video-recon-page .video-fto-notation select { min-height: 44px; }
   .fc-review[data-mode="detector"] .video-recon-results:has(> .video-puzzle-review) {

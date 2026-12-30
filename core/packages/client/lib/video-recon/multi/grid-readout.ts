@@ -52,26 +52,33 @@ export function outerActionsFor(order: number) {
   }
   const groups = collapseIndex(order);
   const full = cubeGeometry(order);
-  const result: Turn[] = [];
-  const seen = new Set<string>();
+  // Preserve both signed half turns. They have the same final permutation
+  // but their intermediate sticker positions are different. A collapsed
+  // outer turn also retains the rotating centre sample in the 3x3 model.
+  const byName = new Map(full.turns.map(t => [t.token, t]));
+  // Only the sticker samples are reduced. Layer masks must use the physical order.
+  const result: Turn[] = outerActions.map(t => ({ ...t, cube: byName.get(t.token)!.cube }));
+  const seen = new Set(result.map(t => t.to.join(',')));
   for (const turn of full.turns) {
     if (turn.rotation || turn.setupOnly) continue;
     const projected = projectedTurn(turn, groups);
     if (!projected) continue;
-    const key = [...projected.to].join(',');
+    const key = projected.to.join(',');
     if (seen.has(key)) continue;
     seen.add(key);
     result.push(projected);
+    if (turn.token.endsWith('2')) {
+      const inverse = byName.get(turn.inverse);
+      const reverse = inverse && projectedTurn(inverse, groups);
+      if (reverse) result.push(reverse);
+    }
   }
-  const actions = result.length ? result : outerActions;
-  mappedActions.set(order, actions);
-  return actions;
+  mappedActions.set(order, result);
+  return result;
 }
 
 function collapse(order: number) {
-  const cell = (i: number) => i === 0 ? 0 : i === order - 1 ? 2 : 1;
-  const index = Uint8Array.from({ length: 6 * order * order }, (_, i) =>
-    Math.floor(i / (order * order)) * 9 + cell(i % order) + 3 * cell(Math.floor(i / order) % order));
+  const index = collapseIndex(order);
   const mass = new Uint8Array(54);
   for (const i of index) mass[i]++;
   // Adjacent edge samples are highly correlated, particularly when a

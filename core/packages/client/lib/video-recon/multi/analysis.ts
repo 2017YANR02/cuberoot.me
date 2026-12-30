@@ -6,6 +6,7 @@ import { createFtoTracker } from './fto-tracker';
 import { evidenceOf, fixedReadout, samplingCaps, spanEvidence, type SpanEvidence } from './evidence';
 import { playTurns, type PuzzleGeometry, type Turn } from './geometry';
 import { gridInverse } from './grid-actions';
+import { readFixedGrid } from './grid-fixed';
 import { createGridTracker } from './grid-tracker';
 import { orientGridResult } from './grid-grip';
 import { locatePuzzle, type PuzzleLocation } from './locator-model';
@@ -21,6 +22,7 @@ import { jointIntervals, sameState, searchTurns } from './search';
 import { createSkewbTracker } from './skewb-tracker';
 import { normalizeSq1Setup, sq1Yaw } from './sq1-grip';
 import { flippedSquare } from './sq1-reorientation';
+import { fixedSquare } from './square-fixed';
 import { createSquareTracker } from './square-tracker';
 import { coalesceSweeps, fillGaps, mixedOpening, witnesses } from './verification';
 import { VIDEO_EVENTS, videoPuzzle, type MultiIssue, type MultiProgress, type MultiResult, type PixelFrame, type VideoEvent } from './types';
@@ -102,6 +104,16 @@ function trackerFor(event: VideoEvent, puzzle: PuzzleGeometry, duration: number,
   }
 }
 
+/** An unanchored draft can have many visible frames but few supported moves.
+ * Compare only supported moves against a replayable NxN segment. Never add
+ * the lengths of disjoint segments or join them across an unseen gap. */
+export function preferGridSegment(current: MultiResult, candidate: MultiResult): boolean {
+  return current.status === 'partial' && candidate.status === 'partial'
+    && current.puzzle === candidate.puzzle && /^[4567]/.test(current.puzzle)
+    && !current.segment && !!candidate.segment && candidate.moves.every(m => !m.uncertain)
+    && candidate.moves.length > current.moves.filter(m => !m.uncertain).length;
+}
+
 /** Accepts only time-stamped pixels. File I/O, source names, player metadata
  * and ground-truth annotations stay out of this interface. */
 export function createAnalyzer(
@@ -165,7 +177,7 @@ export function createAnalyzer(
     frames.push(observation);
   }
 
-  function run(mode: TrackingMode | 'joint' | 'flip' | 'flow-joint', start: number, share: number,
+  function run(mode: TrackingMode | 'joint' | 'flip' | 'flow-joint' | 'square-fixed', start: number, share: number,
     confirmation?: MultiResult): MultiResult {
     let coverage = 0;
     let diagnostics: MultiResult['diagnostics'];
@@ -178,17 +190,25 @@ export function createAnalyzer(
     if (frames.length < 4) return result({ status: 'failed', issue: 'insufficient' });
     if (!hasColors(frames)) return result({ status: 'failed', issue: 'no-puzzle' });
     progress('tracking', start);
-    if (mode !== 'joint' && mode !== 'flip') {
+    if (mode === 'edges' && specialist?.name === 'nxn-grid') {
+      const stable = readFixedGrid(puzzle, event, frames, scramble, opening);
+      if (stable) return stable;
+    }
+    const fixed = mode === 'square-fixed' ? fixedSquare(puzzle, frames) : undefined;
+    if (mode === 'square-fixed' && !fixed) return result({ status: 'failed', issue: 'ambiguous' });
+    if (mode !== 'joint' && mode !== 'flip' && mode !== 'square-fixed') {
       lastPass = traceVideo(puzzle, frames, f => progress('tracking', start + share * .61 * f),
         mode === 'flow-joint' ? 'flow' : mode);
     }
-    const { anchor, finishScore } = lastPass!;
+    const { anchor, finishScore } = fixed ?? lastPass!;
     const flip = mode === 'flip' ? flippedSquare(puzzle, lastPass!.track, anchor) : undefined;
     if (mode === 'flip' && !flip) return result({ status: 'failed', issue: 'ambiguous' });
-    const track = flip?.track ?? lastPass!.track;
+    const track = fixed?.track ?? flip?.track ?? lastPass!.track;
     const model = flip?.projected ?? puzzle;
     const caps = samplingCaps(puzzle);
-    const actions = actionsFor(model);
+    // On separated movements the interior samples can distinguish the
+    // two directions of a half turn, even though their permutations agree.
+    const actions = fixed ? model.turns.filter(t => !t.setupOnly || t.token.startsWith('(')) : actionsFor(model);
     const joint = mode === 'joint' || mode === 'flow-joint' ? jointIntervals(puzzle, caps, track, anchor, actions,
       f => progress('searching', start + share * (mode === 'joint' ? .61 * f : .61 + .15 * f))) : undefined;
     let pauses = mode === 'edges' && (specialist?.name === 'nxn-grid' || puzzle.id === 'minx')
@@ -196,7 +216,7 @@ export function createAnalyzer(
     if (pauses && frames.length > 300 && steadyCamera(track) && puzzle.id === 'minx') {
       pauses = backIntervals(pauses, track);
     }
-    let intervals = flip?.intervals ?? joint?.intervals ?? pauses ?? fillGaps(puzzle, caps, track, anchor, proposeIntervals(track, anchor));
+    let intervals = fixed?.intervals ?? flip?.intervals ?? joint?.intervals ?? pauses ?? fillGaps(puzzle, caps, track, anchor, proposeIntervals(track, anchor));
     const terminal = evidenceOf(model.solved, fixedReadout(puzzle, caps, track[anchor]));
     coverage = track.filter(row => row.fit > .32).length / track.length;
     diagnostics = {
@@ -259,6 +279,10 @@ export function createAnalyzer(
       return [{ token: turn.token, start: frames[from].time, end: frames[to].time, uncertain,
         ...(inferredTiming && { inferredTiming }) }];
     });
+    if (fixed && (moves.length !== intervals.length || !turns.some(t => t.token === '/') || matchFraction < .90
+        || support.some(v => v.agreement < .80 || v.coverage < .32) || decisions.some(v => v.gain < .8 || v.margin < .2))) {
+      return result({ status: 'failed', issue: 'ambiguous' });
+    }
     if (!turns.some(turn => !turn.rotation)) return result({ status: 'failed', issue: 'no-motion' });
     if (flip && (!['x2', 'z2'].includes(decisions[0].turn?.token ?? '') || decisions[0].gain < 2)) {
       return result({ status: 'failed', issue: 'ambiguous' });
@@ -336,9 +360,15 @@ export function createAnalyzer(
       const primary = puzzle.id === 'sq1' ? 'stable' : 'edges';
       let chosen = earlyCheck ? run(primary, .76, .06) : run(primary, .65, .17);
       record(primary, at, chosen);
+      if (puzzle.id === 'sq1' && !complete(chosen)) {
+        at = performance.now();
+        const separated = run('square-fixed', .82, .02);
+        if (separated.diagnostics) record('square-fixed', at, separated);
+        if (complete(separated)) return finalize(separated);
+      }
       if (puzzle.id === 'sq1' && !complete(chosen) && lastPass && lastPass.finishScore > .25) {
         at = performance.now();
-        const other = run('flip', .82, .04);
+        const other = run('flip', .84, .02);
         if (other.diagnostics) record('flip', at, other);
         if (complete(other)) return finalize(other);
       }
@@ -346,10 +376,10 @@ export function createAnalyzer(
       const medianMotion = percentile(first?.track.map(row => row.motion) ?? [], .50);
       const rate = (first?.intervals.length ?? 0) / duration;
       const dense = (rate > 2.5 && medianMotion > .052) || rate > 4.5;
-      if (first && frames.length <= 145 && dense && (first.matchFraction ?? 0) < .97
+      if (lastPass && first && frames.length <= 145 && dense && (first.matchFraction ?? 0) < .97
         && chosen.status !== 'failed' && first.finishScore > .19) {
         at = performance.now();
-        const other = run('joint', .82, .09);
+        const other = puzzle.id === 'sq1' ? run('joint', .86, .05) : run('joint', .82, .09);
         record('joint', at, other);
         if ((complete(other) || (!complete(chosen) && other.status === 'partial'))
           && (other.diagnostics?.matchFraction ?? 0) >= (first.matchFraction ?? 0) - (complete(chosen) ? 0 : .02)) {
@@ -378,14 +408,11 @@ export function createAnalyzer(
           if (checkTips && !other) chosen = { ...chosen, status: 'partial', issue: 'ambiguous' };
           if (other && (complete(other) || (other.status === 'partial'
             && (puzzle.id !== 'sq1' || other.moves.some(move => move.token === '/'))))) {
-            // A long NxN take can produce a short opening-only specialist
-            // result while the generic pass has already tracked a much larger
-            // verified prefix. Keep the longer evidence unless the specialist
-            // actually completed the solve. This prevents an opening draft
-            // from hiding the useful body of a partial review.
             const longerEvidence = other.moves.length > chosen.moves.length &&
               other.coverage >= chosen.coverage * .45;
-            if (complete(other) || chosen.status === 'failed' || longerEvidence) chosen = other;
+            if (complete(other) || chosen.status === 'failed' || longerEvidence || preferGridSegment(chosen, other)) {
+              chosen = other;
+            }
           }
         } else if (early?.status === 'partial') {
           chosen = early;

@@ -13,6 +13,15 @@ export function reviewMultiVideo(
   onProgress: (progress: MultiProgress) => void,
   signal: AbortSignal,
 ): Promise<MultiResult> {
+  // Only the dedicated local development window has this in-process binding.
+  // Keep regular browsing, custom crops and other events in their own worker.
+  if (process.env.NODE_ENV === 'development' && request.event === '444' && typeof window !== 'undefined' &&
+      ['127.0.0.1', 'localhost'].includes(window.location.hostname) && !request.crop &&
+      !request.transform?.rotation && !request.transform?.flipH && !request.transform?.flipV &&
+      request.end - request.start >= 3 && request.end - request.start <= 72) {
+    const local = (window as Window & { cubeRootLocalFour?: typeof reviewMultiVideo }).cubeRootLocalFour;
+    if (local) return local(request, onProgress, signal);
+  }
   return new Promise((resolve, reject) => {
     const started = performance.now();
     let worker: Worker | undefined;

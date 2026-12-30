@@ -12,6 +12,13 @@ const puzzle = polyGeometry('fto');
 const opening = "D' R' B' BR' L";
 const moves = ["L'", 'BR', 'B', 'U', "U'", 'R', 'D'];
 
+it('accepts a rotated FTO finish without appending turns or accepting an unsolved layer', () => {
+  const path = [...moves, 'Lo', "Rt'"];
+  const video = compile('fto', 18729, opening, path.join(' '));
+  expect(video.steps.map(m => m.token)).toEqual(path);
+  expect(() => compile('fto', 18729, opening, [...path, 'F'].join(' '))).toThrow(/did not solve/);
+});
+
 // Rasterise independent simulator meshes, including a real U then U'
 // correction which cannot be found by simply reversing the scramble.
 function render() {

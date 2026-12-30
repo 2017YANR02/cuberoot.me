@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import type { MultiResult, VideoTurn } from '../../lib/video-recon/multi/types';
 import { supportsExtraFrames } from '../../lib/video-recon/multi/review-sampling';
@@ -45,6 +45,22 @@ test('replay Megaminx simulator aliases without changing the literal comparison'
   assert.equal(score.state.prediction, 'solved');
   assert.equal(score.alignment?.literalSequence, false);
   assert.equal(score.alignment?.sameTurns, true);
+});
+
+test('replay even-cube M/E/S as the two central layers, preserving detector notation', async () => {
+  for (const id of ['444', '666'] as const) {
+    const first = Number(id[0]) / 2, last = first + 1;
+    // Build the independent scramble with single slices. On 6x6 turning all
+    // four interior layers would give a different permutation.
+    const scramble = `${first}L ${last}L ${first}D' ${last}D' ${first}F2 ${last}F2`;
+    const result = { ...prediction(scramble, "S2'", 'E', "M'"), event: id, puzzle: id };
+    const score = await scoreResult(result, scramble, referenceTurns("S2 E M'"));
+    assert.equal(score.state.prediction, 'solved');
+    assert.equal(score.state.reference, 'solved');
+    assert.equal(score.alignment?.literalSequence, false);
+    assert.equal(score.alignment?.sameTurns, true);
+    assert.equal((await scoreResult(result, scramble + ' U', null)).state.prediction, 'unsolved');
+  }
 });
 
 test('Megaminx lower faces match physical x2 conjugates across the cubing.js boundary', async () => {
@@ -233,13 +249,16 @@ test('validate source digests and reject the training split before reading label
   try {
     const source = join(dir, 'clip.mp4'), manifest = join(dir, 'manifest.json');
     writeFileSync(source, 'source checksum fixture');
-    writeFileSync(manifest, JSON.stringify([{ id: 'real', event: '222', file: 'clip.mp4', sha256: digest(source) }]));
+    const reference = 'https://example.org/recon/1?view=solve';
+    writeFileSync(manifest, JSON.stringify([{ id: 'real', event: '222', file: 'clip.mp4', sha256: digest(source), reference }]));
     const [clip] = await loadClips(dir, ['manifest'], [], [], manifest);
+    assert.equal(clip.reference, reference);
     assert.equal(clip.scramble, '');
     assert.equal(clip.truth, null);
     writeFileSync(manifest, JSON.stringify([{ id: 'demo', event: '222', file: 'clip.mp4', sha256: digest(source),
-      scramble: 'R', scrambleOrigin: 'derived', moves: ["R'"] }]));
+      scramble: 'R', scrambleOrigin: 'derived', moves: ["R'"], reference: 'demo.json' }]));
     const [demo] = await loadClips(dir, ['manifest'], [], [], manifest);
+    assert.equal(demo.reference, relative(root, join(dir, 'demo.json')));
     assert.equal(demo.scrambleOrigin, 'derived');
     assert.equal(demo.scramble, '');
     assert.equal(demo.truth?.length, 1);

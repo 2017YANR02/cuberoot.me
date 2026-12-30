@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
+import { preferGridSegment } from '@/lib/video-recon/multi/analysis';
 import { camera } from '@/lib/video-recon/multi/camera-fit';
 import { cubeGeometry, rigidOrientations } from '@/lib/video-recon/multi/cube-geometry';
 import { applyTurn, playTurns } from '@/lib/video-recon/multi/geometry';
-import { archiveGrid, createGridHistory } from '@/lib/video-recon/multi/grid-film';
+import { archiveGrid, createGridHistory, gridSearchIndices, restoreGridFrames } from '@/lib/video-recon/multi/grid-film';
 import { reorientTurns } from '@/lib/video-recon/multi/grid-grip';
 import { joinGrid } from '@/lib/video-recon/multi/grid-join';
 import { outerActionsFor } from '@/lib/video-recon/multi/grid-readout';
@@ -21,6 +22,21 @@ const prefix = {
   event: '444', puzzle: '444', status: 'partial', segment: { kind: 'prefix', start: 11, end: moves[8].end, setup: scramble },
   moves: moves.slice(0, 9), scramble, elapsedMs: 20, coverage: 1, frames: 90,
 } satisfies MultiResult;
+
+it('counts only non-uncertain draft moves when comparing an anchored grid segment', () => {
+  const draft = { ...prefix, segment: undefined, moves: moves.map(m => ({ ...m, uncertain: true })) };
+  const anchored = { ...prefix, coverage: .08 };
+  expect(preferGridSegment(draft, anchored)).toBe(true);
+  const mixed = (n: number) => ({ ...draft, moves: moves.map((m, i) => ({ ...m, uncertain: i >= n })) });
+  expect(preferGridSegment(mixed(2), anchored)).toBe(true);
+  expect(preferGridSegment(mixed(anchored.moves.length), anchored)).toBe(false);
+  expect(preferGridSegment(draft, { ...anchored, segment: undefined })).toBe(false);
+  expect(preferGridSegment(draft, { ...anchored, moves: [] })).toBe(false);
+  expect(preferGridSegment(draft, { ...anchored, moves: draft.moves })).toBe(false);
+  expect(preferGridSegment({ ...draft, status: 'matched' }, anchored)).toBe(false);
+  expect(preferGridSegment({ ...draft, moves }, anchored)).toBe(false);
+  expect(preferGridSegment({ ...draft, puzzle: 'sq1' }, { ...anchored, puzzle: 'sq1' })).toBe(false);
+});
 
 it('joins overlapping evidence only when all sticker identities agree under a consistent change of grip', () => {
   const state = playTurns(puzzle, [...puzzle.parse(scramble), ...sequence.slice(0, 4)]);
@@ -56,6 +72,38 @@ it('rejects an unseen gap, a wrong centre state, a shifted time base and an unce
 function frame(time: number, ink: Uint8Array): GridFrame {
   return { time, width: ink.length, height: 1, ink, light: new Uint8Array(ink.length), candidates: [] };
 }
+
+it('reuses observed 25 fps frames without accepting a dropped picture or a duplicated turn', () => {
+  const sample = (fps: number) => Array.from({ length: fps + 1 }, (_, k) => frame(7.01 + k / fps, new Uint8Array(4)));
+  const film = sample(25);
+  const indices = gridSearchIndices(film)!;
+  expect(indices).toHaveLength(31);
+  expect([...new Set(indices)]).toEqual(film.map((_, k) => k));
+  expect(gridSearchIndices(sample(30))).toBeUndefined();
+  expect(gridSearchIndices(film.filter((_, k) => k !== 9))).toBeUndefined();
+  const track: NonNullable<MultiResult['diagnostics']>['track'] = indices.map(i => ({
+    time: film[i].time, pose: [0, 0, 1, 0, 0, 0, 0], fit: 1, motion: 0,
+  }));
+  const result: MultiResult = {
+    ...prefix, status: 'matched', segment: undefined, frames: indices.length,
+    moves: moves.map((m, i) => ({ ...m, start: track[i * 2].time, end: track[i * 2 + 2].time })),
+    diagnostics: { version: 'grid-sweep-1', anchor: 30, width: 4, height: 1, overlap: 5, track,
+      finishScore: 1, candidates: 4, intervals: moves.map((_, i) => ({ from: i * 2, to: i * 2 + 2, peak: i * 2 + 1 })) },
+  };
+  const normalized = restoreGridFrames(result, film, indices)!;
+  expect(normalized.frames).toBe(film.length);
+  expect(normalized.diagnostics?.anchor).toBe(film.length - 1);
+  expect(normalized.diagnostics?.track.map(t => t.time)).toEqual(film.map(f => f.time));
+  expect(normalized.coverage).toBe(1);
+  expect(restoreGridFrames({ ...result, status: 'partial' }, film, indices)).toBeUndefined();
+  result.diagnostics!.overlap = 0;
+  expect(restoreGridFrames(result, film, indices)).toBeUndefined();
+  result.diagnostics!.overlap = 5;
+  const i = indices.findIndex((v, k) => k > 0 && indices[k - 1] === v);
+  result.diagnostics!.intervals[0] = { from: i - 1, to: i, peak: i };
+  result.moves[0].start = result.moves[0].end = track[i].time;
+  expect(restoreGridFrames(result, film, indices)).toBeUndefined();
+});
 
 it('retains the exact sticker confidence through long runs and high-entropy colour maps', () => {
   for (const size of [1, 254, 255, 256, 4000]) {
@@ -103,6 +151,12 @@ it('maps wide and inner NxN turns onto a valid reduced boundary permutation', ()
       expect(full.parse(action.token)).toEqual([action.token]);
       expect(new Set(action.to).size).toBe(54);
       expect(action.spins[0].slots.length).toBeGreaterThan(0);
+      if (action.token.endsWith('2')) {
+        const reverse = actions.find(t => t.token === action.inverse);
+        expect(reverse?.to).toEqual(action.to);
+        expect(reverse?.spins[0].radians).toBe(-action.spins[0].radians);
+        expect(reverse?.spins[0].slots).toEqual(action.spins[0].slots);
+      }
     }
   }
 });
@@ -121,4 +175,19 @@ it('uses full stickers to disambiguate a reduced outer move from a wide layer', 
   const result = disambiguateGridAliases(full, [row], [{ token: 'R', from: 0, to: 1 }]);
   expect(result.steps[0].token).toBe('3Rw');
   expect(result.changed).toBe(1);
+});
+
+it('preserves the observed outer corners when one blurry frame favours a single inner slice', () => {
+  const puzzle = cubeGeometry(4);
+  // The two temporal searches agree on U. The instantaneous width vote
+  // comes from a misaligned frame that looks exactly like 2U.
+  const state = playTurns(puzzle, ["2U'"]);
+  const fullCounts = new Float32Array(state.length).fill(1);
+  const fullValues = new Float32Array(6 * state.length);
+  for (let i = 0; i < state.length; i++) fullValues[6 * i + state[i]] = 1;
+  const row = { fullValues, fullCounts } as unknown as GridEvidence;
+  const steps = [{ token: 'U', from: 0, to: 1 }];
+  const result = disambiguateGridAliases(puzzle, [row], steps);
+  expect(result.steps).toEqual(steps);
+  expect(result.changed).toBe(0);
 });

@@ -2,6 +2,8 @@
 
 离线生成三阶及多项目训练图片，或按打乱和解法生成连续视频、逐帧标注和动作时间。数据放在仓库根目录的 `.local-data/recon-synthetic/`。多项目视频复盘的模型导出和验收证据另存于 `.local-data/recon-multievent/20261228/`，浏览器运行时使用 `lib/video-recon/multi/` 的事件专用管线。
 
+四阶的实拍识别、跟随裁切、本机网页和独立验收见[四阶实拍复盘](four/README.md)。下文介绍合成数据生成。
+
 ## 环境
 
 使用已有 CubeRoot 工作区依赖和共享包构建。需要 Node、uv、带 libx264 的 ffmpeg 和 ffprobe。以下入口已在 Apple Silicon Mac 使用。从 CubeRoot 仓库根开始执行。

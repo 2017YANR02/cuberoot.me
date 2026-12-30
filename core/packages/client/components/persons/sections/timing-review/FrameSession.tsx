@@ -190,7 +190,7 @@ export default function FrameSession({ imageCache, person, competition, row, clo
   return <dialog className="trv-session" {...backdrop} ref={dialog} onCancel={e => { e.preventDefault(); if (!busy) close(); }}
     aria-label={t('数帧', 'Frame count')}>
     <iframe title={t(CUBING_TERMS.frameCount.zh, CUBING_TERMS.frameCount.en)} ref={frame} src={'/' + lang + '/frame-count'} referrerPolicy="no-referrer"
-      data-web-session="site" data-review-label={[person, label(row, competitionName), row.date].filter(Boolean).join('  ')}
+      data-review-label={[person, label(row, competitionName), row.date].filter(Boolean).join('  ')}
       data-review-attempt={JSON.stringify({
         row: {
           compId: row.compId,

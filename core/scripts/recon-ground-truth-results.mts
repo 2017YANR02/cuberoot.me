@@ -73,7 +73,7 @@ export async function publishResults(root: string, options: { key?: string; url?
     if (existsSync(receipt) && readFileSync(receipt, 'utf8') === endpoint) continue;
     try {
       const response = await fetcher(endpoint, { method: 'POST', redirect: 'error',
-        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key },
+        headers: { 'User-Agent': 'CubeRoot/1.0 (recon-test)', 'Content-Type': 'application/json', 'X-Admin-Key': key },
         body: JSON.stringify(run), signal: AbortSignal.timeout(5000) });
       if (!response.ok || (await response.json()).saved !== true) return { sent, pending: true };
       writeFileSync(receipt, endpoint, { mode: 0o600 }); sent++;

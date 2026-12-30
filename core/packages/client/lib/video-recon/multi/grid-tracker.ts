@@ -1,7 +1,7 @@
 import { rigidOrientations } from './cube-geometry';
 import { readEven } from './even-tracker';
 import { applyTurn, playTurns, type PuzzleGeometry } from './geometry';
-import { createGridHistory } from './grid-film';
+import { createGridHistory, gridSearchIndices, restoreGridFrames } from './grid-film';
 import { gridFrame, locateGrid, type GridFrame } from './grid-observation';
 import { outerActionsFor } from './grid-readout';
 import { createGridOpening } from './grid-open-stream';
@@ -140,12 +140,34 @@ export function createGridTracker(puzzle: PuzzleGeometry, event: VideoEvent, dur
       const head = opening?.active ? .15 : 0;
       const start = opening?.finish(f => progress(f * head));
       const parity = order % 2 ? 0 : history.length ? .12 : .40;
-      const report = (f: number) => progress(head + f * (1 - head));
+      const retry = order === 4 && start?.segment?.kind === 'prefix' && start.moves.length >= 4 &&
+        history.length > 0 && history.length + frames.length === total ? start.segment : undefined;
+      const firstPass = retry ? .7 : 1;
+      const report = (f: number) => progress(head + f * firstPass * (1 - head));
       const end = frames.length >= 10
         ? readEven(frames, puzzle, text, f => report(f * parity), truncated)
           ?? solveOuterLayers(frames, puzzle, text, truncated, f => report(parity + (1 - parity) * f), history, total, start)
         : undefined;
       if (end && !end.segment) return { ...end, event };
+      // A short gap between two independently observed ends can be a
+      // cadence issue. Retry the reverse sweep once, retaining the original
+      // prefix. joinGrid still requires simultaneous turns and exact states.
+      if (retry && end?.segment?.kind === 'suffix' && end.moves.length >= 4) {
+        const gap = end.segment.start - retry.end;
+        if (gap > 0 && gap <= TAIL) {
+          const source = history.concat(frames);
+          const indices = gridSearchIndices(source);
+          if (indices) {
+            const split = indices.indexOf(history.length);
+            const samples = indices.map(i => source[i]);
+            const joined = solveOuterLayers(samples.slice(split), puzzle, text, true,
+              f => progress(head + (firstPass + f * (1 - firstPass)) * (1 - head)),
+              samples.slice(0, split), samples.length, start);
+            const complete = restoreGridFrames(joined, source, indices);
+            if (complete) return { ...complete, event };
+          }
+        }
+      }
       // The verified entry states belong to different instants. Keep each
       // paired with its own turns, even when one endpoint has a longer path.
       const [main, other] = start && (!end || start.moves.length >= end.moves.length) ? [start, end] : [end, start];

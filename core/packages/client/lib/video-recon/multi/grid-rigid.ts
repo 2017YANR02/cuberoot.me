@@ -1,5 +1,6 @@
 import { rigidOrientations } from './cube-geometry';
 import { applyTurn, type PuzzleGeometry, type Turn } from './geometry';
+import { stoppedShort } from './grid-catch';
 import type { GridPoint } from './grid-continuation';
 import { gridHalf, halfTurnLabel } from './grid-actions';
 import { angleLoss } from './grid-fit';
@@ -18,6 +19,11 @@ export function rigidGridFlicks(puzzle: PuzzleGeometry, frames: GridFrame[], pat
     const before = points[j], mid = points[j + 1], after = points[j + 2];
     const a = before.action, b = mid.action;
     if (!a || !b || before.agreement < .71 || after.agreement < .71) continue;
+    if (stoppedShort(puzzle, frames, before, mid, after)) {
+      points[j] = { ...before, action: undefined, to: after.index, gain: 0 };
+      points.splice(j + 1, 1);
+      continue;
+    }
     if (after.index - before.index > 3 || frames[after.index].time - frames[before.index].time > .115) continue;
     let grip = rotations.find(r => r.to.every((dst, i) => b.to[a.to[i]] === dst));
     let double: Turn | undefined;

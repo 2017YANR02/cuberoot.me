@@ -1,4 +1,5 @@
 import type { GridFrame } from './grid-observation';
+import type { MultiResult } from './types';
 
 // The full-resolution colour map is sparse outside the moving cube.
 // Keep all 8 classification bits, including confidence. A marker is
@@ -71,5 +72,51 @@ export function createGridHistory(limit = 64 * 1024 * 1024) {
       bytes = 0;
       return frames;
     },
+  };
+}
+
+/** The sweep's motion windows are counted in 30 Hz samples. On regular
+ * 24/25 fps video try the same windows by reusing the nearest observation.
+ * Keep the original timestamps and lazy colour maps. Never bridge a missing
+ * source frame or synthesize a new sticker observation. */
+export function gridSearchIndices(frames: GridFrame[]) {
+  if (frames.length < 2) return;
+  const first = frames[0].time, last = frames.at(-1)!.time;
+  const period = (last - first) / (frames.length - 1);
+  if (!(period >= 1 / 26 && period <= 1 / 23)) return;
+  if (frames.some((frame, i) => !Number.isFinite(frame.time) ||
+    (i && Math.abs(frame.time - frames[i - 1].time - period) > .003))) return;
+  const indices: number[] = [];
+  let i = 0;
+  const start = Math.round(first * 30);
+  const ticks = Math.round(last * 30) - start;
+  for (let tick = 0; tick <= ticks; tick++) {
+    const time = (start + tick) / 30;
+    if (i + 1 < frames.length && time > (frames[i].time + frames[i + 1].time) / 2) i++;
+    indices.push(i);
+  }
+  if (indices[0] === 0 && indices.at(-1) === frames.length - 1) return indices;
+}
+
+/** Only a physically joined solution may replace the original partial.
+ * A duplicated picture cannot by itself support an extra turn. */
+export function restoreGridFrames(result: MultiResult | undefined, frames: GridFrame[], indices: number[]) {
+  const d = result?.diagnostics;
+  if (!result || result.status !== 'matched' || result.segment || result.additionalSegments?.length ||
+    !d || (d.overlap ?? 0) < 4 || result.moves.length < 4 || d.intervals.length !== result.moves.length ||
+    indices[d.anchor] === undefined) return;
+  const intervals = d.intervals.map(row => ({
+    ...row, from: indices[row.from], to: indices[row.to], peak: indices[row.peak],
+  }));
+  for (const [i, { from, to, peak }] of intervals.entries()) {
+    const move = result.moves[i];
+    if (!(from < to && from <= peak && peak <= to) || (i > 0 && from < intervals[i - 1].to) ||
+      move.uncertain || move.start !== frames[from].time || move.end !== frames[to].time) return;
+  }
+  const track = d.track.filter((row, i) => !i || row.time !== d.track[i - 1].time);
+  if (track.length > frames.length) return;
+  return {
+    ...result, frames: frames.length, coverage: track.filter(row => row.fit >= .56).length / frames.length,
+    diagnostics: { ...d, version: 'grid-sweep-2-retimed', track, intervals, anchor: indices[d.anchor] },
   };
 }

@@ -81,6 +81,11 @@ export function disambiguateGridAliases<T extends { token: string; from: number;
   const selected = source.slice();
   const order = Number(puzzle.id[0]);
   const reducedActions = outerActionsFor(order);
+  const byName = new Map(puzzle.turns.map(t => [t.token, t]));
+  const corners = Array.from({ length: 6 }, (_, face) => {
+    const start = face * order * order, end = start + order * order - 1;
+    return [start, start + order - 1, end - order + 1, end];
+  }).flat();
   let after = puzzle.solved.slice();
   let changed = 0, marginTotal = 0, marginCount = 0;
   for (let i = selected.length - 1; i >= 0; i--) {
@@ -90,7 +95,7 @@ export function disambiguateGridAliases<T extends { token: string; from: number;
       ? puzzle.turns.filter(turn => gridAlias(order, reducedAction, turn))
       : [];
     if (choices.length <= 1) {
-      const turn = choices[0] ?? puzzle.turns.find(t => t.token === step.token);
+      const turn = byName.get(step.token);
       if (turn) after = inverseState(after, turn);
       continue;
     }
@@ -102,7 +107,21 @@ export function disambiguateGridAliases<T extends { token: string; from: number;
     const margin = best.score - second.score;
     marginTotal += margin;
     marginCount++;
-    const use = best.score >= .72 && margin >= .08;
+    // A single blurred boundary cannot overturn the observed corner motion.
+    // Require a second, distinct pre-turn frame to confirm an inner slice.
+    const original = byName.get(step.token);
+    const preservesCorners = original && corners.every(k => best.turn.to[k] === original.to[k]);
+    const confirmsSlice = () => {
+      const previous = rows[step.from - 1];
+      if (!previous || (i > 0 && selected[i - 1].to >= step.from) || previous.frame.time >= row.frame.time) return false;
+      const score = fullAgreement(previous, best.state);
+      // Require the same winner and a clear average margin across both frames.
+      return score >= .72 && ranked.slice(1).every(other => {
+        const lead = score - fullAgreement(previous, other.state);
+        return lead > 0 && (lead + best.score - other.score) / 2 >= .08;
+      });
+    };
+    const use = best.score >= .72 && margin >= .08 && (preservesCorners || confirmsSlice());
     const chosen = use ? best : ranked.find(candidate => candidate.turn.token === step.token) ?? best;
     if (chosen.turn.token !== step.token) {
       selected[i] = { ...step, token: chosen.turn.token };

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { RotateCcw } from '@app-foundation/icons/lucide';
 import { COLORS, STICKER_GAP_DEFAULT } from '@cuberoot/puzzle-render-core/engine/define';
 import { useT } from '@/hooks/useT';
@@ -12,6 +13,8 @@ import { dot, facing, project, rotate } from '@/lib/video-recon/multi/projection
 import { isSq1SolvedPose, sq1GripAfter, sq1ReplayPoint } from '@/lib/video-recon/multi/sq1-grip';
 import type { MultiResult } from '@/lib/video-recon/multi/types';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
+
+const FourPlayback = dynamic(() => import('./FourPlayback'), { ssr: false });
 
 interface Replay {
   puzzle: PuzzleGeometry;
@@ -51,10 +54,15 @@ function prepareReplay(result: MultiResult): Replay | undefined {
     const opening = puzzle.parse(setup);
     let state = playTurns(puzzle, opening);
     let grip = puzzle.id === 'sq1' ? sq1GripAfter(opening) : undefined;
+    // A complete four-layer path can span a brief obstruction. The notation
+    // marks these moves for review. Check the full geometry before rendering.
+    const reviewable = result.puzzle === '444' && !segment &&
+      (result.status === 'matched' || result.status === 'inferred');
     const frames: Replay['frames'] = [];
     for (const { token, start, end, uncertain } of result.moves) {
       const turn = turns.get(token);
-      if (uncertain || !turn || start < (frames.at(-1)?.start ?? 0) || end < start) return;
+      if ((uncertain && !reviewable) || !turn || !Number.isFinite(start) || !Number.isFinite(end) ||
+        start < (frames.at(-1)?.start ?? 0) || end < start) return;
       if (segment && (start < segment.start - .001 || end > segment.end + .001)) return;
       frames.push({ state, start, end, turn, grip });
       state = applyTurn(state, turn);
@@ -167,6 +175,8 @@ export default function PuzzlePlayback({ result, position, playing, readTime, re
   }, [replay, orbit, pausedAt, readTime, outside, pinned]);
   if (!replay) return null;
   const label = segment ? t('片段回放', 'Segment replay') : t('候选解法回放', 'Proposed solution replay');
+  if (result.event === '444') return <FourPlayback result={result} label={label}
+    position={position} playing={playing} readTime={readTime} replayIndex={replayIndex} outside={!!outside} />;
   return <figure className="video-puzzle-playback">
     {outside && <span className="video-recon-muted">{t('当前位置不在已识别片段内', 'Outside the reconstructed segment')}</span>}
     <canvas hidden={outside} ref={canvas} width={640} height={480} aria-label={label}

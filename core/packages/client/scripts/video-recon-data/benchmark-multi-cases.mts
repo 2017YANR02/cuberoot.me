@@ -184,7 +184,8 @@ export async function loadClips(group: string, sets: string[], events: string[],
       clips.push({
         set, id, event, file: relative(root, file), sha256, manifest: sourceManifest, manifestSha256: digest(path),
         source: entry.source ?? entry.sourcePage, sourceType: entry.sourceType ?? entry.type, normalization,
-        reference: entry.reference ? relative(root, resolve(dirname(path), entry.reference)) : undefined,
+        reference: entry.reference && !/^https?:\/\//i.test(entry.reference)
+          ? relative(root, resolve(dirname(path), entry.reference)) : entry.reference,
         selection: { start, end, crop, transform }, expectedFrames, scramble, truth: excluded ? null : referenceTurns(labels.moves),
         answerFile: extra?.answerFile, answerSha256: extra?.answerSha256,
         excludedFromScoring: excluded, referenceScope: entry.scope ?? entry.coverage,

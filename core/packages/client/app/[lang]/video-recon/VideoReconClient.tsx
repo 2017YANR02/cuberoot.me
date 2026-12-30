@@ -53,6 +53,8 @@ import type { VerifiedNotation, VerifiedVideoDraft, VideoSolveAnalysisProps } fr
 import './video-recon.css';
 
 const PuzzlePlayback = dynamic(() => import('./PuzzlePlayback'), { ssr: false });
+const LocalReviewSet = process.env.NODE_ENV === 'development'
+  ? dynamic(() => import('./LocalReviewSet'), { ssr: false }) : undefined;
 const TimerSolution = dynamic(() => import('./VideoSolveAnalysis').then(module => module.VideoSolveAnalysis), {
   // Keep the recording session mounted while the notation chunk loads.
   loading: () => <LoadingIndicator />,
@@ -128,6 +130,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const nativeRecorder = useRef<HTMLInputElement>(null);
   const cameraPreview = useRef<HTMLVideoElement>(null);
   const cameraZoomPreview = useRef<HTMLCanvasElement>(null);
+  const fourPreview = useRef<HTMLCanvasElement>(null);
   const [cameraZoom, setCameraZoom] = useState<{ track: MediaStreamTrack; value: number }>();
   const lensCover = useRef<HTMLCanvasElement>(null);
   const [switchingLens, setSwitchingLens] = useState(false);
@@ -393,10 +396,28 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const cameraTrack = stream?.getVideoTracks()[0];
   const hardwareZoom = cameraTrack && cameraZoomRange(cameraTrack);
   const canZoomCamera = liveRecordingCamera && !!cameraTrack && !nativeFormat && !simulatedCamera;
-  const digitalZoomAvailable = canZoomCamera && !hardwareZoom && supportsDigitalCameraZoom();
+  // At 1x the 4x4 recorder must consume the sensor track. A canvas stream
+  // is sampled at display paint times and can silently skip fast turns.
+  // Decide at shutter time. A take started with an explicit digital zoom
+  // keeps its canvas even if the user zooms back out during that same take.
+  const [recordingZoomCanvas, setRecordingZoomCanvas] = useState(false);
+  const rawFourTake = videoEvent === '444' && recordingPhase === 'recording' && !recordingZoomCanvas;
+  const digitalZoomAvailable = canZoomCamera && !hardwareZoom && !rawFourTake && supportsDigitalCameraZoom();
   const requestedZoom = cameraZoom?.track === cameraTrack ? cameraZoom?.value ?? 1 : 1;
   const digitalZoom = digitalZoomAvailable ? requestedZoom : undefined;
   const showDigitalZoom = digitalZoom !== undefined && digitalZoom > 1;
+  // This guide follows the puzzle without writing an overlay or a moving
+  // crop into the saved camera track. A manual zoom takes precedence.
+  const followFour = !!showCamera && videoEvent === '444' && !showDigitalZoom && !switchingLens;
+  useEffect(() => {
+    const video = cameraPreview.current, canvas = fourPreview.current;
+    if (!followFour || !video || !canvas || !cameraTrack) return;
+    let disposed = false, stop: (() => void) | undefined;
+    void import('@/lib/video-recon/engine/four-preview').then(({startFourPreview}) => {
+      if (!disposed) stop = startFourPreview(video, canvas);
+    }).catch(() => { /* The recording does not depend on this optional preview. */ });
+    return () => { disposed = true; stop?.(); };
+  }, [followFour, cameraTrack]);
   const paintZoom = useEffectEvent((video: HTMLVideoElement, canvas: HTMLCanvasElement) => drawCameraZoom(video, canvas, digitalZoom ?? 1));
   const paintingZoom = showDigitalZoom || (digitalZoom !== undefined && recordingPhase === 'recording');
   useEffect(() => {
@@ -419,7 +440,10 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   }, [paintingZoom, cameraTrack]);
   function recordCamera() {
     const video = cameraPreview.current, canvas = cameraZoomPreview.current;
-    const input = digitalZoom !== undefined && video && canvas && drawCameraZoom(video, canvas, digitalZoom) ? canvas : undefined;
+    const needCanvas = videoEvent !== '444' || showDigitalZoom;
+    const input = needCanvas && digitalZoom !== undefined && video && canvas && drawCameraZoom(video, canvas, digitalZoom)
+      ? canvas : undefined;
+    setRecordingZoomCanvas(!!input);
     workspace?.recordCamera(input);
     if (input && video) drawCameraZoom(video, input, digitalZoom ?? 1);
   }
@@ -615,6 +639,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     data-live-review={viewfinder ? '' : undefined}
     style={viewfinder ? { '--camera-aspect': frameAspect } as CSSProperties : undefined}
     onKeyDown={submissionFile && !finishedTake ? event => workspace?.reviewKeydown(event.nativeEvent) : undefined}>
+    {LocalReviewSet && standalone && videoEvent === '444' && workspace &&
+      <LocalReviewSet workspace={workspace} active={mode === 'detector'} source={view?.sourceFile} />}
     {finishedTake && takeWindow && (timerSource?.cubeComparison || notifyWindow) && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
     {finishedTake && <ReviewResultPanels movie={moviePlayer} frameProgress={frameProgress} movieAspect={frameAspect} actions={<>
       {handToggle}
@@ -684,6 +710,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           <video ref={cameraPreview} hidden={!showCamera} data-camera-zoom={canZoomCamera && (digitalZoomAvailable || hardwareZoom) ? '' : undefined}
             muted autoPlay playsInline aria-label={t('摄像头预览', 'Camera preview')} />
           <canvas ref={cameraZoomPreview} className="camera-zoom-preview" data-camera-zoom="" data-visible={showDigitalZoom || undefined} aria-hidden />
+          {followFour && <canvas ref={fourPreview} className="four-camera-guide" aria-hidden />}
           {showCamera && cameraTrack && !simulatedCamera && !nativeCapturing &&
             <CameraFocus key={cameraTrack.id} track={cameraTrack} preview={cameraPreview} canvas={cameraZoomPreview} zoom={digitalZoom ?? 1} />}
           <canvas ref={lensCover} className="camera-lens-cover" data-visible={switchingLens || undefined} aria-hidden />
@@ -751,6 +778,11 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
             <Upload size={16} aria-hidden />{t('更换', 'Replace')}
           </button>}
           {recordedFile && <SaveRecordingButton file={recordedFile} />}
+          {reviewing && videoEvent === '444' && !!view.multiResult?.diagnostics?.followCrops?.length &&
+            <button type="button" className="btn-secondary" onClick={() => {
+              viewport.reset();
+              workspace.setFourFollow(!view.followFour);
+            }}>{view.followFour ? t('显示原画', 'Show full frame') : t('跟随魔方', 'Follow cube')}</button>}
           {showImageTools && <VideoImageTools transform={imageTransform} onTransform={workspace.setTransform} cropping={!!view.cropPreview}
             cropDisabled={view.cropLocked || view.cropLoading} onCrop={() => {
               if (view.cropPreview) workspace.closeCrop();

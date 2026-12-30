@@ -15,6 +15,7 @@ import { SIZE } from '@cuberoot/puzzle-render-core/engine/define';
 import PyraCube from '@cuberoot/puzzle-render-core/engine/pyra/PyraCube';
 import SkewbCube from '@cuberoot/puzzle-render-core/engine/skewb/SkewbCube';
 import FtoCube from '@cuberoot/puzzle-render-core/engine/fto/FtoCube';
+import { faceAxisVec } from '@cuberoot/puzzle-render-core/engine/fto/ftoGeometry';
 import { ftoEifTokenMoves } from '@cuberoot/puzzle-render-core/engine/fto/ftoEifMoves';
 import MegaminxCube from '@cuberoot/puzzle-render-core/engine/mega/MegaminxCube';
 import { parseMegaMoves } from '@cuberoot/puzzle-render-core/engine/mega/megaState';
@@ -156,6 +157,20 @@ type Mechanism<M> = Object3D & {
   finishMove(anims: PieceAnim[], move: M): void;
 };
 
+/** FTO rotations turn all the pivots. The simulator's complete flag checks
+ * its home orientation, while a filmed solve can finish in any grip. Two
+ * nonparallel stickers determine a rigid orientation. Require every sticker,
+ * including each interchangeable centre, to agree with that same rotation. */
+function finishedFto(cube: FtoCube) {
+  const reference = cube.pieces.find(p => p.stickerFaces.length >= 2);
+  if (!reference) return false;
+  const grip = reference.pivot.quaternion;
+  return cube.pieces.every(({ pivot, stickerFaces }) => stickerFaces.every(face => {
+    const home = faceAxisVec(face);
+    return home.clone().applyQuaternion(grip).dot(home.applyQuaternion(pivot.quaternion)) > 1 - 1e-6;
+  }));
+}
+
 function poly<M>(cube: Mechanism<M>, parse: (token: string) => M | undefined): Builder {
   const { shapes, parts, add, verify } = model();
   const meshes: Mesh[] = [];
@@ -171,7 +186,8 @@ function poly<M>(cube: Mechanism<M>, parse: (token: string) => M | undefined): B
   const extent = new Box3().setFromObject(cube).getSize(new Vector3());
   return {
     shapes, parts, scale: (cube instanceof PyraCube || cube instanceof FtoCube ? 3.9 : cube instanceof MegaminxCube ? 3.5 : 3)
-      / Math.max(extent.x, extent.y, extent.z), solved: () => cube.complete,
+      / Math.max(extent.x, extent.y, extent.z),
+    solved: () => cube.complete || (cube instanceof FtoCube && finishedFto(cube)),
     move(token) {
       const move = parse(token);
       if (!move) throw new Error('Invalid puzzle move: ' + token);
