@@ -24,35 +24,44 @@ export class LongestWaitToBreakPr extends Statistic {
 
   query(): string {
     return `
-      WITH comp_bests AS (
+      WITH comp_bests_raw AS (
         SELECT
           r.person_id,
           r.event_id,
-          'single' res_type,
           r.competition_id,
+          MIN(CASE WHEN r.best > 0 THEN r.best END) single_val,
+          MIN(CASE WHEN r.average > 0 AND r.event_id NOT IN ('333mbf', '333mbo') THEN r.average END) average_val
+        FROM results r
+        WHERE r.best > 0
+           OR (r.average > 0 AND r.event_id NOT IN ('333mbf', '333mbo'))
+        GROUP BY r.person_id, r.event_id, r.competition_id
+      ),
+      comp_bests AS (
+        SELECT
+          raw.person_id,
+          raw.event_id,
+          'single' res_type,
+          raw.competition_id,
           c.cell_name,
           c.start_date,
           c.end_date,
-          MIN(r.best) val
-        FROM results r
-        JOIN competitions c ON c.id = r.competition_id
-        WHERE r.best > 0
-        GROUP BY r.person_id, r.event_id, r.competition_id, c.cell_name, c.start_date, c.end_date
+          raw.single_val val
+        FROM comp_bests_raw raw
+        JOIN competitions c ON c.id = raw.competition_id
+        WHERE raw.single_val IS NOT NULL
         UNION ALL
         SELECT
-          r.person_id,
-          r.event_id,
+          raw.person_id,
+          raw.event_id,
           'average' res_type,
-          r.competition_id,
+          raw.competition_id,
           c.cell_name,
           c.start_date,
           c.end_date,
-          MIN(r.average) val
-        FROM results r
-        JOIN competitions c ON c.id = r.competition_id
-        WHERE r.average > 0
-          AND r.event_id NOT IN ('333mbf', '333mbo')
-        GROUP BY r.person_id, r.event_id, r.competition_id, c.cell_name, c.start_date, c.end_date
+          raw.average_val val
+        FROM comp_bests_raw raw
+        JOIN competitions c ON c.id = raw.competition_id
+        WHERE raw.average_val IS NOT NULL
       ),
       with_running_min AS (
         SELECT
