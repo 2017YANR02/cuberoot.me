@@ -28,6 +28,7 @@ import { digestFile, extractDelta, parseFingerprintSnapshot, planIncremental, FL
 import { addCountryBest, rankCountryBests, type CountryBest } from '../core/result_country.js';
 import {
   hashLines,
+  hashResults,
   readJsonFile,
   STATS_BUILD_MANIFEST_FILE,
   STATS_BUILD_PLAN_FILE,
@@ -1320,10 +1321,7 @@ async function main() {
   const compMaxCount = compHash.size;
   // The competition delta alone does not cover every source table or date-sensitive query.
   const dump = process.env.STATS_DUMP_SHA256 ?? '';
-  const resultsFingerprint = hashLines([
-    dump, new Date().toISOString().slice(0, 10),
-    ...[...compHash].map(([id, hash]) => JSON.stringify([id, hash])).sort(),
-  ]);
+  const resultsFingerprint = hashResults(dump, new Date().toISOString().slice(0, 10), compHash);
   const sources: StatsSourceFingerprints = {
     results: resultsFingerprint,
     people: peopleFingerprint,

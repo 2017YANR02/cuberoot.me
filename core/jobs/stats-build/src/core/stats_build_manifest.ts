@@ -51,6 +51,12 @@ export function hashLines(lines: Iterable<string>): string {
   return hash.digest('hex');
 }
 
+export function hashResults(dump: string, day: string, labels: ReadonlyMap<string, bigint>): string {
+  // PostgreSQL labels can exceed Number.MAX_SAFE_INTEGER. Encode exact decimal strings.
+  const lines = Array.from(labels, ([id, label]) => JSON.stringify([id, label.toString()]));
+  return hashLines([dump, day, ...lines.sort()]);
+}
+
 export function hashSourceInputs(
   dependencies: readonly StatsSource[],
   sources: StatsSourceFingerprints,
