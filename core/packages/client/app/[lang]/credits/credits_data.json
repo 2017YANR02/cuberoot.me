@@ -6580,9 +6580,17 @@
     "name": "OpenStreetMap contributors",
     "space": true,
     "url": "https://www.openstreetmap.org/copyright",
-    "zh": "上海河道、道路、绿地与建筑平面轮廓，ODbL 1.0。建筑由 Three.js 向上拉伸：优先使用记录高度，其次按楼层数 × 3.2 米估算，缺失时默认 12 米。目前多数建筑使用默认高度；地标外形、立面和窗光由本站代码简化生成，并非实景三维扫描。2026-09-08 从既有缓存补入道路单行方向与车道数，车流沿道路及桥面行驶；车辆外形、数量、速度和灯光为本站演示估算，未接入实时交通",
-    "en": "Shanghai water, roads, parks and building footprints, ODbL 1.0. Three.js extrudes footprints using recorded heights, then floor counts × 3.2 m, or a 12 m fallback. Most buildings currently use the fallback. Landmark shapes, facades and window lights are simplified local models, not a 3D scan. On 2026-09-08, one-way and lane-count tags were added from existing cached extracts. Cars follow roads and bridge elevations; vehicle shapes, counts, speeds and lighting are locally authored visual estimates, not live traffic",
-    "long_en": "Map data copyright OpenStreetMap contributors, distributed under ODbL 1.0. Local extracts acquired 2026-09-07; bounds, source snapshots, height completeness and texture provenance are recorded in assets/space/shanghai-v1/SOURCE.json. Road metadata was reprocessed on 2026-09-08 without changing geographic coverage. Lane counts are retained as source metadata; traffic uses one central stream per one-way carriageway and two right-hand streams on two-way roads. Missing building heights use an explicit fallback; authored landmark meshes are approximate.",
+    "zh": "上海的水系、道路、绿地和建筑轮廓来自 OpenStreetMap，按 ODbL 1.0 授权。普通楼栋优先采用地图标高，其次按每层 3.2 米估算。缺少两者时，部分楼栋采用遥感估算，其余底图轮廓保留 12 米默认值。地标按参考资料单独建模。2026-09-08 补入单行和车道信息，车流为本地模拟。",
+    "en": "Shanghai waterways, roads, parks and building footprints come from OpenStreetMap under ODbL 1.0. Ordinary buildings use mapped heights, then 3.2 m per storey. Where both are missing, selected footprints use remote sensing estimates and the rest retain a 12 m map default. Landmarks have individual models. One-way and lane data added on 2026-09-08 inform simulated traffic.",
+    "long_en": "Map data copyright OpenStreetMap contributors, distributed under ODbL 1.0. Local extracts acquired 2026-09-07; bounds, source snapshots, height completeness and texture provenance are recorded in assets/space/shanghai-v1/SOURCE.json. Road metadata was reprocessed on 2026-09-08 without changing geographic coverage. Lane counts are retained as source metadata; traffic uses one central stream per one-way carriageway and two right-hand streams on two-way roads. Heights inferred from remote sensing are marked separately. Authored landmark meshes are approximate.",
+    "section": "space-tools"
+  },
+  {
+    "name": "3D-GloBFP Part X, Yangzi Che et al.",
+    "space": true,
+    "url": "https://doi.org/10.6084/m9.figshare.28906499.v3",
+    "zh": "上海 3,120 栋普通建筑采用 2020 年遥感高度估算。按平面轮廓匹配后取至 0.1 米，未逐栋实测。数据按 CC BY 4.0 授权。",
+    "en": "Estimated heights for 3,120 Shanghai buildings from 2020 remote sensing data, matched to footprints and rounded to 0.1 m. Individual heights have not been surveyed. Licensed under CC BY 4.0.",
     "section": "space-tools"
   },
   {
