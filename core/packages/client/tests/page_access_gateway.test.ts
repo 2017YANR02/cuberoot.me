@@ -39,7 +39,7 @@ describe('regional page access gateway', () => {
     await GET(input);
     const [url, options] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://api.cuberoot.me/v1/nav/home-locks');
-    expect(Object.fromEntries(new Headers(options.headers))).toEqual({ 'x-request-id': requestId });
+    expect(Object.fromEntries(new Headers(options.headers))).toEqual({ 'user-agent': 'CubeRoot/1.0', 'x-request-id': requestId });
     expect(options).toMatchObject({ cache: 'no-store', redirect: 'error' });
     expect(options.signal).toBeInstanceOf(AbortSignal);
   });

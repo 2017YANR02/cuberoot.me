@@ -13,12 +13,12 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('HttpOnly web session client', () => {
-  it('restores the website cookie in the private frame counter without signing out the results page', async () => {
+  it.each(['', 'cuberoot-dev-dashboard'])('restores the site cookie in a same-origin iframe "%s" without signing out other tabs', async name => {
     const generation = crypto.randomUUID();
     const marker = 'web-session:' + generation;
     localStorage.setItem(session.WEB_SESSION_MARKER_KEY, marker);
     const frame = document.createElement('iframe');
-    frame.dataset.webSession = 'site';
+    vi.stubGlobal('name', name);
     vi.stubGlobal('parent', {});
     vi.stubGlobal('frameElement', frame);
     vi.resetModules();
@@ -28,6 +28,19 @@ describe('HttpOnly web session client', () => {
         ? new Response(null, { status: 401 }) : response(generation));
     await expect(child.getWebAccessToken(marker)).resolves.toBe(access);
     expect(session.getWebSessionMarker()).toBe(marker);
+  });
+
+  it.each(['cuberoot-mobile-account', 'cuberoot-mobile-tools'])('keeps the embedded cookie in a same-origin App frame "%s"', async name => {
+    vi.stubGlobal('parent', {});
+    vi.stubGlobal('name', name);
+    vi.stubGlobal('frameElement', document.createElement('iframe'));
+    vi.resetModules();
+    const scope = await import('@/lib/embedded-session-scope');
+    expect(scope.embeddedSessionHeader()['X-Web-Session-Embedded']).toBe('1');
+    if (name === 'cuberoot-mobile-tools') {
+      expect(scope.enableToolsSessionScope()).toBe(true);
+      expect(scope.embeddedSessionHeader()['X-Web-Session-Embedded']).toBe('tools');
+    }
   });
 
   it('keeps a background timer from restoring the tools login before its cookie arrives', async () => {

@@ -59,6 +59,7 @@ describe('competition proxy query budget', () => {
       expect.any(Object),
     );
     const headers = (upstream.mock.calls[0] as unknown as [string, RequestInit])[1].headers as Headers;
+    expect(headers.get('user-agent')).toBe('CubeRoot/1.0');
     expect(await verifyCompetitionProof('s'.repeat(32), headers.get(COMPETITION_SERVICE_HEADER)!, 'service', '/v1/cubing-live/TestComp2026?v=4&only=333')).toBe(true);
   });
 

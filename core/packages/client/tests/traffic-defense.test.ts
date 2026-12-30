@@ -27,6 +27,7 @@ it('shares one signed record identity across Vercel page, data and query aliases
     const [url, init] = fetcher.mock.calls.at(-1)!;
     expect(url).toBe('https://api.cuberoot.me/v1/traffic-defense/walk');
     const headers = new Headers(init.headers);
+    expect(headers.get('user-agent')).toBe('CubeRoot/1.0');
     const sample = headers.get(WALK_SAMPLE_HEADER)!;
     expect(sample).toBe('Linux|159|192.0.2.5|person:2026TEST01');
     expect(await verifyCompetitionProof(secret, headers.get(COMPETITION_SERVICE_HEADER)!, 'service', walkSampleContext(sample))).toBe(true);

@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/identity-choice/route';
 
-vi.mock('@/lib/api-base', () => ({ apiUrl: (path: string) => `https://api.example.test${path}` }));
+vi.mock('@/lib/api-base', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/api-base')>(),
+  apiUrl: (path: string) => `https://api.example.test${path}`,
+}));
 const generation = '19d53006-8ff0-42c6-97dd-12e9a20c96dd';
 const ticket = 'a'.repeat(43);
 const handle = 'b'.repeat(43);
@@ -40,6 +43,7 @@ describe('pending identity HttpOnly vault', () => {
     expect(response.status).toBe(200);
     const [url, init] = fetcher.mock.calls[0];
     expect(url).toBe('https://api.example.test/v1/auth/identity/complete');
+    expect(init.headers.get('User-Agent')).toBe('CubeRoot/1.0');
     expect(init.headers.get('Authorization')).toBe('Bearer durable-session');
     expect(JSON.parse(init.body)).toEqual({ ticket, action: 'link', expectedUid: 42 });
     expect(init.redirect).toBe('error');

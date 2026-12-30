@@ -209,14 +209,21 @@ describe('durable sliding renewal', () => {
     const response = await restore(request('', 'GET', undefined, { Cookie: `__Host-cuberoot-web-session=${encodeURIComponent(JSON.stringify({ token: legacy, generation }))}` }));
     expect(response.status).toBe(200);
     expect(String(fetcher.mock.calls[0][0])).toContain('/auth/refresh');
-    expect(fetcher.mock.calls[1][1]?.headers).toEqual({ Authorization: `Bearer ${long}` });
+    expect(new Headers(fetcher.mock.calls[0][1]?.headers).get('user-agent')).toBe('CubeRoot/1.0');
+    expect(fetcher.mock.calls[1][1]?.headers).toEqual({ 'User-Agent': 'CubeRoot/1.0', Authorization: `Bearer ${long}` });
     expect(response.headers.getSetCookie()[0]).toContain(encodeURIComponent(long));
   });
   it('does not renew authentication time inside an active password-reset grant', async () => {
     const { GET: restore } = await import('@/app/api/web-session/route');
     const now = Math.floor(Date.now()/1000);
     const fresh = `header.${Buffer.from(JSON.stringify({ uid: 7, iat: now, exp: now+900, amr: 'email_code' })).toString('base64url')}.signature`;
-    const response = await restore(request('', 'GET', undefined, { Cookie: `__Host-cuberoot-web-session=${encodeURIComponent(JSON.stringify({ token: fresh, generation }))}` }));
+    const response = await restore(request('', 'GET', undefined, {
+      'User-Agent': 'Mozilla/5.0 Firefox/140.0',
+      Cookie: `__Host-cuberoot-web-session=${encodeURIComponent(JSON.stringify({ token: fresh, generation }))}`,
+    }));
+    const headers = new Headers(fetcher.mock.calls[0][1]?.headers);
+    expect(headers.get('user-agent')).toBe('Mozilla/5.0 Firefox/140.0');
+    expect(headers.get('x-web-session-restore')).toBe('1');
     expect(response.status).toBe(200);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(String(fetcher.mock.calls[0][0])).toContain('/auth/browser-access');

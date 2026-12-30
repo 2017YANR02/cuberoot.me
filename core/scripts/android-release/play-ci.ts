@@ -95,7 +95,7 @@ export async function main(args: string[], env: NodeJS.ProcessEnv = process.env)
       const spec = models[name];
       if (!/^[a-f0-9]{64}$/.test(spec?.sha256)) throw new Error('Invalid Play model manifest');
       const response = await fetch(`https://static.cuberoot.me/downloads/android/review-${spec.sha256}.bin`,
-        { redirect: 'error', signal: AbortSignal.timeout(120_000) });
+        { headers: { 'User-Agent': 'CubeRoot/1.0 (android-release)' }, redirect: 'error', signal: AbortSignal.timeout(120_000) });
       if (!response.ok) throw new Error('Play review model unavailable');
       const bytes = Buffer.from(await response.arrayBuffer());
       if (bytes.length !== spec.size || createHash('sha256').update(bytes).digest('hex') !== spec.sha256)
