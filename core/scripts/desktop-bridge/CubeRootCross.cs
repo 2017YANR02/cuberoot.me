@@ -45,6 +45,7 @@ partial class Cross : Form {
         return 0;
     }
     [STAThread] static int Main(string[] args){
+        if(args.Length==2&&args[0]=="swipe-preview")return SwipePreview(args[1]);
         if(args.Length==2 && args[0]=="view")return ViewCommand(args[1]);
         if(args.Length==1&&args[0]=="swipe")return RouteBridge(SwipePipe);
         if(args.Length==1&&args[0]=="route")return RouteBridge(RouteName);
@@ -1306,8 +1307,8 @@ partial class Cross : Form {
             Thread.Sleep(30);
         }
     }
-    // Only mark our own viewer. Never hide Shell_TrayWnd or change the
-    // user's auto-hide setting. All Shell and window operations run on the STA.
+    // Steady-state fullscreen only marks our viewer. Leave the user's
+    // taskbar preferences alone. The gesture snapshot is handled separately.
     [ComImport,Guid("602D4995-B13A-429B-A66E-1935E44F4317"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface ITaskbarList2 {
         void HrInit();
@@ -1502,7 +1503,13 @@ partial class Cross : Form {
         public void Hold(){Frame(x,move);}
         public void Finish(bool cancel){
             if(!active)return;
-            if(cancel&&x!=0)Move(0);
+            if(cancel&&x!=0){
+                // An instantaneous jump to zero followed by lift can get
+                // coalesced, committing the desktop we were previewing.
+                int start=x;
+                for(int i=7;i>=0;i--){Move(start*i/8);Thread.Sleep(9);}
+                Hold();
+            }
             Frame(x,up);
         }
         public void Dispose(){
@@ -1512,20 +1519,131 @@ partial class Cross : Form {
     // The direct Studio extension (10) owns the primary pipe just like
     // the Pro. A standby Mini (12) has no swipe channel of its own.
     bool SwipeEnabled {get{return PointerSurface&&!projecting&&unchecked(Environment.TickCount-lastBeat)<1700;}}
-    int SwipeDirection(){
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls,string title);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd,int command);
+    // Explorer snapshots the outgoing taskbar separately, even behind a
+    // fullscreen viewer. Once VirtualDesktopGestureSwitcher appears the
+    // snapshot is fixed. Restore immediately, including on cancel or pipe EOF.
+    // The short restoration timer must survive a receiver crash or stalled UI.
+    static int SwipePreview(string parent){
+        int pid;
+        if(!int.TryParse(parent,out pid)||!Console.IsInputRedirected)return 2;
+        SetProcessDPIAware();
+        try{
+            using(var owner=Process.GetProcessById(pid))
+            using(var requests=Console.OpenStandardInput()){
+                if(!String.Equals(owner.MainModule.FileName,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase))return 2;
+                while(requests.ReadByte()==1&&!owner.HasExited){
+                    var screen=Screen.PrimaryScreen.Bounds;
+                    var viewer=GetAncestor(WindowFromPoint(new Point(screen.Left+screen.Width/2,screen.Top+screen.Height/2)),2);
+                    uint process;
+                    if(GetWindowThreadProcessId(viewer,out process)==0||process!=pid||
+                       GetAncestor(WindowFromPoint(new Point(screen.Left+5,screen.Bottom-5)),2)!=viewer||
+                       Control.MouseButtons!=MouseButtons.None||!DesktopAvailable())continue;
+                    var bar=FindWindow("Shell_TrayWnd",null);
+                    if(bar==IntPtr.Zero||!IsWindowVisible(bar)||!ShowWindowAsync(bar,0))continue;
+                    try{
+                        var wait=Stopwatch.StartNew();
+                        while(wait.ElapsedMilliseconds<350&&!owner.HasExited){
+                            Thread.Sleep(10);
+                            if(IsWindowVisible(FindWindow("VirtualDesktopGestureSwitcher",null))){
+                                Thread.Sleep(50);
+                                break;
+                            }
+                        }
+                    }finally{
+                        if(FindWindow("Shell_TrayWnd",null)==bar)ShowWindowAsync(bar,8); // SW_SHOWNA
+                    }
+                }
+            }
+        }catch(IOException){}catch(ArgumentException){}catch(System.ComponentModel.Win32Exception){}
+        return 0;
+    }
+    Process preview;
+    void StartPreview(){
+        if(preview!=null&&!preview.HasExited)return;
+        StopPreview();
+        try{
+            preview=Process.Start(new ProcessStartInfo(Application.ExecutablePath,"swipe-preview "+Process.GetCurrentProcess().Id){
+                UseShellExecute=false,RedirectStandardInput=true,CreateNoWindow=true
+            });
+        }catch(System.ComponentModel.Win32Exception){}
+    }
+    void StopPreview(){
+        if(preview==null)return;
+        try{preview.StandardInput.Close();}catch(IOException){}
+        preview.Dispose();preview=null;
+    }
+    IntPtr PrepareSwipe(){
+        if(!ViewerVisible||changingDesk||WindowState!=FormWindowState.Normal)return IntPtr.Zero;
+        var bar=FindWindow("Shell_TrayWnd",null);
+        if(bar==IntPtr.Zero||!IsWindowVisible(bar))return IntPtr.Zero;
+        StartPreview();
+        if(preview==null)return IntPtr.Zero;
+        try{
+            var output=preview.StandardInput.BaseStream;
+            output.WriteByte(1);
+            output.Flush();
+            return bar;
+        }catch(IOException){StopPreview();return IntPtr.Zero;}
+    }
+    // The built-in precision touchpad bypasses the Mac swipe pipe. Only
+    // inspect the HID contact count while the Mac viewer is on this desktop.
+    [DllImport("user32.dll")] static extern uint GetRawInputDeviceInfoW(IntPtr device,uint cmd,byte[] buffer,ref uint size);
+    [DllImport("hid.dll")] static extern int HidP_GetUsageValue(int type,ushort page,ushort link,ushort usage,
+        out uint value,byte[] descriptor,byte[] report,uint length);
+    IntPtr padDevice;
+    byte[] padDescriptor;
+    bool watchingPad;
+    int lastContacts;
+    void WatchPad(bool enable){
+        if(watchingPad==enable)return;
+        var item=new RawDevice{page=13,usage=5,flags=enable?0x100u:1u,target=enable?Handle:IntPtr.Zero};
+        if(RegisterRawInputDevices(new[]{item},1,(uint)Marshal.SizeOf(item)))watchingPad=enable;
+        padDevice=IntPtr.Zero;padDescriptor=null;lastContacts=0;
+    }
+    void PadContacts(IntPtr raw){
+        uint header=(uint)(8+IntPtr.Size*2),size=0;
+        if(GetRawInputData(raw,0x10000003,null,ref size,header)!=0||size<=header+8||size>4096)return;
+        var data=new byte[size];
+        if(GetRawInputData(raw,0x10000003,data,ref size,header)!=size||BitConverter.ToInt32(data,0)!=2)return;
+        var device=IntPtr.Size==8?new IntPtr(BitConverter.ToInt64(data,8)):new IntPtr(BitConverter.ToInt32(data,8));
+        if(device==IntPtr.Zero)return;
+        if(device!=padDevice){
+            uint bytes=0;
+            if(GetRawInputDeviceInfoW(device,0x20000005,null,ref bytes)!=0||bytes==0||bytes>65536)return;
+            var descriptor=new byte[bytes];
+            if(GetRawInputDeviceInfoW(device,0x20000005,descriptor,ref bytes)!=bytes)return;
+            padDevice=device;padDescriptor=descriptor;
+        }
+        int length=BitConverter.ToInt32(data,(int)header);
+        if(length<=0||length>data.Length-header-8)return;
+        var report=new byte[length];
+        Buffer.BlockCopy(data,(int)header+8,report,0,length);
+        uint count;
+        if(HidP_GetUsageValue(0,13,0,0x54,out count,padDescriptor,report,(uint)length)!=0x110000)return;
+        if(count<3||count>4)return;
+        int now=Environment.TickCount;
+        if(lastContacts==0||unchecked(now-lastContacts)>180)PrepareSwipe();
+        lastContacts=now;
+    }
+    int SwipeDirection(out bool fromMac){
+        fromMac=false;
         if(!SwipeEnabled||changingDesk||Control.MouseButtons!=MouseButtons.None||
            Control.ModifierKeys!=Keys.None||!DesktopAvailable())return 0;
         var desks=Desks.Read();
         if(desks==null||!desks.ids.Contains(localDesk)||!desks.ids.Contains(macDesk))return 0;
         int order=desks.ids.IndexOf(macDesk)-desks.ids.IndexOf(localDesk);
         if(Math.Abs(order)!=1)return 0;
-        return desks.current==macDesk?order:desks.current==localDesk?-order:0;
+        fromMac=desks.current==macDesk;
+        return fromMac?order:desks.current==localDesk?-order:0;
     }
     void TrackSwipe(Stream pipe,DesktopPad pad){
         // 250 begin, 1..241 signed displacement centred on 121, 251 lift,
         // 252 cancel. Absolute positions allow coalescing after a delayed read.
         var buffer=new byte[256];
         int last=0,direction=0;
+        bool fromMac=false;
         while(!quitting){
             var read=pipe.ReadAsync(buffer,0,buffer.Length);
             while(pad.active&&!read.Wait(10)){
@@ -1540,7 +1658,7 @@ partial class Cross : Form {
                 int value=buffer[i];
                 if(value==250){
                     pad.Finish(true);
-                    direction=(int)Invoke((Func<int>)SwipeDirection);
+                    direction=(int)Invoke((Func<int>)(()=>SwipeDirection(out fromMac)));
                 }else if(value==251||value==252||!SwipeEnabled){
                     pad.Finish(value!=251||!SwipeEnabled);
                     direction=0;
@@ -1549,6 +1667,13 @@ partial class Cross : Form {
                     int x=(value-121)*45;
                     if(!pad.active){
                         if(x*direction<=0)continue;
+                        // Start the snapshot window on the first valid motion,
+                        // not on touch-down. Only the pipe thread waits.
+                        if(fromMac){
+                            var bar=(IntPtr)Invoke((Func<IntPtr>)PrepareSwipe);
+                            var wait=Stopwatch.StartNew();
+                            while(bar!=IntPtr.Zero&&IsWindowVisible(bar)&&wait.ElapsedMilliseconds<55)Thread.Sleep(1);
+                        }
                         pad.Start();
                     }
                     pad.Move(x*direction<0?0:x);
@@ -1613,6 +1738,7 @@ partial class Cross : Form {
         if(WindowState!=FormWindowState.Normal)WindowState=FormWindowState.Normal;
         Bounds=Screen.PrimaryScreen.Bounds;
         if(!shown){Show();shown=true;Activate();}
+        StartPreview();
         geometry=null;
         MarkFullscreen(true);
         TopMost=true;
@@ -1678,6 +1804,19 @@ partial class Cross : Form {
         return DwmGetWindowAttribute(Handle,14,out cloak,4)==0&&cloak==0&&
             DwmGetWindowAttribute(h,14,out cloak,4)==0&&cloak==0&&GetForegroundWindow()==h;
     }
+    // After a desktop switch Windows can leave foreground on a window the
+    // shell has cloaked on the previous desktop. Never raise over a visible app.
+    bool CanCoverTaskbar(Rectangle bounds){
+        if(!ViewerVisible||Control.MouseButtons!=MouseButtons.None||Control.ModifierKeys!=Keys.None)return false;
+        var active=GetForegroundWindow();
+        if(active==Handle)return true;
+        const int cloakedByShell=2;
+        int cloak;
+        if(active==IntPtr.Zero||DwmGetWindowAttribute(active,14,out cloak,4)!=0||(cloak&cloakedByShell)==0)return false;
+        var center=new Point(bounds.Left+bounds.Width/2,bounds.Top+bounds.Height/2);
+        return DesktopAvailable()&&DwmGetWindowAttribute(Handle,14,out cloak,4)==0&&cloak==0&&
+            GetAncestor(WindowFromPoint(center),2)==Handle&&GetForegroundWindow()==active;
+    }
     void CheckFullscreen(){
         if(!shown||switching||changingDesk||!Visible)return;
         if(WindowState==FormWindowState.Minimized){
@@ -1724,11 +1863,10 @@ partial class Cross : Form {
             try{File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath),"display.txt"),
                 DateTime.Now.ToString("s")+info);}catch(IOException){}catch(UnauthorizedAccessException){}
         }
-        // Restore only when Explorer has raised its bar above the active viewer.
-        // Never take focus back from Alt+Tab or another application.
-        if(taskbar&&(ActiveForm==this||TopMost)){
+        if(taskbar&&CanCoverTaskbar(r)){
             MarkFullscreen(true);
-            TopMost=false;TopMost=true;
+            if(!TopMost)TopMost=true;
+            else SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0013|0x0200);
         }
     }
     void ReleaseFullscreen(){
@@ -1736,6 +1874,7 @@ partial class Cross : Form {
         MarkFullscreen(false);
     }
     void Dismiss(){
+        WatchPad(false);StopPreview();
         if(shown)EndRouteControl();
         if(shown&&OverViewer)SetCursor(Cursors.Default.Handle);
         if(shown){viewGeneration++;parkedForApp=leftWhileParked=false;ReturnToLocal();}
@@ -1800,7 +1939,12 @@ partial class Cross : Form {
         };
         timer.Start();
         surfaceTimer.Interval=80;
-        surfaceTimer.Tick+=(s,e)=>CheckSurface();
+        surfaceTimer.Tick+=(s,e)=>{
+            CheckSurface();
+            int cloak;
+            WatchPad(ViewerVisible&&!changingDesk&&!localPointer&&WindowState==FormWindowState.Normal&&
+                DwmGetWindowAttribute(Handle,14,out cloak,4)==0&&cloak==0);
+        };
         surfaceTimer.Start();
         Activated+=(s,e)=>{if(localPointer)CheckSurface();RememberViewerPoint();if(shown&&!quitting){MarkFullscreen(true);TopMost=true;RefreshCursor();}};
         MouseEnter+=(s,e)=>RefreshCursor();MouseLeave+=(s,e)=>CursorMode(false);
@@ -1816,7 +1960,7 @@ partial class Cross : Form {
         var listener=new Thread(Listen){IsBackground=true};listener.Start();
     }
     protected override void Dispose(bool disposing){
-        if(disposing){surfaceTimer.Dispose();StopRoutes();}
+        if(disposing){surfaceTimer.Dispose();WatchPad(false);StopPreview();StopRoutes();}
         quitting=true;
         if(disposing){if(shown)ReleaseFullscreen();EndPointer();spot.Dispose();dragTimer.Dispose();edge.Dispose();badge.Dispose();StopProject();if(hotkey)UnregisterHotKey(Handle,1);CursorMode(false);icon.Dispose();timer.Dispose();back.Dispose();}
         base.Dispose(disposing);
@@ -1870,6 +2014,7 @@ partial class Cross : Form {
     protected override void OnKeyDown(KeyEventArgs e){if(changingDesk)return;if(shown&&Foreground&&RouteKey(e.KeyData,true)){e.Handled=true;return;}if(ActiveInput){Forward("k "+e.KeyValue+" 1 "+Mods);e.Handled=true;}}
     protected override void OnKeyUp(KeyEventArgs e){if(changingDesk)return;if(shown&&Foreground&&RouteKey(e.KeyData,false)){e.Handled=true;return;}if(ActiveInput){Forward("k "+e.KeyValue+" 0 "+Mods);e.Handled=true;}}
     protected override void WndProc(ref Message msg){
+        if(msg.Msg==0xff&&watchingPad)PadContacts(msg.LParam);
         if(msg.Msg==0xff&&shown&&Foreground&&!changingDesk)RouteDelta(msg.LParam);
         if(msg.Msg==0x20e&&shown&&Foreground&&RouteScroll(-(short)(msg.WParam.ToInt64()>>16),0))return;
         // WM_SETCURSOR, HTCLIENT. The next window supplies its own cursor.

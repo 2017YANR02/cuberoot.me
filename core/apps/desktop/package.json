@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@cuberoot/app-ui": "workspace:*",
+    "@cuberoot/event-icon": "workspace:*",
     "@cuberoot/shared": "workspace:*",
     "@cuberoot/timer-ui": "workspace:*",
     "@tauri-apps/api": "2.11.1",

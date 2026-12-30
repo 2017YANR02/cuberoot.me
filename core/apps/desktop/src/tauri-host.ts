@@ -1,3 +1,4 @@
+import { macTimerControls } from './mac-timer-controls';
 import { desktopSecureStorage } from './secure-storage';
 import { printDesktopDocument } from './native-print';
 import { openDesktopExternal } from './native-external';
@@ -83,7 +84,16 @@ const macPrimaryNavigation: PrimaryNavigation = {
   async addSelectListener(listener) {
     const select = (event: Event) => {
       const id: unknown = (event as CustomEvent).detail;
-      if (id === 'timer' || id === 'tools' || id === 'chat' || id === 'account' || id === 'competition' || id === 'search') listener(id);
+      if (id !== 'timer' && id !== 'tools' && id !== 'chat' && id !== 'account' && id !== 'competition' && id !== 'search') return;
+      const previous = lastNavigationState;
+      listener(id);
+      // AppKit selects immediately. A blocked switch leaves the shared state
+      // unchanged, so there is no layout update to restore the active tab.
+      if (previous && id !== 'search' && id !== previous.selected) {
+        requestAnimationFrame(() => {
+          if (lastNavigationState === previous) void macPrimaryNavigation.render(previous).catch(() => {});
+        });
+      }
     };
     window.addEventListener('cuberoot:mac-primary-navigation', select);
     const appearance = new MutationObserver(() => {
@@ -178,7 +188,7 @@ export async function loadDesktopHost(): Promise<InstalledAppHost> {
     getVersion(),
     macPrimaryNavigation.render(null).catch(() => false),
   ]);
-  const host = nativeNavigation ? { ...desktopHost, primaryNavigation: macPrimaryNavigation } : desktopHost;
+  const host = nativeNavigation ? { ...desktopHost, primaryNavigation: macPrimaryNavigation, ...macTimerControls() } : desktopHost;
   const isMacDirect = channel !== 'mac-app-store' && isMac;
   const withBridge: InstalledAppHost = isMacDirect
     ? {

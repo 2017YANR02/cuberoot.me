@@ -122,6 +122,7 @@ fn main() {
         println!("cargo:rerun-if-changed=src/auth_session.m");
         println!("cargo:rerun-if-changed=../../../packages/app-ui/apple");
         println!("cargo:rerun-if-changed=src/primary_navigation.m");
+        build_mac_swift("timer_controls", "CubeRootTimerControls", &["src/timer_controls.swift"], &[]);
         println!("cargo:rerun-if-changed=src/tools_search.m");
         println!("cargo:rerun-if-changed=src/ble_address.m");
         println!("cargo:rerun-if-changed=src/window_appearance.m");

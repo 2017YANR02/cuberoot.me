@@ -196,6 +196,8 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let Some(window) = _app.get_webview_window("main") {
                 window.with_webview(|view| {
+                    unsafe extern "C" { fn cuberoot_install_timer_controls(view: *mut std::ffi::c_void); }
+                    unsafe { cuberoot_install_timer_controls(view.inner()); }
                     unsafe extern "C" { fn cuberoot_install_tools_search(view: *mut std::ffi::c_void, guest_tour: *const std::ffi::c_char); }
                     unsafe extern "C" { fn cuberoot_install_home_toolbar(view: *mut std::ffi::c_void, script: *const std::ffi::c_char, icons: *const u8, length: usize); }
                     let home_toolbar = concat!(include_str!("../../../../packages/app-ui/apple/home-toolbar.js"), "\0");

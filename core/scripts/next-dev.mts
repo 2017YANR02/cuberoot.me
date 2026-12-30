@@ -1,7 +1,7 @@
 // Next/Tailwind can retain failed import/exports resolution after a file appears.
 // Structural changes restart only our child; ordinary edits stay with Fast Refresh.
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, watch, type FSWatcher } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,7 +101,11 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
   const core = resolve(import.meta.dirname, '..');
   const client = options.client ?? join(core, resolveWorkspacePath('@cuberoot/client', core));
   const require = createRequire(join(client, 'package.json'));
-  const nextBin = require.resolve('next/dist/bin/next');
+  // pnpm can retarget this symlink during a patch update. Let each new child
+  // resolve it instead of keeping the launcher's cached store path.
+  const nextLink = join(client, 'node_modules/next');
+  const nextBin = existsSync(nextLink) ? join(nextLink, 'dist/bin/next') : require.resolve('next/dist/bin/next');
+  let nextTarget = realpathSync.native(nextBin);
   const dist = resolve(client, process.env.NEXT_DEV_DIST_DIR || '.next');
   if (!dist.startsWith(client + sep)) throw Error('Development cache must be inside the client workspace');
   let child: ChildProcess | undefined, stopping = false, restarting = false;
@@ -112,6 +116,7 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
   // Keep Next in the task's process group for the local DB launcher shutdown.
   const detached = process.platform !== 'win32' && process.env.CUBEROOT_LOCAL_DB !== '1';
   function launch() {
+    nextTarget = realpathSync.native(nextBin);
     child = spawn(process.execPath, [nextBin, 'dev', ...(args.length ? args : ['-H', '127.0.0.1', '-p', '3000'])], {
       cwd: client, stdio: 'inherit', detached,
     });
@@ -203,6 +208,17 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
   }
   const stopWatching = watchStructure(options.roots ?? (() => clientWorkspaces(core)),
     () => void restart('structure'), fail, 700, cli.includes('--watch-builds') ? scheduleBuild : undefined);
+  // Source watchers deliberately ignore node_modules. Wait for the new Next
+  // entry to exist before discarding chunks tied to the previous install.
+  const packageCheck = setInterval(() => {
+    if (stopping || restarting) return;
+    try {
+      if (realpathSync.native(nextBin) !== nextTarget) void restart('structure');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') fail(error as Error);
+    }
+  }, 2000);
+  packageCheck.unref();
   // Beijing is UTC+8. Skip missed runs after sleep, regardless of the host timezone.
   let lastNightly = '';
   const nightly = setInterval(() => {
@@ -215,6 +231,7 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
   }, 30_000);
   nightly.unref();
   function close() {
+    clearInterval(packageCheck);
     clearInterval(nightly);
     stopWatching();
     clearTimeout(buildTimer);

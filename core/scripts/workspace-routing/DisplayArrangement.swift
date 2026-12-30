@@ -144,18 +144,27 @@ private struct DisplayGroup: Equatable {
         var frames = ids.mapValues { CGDisplayBounds($0) }
         var names = [String:String]()
         var panels = [String:DesktopScreen]()
+        var windows: String?
         for (key,id) in ids {
             let screen = NSScreen.screens.first { $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 == id }
-            if CGDisplayVendorNumber(id) == 0x4567 && CGDisplayModelNumber(id) == 877 && CGDisplaySerialNumber(id) == 121207 {
+            // Both outputs show the same panel. Only the Pro bridge uses CROSS profiles.
+            switch (CGDisplayVendorNumber(id), CGDisplayModelNumber(id), CGDisplaySerialNumber(id)) {
+            case (0x4567, 877, 121207):
+                windows = key
                 panels[key] = .windows
-            } else if CGDisplayIsBuiltin(id) != 0 { panels[key] = .builtIn }
-            else if screen == WindowsProjection.studioDisplay { panels[key] = .studio }
+            case (0x4567, 878, 121208): // MiniOutputWindows in mini-desktop/Bridge.h
+                panels[key] = .windows
+                names[key] = DesktopComputer.windows.routeName
+                continue
+            default:
+                if CGDisplayIsBuiltin(id) != 0 { panels[key] = .builtIn }
+                else if screen == WindowsProjection.studioDisplay { panels[key] = .studio }
+            }
             names[key] = panels[key]?.name ?? screen?.localizedName ?? key
         }
-        extended = panels.values.contains(.windows)
+        extended = windows != nil
         self.independent = independent
         // The bridge uses the same CROSS key for a virtual display and a pointer edge.
-        let windows = panels.first(where: { $0.value == .windows })?.key
         windowsKey = windows
         var keys = ids.keys.map { $0 == windows ? Self.crossKey(frames[$0]!) : $0 }
         if independent { keys.append(DisplayPlan.cross) }
