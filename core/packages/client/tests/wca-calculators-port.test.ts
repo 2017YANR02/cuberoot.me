@@ -124,9 +124,10 @@ describe('wca_kinch stats deploy contract', () => {
     expect(delivery).toContain('scp ./* "$HOST:$STAGE/"');
   });
 
-  it('delivers extra-only imports without depending on skipped full-build outputs', () => {
+  it('delivers extra-only and unchanged imports without depending on skipped full-build outputs', () => {
     expect(workflow).toContain("needs.history.result == 'success' || needs.history.result == 'skipped'");
-    expect(workflow).toMatch(/history:\s+needs: build\s+if: github.event_name == 'schedule' \|\| inputs.pipeline != 'wca_stats_extra'/);
+    expect(workflow).toMatch(/history:\s+needs: build\s+if: \(github\.event_name == 'schedule' \|\| inputs\.pipeline != 'wca_stats_extra'\) && needs\.build\.outputs\.history_id != ''/);
+    expect(workflow).toContain("needs.build.outputs.history_id == '' && needs.history.result == 'skipped'");
     expect(workflow).toMatch(/name: Build WCA stats extra\s+working-directory:/);
     expect(workflow).toContain('artifact: ${{ needs.build.outputs.extra_id }}');
     expect(workflow).toContain('sha256: ${{ needs.build.outputs.extra_sha }}');
