@@ -13,6 +13,10 @@ pnpm install --frozen-lockfile
 pnpm setup:local
 ```
 
+Windows 首次在 `core/` 正常运行 `pnpm install` 时会编译并安装原生 CubeRoot Dev，在桌面和开始菜单创建快捷方式。应用位于 `%LOCALAPPDATA%\Programs\CubeRoot Dev`。已有依赖的同事第一次拉到这个版本后，如未出现图标，在 `core/` 运行一次 `pnpm run prepare`。保留原有的 `CubeRoot Dev.vbs` 浏览器入口。
+
+Windows 使用系统 .NET Framework、tar、Edge WebView2 运行时和 Git for Windows。首次安装启用项目 Git 钩子，以后有更新的合并或变基自动检查工作台，编译成功后切换快捷方式。已开的窗口保留任务，重开使用新版。仅克隆、CI、禁用安装脚本或跳过 Git 钩子时不会自动完成相应步骤。安装不会授予维护权限。
+
 每一步成功再继续；最后重新打开终端，输入 `cuberoot`。浏览器在页面就绪后打开 `http://127.0.0.1:3000/zh`，终端保留日志，Ctrl+C 停止本次启动的服务。快捷命令从任何目录都能调用。首次安装需网络和仓库访问权限，尚未在新人 Windows 真机验收。
 
 - 已配置开发环境的 Mac 和 Windows 电脑会在运行 `cuberoot`、`pnpm install` 或已启用的拉取钩子时，为桌宠登记本机启动入口。在官网的桌宠上点击电脑图标「切换到本地」，会在当前标签页打开对应的本地页面。若服务尚未就绪，桌宠通过本机入口在后台复用或启动 `cuberoot --reuse`，保留路径、查询参数和锚点。浏览器询问时允许访问本地网络和打开启动器。入口按需运行。Windows 使用当前用户的 URL 处理程序；Mac 的入口存放在 `~/Library/Application Support/CubeRoot/`。另在具有 Xcode 命令行工具的 Mac 上，首次在 `core/` 执行正常的 `pnpm install`、运行 `pnpm setup:local` 或 `cuberoot` 时检查并安装 `~/Applications/CubeRoot Dev.app`。仓库钩子启用后，有更新的合并或变基也会触发检查。输入未变且签名有效时跳过构建；运行中的主应用会延至重开更新。仅克隆、禁用安装脚本或未启用钩子时不能指望自动安装。应用安装不授予管理权限。
