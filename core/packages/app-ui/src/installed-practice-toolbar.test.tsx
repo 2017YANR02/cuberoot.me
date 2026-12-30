@@ -41,7 +41,7 @@ async function render(path: string) {
     entry={entry} language="en" active owner="guest" orientation="" sheetPage="https://cuberoot.me"
     settings={createTimerStoreData(0, 'test', 'en').settings} blocked={false} gyro={{}} device={null}
     turn={{ current: null }} back={{ current: null }} running={{ current: false }} project={() => null}
-    tools={vi.fn()} exit={vi.fn()} choose={vi.fn()} updateSettings={vi.fn()} startTimer={startTimer} />));
+    onDifficulty={vi.fn()} tools={vi.fn()} exit={vi.fn()} choose={vi.fn()} updateSettings={vi.fn()} startTimer={startTimer} />));
   return startTimer;
 }
 

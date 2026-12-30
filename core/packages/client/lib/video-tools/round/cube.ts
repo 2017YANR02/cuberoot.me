@@ -7,11 +7,11 @@ export type FilmCube = CaptionCube | Awaited<ReturnType<typeof import('./scene')
 
 // The small overlay is for measured 3×3 captions only.
 // A missing renderer or gesture time leaves the subtitle track intact.
-export async function filmCube(clip: Clip, signal: AbortSignal, tableKey: string): Promise<FilmCube | undefined> {
+export async function filmCube(clip: Clip, signal: AbortSignal, tableKey: string, landscape: boolean): Promise<FilmCube | undefined> {
   if (simulated(clip)) {
     const { createFilmScene } = await import('./scene');
     signal.throwIfAborted();
-    return createFilmScene(clip, signal, tableKey);
+    return createFilmScene(clip, signal, tableKey, { landscape });
   }
   if (!clip.replay || clip.replay.manual || !clip.captions?.length) return;
   const { solution, scramble } = clip.replay;

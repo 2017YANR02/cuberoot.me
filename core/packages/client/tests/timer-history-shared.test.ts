@@ -1,3 +1,4 @@
+import { decodeTimerSolve } from '@cuberoot/shared/timer/persistence';
 import { readFileSync } from 'node:fs';
 import { canReuseSoloScramble, updateSoloHistory } from '../app/[lang]/timer/_shell/soloHistory';
 import { bindSessionUndo } from '../app/[lang]/timer/_lib/history';
@@ -26,6 +27,7 @@ import {
   timerHistoryMoveTargets,
   timerHistoryQuickActionPenalty,
   timerHistoryQuickActionStates,
+  timerSolvePenalty,
   timerSolveDetailActionStates,
   toggleTimerHistoryTag,
   toggleTimerHistoryPenalty,
@@ -561,4 +563,28 @@ describe('solo replay opened from a different event', () => {
     expect(canReuseSoloScramble(original, '333', 'idle', true)).toBe(false);
     expect(canReuseSoloScramble(original, '333', 'stopped', false)).toBe(true);
   });
+});
+
+it('uses the multi-blind result consistently for penalties, filters, tags and edits', () => {
+  const failed = makeSolve('fail', { event: '333mbld', mbld: { solved: 1, attempted: 2 }, penalty: '+2', ts: 1, timeMs: 300000 });
+  const zero = { ...failed, id: 'valid', mbld: { solved: 2, attempted: 4 } };
+  const dns = { ...failed, id: 'dns', penalty: 'DNS' as const };
+  const solves = [failed, zero, dns];
+  expect(solves.map(s => decodeTimerSolve(s, s.event)?.penalty)).toEqual(['DNF', '+2', 'DNS']);
+  const tags = computeTimerHistoryTags(solves);
+  expect(tags.get('fail')).toContain('dnf');
+  expect(tags.get('fail')).not.toContain('plus2');
+  for (const solve of solves) {
+    const penalty = timerSolvePenalty(solve);
+    expect(filterTimerHistorySolves(solves, { ...createTimerHistoryFilters(), penalties: new Set([penalty]) }, tags).solves).toEqual([solve]);
+    const actions = timerHistoryQuickActionStates({ menuOpen: true, currentPenalty: penalty, event: solve.event, mbld: solve.mbld,
+      canChangePenalty: true, canDelete: true, canComment: true });
+    expect(actions.filter(a => a.visible && a.penalty).map(a => a.penalty)).toEqual(solve === zero ? TIMER_HISTORY_PENALTIES : ['DNF', 'DNS']);
+  }
+  for (const penalty of ['ok', '+2'] as const) {
+    expect(updateTimerHistorySolve(solves, dns.id, { penalty }).changed).toBe(false);
+    expect(updateTimerHistorySolve(solves, failed.id, { penalty }).changed).toBe(false);
+  }
+  expect(updateTimerHistorySolve(solves, failed.id, { penalty: 'DNS' }).changed).toBe(true);
+  expect(updateTimerHistorySolve(solves, zero.id, { penalty: 'ok' }).changed).toBe(true);
 });

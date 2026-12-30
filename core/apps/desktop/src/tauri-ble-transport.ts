@@ -73,8 +73,16 @@ export function nearestNamedDevice(devices: BleDevice[], namePrefix: string): Bl
 }
 
 export class TauriBleTransport implements BleTransport {
-  private readonly connections = new Map<string, () => void>();
+  private readonly connections = new Map<string, { sessionId: string; lost: () => void }>();
   private readonly disconnectTails = new Map<string, Promise<void>>();
+  private readonly onPageHide = () => {
+    for (const deviceId of this.connections.keys()) void this.disconnect(deviceId).catch(() => undefined);
+  };
+
+  private forget(deviceId: string): void {
+    this.connections.delete(deviceId);
+    if (!this.connections.size) globalThis.removeEventListener?.('pagehide', this.onPageHide);
+  }
 
   async getDeviceMac(deviceId: string): Promise<string | null> {
     // Windows already supplies the real address. Only Apple UUID identities
@@ -151,26 +159,30 @@ export class TauriBleTransport implements BleTransport {
   async connect(deviceId: string, onDisconnect: () => void): Promise<void> {
     await this.disconnectTails.get(deviceId);
     if (this.connections.has(deviceId)) throw new Error('Bluetooth connection already active for this device');
+    const sessionId = crypto.randomUUID();
     const channel = new Channel<void>();
     const lost = () => {
-      if (this.connections.get(deviceId) !== lost) return;
+      if (this.connections.get(deviceId)?.lost !== lost) return;
       void this.disconnect(deviceId).catch(() => undefined);
       onDisconnect();
     };
     channel.onmessage = lost;
-    this.connections.set(deviceId, lost);
+    this.connections.set(deviceId, { sessionId, lost });
+    if (this.connections.size === 1) globalThis.addEventListener?.('pagehide', this.onPageHide);
     try {
-      await invoke('ble_connect', { deviceId, onDisconnect: channel });
+      await invoke('ble_connect', { deviceId, sessionId, onDisconnect: channel });
     } catch (error) {
-      if (this.connections.get(deviceId) === lost) this.connections.delete(deviceId);
+      if (this.connections.get(deviceId)?.lost === lost) this.forget(deviceId);
       throw error;
     }
   }
 
   disconnect(deviceId: string): Promise<void> {
     const pending = this.disconnectTails.get(deviceId);
-    if (!this.connections.delete(deviceId)) return pending ?? Promise.resolve();
-    const cleanup = invoke<void>('ble_disconnect', { deviceId }).finally(() => {
+    const owner = this.connections.get(deviceId);
+    if (!owner) return pending ?? Promise.resolve();
+    this.forget(deviceId);
+    const cleanup = invoke<void>('ble_disconnect', { deviceId, sessionId: owner.sessionId }).finally(() => {
       if (this.disconnectTails.get(deviceId) === barrier) this.disconnectTails.delete(deviceId);
     });
     const barrier = cleanup.catch(() => undefined);
@@ -210,7 +222,7 @@ export class TauriBleTransport implements BleTransport {
     onError.onmessage = () => {
       if (!active) return;
       active = false;
-      owner();
+      owner.lost();
     };
     try {
       await invoke('ble_subscribe', { deviceId, characteristic, service, onData, onError });

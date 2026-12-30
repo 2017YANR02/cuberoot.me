@@ -138,7 +138,7 @@ export function TrainerToolbar({ home, children, run }: {
       {run && (run.deviceRef || run.device) && <div className="timer-training-workspace__settings"
         inert={run.deviceLocked} ref={run.deviceRef}>{run.device}</div>}
       {children}
-      {run && <>
+      {run && <div className="trainer-more">
         <button type="button" ref={trigger} className="trainer-more-trigger" aria-label={label}
           aria-controls={moreId} aria-expanded={open} onClick={() => run.more.onOpenChange(!open)}>
           <Ellipsis size={22} aria-hidden="true" />
@@ -149,7 +149,7 @@ export function TrainerToolbar({ home, children, run }: {
           <div className="timer-training-workspace__context" ref={run.contextRef} />
           <div className="timer-training-workspace__settings timer-training-workspace__actions" ref={run.settingsRef} />
         </div>
-      </>}
+      </div>}
     </div>
   </div>;
 }

@@ -3,6 +3,7 @@
 // 只渲染内容(名次行 + 组合列表 + 展开/加载更多 + 脚注 / 无成绩提示),不含外框 .sor-pb 与选手头像;
 // 由调用方决定外层包裹.自带「加载更多组合」懒分页状态(player-combos 端点,offset=16).
 
+import { NO_AVERAGE } from '@cuberoot/shared/site-assistant';
 import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useRef, useState } from 'react';
 import { WcaLoadError } from './WcaLoadError';
@@ -128,7 +129,9 @@ function ComboResults({
         // 只在并列 >1 时有信息量;单组合时支柱=组合本身,与上面列表重复,不渲染.
         const counts = b.eventCounts;
         const denom = b.listedCount ?? comboCount;
-        const universe = ALL_EVENT_IDS.filter(ev => includeCancelled || !CANCELLED_EVENT_IDS.has(ev));
+        const universe = ALL_EVENT_IDS.filter(ev =>
+          (includeCancelled || !CANCELLED_EVENT_IDS.has(ev)) && (type !== 'average' || !NO_AVERAGE.has(ev)),
+        );
         const pillars = universe.filter(ev => (counts[ev] ?? 0) >= denom);
         const poison = universe.filter(ev => !(counts[ev] ?? 0));
         const free = universe

@@ -2,6 +2,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { BestComboBody, type PlayerBest } from '@/components/wca-stats/BestComboBody';
 import PersonBestCombos from '@/components/persons/sections/PersonBestCombos';
 
@@ -21,6 +22,7 @@ const host = document.createElement('div');
 let root: ReturnType<typeof createRoot>;
 const requests: { finish: (res: Response) => void; signal: AbortSignal; url: string }[] = [];
 beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   root = createRoot(host);
   requests.length = 0;
   vi.stubGlobal('fetch', (url: string, { signal }: RequestInit) =>
@@ -92,4 +94,26 @@ it('does not paginate the previous player card while a new scope is loading', as
   await resolve(2, player('2020TEST01', true));
   await click();
   expect(requests[3]!.url).toContain('cancelled=1');
+});
+
+it.each([false, true])('excludes both multi-blind events only for average combinations (cancelled=%s)', async includeCancelled => {
+  const pb = player('2020TEST01', includeCancelled);
+  const show = (type: 'average' | 'single') => act(async () => root.render(createElement(BestComboBody, {
+    wcaId: pb.wcaId, pb, type, includeCancelled, hrefFor: () => '/',
+  })));
+  const eventCounts: Record<string, number> = { '333': 18, '222': 9 };
+  pb.best.average!.eventCounts = eventCounts;
+  pb.best.single!.eventCounts = eventCounts;
+  await show('average');
+  const never = () => host.querySelector('.sor-pb-anat-dim')?.textContent;
+  expect(never()).toContain('555bf');
+  expect(never()).not.toMatch(/333mb[fo]/);
+  await show('single');
+  expect(never()).toContain('333mbf');
+  expect(never()!.includes('333mbo')).toBe(includeCancelled);
+  for (const event of ALL_EVENT_IDS) {
+    if (event !== '333mbf' && event !== '333mbo') eventCounts[event] = 18;
+  }
+  await show('average');
+  expect(host.querySelector('.sor-pb-anatomy')).toBeNull();
 });

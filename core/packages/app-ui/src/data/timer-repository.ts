@@ -3,7 +3,7 @@ import { decodeWatchTimerRecord, watchTimerSolve, type WatchTimerRecord } from '
 import { consumeTimerSeed, type TimerSeedTicket } from '@cuberoot/shared/timer/sync-seed';
 import { advanceTimerAutoBackupCadence, TIMER_BACKUP_KEEP, type TimerLocalBackupEntry } from '@cuberoot/shared/timer/backup-client';
 import { appendTimerImportSessions, type TimerImportPlan } from '@cuberoot/shared/timer/import-timer';
-import { reanalyzeTimerSession } from '@cuberoot/shared/timer';
+import { type QuickCrossChange, reanalyzeTimerSession } from '@cuberoot/shared/timer';
 import { upsertNetRecordedSolve } from '@cuberoot/shared/timer';
 import {
   MAX_TIMER_BACKUP_BYTES,
@@ -556,7 +556,7 @@ export class TimerRepository {
    * existing associated session when possible; otherwise the active session
    * is associated with the newly selected event.
    */
-  selectEvent(event: EventId): Promise<TimerStoreData> {
+  selectEvent(event: EventId, quick?: QuickCrossChange): Promise<TimerStoreData> {
     return this.run(async () => {
       const data = await this.currentSnapshot();
       const selected = selectTimerEventSession(
@@ -565,14 +565,13 @@ export class TimerRepository {
         data.settings.autoSessionForEvent,
       );
       if (selected.failure) throw new TimerSessionRepositoryError(selected.failure);
-      if (data.settings.event === event && !selected.changed) return data;
+      if (!quick && data.settings.event === event && !selected.changed) return data;
       const profile = selected.activeSessionId !== data.database.activeSessionId
         ? selected.database.sessions.find(item => item.id === selected.activeSessionId)?.scrambleSettings : undefined;
-      return this.writeSessionData({
-        ...data,
-        database: selected.database,
-        settings: { ...data.settings, ...profile, event },
-      }, { previous: data });
+      const settings = { ...data.settings, ...profile, ...quick?.settings, event };
+      const database = quick ? saveTimerSessionScramble(selected.database, selected.activeSessionId, event,
+        timerSessionScramble(settings, quick.source)) : selected.database;
+      return this.writeSessionData({ ...data, database, settings }, { previous: data });
     });
   }
 

@@ -125,6 +125,7 @@ export default function MobileEmbedBridge() {
     let index = 0;
     let replacingEntry: string | undefined;
     let toolsRequest: MobileEmbedNavigationMessage['sessionRequest'];
+    let recoveryRequested = false;
     let pendingWebTicket: string | null = null;
     let webSessionGeneration = 0;
     let active = true;
@@ -235,7 +236,8 @@ export default function MobileEmbedBridge() {
       const pathname = window.location.pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '').replace(/\/$/, '') || '/';
       const frameHome = pathname === (surface === 'tools' ? '/' : '/account');
       if (surface === 'tools') applyToolsSearch(chrome, frameHome);
-      document.documentElement.toggleAttribute('data-installed-chat-tab', surface === 'tools' && pathname === '/chat');
+      const chatTab = surface === 'tools' && pathname === '/chat';
+      document.documentElement.toggleAttribute('data-installed-chat-tab', chatTab);
       const usesTop = Boolean(chrome?.top && (surface === 'tools' || frameHome));
       document.documentElement.toggleAttribute('data-installed-top-bar', usesTop);
       if (usesTop && surface === 'tools' && !frameHome && parentOrigin) {
@@ -258,7 +260,9 @@ export default function MobileEmbedBridge() {
         if ((side === 'bottom' ? usesBottom : usesTop) && value != null) rootStyle.setProperty(`--installed-chrome-${side}`, `${value}px`);
         else rootStyle.removeProperty(`--installed-chrome-${side}`);
       }
-      return Boolean(chrome && frameHome);
+      // The persistent chat header lives outside [data-installed-route], so the
+      // generic first-row observer cannot acknowledge the host's top guide.
+      return Boolean(chrome && frameHome) || (chatTab && usesTop);
     };
 
     const postNavigation = () => {
@@ -614,6 +618,7 @@ export default function MobileEmbedBridge() {
         if (ok) toolsRequest = undefined;
         postToParent(mobileEmbedWebSessionResultMessage(ok, webSession.requestId, true, surface));
         if (ok && surface === 'account' && session.user.uid) {
+          recoveryRequested = false;
           setInstalledAccountHandoff({
             uid: session.user.uid,
             replaceEntry: path => {
@@ -647,7 +652,6 @@ export default function MobileEmbedBridge() {
     });
     // A protected read can return 401 while the cached profile still exists.
     // Use the host's bounded recovery, never the explicit sign-out message.
-    let recoveryRequested = false;
     const recoverAccount = (event: Event) => {
       if (surface !== 'account' || !parentOrigin || pendingWebTicket || clearingFromHost
         || recoveryRequested || getRolePreview()) return;

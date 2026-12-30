@@ -20,46 +20,38 @@ export interface RowChangeMap {
   loading: boolean;
 }
 
-/** 选手页:按 (comp|event|轮) 索引该选手全部变更链。 */
-export function useRowChangeMap(wcaId: string | null | undefined): RowChangeMap {
-  const [map, setMap] = useState<Map<string, ResultChange[]>>(EMPTY);
+function useChangeMap(id: string | null | undefined, scope: 'person' | 'competition'): RowChangeMap {
+  const [result, setResult] = useState<{ id: string; map: RowChangeMap['map'] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [tick, setTick] = useState(0);
-  const refresh = useCallback(() => setTick((t) => t + 1), []);
+  const refresh = useCallback(() => setTick(t => t + 1), []);
 
   useEffect(() => {
-    if (!wcaId) { setMap(EMPTY); return; }
-    let done = false;
+    setResult(previous => previous?.id === id ? previous : null);
+    if (!id) { setLoading(false); return; }
     const ac = new AbortController();
     setLoading(true);
-    fetchResultChanges(wcaId, 300, ac.signal, tick > 0)
-      .then((c) => { if (!done) setMap(buildRowChangeListMap(c)); })
-      .catch(() => { /* 端点未上线 / 无数据:视同无变更 */ })
-      .finally(() => { if (!done) setLoading(false); });
-    return () => { done = true; ac.abort(); };
-  }, [wcaId, tick]);
+    const request = scope === 'person'
+      ? fetchResultChanges(id, 300, ac.signal, tick > 0).then(buildRowChangeListMap)
+      : fetchResultChangesByComp(id, 500, ac.signal, tick > 0).then(buildPersonRoundChangeListMap);
+    request.then(map => {
+      if (!ac.signal.aborted) setResult({ id, map });
+    }).catch(() => {
+      if (!ac.signal.aborted) setResult(null);
+    }).finally(() => {
+      if (!ac.signal.aborted) setLoading(false);
+    });
+    return () => ac.abort();
+  }, [id, scope, tick]);
 
-  return { map, refresh, loading };
+  // Also guard the render before effects run when navigating between two entities.
+  return { map: result && result.id === id ? result.map : EMPTY, refresh, loading: !!id && loading };
 }
 
-/** comp 直播页:按 (wcaId|event|轮) 索引整场比赛变更链。 */
+export function useRowChangeMap(wcaId: string | null | undefined): RowChangeMap {
+  return useChangeMap(wcaId, 'person');
+}
+
 export function useCompRowChangeMap(compId: string | null | undefined): RowChangeMap {
-  const [map, setMap] = useState<Map<string, ResultChange[]>>(EMPTY);
-  const [loading, setLoading] = useState(false);
-  const [tick, setTick] = useState(0);
-  const refresh = useCallback(() => setTick((t) => t + 1), []);
-
-  useEffect(() => {
-    if (!compId) { setMap(EMPTY); return; }
-    let done = false;
-    const ac = new AbortController();
-    setLoading(true);
-    fetchResultChangesByComp(compId, 500, ac.signal, tick > 0)
-      .then((c) => { if (!done) setMap(buildPersonRoundChangeListMap(c)); })
-      .catch(() => { /* 端点未上线 / 无数据:视同无变更 */ })
-      .finally(() => { if (!done) setLoading(false); });
-    return () => { done = true; ac.abort(); };
-  }, [compId, tick]);
-
-  return { map, refresh, loading };
+  return useChangeMap(compId, 'competition');
 }

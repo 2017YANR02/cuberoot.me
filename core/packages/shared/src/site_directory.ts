@@ -13,7 +13,7 @@ export const ADMIN_INTERNAL_ROUTES = ['/bp', '/partnership', '/courses', '/daily
 // Complete account directory, including entries hidden by account permissions.
 export const ACCOUNT_CARD_GROUP_ID = 'account';
 export const ACCOUNT_CARD_IDS = [
-  'pet', 'onboarding', 'wca', 'recon', 'trail-film', 'link-wca', 'workspace', 'team', 'progress', 'learning-center', 'enterprise',
+  'pet', 'onboarding', 'wca', 'recon', 'trail-film', 'link-wca', 'workspace', 'team', 'cube-archive', 'progress', 'learning-center', 'enterprise',
   'friends', 'vault', 'notifications', 'permissions', 'timing-reviews', 'mcp', 'submissions',
 ] as const;
 

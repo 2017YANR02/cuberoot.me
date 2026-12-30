@@ -25,7 +25,6 @@ export abstract class CmllStateM extends AbstractStateM {
             solution += " M2"
         }
         const algDesc: CaseDesc = createAlg("scramble", solution, "scramble")
-        console.log(solution);
         return algDesc;
     }
 
@@ -109,7 +108,6 @@ export abstract class CmllStateM extends AbstractStateM {
         cube = cube.apply(totalAlg);
         let finalCaseDesc = {state: cube, desc: []}
         cases.push(finalCaseDesc);
-        console.log("batch cases", cases);
         return { cases, index: 0 };
     }
 
@@ -257,7 +255,6 @@ export abstract class OllcpStateM extends AbstractStateM {
             solution += " M2"
         }
         const algDesc: CaseDesc = createAlg("scramble", solution, "scramble")
-        console.log(solution);
         return algDesc;
     }
     _generateCase(): AppState {

@@ -81,11 +81,12 @@ export class TimerReconstruction {
         throw error;
       });
       void observed.catch(()=>{});
+      const config = window.config;
+      window.knownOpening?.frames.push([timestamp, frame, observed]);
       try{
         if(!window.search){this.open(window);this.prioritize();}
-        window.knownOpening?.frames.push([timestamp, frame, observed]);
-        window.search?.submit(timestamp,frame,observed);
-      }catch(error){this.fail(window,error instanceof Error?error.message:String(error));}
+        if (window.config === config) window.search?.submit(timestamp,frame,observed);
+      }catch(error){this.searchError(window, config, error);}
     }
   }
   /** Ordered presentation acknowledges/records results and closes input only
@@ -140,7 +141,7 @@ export class TimerReconstruction {
   }
   private open(window:Window) {
     const config = window.config;
-    window.search=this.factory(config,(result,ended)=>{
+    const search=this.factory(config,(result,ended)=>{
       if(window.disposed||window.failure||window.config!==config)return;
       if (window.knownOpening && this.terminal(result)) {
         if (ended && window.closed) void this.verifyOpening(window, result);
@@ -156,10 +157,19 @@ export class TimerReconstruction {
         solved?undefined:`Search ${result.status.replaceAll('_',' ')}`);
       else this.reportProgress(window);
       if(ended&&this.terminal(result)&&window.closed){this.remove(window);this.prioritize();}
-    },message=>{
-      if (window.config===config) this.fail(window,message);
-    },window.id);
+    }, message => this.searchError(window, config, message), window.id);
+    // A worker may fail during initialization and install the retry immediately.
+    if (window.config !== config || window.disposed || window.failure) {
+      search.dispose();
+      return;
+    }
+    window.search = search;
     this.reportProgress(window);
+  }
+  private searchError(window: Window, config: MoveSearchConfig, error: unknown) {
+    if (window.disposed || window.failure || window.config !== config) return;
+    if (window.knownOpening) this.searchFromKnownOpening(window);
+    else this.fail(window, error instanceof Error ? error.message : String(error));
   }
   private async verifyOpening(window: Window, result: MoveSearchResult) {
     const opening = window.knownOpening;
@@ -182,16 +192,18 @@ export class TimerReconstruction {
     if (!opening) return;
     this.pauseDeadline(window);
     window.knownOpening = undefined;
-    window.search?.dispose();
     window.result = undefined;
     window.searchReady = false;
     window.config = { ...window.config, scramble: opening.scramble, infer_scramble: undefined, skip_failed_spans: undefined, bidirectional: true,
       turning_start_frame: Math.floor((window.config.requested_start_seconds ?? window.start) * window.config.fps) };
+    // Invalidate old callbacks before disposal. Replay the prefix now, then
+    // admit live frames normally until the solve and its tail have closed.
+    window.search?.dispose();
     try {
       this.open(window);
       if (window.paused) window.search?.pause?.();
       for (const frame of opening.frames) window.search?.submit(...frame);
-      this.endSearch(window);
+      if (window.closed && !window.disposed) void this.endSearch(window);
     } catch (error) {
       this.fail(window, error instanceof Error ? error.message : String(error));
     }
@@ -202,13 +214,15 @@ export class TimerReconstruction {
     if(window.failure||!window.search){
       this.fail(window,window.failure??'No fitted camera frames in this solve');this.remove(window);this.prioritize();return;
     }
-    this.endSearch(window);
+    void this.endSearch(window);
   }
-  private endSearch(window: Window) {
-    const search = window.search;
-    void search?.end().catch(error => {
-      if (window.search === search) this.fail(window, error instanceof Error ? error.message : String(error));
-    });
+  private async endSearch(window: Window) {
+    const config = window.config;
+    try {
+      await window.search?.end();
+    } catch (error) {
+      this.searchError(window, config, error);
+    }
   }
   private fail(window:Window,message:string) {
     if(window.disposed)return;

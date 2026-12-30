@@ -291,7 +291,7 @@ describe('mobile displayed-scramble history', () => {
     expect(page).toContain('<TimerStageLayout');
     // Pointer handlers belong to the complete stage; the canvas only renders timing content.
     expect(page).toContain('...canvas } = timing');
-    expect(page).toContain('<TimerStageLayout {...stage} inputRef={surfaceRef}');
+    expect(page).toMatch(/<TimerStageLayout \{\.\.\.stage\}[^>]*\binputRef=\{surfaceRef\}/);
     expect(page).toContain('inputHandlers={{ onContextMenu, onMouseDown, onMouseUp, onPointerDown, onPointerUp, onPointerCancel }}');
     const canvasTags = page.match(/<TimingSurface\b[^>]*\/>/g);
     expect(canvasTags).toHaveLength(1);

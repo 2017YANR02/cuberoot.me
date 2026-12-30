@@ -137,7 +137,12 @@ export function useGestureWheel(options: UseGestureWheelOptions): {
         return;
       }
       if (current.ignoreTarget?.(event.target)) return;
-      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (event.pointerType === 'mouse') {
+        if (event.button !== 0) return;
+        // Capturing the mouse here would cancel hover over the moves and arm
+        // the timer on release. Touch presses still follow the user's setting.
+        if (event.target instanceof Element && event.target.closest('[data-no-mouse-timer]')) return;
+      }
       if (activePointerId !== null) return;
       event.preventDefault();
       consumeClick = true;

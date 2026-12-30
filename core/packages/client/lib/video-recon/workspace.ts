@@ -1837,15 +1837,15 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     }
   }
 
-  function openLocalReview({ file, scramble, autoStart = false, range }: {
-    file: File; scramble: string; autoStart?: boolean; range?: { start: number; end: number };
+  function openLocalReview({ file, scramble, autoStart = false, range, transform }: {
+    file: File; scramble: string; autoStart?: boolean; transform?: VideoImageTransform; range?: { start: number; end: number };
   }) {
     // A stopped take may still be reported as busy by the last React snapshot.
     // Switch ownership synchronously: a later selectTab('detector') must not
     // stop the file while its decoder is opening.
     state.activeTab = 'detector';
     state.initialScramble = scramble;
-    const opening = openFile(file, undefined, range, !autoStart);
+    const opening = openFile(file, undefined, range, !autoStart, performance.now(), transform);
     if (autoStart) autoReviewFile = file;
     return opening;
   }

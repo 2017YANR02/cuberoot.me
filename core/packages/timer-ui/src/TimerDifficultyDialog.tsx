@@ -60,8 +60,8 @@ export function DifficultySurface({ anchorRef, language, onClose, children }: Di
   </TimerToolbarDialog>;
 }
 
-export function TimerToolbarDialog({ anchorRef, title, className = '', onClose, children }:
-  Omit<DialogProps, 'language'> & { title: string; className?: string }) {
+export function TimerToolbarDialog({ anchorRef, title, className = '', placement = 'auto', onClose, children }:
+  Omit<DialogProps, 'language'> & { title: string; className?: string; placement?: 'auto' | 'above' }) {
   const panelRef = useRef<HTMLDivElement>(null);
   usePopoverDismiss(true, onClose, panelRef, anchorRef);
   useLayoutEffect(() => {
@@ -71,14 +71,15 @@ export function TimerToolbarDialog({ anchorRef, title, className = '', onClose, 
       if (!panel || !anchor) return;
       const rect = anchor.getBoundingClientRect();
       const viewport = getUsableViewport(rect);
+      // A footer picker must scroll above its trigger, leaving the tab bar accessible.
+      const bottom = Math.min(viewport.offsetTop + viewport.height - 8, placement === 'above' ? rect.top - 6 : Infinity);
       panel.style.maxWidth = `${Math.max(0, viewport.width - 16)}px`;
-      panel.style.maxHeight = `${Math.max(0, viewport.height - 16)}px`;
+      panel.style.maxHeight = `${Math.max(0, bottom - viewport.offsetTop - 8)}px`;
       const width = panel.offsetWidth;
       const viewportWidth = viewport.offsetLeft + viewport.width;
-      const viewportHeight = viewport.offsetTop + viewport.height;
       panel.style.left = `${Math.max(viewport.offsetLeft + 8, Math.min(rect.left + (rect.width - width) / 2, viewportWidth - width - 8))}px`;
       const above = rect.top - panel.offsetHeight - 6;
-      const limit = viewportHeight - panel.offsetHeight - 8;
+      const limit = bottom - panel.offsetHeight;
       const top = rect.bottom + 6 > limit && above >= viewport.offsetTop + 8
         ? above : Math.max(viewport.offsetTop + 8, Math.min(rect.bottom + 6, limit));
       panel.style.top = `${top}px`;
@@ -90,7 +91,7 @@ export function TimerToolbarDialog({ anchorRef, title, className = '', onClose, 
     window.addEventListener('resize', position);
     window.addEventListener('scroll', position, true);
     return () => { observer?.disconnect(); window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true); };
-  }, [anchorRef]);
+  }, [anchorRef, placement]);
   useEffect(() => {
     const panel = panelRef.current;
     if (panel) (modalFocusableElements(panel)[0] ?? panel).focus();

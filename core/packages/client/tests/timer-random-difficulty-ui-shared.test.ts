@@ -8,6 +8,7 @@ import {
   TimerRandomDifficultyCaseBar,
   TimerRandomDifficultyConfig,
 } from '@cuberoot/timer-ui';
+import { EO_AXIS_LABELS } from '@cuberoot/shared/timer/random-difficulty';
 import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,7 +20,7 @@ function ConfigHarness() {
   });
   return createElement('div', null,
     createElement(TimerRandomDifficultyConfig, {
-      language: 'en', onWca: vi.fn(),
+      language: 'en',
       onChange: (patch: Partial<TimerRandomDifficultySettings>) => (
         setSettings((current) => ({ ...current, ...patch }))
       ),
@@ -49,11 +50,14 @@ describe('shared random-difficulty timer UI', () => {
   const open = async () => {
     await act(async () => host.querySelector<HTMLButtonElement>('.timer-difficulty-trigger')!.click());
   };
-  const choose = async (stage: string) => {
-    await act(async () => document.querySelector<HTMLButtonElement>('.timer-difficulty-dialog .compact-select-trigger')!.click());
-    const options = [...document.querySelectorAll<HTMLButtonElement>('button[role="option"]')];
-    expect(options.map(button => button.textContent)).toEqual(['Cross', 'XC', 'XXC', 'XXXC', 'XXXXC']);
-    await act(async () => options.find(button => button.textContent === stage)!.click());
+  const choose = async (method: string, stage?: string) => {
+    await act(async () => document.querySelector<HTMLButtonElement>('.pp-trigger')!.click());
+    const parent = [...document.querySelectorAll<HTMLButtonElement>('.pp-group-items > button')].find(item => item.textContent === method)!;
+    await act(async () => parent.click());
+    if (stage) {
+      const child = [...document.querySelectorAll<HTMLButtonElement>('.pp-cascade-options > button')].find(item => item.textContent === stage)!;
+      await act(async () => child.click());
+    }
   };
   const apply = async () => {
     await act(async () => document.querySelector<HTMLButtonElement>('.timer-difficulty-actions [data-primary]')!.click());
@@ -61,7 +65,7 @@ describe('shared random-difficulty timer UI', () => {
 
   it('drops the random draft and releases the timer when switching is disabled or the source unmounts', async () => {
     const onOpenChange = vi.fn();
-    const props = { language: 'en' as const, onWca: vi.fn(), onChange: vi.fn(), settings: DEFAULT_TIMER_RANDOM_DIFFICULTY_SETTINGS, onOpenChange };
+    const props = { language: 'en' as const, onChange: vi.fn(), settings: DEFAULT_TIMER_RANDOM_DIFFICULTY_SETTINGS, onOpenChange };
     await act(async () => root.render(createElement(TimerRandomDifficultyConfig, props)));
     await open();
     expect(onOpenChange).toHaveBeenLastCalledWith(true);
@@ -83,24 +87,24 @@ describe('shared random-difficulty timer UI', () => {
     expect(document.body.style.overflow).not.toBe('hidden');
     expect(document.querySelector<HTMLElement>('[role="dialog"]')!.style.visibility).toBe('visible');
     expect(document.querySelector('select[aria-label="Generate by difficulty"]')).toBeNull();
-    expect(document.querySelectorAll('.timer-difficulty-levels button')).toHaveLength(3);
-    expect(document.querySelectorAll('input[type="range"]')).toHaveLength(0);
+    expect(document.querySelector('.pp-trigger')).not.toBeNull();
+    expect(document.querySelectorAll('input[type="range"]')).toHaveLength(2);
     await act(async () => document.querySelector<HTMLButtonElement>('.subset-picker-mode')!.click());
     const white = [...document.querySelectorAll<HTMLButtonElement>('.subset-swatch')]
       .find(button => button.getAttribute('aria-label') === 'White')!;
     await act(async () => white.click());
-    await choose('XC');
-    expect(document.querySelector('button[aria-label="F2L slot"]')).toBeNull();
+    await choose('Standard', 'XC');
+    expect(document.querySelector('button[aria-label="F2L slot"]')).not.toBeNull();
     expect(JSON.parse(host.querySelector('output')!.textContent!).genDiffColors).toBe('WY');
     await apply();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({ genDiffColors: 'W', genDiffStage: 'xcross', genDiffSteps: [7] });
+    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({ genDiffColors: 'W', genDiffStage: 'xcross' });
   });
 
   it('disables the entry while a solve is running', async () => {
     const onChange = vi.fn();
     await act(async () => root.render(createElement(TimerRandomDifficultyConfig, {
-      disabled: true, language: 'en', onChange, onWca: vi.fn(),
+      disabled: true, language: 'en', onChange,
       settings: { ...DEFAULT_TIMER_RANDOM_DIFFICULTY_SETTINGS, genDiffOn: true, genDiffSteps: [4, 5, 6] },
     })));
     expect(host.querySelector<HTMLButtonElement>('.timer-difficulty-trigger')!.disabled).toBe(true);
@@ -108,30 +112,58 @@ describe('shared random-difficulty timer UI', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('switches to indexed WCA scrambles only when the deep stage is confirmed', async () => {
-    const onWca = vi.fn(), onChange = vi.fn();
-    await act(async () => root.render(createElement(TimerRandomDifficultyConfig, {
-      language: 'en', onWca, onChange, settings: DEFAULT_TIMER_RANDOM_DIFFICULTY_SETTINGS,
-    })));
+  it('closes nested menus one level at a time without cancelling the difficulty dialog', async () => {
+    await act(async () => root.render(createElement(ConfigHarness)));
     await open();
-    await choose('XXXXC');
-    expect(onWca).not.toHaveBeenCalled();
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const trigger = dialog.querySelector<HTMLButtonElement>('.pp-trigger')!;
+    await act(async () => trigger.click());
+    const parent = dialog.querySelector<HTMLButtonElement>('.pp-group-items > button')!;
+    await act(async () => parent.click());
+    const escape = () => act(async () => document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    ));
+    await escape();
+    expect(dialog.querySelector('.pp-cascade-options')).toBeNull();
+    expect(document.activeElement).toBe(parent);
+    await escape();
+    expect(dialog.querySelector('.pp-popup')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBe(dialog);
+  });
+
+  it('offers fixed EO axes with every 0–7 depth and applies the axis only on confirmation', async () => {
+    await act(async () => root.render(createElement(ConfigHarness)));
+    await open();
+    await choose('EO', 'EO');
+    const axis = document.querySelector<HTMLButtonElement>('button[aria-label="EO axis"]')!;
+    await act(async () => axis.click());
+    const options = [...document.querySelectorAll<HTMLButtonElement>('.compact-select-option')];
+    expect(options.map(item => item.textContent)).toEqual(['Best axis for colours',
+      ...([2, 1, 0] as const).map(i => 'Fixed ' + EO_AXIS_LABELS[i] + ' axis')]);
+    await act(async () => options[1].click());
+    expect(document.querySelector('.subset-picker-mode')).toBeNull();
+    for (const slider of document.querySelectorAll<HTMLInputElement>('input[type="range"]')) {
+      expect(slider.min).toBe('0');
+      expect(slider.max).toBe('7');
+    }
+    expect(JSON.parse(host.querySelector('output')!.textContent!).genDiffEoAxis).toBe('best');
     await apply();
-    expect(onWca).toHaveBeenCalledWith(expect.objectContaining({
-      wcaDiffColors: 'WY', wcaDiffStage: 'xxxxcross', wcaDiffSteps: [13],
-    }));
-    expect(onChange).not.toHaveBeenCalled();
+    expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({
+      genDiffVariant: 'eoline', genDiffStage: 'eo', genDiffEoAxis: 2,
+    });
+    await open();
+    expect(document.querySelector('button[aria-label="EO axis"]')?.textContent).toContain('Fixed ' + EO_AXIS_LABELS[2] + ' axis');
   });
 
   it('cancels edits on Escape and can explicitly remove the difficulty filter', async () => {
     await act(async () => root.render(createElement(ConfigHarness)));
     const before = host.querySelector('output')!.textContent;
     await open();
-    await choose('XC');
+    await choose('Standard', 'XC');
     await act(async () => document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(host.querySelector('output')!.textContent).toBe(before);
     await open();
-    expect(document.querySelector('.timer-difficulty-dialog .compact-select-trigger')?.textContent).toBe('Cross');
+    expect(document.querySelector('.pp-trigger')?.textContent).toBe('Cross');
     await act(async () => document.querySelector<HTMLButtonElement>('.timer-difficulty-actions button')!.click());
     expect(JSON.parse(host.querySelector('output')!.textContent!).genDiffOn).toBe(false);
   });

@@ -335,6 +335,16 @@ export function TimerHistoryWorkspace({
     return m;
   }, [solves]);
 
+  // Prune against the session, not the filtered view. A restored solve must
+  // not silently rejoin an earlier selection.
+  useLayoutEffect(() => {
+    setBulkSelected(current => {
+      if (!current.size) return current;
+      const live = [...current].filter(id => idToRealIdx.has(id));
+      return live.length === current.size ? current : new Set(live);
+    });
+  }, [idToRealIdx]);
+
   // cstimer-style rolling columns: each value ends at the original-order solve
   // index. statPb flags the rows where that statistic set a new running best.
   // The panel only ever shows one event's history, so per-event decisions can
@@ -396,6 +406,8 @@ export function TimerHistoryWorkspace({
     ? tr({ zh: '成绩', en: 'Result' }) : tr({ zh: '时间', en: 'Time' });
   const activeFilterCount = historyFilterResult.activeStructuredFilterCount;
   const matchCount = filteredReversed.length;
+  const allVisibleSelected = matchCount > 0 && bulkSelected.size >= matchCount
+    && filteredReversed.every(solve => bulkSelected.has(solve.id));
   const hasAnyFilter = historyFilterResult.hasAnyFilter;
 
   const historyDayGroups = useMemo(
@@ -923,7 +935,7 @@ export function TimerHistoryWorkspace({
       {selectMode && minimal && (
         <div className="timer-history-bulk" data-site-surface="heading">
           <button type="button" onClick={exitSelectMode} disabled={deleting}>{tr({ zh: '取消', en: 'Cancel' })}</button>
-          <button type="button" onClick={selectAllVisible} disabled={deleting || !matchCount}>
+          <button type="button" onClick={selectAllVisible} disabled={deleting || !matchCount || allVisibleSelected}>
             {tr({ zh: `全选 (${matchCount})`, en: `Select all (${matchCount})` })}
           </button>
           <button type="button" className="timer-history-delete" onClick={handleBulkDelete} disabled={deleting || !bulkSelected.size}>
@@ -952,6 +964,7 @@ export function TimerHistoryWorkspace({
             type="button"
             className="touch-target"
             onClick={selectAllVisible}
+            disabled={deleting || !matchCount || allVisibleSelected}
             style={{
               background: 'transparent',
               border: '1px solid var(--border-strong)',

@@ -10,6 +10,7 @@ import { browserClipboardTransport } from '@cuberoot/timer-ui/clipboard-feedback
 import { ReviewCubeResult, type RecordingWindow, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
 
 type ReviewProps = {
+  initialSource?: 'record' | 'file';
   retryInitialLoad?: boolean;
   shareTransport?: import('@cuberoot/timer-ui/video/share').VideoShareTransport;
   cubeComparison?: ReviewCubeComparison;
@@ -77,7 +78,7 @@ export function InstalledTimerVideoReview({processing, ...props}: ReviewProps & 
   if (processing) return <LocalVideoReview {...props} onSave={onSave} processing={processing} />;
   return <EmbeddedReview {...props} onSave={onSave} />;
 }
-function EmbeddedReview({retryInitialLoad, cubeComparison, language, origin, scramble, appearance, shareTransport, onSave, onClose, onDismissChange, onDialogVisibilityChange}: ReviewProps) {
+function EmbeddedReview({initialSource, retryInitialLoad, cubeComparison, language, origin, scramble, appearance, shareTransport, onSave, onClose, onDismissChange, onDialogVisibilityChange}: ReviewProps) {
   useLayoutEffect(() => {
     onDialogVisibilityChange?.(true);
     return () => onDialogVisibilityChange?.(false);
@@ -87,6 +88,7 @@ function EmbeddedReview({retryInitialLoad, cubeComparison, language, origin, scr
   const [src] = useState(() => {
     const url = new URL(`/${language}/timer?video=review`, origin);
     const context = new URLSearchParams({ scramble });
+    if (initialSource === 'file') context.set('chooseVideo', '1');
     if (cubeComparison) context.set('cubeComparison', '1');
     if (shareTransport) context.set('shareHost', '1');
     if (appearance) context.set('appearance', JSON.stringify(appearance));
@@ -95,6 +97,8 @@ function EmbeddedReview({retryInitialLoad, cubeComparison, language, origin, scr
   });
   const frame = useRef<HTMLIFrameElement>(null);
   const busy = useRef(false);
+  const closeFilePicker = useRef(onClose);
+  closeFilePicker.current = onClose;
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
   const shareTransportRef = useRef(shareTransport);
@@ -171,6 +175,10 @@ function EmbeddedReview({retryInitialLoad, cubeComparison, language, origin, scr
       if (!target || event.source !== target || event.origin !== expectedOrigin) return;
       const data = event.data;
       if (!data || typeof data !== 'object') return;
+      if (data.type === 'cuberoot:video-review:file-cancel' && initialSource === 'file' && !busy.current) {
+        closeFilePicker.current();
+        return;
+      }
       if (data.type === 'cuberoot:video-review:save') {
         const { id, start, review } = data as { id?: unknown; start?: unknown; review?: unknown };
         if (typeof id !== 'string' || !id || id.length > 256) return;
@@ -291,7 +299,7 @@ function EmbeddedReview({retryInitialLoad, cubeComparison, language, origin, scr
       window.removeEventListener('resize', sendViewport);
       window.visualViewport?.removeEventListener('resize', sendViewport);
     };
-  }, [attempt, expectedOrigin, fail]);
+  }, [attempt, expectedOrigin, fail, initialSource]);
   // WebView2 may suspend the website's render callbacks under visibility:hidden.
   const warming = retryInitialLoad && status === 'loading';
   return <TimerRoomDialog overlayClassName={workspaceOpen && !viewfinder ? 'review-workspace-overlay' : undefined} glassOptics="frosted" hideHeader={viewfinder && formatOpen} title={title} language={language} className={`installed-video-review timer-video-glass af-glass-surface${workspaceOpen ? ' is-workspace' : ''}${viewfinder ? ' is-viewfinder' : ''}`} canClose={canClose} onClose={onClose}>
@@ -303,7 +311,7 @@ function EmbeddedReview({retryInitialLoad, cubeComparison, language, origin, scr
       </button>
     </div>}
     <iframe name="cuberoot-timer-video-review" ref={frame} key={attempt} src={src} title={title} inert={warming} aria-hidden={warming}
-      style={{ height, visibility: status === 'ready' || warming ? 'visible' : 'hidden', opacity: warming ? 0 : undefined }} allow="camera; fullscreen; clipboard-write"
+      style={{ height, visibility: status === 'ready' || warming ? 'visible' : 'hidden', opacity: warming ? 0 : undefined }} allow={initialSource === 'file' ? "camera 'none'; fullscreen; clipboard-write" : 'camera; fullscreen; clipboard-write'}
       onError={() => { setCaptureWindow(undefined); fail(); }} />
     {cubeComparison && captureWindow && <ReviewCubeResult comparison={cubeComparison} {...captureWindow} scramble={scramble}
       t={(zh, en) => ({ zh, en })[language]} />}

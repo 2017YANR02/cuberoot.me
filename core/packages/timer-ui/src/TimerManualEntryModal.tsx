@@ -56,11 +56,14 @@ export function TimerManualInput({ event, currentScramble, entryId, labels, disa
 }) {
   const [saving, setSaving] = useState(false);
   const [raw, setRaw] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const invalidId = useId();
   const [keypad, setKeypad] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   // A new scramble clears the draft without replacing the focused input or keypad.
   useEffect(() => {
     setRaw('');
+    setInvalid(false);
     inputRef.current?.setCustomValidity('');
   }, [entryId]);
 
@@ -80,6 +83,7 @@ export function TimerManualInput({ event, currentScramble, entryId, labels, disa
   }
 
   function change(value: string) {
+    setInvalid(false);
     inputRef.current?.setCustomValidity('');
     setRaw(value);
   }
@@ -95,11 +99,11 @@ export function TimerManualInput({ event, currentScramble, entryId, labels, disa
 
   async function submit() {
     const input = inputRef.current;
-    if (!input || disabled || saving || !raw.trim()) return;
+    if (!input || disabled || saving) return;
     const time = parseTimerEntry(timerQuickTimeText(raw));
     if (!time) {
       input.setCustomValidity(labels.error('time-invalid'));
-      input.reportValidity();
+      setInvalid(true);
       return;
     }
     setSaving(true);
@@ -118,6 +122,8 @@ export function TimerManualInput({ event, currentScramble, entryId, labels, disa
       className="timer-manual-input"
       data-no-timer
       aria-label={labels.title}
+      aria-invalid={invalid || undefined}
+      aria-describedby={invalid ? invalidId : undefined}
       autoComplete="off"
       spellCheck={false}
       enterKeyHint="done"
@@ -150,11 +156,12 @@ export function TimerManualInput({ event, currentScramble, entryId, labels, disa
       }}
       onKeyUp={e => e.stopPropagation()}
     />
+    {invalid && <div id={invalidId} className="timer-manual-entry__error" role="alert" data-no-timer>{labels.error('time-invalid')}</div>}
     {keypad && <div className="timer-quick-keys" data-no-timer
       onPointerDown={e => e.preventDefault()}>
       {[...TIMER_QUICK_KEYS, '+2', 'DNF', 'DNS'].map(key => <button type="button" key={key}
         aria-label={key === '✓' ? labels.save : key === '⌫' ? labels.backspace : key}
-        disabled={disabled || saving || (!raw && (key === '✓' || key === '⌫'))
+        disabled={disabled || saving || (!raw && key === '⌫')
           || (key === '+2' && !/^\d+(?:\+2)?$/.test(raw))}
         onClick={() => {
           if (key === '✓') void submit();

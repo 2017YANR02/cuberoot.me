@@ -1,5 +1,5 @@
 import initSqlJs from 'sql.js/dist/sql-asm-memory-growth.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   isDctimerDatabase,
   parseDctimerExport,
@@ -163,4 +163,25 @@ describe('external timer one-click import planning', () => {
       sessions: [{ name: 'Mystery', event: 'pyra', solves: [solve] }],
     });
   });
+});
+
+it('retries dcTimer engine initialization after a transient failure without reloading', async () => {
+  const bytes = await sqliteFixture(`
+    CREATE TABLE sessiontb(id integer, name text, type integer, sorting integer);
+    CREATE TABLE resultstb(id integer, sid integer, result integer, penalty integer, scramble text);
+    INSERT INTO sessiontb VALUES(15, 'Retry', 32, 1);
+    INSERT INTO resultstb VALUES(1, 15, 8123, 0, 'R2');
+  `);
+  const initialize = vi.fn(initSqlJs).mockRejectedValueOnce(new Error('offline'));
+  vi.resetModules();
+  vi.doMock('sql.js/dist/sql-asm-memory-growth.js', () => ({ default: initialize }));
+  try {
+    const { parseDctimerExport: parse } = await import('@cuberoot/shared/timer/import-dctimer');
+    expect(await parse(bytes)).toEqual([]);
+    expect((await parse(bytes))[0]?.solves[0]?.timeMs).toBe(8123);
+    expect(initialize).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.doUnmock('sql.js/dist/sql-asm-memory-growth.js');
+    vi.resetModules();
+  }
 });

@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { afterTimerToolbarPaint, TimerSoloControls } from '@cuberoot/timer-ui/TimerSoloPage';
 import { TIMER_OVERLAY_IDS, type TimerOverlayControlProps, TimerQuickPractice, TimerPracticeMethodPicker, TimerPracticeContentPicker, TimerPuzzlePicker } from '@cuberoot/timer-ui';
-import { TIMER_EVENT_PICKER_GROUPS, timerEventIdFromSelector, type EventId } from '@cuberoot/shared/timer';
+import { TIMER_EVENT_PICKER_GROUPS, timerEventIdFromSelector, type QuickCrossChange, type EventId } from '@cuberoot/shared/timer';
 import { useTimerSearchParams as useSearchParams } from '@/lib/timer-practice-url-adapter';
 import { parseAsString, useQueryStates } from 'nuqs';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -25,7 +25,7 @@ import { allowsRandomPracticePool, decodeTimerPracticeSearch } from '@/lib/timer
 import { lastLsll, rememberLsll } from '@cuberoot/timer-ui/practice/lsll/resume';
 import { virtualTrainingSessionId } from '@/lib/training-set-metadata';
 import { useSettings, updateSettings } from '../_lib/settings';
-import { selectSessionForEvent } from '../_lib/storage/db';
+import { saveSessionScramble, selectSessionForEvent } from '../_lib/storage/db';
 
 type PracticeMethod = 'train' | 'memo' | 'recognize';
 
@@ -38,7 +38,7 @@ export default function TimerTrainingMenu({ quickSlot, onOpenChange, assessment 
   currentEvent?: string;
   disabled?: boolean;
   showProject?: boolean;
-  onTimerEventChange?: (event: EventId) => void;
+  onTimerEventChange?: (event: EventId, quick?: QuickCrossChange) => void;
   sourceControl?: (onSelectCases?: () => void) => ReactNode;
   onAdvancedSettings?: () => void;
   beforeSettings?: ReactNode;
@@ -137,7 +137,7 @@ export default function TimerTrainingMenu({ quickSlot, onOpenChange, assessment 
   const method: PracticeMethod = target?.kind === 'recognize' || target?.kind === 'recognize-guide' ? 'recognize'
     : training && actualMode === 'memo' ? 'memo' : 'train';
 
-  const navigate = (href: string | null, nextEvent: EventId, sameContent: boolean, options: Record<string, string | null> = {}) => {
+  const navigate = (href: string | null, nextEvent: EventId, sameContent: boolean, options: Record<string, string | null> = {}, quick?: QuickCrossChange) => {
     const next: Record<string, string | null> = sameContent && href ? {} : Object.fromEntries(
       Object.keys(queryParsers).filter(key => key.startsWith('train.')).map(key => [key, null]),
     );
@@ -151,8 +151,17 @@ export default function TimerTrainingMenu({ quickSlot, onOpenChange, assessment 
     setPending({ values: next, commit: () => {
       if (window.location.href !== originHref) return;
       if (!href) {
-        if (onTimerEventChange) onTimerEventChange(nextEvent);
-        else if (training) selectSessionForEvent(nextEvent, settings.autoSessionForEvent);
+        if (onTimerEventChange) onTimerEventChange(nextEvent, quick);
+        else if (training) {
+          const { database, activeSessionId } = selectSessionForEvent(nextEvent, settings.autoSessionForEvent);
+          if (quick) {
+            // Solo restores the destination session before reading the new source.
+            const saved = database.sessions.find(item => item.id === activeSessionId)?.scrambleSettings;
+            const patch = { ...quick.settings, scrambleSource: quick.source };
+            if (saved) saveSessionScramble(activeSessionId, nextEvent, { ...saved, ...patch });
+            else updateSettings(patch);
+          }
+        }
       }
       void setNavigation(next);
     } });
@@ -305,6 +314,8 @@ export default function TimerTrainingMenu({ quickSlot, onOpenChange, assessment 
 
   return <>
     {quickSlot && !assessment && createPortal(<TimerQuickPractice language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}
+      settings={settings} source={!training && event === '333' ? settings.scrambleSource : undefined}
+      onDifficulty={quick => navigate(null, '333', false, { source: quick.source }, quick)}
       disabled={sourceLocked} onOpenChange={onOpenChange} onSelect={path => {
         const next = decodeTimerPracticeSearch(path.split('?')[1]);
         const nextEvent = timerEventIdFromSelector(next.get('event') ?? '');

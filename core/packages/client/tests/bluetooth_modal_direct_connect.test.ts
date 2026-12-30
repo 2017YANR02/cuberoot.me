@@ -451,6 +451,26 @@ describe('BluetoothModal direct connection attempt', () => {
     expect(connect).toHaveBeenLastCalledWith();
   });
 
+  it.each(['scan', 'reconnect'] as const)('shows browser connection progress in the fallback list after %s', async source => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    await act(async () => root.render(createElement(BluetoothModal, {
+      isZh: false, cube: disconnectedCube, onClose: vi.fn(), onConnect: vi.fn(),
+      connectAttempt: source === 'reconnect' ? pending : undefined,
+      fallbackPicker: { devices: [], connect: () => pending },
+    })));
+    const picker = modal().querySelector<HTMLElement>('.timer-smart-cube-device__picker')!;
+    const scan = picker.querySelector<HTMLButtonElement>('.timer-smart-cube-device__scan')!;
+    const empty = 'No other smart cubes have been authorized';
+    if (source === 'scan') await act(async () => scan.click());
+    expect(scan.disabled).toBe(true);
+    expect(picker.querySelector('[role="status"]')?.textContent).toContain('Connecting');
+    expect(picker.textContent).not.toContain(empty);
+    await act(async () => finish());
+    expect(scan.disabled).toBe(false);
+    expect(picker.querySelector('[role="status"]')?.textContent).toBe(empty);
+  });
+
   it('adds the next-cube action inside the connected panel and keeps the first cube on failure', async () => {
     const disconnect = vi.fn();
     const onConnectNext = vi.fn(async () => { throw new Error('The second cube could not connect'); });

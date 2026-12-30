@@ -105,6 +105,20 @@ it('acknowledges floating navigation only on supported routes after trusted init
     window.history.replaceState(null, '', url);
   }
 });
+it('lets the dedicated chat header consume the host inset just once', async () => {
+  const url = window.location.href;
+  window.name = 'cuberoot-mobile-tools';
+  try {
+    window.history.replaceState(null, '', '/zh/chat');
+    await act(async () => root.render(createElement(MobileEmbedBridge)));
+    const chrome = { top: { left: 20, right: 144, offset: 26, depth: 56 }, bottom: 94 };
+    send(mobileEmbedInitMessage('tools', { chrome }));
+    expect(document.documentElement.hasAttribute('data-installed-chat-tab')).toBe(true);
+    expect(state.post).toHaveBeenLastCalledWith(expect.objectContaining({ usesChrome: true }), origin);
+  } finally {
+    window.history.replaceState(null, '', url);
+  }
+});
 it('fits tools subpages to the host bar and restores inline search only on the directory', async () => {
   const url = window.location.href;
   const html = document.documentElement;

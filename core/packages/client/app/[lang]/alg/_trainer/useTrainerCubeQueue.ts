@@ -68,7 +68,10 @@ export function useTrainerCubeQueue(pool: Pool, options: {
     },
   }));
   const connected = pool.connectedHandles;
-  const enabled = options.enabled && connected.length > 1;
+  // At round end the store keeps the final history entry on screen. Release
+  // the queue even when no next entry arrives to trigger the normal handoff.
+  const roundDone = useTrainerStore(s => s.recapRoundDone);
+  const enabled = options.enabled && connected.length > 1 && !roundDone;
   useLayoutEffect(() => {
     const handles = pool.handlesRef.current;
     return () => {
@@ -104,7 +107,8 @@ export function useTrainerCubeQueue(pool: Pool, options: {
     }
     if (options.external && st.timerState === TimerState.RUNNING && queue.active()?.stage === 'active') queue.startExternal();
     if (queue.active()?.stage === 'running' && st.timerState !== TimerState.RUNNING
-      && st.solves.at(-1)?.scramble !== current.scramble) queue.reset();
+      // A dismissal batched with completion can skip the roundDone render.
+      && (st.recapRoundAcked || st.solves.at(-1)?.scramble !== current.scramble)) queue.reset();
     for (let i = 0; i < handles.length; i++) {
       const state = queue.snapshot();
       const id = state.scrambleId;

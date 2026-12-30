@@ -399,8 +399,12 @@ async function detectFpsFromFile(file: File): Promise<number | null> {
       const buf = await file.slice(offset, offset + chunkSize).arrayBuffer();
       return new Uint8Array(buf);
     };
-    const result = await mi.analyzeData(getSize, readChunk);
-    mi.close();
+    let result;
+    try {
+      result = await mi.analyzeData(getSize, readChunk);
+    } finally {
+      mi.close();
+    }
     if (!result || typeof result === 'string') return null;
     const videoTrack = result.media?.track?.find(
       (t: { '@type': string }) => t['@type'] === 'Video'
@@ -785,7 +789,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   // ── 视频控制 ──
 
   const currentFrameRef = useRef(0);
-  const holdPlayingRef = useRef(false);
+  const holdDirection = useRef<-1 | 1 | null>(null);
   const cancelPreview = useRef<() => void>(undefined);
   const reverseRaf = useRef(0);
   const ownedVideoUrl = useRef<string>(undefined);
@@ -800,16 +804,16 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     clipExport.current?.abort();
     cancelPreview.current?.();
     cancelAnimationFrame(reverseRaf.current);
-    holdPlayingRef.current = false;
+    holdDirection.current = null;
   }, [active, cutting, videoSrc]);
   useEffect(() => {
     if (!decoderDead) return;
     cancelPreview.current?.();
     cancelAnimationFrame(reverseRaf.current);
-    if (holdPlayingRef.current && videoRef.current?.paused) {
+    if (holdDirection.current && videoRef.current?.paused) {
       const f = currentFrameRef.current;
       videoRef.current.currentTime = timeline?.midpoint(f) ?? (f + 0.5) / videoFps;
-      holdPlayingRef.current = false;
+      holdDirection.current = null;
     }
     setUseCanvasDisplay(false);
   }, [decoderDead, timeline, videoFps]);
@@ -978,7 +982,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       if (video) video.volume = level;
     }
     setMuteOverride(level === 0);
-    if (video && !video.paused && !holdPlayingRef.current) video.muted = level === 0;
+    if (video && !video.paused && !holdDirection.current) video.muted = level === 0;
   }
 
   // 逐帧时保持媒体暂停，按源帧索引定位，变帧率视频也不会跳帧。
@@ -1001,7 +1005,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
-    if (!video || cropMode || mediaFailed || holdPlayingRef.current) return;
+    if (!video || cropMode || mediaFailed || holdDirection.current) return;
     pendingDragPlayback.current?.abort();
     if (frameMode) {
       if (replay || (!framePlaying && currentFrameRef.current < trimStart)) seekToFrame(trimStart);
@@ -1044,7 +1048,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     setShiftPreview(null);
     firstFramePlay.current = null;
     setFramePlaying(false);
-    holdPlayingRef.current = false;
+    holdDirection.current = null;
     trimDragRef.current = null;
     isDraggingRef.current = false;
     dragPrefetchCenterRef.current = null;
@@ -1530,7 +1534,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   // ── 快捷键 ──
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
-    if (capturing || shiftPreview || cutBusy) return;
+    if (document.hidden || capturing || shiftPreview || cutBusy) return;
     const key = frameShortcutKey(e, cutting);
     if (!key) return;
     if (e.shiftKey && (key === 'arrowleft' || key === 'arrowright')) {
@@ -1550,8 +1554,8 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     if (!frameMode && e.repeat && (frameStep === 1 || frameStep === -1)) {
       e.preventDefault();
       const video = videoRef.current;
-      if (video && !holdPlayingRef.current) {
-        holdPlayingRef.current = true;
+      if (video && !holdDirection.current) {
+        holdDirection.current = frameStep;
         video.muted = true;
         cancelPreview.current?.();
         if (frameStep === -1) {
@@ -1581,7 +1585,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
           let lastTime = performance.now();
           let frameBudget = 0; // 积累未消费的"帧数预算"，防止 floor 截断导致的长期速度偏差
           const stepBack = (now?: number) => {
-            if (!holdPlayingRef.current) {
+            if (!holdDirection.current) {
               console.log(`[StepBack] STOP — hits: ${hitCount}, misses: ${missCount}`);
               return;
             }
@@ -1678,43 +1682,51 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     }
   });
 
-  const onKeyUp = useEffectEvent((e: KeyboardEvent) => {
-    const frameStep = FRAME_STEPS.get(shortcutKey(e));
-    if ((frameStep === 1 || frameStep === -1) && holdPlayingRef.current) {
-      holdPlayingRef.current = false;
-      cancelAnimationFrame(reverseRaf.current);
-      const video = videoRef.current;
-      if (video) {
-        video.pause();
-        video.muted = true;
-        setIsPlaying(false);
+  // The browser can drop keyup when the user switches windows or tabs.
+  const releaseHold = useEffectEvent((e?: KeyboardEvent) => {
+    const frameStep = holdDirection.current;
+    if (!frameStep || (e && FRAME_STEPS.get(shortcutKey(e)) !== frameStep)) return;
+    holdDirection.current = null;
+    cancelAnimationFrame(reverseRaf.current);
+    const video = videoRef.current;
+    if (video) {
+      video.pause();
+      video.muted = true;
+      setIsPlaying(false);
 
-        if (frameStep === -1) {
-          const f = currentFrameRef.current;
-          cancelPreview.current?.();
-          cancelPreview.current = finishFrameHold(video, timeline?.midpoint(f) ?? f / videoFps,
-            () => setUseCanvasDisplay(false));
-        } else {
-          const f = Math.min(sourceEnd, timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps));
-          currentFrameRef.current = f;
-          setCurrentFrame(f);
-        }
+      if (frameStep === -1) {
+        const f = currentFrameRef.current;
+        cancelPreview.current?.();
+        cancelPreview.current = finishFrameHold(video, timeline?.midpoint(f) ?? f / videoFps,
+          () => setUseCanvasDisplay(false));
+      } else {
+        const f = Math.min(sourceEnd, timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps));
+        currentFrameRef.current = f;
+        setCurrentFrame(f);
+      }
 
-        // 触发 prefetch 以备下次后退
-        if (frameBufferReady) {
-          prefetch(currentFrameRef.current, 30);
-        }
+      // 触发 prefetch 以备下次后退
+      if (frameBufferReady) {
+        prefetch(currentFrameRef.current, 30);
       }
     }
   });
 
   useEffect(() => {
     if (!active) return;
+    const onBlur = () => releaseHold();
+    const onVisibilityChange = () => {
+      if (document.hidden) releaseHold();
+    };
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('keyup', releaseHold);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keyup', releaseHold);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [active]);
 
@@ -1983,11 +1995,11 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   // 后台热身预取:暂停状态下,debounce 500ms 后解码当前帧后方的帧,
   // 这样按 A 倒退时第一帧立即命中缓存,避免首次延迟
   useEffect(() => {
-    if (!active || !frameBufferReady || isPlaying || holdPlayingRef.current || isDraggingRef.current) return;
+    if (!active || !frameBufferReady || isPlaying || holdDirection.current || isDraggingRef.current) return;
     if (currentFrame <= 0) return;
     const warmupRange = Math.min(120, Math.max(60, Math.round(videoFps)));
     const t = setTimeout(() => {
-      if (holdPlayingRef.current || isDraggingRef.current) return;
+      if (holdDirection.current || isDraggingRef.current) return;
       prefetch(currentFrame, warmupRange, 'backward');
     }, 500);
     return () => clearTimeout(t);

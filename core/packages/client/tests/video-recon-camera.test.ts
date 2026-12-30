@@ -51,6 +51,56 @@ describe('camera reconstruction search', () => {
       }
     });
 
+  it.each(['init failure', 'live worker', 'memory limit', 'end rejection', 'submit exception'])(
+    'replays every cached frame once and closes the known search only after capture ends on %s',
+    async failure => {
+      const update = vi.fn(), finished = vi.fn();
+      const createSearch = vi.fn((config: Parameters<TimerSearchFactory>[0], _publish: Parameters<TimerSearchFactory>[1],
+        error: Parameters<TimerSearchFactory>[2]) => {
+        if (config.infer_scramble && failure === 'init failure') error('worker initialization failed');
+        return {
+          submit: vi.fn((timestamp: number) => {
+            if (config.infer_scramble && failure === 'submit exception' && timestamp === 1.2) throw Error('worker stopped');
+          }),
+          end: vi.fn(async () => {
+            if (config.infer_scramble && failure === 'end rejection') throw Error('worker stopped');
+          }),
+          dispose: vi.fn(),
+        };
+      });
+      const reconstruction = new TimerReconstruction(createSearch, update, finished);
+      reconstruction.start('solve', 'R', 1, 30, false, 0.5, false, true, true);
+      const pose = {} as FittedPose;
+      const captured = { fittedPose: pose } as FrameResult;
+      const submit = (time: number) => reconstruction.submit(time, captured, Promise.resolve(pose));
+      submit(0.8);
+      submit(1.2);
+      const [, , failReverse] = createSearch.mock.calls[0];
+      if (failure === 'live worker') failReverse('The Rust move-search worker stopped');
+      reconstruction.stop('solve', 2, 1);
+      submit(2.2);
+      if (failure !== 'memory limit' && failure !== 'end rejection') {
+        expect(createSearch.mock.results[1].value.end).not.toHaveBeenCalled();
+      }
+      reconstruction.finishThrough(3);
+      if (failure === 'memory limit') failReverse('review_memory_budget');
+      await Promise.resolve();
+      expect(createSearch).toHaveBeenCalledTimes(2);
+      failReverse('delayed worker failure');
+      expect(createSearch).toHaveBeenCalledTimes(2);
+      expect(createSearch.mock.results[0].value.dispose).toHaveBeenCalledOnce();
+      const [config, publish] = createSearch.mock.calls[1];
+      expect(config).toMatchObject({ scramble: 'R', bidirectional: true, turning_start_frame: 1000, source_end_seconds: 3 });
+      expect(config.infer_scramble).toBeUndefined();
+      const retry: ReturnType<typeof createSearch> = createSearch.mock.results[1].value;
+      expect(retry.submit.mock.calls.map(([time]) => time)).toEqual([0.8, 1.2, 2.2]);
+      expect(retry.end).toHaveBeenCalledOnce();
+      publish({ status: 'solved', steps: [{ frame_index: 1200, geometry_option_index: 0, state_moves: ["R'"] }] } as MoveSearchResult, true);
+      expect(update.mock.lastCall?.[1]).toMatchObject({ status: 'solved', moves: ["R'"], frames: 3 });
+      expect(update.mock.calls.some(([, value]) => value.status === 'failed')).toBe(false);
+      expect(finished).toHaveBeenCalledOnce();
+    });
+
   it('reports progress from completed frames for the stopped solve', () => {
     const search = { submit: vi.fn(), end: vi.fn(async () => {}), dispose: vi.fn() };
     const reconstruction = new TimerReconstruction(() => search, vi.fn());

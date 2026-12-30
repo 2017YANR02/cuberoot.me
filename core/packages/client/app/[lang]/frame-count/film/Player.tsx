@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from '@app-foundation/icons/lucide';
+import { ChevronLeft, ChevronRight, Move, Pause, Play, RotateCw } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 import { timecode } from '@/lib/video-recon/engine/solve-range';
 import { framingKey } from '@/lib/video-tools/round/framing';
-import { showHands, simulated } from '@/lib/video-tools/round/simulation';
+import { SIMULATION_ROOM_VOLUME } from '@/lib/video-tools/round/timing';
+import { filmInset, filmLayout, showHands, simulated } from '@/lib/video-tools/round/simulation';
 import { filmCube, type FilmCube } from '@/lib/video-tools/round/cube';
 import { makePainter, type Artwork } from '@/lib/video-tools/round/paint';
 import { bounds, filmTableKey, originalFraming, playbackRange, type Clip, type Project } from '@/lib/video-tools/round/project';
@@ -14,6 +15,7 @@ interface Props {
   art: Artwork;
   index: number;
   edit: (patch: Partial<Clip>) => void;
+  moveInset?: (position: Project['inset']) => void;
   active: boolean;
   disabled: boolean;
   playing: boolean;
@@ -21,26 +23,31 @@ interface Props {
   next: () => void;
 }
 
-export function Player({ project, art, index, edit, active, disabled, playing, play, next }: Props) {
+export function Player({ project, art, index, edit, moveInset, active, disabled, playing, play, next }: Props) {
   const t = useT();
   const clip = project.clips[index];
   const { file, duration, timeline } = clip.source;
   const { start, stop, from, to, length, score, ready } = playing ? playbackRange(project, index) : bounds(clip, index === project.clips.length - 1);
   const paint = useMemo(() => makePainter(project, art), [project, art]);
   const tableKey = filmTableKey(project);
+  const { width, height, landscape } = filmLayout(project);
+  // Keep transient pointer moves out of the project and caption preparation.
+  const [moving, setMoving] = useState<Project['inset']>();
+  const inset = filmInset(moving ?? project.inset);
+  const grab = useRef<{ id: number; dx: number; dy: number; point?: Project['inset'] } | null>(null);
   const [sceneError, setSceneError] = useState(false);
   // A new clock can reuse the notation object. Tie drawing and audio to
   // the exact renderer lifetime, including seeks during an alignment scan.
   const hands = showHands(clip);
   const aligned = clip.replay?.manual?.sync?.view === framingKey(clip);
-  const sceneKey = useMemo(() => ({}), [clip.source, clip.replay, clip.captions, clip.score, clip.stop, hands, aligned, active, tableKey]);
+  const sceneKey = useMemo(() => ({}), [clip.source, clip.replay, clip.captions, clip.score, clip.stop, hands, aligned, active, tableKey, landscape]);
   const [model, setModel] = useState<{ key: object; cube: FilmCube }>();
   useEffect(() => {
     setSceneError(false);
     if (!active || !clip.replay) return;
     const ctrl = new AbortController();
     let instance: FilmCube | undefined;
-    void filmCube(clip, ctrl.signal, tableKey).then(cube => {
+    void filmCube(clip, ctrl.signal, tableKey, landscape).then(cube => {
       if (!cube) return;
       if (ctrl.signal.aborted) { cube.dispose(); return; }
       instance = cube;
@@ -54,6 +61,14 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
   }, [sceneKey]);
   const cube = model?.key === sceneKey ? model.cube : undefined;
   const scene = cube && 'sound' in cube ? cube : undefined;
+  const canMoveInset = landscape && !!scene && !disabled && !!moveInset;
+  useEffect(() => {
+    // A scene swap can remove the captured element before pointerup.
+    if (!canMoveInset) {
+      grab.current = null;
+      setMoving(undefined);
+    }
+  }, [canMoveInset]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
@@ -116,7 +131,7 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
         await audio.resume();
         if (cancelled) return;
         scene.sound(audio, el.currentTime - audio.currentTime, from + length);
-        el.volume = volume * .42;
+        el.volume = volume * SIMULATION_ROOM_VOLUME;
       } catch {
         // Leave the original audio intact if simulated sound is unavailable.
       }
@@ -156,11 +171,11 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
     const el = video.current!;
     const ctx = canvas.current!.getContext('2d');
     if (!ctx || !active) return;
-    const draw = () => { if (el.readyState >= 2) paint(ctx, el, index, time, cube); };
+    const draw = () => { if (el.readyState >= 2) paint(ctx, el, index, time, cube, false, moving); };
     draw();
     el.addEventListener('seeked', draw);
     return () => el.removeEventListener('seeked', draw);
-  }, [paint, time, index, active, loaded, cube]);
+  }, [paint, time, index, active, loaded, cube, moving]);
 
   return <>
     <video playsInline hidden ref={video} preload="auto" muted={project.mute}
@@ -169,19 +184,66 @@ export function Player({ project, art, index, edit, active, disabled, playing, p
       }}
       onLoadedData={() => setLoaded(true)} onPlay={() => setPaused(false)} onPause={() => setPaused(true)}
       onError={() => { setError(true); play(false); }} />
-    <canvas className="rf-canvas" width={540} height={960} ref={canvas}
-      aria-label={t('成片预览', 'Film preview')} data-adjust={adjust}
-      onPointerDown={e => {
-        if (!adjust || disabled) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { x: e.clientX, y: e.clientY, left: clip.x, top: clip.y };
-      }}
-      onPointerMove={e => {
-        const d = drag.current;
-        if (!d || !adjust || disabled) return;
-        const clamp = (v: number) => Math.max(0, Math.min(1, v));
-        edit({ x: clamp(d.left + (d.x - e.clientX) / 180), y: clamp(d.top + (d.y - e.clientY) / 180) });
-      }} onLostPointerCapture={() => { drag.current = null; }} />
+    <div className="rf-preview" data-landscape={landscape}>
+      <canvas className="rf-canvas" width={width / 2} height={height / 2} ref={canvas}
+        aria-label={t('成片预览', 'Film preview')} data-adjust={adjust}
+        onPointerDown={e => {
+          if (!adjust || disabled) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { x: e.clientX, y: e.clientY, left: clip.x, top: clip.y };
+        }}
+        onPointerMove={e => {
+          const d = drag.current;
+          if (!d || !adjust || disabled) return;
+          const clamp = (v: number) => Math.max(0, Math.min(1, v));
+          edit({ x: clamp(d.left + (d.x - e.clientX) / 180), y: clamp(d.top + (d.y - e.clientY) / 180) });
+        }} onLostPointerCapture={() => { drag.current = null; }} />
+      {canMoveInset && <button type="button" className="rf-inset"
+        aria-label={t('移动实拍小窗', 'Move live video')}
+        title={t('拖动或用方向键移动实拍小窗，Home 键复位', 'Drag or use arrow keys to move the live video. Press Home to reset.')}
+        style={{ left: inset.x / width * 100 + '%', top: inset.y / height * 100 + '%',
+          width: inset.width / width * 100 + '%', height: inset.height / height * 100 + '%' }}
+        onPointerDown={e => {
+          if (!e.isPrimary || e.button !== 0 || grab.current) return;
+          const box = e.currentTarget.getBoundingClientRect();
+          grab.current = { id: e.pointerId, dx: e.clientX - box.left, dy: e.clientY - box.top };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={e => {
+          const d = grab.current;
+          if (d?.id !== e.pointerId) return;
+          const box = canvas.current!.getBoundingClientRect();
+          const { x, y } = filmInset({ x: (e.clientX - d.dx - box.left) * width / box.width,
+            y: (e.clientY - d.dy - box.top) * height / box.height });
+          d.point = { x, y };
+          setMoving(d.point);
+        }}
+        onPointerUp={e => {
+          const d = grab.current;
+          if (d?.id === e.pointerId && d.point) moveInset(d.point);
+        }}
+        onLostPointerCapture={e => {
+          if (grab.current?.id !== e.pointerId) return;
+          grab.current = null;
+          setMoving(undefined);
+        }}
+        onKeyDown={e => {
+          const step = e.shiftKey ? 40 : 8;
+          let { x, y } = inset;
+          switch (e.key) {
+            case 'ArrowUp': y -= step; break;
+            case 'ArrowDown': y += step; break;
+            case 'ArrowLeft': x -= step; break;
+            case 'ArrowRight': x += step; break;
+            case 'Home': x = y = 0; break;
+            default: return;
+          }
+          e.preventDefault();
+          const pos = filmInset({ x, y });
+          moveInset({ x: pos.x, y: pos.y });
+        }}><Move size={16} /></button>}
+    </div>
+    {canMoveInset && !playing && <small className="rf-inset-tip">{t('拖动实拍小窗可调整位置', 'Drag the live video to reposition it.')}</small>}
     {hands && waiting && !sceneError && <small role="status">{t('正在准备手指动作…', 'Preparing hand movements…')}</small>}
     {sceneError && <p role="alert">{hands
       ? t('无法生成手指动作，请关闭「显示手指」后重试。', 'Could not animate hands. Turn off Show hands and retry.')

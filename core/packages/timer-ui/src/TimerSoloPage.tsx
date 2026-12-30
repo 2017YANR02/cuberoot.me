@@ -23,7 +23,7 @@ export interface TimerSoloControlsProps {
   method?: ReactNode;
   source?: ReactNode;
   afterSource?: ReactNode;
-  settings?: { label: string; disabled?: boolean; onOpen(): void };
+  settings?: { label: string; disabled?: boolean; onOpen(anchor: HTMLButtonElement): void };
 }
 
 function markPracticeToolbar(selectors: HTMLDivElement | null) {
@@ -49,7 +49,7 @@ export function TimerSoloControls({ project, content, method, source, afterSourc
     {afterSource}
     {settings && <button type="button" className="timer-solo-control settings-popover-trigger" data-no-timer
       aria-label={settings.label} aria-haspopup="dialog" disabled={settings.disabled}
-      onClick={settings.onOpen}><Settings size={18} aria-hidden="true" /></button>}
+      onClick={event => settings.onOpen(event.currentTarget)}><Settings size={18} aria-hidden="true" /></button>}
   </>;
 }
 

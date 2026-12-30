@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { ClearButton } from '@cuberoot/timer-ui/clear-button';
 import { Tooltip } from '@/components/Tooltip';
+import { tabTo } from './_keyboard_focus';
 
 it('waits for a sustained hover, cancels a pending tooltip and opens help immediately on touch click', async () => {
   vi.useFakeTimers();
@@ -64,6 +65,43 @@ it('waits for a sustained hover, cancels a pending tooltip and opens help immedi
   }
 });
 
+it('keeps restored focus quiet and lets a later mouse hover end while the button still has focus', async () => {
+  vi.useFakeTimers();
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(Tooltip, {
+      content: 'Settings',
+      children: props => createElement('button', props, 'Open'),
+    })));
+    const button = host.querySelector('button')!;
+    const tip = () => document.querySelector('[role="tooltip"]');
+    await act(async () => tabTo(button));
+    expect(tip()).not.toBeNull();
+    await act(async () => { button.click(); button.blur(); });
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      button.focus();
+    });
+    expect(document.activeElement).toBe(button);
+    expect(tip()).toBeNull();
+    expect(button.hasAttribute('aria-describedby')).toBe(false);
+
+    await act(async () => { button.blur(); button.focus(); button.click(); });
+    await act(async () => button.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })));
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(tip()?.textContent).toBe('Settings');
+    await act(async () => button.dispatchEvent(new MouseEvent('pointerout', { bubbles: true })));
+    await act(async () => vi.advanceTimersByTime(120));
+    expect(document.activeElement).toBe(button);
+    expect(tip()).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.useRealTimers();
+  }
+});
+
 it('portals outside a clipped glass parent, describes the focused trigger, clamps and dismisses with Escape', async () => {
   const host = document.createElement('div');
   host.style.overflow = 'hidden';
@@ -79,7 +117,7 @@ it('portals outside a clipped glass parent, describes the focused trigger, clamp
     })));
     const button = host.querySelector('button')!;
     vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ left: 389, top: 0, bottom: 36, width: 36 } as DOMRect);
-    await act(async () => button.focus());
+    await act(async () => tabTo(button));
     const tooltip = document.querySelector('[role="tooltip"]')!;
     expect(tooltip.parentElement).toBe(document.body);
     expect(button.getAttribute('aria-describedby')).toBe(tooltip.id);
@@ -88,7 +126,7 @@ it('portals outside a clipped glass parent, describes the focused trigger, clamp
     await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
     expect(document.activeElement).toBe(button);
-    await act(async () => { button.blur(); button.focus(); });
+    await act(async () => { button.blur(); tabTo(button); });
     expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
   } finally {
     await act(async () => root.unmount());
@@ -109,11 +147,11 @@ it('keeps overflow-only labels conditional and portals inside fullscreen content
       children: props => createElement('button', { ...props, type: 'button' }, 'Name'),
     })));
     const button = host.querySelector('button')!;
-    await act(async () => button.focus());
+    await act(async () => tabTo(button));
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
     Object.defineProperty(button, 'scrollWidth', { value: 120 });
     Object.defineProperty(button, 'clientWidth', { value: 60 });
-    await act(async () => { button.blur(); button.focus(); });
+    await act(async () => { button.blur(); tabTo(button); });
     expect(document.querySelector('[role="tooltip"]')?.parentElement).toBe(host);
     await act(async () => document.dispatchEvent(new Event('fullscreenchange')));
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
@@ -133,7 +171,7 @@ it('describes inline clear buttons on focus and leaves the standalone close butt
       await act(async () => root.render(createElement(ClearButton, {
         key: variant, variant, ariaLabel: 'Clear', onClick() {},
       })));
-      await act(async () => host.querySelector('button')!.focus());
+      await act(async () => tabTo(host.querySelector('button')!));
       expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(variant === 'inline' ? 'Clear' : undefined);
     }
   } finally {

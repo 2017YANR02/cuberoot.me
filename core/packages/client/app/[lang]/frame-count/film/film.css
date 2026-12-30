@@ -7,9 +7,18 @@
 .rf p, .rf small, .rf output { color: var(--muted-foreground); }
 .rf-layout { display: grid; grid-template-columns: clamp(330px, var(--rf-width, 46%), 60%) 16px minmax(0,1fr); align-items: start; }
 .rf-view { align-items: center; gap: .6rem; position: sticky; top: .75rem; padding-inline: .5rem; }
-.rf-canvas { width: min(100%, 42dvh); height: auto; max-height: 75dvh; aspect-ratio: 9/16; }
-.rf-canvas[data-adjust="true"] { touch-action: none; cursor: grab; }
-.rf-canvas[data-adjust="true"]:active { cursor: grabbing; }
+.rf-preview { position: relative; width: min(100%, 42dvh); max-height: 75dvh; aspect-ratio: 9/16; }
+.rf-preview[data-landscape="true"] { width: min(100%, 133dvh); aspect-ratio: 16/9; }
+.rf-canvas { display: block; width: 100%; height: 100%; }
+.rf .rf-inset { position: absolute; display: grid; place-items: center; padding: 0; border: 0; background: transparent; user-select: none; }
+.rf-inset svg { opacity: 0; padding: 4px; box-sizing: content-box; border-radius: 50%; color: var(--background); background: var(--foreground); }
+.rf-inset:focus-visible svg { opacity: 1; }
+@media (hover: hover) {
+  .rf-inset-tip { display: none; }
+  .rf-inset:hover:not(:active) svg { opacity: .85; }
+}
+.rf .rf-inset, .rf-canvas[data-adjust="true"] { touch-action: none; cursor: grab; }
+.rf .rf-inset:active, .rf-canvas[data-adjust="true"]:active { cursor: grabbing; }
 .rf .rf-divider { position: relative; inset: auto; width: 100%; align-self: stretch; }
 .rf .rf-divider::after { content: ""; position: absolute; top: 43%; left: 7px; width: 3px; height: 52px; border-radius: 6px; background: var(--border); }
 .rf .rf-divider:is(:hover,:focus-visible)::after { background: var(--primary); }
@@ -63,7 +72,7 @@
   .rf-layout { display: flex; flex-direction: column; gap: .75rem; align-items: stretch; }
   .rf-view { position: static; padding: 0; }
   .rf .rf-divider { display: none; }
-  .rf-canvas { width: min(100%,28dvh); }
+  .rf-preview { width: min(100%,28dvh); }
   .rf-options { padding: .25rem; }
   .video-tools-page .fc-header .site-segment-label > svg { display: none; }
   .rf-row { gap: .15rem; }

@@ -49,6 +49,10 @@
 .roux-topbar-spacer {
   flex: 1 1 auto;
 }
+.roux-topbar-actions .roux-icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
 .roux-topbar-actions {
   display: flex;
   align-items: center;

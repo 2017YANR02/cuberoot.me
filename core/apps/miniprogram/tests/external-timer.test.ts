@@ -223,7 +223,10 @@ describe('native bluetooth timer recovery', () => {
 });
 
 describe('Stackmat recorder lifecycle', () => {
-  it('uses Douyin PCM, keeps the attempt across the recording limit, and saves an observed stop once', async () => {
+  it.each([
+    ['douyin', 'tt', 60_000, 'pcm'],
+    ['wechat', 'wx', 600_000, 'PCM'],
+  ] as const)('keeps a %s attempt across the recording limit and saves an observed stop once', async (target, api, duration, format) => {
     vi.resetModules();
     vi.useFakeTimers();
     const listeners: {
@@ -232,7 +235,7 @@ describe('Stackmat recorder lifecycle', () => {
       frame?: (result: { frameBuffer: ArrayBuffer }) => void;
     } = {};
     const recorder = {
-      start: vi.fn(() => listeners.start?.()), stop: vi.fn(() => listeners.stop?.({ duration: 60_000 })),
+      start: vi.fn(() => listeners.start?.()), stop: vi.fn(() => listeners.stop?.({ duration })),
       onStart(fn: NonNullable<typeof listeners.start>) { listeners.start = fn; },
       onStop(fn: NonNullable<typeof listeners.stop>) { listeners.stop = fn; },
       onFrameRecorded(fn: NonNullable<typeof listeners.frame>) { listeners.frame = fn; },
@@ -250,16 +253,20 @@ describe('Stackmat recorder lifecycle', () => {
     timer.setManualScrambles('R U\nR2 U2');
     const onStackmatSnapshot = vi.fn();
     const onStackmatError = vi.fn();
-    vi.stubGlobal('__MINI_PROGRAM_TARGET__', 'douyin');
-    vi.stubGlobal('tt', { ...storage, getRecorderManager: () => recorder });
+    vi.stubGlobal('__MINI_PROGRAM_TARGET__', target);
+    vi.stubGlobal(api, { ...storage, getRecorderManager: () => recorder });
     const { startExternalTimer, disconnectExternalTimer } = await import('../src/lib/external-timer/session');
     try {
       await startExternalTimer('', 'stackmat-mic', timer.receiveExternal, { onStackmatSnapshot, onStackmatError });
-      expect(recorder.start).toHaveBeenCalledWith({ format: 'pcm', sampleRate: 44100, numberOfChannels: 1, encodeBitRate: 128000, frameSize: 1, duration: 60000 });
+      expect(recorder.start).toHaveBeenCalledWith({
+        format, sampleRate: 44100, numberOfChannels: 1, frameSize: 1, duration,
+        ...(target === 'douyin' ? { encodeBitRate: 128000 } : { audioSource: 'auto' }),
+      });
       expect(timer.externalKind).toBe('stackmat-mic');
       playback('S', 12_000);
       expect(timer.state.phase).toBe('running');
-      listeners.stop?.({ duration: 60_000 });
+      await vi.advanceTimersByTimeAsync(duration);
+      listeners.stop?.({ duration });
       await vi.advanceTimersByTimeAsync(0);
       expect(recorder.start).toHaveBeenCalledTimes(2);
       expect(timer.externalConnected).toBe(true);
@@ -276,7 +283,7 @@ describe('Stackmat recorder lifecycle', () => {
     } finally { await disconnectExternalTimer(); timer.dispose(); vi.unstubAllGlobals(); vi.useRealTimers(); }
   });
 
-  it('uses PCM only, stops on cancellation and ignores late audio', async () => {
+  it.each(['pause', 'interruption', 'early stop'])('does not renew WeChat recording after %s', async reason => {
     vi.resetModules();
     const callbacks: Record<string, (...args: never[]) => void> = {};
     const start = vi.fn(() => callbacks.start());
@@ -300,9 +307,11 @@ describe('Stackmat recorder lifecycle', () => {
       callbacks.frame({ frameBuffer: new ArrayBuffer(1024) } as never);
       expect(onEvent).not.toHaveBeenCalled();
       const reconnected = await connectNativeStackmat({ onEvent, onDisconnect });
-      callbacks.pause();
+      if (reason === 'early stop') callbacks.stop({ duration: 60_000 } as never);
+      else callbacks[reason]();
       expect(onDisconnect).toHaveBeenCalledOnce();
-      expect(stop).toHaveBeenCalledTimes(2);
+      expect(stop).toHaveBeenCalledTimes(reason === 'early stop' ? 1 : 2);
+      expect(start).toHaveBeenCalledTimes(2);
       await reconnected.disconnect();
     } finally { vi.unstubAllGlobals(); }
   });

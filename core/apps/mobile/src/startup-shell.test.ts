@@ -16,13 +16,16 @@ describe('Mobile startup shell', () => {
     const bootstrap = [...head.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]).join('\n');
     expect(runInNewContext(`
       delete Object.hasOwn;
+      delete Array.prototype.at;
       ${bootstrap}
       const settings = Object.assign(Object.create({ inherited: true }), { precision: 0, hasOwnProperty: null });
       Object.hasOwn(settings, 'precision') && !Object.hasOwn(settings, 'inherited')
         && Object.hasOwn({ [Symbol.iterator]: 1 }, Symbol.iterator)
         && !Object.keys(Object).includes('hasOwn')
+        && [1, 2, 3].at(-1) === 3 && [].at(-1) === undefined
+        && [1].at(-2) === undefined && !Object.keys(Array.prototype).includes('at')
     `)).toBe(true);
-    expect(runInNewContext(`const original = Object.hasOwn; ${bootstrap}\nObject.hasOwn === original`)).toBe(true);
+    expect(runInNewContext(`const original = Object.hasOwn, at = Array.prototype.at; ${bootstrap}\nObject.hasOwn === original && Array.prototype.at === at`)).toBe(true);
   });
 
   it('keeps the static launch mark while the native host prepares the timer', () => {

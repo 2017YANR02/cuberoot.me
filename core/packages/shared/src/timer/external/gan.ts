@@ -53,10 +53,18 @@ export const GAN_TIMER_STATE_CHAR = '0000fff5-0000-1000-8000-00805f9b34fb';
 /** Name prefixes csTimer registers for the GAN timer (gantimer.js:116). */
 export const GAN_TIMER_NAME_PREFIXES = ['GAN', 'Gan', 'gan'] as const;
 
-/** The broad GAN v2 name prefix also matches timers. Without a GATT probe,
- * only explicit timer advertisements can safely enter the timer picker. */
+/** Native lists filter by case-insensitive prefix before selection. A bare GAN
+ * prefix would also admit smart cubes. Keep these names and the final check in sync. */
+const separators = ['', '-', ' ', '_'];
+export const GAN_TIMER_PICKER_PREFIXES: readonly string[] = separators.flatMap(separator => [
+  'GAN' + separator + 'ST',
+  'GAN' + separator + 'TIMER',
+  ...separators.map(inner => 'GAN' + separator + 'SMART' + inner + 'TIMER'),
+]);
+
 export function matchesGanTimerName(name: string | undefined): boolean {
-  return /^gan[-\s_]?(?:st|(?:smart[-\s_]?)?timer)/i.test(name?.trim() ?? '');
+  const normalized = name?.trim().toUpperCase().replace(/\s/g, ' ') ?? '';
+  return GAN_TIMER_PICKER_PREFIXES.some(prefix => normalized.startsWith(prefix));
 }
 
 const GAN_TIMER_MAGIC = 0xfe;

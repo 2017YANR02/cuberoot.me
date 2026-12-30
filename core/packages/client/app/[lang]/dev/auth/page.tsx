@@ -82,7 +82,7 @@ export default function AuthFlowPage() {
           </div>
           <div id="mini">
             <dt id="mini-title">{t('微信和抖音小程序', 'WeChat and Douyin Mini Programs')}</dt>
-            <dd>{t('在「我的」登录或管理账号。在微信工具中遇到手机号验证或账号绑定提示时，可以前往「我的」完成，再返回原工具。抖音小程序登录前会提示阅读并同意用户协议和隐私政策。已有 CubeRoot 账号时，按提示验证原账号即可继续使用已有资料。', 'Open My account to sign in or manage your account. If a WeChat tool asks for phone verification or account linking, complete it in My account and return to the tool. Douyin prompts you to review and accept the User Agreement and Privacy Policy before signing in. If you already have a CubeRoot account, follow the prompts to verify it and keep using its data.')}</dd>
+            <dd>{t('在「我的」阅读《用户协议》和《隐私政策》，勾选同意或在弹窗中确认后登录。微信小程序中的工具需要登录时，会引导你到「我的」，登录后返回原工具。手机号快捷登录需要单独授权，也可选择其他方式登录原账号。', 'In Me, review the User Agreement and Privacy Policy. Select the checkbox or confirm in the dialog to sign in. When a WeChat Mini Program tool requires sign-in, it takes you to Me and brings you back afterward. Quick phone sign-in requires separate permission. You can also use another method to sign in to your existing account.')}</dd>
           </div>
         </dl>
         <p>{t('登录方式因平台而异，以当前页面显示的选项为准。', 'Sign-in options vary by platform. Use the options shown on your current screen.')}</p>

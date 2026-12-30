@@ -6,7 +6,7 @@ import { tr } from '../i18n';
 import type { BleAbortSignal } from '../smart-cube/ble-api';
 
 const SAMPLE_RATE = 44_100;
-const DOUYIN_AUDIO_DURATION = 60_000;
+const RECORDING_LIMIT_MS = { douyin: 60_000, wechat: 600_000 };
 type DouyinRecorderStart = (options: Omit<WechatMiniprogram.RecorderManagerStartOption, 'format'> & { format: 'pcm' }) => void;
 
 export function nativeStackmatError(error: unknown): string {
@@ -113,6 +113,7 @@ export async function connectNativeStackmat(options: {
   onDisconnect(error?: Error): void;
 }): Promise<{ deviceName: string; disconnect(): Promise<void> }> {
   const douyin = isDouyinMiniProgram();
+  const duration = douyin ? RECORDING_LIMIT_MS.douyin : RECORDING_LIMIT_MS.wechat;
   if (recorderStopping) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try { await Promise.race([recorderStopping, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('RECORDER_STILL_STOPPING')), RECORDER_STOP_TIMEOUT_MS + 500); })]); }
@@ -159,11 +160,11 @@ export async function connectNativeStackmat(options: {
       if (recorderStopping === stopping) clearRecorderOwner();
     }
   };
-  const onStop = (interrupted: boolean, duration?: number): void => {
+  const onStop = (interrupted: boolean, recordedMs?: number): void => {
     if (!interrupted) requested = false;
     if (closed) return;
-    const elapsed = duration ?? Date.now() - startedAt;
-    if (douyin && !interrupted && started && elapsed >= DOUYIN_AUDIO_DURATION - 500) {
+    const elapsed = recordedMs ?? Date.now() - startedAt;
+    if (!interrupted && started && elapsed >= duration - 500) {
       started = false;
       clearTimeout(frameTimer);
       recorderCallbacks = callbacks;
@@ -209,9 +210,9 @@ export async function connectNativeStackmat(options: {
       if (douyin) {
         // The native Typings model WeChat's uppercase PCM option.
         const start = recorder.start as unknown as DouyinRecorderStart;
-        start.call(recorder, { format: 'pcm', sampleRate: SAMPLE_RATE, numberOfChannels: 1, encodeBitRate: 128_000, frameSize: 1, duration: DOUYIN_AUDIO_DURATION });
+        start.call(recorder, { format: 'pcm', sampleRate: SAMPLE_RATE, numberOfChannels: 1, encodeBitRate: 128_000, frameSize: 1, duration });
       } else {
-        recorder.start({ format: 'PCM', sampleRate: SAMPLE_RATE, numberOfChannels: 1, frameSize: 1, duration: 600_000, audioSource: 'auto' });
+        recorder.start({ format: 'PCM', sampleRate: SAMPLE_RATE, numberOfChannels: 1, frameSize: 1, duration, audioSource: 'auto' });
       }
     } catch (error) {
       requested = false;

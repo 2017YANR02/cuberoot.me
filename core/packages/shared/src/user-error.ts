@@ -144,9 +144,21 @@ export function formatBluetoothError(
     return pick({ zh: '已取消选择设备。', en: 'Device selection cancelled.' }, language);
   }
 
-  const { name, message, stage } = extractErrorInfo(err);
+  const { name, message, stage, code } = extractErrorInfo(err);
   const lower = `${name} ${message}`.toLowerCase();
 
+  if (code === 'BLUETOOTH_PERMISSION_DENIED') {
+    return pick({
+      zh: '请在系统设置中允许此应用访问附近设备。Android 8 至 11 请允许位置权限并开启定位，再重试。',
+      en: 'Allow Nearby devices in app settings. On Android 8–11, grant location access and turn on Location, then try again.',
+    }, language);
+  }
+  if (code === 'LOCATION_DISABLED') {
+    return pick({
+      zh: '请在系统设置中开启定位，再重新扫描蓝牙设备。',
+      en: 'Turn on Location in system settings, then scan for Bluetooth devices again.',
+    }, language);
+  }
   if (lower.includes('smart cube already in use')) {
     return pick({ zh: '这颗智能魔方已被使用。', en: 'This smart cube is already in use.' }, language);
   }

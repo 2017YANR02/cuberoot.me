@@ -267,6 +267,13 @@
   border-radius: 14px;
   padding: 20px;
 }
+.bld-float-dialog { overflow-y: auto; }
+.bld-float-actions .bld-btn,
+.bld-float-dialog .bld-modal-close,
+.bld-float-dialog .bld-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
 .bld-modal-header {
   display: flex;
   align-items: center;

@@ -1,9 +1,9 @@
-export const TIMER_CROSS_DEFAULT_COLORS = 'WY';
-
-// Older installs persisted the six-colour default even without a filter.
-export function timerCrossColors(colors?: string, active?: boolean, steps?: readonly number[]) {
-  return !colors || (colors === 'BGORWY' && !active && !steps?.length) ? TIMER_CROSS_DEFAULT_COLORS : colors;
-}
+import {
+  DEFAULT_TIMER_RANDOM_DIFFICULTY_SETTINGS, timerRandomDifficultyStagesOf, timerRandomDifficultyUiModel,
+  type TimerRandomDifficultySettings,
+} from './random-difficulty';
+import { DEFAULT_TIMER_COLOR_SUBSET } from './color-subsets';
+import { timerInclusiveRange, type TimerWcaDifficultySettings } from './wca-difficulty';
 
 /** Breakpoints are in optimal moves, independent of the current scramble source.
  * Keep at least one drawable depth per tier when the generator has gaps. */
@@ -16,17 +16,54 @@ export const TIMER_CROSS_STAGES = [
 ] as const;
 export const TIMER_CROSS_LEVELS = [
   { id: 'easy', zh: '简单', en: 'Easy' },
-  { id: 'medium', zh: '适中', en: 'Moderate' },
+  { id: 'medium', zh: '适中', en: 'Medium' },
   { id: 'hard', zh: '困难', en: 'Hard' },
 ] as const;
-export const TIMER_CROSS_WCA_NOTICE = { zh: '应用后切换到真题', en: 'Applying switches to WCA scrambles' };
 export type TimerCrossLevel = typeof TIMER_CROSS_LEVELS[number]['id'];
-export function timerCrossStage(stage: string) {
-  return TIMER_CROSS_STAGES.find(item => item.id === stage) ?? TIMER_CROSS_STAGES[0];
+type Stage = typeof TIMER_CROSS_STAGES[number]['id'];
+export interface QuickCrossSelection {
+  colors: string;
+  stage: Stage;
+  level: TimerCrossLevel | null;
+}
+export type QuickCrossChange =
+  | { source: 'random'; settings: TimerRandomDifficultySettings & { genByStepsOn: false } }
+  | { source: 'wca'; settings: Pick<TimerWcaDifficultySettings, 'wcaDifficultyOn' | 'wcaDiffStage' | 'wcaDiffVariant' | 'wcaDiffColors' | 'wcaDiffSteps'> & { wcaScrambleMode: 'date' } };
+
+function allowedDepths(stage: Stage, colors: string) {
+  if (!timerRandomDifficultyStagesOf('std').includes(stage)) return undefined;
+  return timerRandomDifficultyUiModel({
+    ...DEFAULT_TIMER_RANDOM_DIFFICULTY_SETTINGS, genDiffOn: true, genDiffStage: stage, genDiffColors: colors,
+  }).allowed;
 }
 
-export function timerCrossRange(stage: string, level: TimerCrossLevel, allowed?: readonly number[]): [number, number] {
-  const { easy, medium } = timerCrossStage(stage);
+export function quickCrossSelection(source: string, saved: TimerWcaDifficultySettings & TimerRandomDifficultySettings): QuickCrossSelection {
+  const wca = source === 'wca';
+  const active = wca ? saved.wcaDifficultyOn && saved.wcaDiffVariant === 'std'
+    : source === 'random' && saved.genDiffOn && saved.genDiffVariant === 'std';
+  const stage = TIMER_CROSS_STAGES.find(item => item.id === (wca ? saved.wcaDiffStage : saved.genDiffStage))?.id;
+  if (!active || !stage) return { stage: 'cross', colors: DEFAULT_TIMER_COLOR_SUBSET, level: null };
+  const colors = wca ? saved.wcaDiffColors : saved.genDiffColors;
+  const steps = wca ? saved.wcaDiffSteps : saved.genDiffSteps;
+  return { stage, colors, level: timerCrossLevel(stage, steps, wca ? undefined : allowedDepths(stage, colors)) };
+}
+
+// The generator stops at XXC. The WCA index also supports XXXC and XXXXC.
+export function quickCrossChange({ stage, colors }: QuickCrossSelection, level: TimerCrossLevel, source: string): QuickCrossChange {
+  const allowed = source === 'wca' ? undefined : allowedDepths(stage, colors);
+  const steps = timerInclusiveRange(...timerCrossRange(stage, level, allowed));
+  if (!allowed) return { source: 'wca', settings: {
+    wcaScrambleMode: 'date', wcaDifficultyOn: true, wcaDiffVariant: 'std',
+    wcaDiffStage: stage, wcaDiffColors: colors, wcaDiffSteps: steps,
+  } };
+  return { source: 'random', settings: {
+    ...DEFAULT_TIMER_RANDOM_DIFFICULTY_SETTINGS, genByStepsOn: false, genDiffOn: true,
+    genDiffStage: stage, genDiffColors: colors, genDiffSteps: steps,
+  } };
+}
+
+function timerCrossRange(stage: Stage, level: TimerCrossLevel, allowed?: readonly number[]): [number, number] {
+  const { easy, medium } = TIMER_CROSS_STAGES.find(item => item.id === stage)!;
   const steps = allowed?.length ? allowed : Array.from({ length: 21 }, (_, i) => i);
   const last = steps.length - 1;
   const first = Math.max(0, Math.min(last - 2, steps.filter(n => n <= easy).length - 1));
@@ -37,7 +74,7 @@ export function timerCrossRange(stage: string, level: TimerCrossLevel, allowed?:
   return [steps[first + 1], steps[second]];
 }
 
-export function timerCrossLevel(stage: string, steps: readonly number[], allowed?: readonly number[]): TimerCrossLevel {
+function timerCrossLevel(stage: Stage, steps: readonly number[], allowed?: readonly number[]): TimerCrossLevel {
   if (!steps.length) return 'medium';
   const [lo, hi] = timerCrossRange(stage, 'medium', allowed);
   return steps[0] > hi ? 'hard' : steps[steps.length - 1] < lo ? 'easy' : 'medium';

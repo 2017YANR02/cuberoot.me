@@ -67,12 +67,9 @@ export abstract class BlockTrainerStateM extends AbstractStateM {
             let level = Math.min(...solvers.map(solver => premoves.map(pm => 
                     CachedSolver.get(solver).solve(cube.apply(pm), 0, this.solverR, 1)[0].moves.length)).flat())
             if (this.checkLevelConstraint(level)) {
-                //TODO: add debug mode
-                console.debug(`generated random state after ${i+1} tries.`)
                 return {cube, solvers, ssolver}
             }
         }
-        console.log(`failed to generate random state after ${this.levelMaxAttempt} tries`)
         return {...this.getRandomAnyLevel(), failed: true}
     }
 

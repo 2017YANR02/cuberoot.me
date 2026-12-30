@@ -439,12 +439,27 @@ body .timing-surface .timer-display input.timer-manual-input:invalid { border-bo
 }
 
 /* Relative offsets keep each region's space in the layout when it moves. */
-.timing-surface--solo :is(.training-scramble-status, .scramble-text, .scramble-src-row, .timer-display-wrap, .timing-surface-cube-frame) {
+.timing-surface--solo :is(.training-scramble-status, .scramble-text, .trainer-case, .scramble-src-row, .timer-display-wrap, .timing-surface-cube-frame) {
   position: relative;
   top: calc(var(--solo-region-offset-y, 0px) * var(--solo-apply-offsets, 1));
 }
+/* A displaced row can extend into the clock grid track. Keep visible
+   controls above the clock's transparent hit area. */
+.timing-surface--solo :is(.scramble-text, .trainer-case, .scramble-src-row) { z-index: 1; }
+.timing-surface--solo {
+  --solo-scramble-shift: max(var(--solo-scramble-min-offset-y, var(--solo-scramble-offset-y, 0px)), var(--solo-scramble-offset-y, 0px));
+}
 .timing-surface--solo :is(.training-scramble-status, .scramble-text) {
-  --solo-region-offset-y: max(var(--solo-scramble-min-offset-y, var(--solo-scramble-offset-y, 0px)), var(--solo-scramble-offset-y, 0px));
+  --solo-region-offset-y: var(--solo-scramble-shift);
+}
+/* Keep the independent hint between the last move and the clock even if the
+   saved offsets came from a different scramble or a wider viewport. */
+.timing-surface--solo .trainer-case {
+  --hint-gap: max(8px, var(--solo-hint-gap, 16px));
+  --hint-clock-gap: var(--solo-timer-gap, 20px);
+  --solo-region-offset-y: max(var(--solo-hint-offset-y, 0px), calc(var(--solo-scramble-shift) - var(--hint-gap) + 4px));
+  margin-top: calc(var(--hint-gap) - 8px);
+  margin-bottom: max(0px, calc((var(--solo-region-offset-y) - var(--solo-timer-offset-y, 0px) - var(--hint-clock-gap)) * var(--solo-apply-offsets, 1)));
 }
 .timing-surface--solo .scramble-src-row { --solo-region-offset-y: var(--solo-source-offset-y, 0px); }
 .timing-surface--solo .timer-display-wrap { --solo-region-offset-y: var(--solo-timer-offset-y, 0px); }
@@ -596,7 +611,7 @@ body .timing-surface .timer-display input.timer-manual-input:invalid { border-bo
     }
     .timer-workspace.timer-workspace[data-fit-viewport] .timing-surface-sub { flex: 0 0 auto; height: auto; max-height: none; }
     .timer-workspace.timer-workspace[data-fit-viewport] .scramble-src-row { margin-top: calc(min(var(--solo-source-gap, 16px), 4px) - 8px); }
-    .timer-workspace.timer-workspace[data-fit-viewport] .trainer-case { margin-top: 0; }
+    .timer-workspace.timer-workspace[data-fit-viewport] .trainer-case { --hint-gap: 8px; --hint-clock-gap: min(var(--solo-timer-gap, 20px), 4px); }
     .timer-workspace.timer-workspace[data-fit-viewport] .timing-surface-cube-frame { flex-shrink: 0; --timer-cube-h: clamp(36px, 12vh, 72px); }
     /* A single preview moves into the footer, so long content scrolls in
        normal flow and can never run underneath a fixed corner image. */
@@ -644,7 +659,7 @@ body .timing-surface .timer-display input.timer-manual-input:invalid { border-bo
     }
     .timer-workspace.timer-workspace[data-fit-viewport] .timing-surface-sub { flex: 0 0 auto; height: auto; max-height: none; }
     .timer-workspace.timer-workspace[data-fit-viewport] .scramble-src-row { margin-top: calc(min(var(--solo-source-gap, 16px), 4px) - 8px); }
-    .timer-workspace.timer-workspace[data-fit-viewport] .trainer-case { margin-top: 0; }
+    .timer-workspace.timer-workspace[data-fit-viewport] .trainer-case { --hint-gap: 8px; --hint-clock-gap: min(var(--solo-timer-gap, 20px), 4px); }
     .timer-workspace.timer-workspace[data-fit-viewport] .timing-surface-cube-frame { flex-shrink: 0; --timer-cube-h: clamp(36px, 18cqh, 72px); }
     /* A single preview moves into the footer, so long content scrolls in
        normal flow and can never run underneath a fixed corner image. */

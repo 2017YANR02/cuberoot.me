@@ -278,10 +278,11 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
   type SubsetTriple = { sowr: SorMetricCell | null; socr: SorMetricCell | null; sonr: SorMetricCell | null };
   const [subset, setSubset] = useState<{ single: SubsetTriple | null; average: SubsetTriple | null } | null>(null);
   const [subsetLoading, setSubsetLoading] = useState(false);
-  const [subsetTimedOut, setSubsetTimedOut] = useState(false);
+  const [subsetError, setSubsetError] = useState<'timeout' | 'failed' | null>(null);
+  const [subsetRetry, setSubsetRetry] = useState(0);
   useEffect(() => {
     setSubset(null);
-    setSubsetTimedOut(false);
+    setSubsetError(null);
     if (historical || selEvents.size < 2) { setSubsetLoading(false); return; }
     setSubsetLoading(true);
     const ctrl = new AbortController();
@@ -291,10 +292,10 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
       timer = setTimeout(() => {
         ctrl.abort();
         setSubsetLoading(false);
-        setSubsetTimedOut(true);
+        setSubsetError('timeout');
       }, 20000);
       Promise.all([false, true].map(avg =>
-        fetchPersonSubset(wcaId, events, avg, ctrl.signal).catch(() => null),
+        fetchPersonSubset(wcaId, events, avg, ctrl.signal),
       )).then(([s, a]) => {
         if (ctrl.signal.aborted) return;
         setSubset({
@@ -302,10 +303,15 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
           average: a && a.sowr ? { sowr: a.sowr, socr: a.socr, sonr: a.sonr } : null,
         });
         setSubsetLoading(false);
+      }).catch(() => {
+        if (ctrl.signal.aborted) return;
+        ctrl.abort();
+        setSubsetLoading(false);
+        setSubsetError('failed');
       }).finally(() => clearTimeout(timer));
     }, 450);
     return () => { clearTimeout(debounce); clearTimeout(timer); ctrl.abort(); };
-  }, [selEvents, wcaId, historical]);
+  }, [selEvents, wcaId, historical, subsetRetry]);
 
   // 现算进度(无真实 sub-progress,按经过时间渐近到 95%,结果到了 pending 转 false 自然补满消失)
   const [calc, setCalc] = useState<{ pct: number; secs: number } | null>(null);
@@ -391,10 +397,15 @@ function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, in
       {!historical && selEvents.size > 1 && (() => {
         // 自选组合三行:与上方主行同构(SoWR/SoCR/SoNR 各一行,列对齐),person-subset 现算;
         // socr 在 ranks_continent 灌数据前为 null(该行留 —,stats 管道跑完自动点亮)
-        if (subsetTimedOut) return (
+        if (subsetError) return (
           <tr className="wp-sor-row wp-sor-custom">
             <td colSpan={showPodium ? 13 : 10}>
-              <span role="status">{t('自选排名计算超时，请重新选择项目。', 'Custom ranking timed out. Reselect events to retry.')}</span>
+              <span role="alert">{subsetError === 'timeout'
+                ? t('自选排名计算超时', 'Custom ranking timed out')
+                : t('自选排名加载失败', 'Failed to load custom ranking')}</span>
+              <button type="button" className="wp-retry-btn" onClick={() => setSubsetRetry(n => n + 1)}>
+                {t('重试', 'Retry')}
+              </button>
               <ClearButton variant="standalone" onClick={onClearSel} title={t('清除所选项目', 'Clear selection')} />
             </td>
           </tr>

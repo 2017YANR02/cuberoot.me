@@ -48,8 +48,8 @@ export function editedCaptionCues(solution: string, recorded: CaptionCue[] | und
   if (!recorded || rows.length !== recorded.length) return rows;
   return recorded.map((cue, i) => {
     const text = rows[i].text;
-    const old = findTokenPositions(cue.text);
-    const next = findTokenPositions(text);
+    const old = captionTokens(cue.text);
+    const next = captionTokens(text);
     if (!cue.marks || old.length === next.length) return { ...cue, text };
     // After an insertion/deletion keep the measured marks on unchanged ends.
     let head = 0, tail = 0;
@@ -105,9 +105,14 @@ export function pasteBoundaries(input: string, cues: CaptionCue[], duration: num
   return cues.map((cue, i) => ({ ...cue, start: times[i], end: times[i + 1] }));
 }
 
+// Timing follows playback order. Highlighting still uses the original text offsets.
+function captionTokens(text: string) {
+  const expanded = /\)\d/.test(text.split('//')[0]) ? reconPlaybackTokenPositions(text) : [];
+  return expanded.length ? expanded : findTokenPositions(text);
+}
+
 export function captionTurns(cue: CaptionCue) {
-  const expanded = /\)\d/.test(cue.text.split('//')[0]) ? reconPlaybackTokenPositions(cue.text) : [];
-  const tokens = expanded.length ? expanded : findTokenPositions(cue.text);
+  const tokens = captionTokens(cue.text);
   return tokens.map((token, i) => {
     const mark = cue.marks?.[i], next = cue.marks?.[i + 1];
     return { ...token, from: mark?.start ?? NaN, to: mark ? Math.min(cue.end, mark.end ?? next?.start ?? (i === tokens.length - 1 ? cue.end : mark.start + .001)) : NaN,

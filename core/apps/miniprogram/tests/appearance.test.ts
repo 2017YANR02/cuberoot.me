@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NATIVE_APPEARANCE_TOKENS, decodeNativeAppearance, type NativeAppearance } from '@cuberoot/shared/appearance';
+import { DEFAULT_APPEARANCE_PREFERENCES, HOME_BACKGROUNDS, NATIVE_APPEARANCE_TOKENS, decodeNativeAppearance, type NativeAppearance } from '@cuberoot/shared/appearance';
 
 function appearance(): NativeAppearance {
   return { type: 'cuberoot:appearance', scheme: 'dark', followSystem: false,
@@ -79,6 +79,40 @@ describe('native appearance', () => {
 });
 
 describe('native background inheritance', () => {
+  it.each(['wechat', 'douyin'])('round-trips every shared background in the %s native picker', async target => {
+    const storage = new Map<string, unknown>();
+    vi.stubGlobal('__MINI_PROGRAM_TARGET__', target);
+    vi.stubGlobal(target === 'douyin' ? 'tt' : 'wx', {
+      getStorageSync: (key: string) => storage.get(key),
+      setStorageSync: (key: string, value: unknown) => storage.set(key, value),
+    });
+    const { localAppearanceView, appearanceOptionPatch, saveLocalAppearanceSettings, readLocalAppearanceSettings } =
+      await import('../src/lib/local-appearance-settings');
+    const view = localAppearanceView();
+    expect(view.list.backdrop[view.backdropIndex].value).toBe('transparent');
+    for (const theme of ['light', 'dark'] as const) {
+      const key = theme === 'light' ? 'lightBackground' : 'darkBackground';
+      for (const locale of ['en', 'zh'] as const) {
+        for (const image of ['auto', ...HOME_BACKGROUNDS.map(scene => scene.id)] as const) {
+          const initial = { ...DEFAULT_APPEARANCE_PREFERENCES, locale, theme, [key]: image };
+          expect(saveLocalAppearanceSettings(initial)).toBe(true);
+          for (const mode of ['none', 'transparent', 'auto'] as const) {
+            const before = localAppearanceView();
+            const patch = appearanceOptionPatch('backdrop', before.list.backdrop.findIndex(item => item.value === mode));
+            expect(saveLocalAppearanceSettings({ ...readLocalAppearanceSettings(), ...patch })).toBe(true);
+            expect(readLocalAppearanceSettings()[key]).toBe(mode === 'auto' ? image : mode);
+            const current = localAppearanceView();
+            expect(current.list.backdrop[current.backdropIndex].value).toBe(mode);
+            expect(current.scenes).toHaveLength(mode === 'auto' ? HOME_BACKGROUNDS.length : 0);
+            if (mode === 'transparent') {
+              expect(current.list.backdrop[current.backdropIndex].label).toBe({ zh: '动态背景', en: 'Dynamic' }[locale]);
+            }
+          }
+        }
+      }
+    }
+  });
+
   it('preserves old messages and rejects invalid background metadata', () => {
     expect(decodeNativeAppearance(appearance())).toEqual(appearance());
     const decoded = decodeNativeAppearance({ ...appearance(), backgrounds: {

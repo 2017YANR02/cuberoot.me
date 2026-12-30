@@ -384,7 +384,6 @@ let alg_generator_from_group = (selector: Selector) => {
 
 let alg_generator_from_cases_exact = (kind: string, activeNames: string[]) => {
     let activeNamesSet = new Set(activeNames)
-    console.log("generating from active caes", activeNamesSet)
     let algs = lookup_algset(kind).filter(c => activeNamesSet.has(c.id) )
     let next = () => {
         if (algs.length === 0) {
@@ -397,8 +396,6 @@ let alg_generator_from_cases_exact = (kind: string, activeNames: string[]) => {
 }
 
 let alg_generator_from_cases_contain = (kind: string, activeNames: string[]) => {
-    let activeNamesSet = new Set(activeNames)
-    console.log("generating from active caes", activeNamesSet)
     let algs = lookup_algset(kind).filter(c => activeNames.some(name => c.id.includes(name)) )
     let next = () => {
         if (algs.length === 0) {

@@ -27,7 +27,7 @@ patchedDependencies:
   '@ffmpeg/ffmpeg@0.12.15': d090b58375aee305ddf5682a64c6ff2ea4397b71a6469fc4f7156fa2863b8d1d
   cubing@0.63.3: 23d8039bb078f9cd4689249dc5bbe1465f67b3568137596a92f02aa91ca29d01
   glisse@1.0.2: eb7ced6ed6ef5fd6cdca51fc71d3ca83423288cbecc20bc28843cc5d70c6397b
-  next@16.4.6: f875e221f7f5ee62851d1067a4459518c2b46a681f248d6d0654fcc54bce4a1b
+  next@16.4.6: a9f4243bfdffa2d3ab2249984145073d9bb4ff186968a97f6c91d6bd3710a24f
   wx-to-tt@0.3.0-beta.3: 111e6a7835324d3221f89b15b1bf005abbaaa6e95272e1c3ba4ad75a80baf537
 
 importers:
@@ -239,6 +239,9 @@ importers:
       '@cuberoot/app-ui':
         specifier: workspace:*
         version: link:../../packages/app-ui
+      '@cuberoot/event-icon':
+        specifier: workspace:*
+        version: link:../../packages/event-icon
       '@cuberoot/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -931,10 +934,10 @@ importers:
         version: 2.3.0
       next:
         specifier: 16.4.6
-        version: 16.4.6(patch_hash=f875e221f7f5ee62851d1067a4459518c2b46a681f248d6d0654fcc54bce4a1b)(@playwright/test@1.65.1)(@types/node@20.19.41)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+        version: 16.4.6(patch_hash=a9f4243bfdffa2d3ab2249984145073d9bb4ff186968a97f6c91d6bd3710a24f)(@playwright/test@1.65.1)(@types/node@20.19.41)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       nuqs:
         specifier: ^2.8.9
-        version: 2.8.9(next@16.4.6(patch_hash=f875e221f7f5ee62851d1067a4459518c2b46a681f248d6d0654fcc54bce4a1b)(@playwright/test@1.65.1)(@types/node@20.19.41)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)
+        version: 2.8.9(next@16.4.6(patch_hash=a9f4243bfdffa2d3ab2249984145073d9bb4ff186968a97f6c91d6bd3710a24f)(@playwright/test@1.65.1)(@types/node@20.19.41)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)
       onnxruntime-web:
         specifier: 1.23.2
         version: 1.23.2
@@ -1314,7 +1317,7 @@ importers:
         version: 2.21.0(@types/dom-mediacapture-record@1.0.22)
       nuqs:
         specifier: ^2.8.9
-        version: 2.8.9(next@16.4.6(patch_hash=f875e221f7f5ee62851d1067a4459518c2b46a681f248d6d0654fcc54bce4a1b)(@playwright/test@1.65.1)(@types/node@25.5.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)
+        version: 2.8.9(next@16.4.6(patch_hash=a9f4243bfdffa2d3ab2249984145073d9bb4ff186968a97f6c91d6bd3710a24f)(@playwright/test@1.65.1)(@types/node@25.5.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)
       react:
         specifier: 19.2.4
         version: 19.2.4
@@ -11393,7 +11396,7 @@ snapshots:
     dependencies:
       content-type: 2.1.0
 
-  next@16.4.6(patch_hash=f875e221f7f5ee62851d1067a4459518c2b46a681f248d6d0654fcc54bce4a1b)(@playwright/test@1.65.1)(@types/node@20.19.41)(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
+  next@16.4.6(patch_hash=a9f4243bfdffa2d3ab2249984145073d9bb4ff186968a97f6c91d6bd3710a24f)(@playwright/test@1.65.1)(@types/node@20.19.41)(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
     dependencies:
       '@next/env': 16.4.6
       '@swc/helpers': 0.5.23
@@ -11419,7 +11422,7 @@ snapshots:
       - '@types/node'
       - babel-plugin-macros
 
-  next@16.4.6(patch_hash=f875e221f7f5ee62851d1067a4459518c2b46a681f248d6d0654fcc54bce4a1b)(@playwright/test@1.65.1)(@types/node@25.5.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
+  next@16.4.6(patch_hash=a9f4243bfdffa2d3ab2249984145073d9bb4ff186968a97f6c91d6bd3710a24f)(@playwright/test@1.65.1)(@types/node@25.5.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
     dependencies:
       '@next/env': 16.4.6
       '@swc/helpers': 0.5.23
@@ -11466,19 +11469,19 @@ snapshots:
     dependencies:
       boolbase: 1.0.0
 
-  nuqs@2.8.9(next@16.4.6(patch_hash=f875e221f7f5ee62851d1067a4459518c2b46a681f248d6d0654fcc54bce4a1b)(@playwright/test@1.65.1)(@types/node@20.19.41)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4):
+  nuqs@2.8.9(next@16.4.6(patch_hash=a9f4243bfdffa2d3ab2249984145073d9bb4ff186968a97f6c91d6bd3710a24f)(@playwright/test@1.65.1)(@types/node@20.19.41)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4):
     dependencies:
       '@standard-schema/spec': 1.0.0
       react: 19.2.4
     optionalDependencies:
-      next: 16.4.6(patch_hash=f875e221f7f5ee62851d1067a4459518c2b46a681f248d6d0654fcc54bce4a1b)(@playwright/test@1.65.1)(@types/node@20.19.41)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      next: 16.4.6(patch_hash=a9f4243bfdffa2d3ab2249984145073d9bb4ff186968a97f6c91d6bd3710a24f)(@playwright/test@1.65.1)(@types/node@20.19.41)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
 
-  nuqs@2.8.9(next@16.4.6(patch_hash=f875e221f7f5ee62851d1067a4459518c2b46a681f248d6d0654fcc54bce4a1b)(@playwright/test@1.65.1)(@types/node@25.5.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4):
+  nuqs@2.8.9(next@16.4.6(patch_hash=a9f4243bfdffa2d3ab2249984145073d9bb4ff186968a97f6c91d6bd3710a24f)(@playwright/test@1.65.1)(@types/node@25.5.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4):
     dependencies:
       '@standard-schema/spec': 1.0.0
       react: 19.2.4
     optionalDependencies:
-      next: 16.4.6(patch_hash=f875e221f7f5ee62851d1067a4459518c2b46a681f248d6d0654fcc54bce4a1b)(@playwright/test@1.65.1)(@types/node@25.5.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      next: 16.4.6(patch_hash=a9f4243bfdffa2d3ab2249984145073d9bb4ff186968a97f6c91d6bd3710a24f)(@playwright/test@1.65.1)(@types/node@25.5.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
 
   object-assign@4.1.1: {}
 

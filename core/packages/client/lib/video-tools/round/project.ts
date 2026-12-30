@@ -42,6 +42,9 @@ export interface Project {
   clips: Clip[];
   mute: boolean;
   highlights?: boolean;
+  landscape?: boolean;
+  // Shared by all simulated attempts, in landscape output pixels.
+  inset?: { x: number; y: number };
 }
 
 export function filmTableKey(project: Project) {

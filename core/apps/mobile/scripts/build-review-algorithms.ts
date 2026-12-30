@@ -41,13 +41,15 @@ export async function buildReviewAlgorithms(outDir: string) {
     const needsWrite = !cached;
     if (!cached) {
       const url = source + '/3x3/' + set;
-      let response = await fetch(url);
+      // Use the site's public reader identity for both native builds, including retries.
+      const readSet = () => fetch(url, { headers: { 'User-Agent': 'CubeRoot/1.0' }, redirect: 'error' });
+      let response = await readSet();
       // The API may restart during deployment while native builds are running.
       for (const wait of [1000, 3000, 8000, 15000]) {
         if (![502, 503, 504].includes(response.status)) break;
         await response.body?.cancel();
         await delay(wait);
-        response = await fetch(url);
+        response = await readSet();
       }
       if (!response.ok) throw new Error('Watch algorithm snapshot ' + set + ': ' + response.status);
       cached = await response.text();

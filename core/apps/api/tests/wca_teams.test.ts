@@ -20,9 +20,15 @@ it('returns directory counts and paginated member results without modifying assi
   const data = await response.json();
   expect(data.total).toBe(2);
   expect(data.members).toHaveLength(1);
-  expect(mocks.query.mock.calls[1][0]).toContain('average > 0');
+  expect(response.headers.get('Cache-Control')).toBe('public, max-age=30, s-maxage=60');
   expect(mocks.query.mock.calls[1][1]).toEqual(['魔域', '魔域战队', '魔域梦之队', 1, 1]);
   expect(mocks.query.mock.calls[2][1]).toEqual(['魔域', '魔域战队', '魔域梦之队']);
+});
+it('does not cache a missing directory page', async () => {
+  mocks.query.mockResolvedValue([]);
+  const response = await wcaTeamRoutes.request('/wca/teams?directory=1&page=100');
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect(await response.json()).toMatchObject({ members: [], total: 0 });
 });
 it('rejects non-admin writes before touching the database', async () => {
   mocks.requireAdminOrApiKey.mockRejectedValue(new HTTPException(403));

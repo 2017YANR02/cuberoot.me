@@ -5,13 +5,16 @@ import type { EventId } from './types';
 const defaultSoloGeometry = {
   scrambleGap: 16,
   sourceGap: 16,
+  hintGap: 16,
   timerGap: 20,
   cubeGap: 8,
   scrambleOffsetY: 0,
   sourceOffsetY: 0,
+  hintOffsetY: 0,
   timerOffsetY: 0,
   cubeOffsetY: 0,
   sourceScale: 1,
+  hintScale: 1,
   cubeScale: 1,
 };
 export const DEFAULT_SOLO_LAYOUT = {
@@ -34,6 +37,7 @@ export const TIMER_SOLO_LAYOUT_REGIONS = [
   { gap: 'timerGap', offset: 'timerOffsetY', scale: 'timerFontScale', label: { zh: '计时数字', en: 'Timer digits' }, min: 0.5, max: 2 },
   { gap: 'cubeGap', offset: 'cubeOffsetY', scale: 'cubeScale', hide: 'hideCubePreview',
     label: { zh: '魔方图示', en: 'Cube preview' }, hideLabel: { zh: '隐藏魔方图示', en: 'Hide cube preview' }, min: 0.5, max: 2 },
+  { gap: 'hintGap', offset: 'hintOffsetY', scale: 'hintScale', label: { zh: '求解提示', en: 'Solution hint' }, min: 0.75, max: 2 },
 ] as const;
 export type TimerSoloLayoutRegion = typeof TIMER_SOLO_LAYOUT_REGIONS[number];
 export type TimerSoloHideableRegion = Extract<TimerSoloLayoutRegion, { hide: keyof SoloLayout }>['gap'];
@@ -127,6 +131,9 @@ export function normalizeSoloLayout(value: unknown): SoloLayout {
       result[key] = Math.min(scale ? 2 : 240, Math.max(scale ? 0.5 : key.endsWith('OffsetY') ? -240 : 0, candidate));
     }
   }
+  // Older layouts attached the hint to the scramble.
+  if (input.hintOffsetY === undefined) result.hintOffsetY = result.scrambleOffsetY;
+  result.hintScale = Math.max(0.75, result.hintScale);
   return { ...result, hideCompetitionInfo: input.hideCompetitionInfo === true, hideCubePreview: input.hideCubePreview === true };
 }
 

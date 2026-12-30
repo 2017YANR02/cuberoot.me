@@ -19,10 +19,28 @@ function fixture() {
   return {transport,source,send};
 }
 describe('native smart timer lifecycle', () => {
-  it('ignores GAN cubes while keeping GAN and QiYi timer choices', async () => {
+  it('presents the same timer-only choices in the native picker and the desktop scan', async () => {
+    const nearby = [
+      'GAN-X', 'GAN356i', 'GAN16ui', 'GAN', 'QY-QYSC', 'GAN-STv4953', 'GAN Timer',
+      'gan_smart-timer', 'GanSmartTimer', 'GAN-SMART TIMER', 'QY-Adapter', 'QY-Timer',
+    ].map(name => ({ id: name, name }));
+    const expected = ['GAN-STv4953', 'GAN Timer', 'gan_smart-timer', 'GanSmartTimer', 'GAN-SMART TIMER', 'QY-Adapter', 'QY-Timer'];
+    const mobile = fixture();
+    vi.mocked(mobile.transport.requestDevice).mockImplementation(async request => {
+      // Both native lists admit a prefix OR an advertised service before a user taps a row.
+      expect(request.services ?? []).toEqual([]);
+      const visible = nearby.filter(device => request.namePrefixes?.some(prefix =>
+        device.name.toUpperCase().startsWith(prefix.toUpperCase())));
+      expect(visible.map(device => device.name)).toEqual(expected);
+      return visible[0]!;
+    });
+    await mobile.source.connect();
+    expect(mobile.source.deviceName).toBe('GAN-STv4953');
+    await mobile.source.disconnect();
+
     const { transport } = fixture();
     transport.scanDevices = async (_, update) => {
-      update(['GAN-X', 'GAN356i', 'GAN16ui', 'GAN-STv4953', 'GAN Timer', 'QY-Adapter'].map(name => ({ id: name, name })));
+      update(nearby);
       return async () => {};
     };
     const seen: string[][] = [];
@@ -34,7 +52,7 @@ describe('native smart timer lifecycle', () => {
       },
     });
     await source.connect();
-    expect(seen[0]).toEqual(['GAN-STv4953', 'GAN Timer', 'QY-Adapter']);
+    expect(seen[0]).toEqual(expected);
     expect(source.deviceName).toBe('GAN-STv4953');
     await source.disconnect();
   });

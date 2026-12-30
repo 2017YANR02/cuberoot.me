@@ -7,7 +7,7 @@ import { TimerRoomDialog } from '../TimerRoomDialog';
 import { useId, useLayoutEffect, useMemo, useState, type CSSProperties } from 'react';
 import { BarChart3, CalendarDays, Layers, LayoutDashboard } from 'lucide-react';
 import type { EventId, Solve } from '@cuberoot/shared/timer';
-import { effectiveMs } from '@cuberoot/shared/timer';
+import { chartValue } from './charts/chart-values';
 import { eventInfo } from '@cuberoot/shared/timer';
 import {
   dayKeyOf,
@@ -343,7 +343,7 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
           </div>
         </div>
 
-        {solves.filter(s => Number.isFinite(effectiveMs(s))).length >= 10 && (
+        {solves.filter(s => Number.isFinite(chartValue(s))).length >= 10 && (
           <div className="modal-section" data-tab="charts">
             <h3 className="settings-h3">
               {tr({ zh: '什么时候手感最好？', en: 'When do you perform best?'

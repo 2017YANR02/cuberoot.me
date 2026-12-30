@@ -3,6 +3,7 @@
 export type TimerColorLetter = 'B' | 'G' | 'O' | 'R' | 'W' | 'Y';
 export type TimerColorMode = 'cn' | 'quad' | 'dual' | 'single';
 
+export const DEFAULT_TIMER_COLOR_SUBSET = 'WY';
 export const TIMER_COLOR_LETTERS: readonly TimerColorLetter[] = ['B', 'G', 'O', 'R', 'W', 'Y'];
 
 /** Physical sticker colors, intentionally independent from application theme tokens. */
@@ -118,22 +119,22 @@ export function timerAllColorSubsetOptions(): TimerColorSubsetOption[] {
   return TIMER_COLOR_MODE_ORDER.flatMap(timerColorSubsetOptions);
 }
 
-/** Invalid or legacy subset keys converge to canonical six-color neutrality. */
 export function normalizeTimerColorSubsetKey(value: unknown): string {
-  if (typeof value !== 'string') return timerColorSubsetKey(TIMER_COLOR_LETTERS);
+  if (typeof value !== 'string') return DEFAULT_TIMER_COLOR_SUBSET;
   const letters = [...new Set(value.toUpperCase().split('').filter(
     (color): color is TimerColorLetter => TIMER_COLOR_LETTERS.includes(color as TimerColorLetter),
   ))];
   const key = timerColorSubsetKey(letters);
   return timerAllColorSubsetOptions().some((option) => option.key === key)
     ? key
-    : timerColorSubsetKey(TIMER_COLOR_LETTERS);
+    : DEFAULT_TIMER_COLOR_SUBSET;
 }
 
 export function timerColorSubsetOption(value: unknown): TimerColorSubsetOption {
   const key = normalizeTimerColorSubsetKey(value);
-  return timerAllColorSubsetOptions().find((option) => option.key === key)
-    ?? timerColorSubsetOptions('cn')[0]!;
+  const options = timerAllColorSubsetOptions();
+  return options.find(option => option.key === key)
+    ?? options.find(option => option.key === DEFAULT_TIMER_COLOR_SUBSET)!;
 }
 
 /**

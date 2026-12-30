@@ -120,3 +120,29 @@ it('respects reduced motion without cloning or waiting for an animation', async 
   expect(host.querySelectorAll('[data-swipe-snapshot]')).toHaveLength(0);
   expect(Number.isFinite(controls.ignoreTapUntil.current)).toBe(true);
 });
+
+it('pages once per horizontal wheel sequence and leaves zoom, vertical motion and nested scrollers alone', () => {
+  const content = host.querySelector<HTMLElement>('.cal-swipe-content')!;
+  const time = vi.spyOn(performance, 'now').mockReturnValue(0);
+  const wheel = (deltaX: number, deltaY = 0, ctrlKey = false) =>
+    content.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX, deltaY, ctrlKey }));
+  expect(wheel(85, 1, true)).toBe(true);
+  time.mockReturnValue(300);
+  expect(wheel(1, 0)).toBe(false);
+  expect(wheel(2, 70)).toBe(true);
+  expect(wheel(80, 0)).toBe(true);
+  time.mockReturnValue(600);
+  content.style.overflowX = 'auto';
+  Object.defineProperty(content, 'scrollWidth', { value: 800 });
+  expect(wheel(100)).toBe(true);
+  content.style.overflowX = 'hidden';
+  time.mockReturnValue(900);
+  expect(wheel(34)).toBe(false);
+  expect(next).not.toHaveBeenCalled();
+  expect(wheel(40)).toBe(false);
+  wheel(120);
+  expect(next).toHaveBeenCalledTimes(1);
+  time.mockReturnValue(1200);
+  wheel(-88);
+  expect(previous).toHaveBeenCalledTimes(1);
+});

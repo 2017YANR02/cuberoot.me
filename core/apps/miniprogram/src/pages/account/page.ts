@@ -33,9 +33,6 @@ import { resumeRequiredSessionDestination } from '../../lib/required-session';
 
 const TIMELINE_SCENE = 1154;
 function createAccountCopy() {
-  const providerName = tr(isDouyinMiniProgram()
-    ? { en: 'Douyin', zh: '抖音' }
-    : { en: 'WeChat', zh: '微信' });
   return {
     spaceLabel: tr({ en: 'My space', zh: '我的空间' }),
     copyAccountId: tr({ zh: '复制账号 ID', en: 'Copy account ID' }),
@@ -93,12 +90,12 @@ function createAccountCopy() {
     accountChoiceNote: tr({ en: 'This sign-in method is not linked yet. Sign in to keep your membership and profile.', zh: '这个登录方式还未绑定账号。登录已有账号可保留会员和资料。' }),
     phoneTitle: tr({ en: 'Use your existing account', zh: '使用原来的账号' }),
     phoneHint: tr({ en: 'Authorize your phone number to find your account. Nothing is linked or created without your confirmation.', zh: '授权手机号查找原账号。未经确认，不会绑定或创建账号。' }),
-    phoneAuthorize: tr({ en: 'Authorize phone number', zh: '授权手机号' }),
+    phoneAuthorize: tr({ en: 'Quick phone sign-in', zh: '手机号快捷登录' }),
     phoneOtherLogin: tr({ en: 'Use another sign-in method', zh: '使用其他方式登录' }),
     phoneDeclined: tr({ en: 'Phone authorization was not completed. Try again or use another sign-in method.', zh: '尚未完成手机号授权，可重试或使用其他方式登录。' }),
-    phoneUnsupported: tr({ en: 'Update WeChat to authorize your phone number, or use another sign-in method.', zh: '请更新微信后授权手机号，或使用其他方式登录。' }),
+    phoneUnsupported: tr({ en: 'Update your app to authorize your phone number, or use another sign-in method.', zh: '请更新客户端后授权手机号，或使用其他方式登录。' }),
     phoneFoundTitle: tr({ en: 'Your existing account', zh: '找到原账号' }),
-    phoneFoundHint: tr({ en: 'This phone number belongs to the account below. Confirm to link WeChat and sign in, keeping your membership and data.', zh: '此手机号已绑定下方账号。确认后绑定微信并登录，保留原会员和数据。' }),
+    phoneFoundHint: tr({ en: 'This phone number belongs to the account below. Confirm to link this sign-in method and sign in, keeping your membership and data.', zh: '此手机号已绑定下方账号。确认后绑定此登录方式并登录，保留原会员和数据。' }),
     cancelLabel: tr({ en: 'Cancel', zh: '取消' }),
     backToChoiceLabel: tr({ en: 'Back to account choice', zh: '返回上一步' }),
     clearCodeLabel: tr({ en: 'Clear sign-in code', zh: '清除登录码' }),
@@ -117,14 +114,10 @@ function createAccountCopy() {
       en: 'Tap the bottom-right button to open CubeRoot',
       zh: '点击右下角进入魔方根',
     }),
-    loginButtonBusyLabel: tr({
-      en: `Signing in with ${providerName}`,
-      zh: `${providerName}登录处理中`,
-    }),
-    loginButtonLabel: tr({
-      en: `Sign in with ${providerName}`,
-      zh: `${providerName}登录`,
-    }),
+    loginButtonBusyLabel: tr({ en: 'Signing in', zh: '正在登录' }),
+    loginButtonLabel: isDouyinMiniProgram()
+      ? tr({ en: 'Sign in with Douyin', zh: '抖音登录' })
+      : tr({ en: 'Sign in to CubeRoot', zh: '登录 CubeRoot' }),
     linkExistingAccountLabel: tr({ en: 'Sign in to an existing CubeRoot account', zh: '登录已有 CubeRoot 账号' }),
     loginIntro: isDouyinMiniProgram()
       ? tr({
@@ -132,8 +125,8 @@ function createAccountCopy() {
         zh: '登录你的 CubeRoot 账号。',
       })
       : tr({
-        en: 'Sign in with the same CubeRoot account you use on the website. If you have already used WeChat there, the same account is recognized automatically.',
-        zh: '登录后使用与网站相同的 CubeRoot 账号。已在网站通过微信登录过时，会自动识别为同一账号。',
+        en: 'Use the same CubeRoot account as on the website. Linked accounts are recognized automatically.',
+        zh: '与网站共用 CubeRoot 账号，已关联的账号会自动识别。',
       }),
     loginNote: isDouyinMiniProgram()
       ? tr({
@@ -141,8 +134,8 @@ function createAccountCopy() {
         zh: '不会读取抖音昵称或手机号，仅使用抖音账号标识完成登录。',
       })
       : tr({
-        en: 'Phone numbers are only read with your authorization to find or link your account. Linked WeChat accounts sign in directly next time.',
-        zh: '仅在你授权后读取手机号，用于查找或绑定账号。微信绑定后，下次直接登录。',
+        en: 'With your permission, your phone number is used to find or link your account.',
+        zh: '仅在你授权后读取手机号，用于查找或绑定账号。',
       }),
     pageTitle: tr({ en: 'Me', zh: '我的' }),
     policyFailure: tr({
@@ -166,8 +159,8 @@ function createAccountCopy() {
       zh: '未能确认网页登录，请返回 Safari 重试',
     }),
     existingAccountRequired: tr({
-      en: 'This WeChat account is not linked. Return to your browser and use your existing sign-in method.',
-      zh: '此微信尚未绑定，请返回浏览器，使用原账号的登录方式。',
+      en: 'This sign-in method is not linked. Return to your browser and use your existing sign-in method.',
+      zh: '此登录方式尚未绑定，请返回浏览器，使用原账号的登录方式。',
     }),
     browserLoginConfirmContent: tr({
       en: 'Safari is requesting access to this CubeRoot account.',
@@ -229,7 +222,7 @@ interface AccountPageData {
   loginButtonLabel: string;
   loginIntro: string;
   loginNote: string;
-  requiresAgreement: boolean;
+  canOpenLinkWebsite: boolean;
   uidText: string;
   wcaId: string;
   browserLoginPending: boolean;
@@ -290,7 +283,7 @@ async function completePendingIdentity(page: AccountPageInstance, action: 'creat
   if (!pending) return;
   if (action === 'create' && (page.browserLoginExistingOnly || pending.phoneAccount)) return;
   if (action === 'link_verified_phone' && !pending.phoneAccount) return;
-  if (page.data.requiresAgreement && !page.data.agreementAccepted) {
+  if (!page.data.agreementAccepted) {
     page.setData({ loginError: ACCOUNT_COPY.agreementRequired }); return;
   }
   if (action === 'link_with_code' && !page.data.accountLinkTargetId) return;
@@ -490,6 +483,9 @@ function sessionView(session: SessionData | null): Pick<
 
 function refreshStoredSession(page: AccountPageInstance): void {
   const snapshot = getStoredSessionSnapshot();
+  if (!snapshot.session && !page.data.loginRequired) {
+    page.setData({ agreementAccepted: false, agreementDialogOpen: false });
+  }
   if (snapshot.status === 'unavailable') {
     page.setData({
       ...sessionView(null),
@@ -515,7 +511,7 @@ async function completeMiniProgramLogin(
   if (currentPendingIdentity(page)) {
     page.setData({ accountLinkRequired: true }); return;
   }
-  if (page.data.requiresAgreement && !page.data.agreementAccepted) {
+  if (!page.data.agreementAccepted) {
     page.setData({ loginError: ACCOUNT_COPY.agreementRequired });
     return;
   }
@@ -614,7 +610,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
     loginButtonLabel: ACCOUNT_COPY.loginButtonLabel,
     loginIntro: ACCOUNT_COPY.loginIntro,
     loginNote: ACCOUNT_COPY.loginNote,
-    requiresAgreement: isDouyinMiniProgram(),
+    canOpenLinkWebsite: !isDouyinMiniProgram(),
     uidText: '',
     wcaId: '',
     browserLoginPending: false,
@@ -675,8 +671,6 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
         void finishMiniProgramLogin(this as unknown as AccountPageInstance, snapshot.session);
       } else {
         this.setData({ loginBusy: false });
-        // Opening a browser handoff is not consent to create a new account.
-        void completeMiniProgramLogin(this as unknown as AccountPageInstance);
       }
       return;
     }
@@ -754,7 +748,8 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   },
 
   async loginWithMiniProgram() {
-    if (this.data.requiresAgreement && !this.data.agreementAccepted) {
+    if (this.data.isTimelineEntry) return;
+    if (!this.data.agreementAccepted) {
       if (!this.data.loginBusy && !this.data.agreementDialogOpen) {
         this.setData({ agreementDialogOpen: true, loginError: '' });
       }
@@ -778,7 +773,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   },
 
   linkExistingAccount() {
-    if (this.data.isTimelineEntry || this.data.loginBusy) return;
+    if (this.data.isTimelineEntry || this.data.loginBusy || !this.data.agreementAccepted) return;
     if (currentPendingIdentity(this as unknown as AccountPageInstance)) {
       this.setData({ accountLinkCodeMode: true, loginError: '' });
       return;
@@ -797,7 +792,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
 
   beginPhoneAuthorization() {
     const page = this as unknown as AccountPageInstance;
-    if (isDouyinMiniProgram() || this.data.loginBusy || !this.data.wechatPhoneRequired || !this.data.wechatPhoneSupported) return;
+    if (isDouyinMiniProgram() || this.data.loginBusy || !this.data.agreementAccepted || !this.data.wechatPhoneRequired || !this.data.wechatPhoneSupported) return;
     const prompt = phonePrompts.get(page);
     const snapshot = getStoredSessionSnapshot();
     if (!prompt || snapshot.status !== 'available') { this.setData({ loginError: ACCOUNT_COPY.storageUnavailable }); return; }
@@ -823,12 +818,12 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   },
 
   openLinkCodeWebsite() {
-    if (this.data.loginBusy || !currentPendingIdentity(this as unknown as AccountPageInstance)) return;
+    if (this.data.loginBusy || !this.data.agreementAccepted || !currentPendingIdentity(this as unknown as AccountPageInstance)) return;
     openWebsitePageOnce(this, 'account-link', { failureMessage: ACCOUNT_COPY.accountLinkFailure, onFailure: (message) => this.setData({ loginError: message }) });
   },
 
   openEmailLinkCode() {
-    if (this.data.loginBusy || !currentPendingIdentity(this as unknown as AccountPageInstance)) return;
+    if (this.data.loginBusy || !this.data.agreementAccepted || !currentPendingIdentity(this as unknown as AccountPageInstance)) return;
     this.setData({ loginBusy: true });
     try { miniProgramApi().navigateTo({
       url: '/pages/account-link/index',
@@ -848,7 +843,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   },
 
   async previewLinkCode() {
-    if (this.data.loginBusy) return;
+    if (this.data.loginBusy || !this.data.agreementAccepted) return;
     const page = this as unknown as AccountPageInstance;
     const pending = currentPendingIdentity(page);
     if (!pending) return;
@@ -889,8 +884,9 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   },
 
   toggleAgreement() {
-    if (!this.data.requiresAgreement || this.data.loginBusy) return;
+    if (this.data.loginBusy) return;
     if (this.data.agreementDialogOpen) return;
+    if (this.data.agreementAccepted) phoneAuthorizations.delete(this as unknown as AccountPageInstance);
     this.setData({
       agreementAccepted: !this.data.agreementAccepted,
       loginError: '',
@@ -898,10 +894,10 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   },
 
   openPolicy(event?: { currentTarget: { dataset: { policy?: string } } }) {
-    if ((!this.data.requiresAgreement && !this.data.wechatPhoneRequired) || this.data.loginBusy) return;
+    if (this.data.loginBusy) return;
     this.setData({ loginError: '' });
     openWebsitePageOnce(this, 'privacy', {
-      policyDocument: this.data.requiresAgreement ? (event?.currentTarget.dataset.policy === 'terms' ? 'terms' : 'privacy') : undefined,
+      policyDocument: event?.currentTarget.dataset.policy === 'terms' ? 'terms' : 'privacy',
       failureMessage: ACCOUNT_COPY.policyFailure,
       onFailure: (message) => this.setData({ loginError: message }),
     });

@@ -5,9 +5,11 @@ import { assistantConversations, type AssistantConversation, type AssistantConve
 
 import type { AssistantMessageLocation } from '@/lib/assistant-message-search';
 
-export default function AssistantConversationView({ owner, conversation, active, lang, cards, searchTarget }: {
-  owner: string; conversation: AssistantConversation; active: boolean; lang: 'zh' | 'en'; cards: LandingSearchCard[]; searchTarget?: AssistantMessageLocation;
+export default function AssistantConversationView({ owner, conversation, selected, covered, lang, cards, searchTarget }: {
+  owner: string; conversation: AssistantConversation; selected: boolean; covered: boolean; lang: 'zh' | 'en'; cards: LandingSearchCard[]; searchTarget?: AssistantMessageLocation;
 }) {
+  // Keep the selected thread visible behind the drawer without acknowledging replies.
+  const active = selected && !covered;
   const onChange = useCallback((snapshot: Partial<AssistantConversationSnapshot>) => {
     assistantConversations.patch(owner, conversation.id, snapshot);
   }, [owner, conversation.id]);
@@ -20,7 +22,7 @@ export default function AssistantConversationView({ owner, conversation, active,
     document.addEventListener('visibilitychange', markRead);
     return () => document.removeEventListener('visibilitychange', markRead);
   }, [active, owner, conversation.id, conversation.unreadReply]);
-  return <div className="deskpet-conversation" hidden={!active}>
+  return <div className="deskpet-conversation" hidden={!selected}>
     <LandingSearch cards={cards} lang={lang} conversation={{ initial: conversation.snapshot, active, searchTarget, onChange, owner, id: conversation.id, pending: conversation.pending }} />
   </div>;
 }

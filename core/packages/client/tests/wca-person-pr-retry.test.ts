@@ -188,3 +188,29 @@ it('stops both subset requests and the progress clock on timeout, then recovers 
     vi.useRealTimers();
   }
 });
+
+it.each(['HTTP 500', 'offline'])('retries the same selection after a subset request fails (%s)', async message => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  mocks.fetchPersonSor.mockResolvedValue({ single: {} });
+  mocks.fetchPlayerBest.mockResolvedValue({ best: { single: { combos: [['333', '222']] } } });
+  mocks.fetchPersonSubset.mockRejectedValueOnce(new Error(message))
+    .mockResolvedValue({ sowr: { total: 123, rank: 456 } });
+  try {
+    await act(async () => root.render(createElement(PersonPRTable, { profile: PROFILE, mode: 'current', inclCancelled: false, isZh: false, results: [] })));
+    await act(async () => { await vi.advanceTimersByTimeAsync(450); });
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('Failed to load custom ranking');
+    expect(host.querySelector('.wp-sor-custom-progress')).toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('.wp-sor-custom .wp-retry-btn')!.click());
+    await act(async () => { await vi.advanceTimersByTimeAsync(450); });
+    expect(mocks.fetchPersonSubset.mock.calls.map(call => call.slice(0, 3)).slice(2)).toEqual(
+      mocks.fetchPersonSubset.mock.calls.slice(0, 2).map(call => call.slice(0, 3)));
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    expect(host.querySelector('.wp-sor-custom')?.textContent).toContain('123');
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  }
+});

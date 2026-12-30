@@ -502,7 +502,7 @@ wcaStatsExtraRoutes.get('/wca/all-results', async (c) => {
     const total = totalRow[0] ? parseInt(totalRow[0].n, 10) : 0;
     c.header('Cache-Control', relation.active ? 'no-store' : CACHE_HEADER);
     return c.json({
-      event, type, country: cn.id, year, month, q, nameMode, basis, group, gender, page, size, total,
+      event, type, country: cn.continentId ?? cn.id, year, month, q, nameMode, basis, group, gender, page, size, total,
       rows: rows.map(r => ({
         rank: parseInt(r.rnk, 10), value: r.value,
         wcaId: r.wca_id, name: r.person_name,
@@ -556,7 +556,7 @@ wcaStatsExtraRoutes.get('/wca/all-results', async (c) => {
 
   c.header('Cache-Control', relation.active ? 'no-store' : CACHE_HEADER);
   return c.json({
-    event, type, country: cn.id, year, month, q, nameMode, gender, page, size, total,
+    event, type, country: cn.continentId ?? cn.id, year, month, q, nameMode, gender, page, size, total,
     rows: rows.map(r => ({
       resultId: String(r.id), rank: Number(r.rnk), value: r.value,
       wcaId: r.wca_id, name: r.person_name,
@@ -660,7 +660,7 @@ wcaStatsExtraRoutes.get('/wca/persons-directory', async (c) => {
   const total = totalRow[0] ? parseInt(totalRow[0].n, 10) : 0;
   c.header('Cache-Control', team ? 'no-store' : CACHE_HEADER);
   return c.json({
-    country: cn.id, sort, dir, name: nameMode, gender, lenMin, lenMax, page, size, total, team: team || undefined,
+    country: cn.continentId ?? cn.id, sort, dir, name: nameMode, gender, lenMin, lenMax, page, size, total, team: team || undefined,
     rows: rows.map(r => ({
       wcaId: r.wca_id, name: r.name, countryId: r.country_id, iso2: r.iso2,
       ...(r.former_names && r.former_names.length ? { former: r.former_names } : {}),

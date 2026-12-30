@@ -200,7 +200,8 @@ if (surface === 'tools') {
       || !window.matchMedia('(max-width: 767px)').matches) return;
     const target = event.target;
     const nav = target.closest?.('.deskpet-navigation');
-    if (!nav || target.closest('input, textarea, select, [contenteditable], [role="slider"], [role="dialog"], [role="menu"], canvas, video')
+    // Newer site builds own the gesture at every viewport width.
+    if (!nav || nav.hasAttribute('data-sidebar-swipe') || target.closest('input, textarea, select, [contenteditable], [role="slider"], [role="dialog"], [role="menu"], canvas, video')
       || window.getSelection()?.isCollapsed === false) return;
     // Keep wide tables, code blocks and image strips independently scrollable.
     for (let node = target; node && node !== nav; node = node.parentElement) {

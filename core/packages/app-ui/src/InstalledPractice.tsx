@@ -14,7 +14,7 @@ import { useCubePreferences } from '@cuberoot/timer-ui/practice/cube-preferences
 import { TrainerCubeSettings } from '@cuberoot/timer-ui/practice/TrainerCubeSettings';
 import { autoStopStep, caseTargetFacelets, trainerPhysicalScramble, trainerStepComplete } from '@cuberoot/timer-ui/practice/smartcube';
 import { purifyScramble } from '@cuberoot/timer-ui/practice/trainer-scramble';
-import type { TimerStoreSettings, PracticeDestination, TimerPracticeContent } from '@cuberoot/shared/timer';
+import type { QuickCrossChange, TimerStoreSettings, PracticeDestination, TimerPracticeContent } from '@cuberoot/shared/timer';
 import { CompactSelect, TimerQuickPractice, TimerPracticeContentPicker, TimerPracticeMethodPicker } from '@cuberoot/timer-ui';
 import { VisualCube } from '@cuberoot/timer-ui/recon/visual-cube';
 import { PracticeImage } from '@cuberoot/timer-ui/practice/PracticeImage';
@@ -64,6 +64,7 @@ type Props = {
   entries: readonly TimerPracticeContent[]; entry?: TimerPracticeContent;
   nativeMenu?: React.ComponentProps<typeof TimerPracticeContentPicker>['nativeMenu'];
   back: MutableRefObject<(() => void) | null>; running: MutableRefObject<boolean>;
+  onDifficulty(change: QuickCrossChange): void;
   startTimer(timer: NonNullable<TimerPracticeContent['timer']>, source: 'random' | 'manual'): void;
   exit(): void; tools(path: string): void; choose(entry: TimerPracticeContent, method: 'train' | 'memo' | 'recognize'): void;
 };
@@ -516,7 +517,8 @@ function ScreenContent(props: Props) {
               SmartCubeRow={CubeSettings} TrainerLiveCube={CubePreview} AlgCaseMetaModal={CaseDetails} />}
         </div>
         <div className="timer-training-quick" data-no-timer>
-          <TimerQuickPractice {...menuProps('quick')} language={language} disabled={locked || roomLocked} onSelect={tools} />
+          <TimerQuickPractice {...menuProps('quick')} language={language} settings={props.settings}
+            onDifficulty={props.onDifficulty} disabled={locked || roomLocked} onSelect={tools} />
         </div>
       </section>
     </LocalPracticeQuery>

@@ -55,6 +55,7 @@ import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { localizeCompName } from '@/lib/comp-localize';
 import { compSourceLine } from '@/lib/comp-schedule';
 import { loadFlagData, compFlagIso2 } from '@/lib/country-flags';
+import { DEFAULT_TIMER_WCA_SOURCE_SETTINGS } from '@cuberoot/shared/timer/wca-source-config';
 import { variantDataRef } from '@/lib/scramble-variants';
 import SolveTabs from '../_components/SolveTabs';
 import './analyze.css';
@@ -91,13 +92,9 @@ const COLOR_LABEL: Record<CrossColor, { zh: string; en: string
 // 打乱来源综合配置默认值 + 本地持久化(analyzer 自持一份,独立于计时器设置)。
 const WCA_SRC_KEY = 'analyze.wcaSrc.v1';
 const DEFAULT_WCA_SRC: WcaSourceSettings = {
+  ...DEFAULT_TIMER_WCA_SOURCE_SETTINGS,
   wcaScrambleMode: 'date',
-  wcaComp: '', wcaCompName: '', wcaCompCountry: '', wcaRound: '', wcaGroup: '',
-  wcaDateFrom: '', wcaDateTo: '',
   wcaUseOptimal: false,
-  wcaDifficultyOn: false,
-  wcaDiffVariant: 'std', wcaDiffStage: 'cross', wcaDiffColors: 'BGORWY', wcaDiffSteps: [],
-  wcaDiffMerged: true,
 };
 function loadWcaSrc(): WcaSourceSettings {
   if (typeof localStorage === 'undefined') return { ...DEFAULT_WCA_SRC };

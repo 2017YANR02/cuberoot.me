@@ -27,7 +27,12 @@ type SqlRow = Record<string, SqlValue>;
 let sqlJsPromise: Promise<Awaited<ReturnType<typeof import('sql.js/dist/sql-asm-memory-growth.js').default>>> | null = null;
 
 function loadSqlJs() {
-  sqlJsPromise ??= import('sql.js/dist/sql-asm-memory-growth.js').then(({ default: initSqlJs }) => initSqlJs());
+  sqlJsPromise ??= import('sql.js/dist/sql-asm-memory-growth.js')
+    .then(({ default: initSqlJs }) => initSqlJs())
+    .catch(error => {
+      sqlJsPromise = null;
+      throw error;
+    });
   return sqlJsPromise;
 }
 

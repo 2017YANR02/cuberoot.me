@@ -71,13 +71,58 @@ export interface TimerWcaSourceDataAdapter {
   ): Promise<readonly TimerWcaScrambleSourceRow[] | null>;
 }
 
+interface CompetitionField {
+  id: string;
+  caption: string;
+  value: string;
+  options: { id: string; label: string }[];
+  select(id: string): void;
+}
+
+interface CompetitionState {
+  fields: CompetitionField[];
+  query: string;
+  placeholder: string;
+  clear: string;
+  chosen?: string;
+  status?: string;
+  retry?: string;
+  matches: { id: string; label: string; detail: string; country: string }[];
+  more: boolean;
+}
+
+type CompetitionPicker = (anchor: HTMLElement, act: (action: string, value: string) => void) => {
+  update(state: CompetitionState): void;
+  dismiss(): void;
+};
+
+function CompetitionPanel({ mount, slot, state, act }: {
+  mount: CompetitionPicker; slot: HTMLElement; state: CompetitionState;
+  act(action: string, value: string): void;
+}) {
+  const handler = useRef(act);
+  const panel = useRef<ReturnType<CompetitionPicker> | null>(null);
+  useLayoutEffect(() => { handler.current = act; });
+  useLayoutEffect(() => {
+    const anchor = slot.previousElementSibling;
+    if (!(anchor instanceof HTMLElement)) { handler.current('cancel', ''); return; }
+    panel.current = mount(anchor, (action, value) => handler.current(action, value));
+    return () => { panel.current?.dismiss(); panel.current = null; };
+  }, [mount, slot]);
+  useLayoutEffect(() => { panel.current?.update(state); }, [state]);
+  return null;
+}
+
 export interface TimerWcaSourceConfigProps extends TimerOverlayControlProps {
   /** Keep suggestion portals inside an enclosing source menu for dismissal. */
   popupContainer?: HTMLElement;
+  nativePicker?: CompetitionPicker;
+  dismissPicker?(): void;
   /** Browse competitions with host-owned time/country controls. */
   competitionFilters?: {
     from: string;
     country: string;
+    fields?(countries: readonly string[]): CompetitionField[];
     render(countries: readonly string[]): ReactNode;
   };
   adapter: TimerWcaSourceDataAdapter;
@@ -188,7 +233,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 export function TimerWcaSourceConfig({
-  popupContainer,
+  popupContainer, nativePicker, dismissPicker,
   competitionFilters,
   adapter,
   competitionDisplayName,
@@ -530,6 +575,48 @@ export function TimerWcaSourceConfig({
       return current < 0 ? suggestions.length - 1 : (current - 1 + suggestions.length) % suggestions.length;
     });
   };
+
+  if (nativePicker && popupContainer && competitionFilters?.fields) {
+    const selected = settings.wcaComp;
+    const fields: CompetitionField[] = selected ? !options.hasEvent ? [] : [
+      { id: 'round', caption: labels.round, value: settings.wcaRound,
+        options: [{ id: '', label: labels.all }, ...options.rounds.map(id => ({ id, label: roundLabel(id) }))],
+        select: wcaRound => onChange({ wcaRound, wcaGroup: '' }) },
+      { id: 'group', caption: labels.group, value: settings.wcaGroup,
+        options: [{ id: '', label: labels.all }, ...options.groups.map(id => ({ id, label: labels.groupOption(id) }))],
+        select: wcaGroup => onChange({ wcaGroup }) },
+    ] : competitionFilters.fields(availableCountries);
+    const status = competitionListStatus === 'error' ? labels.competitionListFailed
+      : competitionListStatus === 'loading' ? labels.competitionListLoading
+      : selected && competitionRowsStatus === 'error' ? labels.competitionScramblesFailed
+      : selected && competitionRowsStatus === 'loading' ? labels.competitionScramblesLoading
+      : selected && options.hasEvent === false ? labels.noEventScrambles
+      : noMatchesVisible ? labels.noMatchingCompetitions : undefined;
+    return <CompetitionPanel mount={nativePicker} slot={popupContainer} state={{
+      fields, status, query: settings.wcaCompName, placeholder: labels.competitionSearch, clear: labels.clearCompetition,
+      chosen: selected ? selectedCompetition?.selectedDisplayName ?? competitionDisplayName(selected, settings.wcaCompName || selected) : undefined,
+      retry: competitionListStatus === 'error' || (selected && competitionRowsStatus === 'error') ? labels.retry : undefined,
+      matches: selected ? [] : visibleSuggestions.map(row => ({ id: row.id, label: row.displayName || row.name,
+        country: row.country, detail: row.displayCity || row.city || '' })),
+      more: visibleSuggestions.length < suggestions.length,
+    }} act={(action, value) => {
+      if (action === 'cancel') { dismissPicker?.(); return; }
+      if (disabled) return;
+      if (action === 'clear') clearCompetition();
+      if (action === 'search' && !selected) onChange({ wcaCompName: value });
+      if (action === 'more') setSuggestionPage({ rows: suggestions, count: visibleSuggestions.length + 80 });
+      if (action === 'retry') {
+        if (competitionListStatus === 'error') void ensureCompetitions().catch(() => undefined);
+        else setCompetitionRowsRetry(value => value + 1);
+      }
+      if (action === 'choose') {
+        const match = visibleSuggestions.find(row => row.id === value);
+        if (match) chooseCompetition(match);
+      }
+      const field = fields.find(item => item.id === action);
+      if (field?.options.some(option => option.id === value)) field.select(value);
+    }} />;
+  }
 
   return (
     <div className="timer-wca-source-config" data-no-timer>

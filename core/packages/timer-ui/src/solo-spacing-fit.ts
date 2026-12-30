@@ -5,20 +5,23 @@ export function soloLayoutStyle(soloLayout: SoloLayout) {
   return {
     '--solo-scramble-gap': `${soloLayout.scrambleGap}px`,
     '--solo-source-gap': `${soloLayout.sourceGap}px`,
+    '--solo-hint-gap': `${soloLayout.hintGap}px`,
     '--solo-timer-gap': `${soloLayout.timerGap}px`,
     '--solo-cube-gap': `${soloLayout.cubeGap}px`,
     '--solo-scramble-offset-y': `${soloLayout.scrambleOffsetY}px`,
     '--solo-source-offset-y': `${soloLayout.sourceOffsetY}px`,
+    '--solo-hint-offset-y': `${soloLayout.hintOffsetY}px`,
     '--solo-timer-offset-y': `${soloLayout.timerOffsetY}px`,
     '--solo-cube-offset-y': `${soloLayout.cubeOffsetY}px`,
     '--solo-source-scale': soloLayout.sourceScale,
+    '--solo-hint-scale': soloLayout.hintScale,
     '--solo-cube-scale': soloLayout.cubeScale,
   };
 }
 
 const gapProperties = {
   scrambleGap: '--solo-scramble-gap', sourceGap: '--solo-source-gap',
-  timerGap: '--solo-timer-gap', cubeGap: '--solo-cube-gap',
+  hintGap: '--solo-hint-gap', timerGap: '--solo-timer-gap', cubeGap: '--solo-cube-gap',
 } as const;
 const scrambleOffsetLimit = '--solo-scramble-min-offset-y';
 

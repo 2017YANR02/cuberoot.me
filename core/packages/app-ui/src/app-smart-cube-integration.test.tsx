@@ -387,14 +387,18 @@ describe('installed App GAN lifecycle integration', () => {
     }
   });
 
-  it('keeps floating navigation and its clearance while the content picker is open', async () => {
+  it.each([
+    ['content picker', '.timer-practice-control--content button'],
+    ['quick practice', '.timer-quick-trigger'],
+  ])('keeps floating navigation and its clearance while %s is open', async (_, selector) => {
     vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
     await act(async () => root.render(<App host={{ ...host, floatingNavigation: 'draggable' }} />));
     const shell = container.querySelector('.app-shell[data-floating-navigation]')!;
-    const trigger = shell.querySelector<HTMLButtonElement>('.timer-practice-control--content button')!;
+    const trigger = shell.querySelector<HTMLButtonElement>(selector)!;
     expect(shell.hasAttribute('data-navigation-covered')).toBe(false);
     await act(async () => trigger.click());
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(shell.hasAttribute('data-navigation-layout')).toBe(true);
     expect(shell.hasAttribute('data-navigation-covered')).toBe(false);
     await act(async () => backListener?.());
     expect(trigger.getAttribute('aria-expanded')).toBe('false');

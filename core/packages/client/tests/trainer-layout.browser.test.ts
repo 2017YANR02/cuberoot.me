@@ -125,6 +125,8 @@ it.each([
       }
       const row = bar.getBoundingClientRect();
       const panel = bar.querySelector('.trainer-more-panel')!.getBoundingClientRect();
+      const trigger = bar.querySelector('.trainer-more-trigger')!.getBoundingClientRect();
+      if (Math.abs(panel.right - trigger.right) > 1) problems.push('overflow menu detached from trigger');
       if (panel.top < row.bottom || panel.bottom > innerHeight) problems.push('overflow menu out of bounds');
       const rects = controls.map(el => el.getBoundingClientRect());
       const gear = bar.querySelector('.trainer-opts-gear')?.getBoundingClientRect();

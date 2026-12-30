@@ -42,9 +42,8 @@
   <text class="page-title">{{wechatPhoneRequired ? copy.phoneTitle : accountLinkCodeMode ? copy.linkExistingAccountLabel : phoneAccountFound ? copy.phoneFoundTitle : accountLinkRequired ? copy.accountChoiceTitle : copy.pageTitle}}</text>
   <text class="page-intro">{{wechatPhoneRequired ? copy.phoneHint : accountLinkCodeMode ? copy.linkCodeHint : phoneAccountFound ? copy.phoneFoundHint : accountLinkRequired ? copy.accountChoiceNote : loginIntro}}</text>
   <view wx:if="{{wechatPhoneRequired && !loginStorageUnavailable}}" class="account-link-actions">
-    <button wx:if="{{wechatPhoneSupported}}" class="primary-button account-primary-button" open-type="getRealtimePhoneNumber" bindtap="beginPhoneAuthorization" bindgetrealtimephonenumber="authorizePhone" disabled="{{loginBusy}}" aria-busy="{{loginBusy}}" hover-class="press-feedback">{{loginBusy ? copy.signingInLabel : copy.phoneAuthorize}}</button>
-    <button class="text-button account-create-button" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="linkExistingAccount">{{copy.phoneOtherLogin}}</button>
-    <button class="text-button account-create-button" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="openPolicy">{{copy.privacyLabel}}</button>
+    <button wx:if="{{wechatPhoneSupported && agreementAccepted}}" class="primary-button account-primary-button" open-type="getRealtimePhoneNumber" bindtap="beginPhoneAuthorization" bindgetrealtimephonenumber="authorizePhone" disabled="{{loginBusy || !agreementAccepted}}" aria-busy="{{loginBusy}}" hover-class="press-feedback">{{loginBusy ? copy.signingInLabel : copy.phoneAuthorize}}</button>
+    <button class="text-button account-create-button" disabled="{{loginBusy || !agreementAccepted}}" hover-class="press-feedback" bindtap="linkExistingAccount">{{copy.phoneOtherLogin}}</button>
     <button class="text-button account-create-button" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="cancelIdentityChoice">{{accountLinkCodeMode ? copy.backToChoiceLabel : copy.cancelLabel}}</button>
   </view>
   <button
@@ -61,23 +60,23 @@
   <view wx:elif="{{accountLinkRequired && !loginStorageUnavailable}}" class="account-link-actions{{!accountLinkCodeMode && !phoneAccountFound && accountCanCreate && !existingOnly ? ' account-choice-actions' : ''}}">
     <block wx:if="{{phoneAccountFound && !accountLinkCodeMode}}">
       <view class="account-user-meta mp-fields"><text wx:if="{{accountLinkTargetName}}">{{accountLinkTargetName}}</text><text>CubeRoot ID {{accountLinkTargetId}}</text></view>
-      <button class="primary-button account-primary-button" disabled="{{loginBusy}}" aria-busy="{{loginBusy}}" hover-class="press-feedback" bindtap="confirmPhoneAccount">{{loginBusy ? copy.signingInLabel : copy.confirmLinkCodeLabel}}</button>
+      <button class="primary-button account-primary-button" disabled="{{loginBusy || !agreementAccepted}}" aria-busy="{{loginBusy}}" hover-class="press-feedback" bindtap="confirmPhoneAccount">{{loginBusy ? copy.signingInLabel : copy.confirmLinkCodeLabel}}</button>
     </block>
     <block wx:elif="{{accountLinkCodeMode}}">
       <block wx:if="{{accountLinkTargetId}}">
         <text class="account-user-meta">{{copy.loginAsLabel}}{{accountLinkTargetName}}</text>
-        <button class="primary-button account-primary-button" disabled="{{loginBusy || (requiresAgreement && !agreementAccepted)}}" aria-busy="{{loginBusy}}" hover-class="press-feedback" bindtap="confirmLinkCode">{{loginBusy ? copy.signingInLabel : copy.confirmLinkCodeLabel}}</button>
+        <button class="primary-button account-primary-button" disabled="{{loginBusy || !agreementAccepted}}" aria-busy="{{loginBusy}}" hover-class="press-feedback" bindtap="confirmLinkCode">{{loginBusy ? copy.signingInLabel : copy.confirmLinkCodeLabel}}</button>
         <button class="text-button account-create-button" aria-label="{{copy.clearCodeLabel}}" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="clearLinkCode">{{copy.clearCodeLabel}}</button>
       </block>
       <block wx:else>
-        <button class="primary-button account-primary-button" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="openEmailLinkCode">{{copy.emailLinkCodeLabel}}</button>
-        <button wx:if="{{!requiresAgreement}}" class="text-button account-create-button account-link-website-button" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="openLinkCodeWebsite">{{copy.openLinkCodeWebsiteLabel}}</button>
+        <button class="primary-button account-primary-button" disabled="{{loginBusy || !agreementAccepted}}" hover-class="press-feedback" bindtap="openEmailLinkCode">{{copy.emailLinkCodeLabel}}</button>
+        <button wx:if="{{canOpenLinkWebsite}}" class="text-button account-create-button account-link-website-button" disabled="{{loginBusy || !agreementAccepted}}" hover-class="press-feedback" bindtap="openLinkCodeWebsite">{{copy.openLinkCodeWebsiteLabel}}</button>
         <text class="account-link-code-prompt">{{copy.linkCodeReadyHint}}</text>
         <view class="account-link-code-row">
           <input class="account-link-code-input" value="{{accountLinkCode}}" type="number" placeholder="{{copy.linkCodeLabel}}" aria-label="{{copy.linkCodeLabel}}" maxlength="6" disabled="{{loginBusy}}" bindinput="onLinkCodeInput" />
           <button wx:if="{{accountLinkCode}}" class="text-button" aria-label="{{copy.clearCodeLabel}}" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="clearLinkCode">×</button>
         </view>
-        <button class="primary-button account-primary-button account-link-continue-button" disabled="{{loginBusy || !accountLinkCode}}" aria-busy="{{loginBusy}}" hover-class="press-feedback" bindtap="previewLinkCode">{{copy.previewLinkCodeLabel}}</button>
+        <button class="primary-button account-primary-button account-link-continue-button" disabled="{{loginBusy || !agreementAccepted || !accountLinkCode}}" aria-busy="{{loginBusy}}" hover-class="press-feedback" bindtap="previewLinkCode">{{copy.previewLinkCodeLabel}}</button>
       </block>
     </block>
     <block wx:else>
@@ -85,14 +84,14 @@
         wx:if="{{accountCanCreate && !existingOnly}}"
         class="primary-button account-primary-button"
         aria-label="{{copy.createAccountLabel}}"
-        disabled="{{loginBusy || (requiresAgreement && !agreementAccepted)}}"
+        disabled="{{loginBusy || !agreementAccepted}}"
         hover-class="press-feedback"
         bindtap="createAccount"
       >{{copy.createAccountLabel}}</button>
       <button
         class="{{accountCanCreate && !existingOnly ? 'text-button account-create-button' : 'primary-button account-primary-button'}}"
         aria-label="{{copy.linkExistingAccountLabel}}"
-        disabled="{{loginBusy || (requiresAgreement && !agreementAccepted)}}"
+        disabled="{{loginBusy || !agreementAccepted}}"
         hover-class="press-feedback"
         bindtap="linkExistingAccount"
       >{{copy.linkExistingAccountLabel}}</button>
@@ -108,7 +107,7 @@
   >
     {{copy.retrySessionLabel}}
   </button>
-  <template wx:if="{{requiresAgreement && !loginStorageUnavailable}}" is="agreement-row" data="{{copy: copy, accepted: agreementAccepted}}" />
+  <template wx:if="{{!loginStorageUnavailable}}" is="agreement-row" data="{{copy: copy, accepted: agreementAccepted}}" />
   <text
     wx:if="{{loginError}}"
     class="status-text status-text--error"

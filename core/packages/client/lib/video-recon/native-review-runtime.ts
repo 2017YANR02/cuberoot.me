@@ -74,7 +74,15 @@ export function configuration(scramble: string, fps: number, start: number, end:
   return JSON.stringify({config, preview, cached_neighbors: cachedNeighbors, input:{frames:[], fps:config.fps, turning_start_frame:config.turning_start_frame,
     expected_center_colors:centerColorsForScramble(scramble)}});
 }
-export async function notation(raw: string, current: string, fps: number, start: number, end: number, language: 'zh'|'en') {
+// QuickJS and JavaScriptCore do not provide the browser URLSearchParams API.
+export function nativeEditorQuery(event: '333' | '333oh', method: string, inferred: boolean, scramble: string, text: string) {
+  const displayMethod = method === 'roux' ? 'Roux' : method.toUpperCase();
+  return 'event=' + (event === '333oh' ? 'oh' : '3x3') + '&method=' + encodeURIComponent(displayMethod)
+    + (inferred ? '&generic=' : '&scramble=') + encodeURIComponent(encodeUrlAlg(scramble))
+    + '&alg=' + encodeURIComponent(encodeUrlAlg(text));
+}
+export async function notation(raw: string, current: string, fps: number, start: number, end: number, language: 'zh'|'en',
+  event: '333' | '333oh' = '333') {
   let stage = 'decode_result';
   let search: MoveSearchResult | undefined;
   let missingTick: number | undefined;
@@ -143,9 +151,7 @@ export async function notation(raw: string, current: string, fps: number, start:
         return [{ timestamp: tick / 1000, polygons }];
       });
       mark('wireframes');
-      const queryKey = search.inferred_scramble ? 'generic' : 'scramble';
-      const editorQuery = queryKey + '=' + encodeURIComponent(encodeUrlAlg(value.result.scramble))
-        + '&alg=' + encodeURIComponent(encodeUrlAlg(value.result.text));
+      const editorQuery = nativeEditorQuery(event, value.method, !!search.inferred_scramble, value.result.scramble, value.result.text);
       const { centers, opening, ...observed } = observation;
       const options = videoGripOptions(centers);
       const views = Object.fromEntries(opening ? options.map(({grip}) =>
@@ -155,7 +161,7 @@ export async function notation(raw: string, current: string, fps: number, start:
         initialScramble: current, solveStart: start, solveEnd: end, videoSize: { width: sourceWidth, height: sourceHeight } });
       reviewPresentation({ diagnostic, cubeReplay: packCubeReplay(projected, 1000, 0, views), notation: { analysis: value, observation: { ...observed, opening: !!opening || undefined },
         options, inferred: !current }, rawScramble: scramble, rawMoves: observation.moves, editorQuery,
-        captionHeader: buildCaptionHeader(value.result.text, value.result.seconds, '3x3'), wireframes, width: sourceWidth, height: sourceHeight, timeline: videoNotationTimeline(value.result, openingMs), scramble: value.result.scramble, openingMs,
+        captionHeader: buildCaptionHeader(value.result.text, value.result.seconds, event === '333oh' ? 'oh' : '3x3'), wireframes, width: sourceWidth, height: sourceHeight, timeline: videoNotationTimeline(value.result, openingMs), scramble: value.result.scramble, openingMs,
         inspectionColors: reconInspectionOrientations(value.result.text).map(row => [row.line, row.colors]),
         wasteBrackets: [...reconWasteBrackets(value.result.text, value.result.scramble)] });
     }

@@ -1,4 +1,5 @@
 'use client';
+import { useHorizontalSwipe } from '@cuberoot/timer-ui/horizontal-swipe';
 import AlgSetupModeSelect from '@/components/AlgSetupModeSelect';
 import F2lSlotSelector from '@/components/F2lSlotSelector';
 import PageHeading from '@/components/PageHeading';
@@ -92,9 +93,13 @@ function CaseDetailsTabs({ related, metadata, algorithmInfo, advanced }: { relat
   const [active, setActive] = useState(0);
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
-  const touch = useRef<{ x: number; y: number } | null>(null);
   const labels = [tr({ zh: '相关', en: 'Related' }), tr({ zh: '情况信息', en: 'Case info' }), tr({ zh: '公式信息', en: 'Algorithm info' }), ...(advanced ? [tr({ zh: '高级', en: 'Advanced' })] : [])];
   const selected = Math.min(active, labels.length - 1);
+  const detailsSwipe = useHorizontalSwipe({
+    threshold: 50,
+    accepts: target => !target.closest('button, a'),
+    onSwipe: direction => setActive(current => Math.max(0, Math.min(labels.length - 1, current + (direction === 'left' ? 1 : -1)))),
+  });
   return <section className="alg-case-details-tabs">
     <div ref={tabs} role="tablist" aria-label={tr({ zh: 'Case 信息', en: 'Case details' })}>
       {labels.map((label, index) => <button key={index} type="button" role="tab" id={`${id}-tab-${index}`}
@@ -109,19 +114,7 @@ function CaseDetailsTabs({ related, metadata, algorithmInfo, advanced }: { relat
           tabs.current?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
         }}>{label}</button>)}
     </div>
-    <div className="alg-case-details-viewport" onTouchStart={event => {
-      if ((event.target as HTMLElement).closest('input, textarea, select, button, a')) return;
-      const point = event.touches[0];
-      touch.current = point ? { x: point.clientX, y: point.clientY } : null;
-    }} onTouchCancel={() => { touch.current = null; }} onTouchEnd={event => {
-      const start = touch.current;
-      touch.current = null;
-      const point = event.changedTouches[0];
-      if (!start || !point) return;
-      const dx = point.clientX - start.x;
-      if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(point.clientY - start.y) * 1.5) return;
-      setActive(current => Math.max(0, Math.min(labels.length - 1, current + (dx < 0 ? 1 : -1))));
-    }}>
+    <div className="alg-case-details-viewport" ref={detailsSwipe}>
       <div className="alg-case-details-track" style={{ width: `${labels.length * 100}%`, transform: `translateX(-${selected * 100 / labels.length}%)` }}>
         {[related, metadata, algorithmInfo, ...(advanced ? [advanced] : [])].map((content, index) => <div key={index} role="tabpanel" style={{ flexBasis: `${100 / labels.length}%` }}
           id={`${id}-panel-${index}`} aria-labelledby={`${id}-tab-${index}`} tabIndex={0}

@@ -40,8 +40,11 @@
         row = undefined;
         return;
       }
+      // The persistent chat header is outside the route and already uses the
+      // bar guide. A hidden loading placeholder must not inset the frame again.
+      const chat = root.hasAttribute('data-installed-chat-tab');
       const page = document.querySelector('[data-installed-route]') || document.body;
-      const next = page && firstRow(page);
+      const next = chat ? undefined : page && firstRow(page);
       if (row !== next) {
         row?.removeAttribute('data-embedded-top-row');
         next?.setAttribute('data-embedded-top-row', '');
@@ -50,7 +53,7 @@
       // Keep the frame full-bleed while dialogs are open so the background page
       // does not shift down and expose a blank strip behind the status capsule.
       // Dialog overlays keep their cards clear via --tools-safe-top.
-      const ready = Boolean(row);
+      const ready = chat || Boolean(row);
       if (ready !== acknowledged) {
         window.parent.postMessage({ type: 'cuberoot:mobile:embedded-top-ready', surface: 'tools', top: ready, search: false }, parentOrigin);
         acknowledged = ready;

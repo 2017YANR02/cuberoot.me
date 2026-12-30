@@ -56,6 +56,7 @@ export interface TimerScrambleSourceSelectProps<
   realValue: TReal;
   /** Optional WCA settings shown at the second menu level. */
   realMenuContent?: ReactNode;
+  nativeDetails?: boolean;
   triggerClassName?: string;
   showArrow?: boolean;
   value: TimerScrambleSourceValue<TReal>;
@@ -88,7 +89,7 @@ export function TimerScrambleSourceSelect<
   popupClassName,
   realAvailable = true,
   realValue,
-  realMenuContent,
+  realMenuContent, nativeDetails,
   triggerClassName,
   showArrow = false,
   value,
@@ -305,7 +306,8 @@ export function TimerScrambleSourceSelect<
         />}
       </button>
 
-      <TimerMenuPresence>{open && !disabled && createPortal(
+      {nativeDetails && open && realMenuOpen && !disabled && realMenuContent}
+      <TimerMenuPresence>{open && !disabled && !(nativeDetails && realMenuOpen) && createPortal(
         <TimerMenuSurface anchorRef={triggerRef}
           aria-label={labels.ariaLabel}
           className={['timer-scramble-source-popup', popupClassName].filter(Boolean).join(' ')}

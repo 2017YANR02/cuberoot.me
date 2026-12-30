@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { audioBlockWindows, frameSampleTime, sceneCutTime } from '../lib/video-tools/round/timing';
+import { audioBlockWindows, frameSampleTime, sceneCutTime, scheduleRoomAudio } from '../lib/video-tools/round/timing';
 import { buildVideoTimeline } from '../lib/video-tools/video-timeline';
 
 const edit = (media_time: number, segment_duration: number) => ({
@@ -34,4 +34,20 @@ test('a late first picture fills only the leading gap in containers without time
   expect([0, 1 / 30, 2 / 30].map(t => frameSampleTime(null, t, .04))).toEqual([.04, .04, 2 / 30]);
   expect(frameSampleTime(null, 0, -.1)).toBe(0);
   expect(frameSampleTime(timeline, 8.52, 0)).toBeCloseTo(11.5, 5);
+});
+
+test('simulated film starts every audio block at room level and fades only over the final 95ms', () => {
+  const actions: [string, number, number][] = [];
+  const gain = {
+    setValueAtTime(value: number, time: number) { actions.push(['set', value, time]); },
+    linearRampToValueAtTime(value: number, time: number) { actions.push(['ramp', value, time]); },
+  } as unknown as AudioParam;
+  scheduleRoomAudio(gain, 8.0475);
+  expect(actions).toEqual([['set', .42, 0], ['set', .42, expect.closeTo(7.9525, 6)], ['ramp', 0, 8.0475]]);
+  actions.length = 0;
+  scheduleRoomAudio(gain, .0475);
+  expect(actions).toEqual([['set', .21, 0], ['ramp', 0, .0475]]);
+  actions.length = 0;
+  scheduleRoomAudio(gain, -1);
+  expect(actions).toEqual([['set', 0, 0]]);
 });

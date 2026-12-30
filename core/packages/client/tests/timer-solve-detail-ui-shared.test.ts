@@ -46,6 +46,18 @@ describe('shared timer solve detail UI', () => {
     expect([...document.querySelectorAll('[role="option"]')].map(el => el.textContent)).toEqual(['No penalty', 'DNF', 'DNS']);
   });
 
+  it('only allows DNF or DNS on a failed multi-blind attempt even with a legacy +2', async () => {
+    await act(async () => root.render(createElement(TimerSolveDetailModal, {
+      index: 0, localize, onChangePenalty: vi.fn(), onClose: vi.fn(),
+      solve: { ...baseSolve, event: '333mbld', penalty: '+2', timeMs: 300000, mbld: { solved: 1, attempted: 2 } },
+    })));
+    expect(document.querySelector('h2')?.textContent).toContain('DNF (1/2 5:00)');
+    const trigger = document.querySelector<HTMLButtonElement>('[data-history-action-id="solve.detail.penalty"]')!;
+    expect(trigger.textContent).toContain('DNF');
+    await act(async () => trigger.click());
+    expect([...document.querySelectorAll('[role="option"]')].map(el => el.textContent)).toEqual(['DNF', 'DNS']);
+  });
+
   it('includes a multi-blind penalty in both result and duration', async () => {
     await act(async () => root.render(createElement(TimerSolveDetailModal, {
       index: 0, localize, onClose: vi.fn(),

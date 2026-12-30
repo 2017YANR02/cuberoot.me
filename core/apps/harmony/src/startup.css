@@ -1,2 +1,11 @@
 @import '@cuberoot/app-ui/app.css';
 @import '@cuberoot/app-ui/loading-brand.css';
+
+/* ArkWeb recomposites the scrolling view behind the fixed capsule on each
+   fling frame. Keep the themed rim and selection lens on a static fill. */
+.app-shell[data-floating-navigation] > .primary-nav:not([data-glass-shell]),
+.app-shell[data-floating-navigation] > .primary-nav[data-glass-shell] > .primary-nav-surface::before {
+  background-color: var(--popover);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

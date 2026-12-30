@@ -9,6 +9,7 @@ import { Spinner } from '@/components/Spinner/Spinner';
 // only coordinates selection and page-session snapshots. Lazy-loaded by DeskPet.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from 'react';
+import { useHorizontalSwipe } from '@cuberoot/timer-ui/horizontal-swipe';
 import { SidebarToggle } from '@app-foundation/navigation-ui';
 import '@app-foundation/navigation-ui/navigation.css';
 import { Check, Lock, LockOpen, ArrowLeft, ArrowRight, Pencil, Trash2, RotateCcw, Maximize2, Coffee, Sun, Home, Sparkles, Shuffle, Trophy, ChartLine, History, GitBranch, MessageSquare, SquarePen, Pin, Search, AudioLines, Settings, PawPrint, Bell, Ellipsis, X } from '@app-foundation/icons/lucide';
@@ -189,10 +190,10 @@ body:has(.deskpet-navigation .appearance-menu) .accent-color-menu{z-index:100030
   .deskpet-conversation-title>svg{display:none;}
   .deskpet-navigation .af-nav-link{min-height:44px;height:auto;margin-block:2px;padding-block:8px;}
   .deskpet-detail-column{z-index:3;padding:16px 12px max(12px,var(--sab,0px)) calc(12px + env(safe-area-inset-left,0px));
-    box-shadow:0 12px 36px color-mix(in srgb,var(--foreground) 18%,transparent);}
+    box-shadow:0 12px 36px color-mix(in srgb,var(--classic-dark-background) 18%,transparent);}
   .deskpet-sidebar-backdrop{display:block;position:fixed;inset:var(--af-nav-header-height) 0 0;z-index:2;border:0;padding:0;
-    background:color-mix(in srgb,var(--foreground) 32%,transparent);cursor:default;}
-  .deskpet-search-main{margin-left:0;}
+    background:color-mix(in srgb,var(--classic-dark-background) 32%,transparent);cursor:default;}
+  .deskpet-search-main{margin-left:0;isolation:isolate;}
   .deskpet-search-workspace[data-mobile-panel='true'] .deskpet-search-box{pointer-events:none;}
 }
 @media (pointer:coarse){
@@ -514,6 +515,7 @@ export default function DeskPetSearch({
   // A desktop sidebar must never make an open dialog inert when the viewport narrows.
   const [overlay, setOverlay] = useState(false);
   const sidebarOpen=mobile ? overlay : desktopSidebar;
+  const drawerOpen = mobile && sidebarOpen;
   const setSidebarOpen=mobile ? setOverlay : setDesktopSidebar;
   const [activeModal, setActiveModal] = useState<'pet' | 'feedback' | 'donate' | null>(null);
   const [scope,setScope]=useState<AssistantSearchScope>('all');
@@ -541,12 +543,15 @@ export default function DeskPetSearch({
   const blurComposer = () => {
     boxRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')?.blur();
   };
-  const toggleSidebar = () => {
-    setSidebarOpen(current => {
-      if (!current) blurComposer();
-      return !current;
-    });
+  const showSidebar = (expand: boolean) => {
+    if (expand === sidebarOpen) return;
+    if (expand) blurComposer();
+    setSidebarOpen(expand);
   };
+  const sidebarSwipe = useHorizontalSwipe({
+    accepts: target => open && !activeModal && !target.closest('dialog, [role="dialog"], .deskpet-divider'),
+    onSwipe: direction => showSidebar(direction === 'right'),
+  });
   const openModal = (modal: 'pet' | 'feedback' | 'donate') => {
     blurComposer();
     if (mobile) setSidebarOpen(false);
@@ -734,15 +739,15 @@ export default function DeskPetSearch({
     // This workspace closes explicitly; blank space is not a dismiss target.
     <div className="deskpet-search-workspace" role={returnTo ? 'dialog' : undefined}
       aria-modal={returnTo ? true : undefined} aria-label={returnTo === 'competition' ? t('路线', 'Routes') : returnTo ? t('复盘对话', 'Replay conversation') : undefined}
-      data-no-timer data-mobile-panel={mobile && sidebarOpen} ref={workspaceRef} style={open ? undefined : { display: 'none' }} inert={!open}>
+      data-no-timer data-mobile-panel={drawerOpen} ref={workspaceRef} style={open ? undefined : { display: 'none' }} inert={!open}>
       <style>{CSS}</style>
-      <div className="deskpet-navigation af-navigation" data-mobile-layout="rail" data-sidebar-open={sidebarOpen}>
+      <div ref={sidebarSwipe} data-sidebar-swipe className="deskpet-navigation af-navigation" data-mobile-layout="rail" data-sidebar-open={sidebarOpen}>
         <div className="deskpet-navigation-header">
           <button className="deskpet-mobile-control deskpet-mobile-control--back" type="button" aria-label={returnLabel ?? t('返回', 'Back')} onClick={onClose}><ArrowLeft size={21} /></button>
           <ClearButton variant="standalone" className="deskpet-workspace-close"
             ariaLabel={returnLabel ?? t('关闭窗口', 'Close window')} onClick={onClose} />
           <span className="deskpet-sidebar-toggle-wrap" data-navigation-panel-toggle>
-            <SidebarToggle collapsed={!sidebarOpen} showLabel={t('展开侧栏', 'Expand sidebar')} hideLabel={t('收起侧栏', 'Collapse sidebar')} onToggle={toggleSidebar} />
+            <SidebarToggle collapsed={!sidebarOpen} showLabel={t('展开侧栏', 'Expand sidebar')} hideLabel={t('收起侧栏', 'Collapse sidebar')} onToggle={() => showSidebar(!sidebarOpen)} />
             {sidebarToggleUnread && <span className="deskpet-chat-unread" aria-hidden />}
           </span>
           <button type="button" className="deskpet-conversation-title" onClick={newChat}
@@ -751,7 +756,7 @@ export default function DeskPetSearch({
           <CubeRootLogo className="deskpet-home-logo" height={24} variant="mark" />
         </div>
         <div className="deskpet-workspace-body">
-          {mobile && sidebarOpen && <button type="button" className="deskpet-sidebar-backdrop"
+          {drawerOpen && <button type="button" className="deskpet-sidebar-backdrop"
             aria-label={t('关闭侧栏', 'Close sidebar')} onClick={() => setSidebarOpen(false)} />}
           <aside className="deskpet-detail-column"
             aria-label={t('聊天列表', 'Conversations')} aria-hidden={!sidebarOpen} inert={!sidebarOpen}>
@@ -857,8 +862,12 @@ export default function DeskPetSearch({
             getSize={handle => handle.closest('.deskpet-navigation')?.querySelector('.deskpet-detail-column')?.getBoundingClientRect().width ?? 280}
             onResize={(handle, requested) => resizePanel(handle, requested)} />}
           <div className="deskpet-search-main">
-            <div className="deskpet-search-box" ref={boxRef} inert={mobile && sidebarOpen}>
-              {chats.conversations.map(chat => <AssistantConversationView key={`${owner}:${chat.id}`} owner={owner} conversation={chat} searchTarget={messageJump?.owner === owner && messageJump.chatId === chat.id ? messageJump.location : undefined} active={open && chat.id === chats.activeId && !(mobile && sidebarOpen)} cards={searchCards} lang={lang} />)}
+            <div className="deskpet-search-box" ref={boxRef} inert={drawerOpen}>
+              {chats.conversations.map(chat => <AssistantConversationView
+                key={`${owner}:${chat.id}`} owner={owner} conversation={chat}
+                searchTarget={messageJump?.owner === owner && messageJump.chatId === chat.id ? messageJump.location : undefined}
+                selected={open && chat.id === chats.activeId} covered={drawerOpen}
+                cards={searchCards} lang={lang} />)}
             </div>
           </div>
         </div>

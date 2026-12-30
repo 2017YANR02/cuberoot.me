@@ -185,6 +185,16 @@ describe('shared TimerHistoryRow DOM and interaction contract', () => {
     return document.querySelector<HTMLDivElement>('.timer-history-quick-popup')!;
   }
 
+  it('offers only DNF and DNS for a failed multi-blind attempt in the quick menu', async () => {
+    const row = await renderRow({ labels: labelsEn, onChangePenalty: vi.fn(), variant: 'popup' }, {
+      solve: makeSolve({ event: '333mbld', mbld: { solved: 1, attempted: 2 }, penalty: '+2' }),
+    });
+    expect(row.textContent).not.toContain('(+2)');
+    const panel = await openPopup(row);
+    expect([...panel.querySelectorAll('[data-history-action-id^="history.quick.penalty"]')]
+      .map(item => item.getAttribute('data-history-action-id'))).toEqual(['history.quick.penalty-dnf', 'history.quick.penalty-dns']);
+  });
+
   it('renders one canonical row and the exact seven clamped, focusable quick actions', async () => {
     const onChangePenalty = vi.fn();
     const onComment = vi.fn();
@@ -318,6 +328,28 @@ describe('shared TimerHistoryRow DOM and interaction contract', () => {
 
     await renderRow({ ...quickMenu, open: false });
     expect(document.querySelector('.timer-history-quick-sheet')).toBeNull();
+  });
+
+  it('reveals one delete control on desktop swipe, never deletes on momentum or in selection mode', async () => {
+    const onDelete = vi.fn();
+    const menu = { labels: labelsEn, variant: 'popup' as const, onDelete };
+    const row = await renderRow(menu);
+    const wheel = async (target: HTMLElement, deltaX: number) => {
+      await act(async () => target.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX })));
+    };
+    await wheel(row, 15);
+    expect(host.querySelector('.timer-history-swipe-delete')).toBeNull();
+    await wheel(row, 20);
+    await wheel(row, 100);
+    expect(onDelete).not.toHaveBeenCalled();
+    const button = host.querySelector<HTMLButtonElement>('.timer-history-swipe-delete')!;
+    await act(async () => button.click());
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(onDelete).toHaveBeenCalledWith(makeSolve());
+    for (const selectionMode of ['compare', 'select'] as const) {
+      await wheel(await renderRow(menu, { selectionMode }), 90);
+      expect(host.querySelector('.timer-history-swipe-delete')).toBeNull();
+    }
   });
 
   it('uses the same menu DOM as a long-press sheet, respects bottom chrome, and cancels on drift', async () => {
@@ -967,6 +999,27 @@ describe('history workspace async selection isolation', () => {
     host=document.createElement('div'); document.body.append(host); root=createRoot(host);
   });
   afterEach(async () => { await act(async()=>root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  it('prunes removed IDs, including after undo, while selection stays open', async () => {
+    const a = makeSolve({ id: 'a' }), b = makeSolve({ id: 'b' });
+    const render = async (solves: Solve[]) => act(async () => root.render(createElement(HistoryPanel, {
+      historyContextKey: 'A', isZh: false, solves, onRowClick: vi.fn(), onBulkDelete: vi.fn(),
+    })));
+    const button = (label: string) => [...host.querySelectorAll('button')].find(el => el.textContent?.trim() === label)!;
+    await render([a, b]);
+    await act(async () => button('Select').click());
+    await act(async () => button('Select all visible (2)').click());
+    expect(button('Delete 2 selected').disabled).toBe(false);
+    await render([b]);
+    expect(button('Select all visible (1)').disabled).toBe(true);
+    expect(button('Delete 1 selected').disabled).toBe(false);
+    await render([a, b]);
+    expect(button('Select all visible (2)').disabled).toBe(false);
+    expect(button('Delete 1 selected').disabled).toBe(false);
+    await render([]);
+    expect(button('Delete 0 selected').disabled).toBe(true);
+    expect(button('Select all visible (0)').disabled).toBe(true);
+  });
+
   it('retains failed deletion selection and ignores old A completion after A-B-A', async () => {
     let finish!: (value:boolean)=>void;
     const remove=vi.fn(()=>new Promise<boolean>(resolve=>{finish=resolve;}));

@@ -1,4 +1,5 @@
 'use client';
+import { useHorizontalSwipe } from './useHorizontalSwipe';
 
 import { SolverLightTrigger } from './SolverLightTrigger';
 import MoreToggle from './MoreToggle';
@@ -47,6 +48,7 @@ function SolverViewSelect({ view, onViewChange, language }: ViewProps & { langua
 }
 
 export interface TimerSolverPanelProps {
+  commandMenu?: import('./native-timer-menu').NativeTimerMenu;
   solutionsFooter?: ReactNode;
   renderStudyLink?: ScrambleStatisticsProps['renderLink'];
   suppressRail?: boolean;
@@ -64,8 +66,7 @@ export interface TimerSolverPanelProps {
   onOpen?: () => void;
 }
 
-/** 换题回调。左栏形态下换题归主区(计时面板的径向手势 + 键盘),全屏浮层把整屏盖住了,
- *  这两件事得由浮层自己接过来:横划手势在这儿,键盘在 SoloView 的 hintsOnlyRef 分支。 */
+/** 全屏与侧栏共用换题方向。 */
 interface ScrambleNav {
   onPrevScramble?: () => void;
   onNextScramble?: () => void;
@@ -77,6 +78,15 @@ const SWIPE_MIN_X = 60;
 const SWIPE_RATIO = 1.6;
 /** 这些元素里起手的拖动各有主人(3D 魔方转视角、表单控件自己的拖动),不当换题手势。 */
 const SWIPE_IGNORE = 'canvas, twisty-player, input, textarea, select, [data-no-swipe]';
+
+function useScrambleNavigation({ onPrevScramble, onNextScramble }: ScrambleNav, wheelOnly: boolean) {
+  return useHorizontalSwipe({
+    wheelOnly,
+    threshold: SWIPE_MIN_X,
+    accepts: target => !!onPrevScramble && !!onNextScramble && !target.closest(SWIPE_IGNORE),
+    onSwipe: direction => (direction === 'right' ? onNextScramble : onPrevScramble)?.(),
+  });
+}
 
 function useScrambleSwipe({ onPrevScramble, onNextScramble }: ScrambleNav) {
   const startRef = useRef<{ x: number; y: number; mouse: boolean } | null>(null);
@@ -161,7 +171,9 @@ function SolverSheet({ solutionsFooter, view, onViewChange, scramble, onScramble
     document.addEventListener('focusin', onFocus);
     return () => { document.removeEventListener('focusin', onFocus); if (previous?.isConnected) previous.focus(); };
   }, []);
-  const swipe = useScrambleSwipe(nestedBlocking ? {} : { onPrevScramble, onNextScramble });
+  const navigation = nestedBlocking ? {} : { onPrevScramble, onNextScramble };
+  const swipe = useScrambleSwipe(navigation);
+  const swipeRef = useScrambleNavigation(navigation, true);
   const title = tr(PANEL_TITLE);
   return (
     <div className="solver-sheet timer-no-selection" data-no-timer role="dialog" aria-modal="true" aria-label={title} ref={dialog} tabIndex={-1} {...swipe}
@@ -190,7 +202,7 @@ function SolverSheet({ solutionsFooter, view, onViewChange, scramble, onScramble
         </button>
         </div>
       </div>
-      <div className="solver-sheet-body">
+      <div className="solver-sheet-body" ref={swipeRef}>
         <SolverBody solutionsFooter={solutionsFooter} view={view} onDismissChange={registerDismiss} onBlockingChange={reportBlocking} scramble={scramble} onScrambleChange={onScrambleChange} language={language} compact={compact} settingsSlot={settingsSlot} navigationSlot={navigationSlot} onPrevScramble={onPrevScramble} onNextScramble={onNextScramble} />
       </div>
     </div>
@@ -209,6 +221,7 @@ export default function TimerSolverPanel({
   onBlockingChange,
   dockSelection,
   resultsPanelOpen = false,
+  commandMenu,
   suppressRail = false,
   autoCollapseOnReady = false,
   autoOpenOnSolve = 0,
@@ -314,6 +327,13 @@ export default function TimerSolverPanel({
   const open = !resultsPanelOpen && (isDesktopRail ? dockOpen : sheetOpen);
   const railBodyOpen = isDesktopRail && open && !sheetOpen;
 
+  const [railBlocked, setRailBlocked] = useState(false);
+  const reportRailBlocking = useCallback((blocked: boolean) => {
+    setRailBlocked(blocked);
+    onBlockingChange?.(blocked);
+  }, [onBlockingChange]);
+  const railSwipe = useScrambleNavigation(railBlocked ? {} : { onPrevScramble, onNextScramble }, false);
+
   const setDockOpen = (next: boolean) => {
     if (dockSelection) { dockSelection.select(next); return; }
     setRailOpen(next);
@@ -345,7 +365,25 @@ export default function TimerSolverPanel({
     <SolverStudyLinkContext.Provider value={renderStudyLink}>
       {triggerSlot && createPortal(
         <SolverLightTrigger label={title} expanded={open || sheetOpen}
-          onClick={() => { if (sheetOpen) closeSolutions(); else toggle(); }} />, triggerSlot)}
+          onClick={async anchor => {
+            if (!commandMenu) { if (sheetOpen) closeSolutions(); else toggle(); return; }
+            const id = await commandMenu(anchor, { selected: open || sheetOpen ? view : undefined, groups: [
+              { label: '', items: [
+                { id: 'solutions', label: title },
+                { id: 'steps', label: tr(STEP_TITLE) },
+              ] },
+              { label: '', items: [
+                ...(isDesktopRail && !sheetOpen ? [{ id: 'fullscreen', label: layoutActionLabel }] : []),
+                ...(open || sheetOpen ? [{ id: 'close', label: tr({ zh: '关闭解法', en: 'Close solutions' }) }] : []),
+              ] },
+            ].filter(group => group.items.length) });
+            if (id === 'close') closeSolutions();
+            if (id === 'fullscreen') expandFullscreen();
+            if (id === 'solutions' || id === 'steps') {
+              setView(id);
+              if (!open && !sheetOpen) toggle();
+            }
+          }} />, triggerSlot)}
       {((isDesktopRail && open) || !triggerSlot) && <aside className={`solver-panel timer-no-selection${isDesktopRail ? '' : ' surface-chrome'}`} data-open={open} data-layout={isDesktopRail ? 'rail' : 'trigger'} data-no-timer>
         {/* display:contents 兜底(见 shell.css):除「桌面左栏已展开」外,头部仍是
             单独一颗 pill,加这层不改任何现有形态。 */}
@@ -392,8 +430,8 @@ export default function TimerSolverPanel({
           </div>
         </div>
         {railBodyOpen && (
-          <div className="solver-panel-body">
-            <SolverBody solutionsFooter={solutionsFooter} view={view} onDismissChange={onDismissChange} onBlockingChange={onBlockingChange} scramble={scramble} onScrambleChange={onScrambleChange} language={language} compact playerBesideList={Boolean(dockSelection)} settingsSlot={settingsSlot} navigationSlot={navigationSlot} onPrevScramble={onPrevScramble} onNextScramble={onNextScramble} />
+          <div className="solver-panel-body" ref={railSwipe}>
+            <SolverBody solutionsFooter={solutionsFooter} view={view} onDismissChange={onDismissChange} onBlockingChange={reportRailBlocking} scramble={scramble} onScrambleChange={onScrambleChange} language={language} compact playerBesideList={Boolean(dockSelection)} settingsSlot={settingsSlot} navigationSlot={navigationSlot} onPrevScramble={onPrevScramble} onNextScramble={onNextScramble} />
           </div>
         )}
       </aside>}

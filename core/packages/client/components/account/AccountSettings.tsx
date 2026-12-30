@@ -13,7 +13,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { installedPetAvailable } from '@/lib/installed-content';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsInteger, parseAsStringEnum } from 'nuqs';
-import { Bell, BookOpen, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Film, LockKeyhole, LogOut, Rewind, IdCard, GraduationCap, Loader2, Pencil, ShieldCheck, Upload, X, UserRound, Users } from '@app-foundation/icons/lucide';
+import { Bell, BookOpen, Box, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Film, LockKeyhole, LogOut, Rewind, IdCard, GraduationCap, Loader2, Pencil, ShieldCheck, Upload, X, UserRound, Users } from '@app-foundation/icons/lucide';
 import { AccountMembershipLabel, useSignOutConfirmation } from '@cuberoot/app-ui/account-forms';
 import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
@@ -966,6 +966,12 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
         desc: tr({ zh: '把比赛成绩、个人纪录和复盘接进来', en: 'Bring your results, records and reconstructions here' }),
       },
     ]),
+    ...(isAdmin ? [{
+      key: 'cube-archive',
+      href: '/account/cubes',
+      icon: <Box size={22} className="account-card-icon" />,
+      title: tr({ zh: '魔方档案馆', en: 'Cube archive' }),
+    }] : []),
     {
       key: 'progress',
       href: '/alg/progress',

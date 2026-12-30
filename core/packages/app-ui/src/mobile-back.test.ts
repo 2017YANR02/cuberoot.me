@@ -65,7 +65,8 @@ describe('Android Back priority', () => {
   it('controls every shared timer popover through one stable overlay id', () => {
     expect(app).toContain('useState<TimerOverlayId | null>(null)');
     expect(app).toContain('const openOverlayRef = useRef<TimerOverlayId | null>(openOverlay)');
-    expect(app.match(/onOpenChange=\{handleTimerOverlayOpenChange\}/g)).toHaveLength(5);
+    expect(app.match(/onOpenChange=\{handleTimerOverlayOpenChange\}/g)).toHaveLength(6);
+    expect(app).toContain('open={openOverlay === TIMER_OVERLAY_IDS.quickPractice}');
     expect(app).toContain('onQuickMenuOpenChange={handleTimerOverlayOpenChange}');
     expect(app).toContain('quickMenuOpen={openOverlay === TIMER_OVERLAY_IDS.historyQuickMenu}');
     expect(app).toContain('open={openOverlay === TIMER_OVERLAY_IDS.puzzlePicker}');

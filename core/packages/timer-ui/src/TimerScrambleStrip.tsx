@@ -76,6 +76,8 @@ export interface TimerScrambleStripProps {
   activationLabel?: string;
   /** Plain scramble presses use the surrounding timer's existing input path. */
   timingEnabled?: boolean;
+  /** Installed timers can opt into mouse presses on the moves. The copy button remains independent. */
+  mouseTiming?: boolean;
   scramble: string;
   status?: TimerScrambleStatusProps;
   title?: string;
@@ -168,6 +170,7 @@ export function TimerScrambleStrip({
   onActivate,
   activationLabel,
   timingEnabled = true,
+  mouseTiming = false,
   scramble,
   status,
   title,
@@ -189,9 +192,10 @@ export function TimerScrambleStrip({
   const moves = useHintMoves(liveHint, scramble);
   // The strip owns visibility. The timer phase only locks interaction.
   const copyLayout = !!clipboard && !editor && !status && Boolean(scramble.trim());
+  const copyEnabled = copyLayout && timerCanSwitchScramble(clipboard.phase ?? 'idle');
   const textClass = copyLayout ? 'scramble-text has-copy' : 'scramble-text';
   const tailAction = copyLayout
-    ? <ScrambleCopyButton text={scramble} {...clipboard} disabled={!timerCanSwitchScramble(clipboard.phase ?? 'idle')} />
+    ? <ScrambleCopyButton text={scramble} {...clipboard} disabled={!copyEnabled} />
     : copied && !correctionActive
       ? <CopySuccessIcon size={24} className="scramble-copied-check" aria-label={copiedLabel} />
       : null;
@@ -241,7 +245,8 @@ export function TimerScrambleStrip({
         <button type="button" className={textClass} aria-label={activationLabel ?? (scramble ? undefined : title)}
           onClick={stripActivate} onKeyDown={stopTimingKey} onKeyUp={stopTimingKey}>{scrambleContent}</button>
       ) : (
-        <span className={textClass}>
+        <span className={textClass} data-no-mouse-timer={(copyEnabled && !mouseTiming) || undefined}
+          title={copyEnabled && timingEnabled && !stripActivate ? '' : undefined}>
           {stripActivate && <button type="button" className="scramble-activate"
             aria-label={activationLabel ?? title ?? scramble} onClick={stripActivate}
             onKeyDown={stopTimingKey} onKeyUp={stopTimingKey} />}

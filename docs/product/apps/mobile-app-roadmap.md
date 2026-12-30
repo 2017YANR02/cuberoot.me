@@ -2,7 +2,13 @@
 
 状态：`ACTIVE`。2026-11-15 按当前源码整理入口；构建、设备、审核与部署仍分别记账。
 
-2026-12-29（北京时间），上海魔方根科技有限公司「魔方根」中国大陆华为双端正式包重新签名、验签并更换草稿，均未送审。两端设置页均已显示备案号。鸿蒙 0.1.4（1004）仅静音取景调整音频焦点，上架自检检测中。华为安卓 1.0.15（1000015）上架测试通过，nova 7 手测助手仍加载失败。[报告与真机证据](../../compliance/filing-and-identity.md#2026-12-29-华为云真机app-改名和网信办主体)。
+2026-12-29（洛杉矶时间），上海魔方根科技有限公司 CubeRoot 使用 Mini 的 `934c2abcaf` 和构建时本地改动签名上传，未推送 GitHub。本次获准跳过未完成的真机验收，未安装到设备。中英文介绍、更新说明与[双语截图](../../compliance/app-store-screenshots/README.md)已回读。本机核验记录见 `.local-data/releases/mobile-20261229-0409/`。工作台排期已回读至版本 218。
+
+- [iOS 1.0.11（18，含 Apple Watch）审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/275e070b-15a3-49b7-a96b-cbcea43f1a1f)已提交，状态 `WAITING_FOR_REVIEW`，发布方式 `AFTER_APPROVAL`。保留含中国大陆、美国的 148 个地区。两种语言各 8 张 iPhone、8 张 iPad、4 张 Watch 截图。预检零阻塞，仍有两款订阅缺推广图和关键词重复提示。待审核通过后核验中美商店。
+- [Google Play 发布概览](https://play.google.com/console/u/1/developers/6323828446405834634/app/4976362312165645983/publishing)已接收 Android 1.0.16（1000016）正式版和两种语言各 8 张手机截图。04:51 确认快速检查已结束，正式版和双语商品详情均列在「正在审核中的更改」。沿用原地区，自管式发布已关闭，审核通过后全量发布。待核验审核结果和公开版本。AAB SHA-256 为 `0807bab6c0bf595e0052781a414bdb16b26ba132bbb9032e21c223a2c409d06e`。
+- [官网直装 APK 1.0.16（1000016）](https://static.cuberoot.me/downloads/android/CubeRoot-1.0.16-1000016.apk)已上线。签名、更新清单、固定版本链接和 latest.apk 均已核验，两个下载地址均支持分段下载。APK SHA-256 为 `61496991a47a1516af8111ffa4eab18b181a5c448a0e21270f6489cb0bb6b867`。
+
+2026-12-29（北京时间），上海魔方根科技有限公司「魔方根」中国大陆华为双端正式包重新签名、验签并更换草稿，均未送审。两端设置页均已显示备案号。鸿蒙 0.1.4（1004）调整静音取景音频焦点后未再报原问题。针对 Pura 80 滑动卡顿更新悬浮导航，已换包并通过智能预检。滑动优化包上架自检 19:16 通过，覆盖 6 台设备、83 个用例，未识别到风险。报告另提示设备类型覆盖不全。性能明细仅列 Mate 60 Pro，未提供 Pura 80 同机卡顿率。华为安卓 1.0.15（1000015）50c0d09e7c 已换草稿，nova 7 Pro 上架测试通过。Mate 30 复盘模型下载、复用、取景已验。nova 7 工具与助手超时，旧内核网页修订只在本地验证。小米通用包 c2c8af923a 已存草稿。[报告与真机证据](../../compliance/filing-and-identity.md#2026-12-29-华为云真机app-改名和网信办主体)。
 
 2026-12-28 03:24（洛杉矶时间），上海魔方根科技有限公司 CubeRoot macOS 0.1.6（13）的[审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/783e2d36-20a3-4bb1-a1eb-269e4dfa7a8f)和版本均仍为 `WAITING_FOR_REVIEW`，发布方式为 `AFTER_APPROVAL`。0.1.5（12）已可分发，[中国大陆 Mac App Store](https://apps.apple.com/cn/app/cuberoot/id6816632957?platform=mac) 显示 0.1.5。美国链接在本机跳转至中国大陆首页，未核实美区版本。工作台排期已回读版本 199。待 0.1.6 审核通过后核验中美商店。
 

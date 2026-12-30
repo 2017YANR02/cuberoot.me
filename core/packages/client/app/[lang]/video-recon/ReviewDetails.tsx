@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { transformVideoDimensions } from '@cuberoot/timer-ui/video/image-tools';
 import { useTranslation } from 'react-i18next';
 import SettingsDialog from '@/components/SettingsDialog';
 import { useT } from '@/hooks/useT';
@@ -50,7 +51,10 @@ export function saveRecordingLog(view: View, notation?: VerifiedNotation) {
   });
 }
 
-function IssueFrames({ file, issues, onPick }: {
+const tileWidth = 240, tileHeight = 135;
+
+function IssueFrames({ file, issues, transform, onPick }: {
+  transform: View['sourceTransform'];
   file: File; issues: FrameIssue[]; onPick: (time: number) => void;
 }) {
   const t = useT();
@@ -83,19 +87,29 @@ function IssueFrames({ file, issues, onPick }: {
       if (!track || cancelled) return;
       const sampleTime = await videoSampleClock(file, track);
       if (cancelled) return;
-      const sink = new CanvasSink(track, { width: 240, height: 135, fit: 'contain', poolSize: 1 });
+      // CanvasSink handles track orientation and centers the frame. Fit it to
+      // the pre-rotation box before applying the user's edits about the center.
+      const { width, height } = transformVideoDimensions(tileWidth, tileHeight, transform);
+      const sink = new CanvasSink(track, { width, height, fit: 'contain', poolSize: 1 });
       const times = issues.slice(page * size, (page + 1) * size).map(row => sampleTime(row.timestamp));
       let i = 0;
       for await (const frame of sink.canvasesAtTimestamps(times)) {
         if (cancelled) break;
         const tile = tiles[i++];
-        if (frame && tile) tile.getContext('2d')?.drawImage(frame.canvas, 0, 0);
+        const ctx = tile?.getContext('2d');
+        if (!ctx || !frame) continue;
+        ctx.save();
+        ctx.translate(tileWidth / 2, tileHeight / 2);
+        ctx.rotate(transform.rotation * Math.PI / 180);
+        ctx.scale(transform.flipH ? -1 : 1, transform.flipV ? -1 : 1);
+        ctx.drawImage(frame.canvas, -width / 2, -height / 2);
+        ctx.restore();
       }
     }
     // Time links remain usable when this browser cannot decode thumbnails.
     void load().catch(() => {}).finally(() => { dispose?.(); dispose = undefined; });
     return () => { cancelled = true; dispose?.(); dispose = undefined; };
-  }, [file, issues, page]);
+  }, [file, issues, page, transform]);
   return <div ref={grid} className="review-issue-list">
     <p className="video-recon-muted">{t('按所选区间的分析顺序编号。点击画面可定位到原片。', 'Frames are numbered in analysis order within the selection. Select a frame to seek in the original.')}</p>
     {issues.length > size && <div className="video-recon-actions">
@@ -109,7 +123,7 @@ function IssueFrames({ file, issues, onPick }: {
         : t(`第 ${group[0].index + 1} 帧`, `Frame ${group[0].index + 1}`) }</h3>
       <div className="review-issue-frames">
         {group.map(row => <button data-review-button key={row.index} type="button" onClick={() => onPick(row.timestamp)}>
-          <canvas width={240} height={135} aria-hidden />
+          <canvas width={tileWidth} height={tileHeight} aria-hidden />
           <span>#{row.index + 1} {row.timestamp.toFixed(3)} s</span>
         </button>)}
       </div>
@@ -170,13 +184,13 @@ export function ReviewDetails({ view, elapsed, notation, onSeek }: {
           segments: translate('frameCount.review.segments', { count: skipped.length }),
         })}</p>}
         <h2>{label} {count}</h2>
-        {count && view.sourceFile ? <IssueFrames file={view.sourceFile} issues={issues} onPick={time => { close(); onSeek(time); }} />
+        {count && view.sourceFile ? <IssueFrames file={view.sourceFile} transform={view.sourceTransform} issues={issues} onPick={time => { close(); onSeek(time); }} />
           : <p className="video-recon-muted">{execution
             ? t('执行阶段未标记问题帧。', 'No problem frames were flagged during execution.')
             : t('本次分析没有标记出具体问题帧。', 'No individual problem frames were flagged.')}</p>}
         {earlier.length > 0 && view.sourceFile && <details>
           <summary>{t(`执行前标记了 ${earlier.length} 帧，不计入执行阶段`, `${earlier.length} flagged frames before execution, excluded from the count`)}</summary>
-          <IssueFrames file={view.sourceFile} issues={earlier} onPick={time => { close(); onSeek(time); }} />
+          <IssueFrames file={view.sourceFile} transform={view.sourceTransform} issues={earlier} onPick={time => { close(); onSeek(time); }} />
         </details>}
         <div className="video-recon-actions">
           <button data-review-button type="button" className="btn-primary" onClick={saveLocalReview}>

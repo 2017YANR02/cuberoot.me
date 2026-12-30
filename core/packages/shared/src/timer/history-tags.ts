@@ -1,6 +1,6 @@
 import { bestMbldSolve, compareMbld } from './stats';
 import { rollingStatSeries, type RollingStatProjection } from './rolling-stats';
-import { effectiveMs, type Solve } from './types';
+import { effectiveMs, timerSolvePenalty, type Solve } from './types';
 
 export type TimerHistoryTagId =
   | 'oll-skip'
@@ -68,9 +68,10 @@ export function computeTimerHistoryTags(
     const solve = history[index]!;
     const tags: TimerHistoryTagId[] = [];
 
-    if (solve.penalty === 'DNF') tags.push('dnf');
-    else if (solve.penalty === 'DNS') tags.push('dns');
-    else if (solve.penalty === '+2') tags.push('plus2');
+    const penalty = timerSolvePenalty(solve);
+    if (penalty === 'DNF') tags.push('dnf');
+    else if (penalty === 'DNS') tags.push('dns');
+    else if (penalty === '+2') tags.push('plus2');
 
     if (solve.stageSegments?.ollCase === 'OLL skip') tags.push('oll-skip');
     if (solve.stageSegments?.pllCase === 'PLL skip') tags.push('pll-skip');

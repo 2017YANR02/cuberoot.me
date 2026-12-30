@@ -7,7 +7,8 @@
  */
 
 import type { Solve, EventId, Penalty } from './types';
-import { effectiveMs } from './types';
+import { effectiveMs, isMbldDnf, timerSolvePenalty } from './types';
+export { isMbldDnf } from './types';
 import { roundTimedAverageMs } from './round';
 
 export interface TimerHistogramBucket {
@@ -556,7 +557,7 @@ export function formatEventMs(event: EventId, ms: number | null, precision: 0 | 
  * `isMbldDnf` / `penalty` instead of by the number.
  */
 function mbldTimeMs(s: Solve): number {
-  return s.penalty === '+2' ? s.timeMs + 2000 : s.timeMs;
+  return timerSolvePenalty(s) === '+2' ? s.timeMs + 2000 : s.timeMs;
 }
 
 /**
@@ -567,32 +568,6 @@ export function mbldPoints(s: Solve): number | null {
   const m = s.mbld;
   if (!m) return null;
   return m.solved - (m.attempted - m.solved);
-}
-
-/**
- * Does this attempt score DNF under WCA Regulation 9f12c?
- *
- * 9f12c, verbatim:
- *   "For 3x3x3 Multi-Blind, rankings are assessed based on the number of
- *    puzzles solved minus the number of puzzles not solved, where a greater
- *    difference is better. If the difference is less than 0, or if only 1
- *    puzzle is solved, the attempt is considered unsolved (DNF). ..."
- *
- * So the boundary is `points < 0`, NOT `points < 1`. A 2/4 attempt scores
- * exactly 0 points and is a perfectly valid result — the WCA still records
- * them today. A 1/2 attempt is a DNF because only 1 puzzle was solved, even
- * though its difference is also 0. Those two cases are why the rule needs both
- * clauses; collapsing them into `points < 1` would wrongly void every 2/4.
- *
- * Does NOT consider `penalty` — a caller wanting "is this row a DNF for any
- * reason" should check `penalty` too. This function answers only the 9f12c
- * question, so the entry point can *derive* the penalty from it.
- */
-export function isMbldDnf(s: Solve): boolean {
-  const m = s.mbld;
-  if (!m) return false;
-  if (m.solved < 2) return true;
-  return m.solved - (m.attempted - m.solved) < 0;
 }
 
 /**

@@ -1,5 +1,6 @@
 'use client';
 
+import type { VideoImageTransform } from '@cuberoot/timer-ui/video/image-tools';
 import type { FilmHandoff } from './handoff';
 import dynamic from 'next/dynamic';
 import { getRecon } from '@/lib/recon-api';
@@ -7,7 +8,7 @@ import { takeReconstruction } from '@/lib/video-tools/round/recon-handoff';
 import { useTurnSync } from './useTurnSync';
 import { framingKey } from '@/lib/video-tools/round/framing';
 import { currentSync, filmPuzzle } from '@/lib/video-tools/round/manual-timing';
-import { canShowHands, canSimulate, FilmHandsError } from '@/lib/video-tools/round/simulation';
+import { canShowHands, canSimulate, FilmHandsError, simulated } from '@/lib/video-tools/round/simulation';
 import { Subtitles } from './Subtitles';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Download, Film, Play, Plus, Trash2 } from '@app-foundation/icons/lucide';
@@ -61,7 +62,7 @@ export default function FilmEditor({ active, incoming, consume }: {
   const [key, setKey] = useState('');
   const [saved, setSaved] = useState(false);
   const [index, select] = useState(0);
-  const [review, setReview] = useState<{ scramble: string; range: { start: number; end: number } }>();
+  const [review, setReview] = useState<{ scramble: string; transform: VideoImageTransform; range: { start: number; end: number } }>();
   const [playing, play] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -297,7 +298,7 @@ export default function FilmEditor({ active, incoming, consume }: {
       <h3>{'S' + number}　{t('复盘字幕', 'Reconstruction captions')}</h3>
       <button className="rf-button rf-soft" onClick={() => setReview(undefined)}>{t('返回成片', 'Back to film')}</button>
     </div>
-    <Review mode="detector" submission={{ ...review, file: clip.source.file, onApply: draft => {
+    <Review mode="detector" reviewEvent={p.event === '333oh' ? '333oh' : '333'} submission={{ ...review, file: clip.source.file, onApply: draft => {
       const scramble = draft.inferredScramble || review.scramble;
       if (draft.cues?.length) edit({ captions: draft.cues, replay: scramble ? { scramble, solution: draft.solution, captured: draft.captured } : undefined });
       else setMessage(t('未获得分段时间，请粘贴解法', 'No stage times available. Paste the solution instead.'));
@@ -337,7 +338,8 @@ export default function FilmEditor({ active, incoming, consume }: {
     </div> : <div className="rf-layout" ref={panel}>
       <div className="rf-view">
         {art && <Player key={index + ':' + clip.source.file.name + ':' + clip.source.file.lastModified + ':' + !!clip.estimated}
-          project={p} art={previewArt ?? art} index={index} edit={edit} active={active} disabled={busy} playing={playing} play={play} next={next} />}
+          project={p} art={previewArt ?? art} index={index} edit={edit} moveInset={inset => change({ inset })}
+          active={active} disabled={busy} playing={playing} play={play} next={next} />}
       </div>
       <ResizeDivider className="rf-divider" label={t('调整预览宽度', 'Resize preview')}
         getSize={el => el.previousElementSibling!.getBoundingClientRect().width}
@@ -390,7 +392,8 @@ export default function FilmEditor({ active, incoming, consume }: {
             }}
             apply={captions => edit({ captions })} analyze={scramble => {
               const { from, to, start, stop } = bounds(clip, index === clips.length - 1);
-              setReview({ scramble, range: { start: Math.max(from, start - .2), end: Math.min(to, stop + .15) } });
+              setReview({ scramble, transform: { rotation: clip.rotation, flipH: !!clip.flipH, flipV: !!clip.flipV },
+                range: { start: Math.max(from, start - .2), end: Math.min(to, stop + .15) } });
             }} />}
           {clip.replay && !clip.replay.manual && !clip.replay.captured && !clip.captions && <small role="alert">
             {t('原解法无法直接仿真。标记拍表后，可展开复盘核对打乱和解法。', 'Replay unavailable. Mark the stop and open the reconstruction to check the scramble and solution.')}
@@ -412,6 +415,9 @@ export default function FilmEditor({ active, incoming, consume }: {
           {p.event !== '333oh' && canShowHands(clip) && clip.replay && <BoolToggle
             label={t('显示手指', 'Show hands')} value={!!clip.replay.hands}
             onChange={hands => edit({ replay: { ...clip.replay!, hands } })} />}
+          {clips.some(simulated) && <BoolToggle
+            label={t('横屏画中画', 'Landscape picture-in-picture')} value={!!p.landscape}
+            onChange={landscape => change({ landscape })} />}
           <Signature project={p} change={change} />
           {!ready && <small>{clips.length < formats[p.format] ? t('请补齐本轮视频，或调整赛制', 'Add missing clips or change the format') :
             t('填写成绩并逐把标记拍表。罚时可写 4.11+2，也可填 DNF 或 DNS。', 'Enter results and mark each stop. Use 4.11+2, DNF or DNS for penalties.')}</small>}

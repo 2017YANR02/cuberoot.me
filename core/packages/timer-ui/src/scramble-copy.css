@@ -38,6 +38,11 @@
   transform: translateY(-50%);
 }
 .scramble-copied-tail .timer-scramble-copy:disabled { pointer-events: none; }
+@media (hover: hover) and (pointer: fine) {
+  .scramble-text.has-copy:not(:hover) .timer-scramble-copy:not(:focus-visible, [data-feedback]) {
+    opacity: 0;
+  }
+}
 @media (pointer: coarse) {
   .scramble-text.has-copy .scramble-copied-tail { margin-inline-end: 36px; }
   .scramble-copied-tail .timer-scramble-copy { left: calc(100% + 8px); }

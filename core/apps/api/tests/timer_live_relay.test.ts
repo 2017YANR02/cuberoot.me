@@ -42,6 +42,7 @@ describe('timer live sharing', () => {
       soloLayout: { scrambleGap: 24, sourceGap: 12, timerGap: 28, cubeGap: 16, sourceScale: 1, cubeScale: 1.2 } };
     const expected = { ...appearance, soloLayout: { ...appearance.soloLayout,
       scrambleOffsetY: 0, sourceOffsetY: 0, timerOffsetY: 0, cubeOffsetY: 0,
+      hintGap: 16, hintOffsetY: 0, hintScale: 1,
       hideCompetitionInfo: false, hideCubePreview: false } };
     const next = parseTimerLiveSnapshot({ ...original, state: { ...original.state,
       appearance: { ...appearance, privateNote: 'do not share' } } })!;

@@ -426,13 +426,20 @@ it('unloads the custom caption font on file change and ignores late imports from
   }
 });
 
-it.each([oneHanded.event, '3bld', 'fmc'])('keeps the %s movie switch and exported renderer in sync', async event => {
+it.each([
+  [oneHanded.event, false], ['3bld', false], ['fmc', false], [oneHanded.event, true],
+] as const)('keeps the %s movie switch and export in sync (watermark failure: %s)', async (event, failedLogo) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('URL', class extends URL {
     static createObjectURL() { return 'blob:test'; }
     static revokeObjectURL() {}
   });
-  vi.stubGlobal('Image', class { async decode() {} });
+  let rejectLogo!: () => void;
+  vi.stubGlobal('Image', class {
+    async decode() {
+      if (failedLogo) await new Promise<void>((_, reject) => { rejectLogo = () => reject(new Error('offline')); });
+    }
+  });
   Object.defineProperty(document, 'fonts', { configurable: true, value: { load: async () => [] } });
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(vi.fn().mockReturnValue({
@@ -454,6 +461,13 @@ it.each([oneHanded.event, '3bld', 'fmc'])('keeps the %s movie switch and exporte
     await act(async () => { player.dispatchEvent(new Event('loadedmetadata')); });
     expect(toggle().disabled).toBe(true);
     expect(toggle().getAttribute('aria-checked')).toBe('false');
+    if (failedLogo) {
+      const button = [...host.querySelectorAll('button')].find(b => b.textContent === 'Export MP4')!;
+      expect(button.disabled).toBe(true);
+      await act(async () => rejectLogo());
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('without it');
+      expect(button.disabled).toBe(false);
+    }
     await show(oneHanded.scramble);
     for (const enabled of [true, false]) {
       if (!enabled) await act(async () => toggle().click());
@@ -463,6 +477,7 @@ it.each([oneHanded.event, '3bld', 'fmc'])('keeps the %s movie switch and exporte
       await act(async () => { button.click(); await vi.dynamicImportSettled(); });
       expect(renderReconVideo).toHaveBeenCalledOnce();
       expect(vi.mocked(renderReconVideo).mock.lastCall![5]).toBe(enabled ? cube : undefined);
+      if (failedLogo) expect(vi.mocked(renderReconVideo).mock.lastCall![9]?.logo).toBeNull();
     }
   } finally {
     await act(async () => root.unmount());

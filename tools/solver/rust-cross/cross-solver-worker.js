@@ -101,7 +101,10 @@ async function init(glueUrl, wasmUrl, tablesBase, need, wantXCross, xcrossGz, xc
       } else if (nativeHost) {
         pendingTables.set(n, nativeHost.readTable(n));
       } else {
-        const localUrl = new URL(`tables/${n}.bin.gz${tableQuery ? '?' + tableQuery : ''}`, glueUrl).href;
+        // Android's asset packager expands .gz files and strips the suffix.
+        // Only Capacitor Android serves the bundled worker from https://localhost.
+        const suffix = new URL(glueUrl).origin === 'https://localhost' ? '.bin' : '.bin.gz';
+        const localUrl = new URL(`tables/${n}${suffix}${tableQuery ? '?' + tableQuery : ''}`, glueUrl).href;
         pendingTables.set(n, n === 'pt_cross' && localUrl !== remoteUrl
           ? fetchTable(localUrl).catch(() => fetchTable(remoteUrl))
           : fetchTable(remoteUrl));

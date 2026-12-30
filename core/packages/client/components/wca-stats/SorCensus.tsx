@@ -1,6 +1,6 @@
 'use client';
 import { useWcaRetry, WcaLoadError } from '@/components/wca-stats/WcaLoadError';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import ReactECharts from 'echarts-for-react';
 import type { EChartsType } from 'echarts';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +26,8 @@ export default function SorCensus({ type }: { type: 'single' | 'average' }) {
   const [censusYear, setCensusYear] = useState<number | null>(null);
   const [timeline, setTimeline] = useState<TimelinePoint[] | null>(null);
   const [retryRevision, retry] = useWcaRetry();
+  const [timelineRevision, retryTimeline] = useWcaRetry();
+  const [timelineError, setTimelineError] = useState(false);
   const [error, setError] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -42,6 +44,7 @@ export default function SorCensus({ type }: { type: 'single' | 'average' }) {
   }, [type, includeCancelled, hidePodium, censusYear, retryRevision]);
   useEffect(() => {
     setTimeline(null);
+    setTimelineError(false);
     if (hidePodium) return;
     const controller = new AbortController();
     const qs = new URLSearchParams({ type, timeline: '1' });
@@ -49,9 +52,32 @@ export default function SorCensus({ type }: { type: 'single' | 'average' }) {
     fetch(apiUrl(`/v1/wca/sum-of-ranks/census?${qs}`), { signal: controller.signal })
       .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
       .then(d => { if (!controller.signal.aborted) setTimeline(d?.points ?? null); })
-      .catch(() => { if (!controller.signal.aborted) setError(true); });
+      .catch(() => { if (!controller.signal.aborted) setTimelineError(true); });
     return () => controller.abort();
-  }, [type, includeCancelled, hidePodium, retryRevision]);
+  }, [type, includeCancelled, hidePodium, timelineRevision]);
+
+  // Canvas colors are snapshots. Palette previews also change tokens without
+  // changing the persisted light/dark preference.
+  const [appearance, repaint] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!timeline?.length) return;
+    const root = document.documentElement;
+    const observer = new MutationObserver(repaint);
+    observer.observe(root, {
+      attributeFilter: ['data-theme', 'data-palette', 'data-palette-scheme', 'data-contrast', 'data-appearance-preview', 'data-accent'],
+    });
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (event.target === root && ['--accent', '--border-default', '--muted-foreground'].includes(event.propertyName)) repaint();
+    };
+    root.addEventListener('transitionend', onTransitionEnd);
+    media.addEventListener('change', repaint);
+    return () => {
+      observer.disconnect();
+      root.removeEventListener('transitionend', onTransitionEnd);
+      media.removeEventListener('change', repaint);
+    };
+  }, [timeline]);
   const selYear = census?.year ?? null;
   const censusYearLabel = census ? (census.year ?? census.years?.[census.years.length - 1] ?? null) : null;
   const chartOption = useMemo(() => {
@@ -90,7 +116,7 @@ export default function SorCensus({ type }: { type: 'single' | 'average' }) {
         areaStyle: { color: accent, opacity: 0.12 },
       }],
     };
-  }, [timeline, selYear]);
+  }, [timeline, selYear, appearance]);
   // 折线图的 symbol 点太小、精确点击命中率低 → 用 zrender 原始 click + convertFromPixel
   // 把整根 grid 竖列都算作"点这一年"(跟 tooltip 的 axis trigger 手感一致),而非只认小圆点本身。
   const onChartReady = useCallback((chart: EChartsType) => {
@@ -126,7 +152,12 @@ export default function SorCensus({ type }: { type: 'single' | 'average' }) {
             )}
           </div>
           {hidePodium && <p className="sor-census-lead">{tr({ zh: '按当前未登领奖台资格筛选候选人，名次仍使用全球排名；仅有最新快照。', en: 'Eligibility uses current podium status; scores retain global ranks. Only the latest snapshot is available.' })}</p>}
-          {chartOption && (
+          {!hidePodium && timelineError && (
+            <div className="sor-census-chart">
+              <WcaLoadError message={tr({ zh: '趋势图加载失败。', en: 'Could not load the trend chart.' })} onRetry={retryTimeline} />
+            </div>
+          )}
+          {!hidePodium && chartOption && (
             <div className="sor-census-chart">
               <ReactECharts option={chartOption} style={{ height: 190, width: '100%', cursor: 'pointer' }} opts={{ renderer: 'canvas' }} onChartReady={onChartReady} />
               <div className="sor-census-chart-hint">{tr({ zh: '各年快照中获计第一的不同选手人数（非历年累计）', en: 'Distinct credited leaders in each annual snapshot (not cumulative)' })}</div>

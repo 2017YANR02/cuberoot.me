@@ -94,3 +94,103 @@ index 85c0d78813501002f1a00944660ed291508adeb7..360084f8da9bac9885ee06b28ab7dbd8
          version: 4,
          routes: {},
          dynamicRoutes: {},
+diff --git a/dist/client/components/error-boundary.js b/dist/client/components/error-boundary.js
+--- a/dist/client/components/error-boundary.js
++++ b/dist/client/components/error-boundary.js
+@@ -32,9 +32,6 @@
+ const _approutercontextsharedruntime = require("../../shared/lib/app-router-context.shared-runtime");
+ const isBotUserAgent = typeof window !== 'undefined' && (0, _isbot.isBot)(window.navigator.userAgent);
+ class ErrorBoundaryHandler extends _react.default.Component {
+-    static{
+-        this.contextType = _approutercontextsharedruntime.AppRouterContext;
+-    }
+     constructor(props){
+         super(props), this.reset = ()=>{
+             this.setState({
+@@ -119,6 +116,8 @@
+         return this.props.children;
+     }
+ }
++// Static initialization blocks are a parse error in the Android 92 WebView.
++ErrorBoundaryHandler.contextType = _approutercontextsharedruntime.AppRouterContext;
+ function ErrorBoundary({ errorComponent, errorStyles, errorScripts, children }) {
+     // When we're rendering the missing params shell, this will return null. This
+     // is because we won't be rendering any not found boundaries or error
+diff --git a/dist/client/components/catch-error.js b/dist/client/components/catch-error.js
+--- a/dist/client/components/catch-error.js
++++ b/dist/client/components/catch-error.js
+@@ -23,14 +23,6 @@
+ // This is forked from error-boundary.
+ // TODO: Extend it instead of forking to easily sync the behavior?
+ class CatchError extends _react.default.Component {
+-    static{
+-        this.contextType = _approutercontextsharedruntime.AppRouterContext;
+-    }
+-    static{
+-        // `catchError()` is parsed as an HOC-style name and displays as
+-        // a label (<name> [catchError]) in DevTools.
+-        this.displayName = 'catchError(Next.CatchError)';
+-    }
+     constructor(props){
+         super(props), this.reset = ()=>{
+             this.setState({
+@@ -115,6 +107,9 @@
+         return this.props.children;
+     }
+ }
++// Static initialization blocks are a parse error in the Android 92 WebView.
++CatchError.contextType = _approutercontextsharedruntime.AppRouterContext;
++CatchError.displayName = 'catchError(Next.CatchError)';
+ function catchError(fallback) {
+     // Create Fallback component from the closure of `catchError`.
+     const Fallback = ({ props, errorInfo })=>fallback(props, errorInfo);
+diff --git a/dist/esm/client/components/error-boundary.js b/dist/esm/client/components/error-boundary.js
+--- a/dist/esm/client/components/error-boundary.js
++++ b/dist/esm/client/components/error-boundary.js
+@@ -9,9 +9,6 @@
+ import { AppRouterContext } from '../../shared/lib/app-router-context.shared-runtime';
+ const isBotUserAgent = typeof window !== 'undefined' && isBot(window.navigator.userAgent);
+ export class ErrorBoundaryHandler extends React.Component {
+-    static{
+-        this.contextType = AppRouterContext;
+-    }
+     constructor(props){
+         super(props), this.reset = ()=>{
+             this.setState({
+@@ -96,6 +93,8 @@
+         return this.props.children;
+     }
+ }
++// Static initialization blocks are a parse error in the Android 92 WebView.
++ErrorBoundaryHandler.contextType = AppRouterContext;
+ /**
+  * Handles errors through `getDerivedStateFromError`.
+  * Renders the provided error component and provides a way to `reset` the error boundary state.
+diff --git a/dist/esm/client/components/catch-error.js b/dist/esm/client/components/catch-error.js
+--- a/dist/esm/client/components/catch-error.js
++++ b/dist/esm/client/components/catch-error.js
+@@ -12,14 +12,6 @@
+ // This is forked from error-boundary.
+ // TODO: Extend it instead of forking to easily sync the behavior?
+ class CatchError extends React.Component {
+-    static{
+-        this.contextType = AppRouterContext;
+-    }
+-    static{
+-        // `catchError()` is parsed as an HOC-style name and displays as
+-        // a label (<name> [catchError]) in DevTools.
+-        this.displayName = 'catchError(Next.CatchError)';
+-    }
+     constructor(props){
+         super(props), this.reset = ()=>{
+             this.setState({
+@@ -104,6 +96,9 @@
+         return this.props.children;
+     }
+ }
++// Static initialization blocks are a parse error in the Android 92 WebView.
++CatchError.contextType = AppRouterContext;
++CatchError.displayName = 'catchError(Next.CatchError)';
+ /**
+  * `catchError` is a counterpart to `error.js` that provides a granular
+  * control of error boundaries at the component level. It provides the `ErrorInfo`

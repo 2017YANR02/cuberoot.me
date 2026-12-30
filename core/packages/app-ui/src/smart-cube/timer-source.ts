@@ -1,5 +1,5 @@
 import { createBluetoothTimerReconnect, createExternalTimerBus, type ExternalTimerSource, type ExternalTimerEvent, type ExternalTimerKind, type ExternalTimerState } from '@cuberoot/shared/timer/external/types';
-import { GAN_TIMER_SERVICE, GAN_TIMER_STATE_CHAR, GAN_TIMER_NAME_PREFIXES, matchesGanTimerName } from '@cuberoot/shared/timer/external/gan';
+import { GAN_TIMER_SERVICE, GAN_TIMER_STATE_CHAR, GAN_TIMER_PICKER_PREFIXES, matchesGanTimerName } from '@cuberoot/shared/timer/external/gan';
 import { QIYI_TIMER_SERVICE, QIYI_TIMER_READ_CHAR, QIYI_TIMER_WRITE_CHAR, QIYI_TIMER_NAME_PREFIXES } from '@cuberoot/shared/timer/external/qiyi';
 import { startGanTimer, startQiyiTimer } from '@cuberoot/shared/timer/external/session';
 import { normalizeMac, macFromPayload, QIYI_MAC_ADV, QIYI_CIC_LIST } from '@cuberoot/shared/timer/external/mac';
@@ -98,7 +98,13 @@ export function createNativeTimerSource(transport: BleTransport, labelsSource: B
         await transport.initialize();
         if(token !== generation) return;
         const labels = resolveLabels();
-        const request: BleRequestOptions = {namePrefix: 'GAN', namePrefixes: [...GAN_TIMER_NAME_PREFIXES, ...QIYI_TIMER_NAME_PREFIXES], optionalServices: [GAN_TIMER_SERVICE,QIYI_TIMER_SERVICE], captureManufacturerData: true, pickerLabels: labels};
+        const request: BleRequestOptions = {
+          namePrefix: 'GAN',
+          namePrefixes: [...GAN_TIMER_PICKER_PREFIXES, ...QIYI_TIMER_NAME_PREFIXES],
+          optionalServices: [GAN_TIMER_SERVICE, QIYI_TIMER_SERVICE],
+          captureManufacturerData: true,
+          pickerLabels: labels,
+        };
         let picked: BleDeviceRef | null;
         if (transport.scanDevices && options.onDevices) {
           let sawDevices = false;

@@ -6,7 +6,7 @@
 //   - changescrlenAlg     (AlgT case pool: union of selected categories + ids, shuffled)
 //   - changescrlenOL      (OLT: fresh single scramble each generate)
 //   - ScramblePlusColour* (pop from END, refill when empty)
-//   - timer / checkPB     (centiseconds; per-case PB keyed by displayed alg scramble, AlgT only)
+//   - timer / checkPB     (centiseconds; per-case PB keyed by case ID, AlgT only)
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTrainingStats } from '@/hooks/useTrainingStats';
@@ -139,8 +139,8 @@ export function useSkewbTrainer(): UseSkewbTrainer {
   const [timerState, setTimerState] = useState<'idle' | 'running'>('idle');
   const [isPB, setIsPB] = useState(false);
   const baseRef = useRef<number | null>(null); // performance.now() at start
-  // per-case PB map: key = displayed alg scramble string -> best centiseconds
-  const pbMapRef = useRef<Map<string, number>>(new Map());
+  // The scramble is randomly rotated on each draw, but the L2L case ID stays stable.
+  const bestCsByCase = useRef(new Map<SkewbAlgCase['id'], number>());
   const [pbText, setPbText] = useState<string | null>(null);
 
   // ── effective AlgT case pool: union of selected categories + selected ids,
@@ -291,12 +291,10 @@ export function useSkewbTrainer(): UseSkewbTrainer {
     timerGroupRef.current(null, finalCs * 10);
     setTimeCs(finalCs);
     setTimerState('idle');
-    // checkPB: AlgT mode only, keyed by the displayed alg scramble string.
-    if (mode === 'alg' && algScramble) {
-      const map = pbMapRef.current;
-      const prev = map.get(algScramble);
+    if (mode === 'alg' && currentCase) {
+      const prev = bestCsByCase.current.get(currentCase.id);
       if (prev === undefined || finalCs <= prev) {
-        map.set(algScramble, finalCs);
+        bestCsByCase.current.set(currentCase.id, finalCs);
         setIsPB(true);
         setPbText(fmtTime(finalCs));
       } else {
@@ -304,7 +302,7 @@ export function useSkewbTrainer(): UseSkewbTrainer {
         setPbText(fmtTime(prev));
       }
     }
-  }, [mode, algScramble]);
+  }, [mode, currentCase]);
 
   const startTimer = useCallback(() => {
     if (baseRef.current !== null) return;

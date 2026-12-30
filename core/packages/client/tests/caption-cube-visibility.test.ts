@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createCaptionCube } from '@/lib/video-tools/caption-cube';
-import { prepareCaptions } from '@/lib/video-tools/recon-captions';
+import { captionAss, editedCaptionCues, initialCaptionStyle, prepareCaptions } from '@/lib/video-tools/recon-captions';
 
 const { animate, commit } = vi.hoisted(() => ({ animate: vi.fn(), commit: vi.fn() }));
 vi.mock('@cuberoot/puzzle-render-core/replay/mountReplayCube', () => ({
@@ -45,6 +45,27 @@ it('animates isolated and simultaneous commits before their source frame, includ
     expect(commit.mock.calls).toEqual([['R'], ['U'], ['F']]);
     expect(animate).toHaveBeenLastCalledWith('D', 0);
     cube.dispose();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('keeps both passes of a repeated group timed in the cube and ASS after editing', async () => {
+  vi.stubGlobal('document', { createElement: () => ({}) });
+  try {
+    const text = "(R U R' U')2";
+    const plain = "R U R' U' R U R' U'";
+    const marks = Array.from({ length: 8 }, (_, i) => ({ start: i + .25, end: i + .75 }));
+    const edited = editedCaptionCues(text, [{ text: plain, start: 0, end: 8, marks }], 0);
+    const captions = prepareCaptions(edited);
+    expect(captions[0].turns.map(t => [t.from, t.to])).toEqual(marks.map(m => [m.start, m.end]));
+    expect(editedCaptionCues(plain, edited, 0)[0].marks).toEqual(marks);
+    const cube = await createCaptionCube('', text, captions, 'three', new AbortController().signal);
+    cube.capture(7.5, 64);
+    expect(animate).toHaveBeenLastCalledWith("U'", .5);
+    cube.dispose();
+    const ass = captionAss(captions, initialCaptionStyle, 'Test', 1920, 1080);
+    expect(ass.split('\n').filter(line => line.startsWith('Dialogue: 1') && line.includes('\\1c'))).toHaveLength(8);
   } finally {
     vi.unstubAllGlobals();
   }

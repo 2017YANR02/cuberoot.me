@@ -24,6 +24,7 @@ vi.mock('mp4box', () => ({
 }));
 
 const seeks: number[] = [];
+const sinkOptions = vi.fn();
 vi.mock('mediabunny', () => ({
   ALL_FORMATS: [], BlobSource: class {},
   Input: class {
@@ -31,6 +32,7 @@ vi.mock('mediabunny', () => ({
     dispose() {}
   },
   CanvasSink: class {
+    constructor(_track: unknown, options: unknown) { sinkOptions(options); }
     getCanvas(time: number) { seeks.push(time); return { canvas: {} }; }
     *canvasesAtTimestamps(times: number[]) { for (const time of times) yield this.getCanvas(time); }
   },
@@ -43,16 +45,23 @@ afterEach(() => { seeks.length = 0; vi.restoreAllMocks(); vi.unstubAllGlobals();
 
 it('decodes issue thumbnails after the edit but seeks the player in visible time', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(vi.fn().mockReturnValue({ drawImage: vi.fn() }));
+  const ctx = { translate: vi.fn(), rotate: vi.fn(), scale: vi.fn(), drawImage: vi.fn(), save() {}, restore() {} };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(vi.fn().mockReturnValue(ctx));
   const host = document.createElement('div'), root = createRoot(host);
   const onSeek = vi.fn();
   const view = { sourceFile: clip(), cubeSolved: true,
+    sourceTransform: { rotation: 90, flipH: true, flipV: false },
     frameIssues: [.3, 1.5].map((timestamp, index) => ({ timestamp, index, reason: 'missing' })),
   } as ComponentProps<typeof ReviewDetails>['view'];
   try {
     await act(async () => root.render(createElement(ReviewDetails, { view, onSeek })));
     await act(async () => host.querySelector('button')!.click());
     await vi.waitFor(() => expect(seeks).toEqual([expect.closeTo(.3), expect.closeTo(4.5)]));
+    expect(sinkOptions).toHaveBeenCalledWith(expect.objectContaining({ width: 135, height: 240, fit: 'contain' }));
+    expect(ctx.translate).toHaveBeenCalledWith(120, 67.5);
+    expect(ctx.rotate).toHaveBeenCalledWith(Math.PI / 2);
+    expect(ctx.scale).toHaveBeenCalledWith(-1, 1);
+    expect(ctx.drawImage).toHaveBeenCalledWith(expect.anything(), -67.5, -120);
     host.querySelectorAll<HTMLButtonElement>('.review-issue-frames button')[1].click();
     expect(onSeek).toHaveBeenCalledWith(1.5);
   } finally { await act(async () => root.unmount()); }
