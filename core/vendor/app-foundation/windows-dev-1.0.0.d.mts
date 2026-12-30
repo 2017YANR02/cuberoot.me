@@ -1,0 +1,27 @@
+type Action = [zh: string, en: string, value: string];
+export function install(profile: {
+  name: string;
+  project: string;
+  root: string;
+  cwd: string;
+  icon: string;
+  hook?: string;
+  local: string;
+  site: string;
+  preview: string;
+  home: string;
+  admin: string;
+  collaboration: Action[];
+  server: string;
+  readOnly?: boolean;
+  tasks: Action[];
+  miniapp?: string;
+  activity?: string;
+  devices?: string;
+  office?: string;
+  officeProvider?: string;
+  links?: string;
+  workbench?: string;
+  video?: string;
+  auth?: string;
+}): void;

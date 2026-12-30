@@ -42,7 +42,11 @@ test('one enrollment survives network and provisioning failure, then starts once
     const delay=timers.setTimeout;timers.setTimeout=(ms,...args)=>delay(Math.min(ms,5),...args);
     syncBuiltinESMExports();
     let count=0;
-    globalThis.fetch=async()=>{
+    globalThis.fetch=async(_url,init)=>{
+      const headers=new Headers(init.headers);
+      if(headers.get('user-agent')!=='CubeRoot/1.0 (dev-preview)' || headers.get('authorization')!=='Bearer '+'a'.repeat(64)) {
+        throw Error('Missing preview caller label or enrollment ticket');
+      }
       count++;
       if(count===1)throw new TypeError('fetch failed',{cause:Object.assign(new Error('offline'),{code:'ECONNRESET'})});
       const status=count<4?'preparing':count===4?'failed':count===5?'provisioning':'ready';

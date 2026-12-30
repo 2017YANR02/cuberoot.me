@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
 
+// Public caller label for CubeRoot requests. Tickets and leases still authorize each operation.
+export const PREVIEW_HEADERS = { 'User-Agent': 'CubeRoot/1.0 (dev-preview)' } as const;
+
 export interface Machine {
   owner: string; device: string; os: 'mac' | 'windows'; transport: 'frp' | 'ssh';
   status: 'pending' | 'active' | 'revoked'; localPort: number; remotePort: number;

@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { createConnection } from 'node:net';
-import { publicKey, slug } from './model.ts';
+import { PREVIEW_HEADERS, publicKey, slug } from './model.ts';
 import { launchAgentXml, taskXml } from './autostart.ts';
 import { retryable, TunnelRetryPolicy } from './retry.ts';
 import { stopOrphanedPreviewTunnel } from './restart.ts';
@@ -223,7 +223,7 @@ async function main() {
   if (command === 'install') { install(); return; }
   if (command === 'check') {
     const p = profile(); await localCheck(p);
-    const response = await fetch(p.url, { signal: AbortSignal.timeout(45_000) });
+    const response = await fetch(p.url, { headers: PREVIEW_HEADERS, signal: AbortSignal.timeout(45_000) });
     if (response.status !== 200 || !(await response.text()).includes('CubeRoot')) throw Error('Public preview failed');
     console.log(`Local and HTTPS preview passed: ${p.url}`); return;
   }

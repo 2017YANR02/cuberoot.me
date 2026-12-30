@@ -7,7 +7,7 @@ import {join,resolve} from 'node:path';
 import {execFileSync,spawn} from 'node:child_process';
 import {retry,RetryableError} from './retry.ts';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {publicKey,slug} from './model.ts';
+import {PREVIEW_HEADERS,publicKey,slug} from './model.ts';
 import {configPath,projects,binPath,wrapper} from '@app-foundation/devsite';
 const {values}=parseArgs({options:{ticket:{type:'string'}}});
 const ticket=values.ticket;
@@ -18,7 +18,7 @@ const shutdown=new AbortController();
 process.once('SIGINT',()=>shutdown.abort());process.once('SIGTERM',()=>shutdown.abort());
 async function call(body:unknown={}){
   return retry(async()=>{
-  const r=await fetch(api,{method:'POST',headers:{Authorization:`Bearer ${ticket}`,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([shutdown.signal,AbortSignal.timeout(20000)])});
+  const r=await fetch(api,{method:'POST',headers:{...PREVIEW_HEADERS,Authorization:`Bearer ${ticket}`,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([shutdown.signal,AbortSignal.timeout(20000)])});
   if(!r.ok){
     if(r.status===408||r.status===429||r.status>=500)throw new RetryableError(`Enrollment HTTP ${r.status}`);
     throw Error(`Enrollment refused (${r.status}); check the existing request; do not create another key.`);

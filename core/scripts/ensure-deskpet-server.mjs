@@ -38,6 +38,11 @@ export function ensureDeskPetServer() {
 
 export function ensureDevelopmentApps() {
   ensureDeskPetServer();
+  if (process.platform === 'win32' && !process.env.CI && !process.env.DEV_WORKSPACE_CHILD) {
+    const entry = fileURLToPath(new URL('./windows-dev.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, [entry], { stdio: 'inherit', windowsHide: true });
+    if (result.status !== 0) console.warn('CubeRoot Dev 更新未完成，请在 core 运行 pnpm run prepare。');
+  }
   if (process.platform !== 'darwin' || process.env.CI) return;
   const installer = fileURLToPath(new URL('./安装 CubeRoot Dev.command', import.meta.url));
   try {

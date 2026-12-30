@@ -28,7 +28,7 @@ async function resolvePublicIPv4(host: string): Promise<string[]> {
   if (!addresses.length) throw Error('Public DNS returned no IPv4 address');
   return addresses;
 }
-import { allocate, authorizeScript, hostOf, idOf, nginx, origins, publicKey, sh, slug, userOf, validate, type Machine, type Registry } from './model.ts';
+import { PREVIEW_HEADERS, allocate, authorizeScript, hostOf, idOf, nginx, origins, publicKey, sh, slug, userOf, validate, type Machine, type Registry } from './model.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const { values: v, positionals } = parseArgs({ allowPositionals: true, options: {
@@ -130,18 +130,18 @@ async function main() {
       if (m.status !== 'active') throw Error('Registry is not active');
       const addresses = await resolvePublicIPv4(host);
       if (!addresses.includes(r.server) || addresses.some(a => a !== r.server)) throw Error('DNS mismatch');
-      const htmlResponse = await fetch(`https://${host}/zh`, { signal: AbortSignal.timeout(45_000) });
+      const htmlResponse = await fetch(`https://${host}/zh`, { headers: PREVIEW_HEADERS, signal: AbortSignal.timeout(45_000) });
       const html = await htmlResponse.text();
       if (htmlResponse.status !== 200 || new URL(htmlResponse.url).origin !== `https://${host}` || !html.includes('CubeRoot')) throw Error(`Page failed: ${htmlResponse.status}`);
       const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map(x => new URL(x[1].replaceAll('&amp;', '&'), `https://${host}`)).filter(u => u.origin === `https://${host}` && u.pathname.startsWith('/_next/'));
       if (!scripts.length) throw Error('No Next startup scripts found');
       // Bounded concurrency; check every script advertised by this HTML response.
       for (let i = 0; i < scripts.length; i += 4) await Promise.all(scripts.slice(i, i + 4).map(async url => {
-        const response = await fetch(url, { signal: AbortSignal.timeout(45_000) });
+        const response = await fetch(url, { headers: PREVIEW_HEADERS, signal: AbortSignal.timeout(45_000) });
         if (response.status !== 200 || new URL(response.url).origin !== `https://${host}` || !response.headers.get('content-type')?.includes('javascript')) throw Error(`Startup script failed: ${url} ${response.status}`);
         await response.arrayBuffer();
       }));
-      const api = await fetch('https://api.cuberoot.me/v1/health', { method: 'OPTIONS', headers: { Origin: `https://${host}`, 'Access-Control-Request-Method': 'GET' }, signal: AbortSignal.timeout(15_000) });
+      const api = await fetch('https://api.cuberoot.me/v1/health', { method: 'OPTIONS', headers: { ...PREVIEW_HEADERS, Origin: `https://${host}`, 'Access-Control-Request-Method': 'GET' }, signal: AbortSignal.timeout(15_000) });
       if (api.headers.get('access-control-allow-origin') !== `https://${host}`) throw Error('API origin not deployed yet');
       console.log(JSON.stringify({ id: idOf(m), url: `https://${host}/zh`, dns: addresses, page: 200, startupScripts: scripts.length, cors: 'passed', checkedAt: new Date().toISOString() }, null, 2)); return;
     }

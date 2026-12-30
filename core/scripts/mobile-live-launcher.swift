@@ -44,7 +44,7 @@ private let prefersChinese = (Locale.preferredLanguages.first ?? "en").hasPrefix
 func localized(_ zh: String, _ en: String) -> String { prefersChinese ? zh : en }
 
 private enum WorkbenchPage: String, CaseIterable, Identifiable {
-    case dashboard, workspace, localServer, communication, office, overview, desktopDevices, videoTools, shortcuts, scrambleStats, authTests, ci, links
+    case dashboard, workspace, localServer, communication, office, overview, desktopDevices, videoTools, shortcuts, updateCleanup, scrambleStats, authTests, ci, links
     var id: Self { self }
     var name: String {
         switch self {
@@ -54,6 +54,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .communication: localized("协作", "Collaboration")
         case .office: localized("AI 办公室", "AI Office")
         case .scrambleStats: localized("打乱统计", "Scramble Statistics")
+        case .updateCleanup: localized("更新清理", "Update Cleanup")
         case .shortcuts: localized("快捷指令", "Shortcuts")
         case .videoTools: localized("视频工具", "Video Tools")
         case .desktopDevices: localized("屏幕共享", "Screen Sharing")
@@ -71,6 +72,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .communication: "text.bubble"
         case .office: "building.2"
         case .scrambleStats: "chart.bar.xaxis"
+        case .updateCleanup: "trash.circle"
         case .shortcuts: "square.2.layers.3d"
         case .videoTools: "film"
         case .desktopDevices: "display.2"
@@ -83,7 +85,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
     /// Maintainer-only utilities, grouped under the collapsed "Tools" sidebar item.
     var isTool: Bool {
         switch self {
-        case .desktopDevices, .videoTools, .shortcuts, .scrambleStats, .links: true
+        case .desktopDevices, .videoTools, .shortcuts, .updateCleanup, .scrambleStats, .links: true
         default: false
         }
     }
@@ -1456,7 +1458,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 office.reveal()
                 return
             }
-            if [.desktopDevices, .videoTools, .shortcuts, .scrambleStats, .localServer, .authTests].contains(page) {
+            if [.desktopDevices, .videoTools, .shortcuts, .updateCleanup, .scrambleStats, .localServer, .authTests].contains(page) {
                 // A preloading WebKit document can still be visible behind a transparent hosting view.
                 func nativePage<Content: View>(_ content: Content) -> NSView {
                     NSHostingView(rootView: ZStack {
@@ -1471,6 +1473,8 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                     panel = nativePage(ScrambleStatsPanel(session: statsTerminal, origin: origin))
                 } else if page == .authTests {
                     panel = nativePage(AuthTestPanel(session: authTests))
+                } else if page == .updateCleanup {
+                    panel = nativePage(UpdateCleanupPanel())
                 } else if page == .shortcuts {
                     panel = nativePage(ShortcutsPanel(runner: shortcuts))
                 } else if page == .videoTools {
@@ -1789,7 +1793,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         } else if message.webView === workbenchView, let origin, sameOrigin(url, origin) {
             if message.name == "workbenchPage", let raw = message.body as? String {
                 if selection.page != .communication, selection.page != .workspace, selection.page != .office, nativePanel == nil,
-                   let page = WorkbenchPage(rawValue: raw), page != .office, page != .desktopDevices, page != .videoTools, page != .shortcuts, page != .authTests {
+                   let page = WorkbenchPage(rawValue: raw), page != .office, page != .desktopDevices, page != .videoTools, page != .shortcuts, page != .updateCleanup, page != .authTests {
                     selection.page = page
                     if [.dashboard, .overview, .ci, .links].contains(page) { showLocalPage(page) }
                     updateCommunicationToolbar()

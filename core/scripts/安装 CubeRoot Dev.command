@@ -43,7 +43,7 @@ dev_library=core/vendor/app-foundation/dev-app-0.1.1.zsh
 source "$dev_library"
 icon=core/assets/brand/CubeRoot-Dev.icns
 inputs=( "core/scripts/${0:t}" "$source_file" core/scripts/start-local-server.swift "$icon" )
-workspace_panel=core/vendor/app-foundation/desktop-workspace-0.10.27.tar.gz
+workspace_panel=core/vendor/app-foundation/desktop-workspace-0.10.28.tar.gz
 activity_module="${workspace_panel:h}/repository-activity-0.10.0.mjs"
 (cd "${activity_module:h}" && grep -F "  ${activity_module:t}" SHA256SUMS | /usr/bin/shasum -a 256 -c - >/dev/null)
 routing_files=( core/scripts/workspace-routing/*.swift core/scripts/mini-desktop/Input.swift )
@@ -61,9 +61,9 @@ device_images=(
   core/packages/client/public/images/dev/infrastructure/studio-display-xdr-height-stand.webp
 )
 marks=( core/packages/client/public/icons/CubeRoot-mark{,-dark}.svg )
-if [[ "$automatic" != --deskpet-server ]]; then inputs+=( core/scripts/dev-workbench/{NativeWorkbench,AuthTestSession,AuthTestPanel}.swift "${routing_files[@]}" "$routing_header" core/scripts/video-fps-finder.swift core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/video-upload.swift core/scripts/video-sort.swift core/scripts/video-review.swift core/scripts/video-timer.swift core/scripts/video-archive.swift core/scripts/scramble-stats-panel.swift core/scripts/local-server-panel.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/obs-clipboard.swift "$workspace_panel" "$activity_module" core/scripts/dev-workbench/{code-activity,repository,context}.mjs core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/finder-transfers.swift core/scripts/package-transfer-progress.zsh core/scripts/me.cuberoot.dev.finder-transfers.plist core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "${marks[@]}" "${device_images[@]}" ); fi
+if [[ "$automatic" != --deskpet-server ]]; then inputs+=( core/scripts/dev-workbench/{NativeWorkbench,AuthTestSession,AuthTestPanel,UpdateCleanup}.swift "${routing_files[@]}" "$routing_header" core/scripts/video-fps-finder.swift core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/video-upload.swift core/scripts/video-sort.swift core/scripts/video-review.swift core/scripts/video-timer.swift core/scripts/video-archive.swift core/scripts/scramble-stats-panel.swift core/scripts/local-server-panel.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/obs-clipboard.swift "$workspace_panel" "$activity_module" core/scripts/dev-workbench/{code-activity,repository,context}.mjs core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/finder-transfers.swift core/scripts/package-transfer-progress.zsh core/scripts/me.cuberoot.dev.finder-transfers.plist core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "${marks[@]}" "${device_images[@]}" ); fi
 if [[ "$automatic" != --deskpet-server ]]; then
-  inputs+=( core/scripts/voice-pause.swift "core/scripts/$bundle_id.voice-pause.plist" )
+  inputs+=( core/scripts/dev-workbench/update-cleanup.py core/scripts/voice-pause.swift "core/scripts/$bundle_id.voice-pause.plist" )
 fi
 function revision() { dev_app_revision "$dev_library" "${inputs[@]}"; }
 expected=$(revision)
@@ -152,6 +152,9 @@ function activate_launcher() {
     fi
     "$lsregister" -f "$app" || print -u2 "LaunchServices refresh failed"
     refresh_finder_monitor
+    if [[ -f "$HOME/Library/LaunchAgents/me.cuberoot.dev.update-cleanup.plist" ]]; then
+      /usr/bin/python3 -I "$app/Contents/Resources/update-cleanup.py" sync || print -u2 "Update cleanup refresh failed"
+    fi
     /usr/bin/pluginkit -a "$app/Contents/PlugIns/VideoFPSFinder.appex" || print -u2 "Finder registration failed"
     if [[ "$migrate_fps" == yes ]]; then /usr/bin/pluginkit -e use -i "$bundle_id.VideoFPSFinder" || print -u2 "Finder activation failed"; fi
   fi
@@ -202,12 +205,12 @@ else
   node core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "$stage/WebsiteThemeMotion.swift"
   tar -xzf "$workspace_panel" -C "$stage" EmployeeWorkspacePanel.swift DevWorkspaceHost.swift WorkspaceOffice.swift LocalServerPanel.swift WorkbenchTerminal.swift TeamDevelopment.swift WorkspaceDashboard.swift WorkspaceInspector.swift WorkspaceDevices.swift WorkspaceInvoices.swift Terminal
   mv "$stage/Terminal" "$contents/Resources/Terminal"
-  xcrun swiftc -O -import-objc-header "$routing_header" "${routing_files[@]}" "$stage/EmployeeWorkspacePanel.swift" "$stage/DevWorkspaceHost.swift" "$stage/WorkspaceOffice.swift" "$stage/WorkbenchTerminal.swift" "$stage/LocalServerPanel.swift" "$stage/"{TeamDevelopment.swift,WorkspaceDashboard.swift,WorkspaceDevices.swift,WorkspaceInvoices.swift} "$stage/WebsiteThemeMotion.swift" "$stage/main.swift" core/scripts/dev-workbench/{NativeWorkbench,AuthTestSession,AuthTestPanel}.swift core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/video-upload.swift core/scripts/video-sort.swift core/scripts/video-review.swift core/scripts/video-timer.swift core/scripts/video-archive.swift core/scripts/scramble-stats-panel.swift core/scripts/local-server-panel.swift core/scripts/start-local-server.swift core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/finder-transfers.swift core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift -o "$contents/MacOS/Launch"
+  xcrun swiftc -O -import-objc-header "$routing_header" "${routing_files[@]}" "$stage/EmployeeWorkspacePanel.swift" "$stage/DevWorkspaceHost.swift" "$stage/WorkspaceOffice.swift" "$stage/WorkbenchTerminal.swift" "$stage/LocalServerPanel.swift" "$stage/"{TeamDevelopment.swift,WorkspaceDashboard.swift,WorkspaceDevices.swift,WorkspaceInvoices.swift} "$stage/WebsiteThemeMotion.swift" "$stage/main.swift" core/scripts/dev-workbench/{NativeWorkbench,AuthTestSession,AuthTestPanel,UpdateCleanup}.swift core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/video-upload.swift core/scripts/video-sort.swift core/scripts/video-review.swift core/scripts/video-timer.swift core/scripts/video-archive.swift core/scripts/scramble-stats-panel.swift core/scripts/local-server-panel.swift core/scripts/start-local-server.swift core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/finder-transfers.swift core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift -o "$contents/MacOS/Launch"
   xcrun swiftc -O -parse-as-library -D FPS_HELPER core/scripts/video-fps.swift core/scripts/video-fps-finder.swift -o "$contents/MacOS/VideoFPS"
   mkdir -p "$contents/Library/LaunchAgents"
   xcrun swiftc -typecheck core/scripts/voice-pause.swift
   xcrun swiftc -O -D VOICE_PAUSE_LAUNCHER core/scripts/voice-pause.swift -o "$contents/MacOS/VoicePause"
-  cp core/scripts/voice-pause.swift "$contents/Resources/"
+  cp core/scripts/dev-workbench/update-cleanup.py core/scripts/voice-pause.swift "$contents/Resources/"
   cp "core/scripts/$bundle_id.voice-pause.plist" "$contents/Library/LaunchAgents/"
   # Keep the original definition available to users with a running legacy job.
   cp core/scripts/me.cuberoot.dev.finder-transfers.plist "$contents/Library/LaunchAgents/"

@@ -3,7 +3,7 @@ import { readFile, writeFile, stat, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { homedir, hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { slug, publicKey, validate, type Registry } from './model.ts';
+import { PREVIEW_HEADERS, slug, publicKey, validate, type Registry } from './model.ts';
 import { commandRunner, publishArtifacts, writeArtifacts } from './worker-runtime.ts';
 import { artifacts } from './checkout.ts';
 import { deploymentState, deploymentProgress } from './deployments.ts';
@@ -28,7 +28,7 @@ let lease='',checkpoint:Checkpoint={},failureStage='checkout',progressSupported=
 async function api(path:string,body?:unknown){
   if(abort.signal.aborted)throw Error('Worker lease lost');
   const response=await fetch(`https://api.cuberoot.me/v1/dev-preview/host/${path}`,{
-    method:body===undefined?'GET':'POST',headers:{Authorization:`Bearer ${config.token}`,'Content-Type':'application/json',...(lease?{'X-Preview-Lease':lease}:{})},
+    method:body===undefined?'GET':'POST',headers:{...PREVIEW_HEADERS,Authorization:`Bearer ${config.token}`,'Content-Type':'application/json',...(lease?{'X-Preview-Lease':lease}:{})},
     body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.any([abort.signal,AbortSignal.timeout(15000)]),
   });
   if(!response.ok)throw Object.assign(Error(`Queue HTTP ${response.status}`),{status:response.status});
