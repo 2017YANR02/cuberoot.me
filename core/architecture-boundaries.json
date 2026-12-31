@@ -1471,11 +1471,18 @@
     },
     {
       "file": "jobs/stats-build/src/bin/update_database.ts",
+      "mechanism": "execFileSync",
+      "rule": "subprocess-call",
+      "sourceKind": "subprocess",
+      "target": "unzip"
+    },
+    {
+      "file": "jobs/stats-build/src/bin/update_database.ts",
       "mechanism": "execSync",
       "rule": "subprocess-call",
       "sourceKind": "subprocess",
       "target": "<dynamic>",
-      "occurrences": 12
+      "occurrences": 11
     },
     {
       "file": "packages/client/app/[lang]/2x2x2/_TwoToolsPage.tsx",
