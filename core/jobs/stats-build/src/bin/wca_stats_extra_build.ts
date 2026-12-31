@@ -1321,7 +1321,8 @@ async function main() {
   const compMaxCount = compHash.size;
   // The competition delta alone does not cover every source table or date-sensitive query.
   const dump = process.env.STATS_DUMP_SHA256 ?? '';
-  const resultsFingerprint = hashResults(dump, new Date().toISOString().slice(0, 10), compHash);
+  const day = new Date().toISOString().slice(0, 10);
+  const resultsFingerprint = hashResults(dump, day, compHash);
   const sources: StatsSourceFingerprints = {
     results: resultsFingerprint,
     people: peopleFingerprint,
@@ -1335,6 +1336,7 @@ async function main() {
   const noChange = !codeChanged && changedSources.length === 0;
   const plan: StatsBuildPlan = {
     schema: 1,
+    day,
     codeFingerprint,
     sources,
     changedComps: [...changedComps].sort(),

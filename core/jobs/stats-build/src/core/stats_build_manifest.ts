@@ -27,6 +27,7 @@ export interface StatsBuildManifest {
 
 export interface StatsBuildPlan {
   schema: 1;
+  day: string;
   codeFingerprint: string;
   sources: StatsSourceFingerprints;
   changedComps: string[];

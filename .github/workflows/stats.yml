@@ -70,6 +70,7 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
+      reused: ${{ steps.reuse.outputs.hit }}
       base: ${{ steps.fingerprints.outputs.base }}
       snapshot_id: ${{ steps.save_snapshot.outputs.id }}
       binary_id: ${{ steps.save_binary.outputs.id }}
@@ -85,19 +86,37 @@ jobs:
     permissions:
       contents: read
     steps:
-      # NOTE: 删除 runner 上不需要的预装软件，腾出 ~10GB 磁盘
-      # 防止 MySQL 临时文件撑满 /tmp (errno 28: No space left on device)
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          df -h /
-
       - uses: actions/checkout@v4
 
-      # Fail on server capacity before installing dependencies or downloading WCA.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+
+      - name: Check WCA publication requests before computing statistics
+        run: node --test scripts/wca-data/release.test.ts scripts/wca-data/stats-reuse.test.ts
+
+      - name: Resolve workspace layout
+        id: workspace
+        working-directory: core
+        run: |
+          stats="$(node scripts/resolve-workspace-path.mjs @cuberoot/stats-build)"
+          echo "stats=$stats" >> "$GITHUB_OUTPUT"
+
+      - name: Fingerprint statistics build code
+        id: stats_code
+        run: |
+          set -euo pipefail
+          git ls-tree -r HEAD -- ".node-version" ".github/workflows/stats.yml" ".github/workflows/stats_import.yml" \
+            ".github/workflows/wca_data_release.yml" scripts/wca-data core/pnpm-lock.yaml core/pnpm-workspace.yaml \
+            "core/${{ steps.workspace.outputs.stats }}/src" "core/${{ steps.workspace.outputs.stats }}/package.json" \
+            core/packages/shared core/packages/puzzle-solvers | sha256sum | cut -d' ' -f1 | sed 's/^/sha=/' >> "$GITHUB_OUTPUT"
+
+      - name: Hydrate latest published statistics
+        id: hydrated
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/wca-data/snapshot-cli.ts hydrate-ci stats
+
       - name: Setup SSH for stats deploy
         id: stats_ssh
         # The same configuration is used by the delivery runners.
@@ -110,7 +129,37 @@ jobs:
           chmod 600 ~/.ssh/hr_id
           ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
 
+      - name: Download and fingerprint WCA export
+        id: export
+        working-directory: core/${{ steps.workspace.outputs.stats }}
+        run: node src/bin/download_export.ts
+
+      - name: Check for an identical published WCA export
+        id: reuse
+        env:
+          STATS_DUMP_SHA256: ${{ steps.export.outputs.dump_sha256 }}
+          STATS_BUILD_CODE: ${{ steps.stats_code.outputs.sha }}
+          STATS_FILTER: ${{ inputs.stats_filter || '' }}
+          PIPELINE: ${{ inputs.pipeline || 'full' }}
+          SNAPSHOT: ${{ steps.hydrated.outputs.snapshot }}
+          BINARY: ${{ steps.hydrated.outputs.binary }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: node scripts/wca-data/stats-reuse.ts check
+
+      # NOTE: 删除 runner 上不需要的预装软件，腾出 ~10GB 磁盘
+      # 防止 MySQL 临时文件撑满 /tmp (errno 28: No space left on device)
+      - name: Free disk space
+        if: &needs-import steps.reuse.outputs.hit != 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Check server capacity before computation
+        if: *needs-import
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -125,61 +174,39 @@ jobs:
           ssh -T -n -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id "$DEPLOY_USER@$DEPLOY_HOST" "node '$stage/stats-capacity.ts'"
 
       - name: Activate MySQL
+        if: *needs-import
         run: sudo systemctl start mysql.service
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: '.node-version'
-
-      - name: Check WCA publication requests before computing statistics
-        run: node --test scripts/wca-data/release.test.ts
-
       - uses: pnpm/action-setup@v4
+        if: *needs-import
         with:
           # 版本单一源:core/package.json 的 packageManager(别在这里写 version,两处会打架)
           package_json_file: core/package.json
 
-      - name: Resolve workspace layout
-        id: workspace
-        working-directory: core
-        run: |
-          stats="$(node scripts/resolve-workspace-path.mjs @cuberoot/stats-build)"
-          echo "stats=$stats" >> "$GITHUB_OUTPUT"
-
       - name: Install stats-build dependencies
+        if: *needs-import
         working-directory: core
         run: pnpm install --frozen-lockfile
 
       # stats-build owns the runtime dependency build contract. Keep workflows
       # independent of its current workspace dependency list.
       - name: Build stats runtime dependencies
+        if: *needs-import
         working-directory: core
         run: pnpm --filter @cuberoot/stats-build build:deps
 
-      - name: Fingerprint statistics build code
-        id: stats_code
-        working-directory: core/${{ steps.workspace.outputs.stats }}
-        run: |
-          {
-            find src -type f -name '*.ts' -print0 | sort -z | xargs -0 sha256sum
-            find "$GITHUB_WORKSPACE/core/packages/shared/src" -type f -name '*.ts' -print0 | sort -z | xargs -0 sha256sum
-            sha256sum package.json "$GITHUB_WORKSPACE/core/pnpm-lock.yaml" "$GITHUB_WORKSPACE/.node-version" "$GITHUB_WORKSPACE/.github/workflows/stats.yml"
-          } | sha256sum | cut -d' ' -f1 | sed 's/^/sha=/' >> "$GITHUB_OUTPUT"
-
-      - name: Hydrate latest published statistics
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/wca-data/snapshot-cli.ts hydrate-ci stats
-
       - name: Create stats output directory
+        if: *needs-import
         run: mkdir -p stats
 
       # NOTE: 写入 CI 专用数据库配置（TS database.ts 从此文件读取凭据）
       - name: Setup database config
+        if: *needs-import
         run: |
           printf 'database: "wca_developer_database"\nusername: "root"\npassword: "root"\nhost: "127.0.0.1"' > "core/${{ steps.workspace.outputs.stats }}/database.yml"
 
       - name: Fetch current fingerprints (incremental wca_results_flat)
+        if: *needs-import
         id: fingerprints
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
@@ -203,8 +230,10 @@ jobs:
           echo "fetched $(wc -l < prev_fp.tsv) fingerprint rows"
 
       # NOTE: TS 管线——完全替代 Ruby
-      - name: Download and import WCA database
-        id: wca_import
+      - name: Download and import WCA database (reuse downloaded ZIP)
+        if: *needs-import
+        env:
+          WCA_DUMP_ZIP_PATH: ${{ steps.export.outputs.path }}
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/update_database.ts
 
@@ -215,11 +244,12 @@ jobs:
       # Missing/failed snapshots stop the job; never silently switch to full load.
       - name: Build WCA stats extra
         working-directory: core/${{ steps.workspace.outputs.stats }}
+        if: *needs-import
         env:
           NODE_OPTIONS: '--expose-gc --max-old-space-size=12288'
           # builder 清空 output/ 目录,故旧指纹放在 package 根而非 output 内.缺失/损坏即停止，不回退全量.
           PREV_FINGERPRINTS: ${{ github.workspace }}/core/${{ steps.workspace.outputs.stats }}/prev_fp.tsv
-          STATS_DUMP_SHA256: ${{ steps.wca_import.outputs.dump_sha256 }}
+          STATS_DUMP_SHA256: ${{ steps.export.outputs.dump_sha256 }}
           STATS_MANIFEST_PATH: ${{ github.workspace }}/stats/stats-build-manifest.json
           STATS_BUILD_PLAN: ${{ runner.temp }}/stats-build-plan.json
           STATS_BUILD_CODE: ${{ steps.stats_code.outputs.sha }}
@@ -227,7 +257,7 @@ jobs:
 
       - name: Read incremental statistics plan
         id: stats_plan
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: &needs-full steps.reuse.outputs.hit != 'true' && (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra')
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
           STATS_BUILD_PLAN: ${{ runner.temp }}/stats-build-plan.json
@@ -239,16 +269,16 @@ jobs:
           if (plan.schema !== 1 || !Array.isArray(plan.changedComps) || !Array.isArray(plan.changedSources)) {
             throw new Error('Invalid incremental statistics plan');
           }
-          const forced = Boolean(process.env.STATS_FILTER?.trim());
-          const needsFullPipeline = plan.fullRebuild || forced;
-          fs.appendFileSync(process.env.GITHUB_OUTPUT,
-            `needs_full_pipeline=${needsFullPipeline ? 'true' : 'false'}\n` +
-            `changed_comps=${plan.changedComps.length}\n` +
-            `reason=${forced ? 'manual stats_filter' : plan.reason}\n`);
-          console.log(`incremental plan: ${forced ? 'manual stats_filter' : plan.reason}; changed competitions=${plan.changedComps.length}; full pipeline=${needsFullPipeline}`);
+          // Unverified deliveries need fresh checkpoints even when the underlying
+          // statistics can all be reused by compute_all.
+          const reason = process.env.STATS_FILTER?.trim() ? 'manual stats_filter'
+            : plan.noChange ? 'recheck delivery' : plan.reason;
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'day=' + plan.day + '\n');
+          console.log('Incremental plan', reason, 'changed competitions', plan.changedComps.length);
           NODE
 
       - name: Package WCA stats extra import
+        if: *needs-import
         id: extra
         working-directory: core/${{ steps.workspace.outputs.stats }}/output/wca_stats_extra
         run: |
@@ -256,6 +286,7 @@ jobs:
           echo "sha=$(sha256sum "$RUNNER_TEMP/extra.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Save WCA stats extra import
+        if: *needs-import
         id: save_extra
         uses: ./.github/actions/save-stats-output
         with:
@@ -263,12 +294,12 @@ jobs:
           path: ${{ runner.temp }}/extra.tgz
 
       - name: Validate stat queries (EXPLAIN preflight)
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/validate_queries.ts
 
       - name: Compute all statistics
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
           STATS_FILTER: ${{ github.event.inputs.stats_filter || '' }}
@@ -301,17 +332,17 @@ jobs:
           echo "::endgroup::"
 
       - name: Generate WR IDs for calc page
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/gen_wr_ids.ts
 
       - name: Generate persons search index
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/gen_persons_search.ts
 
       - name: Package binary candidate
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         id: binary
         run: node scripts/wca-data/cli.ts prepare stats "$RUNNER_TEMP/binary"
 
@@ -324,32 +355,32 @@ jobs:
           path: ${{ runner.temp }}/binary/*
 
       - name: Compute index
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/compute_index.ts
 
       - name: Generate all past competitions JSON
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/gen_all_comps.ts
 
       - name: Build compact homepage competition window
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/build_landing_comps.ts
 
       - name: Generate /wca/prediction historical trends JSON
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/prediction_build.ts
 
       - name: Generate 3x3 WR history JSON
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/wr333_history_build.ts
 
       - name: Generate competition records JSON
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: |
           npx tsx src/bin/gen_comp_records.ts
@@ -358,30 +389,30 @@ jobs:
       # Per-event scramble move-length distribution (/scramble/stats length tab).
       # Streams the `scrambles` table (added to REQUIRED_TABLES) — no extra download.
       - name: Generate scramble length distribution JSON
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/build_scramble_lengths.ts
 
       - name: Generate lookup data (person_countries + comp_countries)
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/gen_lookup_data.ts
 
       - name: Build historical records JSON (WR/CR/NR)
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/records_build.ts
 
       # 非官方多盲平均(333mbf/333mbo Mo3)的区域纪录标签 → stats/records/mbld_avg_records.json
       # (WCA 不追踪多盲平均;选手页平均列用它上 WR/大洲/NR 角标)。随统计 owner 补丁一起发布到最新 Release。
       - name: Build unofficial MBLD-average records JSON
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         run: npx tsx src/bin/mbld_avg_records_build.ts
 
       # 性别(女子/男子)历史纪录进程 — /wca/records 性别下拉数据源(world + 6 大洲 + 有纪录的国家)
       - name: Build gendered historical records JSON (women/men)
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
           NODE_OPTIONS: '--max-old-space-size=8192'
@@ -395,7 +426,7 @@ jobs:
 
       # ── 历史排名 snapshot:复用上面已经导入的 MySQL,算完 scp + ssh 灌进 prod PG ──
       - name: Build historical ranks snapshot
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
           NODE_OPTIONS: '--expose-gc --max-old-space-size=12288'
@@ -405,7 +436,7 @@ jobs:
       # (追加进 load.sql,随 historical_ranks 同一 scp+apply 灌库).逐日 race 帧改由下一步 daily builder
       # 产出,故 SKIP_RACE_FILES=1 跳过年级 race/index 写盘(避免撞路径).
       - name: Build SOR best-rank (yearly; race files skipped)
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
           NODE_OPTIONS: '--max-old-space-size=8192'
@@ -413,16 +444,17 @@ jobs:
         run: npx tsx src/bin/sor_over_time_build.ts
 
       # SOR 逐日排名演化 race:直接重放 MySQL 17 现役项目结果(historical_ranks 已加载同一 dump)→
-      # stats/sor_over_time/*.json + sor_over_time.json 索引(逐比赛日帧,order 去重,commit).~15-20min.
+      # stats/sor_over_time/*.json + sor_over_time.json 索引。复用最早变动日期之前的已验证榜单。
       - name: Build SOR over-time DAILY race JSON
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
+          STATS_BUILD_CODE: ${{ steps.stats_code.outputs.sha }}
           NODE_OPTIONS: '--max-old-space-size=8192'
         run: npx tsx src/bin/sor_over_time_daily_build.ts
 
       - name: Package historical ranks import
-        if: (github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra') && steps.stats_plan.outputs.needs_full_pipeline == 'true'
+        if: *needs-full
         id: history
         working-directory: core/${{ steps.workspace.outputs.stats }}/output/historical_ranks
         run: |
@@ -439,8 +471,19 @@ jobs:
           name: history-${{ github.run_attempt }}
           path: ${{ runner.temp }}/history.tgz
 
+      - name: Bind cache to the completed import and binary candidates
+        if: steps.history.outcome == 'success' && !inputs.stats_filter
+        env:
+          STATS_DAY: ${{ steps.stats_plan.outputs.day }}
+          STATS_BUILD_CODE: ${{ steps.stats_code.outputs.sha }}
+          STATS_DUMP_SHA256: ${{ steps.export.outputs.dump_sha256 }}
+          BINARY: ${{ steps.binary.outputs.candidate }}
+          EXTRA_SHA: ${{ steps.extra.outputs.sha }}
+          HISTORY_SHA: ${{ steps.history.outputs.sha }}
+        run: node scripts/wca-data/stats-reuse.ts record
+
       - name: Package snapshot candidate
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        if: *needs-full
         id: snapshot
         run: node scripts/wca-data/snapshot-cli.ts prepare wca stats "$RUNNER_TEMP/snapshot"
 
@@ -457,6 +500,7 @@ jobs:
         run: echo "No statistics changes to publish."
 
       - name: Verify saved checkpoints
+        if: *needs-import
         env:
           EXTRA: ${{ steps.save_extra.outputs.id }}
           HISTORY: ${{ steps.save_history.outputs.id }}
@@ -464,14 +508,11 @@ jobs:
           SNAPSHOT: ${{ steps.save_snapshot.outputs.id }}
           PATCH: ${{ steps.snapshot.outputs.candidate }}
           FULL: ${{ github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra' }}
-          REBUILD: ${{ steps.stats_plan.outputs.needs_full_pipeline }}
         run: |
           [[ "$EXTRA" =~ ^[0-9]+$ ]]
-          if [[ "$FULL" == true && "$REBUILD" == true ]]; then
+          if [[ "$FULL" == true ]]; then
             [[ "$HISTORY" =~ ^[0-9]+$ && "$BINARY" =~ ^[0-9]+$ ]]
             [[ "$PATCH" == unchanged || "$SNAPSHOT" =~ ^[0-9]+$ ]]
-          elif [[ "$FULL" == true ]]; then
-            [[ "$PATCH" == unchanged ]]
           fi
 
   history:
@@ -491,7 +532,7 @@ jobs:
   extra:
     needs: [build, history]
     if: >-
-      !cancelled() && needs.build.result == 'success' &&
+      !cancelled() && needs.build.result == 'success' && needs.build.outputs.reused != 'true' &&
       (needs.history.result == 'success' || needs.history.result == 'skipped')
     uses: ./.github/workflows/stats_import.yml
     permissions:
@@ -547,7 +588,7 @@ jobs:
 
   snapshot:
     needs: [build, binary]
-    if: needs.build.outputs.snapshot != 'unchanged'
+    if: needs.build.outputs.reused != 'true' && needs.build.outputs.snapshot != 'unchanged'
     uses: 2017YANR02/cuberoot.me/.github/workflows/wca_data_release.yml@main
     permissions:
       contents: write
