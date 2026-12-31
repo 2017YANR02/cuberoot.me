@@ -14,6 +14,7 @@ import { createWriteStream, mkdirSync, writeFileSync, readFileSync, statSync, re
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { parse as parseYaml } from 'yaml';
+import { eventInputs, sealEvents, verifiedEvents, type EventInputs, type CompetitionDates } from '../core/stats_event_cache.js';
 import { computeMbfMo3 } from '../core/mbf_average.js';
 import { computeChampionshipPodiums } from '../core/championship_podiums.js';
 import {
@@ -142,6 +143,7 @@ interface ResultRow {
   formatId: string;
   pos: number;
   dualRoundPos: number | null;
+  firstAttempt: number | null;
   attempts: (number | null)[];  // 5 attempts inline(主 SQL 走 result_attempts GROUP_CONCAT 子查询)
 }
 
@@ -464,6 +466,27 @@ async function main() {
   // 21 events including non-active(为 cohort_ranks / 全成绩排行 / person_ranks 废止项列也需要历史项)
   const ALL_KNOWN_EVENTS = RANK_EVENTS;
 
+  // Only narrow a global leaderboard when the scan accounts for all results.
+  // A new event, missing join or partial run falls back to the full queries.
+  let cacheable = !!process.env.STATS_BUILD_PLAN && !process.env.STATS_FILTER?.trim() &&
+    process.env.STATS_PIPELINE !== 'wca_stats_extra' && /^[a-f0-9]{64}$/.test(codeFingerprint);
+  const totals = new Map<string, number>();
+  const inputs: Record<string, EventInputs> = {};
+  const priorEvents = previousManifest?.complete && previousManifest.codeFingerprint === codeFingerprint
+    ? verifiedEvents(previousManifest.events) : undefined;
+  const names = new Map<string, string>();
+  const dates = new Map<string, CompetitionDates>();
+  if (cacheable) {
+    const [counts] = await conn.query<mysql.RowDataPacket[]>('SELECT event_id, COUNT(*) AS n FROM results GROUP BY event_id');
+    const [events] = await conn.query<mysql.RowDataPacket[]>('SELECT id FROM events');
+    const known = new Set<string>(events.map(row => row.id));
+    for (const row of counts) totals.set(row.event_id, Number(row.n));
+    cacheable = [...totals.keys()].every(id => known.has(id) && ALL_KNOWN_EVENTS.some(event => event === id));
+    for (const p of persons) names.set(p.wca_id, p.name);
+    for (const c of comps) dates.set(c.id, { name: c.cell_name, end: c.end_date });
+  }
+  let reusedWait = 0;
+
   const eventYearStream = createWriteStream(resolve(outDir, 'wca_fs_person_event_year_solves.copy.tsv'));
   let eventYearCount = 0;
   for (const eventId of ALL_KNOWN_EVENTS) {
@@ -472,14 +495,15 @@ async function main() {
     console.log(`[${eventId}] loading results...`);
 
     // attempts 通过 result_attempts 子查询(GROUP_CONCAT 拼一个 csv);
-    // update_database.ts 已建 idx_ra_covering(result_id, attempt_number, value),per-row 走索引 seek.
+    // update_database.ts 确保有以 result_id 开头并包含 attempt_number 和 value 的覆盖索引。
     const [rows] = await conn.query<mysql.RowDataPacket[]>(`
       SELECT r.id, r.person_id, r.best, r.average, r.country_id, r.competition_id,
              r.regional_single_record, r.regional_average_record,
              r.round_type_id, r.format_id, r.pos,
              CASE WHEN rd.linked_round_id IS NOT NULL THEN r.global_pos END AS dual_round_pos,
              c.start_date AS sd,
-             (SELECT GROUP_CONCAT(ra.value ORDER BY ra.attempt_number)
+             (SELECT CONCAT(COALESCE(MAX(IF(ra.attempt_number = 1, ra.value, NULL)), ''), ':',
+                            GROUP_CONCAT(ra.value ORDER BY ra.attempt_number))
               FROM result_attempts ra WHERE ra.result_id = r.id) AS attempts_csv
       FROM results r
       JOIN competitions c ON c.id = r.competition_id
@@ -492,7 +516,10 @@ async function main() {
 
     // 转成精简 ResultRow(attempts inline,无需后续 lazy-fetch)
     const results: ResultRow[] = rows.map(r => {
-      const csv = r['attempts_csv'] as string | null;
+      // Missing attempt #1 must not promote the second solve to a debut.
+      const payload = (r['attempts_csv'] as string | null) ?? '';
+      const sep = payload.indexOf(':');
+      const csv = payload.slice(sep + 1);
       const attempts: (number | null)[] = csv
         ? csv.split(',').map(s => s === '' ? null : parseInt(s, 10))
         : [];
@@ -510,11 +537,20 @@ async function main() {
         formatId: r['format_id'] as string,
         pos: r['pos'] as number,
         dualRoundPos: r['dual_round_pos'] as number | null,
+        firstAttempt: sep > 0 ? Number(payload.slice(0, sep)) : null,
         attempts,
       };
     });
     // 释放原始 rows
     (rows as unknown as { length: number }).length = 0;
+
+    if (cacheable && results.length !== (totals.get(eventId) ?? 0)) cacheable = false;
+    if (cacheable) {
+      const old = priorEvents?.[eventId];
+      const entry = eventInputs(eventId, results, names, dates, old);
+      inputs[eventId] = entry;
+      if (entry.candidates && entry.candidates === old?.candidates) reusedWait++;
+    }
 
     const isActive = EVENT_INDEX.has(eventId);
     const eventIdx = EVENT_INDEX.get(eventId);
@@ -1334,11 +1370,14 @@ async function main() {
     previousManifest.codeFingerprint !== codeFingerprint || !previousManifest.stats ||
     !/^[a-f0-9]{64}$/.test(dump) || !/^[a-f0-9]{64}$/.test(codeFingerprint);
   const noChange = !codeChanged && changedSources.length === 0;
+  console.log(cacheable ? '[PR] reused candidates for ' + reusedWait + '/' + ALL_KNOWN_EVENTS.length + ' events'
+    : '[events] using full queries');
   const plan: StatsBuildPlan = {
     schema: 1,
     day,
     codeFingerprint,
     sources,
+    events: cacheable ? sealEvents(inputs) : undefined,
     changedComps: [...changedComps].sort(),
     changedSources,
     noChange,

@@ -1,4 +1,6 @@
 // NOTE: 破个人纪录间隔最久
+import { getPool } from '../core/database.js';
+import { currentPlan, waitPeople } from '../core/stats_event_cache.js';
 import { Statistic } from '../core/statistic.js';
 import { SolveTime } from '../core/solve_time.js';
 import { formatDate } from '../core/format_date.js';
@@ -22,7 +24,16 @@ export class LongestWaitToBreakPr extends Statistic {
     };
   }
 
-  query(): string {
+  async queryResults(): Promise<RowDataPacket[]> {
+    const plan = currentPlan();
+    const ids = plan && waitPeople(plan.events);
+    if (!ids) return super.queryResults();
+    console.log('[longest_wait_to_break_pr] checking ' + ids.length + ' candidates');
+    const [rows] = await getPool().query<RowDataPacket[]>(this.query(true), [ids]);
+    return rows;
+  }
+
+  query(limited = false): string {
     return `
       WITH comp_bests_raw AS (
         SELECT
@@ -32,8 +43,8 @@ export class LongestWaitToBreakPr extends Statistic {
           MIN(CASE WHEN r.best > 0 THEN r.best END) single_val,
           MIN(CASE WHEN r.average > 0 AND r.event_id NOT IN ('333mbf', '333mbo') THEN r.average END) average_val
         FROM results r
-        WHERE r.best > 0
-           OR (r.average > 0 AND r.event_id NOT IN ('333mbf', '333mbo'))
+        WHERE ${limited ? 'r.person_id IN (?) AND ' : ''}(r.best > 0
+           OR (r.average > 0 AND r.event_id NOT IN ('333mbf', '333mbo')))
         GROUP BY r.person_id, r.event_id, r.competition_id
       ),
       comp_bests AS (
@@ -119,7 +130,7 @@ export class LongestWaitToBreakPr extends Statistic {
       JOIN events e ON e.id = w.event_id
       WHERE w.old_end_date IS NOT NULL
         AND DATEDIFF(w.start_date, w.old_end_date) > 0
-      ORDER BY gap_days DESC, p.name
+      ORDER BY gap_days DESC, p.name, p.wca_id, w.event_id, w.res_type, w.competition_id
       LIMIT 100
     `;
   }

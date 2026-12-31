@@ -93,11 +93,6 @@ export const REQUIRED_TABLES = [
   'rounds', 'competition_events',
 ] as const;
 
-// NOTE: 导入后追加的自定义索引
-export const INDICES = [
-  'CREATE INDEX index_results_on_competition_id_person_id ON results (competition_id, person_id);',
-] as const;
-
 let pool: mysql.Pool | null = null;
 
 export function getPool(): mysql.Pool {

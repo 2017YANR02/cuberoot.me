@@ -99,8 +99,10 @@ jobs:
         if: steps.probe.outputs.status == 'pending'
         run: |
           stats_transport ssh -T -n "$HOST" "mkdir -m 700 '$STAGE'"
-          cd "$RUNNER_TEMP/import"
-          stats_transport timeout --kill-after=15s 15m scp ./* "$HOST:$STAGE/"
+          # Stream the verified archive. Only the extracted files occupy server disk.
+          echo "Sending $(wc -c < "$RUNNER_TEMP/$BATCH.tgz") bytes for $BATCH"
+          stats_transport timeout --kill-after=15s 15m ssh -T "$HOST" \
+            "tar -xzf - --no-same-owner --no-same-permissions -C '$STAGE'" < "$RUNNER_TEMP/$BATCH.tgz"
       - name: Apply saved database files
         if: steps.probe.outputs.status == 'pending'
         run: |

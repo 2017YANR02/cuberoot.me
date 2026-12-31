@@ -121,7 +121,8 @@ describe('wca_kinch stats deploy contract', () => {
     expect(workflow).toMatch(/name: Package WCA stats extra import[\s\S]+?working-directory: core\/\$\{\{ steps\.workspace\.outputs\.stats \}\}\/output\/wca_stats_extra[\s\S]+?tar -czf "\$RUNNER_TEMP\/extra.tgz" \.\/\*/);
     const delivery = readFileSync(join(REPO_ROOT, '.github/workflows/stats_import.yml'), 'utf8');
     expect(delivery).toContain('tar -xzf "$BATCH.tgz" -C import');
-    expect(delivery).toContain('scp ./* "$HOST:$STAGE/"');
+    expect(delivery).toContain('echo "$DIGEST  $BATCH.tgz" | sha256sum -c -');
+    expect(delivery).toContain('tar -xzf - --no-same-owner --no-same-permissions -C \'$STAGE\'" < "$RUNNER_TEMP/$BATCH.tgz"');
   });
 
   it('delivers extra-only and unchanged imports without depending on skipped full-build outputs', () => {

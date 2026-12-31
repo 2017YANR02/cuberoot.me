@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { EventCache } from './stats_event_cache.js';
 import { existsSync, readFileSync } from 'node:fs';
 
 export const STATS_BUILD_MANIFEST_FILE = 'stats-build-manifest.json';
@@ -21,6 +22,7 @@ export interface StatsBuildManifest {
   schema: 1;
   codeFingerprint: string;
   sources: StatsSourceFingerprints;
+  events?: EventCache;
   stats: Record<string, StatBuildRecord>;
   complete: boolean;
 }
@@ -30,6 +32,7 @@ export interface StatsBuildPlan {
   day: string;
   codeFingerprint: string;
   sources: StatsSourceFingerprints;
+  events?: EventCache;
   changedComps: string[];
   changedSources: StatsSource[];
   noChange: boolean;
