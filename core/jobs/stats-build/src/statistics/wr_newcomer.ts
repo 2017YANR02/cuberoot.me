@@ -5,10 +5,11 @@
 // 每种组合有 Current Ranking + History 双视图
 // 三层嵌套：MetricPanel → SourcePanel → StatPanel
 import { formatDate, formatRecordGain } from '../core/format_date.js';
+import { currentPlan, hasBothPanels, newcomerPeople, previousSection, previousSections } from '../core/stats_event_cache.js';
 import { Statistic } from '../core/statistic.js';
-import { EVENTS, OFFICIAL_EVENTS_RECORD, headerZh, eventZh } from '../core/events.js';
+import { OFFICIAL_EVENTS_RECORD, headerZh, eventZh } from '../core/events.js';
 import { SolveTime } from '../core/solve_time.js';
-import { query as dbQuery, getPool } from '../core/database.js';
+import { getPool } from '../core/database.js';
 import type { StatJson, StatPanel, SourcePanel, MetricPanel, StatSection, TableHeader } from '../core/statistic.js';
 import type { RowDataPacket } from 'mysql2';
 
@@ -48,22 +49,35 @@ export class WrNewcomer extends Statistic {
   query(): string { return ''; }
 
   async toJson(): Promise<StatJson> {
-    const pool = getPool();
-    const conn = await pool.getConnection();
-
+    const plan = currentPlan();
+    const cached = previousSections('wr_newcomer', plan);
+    const previous = new Map(cached?.output.metricPanels?.flatMap(metric =>
+      (metric.sourcePanels ?? []).map(source => [source.id, source.panels] as const)));
+    const valid = METRICS.every(metric => SOURCES.every(source =>
+      hasBothPanels(previous.get(metric.id + '-' + source.id))));
+    const events = Object.entries(OFFICIAL_EVENTS_RECORD);
+    const unchanged = valid && cached ? cached.unchanged : new Set<string>();
+    const changed = events.map(([id]) => id).filter(id => !unchanged.has(id));
+    console.log('[wr_newcomer] reusing ' + (events.length - changed.length) + '/' + events.length + ' events');
+    const people = changed.length && plan ? newcomerPeople(plan.events, changed) : null;
+    if (people) console.log('[wr_newcomer] checking ' + people.length + ' possible record holders or top-ten finishers');
+    const conn = changed.length ? await getPool().getConnection() : null;
     try {
-      // NOTE: 创建临时表缓存每人每项目的首场比赛日期
-      await conn.query('DROP TEMPORARY TABLE IF EXISTS tmp_first_comp');
-      await conn.query(`
-        CREATE TEMPORARY TABLE tmp_first_comp AS
-        SELECT r.person_id, r.event_id, MIN(c.start_date) AS earliest_date
-        FROM results r
-        JOIN competitions c ON c.id = r.competition_id
-        GROUP BY r.person_id, r.event_id
-      `);
-      await conn.query(
-        'ALTER TABLE tmp_first_comp ADD INDEX idx_pid_eid_date (person_id, event_id, earliest_date)',
-      );
+      // All four source queries join this table. Limit it to the changed events.
+      if (conn) {
+        await conn.query('DROP TEMPORARY TABLE IF EXISTS tmp_first_comp');
+        await conn.query(`
+          CREATE TEMPORARY TABLE tmp_first_comp AS
+          SELECT r.person_id, r.event_id, MIN(c.start_date) AS earliest_date
+          FROM results r
+          JOIN competitions c ON c.id = r.competition_id
+          WHERE r.event_id IN (?) ${people ? 'AND r.person_id IN (?)' : ''}
+          GROUP BY r.person_id, r.event_id
+        `, people ? [changed, people] : [changed]);
+        await conn.query(
+          'ALTER TABLE tmp_first_comp ADD INDEX idx_pid_eid_date (person_id, event_id, earliest_date)',
+        );
+      }
 
       const metricPanels: MetricPanel[] = [];
 
@@ -72,12 +86,19 @@ export class WrNewcomer extends Statistic {
 
         for (const source of SOURCES) {
           // NOTE: 按数据源类型查询
-          const grouped = source.id === '1st-solve'
+          const grouped = !conn ? new Map<string, RowDataPacket[]>() : source.id === '1st-solve'
             ? await this.fetchFirstRoundData(conn, metric)
             : await this.fetchFirstCompData(conn, metric);
 
-          const ranking = this.buildRanking(grouped, metric);
-          const history = this.buildHistory(grouped, metric);
+          const old = previous.get(metric.id + '-' + source.id);
+          const merge = (kind: 'history' | 'ranking', fresh: StatSection[]) =>
+            events.flatMap(([id, title]) => {
+              const section = unchanged.has(id) ? previousSection(old!, kind, title)
+                : fresh.find(section => section.title === title);
+              return section ? [section] : [];
+            });
+          const ranking = merge('ranking', this.buildRanking(grouped, metric));
+          const history = merge('history', this.buildHistory(grouped, metric));
 
           const buildHeader = (header: TableHeader) =>
             Object.entries(header).map(([label, align]) => ({
@@ -124,7 +145,7 @@ export class WrNewcomer extends Statistic {
         metricPanels,
       };
     } finally {
-      conn.release();
+      conn?.release();
     }
   }
 
@@ -154,7 +175,8 @@ export class WrNewcomer extends Statistic {
       FROM (
         SELECT r.person_id, r.country_id, r.event_id, ${col} AS first_result, r.competition_id, r.id AS result_id,
                ROW_NUMBER() OVER (PARTITION BY r.person_id, r.event_id ORDER BY
-                 CASE WHEN r.round_type_id IN ('1','0','d') THEN 0 ELSE 1 END
+                 CASE WHEN r.round_type_id IN ('1','0','d') THEN 0 ELSE 1 END,
+                 r.competition_id, r.round_type_id, r.id
                ) AS rn
         FROM results r
         ${joinRa}
@@ -167,7 +189,7 @@ export class WrNewcomer extends Statistic {
       JOIN persons p ON p.wca_id = fr.person_id AND p.sub_id = 1
       JOIN competitions c ON c.id = fr.competition_id
       WHERE fr.rn = 1
-      ORDER BY fr.event_id, fr.first_result
+      ORDER BY fr.event_id, fr.first_result, fr.person_id
     `;
 
     const [rows] = await conn.query<RowDataPacket[]>(sql);
@@ -194,7 +216,7 @@ export class WrNewcomer extends Statistic {
         c.start_date
       FROM (
         SELECT r.person_id, r.country_id, r.event_id, r.${col} AS first_result, r.competition_id, r.id AS result_id,
-               ROW_NUMBER() OVER (PARTITION BY r.person_id, r.event_id ORDER BY r.${col}) AS rn
+               ROW_NUMBER() OVER (PARTITION BY r.person_id, r.event_id ORDER BY r.${col}, r.competition_id, r.round_type_id, r.id) AS rn
         FROM results r
         JOIN competitions c1 ON c1.id = r.competition_id
         JOIN tmp_first_comp fc ON fc.person_id = r.person_id
@@ -205,7 +227,7 @@ export class WrNewcomer extends Statistic {
       JOIN persons p ON p.wca_id = fr.person_id AND p.sub_id = 1
       JOIN competitions c ON c.id = fr.competition_id
       WHERE fr.rn = 1
-      ORDER BY fr.event_id, fr.first_result
+      ORDER BY fr.event_id, fr.first_result, fr.person_id
     `;
 
     const [rows] = await conn.query<RowDataPacket[]>(sql);

@@ -26,6 +26,44 @@ export function planDumpIndexes(table: string, lines: string[]) {
   return { sql: kept.join('\n'), indexes };
 }
 
+// Only the simple keys emitted by planDumpIndexes go through this path.
+// Limit the number of concurrent index sorts on the shared runner.
+function indexStatements(table: string, indexes: string[]) {
+  const target = '`' + table + '`';
+  const statements: string[] = [];
+  for (let i = 0; i < indexes.length; i += 4) {
+    const batch = indexes.slice(i, i + 4);
+    if (batch.length === 1) statements.push(batch[0]);
+    else {
+      const clauses = batch.map(sql => sql.slice(0, -1).replace('CREATE INDEX ', 'ADD INDEX ').replace(' ON ' + target, ''));
+      statements.push('ALTER TABLE ' + target + ' ' + clauses.join(', ') + ';');
+    }
+  }
+  return statements.join('\n');
+}
+
+export const indexInventory = `
+  SELECT CONCAT(TABLE_NAME, ':', GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX)) AS definition
+  FROM information_schema.statistics
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('results', 'result_attempts')
+    AND INDEX_TYPE = 'BTREE' AND IS_VISIBLE = 'YES'
+  GROUP BY TABLE_NAME, INDEX_NAME
+  HAVING COUNT(SUB_PART) = 0 AND COUNT(COLUMN_NAME) = COUNT(*)`;
+
+// The export may already supply these under different names. Attempts are
+// looked up by result_id and explicitly ordered within GROUP_CONCAT.
+export function missingIndexes(existing: Set<string>) {
+  const sql: string[] = [];
+  if (!existing.has('result_attempts:result_id,attempt_number,value') &&
+      !existing.has('result_attempts:result_id,value,attempt_number')) {
+    sql.push('CREATE INDEX idx_ra_covering ON result_attempts (result_id, attempt_number, value)');
+  }
+  if (!existing.has('results:competition_id,person_id')) {
+    sql.push('CREATE INDEX index_results_on_competition_id_person_id ON results (competition_id, person_id)');
+  }
+  return sql;
+}
+
 export interface DumpCreate {
   lines: string[];
   offset: number;
@@ -45,7 +83,7 @@ export function importDumpTable(file: string, table: string, create: DumpCreate 
   try {
     const { size } = fstatSync(fd);
     writeSync(fd, optimized, 0, optimized.length, create.offset);
-    writeSync(fd, '\n' + indexes.join('\n') + '\n', size);
+    writeSync(fd, '\n' + indexStatements(table, indexes) + '\n', size);
     try {
       run();
     } catch (error) {

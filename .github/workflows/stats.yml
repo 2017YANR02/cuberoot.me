@@ -253,6 +253,8 @@ jobs:
           STATS_MANIFEST_PATH: ${{ github.workspace }}/stats/stats-build-manifest.json
           STATS_BUILD_PLAN: ${{ runner.temp }}/stats-build-plan.json
           STATS_BUILD_CODE: ${{ steps.stats_code.outputs.sha }}
+          STATS_FILTER: ${{ inputs.stats_filter || '' }}
+          STATS_PIPELINE: ${{ inputs.pipeline || 'full' }}
         run: npx tsx src/bin/wca_stats_extra_build.ts
 
       - name: Read incremental statistics plan

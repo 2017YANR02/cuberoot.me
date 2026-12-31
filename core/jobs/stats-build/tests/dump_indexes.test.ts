@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it, vi } from 'vitest';
-import { importDumpTable, planDumpIndexes } from '../src/core/dump_indexes.js';
+import { importDumpTable, missingIndexes, planDumpIndexes } from '../src/core/dump_indexes.js';
 
 const start = ['CREATE TABLE `scrambles` (', '  `scramble` text,', '  `external_scramble_id` bigint,'];
 const prefix = '  KEY `index_scrambles_on_scramble` (`scramble`(64))';
@@ -72,4 +72,20 @@ it.each([3, 8])('propagates persistent errors at line %i without replaying inser
   } finally {
     cleanup();
   }
+});
+
+it('batches ordinary indexes without changing prefix lengths, order or the original inserts', ({ onTestFinished }) => {
+  const { file, cleanup } = fixture();
+  onTestFinished(cleanup);
+  const lines = [...start, prefix + ',', '  KEY `mixed` (`external_scramble_id`, `scramble`(20))', end];
+  writeFileSync(file, header + lines.join('\n') + insert);
+  importDumpTable(file, 'scrambles', { ...create, lines }, () => {
+    const actual = readFileSync(file, 'utf8');
+    expect(actual).toContain(insert + '\nALTER TABLE `scrambles` ADD INDEX `index_scrambles_on_scramble` (`scramble`(64)), ADD INDEX `mixed` (`external_scramble_id`, `scramble`(20));');
+  });
+});
+
+it('skips duplicate covering keys only when the correct lookup column comes first', () => {
+  expect(missingIndexes(new Set(['result_attempts:result_id,value,attempt_number', 'results:competition_id,person_id']))).toEqual([]);
+  expect(missingIndexes(new Set(['result_attempts:result_id,attempt_number', 'results:person_id,competition_id']))).toHaveLength(2);
 });

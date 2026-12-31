@@ -29,6 +29,7 @@ it('reuses only unchanged days and matches a fresh SOR replay for all published 
   });
   const results = persons.map((_, i) => result(i, 1, 100 + Math.floor(i / 2)));
   results.push(result(5, 2, 110), result(12, 3, 90, '222'), result(8, 3, 123, '333mbf'));
+  const otherRound = results.push({ ...result(3, 1, 80), avg: 150 }) - 1;
   query.mockImplementation(async (sql: string, args: string[]) => {
     if (sql.includes('FROM countries')) return [countries];
     if (sql.includes('FROM persons')) return [persons];
@@ -60,6 +61,13 @@ it('reuses only unchanged days and matches a fresh SOR replay for all published 
     persons[0].name = 'New name';
     comps[0].name = 'Renamed';
     [results[0], results[15]] = [results[15], results[0]];
+    // Different rounds of one event may arrive in a different order on a new import.
+    [results[3], results[otherRound]] = [results[otherRound], results[3]];
+    await compare(3);
+    [results[3], results[otherRound]] = [results[otherRound], results[3]];
+    // Changing an actual result in that block must still invalidate later days.
+    results[otherRound].best = 79;
+    await compare(0);
     results.push({ ...result(0, 4, 85), ctry: 'China' });
     await compare(3);
     expect(read(race, 'day-index').files['country/CN']).toBeTruthy();

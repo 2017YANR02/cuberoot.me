@@ -107,8 +107,8 @@ export async function buildDailyRace(STATS_DIR: string, code?: string) {
   const order=Array.from({length:M},(_,i)=>i).sort((a,b)=>rDay[a]!-rDay[b]!);
   console.log(`[sor-daily] rows=${M.toLocaleString()} persons=${P.toLocaleString()} (load+sort ${((Date.now()-t0)/1000).toFixed(1)}s)`);
 
-  // Only the order of a given person's results within one day matters for
-  // PBs and country switches. MySQL may interleave different people differently.
+  // The query does not guarantee row order. Interleaving different people
+  // or shuffling rounds of the same event at the same competition is harmless.
   // Use real WCA IDs because internal numeric IDs can change between exports.
   const version = code && /^[a-f0-9]{64}$/.test(code) && !SINGLE_ONLY && !VALIDATE
     ? createHash('sha256').update(JSON.stringify([code, countries])).digest('hex') : '';
@@ -122,8 +122,22 @@ export async function buildDailyRace(STATS_DIR: string, code?: string) {
         return left < right ? -1 : left > right ? 1 : 0;
       });
       const hash = createHash('sha256');
-      for (const j of daily) {
+      const record = (j: number) => {
         hash.update(JSON.stringify([rEv[j], pidStr[rPid[j]], rBest[j], rAvg[j], rCtry[j], compIdStr[rComp[j]]]));
+      };
+      // Keep transitions between competitions and countries in replay order:
+      // they affect the credited PB and transfers. Within a single block only
+      // the best single and average survive, regardless of round order.
+      for (let k = 0; k < daily.length;) {
+        const first = k, j = daily[k++];
+        while (k < daily.length) {
+          const next = daily[k];
+          if (rPid[next] !== rPid[j] || rEv[next] !== rEv[j] ||
+              rComp[next] !== rComp[j] || rCtry[next] !== rCtry[j]) break;
+          k++;
+        }
+        if (k === first + 1) record(j);
+        else daily.slice(first, k).sort((a, b) => rBest[a] - rBest[b] || rAvg[a] - rAvg[b]).forEach(record);
       }
       days.push([day, hash.digest('hex')]);
     }
