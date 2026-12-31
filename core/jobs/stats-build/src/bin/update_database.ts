@@ -6,22 +6,18 @@
 //   3. 设置 MySQL 高性能参数
 //   4. 逐行解析 SQL dump，按表名过滤导入 REQUIRED_TABLES
 //   5. 建覆盖索引 + 存储 export timestamp
-import { createWriteStream, createReadStream, fstatSync, statSync, mkdirSync, existsSync, copyFileSync, unlinkSync, openSync, writeSync, closeSync } from 'fs';
+import { createReadStream, fstatSync, statSync, mkdirSync, existsSync, copyFileSync, unlinkSync, openSync, writeSync, closeSync } from 'fs';
 import { resolve, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { createInterface } from 'readline';
-import { execSync } from 'child_process';
-import { pipeline } from 'stream/promises';
-import { createHash } from 'node:crypto';
-import { appendFileSync } from 'node:fs';
+import { execFileSync, execSync } from 'child_process';
+import { downloadExport, ZIP_FILENAME } from './download_export.js';
 import { tmpdir } from 'os';
 import { getDbConfig, REQUIRED_TABLES, INDICES } from '../core/database.js';
 import { importDumpTable, type DumpCreate } from '../core/dump_indexes.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const EXPORT_URL = 'https://www.worldcubeassociation.org/wst/wca-developer-database-dump.zip';
-const ZIP_FILENAME = 'wca-developer-database-dump.zip';
 const SQL_FILENAME = 'wca-developer-database-dump.sql';
 
 // NOTE: MySQL CLI 命令（密码通过命令行传递）
@@ -51,35 +47,10 @@ async function timedTask<T>(message: string, fn: () => T | Promise<T>): Promise<
   return result;
 }
 
-// NOTE: 步骤 1——下载 WCA export zip
-async function downloadExport(destPath: string): Promise<void> {
-  await timedTask(`Downloading ${EXPORT_URL}`, async () => {
-    const response = await fetch(EXPORT_URL);
-    if (!response.ok || !response.body) {
-      throw new Error(`Download failed: HTTP ${response.status}`);
-    }
-    // NOTE: 流式写入——2GB 文件不缓冲到内存
-    const fileStream = createWriteStream(destPath);
-    // Cover all tables, including scrambles, delegates and championship metadata.
-    const digest = createHash('sha256');
-    await pipeline(response.body!, async function* (chunks) {
-      for await (const chunk of chunks) {
-        digest.update(chunk);
-        yield chunk;
-      }
-    }, fileStream);
-    if (process.env.GITHUB_OUTPUT) {
-      appendFileSync(process.env.GITHUB_OUTPUT, `dump_sha256=${digest.digest('hex')}\n`);
-    }
-    const size = statSync(destPath).size;
-    console.log(`  Downloaded ${(size / 1024 / 1024).toFixed(0)} MB`);
-  });
-}
-
 // NOTE: 步骤 2——解压（ubuntu CI 自带 unzip）
 async function unzipExport(zipPath: string, destDir: string): Promise<void> {
   await timedTask(`Unzipping ${ZIP_FILENAME}`, () => {
-    execSync(`unzip -o "${zipPath}"`, { cwd: destDir, stdio: 'pipe' });
+    execFileSync('unzip', ['-o', resolve(zipPath)], { cwd: destDir, stdio: 'pipe' });
   });
 }
 
@@ -347,7 +318,8 @@ async function main() {
   console.log(`Working directory: ${workDir}`);
 
   try {
-    const zipPath = join(workDir, ZIP_FILENAME);
+    const downloaded = process.env.WCA_DUMP_ZIP_PATH;
+    const zipPath = downloaded || join(workDir, ZIP_FILENAME);
     let sqlPath = join(workDir, SQL_FILENAME);
 
     // NOTE: WCA_DUMP_SQL_PATH 指向已解压的 .sql 时跳过下载+解压,直接用现成的
@@ -356,7 +328,7 @@ async function main() {
       console.log(`Using existing SQL dump: ${existingSql}`);
       sqlPath = existingSql;
     } else {
-      await downloadExport(zipPath);
+      if (!downloaded) await downloadExport(zipPath);
       await unzipExport(zipPath, workDir);
     }
     await setMysqlPerformanceParams();

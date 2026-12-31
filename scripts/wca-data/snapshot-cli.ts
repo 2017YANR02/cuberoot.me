@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, renameSync, cpSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, renameSync, cpSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -16,11 +16,15 @@ async function fetchCurrent(out: string) {
 }
 function saveBase(target: string, m: Inventory) { mkdirSync(target, { recursive: true }); writeFileSync(join(target, BASELINE + '.next'), JSON.stringify(m)); renameSync(join(target, BASELINE + '.next'), join(target, BASELINE)); }
 async function hydrate(target: string, out: string, replace: boolean) {
-  const { m, root } = await fetchCurrent(out);
+  const { m, root, r, a } = await fetchCurrent(out);
   check(!replace || process.env.GITHUB_ACTIONS === 'true', 'Replacement hydration is CI-only; local hydration preserves existing work');
   for (const f of m.files) if (!replace && existsSync(join(target, f.path))) check(await hashFile(join(target, f.path)) === f.sha256, `Local file differs: ${f.path}; preserve it before hydrating`);
   for (const f of m.files) { mkdirSync(dirname(join(target, f.path)), { recursive: true }); cpSync(join(root, f.path), join(target, f.path) + '.next'); renameSync(join(target, f.path) + '.next', join(target, f.path)); }
   saveBase(target, m); console.log(`Hydrated ${m.files.length} verified statistics files`);
+  if (replace && process.env.GITHUB_OUTPUT) {
+    const binary = readReleaseBody(r.body).archive?.sha256;
+    appendFileSync(process.env.GITHUB_OUTPUT, `snapshot=${a.sha256}\nbinary=${/^[a-f0-9]{64}$/.test(binary) ? binary : ''}\n`);
+  }
 }
 async function submit(owner: Owner, target: string, out: string, destination?: string) {
   check(existsSync(join(target, BASELINE)), 'Statistics baseline missing: hydrate this checkout before computing, or restore its recorded publication baseline');

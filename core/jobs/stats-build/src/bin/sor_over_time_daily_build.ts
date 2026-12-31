@@ -18,6 +18,8 @@
 // sor_over_time_build.ts 产出,本 builder 只管 race 帧。
 
 import mysql from 'mysql2/promise';
+import { createHash } from 'node:crypto';
+import { SorDailyCache } from '../core/sor_daily_cache.js';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, statSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -25,8 +27,6 @@ import { parse as parseYaml } from 'yaml';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '../../../../..');              // repo root cuberoot.me (has stats/); from src/bin that's 5 up
-const STATS_DIR = process.env.STATS_DIR || resolve(ROOT, 'stats');
-const SOR_DIR = resolve(STATS_DIR, 'sor_over_time');
 
 const EVENTS = ['333','222','444','555','666','777','333bf','333fm','333oh','minx','pyram','clock','skewb','sq1','444bf','555bf','333mbf'] as const;
 const NO_AVG = new Set<string>(['333mbf']);
@@ -50,8 +50,9 @@ interface FrameRow { p: string; v: number; r: number; c?: string }
 interface DayFrame { d: string; rows: FrameRow[] }
 interface ScopeOut { single: DayFrame[]; average: DayFrame[] }
 
-async function main() {
+export async function buildDailyRace(STATS_DIR: string, code?: string) {
   const t0 = Date.now();
+  const SOR_DIR = resolve(STATS_DIR, 'sor_over_time');
   mkdirSync(resolve(SOR_DIR, 'continent'), { recursive: true });
   mkdirSync(resolve(SOR_DIR, 'country'), { recursive: true });
 
@@ -105,6 +106,32 @@ async function main() {
   const M=rDay.length, P=pidStr.length;
   const order=Array.from({length:M},(_,i)=>i).sort((a,b)=>rDay[a]!-rDay[b]!);
   console.log(`[sor-daily] rows=${M.toLocaleString()} persons=${P.toLocaleString()} (load+sort ${((Date.now()-t0)/1000).toFixed(1)}s)`);
+
+  // Only the order of a given person's results within one day matters for
+  // PBs and country switches. MySQL may interleave different people differently.
+  // Use real WCA IDs because internal numeric IDs can change between exports.
+  const version = code && /^[a-f0-9]{64}$/.test(code) && !SINGLE_ONLY && !VALIDATE
+    ? createHash('sha256').update(JSON.stringify([code, countries])).digest('hex') : '';
+  const days: [number, string][] = [];
+  if (version) {
+    for (let i = 0; i < M;) {
+      const start = i, day = rDay[order[i]];
+      while (i < M && rDay[order[i]] === day) i++;
+      const daily = order.slice(start, i).sort((a, b) => {
+        const left = pidStr[rPid[a]], right = pidStr[rPid[b]];
+        return left < right ? -1 : left > right ? 1 : 0;
+      });
+      const hash = createHash('sha256');
+      for (const j of daily) {
+        hash.update(JSON.stringify([rEv[j], pidStr[rPid[j]], rBest[j], rAvg[j], rCtry[j], compIdStr[rComp[j]]]));
+      }
+      days.push([day, hash.digest('hex')]);
+    }
+  }
+  const cache = new SorDailyCache(SOR_DIR, version, days);
+  const continents = contDisplay.map(name => 'continent/' + name.replace(/\s+/g, '_'));
+  const regions = cIso2.map(iso => 'country/' + iso);
+  const cachedCountries = regions.map(key => cache.has(key));
 
   // ── scope frame accumulators (persist across metrics) ──
   const worldOut: ScopeOut = { single: [], average: [] };
@@ -162,9 +189,18 @@ async function main() {
       arr.push({d:dstr(day),rows});
     };
 
+    // Countries below the publication threshold have no saved frames. Keep
+    // calculating their small populations in case they become eligible today.
+    const uncached = new Set<number>();
+    const restore = (key: string, date: string) => cache.frame(key, metricKey, date)?.map(row => {
+      const id = pidId.get(row.p);
+      if (id === undefined) throw Error('Missing person in verified SOR history: ' + row.p);
+      return { id, sor: row.v };
+    });
     let i=0;
     while(i<M){
       const day=rDay[order[i]!]!;
+      const reuse = day >= FRAME_START && day <= cache.through;
       while(i<M){ const oi=order[i]!; if(rDay[oi]!!==day)break;
         const e=rEv[oi]!; const p=rPid[oi]!; const v=isAvg?rAvg[oi]!:rBest[oi]!; const nc=rCtry[oi]!;
         if (isAvg && NO_AVG.has(EVENTS[e]!)) { i++; continue; }
@@ -196,21 +232,45 @@ async function main() {
             curIdx[e]![p]=ni; pLastComp[p]=rComp[oi]!; pLastDay[p]=day;
           }
         }
+        if (day <= cache.through) {
+          const region = pcur[p];
+          if (region >= 0 && cIso2[region] && !cachedCountries[region]) uncached.add(p);
+          else uncached.delete(p);
+        }
         if(!hasAny[p]){hasAny[p]=1;activePids.push(p);}
         i++;
       }
       const emit = day>=FRAME_START;
       // one pass: world + own continent + own country
       worldTop.length=0; contTop.clear(); ctryTop.clear();
-      for(let a=0;a<activePids.length;a++){
-        const id=activePids[a]!; const cco=pcur[id]!; const con=cco>=0?cContCode[cco]!:-1;
-        const ws=sorScoped(id, e=>worldFen[e], e=>worldField[e]!); if(ws.done>0) insTop(worldTop,id,ws.sor);
-        if(con>=0){ let t=contTop.get(con); if(!t){t=[];contTop.set(con,t);} const cs=sorScoped(id, e=>contFen[e]!.get(con), e=>gN(contField[e]!,con)); if(cs.done>0) insTop(t,id,cs.sor); }
+      if (reuse) {
+        const date = dstr(day);
+        const world = restore('world', date);
+        if (world) worldTop.push(...world);
+        for (const [con, key] of continents.entries()) {
+          const frame = restore(key, date);
+          if (frame) contTop.set(con, frame);
+        }
+        for (const [cco, key] of regions.entries()) {
+          const frame = restore(key, date);
+          if (frame) ctryTop.set(cco, frame);
+        }
+      }
+      const candidates = reuse ? [...uncached] : activePids;
+      for(let a=0;a<candidates.length;a++){
+        const id=candidates[a]!; const cco=pcur[id]!; const con=cco>=0?cContCode[cco]!:-1;
+        if (!reuse) {
+          const ws=sorScoped(id, e=>worldFen[e], e=>worldField[e]!); if(ws.done>0) insTop(worldTop,id,ws.sor);
+          if(con>=0){ let t=contTop.get(con); if(!t){t=[];contTop.set(con,t);} const cs=sorScoped(id, e=>contFen[e]!.get(con), e=>gN(contField[e]!,con)); if(cs.done>0) insTop(t,id,cs.sor); }
+        }
         if(cco>=0 && cIso2[cco]){ let t=ctryTop.get(cco); if(!t){t=[];ctryTop.set(cco,t);} const qs=sorScoped(id, e=>ctryFen[e]!.get(cco), e=>gN(ctryField[e]!,cco)); if(qs.done>0) insTop(t,id,qs.sor); }
       }
       if(emit){
         // world
-        const wk=worldTop.map(x=>pidStr[x.id]!).join(','); if(wk!==prevOrder.world){emitFrame(worldOut[metricKey],worldTop,day);prevOrder.world=wk;}
+        if (!reuse || worldTop.length) {
+          const wk=worldTop.map(x=>pidStr[x.id]!).join(',');
+          if(wk!==prevOrder.world){emitFrame(worldOut[metricKey],worldTop,day);prevOrder.world=wk;}
+        }
         // continents
         for(const [con,t] of contTop){ contSeen.add(con); let out=contOut.get(con); if(!out){out={single:[],average:[]};contOut.set(con,out);} const k=t.map(x=>pidStr[x.id]!).join(','); if(k!==(prevOrder.cont.get(con)||'')){emitFrame(out[metricKey],t,day);prevOrder.cont.set(con,k);} }
         // countries
@@ -227,12 +287,14 @@ async function main() {
   if (!SINGLE_ONLY) processMetric(true);
 
   // ── write scope files ──
-  writeFileSync(resolve(SOR_DIR,'world.json'), JSON.stringify(worldOut));
-  for(const [con,out] of contOut) writeFileSync(resolve(SOR_DIR,'continent',`${contDisplay[con]!.replace(/\s+/g,'_')}.json`), JSON.stringify(out));
+  cache.save('world', worldOut);
+  for (const [con, out] of contOut) cache.save(continents[con], out);
   let countryFiles=0; const countryList:{iso2:string;id:string;name:string}[]=[];
   for(const [cco,out] of ctryOut){ const iso2=cIso2[cco]; if(!iso2)continue; if((maxCountryN.get(cco)||0)<MIN_COUNTRY_CUBERS)continue;
-    writeFileSync(resolve(SOR_DIR,'country',`${iso2}.json`), JSON.stringify(out));
+    cache.save(regions[cco], out);
     countryList.push({iso2, id:[...cCodeOf].find(([,v])=>v===cco)![0], name:cName[cco]!}); countryFiles++; }
+
+  cache.finish();
 
   // ── index ──
   const personsIdx: Record<string,{name:string;country:string;iso2:string|null}> = {};
@@ -265,4 +327,7 @@ async function main() {
   console.log(`\n=== Done in ${((Date.now()-t0)/1000).toFixed(1)}s ===`);
   console.log(`world + ${contOut.size} continents + ${countryFiles} countries;  index persons=${personsInFrames.size} (${idxMb}MB)`);
 }
-main().catch(e=>{console.error(e);process.exit(1);});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  buildDailyRace(process.env.STATS_DIR || resolve(ROOT, 'stats'), process.env.STATS_BUILD_CODE)
+    .catch(e => { console.error(e); process.exit(1); });
+}
