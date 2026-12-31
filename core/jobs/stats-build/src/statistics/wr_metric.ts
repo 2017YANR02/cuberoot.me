@@ -1,5 +1,6 @@
 // NOTE: WR Metric 聚合页面——将 13 个 RoundMetric 子类合并为一个 JSON
 // 每个子统计的 toJson() 输出的 panels 被包装为一个 MetricPanel
+import { BATCH_SUBCLASS_IMPORTS } from '../core/round_metric.js';
 import { Statistic } from '../core/statistic.js';
 import type { StatJson, MetricPanel } from '../core/statistic.js';
 
@@ -7,17 +8,7 @@ import type { StatJson, MetricPanel } from '../core/statistic.js';
 const METRIC_DEFS = [
   { module: () => import('./wr_single_history.js'),    label: 'Single',        id: 'single' },
   { module: () => import('./wr_average_history.js'),   label: 'Average',       id: 'average' },
-  { module: () => import('./wr_bao5.js'),              label: 'BAo5',          id: 'bao5' },
-  { module: () => import('./wr_wao5.js'),              label: 'WAo5',          id: 'wao5' },
-  { module: () => import('./wr_mo5.js'),               label: 'Mo5',           id: 'mo5' },
-  { module: () => import('./wr_bpa.js'),               label: 'BPA',           id: 'bpa' },
-  { module: () => import('./wr_wpa.js'),               label: 'WPA',           id: 'wpa' },
-  { module: () => import('./wr_median.js'),            label: 'Median',        id: 'median' },
-  { module: () => import('./wr_best_counting.js'),     label: 'Best Counting', id: 'bestc' },
-  { module: () => import('./wr_worst_counting.js'),    label: 'Worst Counting',id: 'worstc' },
-  { module: () => import('./wr_worst.js'),             label: 'Worst',         id: 'worst' },
-  { module: () => import('./wr_variance.js'),          label: 'Variance',      id: 'variance' },
-  { module: () => import('./wr_best_average_ratio.js'),label: 'Best/Avg',      id: 'ratio' },
+  ...BATCH_SUBCLASS_IMPORTS,
 ] as const;
 
 // NOTE: 分组定义（前端渲染下拉菜单用）

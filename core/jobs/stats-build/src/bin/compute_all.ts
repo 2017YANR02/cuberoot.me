@@ -295,6 +295,7 @@ async function main() {
       schema: 1,
       codeFingerprint: plan.codeFingerprint,
       sources: plan.sources,
+      events: plan.events,
       stats,
       complete: !forceFilter && expectedIds.every(statId => {
         const outputPath = resolve(outputDir, statId + '.json');

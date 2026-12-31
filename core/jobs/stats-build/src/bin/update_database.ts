@@ -13,8 +13,8 @@ import { createInterface } from 'readline';
 import { execFileSync, execSync } from 'child_process';
 import { downloadExport, ZIP_FILENAME } from './download_export.js';
 import { tmpdir } from 'os';
-import { getDbConfig, REQUIRED_TABLES, INDICES } from '../core/database.js';
-import { importDumpTable, type DumpCreate } from '../core/dump_indexes.js';
+import { getDbConfig, REQUIRED_TABLES } from '../core/database.js';
+import { importDumpTable, indexInventory, missingIndexes, type DumpCreate } from '../core/dump_indexes.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -139,8 +139,6 @@ async function importTables(sqlPath: string, workDir: string): Promise<Date> {
     let create: DumpCreate | undefined;
 
     // NOTE: 辅助函数——flush 缓冲 -> 追加延迟索引 -> 关闭 fd -> mysql 导入
-    // INDICES (跨表自定义索引) 放在 postImport 里建,不能 append 到每张表,
-    // 否则第一张表 (championships) 导完就会试着在还没建的 results 表上建索引
     const flushAndImport = (tableName: string, count: number) => {
       if (fd === null) return;
       bufFlush();
@@ -282,17 +280,12 @@ async function postImport(exportTimestamp: Date): Promise<void> {
   const mysql = mysqlCmd();
   const db = getDbConfig().database;
 
-  await timedTask('Creating covering index on result_attempts', () => {
-    execSync(
-      `${mysql} ${db} -e "CREATE INDEX idx_ra_covering ON result_attempts(result_id, attempt_number, value)"`,
-      { stdio: 'pipe' },
-    );
-  });
-
-  // NOTE: 跨表自定义索引——必须等所有表导完才能建
-  for (const idxSql of INDICES) {
-    await timedTask(`Creating: ${idxSql.slice(0, 80)}...`, () => {
-      execSync(`${mysql} ${db} -e "${idxSql.replace(/;$/, '')}"`, { stdio: 'pipe' });
+  const inventory = execSync(`${mysql} ${db} -N -e "${indexInventory}"`, { encoding: 'utf8', stdio: 'pipe' });
+  const missing = missingIndexes(new Set(inventory.trim().split('\n')));
+  console.log('Additional indexes needed after import: ' + missing.length);
+  for (const sql of missing) {
+    await timedTask(sql, () => {
+      execSync(`${mysql} ${db} -e "${sql}"`, { stdio: 'pipe' });
     });
   }
 

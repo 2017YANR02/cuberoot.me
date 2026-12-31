@@ -5,6 +5,7 @@
 // NOTE: 一次性计算模式——第一个 batch 子类运行时，为所有 batch 子类
 // 按 (valueColumn, targetEvents) 分组，逐 event 查询一次 MySQL，
 // 同组每个子类的 computeMetric 共享同一份数据计算排名。
+import { hasBothPanels, previousSection, previousSections } from './stats_event_cache.js';
 import { GroupedStatistic } from './grouped_statistic.js';
 import { EVENTS_WITH_AVERAGE, eventsEntries, headerZh, eventZh } from './events.js';
 import { SolveTime } from './solve_time.js';
@@ -32,18 +33,18 @@ interface ComputedMetric {
 // NOTE: 11 个 batchRanking=true 的子类定义
 // JS 无法自动发现子类，硬编码 import 列表
 // 其中中位数、最差和方差覆盖 Mo3 + Ao5，其余衍生指标只覆盖 Ao5
-const BATCH_SUBCLASS_IMPORTS = [
-  { name: 'WrBao5',             module: () => import('../statistics/wr_bao5.js') },
-  { name: 'WrWao5',             module: () => import('../statistics/wr_wao5.js') },
-  { name: 'WrMo5',              module: () => import('../statistics/wr_mo5.js') },
-  { name: 'WrBpa',              module: () => import('../statistics/wr_bpa.js') },
-  { name: 'WrWpa',              module: () => import('../statistics/wr_wpa.js') },
-  { name: 'WrMedian',           module: () => import('../statistics/wr_median.js') },
-  { name: 'WrBestCounting',     module: () => import('../statistics/wr_best_counting.js') },
-  { name: 'WrWorstCounting',    module: () => import('../statistics/wr_worst_counting.js') },
-  { name: 'WrWorst',            module: () => import('../statistics/wr_worst.js') },
-  { name: 'WrVariance',         module: () => import('../statistics/wr_variance.js') },
-  { name: 'WrBestAverageRatio', module: () => import('../statistics/wr_best_average_ratio.js') },
+export const BATCH_SUBCLASS_IMPORTS = [
+  { name: 'WrBao5', module: () => import('../statistics/wr_bao5.js'), label: 'BAo5', id: 'bao5' },
+  { name: 'WrWao5', module: () => import('../statistics/wr_wao5.js'), label: 'WAo5', id: 'wao5' },
+  { name: 'WrMo5', module: () => import('../statistics/wr_mo5.js'), label: 'Mo5', id: 'mo5' },
+  { name: 'WrBpa', module: () => import('../statistics/wr_bpa.js'), label: 'BPA', id: 'bpa' },
+  { name: 'WrWpa', module: () => import('../statistics/wr_wpa.js'), label: 'WPA', id: 'wpa' },
+  { name: 'WrMedian', module: () => import('../statistics/wr_median.js'), label: 'Median', id: 'median' },
+  { name: 'WrBestCounting', module: () => import('../statistics/wr_best_counting.js'), label: 'Best Counting', id: 'bestc' },
+  { name: 'WrWorstCounting', module: () => import('../statistics/wr_worst_counting.js'), label: 'Worst Counting', id: 'worstc' },
+  { name: 'WrWorst', module: () => import('../statistics/wr_worst.js'), label: 'Worst', id: 'worst' },
+  { name: 'WrVariance', module: () => import('../statistics/wr_variance.js'), label: 'Variance', id: 'variance' },
+  { name: 'WrBestAverageRatio', module: () => import('../statistics/wr_best_average_ratio.js'), label: 'Best/Avg', id: 'ratio' },
 ] as const;
 
 export abstract class RoundMetric extends GroupedStatistic {
@@ -159,13 +160,13 @@ export abstract class RoundMetric extends GroupedStatistic {
     precomputedHistories = new Map();
 
     // NOTE: 动态导入所有 batch 子类，实例化用于 computeMetric
-    const instances: Array<{ name: string; inst: RoundMetric; eventIds: Set<string> }> = [];
+    const instances: Array<{ name: string; id: string; inst: RoundMetric; eventIds: Set<string> }> = [];
     for (const def of BATCH_SUBCLASS_IMPORTS) {
       const mod = await def.module();
       const Cls = Object.values(mod).find(v => typeof v === 'function') as
         new () => RoundMetric;
       const inst = new Cls();
-      instances.push({ name: def.name, inst, eventIds: new Set(Object.keys(inst.targetEvents())) });
+      instances.push({ name: def.name, id: def.id, inst, eventIds: new Set(Object.keys(inst.targetEvents())) });
     }
 
     // NOTE: 初始化每个子类的结果容器
@@ -178,7 +179,20 @@ export abstract class RoundMetric extends GroupedStatistic {
     const targetEventIds = new Set(instances.flatMap(({ eventIds }) => [...eventIds]));
     const events = eventsEntries().filter(([eventId]) => targetEventIds.has(eventId));
 
+    const cached = previousSections('wr_metric');
+    const panels = new Map(cached?.output.metricPanels?.map(m => [m.id, m.panels]));
+    let reused = 0;
     for (const [eventId, eventName] of events) {
+      const applicable = instances.filter(inst => inst.eventIds.has(eventId));
+      if (cached?.unchanged.has(eventId) && applicable.every(inst => hasBothPanels(panels.get(inst.id)))) {
+        for (const { name, id } of applicable) {
+          const old = panels.get(id)!;
+          precomputedRankings.get(name)!.push([eventName, previousSection(old, 'ranking', eventName)?.rows ?? []]);
+          precomputedHistories.get(name)!.push([eventName, previousSection(old, 'history', eventName)?.rows ?? []]);
+        }
+        reused++;
+        continue;
+      }
       // NOTE: 每个项目只查 MySQL 一次，11 个子类共享同一份数据
       const eventRows = await dbQuery<RowDataPacket[]>(
         `SELECT person_id, ${ATTEMPTS_SUBQUERY} AS attempts, average, best,
@@ -194,15 +208,27 @@ export abstract class RoundMetric extends GroupedStatistic {
 
       // 每行只解析一次，逐项生成排名，避免同时保留所有指标的中间结果。
       const attempts = eventRows.map(row => String(row['attempts'] || '').split(',').map(Number));
-      for (const { name, inst, eventIds } of instances) {
-        if (!eventIds.has(eventId)) continue;
+      // Group by date once for all metrics. Keep original row order within
+      // each day and for ranking ties, even if MySQL returned unsorted rows.
+      const byDate = new Map<string, number[]>();
+      for (let i = 0; i < eventRows.length; i++) {
+        const date = formatDate(eventRows[i]['start_date']);
+        if (!byDate.has(date)) byDate.set(date, []);
+        byDate.get(date)!.push(i);
+      }
+      const days = [...byDate.keys()].sort().map(date => byDate.get(date)!);
+      for (const { name, inst } of applicable) {
         const bestByPerson = new Map<string, { metric: number; row: RowDataPacket }>();
-        const computed = inst.computeRows(eventRows, attempts);
-        for (const item of computed) {
-          const pid = String(item.row['person_id']);
+        const values = new Float64Array(eventRows.length);
+        for (let i = 0; i < eventRows.length; i++) {
+          const row = eventRows[i];
+          const metric = inst.computeMetric(attempts[i], row);
+          values[i] = metric ?? NaN;
+          if (metric === null) continue;
+          const pid = String(row['person_id']);
           const existing = bestByPerson.get(pid);
-          if (!existing || item.metric < existing.metric) {
-            bestByPerson.set(pid, item);
+          if (!existing || metric < existing.metric) {
+            bestByPerson.set(pid, { row, metric });
           }
         }
 
@@ -219,6 +245,20 @@ export abstract class RoundMetric extends GroupedStatistic {
             return [i + 1, v.row['person_link'], metricStr, v.row['country_id'], dateStr, v.row['competition_link'], details];
           });
 
+        // Only records at least as good as the best before this day can
+        // enter history. Keep all same-day ties for the original sorter.
+        const computed: ComputedMetric[] = [];
+        let best = Infinity;
+        for (const day of days) {
+          const cutoff = best;
+          for (const index of day) {
+            const metric = values[index];
+            if (metric <= cutoff) {
+              computed.push({ row: eventRows[index], metric });
+              best = Math.min(best, metric);
+            }
+          }
+        }
         precomputedRankings!.get(name)!.push([eventName, top]);
         precomputedHistories!.get(name)!.push([
           eventName,
@@ -227,6 +267,7 @@ export abstract class RoundMetric extends GroupedStatistic {
       }
       // NOTE: eventRows 在此 block 结束后可被 GC 回收
     }
+    console.log('[wr_metric] reused ' + reused + '/' + events.length + ' events for derived metrics');
   }
 
   // NOTE: 缓存清理——wr_metric 聚合完成后调用
