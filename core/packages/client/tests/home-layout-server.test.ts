@@ -21,7 +21,7 @@ describe('prerendered homepage layout', () => {
     }
     await expect(result).resolves.toEqual({ locks: { timer: true }, orders: { main: ['algdb', 'timer'] } });
     expect(unstable_cache).toHaveBeenCalledWith(expect.any(Function), ['home-layout-v1'], {
-      revalidate: 60, tags: ['home-layout'],
+      revalidate: 3600, tags: ['home-layout'],
     });
   });
 

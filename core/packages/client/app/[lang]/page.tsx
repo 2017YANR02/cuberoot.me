@@ -10,7 +10,9 @@ import { fetchHomeLayout } from '@/lib/home-layout-server';
 // takes the server-wrapper split instead, and the page body lives in
 // LandingClient.tsx unchanged.
 export const generateMetadata = pageMetadata('');
-export const revalidate = 60;
+// Edits invalidate home-layout on both deployments. The client also checks
+// the live layout on mount. Time-based ISR is a fallback for missed events.
+export const revalidate = 3600;
 
 export default async function Page({ params }: {
   params: Promise<{ lang: string }>;

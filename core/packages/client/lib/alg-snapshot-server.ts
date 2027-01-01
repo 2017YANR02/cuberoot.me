@@ -11,6 +11,8 @@ import { fetchPublicApi } from '@/lib/public-api-fetch-server';
 // compressed public snapshot, not an uncached multi-megabyte JSON response.
 const compress = promisify(gzip);
 const decompress = promisify(gunzip);
+// Snapshot and search-index regeneration share the same hourly fallback.
+// The authenticated write webhook marks alg-library stale between refreshes.
 const snapshot = unstable_cache(async (url: string) => {
   try {
     const response = await fetchPublicApi(url, 60000);
@@ -19,7 +21,7 @@ const snapshot = unstable_cache(async (url: string) => {
     // Next annotates errors during rendering; DOMException.message is read-only.
     throw new Error(`Alg snapshot: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
   }
-}, ['alg-library-gzip-v1'], { revalidate: 60, tags: ['alg-library'] });
+}, ['alg-library-gzip-v1'], { revalidate: 3600, tags: ['alg-library'] });
 
 // A web build can start before the API deploy applies the FTO migration.
 // Defer missing sets and their combined index to ISR so neither caches partial data.

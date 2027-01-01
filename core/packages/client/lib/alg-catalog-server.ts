@@ -12,7 +12,7 @@ export async function fetchAlgCatalog(puzzle: AlgPuzzle) {
     }
     const response = await fetch(apiUrl(`/v1/alg/sets/${puzzle}/catalog?v=1`), {
       headers: SITE_READER_HEADERS,
-      next: { revalidate: 60, tags: ['alg-catalog'] },
+      next: { revalidate: 3600, tags: ['alg-catalog'] },
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) throw new Error(`Alg catalog HTTP ${response.status}`);

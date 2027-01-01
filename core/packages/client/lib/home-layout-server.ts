@@ -16,4 +16,4 @@ export const fetchHomeLayout = unstable_cache(async (): Promise<HomeLayoutSnapsh
     read('/v1/nav/home-order').then(parseHomeOrders),
   ]);
   return { locks, orders };
-}, ['home-layout-v1'], { revalidate: 60, tags: [HOME_LAYOUT_CACHE_TAG] });
+}, ['home-layout-v1'], { revalidate: 3600, tags: [HOME_LAYOUT_CACHE_TAG] });

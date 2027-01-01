@@ -9,7 +9,7 @@ import { fetchAlgCatalog } from '@/lib/alg-catalog-server';
 import AlgPuzzleClient from './AlgPuzzleClient';
 
 export const dynamic = 'force-static';
-export const revalidate = 60;
+export const revalidate = 3600;
 
 export function generateStaticParams() {
   return (ALG_PUZZLES as readonly string[]).map((puzzle) => ({ puzzle }));
