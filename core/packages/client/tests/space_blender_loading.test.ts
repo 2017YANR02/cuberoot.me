@@ -1,9 +1,14 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadSpaceBlender } from '@/app/[lang]/space/space-blender';
 
-const loader = vi.hoisted(() => ({ load: vi.fn() }));
-vi.mock('three/addons/loaders/GLTFLoader.js', () => ({ GLTFLoader: class { loadAsync = loader.load; parseAsync = loader.load; } }));
-afterEach(() => { vi.unstubAllGlobals(); loader.load.mockReset(); });
+// The external room package imports Three directly, outside Vitest's module mocks.
+const loader = { load: vi.fn() };
+beforeEach(() => {
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(loader.load);
+  vi.spyOn(GLTFLoader.prototype, 'parseAsync').mockImplementation(loader.load);
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); loader.load.mockReset(); });
 
 const manifest = { asset: 'minimal-original', schemaVersion: 2, sha256: 'a'.repeat(64), bytes: 1_000_000 };
 
@@ -52,6 +57,6 @@ it('decodes Shanghai only after the complete stream arrives', async () => {
   await loadSpaceBlender('shanghai', report);
   expect(loader.load).toHaveBeenCalledWith(new Uint8Array([1, 2, 3, 4]).buffer, '/assets/space/blender-v1/');
   expect(report).toHaveBeenLastCalledWith({ phase: 'prepare', loaded: 4, total: 4 });
-  await expect(loadSpaceBlender('shanghai')).rejects.toThrow('Incomplete Shanghai GLB');
+  await expect(loadSpaceBlender('shanghai')).rejects.toThrow('Incomplete Scene GLB');
   expect(loader.load).toHaveBeenCalledOnce();
 });
