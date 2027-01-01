@@ -22,6 +22,23 @@ const renderLastLayer = (text: string) => renderToStaticMarkup(createElement(Rec
   scramble, text, enabled: true, children: diagramAt => diagramAt(4),
 }));
 
+it.each(['25STM', '71STM, 10.14TPS'])('keeps legacy %s headers and repeated scrambles out of cross diagrams', header => {
+  const text = [header, scramble, "x' // insp", "U M' // Y cross"].join('\n');
+  const html = renderToStaticMarkup(createElement(ReconLineDiagramProvider, {
+    scramble, text, enabled: true, children: diagramAt => diagramAt(3),
+  }));
+  expect(reconLineSetups(scramble, text)[3]).toBe(scramble + " x'");
+  expect(html).not.toBe('');
+});
+
+it('omits a malformed mask without losing the server-rendered reconstruction', () => {
+  const html = renderToStaticMarkup(createElement(ReconLineDiagramProvider, {
+    scramble, text: '2M\nU // W cross', enabled: true,
+    children: diagramAt => createElement('article', null, 'Reconstruction', diagramAt(1)),
+  }));
+  expect(html).toBe('<article>Reconstruction</article>');
+});
+
 it('server-renders the exact 2796 ZBLL state despite a cross-line waste annotation', () => {
   const html = renderLastLayer(solution);
   expect(html).toContain('<svg');

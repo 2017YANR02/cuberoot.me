@@ -20,7 +20,12 @@ export function maskedReconFacelets(setup: string, canonical: CubeFaces, masking
     mask.faces[face].map(visible => visible ? FACE_COLOR_KEY[Face[face] as keyof CubeFaces][0] : 'd'),
   ])));
   // Canonical orientation selects cubies only; never rotate the displayed state.
-  for (const turn of parseAlgorithm(setup)) cube.turn(turn);
+  try {
+    for (const turn of parseAlgorithm(setup)) cube.turn(turn);
+  } catch {
+    // An unsupported user notation must not fail ISR or display a partial state.
+    return undefined;
+  }
   return AllFaces.map(face => cube.faces[face].join('')).join('');
 }
 
