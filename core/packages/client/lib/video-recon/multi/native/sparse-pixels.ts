@@ -37,14 +37,14 @@ export function fourPixels() {
     if (width < 2 || height < 2 || width > 8192 || height > 8192 ||
         x < 0 || y < 0 || x + width > displayWidth || y + height > displayHeight) return;
     if (moving ? w !== 256 || h !== 256 || view.width !== view.height
-      : dx || dy || w !== width || h !== height) return;
+      : w !== view.width || h !== view.height) return;
     const area = width * height, n = area * 3 / 2;
     const options = { rect: { x, y, width, height } };
     try {
       if (sample.allocationSize(options) !== n) return;
       module ??= await load();
       const { memory, __heap_base } = module;
-      const src = Number(__heap_base.value), dst = src + n, length = 4 * w * h;
+      const src = Number(__heap_base.value), dst = src + n, length = 4 * (moving ? w * h : area);
       const extra = dst + length - memory.buffer.byteLength;
       if (extra > 0) memory.grow(Math.ceil(extra / 65536));
       const layout = await sample.copyTo(new Uint8Array(memory.buffer, src, n), options);
@@ -52,7 +52,16 @@ export function fourPixels() {
           layout[1].offset !== area || layout[1].stride !== (nv12 ? width : width / 2) ||
           (!nv12 && (layout[2].offset !== area * 5 / 4 || layout[2].stride !== width / 2))) return;
       module.render(src, dst, width, height, +nv12, +(matrix === 'bt709'), dx, dy, moving ? view.width : 0);
-      return new Uint8ClampedArray(memory.buffer, dst, length).slice();
+      const rgba = new Uint8ClampedArray(memory.buffer, dst, length);
+      if (moving || (width === w && height === h)) return rgba.slice();
+      // The unscaled detector pass converts the whole aligned YUV rectangle.
+      // Discard only its extra RGB border, keeping the exact requested origin.
+      const selected = new Uint8ClampedArray(w * h * 4);
+      for (let row = 0; row < h; row++) {
+        const offset = ((row + dy) * width + dx) * 4;
+        selected.set(rgba.subarray(offset, offset + w * 4), row * w * 4);
+      }
+      return selected;
     } catch {
       unavailable = true;
       return;

@@ -1,4 +1,5 @@
 import { trackingPacket } from './tracking-preview';
+import { previewPixels } from '../cube-preview';
 import { cubeGeometry } from '../cube-geometry';
 import { openBlocks, recorder, type Blocks } from './blocks';
 import { motionQueue } from './flow';
@@ -6,6 +7,7 @@ import { createJpeg } from './jpeg';
 import { linearBgr } from './resize';
 import { hasWebGpuAdapter } from '../../engine/runtime-config';
 import { loadModelBytes } from '../../engine/model-cache';
+import type { PixelCrop } from '../../engine/source-crop';
 import type { DetectorInput } from '../../engine/detector';
 import { createVideoWorker, VIDEO_RECON_ASSETS } from '../../engine/worker-assets';
 import type { CubePreview, MultiProgress, PixelFrame } from '../types';
@@ -114,7 +116,7 @@ function samples(source: Recording, stride = 1) {
   };
 }
 
-type SurveyOptions = 'opencv' | { selection: unknown };
+type SurveyOptions = 'opencv' | { selection: unknown; previewCrop?: PixelCrop };
 
 // A bounded, ordered pool. Never transfer a view of the Python heap, nor
 // keep full-resolution frames pending while a slower prediction finishes.
@@ -148,26 +150,40 @@ async function surveyCube(camera: Camera, source: Recording, progress: Progress,
     }
     const total = Math.ceil(times.length / stride);
     const sample = samples(source, stride);
+    let nextPicture = 0, hasGrid = false;
     for (let pass = 0; pass < 2; pass++) {
-      const pending: Promise<Float32Array | undefined>[] = [];
+      const pending: { detection: Promise<Float32Array | undefined>; picture?: ImageData }[] = [];
       let index = 0;
       async function consume() {
-        const values = await pending.shift();
+        const { detection, picture } = pending.shift()!;
+        const values = await detection;
         if (!values?.length) throw new DetectorFailure('Cube detector failed');
         survey.receive(index, values);
         index++;
+        const preview = !sparse ? sample(survey, index - 1) : undefined;
+        if (preview) hasGrid = true;
         progress({ phase: 'tracking', fraction: .03 + .17 * (pass + index / total), frames: Math.min(index * stride, times.length),
-          preview: !sparse ? sample(survey, index - 1) : undefined });
+          preview, trackingFrame: hasGrid ? undefined : picture });
       }
       async function queue(pixels?: PixelFrame) {
         const i = index + pending.length;
         const { values, shape } = copy(survey.tensor(i, pixels?.data), 'f32');
         const worker = workers[i % count];
-        pending.push(new Promise(resolve => {
+        const detection = new Promise<Float32Array | undefined>(resolve => {
           worker.onmessage = ({ data }) => resolve(data);
           worker.onerror = worker.onmessageerror = () => resolve(undefined);
           worker.postMessage({ type: 'bbox', values, shape } satisfies DetectorInput, [values.buffer]);
-        }));
+        });
+        // Keep a small picture with its own prediction, even if workers finish out of order.
+        let picture: ImageData | undefined;
+        if (pixels && !hasGrid && performance.now() >= nextPicture) {
+          nextPicture = performance.now() + 100;
+          try {
+            const { data, width, height } = previewPixels(pixels, 480, sparse?.previewCrop);
+            picture = new ImageData(data, width, height);
+          } catch { /* Preview availability must not affect detection. */ }
+        }
+        pending.push({ detection, picture });
         if (pending.length >= count) await consume();
       }
       if (!pass || sparse) {

@@ -61,9 +61,9 @@ export function ReconExportEditor({ file, duration, initial, editing, fps, thumb
     setRange(next);
     seek(next[edge]);
   }
-  const labels = { start: t('开始', 'Start'), end: t('结束', 'End'), seek: t('视频进度', 'Video position') };
+  const labels = { start: t('片段起点', 'Trim start'), end: t('片段终点', 'Trim end'), seek: t('视频进度', 'Video position') };
   const transformCss = transformed ? videoImageTransformCss(transform!) : undefined;
-  return <SettingsDialog label={editing ? t('裁剪视频', 'Trim and crop') : t('自定义导出', 'Custom export')} heading onClose={onClose}>
+  return <SettingsDialog label={editing ? t('截取片段与裁切画面', 'Trim and crop') : t('自定义导出', 'Custom export')} heading onClose={onClose}>
     <div className="recon-caption-editor" style={{ display: 'grid', gap: '1rem' }}>
       <div style={{
         position: 'relative', overflow: 'hidden', justifySelf: 'center', maxWidth: '100%',
@@ -94,7 +94,7 @@ export function ReconExportEditor({ file, duration, initial, editing, fps, thumb
       </div>
       <div className="recon-caption-actions">
         <button type="button" className="btn-secondary" disabled={!size.width} onClick={() => setSelecting(!selecting)}>
-          {selecting ? t('取消框选', 'Cancel selection') : t('裁剪画面', 'Crop frame')}</button>
+          {selecting ? t('取消框选', 'Cancel selection') : t('裁切画面', 'Crop')}</button>
         <button type="button" className="btn-secondary" disabled={!crop && !selecting}
           onClick={() => { setSelecting(false); setCrop(undefined); }}>{t('完整画面', 'Full frame')}</button>
       </div>

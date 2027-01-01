@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createVideoWorkspace } from '@/lib/video-recon/workspace';
 import { openVideoFile } from '@/lib/video-recon/engine/frame-stream';
 import { exclusionPixels } from '@/lib/video-recon/engine/source-crop';
+import { previewPixels } from '@/lib/video-recon/multi/cube-preview';
 import { reviewMultiVideo } from '@/lib/video-recon/multi/client';
 import { videoPuzzle, type MultiResult, type VideoEvent } from '@/lib/video-recon/multi/types';
 
@@ -14,7 +15,7 @@ vi.mock('@/lib/video-recon/multi/client', () => ({ reviewMultiVideo: vi.fn() }))
 const paint = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/video-recon/engine/frame-presenter', async original => ({
   ...await original<typeof import('@/lib/video-recon/engine/frame-presenter')>(),
-  FramePresenter: class { clear() {} captureFrame() {} presentFrame = paint; },
+  FramePresenter: class { clear() {} captureFrame() {} presentFrame = paint; presentPixels = paint; },
 }));
 
 function decoder(duration: number) {
@@ -52,7 +53,7 @@ it('covers touched pixels and only clips an exclusion at the original image boun
   ]);
 });
 
-it.each(['locating', 'tracked', 'replaced'])('keeps the right preview when auto-start outruns decoding (%s)', async phase => {
+it.each(['locating', 'moving', 'tracked', 'replaced'])('keeps the right preview when auto-start outruns decoding (%s)', async phase => {
   const workspace = createVideoWorkspace(document.createElement('canvas'), 'detector');
   const source = decoder(6);
   const frame = Promise.withResolvers<{ timestamp: number; bitmap: { width: number; height: number; close(): void } }>();
@@ -72,6 +73,20 @@ it.each(['locating', 'tracked', 'replaced'])('keeps the right preview when auto-
     await vi.waitFor(() => expect(reviewMultiVideo).toHaveBeenCalledOnce());
     const [request, progress, signal] = vi.mocked(reviewMultiVideo).mock.calls[0];
     expect(request).not.toHaveProperty('openingFrame');
+    if (phase === 'moving') {
+      for (const value of [10, 20]) {
+        const data = new Uint8ClampedArray(4 * 3 * 4);
+        data[4 * (4 + 1)] = value;
+        const crop = previewPixels({ width: 4, height: 3, time: 1, data }, 480, { x: 1, y: 1, width: 2, height: 1 });
+        const trackingFrame = { ...crop, colorSpace: 'srgb' as const };
+        progress({ phase: 'tracking', fraction: value / 100, frames: 500, trackingFrame });
+        expect(paint).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+          data: new Uint8ClampedArray([value, 0, 0, 255, 0, 0, 0, 255]),
+        }));
+      }
+      expect(paint).toHaveBeenCalledTimes(2);
+      paint.mockClear();
+    }
     progress({ phase: 'tracking', fraction: .3, frames: 500, preview: phase === 'tracked' ? {
       time: 1.1, reverse: false, state: '', rgb: '',
       pose: { x: .5, y: .5, scale: .1, right: [1, 0, 0], up: [0, 1, 0], toward: [0, 0, 1], perspective: 0 },

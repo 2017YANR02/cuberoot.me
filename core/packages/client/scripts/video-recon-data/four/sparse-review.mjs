@@ -85,7 +85,8 @@ export async function review(request, source, locate, progress, openInspection, 
   const frames = frameTimes.length;
   const duration = frames / 25;
   const scramble = request.scramble.trim();
-  const report = (phase, fraction, preview) => progress({ phase, fraction, frames, preview });
+  let search;
+  const report = (phase, fraction, preview) => progress({ phase, fraction, frames, preview, search });
   let fraction = .62;
   const display = sample => report('searching', fraction,
     { ...sample, frame: source.first + frameTimes.indexOf(sample.time) });
@@ -148,6 +149,8 @@ export async function review(request, source, locate, progress, openInspection, 
       root, images, executable, frameTimes, scramble, python, video,
       threads: Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 3))),
       log: label => {
+        // The time limit can terminate this worker before it writes a final trace.
+        search = { lastCompleted: label, trackingFrames: source.tracking?.times.length ?? frames };
         // The search adds more hypotheses when a pickup is ambiguous.
         // Keep advancing in long runs and reserve the last 2% for proof.
         const work = ++completed / (scramble ? 12 : 22);

@@ -34,8 +34,8 @@ export default function VideoReconGuide({ upstream }: { upstream?: { name: strin
     <h2>{t('选项目和区间', 'Choosing the event and range')}</h2>
     <p>{t('默认项目是三阶。除魔表外，其他 WCA 项目和 FTO 都可以选择。三盲可以保留记忆阶段，系统会尝试定位执行起点。四盲、五盲只选执行阶段。多盲每次选一颗，分段结果可保存为 JSON，不计算比赛成绩。最少步只复盘画面中的实际转动，无法推断纸上的解题思路。',
       'The default is 3×3. You can also select the other WCA events except Clock, plus FTO. For 3×3 Blindfolded, the detector can try to find the start of execution after memorization. For 4×4 and 5×5 Blindfolded, select the execution. For Multi-Blind, review one cube at a time and save the segments as JSON. No competition score is calculated. For Fewest Moves, only visible turns can be reconstructed.')}</p>
-    <p>{t('三阶以外的魔方采用实验识别。尽量固定镜头，从斜上方拍清三个面。起手和还原后各停一下，减少遮挡和转体。画面中有多颗魔方时，可先裁剪到正在还原的那颗。录制结束后可调整区间，或补填打乱再重试。',
-      'Puzzles other than the 3×3 use experimental detection. Keep the camera steady and show three faces from above. Pause before and after the solve and minimize occlusion and rotations. If several puzzles appear, crop to the one being solved. After recording, you can adjust the range or add a scramble and retry.')}</p>
+    <p>{t('三阶以外的魔方采用实验识别。尽量固定镜头，从斜上方拍清三个面。起手和还原后各停一下，减少遮挡和转体。画面中有多颗魔方时，可用“裁切画面”框选正在还原的那颗。要截取片段，拖动时间轴两端的竖线即可。录制结束后也可补填打乱再重试。',
+      'Puzzles other than the 3×3 use experimental detection. Keep the camera steady and show three faces from above. Pause before and after the solve and minimize occlusion and rotations. If several puzzles appear, use Crop to frame the one being solved. To trim the clip, drag the vertical lines at the ends of the timeline. After recording, you can add a scramble and retry.')}</p>
     <p>{t('FTO 默认使用本站模拟器的面名。粘贴复盘库里的打乱时，请选择 LowCubes。同一个字母在两套记号中可能代表不同的面。选择的记号也用于显示和复制解法。',
       'FTO defaults to the CubeRoot simulator face names. Choose LowCubes for scrambles from the reconstruction library. The same letter can refer to different faces. Moves are shown and copied in the selected notation.')}</p>
     <h2>{t('怎样看实验识别结果', 'Reading experimental results')}</h2>

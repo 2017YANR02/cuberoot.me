@@ -4,18 +4,15 @@ import { EMPTY, type PuzzleGeometry, type Spin, type Turn, type Vec3 } from '@/l
 import { dot, facing, project, rotate, type CameraPose } from '@/lib/video-recon/multi/projection';
 import { sq1ReplayPoint } from '@/lib/video-recon/multi/sq1-grip';
 
-/** The same camera and layer projection for the live grid and replay. */
-export function drawPuzzleFrame(
-  ctx: CanvasRenderingContext2D, puzzle: PuzzleGeometry,
-  frame: { state: Uint8Array; grip?: number; turn: Turn }, pose: CameraPose,
-  progress: number, outline = false, pitch = 1,
-) {
+type PuzzleFrame = { state: Uint8Array; grip?: number; turn: Turn };
+
+/** A single geometry pass for the recognition preview, source video and model. */
+function visibleFaces(puzzle: PuzzleGeometry, frame: PuzzleFrame, pose: CameraPose, progress: number, outline: boolean, pitch: number) {
   const moving = new Map<number, Spin>();
   if (progress !== 0) for (const spin of frame.turn.spins) for (const i of spin.slots) moving.set(i, spin);
   const faces = [];
-  const polygons: [number, number][][] = [];
   for (let i = 0; i < puzzle.slots.length; i++) {
-    if (!outline && frame.state[i] === EMPTY) continue;
+    if ((!outline || puzzle.id === 'sq1') && frame.state[i] === EMPTY) continue;
     const slot = puzzle.slots[i];
     const spin = moving.get(i);
     const point = (v: Vec3) => frame.grip !== undefined
@@ -34,10 +31,22 @@ export function drawPuzzleFrame(
       });
       return project(pose, point([scaled[0], scaled[1], scaled[2]]));
     });
-    if (outline) {
-      polygons.push(polygon);
-      continue;
-    }
+    faces.push({ polygon, center, normal, index: i });
+  }
+  return faces;
+}
+
+export function puzzleWireframe(puzzle: PuzzleGeometry, frame: PuzzleFrame, pose: CameraPose, progress: number, pitch = 1) {
+  return visibleFaces(puzzle, frame, pose, progress, true, pitch).map(face => face.polygon);
+}
+
+export function drawPuzzleFrame(
+  ctx: CanvasRenderingContext2D, puzzle: PuzzleGeometry, frame: PuzzleFrame, pose: CameraPose,
+  progress: number, outline = false, pitch = 1,
+) {
+  if (outline) return strokeWireframe(ctx, puzzleWireframe(puzzle, frame, pose, progress, pitch), 1, 1, ctx.canvas.width);
+  const faces = [];
+  for (const { polygon, center, normal, index } of visibleFaces(puzzle, frame, pose, progress, false, pitch)) {
     const path = new Path2D();
     const corner = polygon.length === 4 ? .12 : .055;
     polygon.forEach(([x, y], j) => {
@@ -49,10 +58,9 @@ export function drawPuzzleFrame(
       path.quadraticCurveTo(x, y, x + (nx - x) * corner, y + (ny - y) * corner);
     });
     path.closePath();
-    faces.push({ path, depth: dot(pose.toward, center), color: '#' + puzzle.palette[frame.state[i]],
+    faces.push({ path, depth: dot(pose.toward, center), color: '#' + puzzle.palette[frame.state[index]],
       brightness: .88 + .12 * Math.max(0, dot(normal, pose.up)) });
   }
-  if (outline) return strokeWireframe(ctx, polygons, 1, 1, ctx.canvas.width);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.lineJoin = 'round';
   ctx.strokeStyle = COLORS.Core;

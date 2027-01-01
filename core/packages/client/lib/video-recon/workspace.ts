@@ -107,6 +107,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   const recordings = new WeakMap<File, TakeObservations>();
   let reusedDetections = 0;
   let autoReviewFile: File | undefined;
+  let autoTrimmed = false;
   const listeners = new Set<() => void>();
   let publishPending = false;
   let fileReviewSequence = 0;
@@ -114,6 +115,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   // The published time belongs to one film and selection. It never goes to
   // the recognizer and must not follow a different clip after re-trimming.
   const singles = new WeakMap<File, { start: number; end: number; seconds: number }>();
+  // The lazy replay component owns the puzzle geometry. Keep video presentation
+  // on the decoder clock without loading those models into the timer.
+  let replayGrid: ((time: number) => Wireframe | undefined) | undefined;
   let multiTimeline: { timestamp: number }[] = [];
   const state = new Proxy({
     activeTab: initialTab,
@@ -1082,6 +1086,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     void previewTrim(state.position, direction);
   }
   function changeTrim(edge: "start" | "end", value: number) {
+    autoTrimmed = false;
     const range = trimRange({ start: state.solveStart, end: state.solveEnd }, edge, value, state.duration, state.sourceFps);
     state.solveStart = range.start; state.solveEnd = range.end;
     hands.trim(range.start, range.end);
@@ -1127,6 +1132,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     state.followFour = true;
     multiController?.abort();
     multiController = undefined;
+    replayGrid = undefined;
     multiTimeline = [];
     state.multiProgress = undefined;
     state.multiResult = undefined;
@@ -1148,6 +1154,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     const request = {
       file, event: state.videoEvent, scramble: state.detectorScramble,
       officialSeconds,
+      autoTrimmed,
       start: state.solveStart, end: state.solveEnd, crop: state.sourceCrop, sourceSize: state.videoSize, transform: state.sourceTransform,
       ...(state.sourceExclusions && { exclusions: state.sourceExclusions }),
     };
@@ -1162,11 +1169,18 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     try {
       const { reviewMultiVideo } = await import('./multi/client');
       if (signal.aborted) return;
-      const result = await reviewMultiVideo(request, progress => {
+      const result = await reviewMultiVideo(request, ({ trackingFrame, ...progress }) => {
         if (signal.aborted) return;
         // Progress ticks between samples carry no image. Keep the last complete
         // image + pose pair from this run until the next observation arrives.
         const preview = progress.preview ?? state.multiProgress?.preview;
+        if (trackingFrame && !preview) {
+          try {
+            presenter.presentPixels(stage, trackingFrame);
+            // A slow setup seek must not overwrite a newer tracking frame.
+            previewVersion++;
+          } catch { /* Keep the last picture if this sample cannot be drawn. */ }
+        }
         state.multiProgress = preview ? { ...progress, preview } : progress;
       }, signal);
       if (signal.aborted) return;
@@ -1893,7 +1907,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   }
 
   function openLocalReview({ file, scramble, autoStart = false, range, crop, transform, exclusions, openingFrame }: {
-    file: File; scramble: string; autoStart?: boolean; crop?: SourceCrop; transform?: VideoImageTransform; range?: { start: number; end: number }; exclusions?: SourceCrop[];
+    file: File; scramble: string; autoStart?: boolean; crop?: SourceCrop; transform?: VideoImageTransform; range?: { start: number; end: number; autoTrimmed?: boolean }; exclusions?: SourceCrop[];
     openingFrame?: OpeningFrame;
   }) {
     // A stopped take may still be reported as busy by the last React snapshot.
@@ -1909,12 +1923,13 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     return opening;
   }
 
-  async function openFile(file?: File, crop?: SourceCrop, range?: {start: number; end: number; position?: number}, thumbnails = true,
+  async function openFile(file?: File, crop?: SourceCrop, range?: {start: number; end: number; position?: number; autoTrimmed?: boolean}, thumbnails = true,
     selectedAt = performance.now(), transform: VideoImageTransform = INITIAL_VIDEO_TRANSFORM, exclusions?: SourceCrop[]) {
     if (!file || disposed) return;
     stopSource();
     prepareNextReviewInput();
     state.uploadedFile = file; state.sourceCrop = crop;
+    autoTrimmed = !!range?.autoTrimmed;
     state.sourceExclusions = exclusions?.length ? exclusions.map(rect => ({ ...rect })) : undefined;
     state.sourceTransform = { rotation: transform.rotation, flipH: transform.flipH, flipV: transform.flipV };
     state.fileSelectedAt = selectedAt;
@@ -2371,12 +2386,22 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     return projectedWireframe(frame.fittedPose, derived.reconstructionChoices.get(sourceFrame),
       staticEnd != null && sourceFrame <= staticEnd);
   }
+  function reviewGrid(time: number) {
+    if (state.multiResult) return replayGrid?.(time);
+    const rows = cachedReview?.wireframes;
+    const row = rows?.[reviewIndex(rows, time)];
+    return row?.polygons.length && Math.abs(row.timestamp - time) <= 1 / 30 + .001 ? row : undefined;
+  }
+
   function overlays(time: number, frame?: FrameResult): OverlayPainter | undefined {
+    const grid = displayPose() && reviewGrid(time);
     const cube = frame && (state.showRoi || displayPose());
     const showHands = state.sourceKind === 'video' && (state.handStatus === 'ready' || typeof state.handStatus === 'number');
-    if (!cube && !showHands) return;
+    if (!grid && !cube && !showHands) return;
     return (ctx, width, height) => {
-      if (cube) drawOverlay(ctx, width, height, frame);
+      if (grid) strokeWireframe(ctx, grid.polygons, width / grid.width, height / grid.height,
+        width * (presenter.framing?.width ?? 1));
+      else if (cube) drawOverlay(ctx, width, height, frame);
       if (showHands) hands.paint(ctx, state.uploadedFile, time, state.sourceCrop, activeTransform());
     };
   }
@@ -2435,9 +2460,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     const size = state.videoSize;
     if (!size || timestamp < state.solveStart || timestamp > state.solveEnd) return false;
     const frame = findSavedResult(timestamp, 1 / 30 + .001)?.result;
-    const row = cachedReview?.wireframes[reviewIndex(cachedReview.wireframes, timestamp)];
-    const cached = row?.polygons.length && Math.abs(row.timestamp - timestamp) <= 1 / 30 + .001 ? row : undefined;
-    const overlay = cached ?? (frame && { polygons: projectionForFrame(frame),
+    const overlay = reviewGrid(timestamp) ?? (frame && { polygons: projectionForFrame(frame),
       width: frame.transform.sourceWidth, height: frame.transform.sourceHeight });
     if (!overlay?.polygons.length) return false;
     // Detection coordinates start at the analysis crop in transformed space; the encoder canvas starts at the export crop.
@@ -2925,6 +2948,15 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       if (disposed) return;
       const trimmed = state.uploadedFile === file && state.solveEnd > state.solveStart;
       hands.toggle(file, enabled, trimmed ? state.solveStart : 0, trimmed ? state.solveEnd : Infinity);
+    },
+    setReplayGrid(project: (time: number) => Wireframe | undefined) {
+      replayGrid = project;
+      redrawOverlay();
+      return () => {
+        if (replayGrid !== project) return;
+        replayGrid = undefined;
+        if (!disposed) redrawOverlay();
+      };
     },
     setShowWireframe(value: boolean) {
       state.showWireframe = value;

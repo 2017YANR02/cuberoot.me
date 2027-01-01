@@ -7,7 +7,7 @@ import { hasCubePreview, isReplayRotation, referenceSource, reviewCubeEvent, typ
 import { VideoFrameProgressRing } from '@cuberoot/timer-ui/video/review-progress';
 
 export const CubeProgressPreview = dynamic(() => import('./CubeProgressPreview'), { ssr: false });
-export const reviewRunnerSrc = '/deskpet/rootbeast-3d/motion/run.webp?v=1';
+export const reviewRunnerSrc = '/deskpet/rootbeast-3d/motion/review-stride.webp?v=1';
 
 export { VideoFrameProgressRing };
 
@@ -39,7 +39,7 @@ export function VideoReconAnalysisProgress({ value }: {
 function ReviewElapsed({ elapsedMs, running, title }: { elapsedMs: number; running?: boolean; title?: string }) {
   const t = useT();
   const seconds = running ? Math.floor(elapsedMs / 1000) : Math.round(elapsedMs / 1000);
-  return <span title={title}>{t(`用时 ${seconds} 秒`, `${seconds} s elapsed`)}</span>;
+  return <span title={title}>{running ? `${seconds}s` : t(`用时 ${seconds} 秒`, `${seconds} s elapsed`)}</span>;
 }
 
 /** A time limit is not a measure of how much of the video has been processed. */
@@ -74,7 +74,7 @@ export function PuzzleProgress({ event, progress, startedAt, elapsedMs, showPrev
   }, [timed, startedAt]);
   const labels = {
     decoding: t('读取视频', 'Reading video'),
-    tracking: timed && !progress.preview ? t('定位魔方', 'Locating puzzle') : t('跟踪魔方', 'Tracking puzzle'),
+    tracking: t('跟踪魔方', 'Tracking puzzle'),
     searching: t('识别动作', 'Finding moves'),
     verifying: t('核对还原结果', 'Verifying the solve'),
   };
@@ -107,9 +107,6 @@ export function ReviewCompletion({ result }: { result?: MultiResult }) {
   return <div className="video-review-complete video-review-metrics video-recon-muted" role="status">
     <CircleCheck size={18} aria-hidden />
     <span className="sr-only">{t('已还原', 'Solved')}</span>
-    {result && <>
-      <span>{result.frames} {t('帧', 'frames')}</span>
-      {result.elapsedMs > 0 && <ReviewElapsed elapsedMs={result.elapsedMs} />}
-    </>}
+    {result && result.elapsedMs > 0 && <ReviewElapsed elapsedMs={result.elapsedMs} />}
   </div>;
 }

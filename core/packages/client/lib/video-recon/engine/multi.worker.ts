@@ -16,7 +16,8 @@ self.onmessage = async ({ data }: MessageEvent<MultiReviewRequest>) => {
   let lastUpdate = -Infinity;
   const progress = (next: MultiProgress) => {
     const now = performance.now();
-    const boundary = next.fraction === 1 || (next.phase === 'decoding' && next.fraction === .65);
+    const boundary = next.fraction === 1 || (next.phase === 'decoding' && next.fraction === .65) ||
+      (next.phase === 'tracking' && (next.trackingFrame || next.preview));
     if (previous && (next.fraction < previous.fraction ||
         (next.phase === previous.phase && now - lastUpdate < 50 && !boundary))) return;
     previous = next;

@@ -40,7 +40,7 @@ export function puzzleDiagnostic(result: MultiResult, elapsed: ReviewTiming, has
 function issueMessage(issue: MultiIssue, hasScramble: boolean, t: Translate) {
   const tips: Record<MultiIssue, string> = {
     'invalid-scramble': t('打乱记号与项目不符。检查打乱，或留空重试。', 'Check the event and scramble notation, or retry with the scramble blank.'),
-    'no-puzzle': t('未能定位魔方。检查项目，或裁剪画面以突出魔方。', 'Puzzle not detected. Check the event or crop the video around the puzzle.'),
+    'no-puzzle': t('未能定位魔方。请检查项目，或用“裁切画面”框选魔方。', 'Puzzle not detected. Check the event or use Crop to frame the puzzle.'),
     'no-motion': t('未检测到清晰的转动。请确认区间包含还原动作。', 'No clear turns found. Check that the selected range includes the solve.'),
     'no-finish': hasScramble
       ? t('未能确认结尾是否还原。请延长选区并核对打乱。', 'Could not confirm a solved ending. Include more of the ending and check the scramble.')

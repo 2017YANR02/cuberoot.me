@@ -8,7 +8,6 @@ import { useT } from '@/hooks/useT';
 import { reconPlaybackSegments, reconPlaybackTokenPositions } from '@/lib/recon-alg-utils';
 import { buildCaptionHeader, computeStm } from '@/lib/recon-stats';
 import { PLAYBACK_SPEEDS } from '@/lib/video-recon/engine/playback-timing';
-import { timecode } from '@/lib/video-recon/engine/solve-range';
 import { referenceSource, reviewCubeEvent, type MultiResult } from '@/lib/video-recon/multi/types';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
 
@@ -72,10 +71,6 @@ export default function FourNotation({ view, result, workspace, solution }: {
       onScrub={seek} onSkipStart={() => seek(0)} onSkipEnd={skipEnd}
       onStepBack={() => seek(Math.max(0, step - 1))} onStepForward={() => replay(step)}
       onTogglePlay={() => void workspace.togglePlayback()}
-      leading={<span className="video-recon-muted" dir="ltr">{atFinish || inGap
-        ? <>{atFinish && t('还原画面 ', 'Solved frame ')}{timecode(view.presentedTimestamp)}</>
-        : <>{selected?.inferredTiming && '≈'}{timecode(selected?.start ?? view.presentedTimestamp)}
-            {selected && ' – ' + timecode(selected.end)}</>}</span>}
       trailing={<PlaybackSpeedSelect label={t('播放倍速', 'Playback speed')} options={PLAYBACK_SPEEDS}
         value={view.playbackSpeed} onChange={workspace.changePlaybackSpeed} />}
       labels={{

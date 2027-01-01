@@ -1,3 +1,4 @@
+import type { PixelCrop } from '../engine/source-crop';
 import type { PuzzleGeometry } from './geometry';
 import { gridRGB } from './grid-observation';
 import type { CubePoseEstimate } from './locator-pose';
@@ -8,6 +9,23 @@ export type ObserveCube = (
   time: number, width: number, pose: CameraPose, state?: Uint8Array, reverse?: boolean,
 ) => void;
 
+/** Downsample only the selected pixels. Never retain the decoder's buffer. */
+export function previewPixels(frame: PixelFrame, limit: number, crop?: PixelCrop) {
+  const { width, height } = crop ?? frame;
+  const left = crop?.x ?? 0, top = crop?.y ?? 0;
+  const scale = Math.min(1, limit / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
+  const pixels = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0, i = 0; y < h; y++) {
+    const row = (top + Math.floor((y + .5) * height / h)) * frame.width + left;
+    for (let x = 0; x < w; x++) {
+      const j = 4 * (row + Math.floor((x + .5) * width / w));
+      pixels[i++] = frame.data[j]; pixels[i++] = frame.data[j + 1]; pixels[i++] = frame.data[j + 2]; pixels[i++] = 255;
+    }
+  }
+  return { time: frame.time, data: pixels, width: w, height: h };
+}
+
 /** Once decoded, retain at most 80 small pictures (< 12 MiB) solely for
  * displaying the solver's later observations. A missing timestamp is
  * skipped, never paired with an image of a different move. */
@@ -15,20 +33,10 @@ export function previewSamples(duration: number, puzzle: PuzzleGeometry, display
   const frames = new Map<number, PixelFrame>();
   let next = -Infinity, updated = -Infinity, direction = 0;
   function add(frame: PixelFrame) {
-    const { time, data, width, height } = frame;
+    const { time } = frame;
     if (time < next || frames.size >= 80) return;
     next = time + Math.max(.08, duration / 80);
-    const scale = Math.min(1, 192 / Math.max(width, height));
-    const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
-    const pixels = new Uint8ClampedArray(w * h * 4);
-    for (let y = 0, i = 0; y < h; y++) {
-      const row = Math.floor((y + .5) * height / h) * width;
-      for (let x = 0; x < w; x++) {
-        const j = 4 * (row + Math.floor((x + .5) * width / w));
-        pixels[i++] = data[j]; pixels[i++] = data[j + 1]; pixels[i++] = data[j + 2]; pixels[i++] = 255;
-      }
-    }
-    frames.set(time, { time, data: pixels, width: w, height: h });
+    frames.set(time, previewPixels(frame, 192));
   }
   const observe: ObserveCube = (time, width, pose, state, reverse) => {
     const frame = frames.get(time);

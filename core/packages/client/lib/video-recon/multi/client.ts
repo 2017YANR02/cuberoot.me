@@ -24,7 +24,7 @@ export async function reviewMultiVideo(
   const elapsed = () => Math.round(performance.now() - started);
   const timedOut = (): MultiResult => ({
     event: request.event, puzzle: videoPuzzle(request.event), scramble: request.scramble,
-    status: 'failed', issue: 'timeout', failure: { stage: last.phase },
+    status: 'failed', issue: 'timeout', failure: { stage: last.phase, search: last.search },
     frames: last.frames, frameTimes: [], moves: [], coverage: 0, elapsedMs: elapsed(),
   });
   let timer: ReturnType<typeof setTimeout> | undefined;

@@ -11,7 +11,7 @@ import { reconInspectionOrientations, reconWasteBrackets } from '@/lib/recon-alg
 import { createElement, Fragment } from 'react';
 import dynamic from 'next/dynamic';
 import { useAuthUser, useIsAdmin } from '@/lib/auth-store';
-import { installedCommunityDisabled, useInstalledCommunityDisabled, useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
+import { useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { canUseAssistant } from '@/lib/assistant-auth-continuation';
 import { assistantOwner } from '@/lib/assistant-conversations';
@@ -38,7 +38,6 @@ const prepareAssistantFormula: NonNullable<ReconstructHost['prepareAssistantForm
 
 /** Website-only host capabilities for both full details and the inline recap. */
 export function useWebReconstructHost(replayPath?: string): ReconstructHost {
-  const communityDisabled = useInstalledCommunityDisabled();
   const aiDisabled = useInstalledGenerativeAiDisabled();
   const douyin = useDouyinToolSurface();
   const user = useAuthUser();
@@ -54,10 +53,8 @@ export function useWebReconstructHost(replayPath?: string): ReconstructHost {
     // Keep the timer mounted so visiting a case does not dispose its Bluetooth session.
     renderCaseLink: (href, label, className) => createElement(ReconCaseLink, { href, className, children: label }),
     writeClipboardText,
-    replayUrl: communityDisabled ? undefined : async (solve) => {
-      if (installedCommunityDisabled()) return null;
+    replayUrl: async (solve) => {
       const id = await createServerReplayShare(solve);
-      if (installedCommunityDisabled()) return null;
       const url = new URL(replayPath ?? window.location.href, window.location.origin);
       if (!id) return encodeReplayUrl(solve, url.href);
       url.search = '';
@@ -70,7 +67,7 @@ export function useWebReconstructHost(replayPath?: string): ReconstructHost {
     onEnableGyro: () => updateSettings({ recordGyro: true }),
     BoolToggle,
   };
-  if (!communityDisabled && !douyin) {
+  if (!douyin) {
     host.onSubmitRecon = (solve, snapshot) => {
       const path = buildSmartCubeReconSubmitPath(solve, snapshot, {
         user: user ? { name: user.name, wcaId: user.wcaId } : null,

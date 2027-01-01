@@ -750,7 +750,7 @@ export default function ReconCaptionEditor({ file, review, selection, solution, 
             }
           }}>{t('分享视频', 'Share video')}</button>}
         <button type="button" className="btn-secondary" disabled={!duration || framing?.file !== file}
-          onClick={() => { video.current?.pause(); setCustomExport(file); }}>{t('裁剪视频', 'Trim and crop')}</button>
+          onClick={() => { video.current?.pause(); setCustomExport(file); }}>{t('截取片段与裁切画面', 'Trim and crop')}</button>
       </>}
     </div>
     {labels.watermark && labels.logo === null && <small role="alert">
@@ -792,7 +792,7 @@ export default function ReconCaptionEditor({ file, review, selection, solution, 
         items={[
           { value: 'solve', label: t('复盘区间（含字幕）', 'Solve clip with captions'), disabled: !valid || !ready },
           { value: 'full', label: t('完整原片（含字幕）', 'Full frame and duration with captions'), disabled: !valid || !ready },
-          { value: 'custom', label: t('自定义裁剪', 'Custom trim and crop'), disabled: !valid || !ready },
+          { value: 'custom', label: t('截取片段与裁切画面', 'Trim and crop'), disabled: !valid || !ready },
           { value: 'source', label: t('下载原文件', 'Download original file') },
         ]} onChange={value => {
           if (value === 'source') downloadBlob(file.name, file);

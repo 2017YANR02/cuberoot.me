@@ -279,7 +279,6 @@ export default function LocalReviewSet({ event, workspace, active, source, resul
     <LiquidGlassChips items={choices.map(({n}) => ({value: n, label: t(`第 ${n} 把`, `Solve ${n}`)}))}
       value={row.n} ariaLabel={t('选择复盘', 'Select solve')} onChange={value => void setAttempt(value)} />
     {!title.startsWith(row.seconds.toFixed(2) + ' ') && <strong>{row.seconds.toFixed(2)} {t('秒', 's')}</strong>}
-    {showingSaved && <span className="video-recon-muted">{t('已保存的复盘', 'Saved replay')}</span>}
     {opening === Number(event[0]) ** 2 && <button type="button" className="btn-secondary"
       onClick={() => void workspace.requestReview(row.range.start)}>
       {t(`起手 ${opening} 格全部吻合`, `All ${opening} opening stickers matched`)}

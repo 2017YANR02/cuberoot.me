@@ -106,8 +106,6 @@
   left: 0;
   width: 0;
   height: 0;
-  offset-path: inset(0 round var(--ring-radius));
-  offset-path: border-box;
   offset-anchor: 0 0;
   offset-distance: var(--ring-progress);
 }
@@ -120,9 +118,30 @@
 @supports not (offset-path: inset(0)) {
   .video-analysis-runner { display: none; }
 }
+.video-analysis-runner {
+  /* B2's paws are 16px below its centre in a 48px frame. */
+  offset-path: inset(16px round 12px);
+  offset-rotate: auto 180deg;
+}
 @media (prefers-reduced-motion: no-preference) {
   .video-frame-progress-ring { transition: --ring-sweep 100ms linear; }
   .video-analysis-runner { transition: offset-distance 100ms linear; }
+  /* 25 stacked B2 poses. Stop on planted paws immediately. Only a longer
+     pause gives the tail time to spring back and the eyes to turn. */
+  .video-analysis-runner[data-motion="run"] img {
+    animation: review-stride 420ms steps(12) infinite;
+  }
+  .video-analysis-runner[data-motion="brake"] img {
+    animation: review-brake 540ms steps(12) 120ms both;
+  }
+  @keyframes review-stride {
+    from { object-position: 50% 0%; }
+    to { object-position: 50% 50%; }
+  }
+  @keyframes review-brake {
+    from { object-position: 50% 50%; }
+    to { object-position: 50% 100%; }
+  }
   .video-frame-progress-ring[aria-valuenow="100"] { animation: video-frame-progress-fade 500ms ease-out both; }
   @keyframes video-frame-progress-fade {
     0%, 35% { opacity: 1; }
@@ -134,7 +153,9 @@
   width: 48px;
   max-width: none;
   height: 48px;
-  transform: translate(-50%, -87%) scaleX(-1);
+  object-fit: cover;
+  object-position: 50% 100%;
+  transform: translate(-50%, -50%);
 }
 .video-recon-result-pet {
   position: absolute;

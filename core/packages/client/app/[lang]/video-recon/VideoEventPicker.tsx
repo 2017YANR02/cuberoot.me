@@ -1,5 +1,6 @@
 'use client';
 
+import type { Ref } from 'react';
 import { ChevronDown } from '@app-foundation/icons/lucide';
 import type { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { EventIcon } from '@/components/EventIcon';
@@ -33,7 +34,8 @@ function eventHint(event: ReviewEvent, t: ReturnType<typeof useT>) {
   }
 }
 
-export function VideoEventPicker({ event, onSelect, locked, hint, ftoNotation = 'simulator', onFtoNotation }: {
+export function VideoEventPicker({ event, onSelect, locked, hint, ftoNotation = 'simulator', onFtoNotation, actionsRef }: {
+  actionsRef?: Ref<HTMLDivElement>;
   event: ReviewEvent; onSelect?: (event: VideoEvent) => void; locked?: boolean; hint: boolean;
   ftoNotation?: ReturnType<VideoWorkspace['getSnapshot']>['ftoNotation']; onFtoNotation?: VideoWorkspace['setFtoNotation'];
 }) {
@@ -41,7 +43,7 @@ export function VideoEventPicker({ event, onSelect, locked, hint, ftoNotation = 
   const isZh = useLang() === 'zh';
   const advice = hint && eventHint(event, t);
   return <div className="video-puzzle-picker">
-    <div className="video-recon-actions">
+    <div className="video-recon-actions" ref={actionsRef}>
       {locked || !onSelect ? <span role="img" aria-label={eventDisplayName(event, isZh)} className="video-puzzle-locked">
         <EventIcon event={event} />
       </span> : <WcaEventSelector isZh={isZh} availableEvents={events} onlyAvailable avoid={avoidControls}

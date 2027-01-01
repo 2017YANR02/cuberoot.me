@@ -41,6 +41,8 @@ export interface MultiReviewRequest {
   /** Original video times in seconds. */
   start: number;
   end: number;
+  /** Only automatic boundaries may use nearby frames to stabilize the camera. */
+  autoTrimmed?: boolean;
   crop?: SourceCrop;
   /** Fixed regions of the uncropped video, before any user flips or rotation. */
   exclusions?: SourceCrop[];
@@ -63,6 +65,10 @@ export interface CubePreview {
   rgb: string;
 }
 export interface MultiProgress {
+  /** Last completed search pass, independent of the throttled video preview. */
+  search?: { lastCompleted: string; trackingFrames: number };
+  /** Display-only sample of the selected area, before a reliable pose is available. */
+  trackingFrame?: ImageData;
   preview?: CubePreview;
   localNxN?: true;
   localFour?: true;
@@ -95,6 +101,7 @@ export interface MultiResult {
   localNxN?: 'standard' | 'camera' | 'timing' | 'reopen' | 'standard-wide' | 'edge' | 'motion' | 'gap' | 'deferred' | 'switches' | 'rotation' | 'paired' | 'grouped' | 'colour-grid' | 'pickup-roll' | 'pickup-alternate';
   /** Index within frameTimes. A nearest pair is a diagnostic, never a successful splice. */
   failure?: {
+    search?: MultiProgress['search'];
     stage: string; frame?: number; lastFrame?: number; stickerErrors?: number;
     forward?: string; reverse?: string; candidates?: number; paths?: number;
     tracks?: FourFailureTrack[];

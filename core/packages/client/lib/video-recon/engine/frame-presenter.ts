@@ -39,6 +39,20 @@ export class FramePresenter {
     this.pending = this.captureFrame(source);
   }
 
+  private takeFrame(width: number, height: number) {
+    const frame = this.reusable.pop() ?? new OffscreenCanvas(width, height);
+    if (frame.width !== width) frame.width = width;
+    if (frame.height !== height) frame.height = height;
+    return frame;
+  }
+
+  /** Worker samples already include the selection, rotation and flips. */
+  presentPixels(target: HTMLCanvasElement, pixels: ImageData) {
+    const frame = this.takeFrame(pixels.width, pixels.height);
+    frame.getContext('2d')!.putImageData(pixels, 0, 0);
+    this.presentFrame(target, frame);
+  }
+
   /** Detached raw frame: its pixels cannot be overwritten by later admissions. */
   captureFrame(source: FrameSource, crop?: PixelCrop, transform?: VideoImageTransform) {
     const { width: sw, height: sh } = crop ?? frameDimensions(source);
@@ -47,9 +61,7 @@ export class FramePresenter {
     const quarter = rotation % 180 !== 0;
     const width = quarter ? sh : sw;
     const height = quarter ? sw : sh;
-    const frame = this.reusable.pop() ?? new OffscreenCanvas(width, height);
-    if (frame.width !== width) frame.width = width;
-    if (frame.height !== height) frame.height = height;
+    const frame = this.takeFrame(width, height);
     const context = frame.getContext("2d")!;
     context.clearRect(0, 0, width, height);
     if (!transformed) {

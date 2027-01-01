@@ -1,4 +1,5 @@
 import { fourPixels } from './sparse-pixels';
+import { sparseRate } from './reader-order.mjs';
 import { createScaler } from './scale';
 import { ALL_FORMATS, BlobSource, EncodedPacketSink, Input, VideoSampleSink } from 'mediabunny';
 import { decodeWindows, readVideoTimeline } from '../../../video-tools/video-timeline';
@@ -71,13 +72,13 @@ export async function openRecording(request: MultiReviewRequest) {
     if (!fps || times.length < 60 || times.length > 24000 ||
         times.some((t, i) => i && t <= times[i - 1])) throw Object.assign(Error('Invalid interval'), { issue: 'insufficient' });
     const sink = new VideoSampleSink(track, await fileDecoderOptions(track));
-    async function* frames(rect?: Rect, size?: Size, stride: number | ((i: number) => boolean) = 1,
+    async function* decode(times: number[], stop: number, rect?: Rect, size?: Size, stride: number | ((i: number) => boolean) = 1,
       quality: ImageSmoothingQuality = 'low',
       sampling: 'auto' | 'canvas' | 'opencv' = 'auto'): AsyncGenerator<PixelFrame> {
       let index = 0;
       const ctx = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
       if (!ctx) throw Error('Video drawing unavailable');
-      const camera = sampling === 'opencv' && !request.crop && !rotation && !flipH && !flipV ? fourPixels() : undefined;
+      const camera = sampling === 'opencv' && !rotation && !flipH && !flipV ? fourPixels() : undefined;
       const scaler = createScaler(crop, codec === 'avc' || codec === 'hevc');
       try {
         for (const window of decodeWindows(timeline?.videoWindows, times[0] + origin, stop + origin)) {
@@ -96,7 +97,11 @@ export async function openRecording(request: MultiReviewRequest) {
               const [w,h] = Array.isArray(size) ? size : [Math.round(view.width * scale), Math.round(view.height * scale)];
               let data = sampling === 'auto' && !rotation && !flipH && !flipV && (Array.isArray(size) || !size)
                 ? await scaler.scale(sample, view, w, h, Array.isArray(size)) : undefined;
-              if (camera) data = await camera(sample, view, w, h, size === 256);
+              // The tracker works inside the selection. Align chroma only after
+              // mapping its view back to the original decoder coordinates.
+              if (camera) data = await camera(sample, {
+                ...view, x: crop.x + view.x, y: crop.y + view.y,
+              }, w, h, size === 256);
               if (!data) {
                 if (ctx.canvas.width !== w || ctx.canvas.height !== h) {
                   ctx.canvas.width = w;
@@ -125,7 +130,21 @@ export async function openRecording(request: MultiReviewRequest) {
       } finally { scaler.close(); }
       if (index !== times.length) throw Error('Truncated video');
     }
-    return { order: Number(request.event[0]), first, times, fps, width, height, frames, close: () => input.dispose() };
+    const sensor = !rotation && !flipH && !flipV && (crop.width !== sourceWidth || crop.height !== sourceHeight)
+      ? { x: crop.x, y: crop.y, width: sourceWidth, height: sourceHeight } : undefined;
+    // The low-rate 4x4 locator calibrates its detector from the extent of the
+    // trajectory. Keep the pickup and release context of a short single even
+    // when auto-trim removes a few frames. Never cross a manual trim.
+    let tracking;
+    if (request.autoTrimmed && request.event === '444' && sparseRate(fps) && timeline &&
+        timeline.count > times.length && timeline.count <= 2400 &&
+        start <= .5 && timeline.lastEnd - origin - end <= .5) {
+      const cameraTimes = Array.from(timeline.pts, clipTime);
+      tracking = { times: cameraTimes, first: 0,
+        frames: decode.bind(null, cameraTimes, cameraTimes.at(-1)! + .0000005) };
+    }
+    return { order: Number(request.event[0]), first, times, fps, width, height,
+      frames: decode.bind(null, times, stop), tracking, sensor, close: () => input.dispose() };
   } catch (error) {
     input.dispose();
     throw error;
