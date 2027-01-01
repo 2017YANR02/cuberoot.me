@@ -1,13 +1,13 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "identifier": "me.cuberoot.app",
   "bundle": {
     "targets": ["app"],
     "category": "Utility",
     "copyright": "2026 CubeRoot",
     "macOS": {
-      "bundleVersion": "13",
+      "bundleVersion": "14",
       "entitlements": "Entitlements.appstore.plist"
     }
   }
