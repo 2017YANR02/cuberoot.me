@@ -209,7 +209,7 @@ it('follows website WCIF scores without a GraphQL ID until official results arri
   const url = '/cubing-live/' + slug + '?v=5';
   const score = { personId: 10, best: 1593, average: 0, attempts: [{ result: 1593 }, { result: -1 }] };
   const wcif = {
-    id: slug, name: slug,
+    id: 'WebSiteLive2026', name: slug, // WCIF can return the canonical spelling of a mixed-case URL.
     persons: [4, 10].map(registrantId => ({ registrantId, name: 'Person ' + registrantId,
       registration: { status: 'accepted', eventIds: ['fto'] } })),
     events: [{ id: 'fto', rounds: [{ id: 'fto-r1', format: 'a', results: [

@@ -845,7 +845,8 @@ async function loadFromWca(wcaId: string, onProgress?: ProgressFn, knownResults?
     }),
     knownResults === 'wcif-live' ? [] : knownResults ?? wcaResults(wcaId),
   ]);
-  if (wcif.id && wcif.id !== wcaId) throw new Error('Unexpected WCIF competition');
+  // WCA resolves case variants to one competition, just like lookupDates.
+  if (wcif.id && wcif.id.toLowerCase() !== wcaId.toLowerCase()) throw new Error('Unexpected WCIF competition');
   onProgress?.({ step: 'wca.fetch', done: 2, total: 2 });
   onProgress?.({ step: 'wca.transform', done: 0, total: 1 });
 
