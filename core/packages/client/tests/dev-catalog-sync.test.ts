@@ -68,7 +68,10 @@ describe('hooks/ are all registered in /dev/utils', () => {
   }
   const practice = join(ROOT, '..', 'timer-ui');
   for (const [key, file] of Object.entries(JSON.parse(readFileSync(join(practice, 'package.json'), 'utf8')).exports)) {
-    if (!key.startsWith('./practice/use') || typeof file !== 'string') continue;
+    const specifier = key.replace(/^\./, '@cuberoot/timer-ui');
+    const listed = UTILS.some(entry => entry.category === 'hook' &&
+      (entry.imp.includes(`'${specifier}'`) || entry.imp.includes(`"${specifier}"`)));
+    if (typeof file !== 'string' || (!key.startsWith('./practice/use') && !listed)) continue;
     const source = readFileSync(join(practice, file), 'utf8');
     for (const hook of source.matchAll(/export\s+(?:function|const)\s+(use[A-Z]\w*)/g)) exported.add(hook[1]);
   }

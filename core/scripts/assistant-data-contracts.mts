@@ -58,6 +58,17 @@ function routePaths(value:TS.Expression|undefined):string[]{
   if(!value)return [];
   if(ts.isArrayLiteralExpression(value))return value.elements.flatMap(routePaths);
   if(ts.isStringLiteralLike(value))return [value.text];
+  // Hono can reuse one module constant for middleware and multiple verbs.
+  // Only resolve direct module-level registrations to avoid shadowed bindings.
+  if(ts.isIdentifier(value)&&ts.isCallExpression(value.parent)&&
+      ts.isExpressionStatement(value.parent.parent)&&ts.isSourceFile(value.parent.parent.parent)){
+    for(const statement of value.parent.parent.parent.statements){
+      if(!ts.isVariableStatement(statement)||!(statement.declarationList.flags&ts.NodeFlags.Const))continue;
+      for(const {name,initializer} of statement.declarationList.declarations){
+        if(ts.isIdentifier(name)&&name.text===value.text&&initializer&&ts.isStringLiteralLike(initializer))return [initializer.text];
+      }
+    }
+  }
   if(ts.isTemplateExpression(value)){
     const path=value.getText().slice(1,-1);
     if(path==='/recon/${collection.list}')return Array.from(value.getSourceFile().text.matchAll(/list: '(pinned|featured)'/g),m=>'/recon/'+m[1]);

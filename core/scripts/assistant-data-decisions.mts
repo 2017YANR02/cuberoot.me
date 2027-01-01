@@ -14,6 +14,9 @@ export const decisions = {
     'public /v1/wiki/terms',
   ],
   protocol: [
+    // Competition chat reads are scoped to the current viewer's reactions.
+    'public /v1/comp/chat/:compId',
+    'public /v1/comp/chat/:compId/:id/reaction',
     'admin /v1/dev-preview/host/:id',
     'login /v1/site-assistant/speech/options',
     'public /v1/site-assistant/providers',
@@ -53,6 +56,8 @@ export const decisions = {
     'public /v1/geo/city',
   ],
   secret: [
+    // Private recognition diagnostics include source URLs and full failure details.
+    'admin /v1/recon-video-runs',
     'login /v1/smart-cube/macs',
     'login /v1/workspace/application-link',
     'login /v1/workspace/session',

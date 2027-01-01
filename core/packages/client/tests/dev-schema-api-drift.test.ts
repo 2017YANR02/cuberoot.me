@@ -78,6 +78,7 @@ function templateValues(expression: ts.Expression): string[] {
 }
 
 function routePaths(node: ts.Expression): string[] {
+  if (ts.isIdentifier(node)) return templateValues(node);
   if (!ts.isTemplateExpression(node)) return literals(node);
   return node.templateSpans.reduce(
     (paths, span) => paths.flatMap(path => templateValues(span.expression).map(value => path + value + span.literal.text)),
