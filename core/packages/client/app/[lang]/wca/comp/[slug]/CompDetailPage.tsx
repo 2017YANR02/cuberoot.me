@@ -1667,7 +1667,6 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     <button type="button" className="comp-refresh-btn" onClick={refresh} disabled={refreshing}
       title={refreshLabel} aria-label={refreshLabel}>
       <RefreshCw size={14} className={refreshing ? 'is-spinning' : ''} />
-      {!hasDetailMetaRow && refreshLabel}
     </button>
   ) : null;
 
@@ -1757,7 +1756,6 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                     {myRegistrationNumber !== null && (
                       <RegistrationNumber key={`registration-${slug}`} number={myRegistrationNumber} cubingSlug={cubingSlug} />
                     )}
-                    {!hasDetailMetaRow && refreshButton}
                   </CompetitionActions>}
                 </>
               );

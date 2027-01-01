@@ -121,7 +121,7 @@ export function CompetitionCalendarButton({ competition, cancelled = false, show
   }
 
   const label = status === 'checking' ? tr({ zh: '正在检查日历', en: 'Checking calendar' }) : status === 'busy' ? tr({ zh: '正在添加到日历', en: 'Adding to calendar' })
-    : tr({ zh: '添加到我的日历', en: 'Add to my calendar' });
+    : tr({ zh: '添加到日历', en: 'Add to calendar' });
   return <>
     <Tooltip content={label}>{tip => <button {...tip} ref={trigger} type="button"
       className="comp-title-icon comp-title-icon-lucide comp-calendar-button"
