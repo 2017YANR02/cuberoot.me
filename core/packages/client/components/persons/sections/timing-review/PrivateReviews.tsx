@@ -50,15 +50,14 @@ function ReviewSession({ canEdit, person, personName = '', overview, children, c
   const competitionName: CompetitionName = ({ compId, date }) =>
     localizeCompName(compId, compsById.get(compId)?.name || compId, isZh, { date: date || compsById.get(compId)?.start_date || null });
   useEffect(() => {
-    if (!overview || !canEdit) return;
+    if (!canEdit || onSessionClose) return;
     const controller = new AbortController();
     setFailed(false);
-    setRecords(null);
     load(person, controller.signal).then(rows => {
-      if (!controller.signal.aborted) setRecords(rows);
+      if (!controller.signal.aborted) setRecords(current => overview ? rows : (current ?? rows));
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [person, overview, retry, canEdit]);
+  }, [person, overview, onSessionClose, retry, canEdit]);
   // Fall back to the report while the new list API rolls out.
   const [report, setReport] = useState<ReportLine[]>([]);
   const needReport = counted.failed;
@@ -90,6 +89,12 @@ function ReviewSession({ canEdit, person, personName = '', overview, children, c
         mark.issue = t('判罚建议', 'Suggested penalty') + ': ' + (recommendation || t('待定', 'TBD')) + (rules ? ' (' + rules + ')' : '');
       }
       labels.set(key, mark);
+    }
+    // The shared attempts list omits normal decisions saved without frame marks.
+    for (const row of records ?? []) {
+      if (row.state !== 'clear' || row.issues.length || row.start != null || row.end != null) continue;
+      const key = reviewKey(row);
+      if (!labels.has(key)) labels.set(key, { clear: t('正常', 'Normal') });
     }
     return labels;
   }, [counted.attempts, records, report, needReport, t]);

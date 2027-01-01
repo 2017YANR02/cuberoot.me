@@ -3,6 +3,20 @@
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import './video-recon-progress.css';
 
+function ReviewRunner({ src }: { src: string }) {
+  const [motion, setMotion] = useState<'run' | 'brake'>();
+  // Follow actual travel, including the last interpolated part of a progress
+  // update. A newer sample can replace an in-flight transition without a stop.
+  return <span aria-hidden="true" className="video-analysis-runner" data-motion={motion}
+    onTransitionRun={() => setMotion('run')}
+    onTransitionEnd={() => setMotion('brake')}
+    onTransitionCancel={event => {
+      if (!event.currentTarget.getAnimations().length) setMotion('brake');
+    }}>
+    <img src={src} width="48" height="48" alt="" draggable={false} />
+  </span>;
+}
+
 export function VideoFrameProgressRing({ progress, label, runnerSrc }: {
   progress: number; label: string; runnerSrc?: string;
 }) {
@@ -17,6 +31,11 @@ export function VideoFrameProgressRing({ progress, label, runnerSrc }: {
     // Read the endpoint of the browser's native curve only when progress or size changes.
     const bounds = frame.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
+    // Chromium can resolve a path against an empty containing block on mount.
+    // Attach it after layout so a paused preview starts at the correct point.
+    if (!last.style.offsetPath) {
+      last.style.offsetPath = CSS.supports('offset-path', 'border-box') ? 'border-box' : 'inset(0 round var(--ring-radius))';
+    }
     const halfWidth = bounds.width / 2;
     const halfHeight = bounds.height / 2;
     // CSS box motion paths start at the left end of the top straight edge.
@@ -26,7 +45,8 @@ export function VideoFrameProgressRing({ progress, label, runnerSrc }: {
     const angle = Math.atan2(point.x + point.width / 2 - bounds.x - halfWidth,
       bounds.y + halfHeight - point.y - point.height / 2) * 180 / Math.PI;
     frame.style.setProperty('--ring-start', origin + 'deg');
-    frame.style.setProperty('--ring-sweep', (angle - origin + 360) % 360 + 'deg');
+    const sweep = (angle - origin + 360) % 360;
+    frame.style.setProperty('--ring-sweep', (frame.getAttribute('aria-valuenow') === '0' ? 0 : sweep) + 'deg');
   }, []);
 
   useLayoutEffect(() => {
@@ -42,9 +62,7 @@ export function VideoFrameProgressRing({ progress, label, runnerSrc }: {
     aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
     style={{ '--ring-progress': percent + '%' } as CSSProperties}>
     <span aria-hidden="true" ref={end} className="video-ring-end" />
-    {runnerSrc && <span aria-hidden="true" className="video-analysis-runner">
-      <img src={runnerSrc} width="48" height="48" alt="" draggable={false} />
-    </span>}
+    {runnerSrc && <ReviewRunner src={runnerSrc} />}
   </span>;
 }
 

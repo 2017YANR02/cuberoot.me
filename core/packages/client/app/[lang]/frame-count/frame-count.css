@@ -177,6 +177,7 @@
   background: var(--card);
 }
 .fc-review-loading { display: grid; place-items: center; }
+.fc-review[data-trial] > .fc-review-loading { display: none; }
 .fc-review[data-mode="detector"] .video-recon-empty { min-height: 0; }
 
 .fc-review[data-mode="detector"] > .fc-workspace:not([hidden]) {
@@ -370,6 +371,26 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+
+.fc-video-surface > .fc-preparation {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  inset-inline: 12px;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--popover) 92%, transparent);
+  color: var(--foreground);
+  font-size: .8125rem;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fc-preparation { animation: fc-modal-fade-in .15s; }
 }
 
 .fc-video-surface > .lesson-video-controls {
@@ -799,15 +820,11 @@
   background: transparent;
   border: none;
   padding: 12px;
-  color: inherit;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   border-radius: 8px;
   transition: color 0.15s, background 0.15s;
 }
-.fc-drop-upload-btn:hover { color: var(--muted-foreground); background: color-mix(in srgb, var(--foreground) 4%, transparent); }
+.fc-drop-upload-btn:is(:hover, :focus-visible) { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 4%, transparent); }
 .fc-drop-upload-btn svg { width: 48px; height: 48px; opacity: 0.5; }
 .fc-drop-text { font-size: 1rem; font-weight: 600; }
 .fc-drop-sub { font-size: 0.8rem; opacity: 0.6; }

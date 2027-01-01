@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { hz, locate } from '../lib/video-tools/round/locate';
+import { hz, locate, locateReview } from '../lib/video-tools/round/locate';
 import { bounds, newClip, playbackRange, reuseClip, scoreboard, type Project } from '../lib/video-tools/round/project';
 
 function round(scores: string[]): Project {
@@ -43,6 +43,23 @@ test('shared recording uses ordered non-overlapping stops and respects cuts and 
   expect(locate(motion, [1], pair)).toBeUndefined();
   expect(locate(motion, [], [{ duration: 2, stop: 2.24 }, pair[1]])).toEqual([2.24, 138 / hz]);
   expect(locate(motion.fill(0), [], pair)).toBeUndefined();
+});
+
+test('review keeps 0.3 seconds before the start and stops at the timer, with or without a score', () => {
+  const motion = Array(6 * hz).fill(0);
+  motion.fill(4, hz + 1, hz + 6);
+  motion.fill(6, 5 * hz - 3, 5 * hz + 1);
+  const turns = Array(motion.length).fill(0);
+  turns.fill(1, hz + 1, 5 * hz + 1);
+  turns.fill(0, 2 * hz, 3 * hz); // a pause in the middle
+  const scan = { motion, turns, cuts: [] };
+  expect(locateReview(scan, 6, 4)).toEqual({ start: .7, end: 5 });
+  expect(locateReview(scan, 6)).toEqual({ start: .7, end: 5 });
+  expect(locateReview({ motion: motion.slice(20), turns: turns.slice(20), cuts: [] }, 5.2, 4))
+    .toEqual({ start: 0, end: 4.2 });
+  expect(locateReview({ ...scan, cuts: [2.5] }, 6, 4)).toBeUndefined();
+  expect(locateReview(scan, 6, 5.8)).toBeUndefined();
+  expect(locateReview({ ...scan, turns: turns.fill(0) }, 6, 4)).toBeUndefined();
 });
 
 test('highlights keep the fastest published result in full without retiming the source', () => {

@@ -2,7 +2,7 @@
 
 import { createContext, useContext, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Video } from '@app-foundation/icons/lucide';
+import { RotateCcw, Video } from '@app-foundation/icons/lucide';
 import { ClearButton } from '@/components/ClearButton';
 import { ScramblePreview2D } from '@/components/ScramblePreview2D';
 import { translateFtoFaceConvention } from '@cuberoot/puzzle-render-core/engine/fto/ftoEifMoves';
@@ -49,7 +49,7 @@ function previewScramble({ event, ftoNotation }: ComponentProps<typeof VideoEven
   return text;
 }
 
-export default function FrameReviewSetup({ active, file, initial, onReplace, onBegin, picker, scramble, onScrambleChange, onRecord, onClose, children, manual, reviewingExisting }: {
+export default function FrameReviewSetup({ active, file, initial, onReplace, onBegin, picker, scramble, solveSeconds, onScrambleChange, onRecord, onClose, children, manual, reviewingExisting }: {
   active: boolean;
   file: File;
   initial?: VideoReconHandoff;
@@ -57,6 +57,7 @@ export default function FrameReviewSetup({ active, file, initial, onReplace, onB
   onBegin: (input: VideoReconHandoff) => void;
   picker: ComponentProps<typeof VideoEventPicker>;
   scramble: string;
+  solveSeconds?: number;
   onScrambleChange?: (value: string) => void;
   onRecord?: () => void;
   onClose: () => void;
@@ -67,11 +68,14 @@ export default function FrameReviewSetup({ active, file, initial, onReplace, onB
   const t = useT();
   const header = useContext(ReviewHeaderSlot);
   const preview = previewScramble(picker, scramble);
+  const singleSolve = !manual && picker.event !== '333mbf';
   return <>
     {active && header && createPortal(
       <ClearButton variant="standalone" ariaLabel={t('关闭', 'Close')} onClick={onClose} />, header)}
     <FrameVideoWorkspace active={active} cutting={false} onReconstruct={onBegin}
-      review={{ file, initial, manual, inlineTimeline: reviewingExisting, onReplace, sidebar: controls => (
+      review={{ file, initial, manual, autoRange: singleSolve,
+        cubeOrder: singleSolve ? eventToCubeSize(picker.event) ?? 0 : 0,
+        scramble: preview, solveSeconds, inlineTimeline: reviewingExisting, onReplace, sidebar: controls => (
         <aside className="fc-solve-col fc-review-controls fc-panel" data-site-surface="panel">
           <div className="video-recon-page">
             {!reviewingExisting && <VideoEventPicker {...picker} />}
@@ -96,8 +100,9 @@ export default function FrameReviewSetup({ active, file, initial, onReplace, onB
               {onRecord && <button type="button" className="btn-secondary" onClick={onRecord}>
                 <Video size={16} aria-hidden />{t('录制视频', 'Record video')}
               </button>}
-              {controls.trimmed && <button type="button" className="btn-secondary" disabled={controls.disabled} onClick={controls.resetRange}>
-                {t('重置区间', 'Reset range')}
+              {controls.trimmed && <button type="button" className="btn-secondary" aria-label={t('重置区间', 'Reset range')}
+                disabled={controls.disabled} onClick={controls.resetRange}>
+                <RotateCcw size={16} aria-hidden />
               </button>}
             </div>}
             {children}

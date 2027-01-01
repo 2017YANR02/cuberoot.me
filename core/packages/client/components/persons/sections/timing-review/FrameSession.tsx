@@ -43,7 +43,7 @@ export default function FrameSession({ imageCache, person, competition, row, clo
       const notesOnly = data?.type === 'review-notes';
       if (!mark && !notesOnly && data?.type !== 'review-frames') return;
       const { first, last, start, end, fps, seconds, method } = data;
-      const noFrames = mark === 'inconclusive' && start === null && end === null;
+      const noFrames = mark !== null && start === null && end === null;
       if ((!mark && !notesOnly && ![first?.page, last?.page, first?.video, last?.video].every(isCompressedImage))
         || (!notesOnly && !noFrames && (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start))) {
         setError(t('请检查起表和拍表帧后重新保存', 'Check the start and stop frames and retry.'));

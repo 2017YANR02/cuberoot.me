@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import './trim-timeline.css';
 
@@ -13,6 +13,7 @@ type TrimProps = {
   end: number;
   step?: number;
   onTrim: (edge: 'left' | 'right', value: number) => void;
+  onTrimDragChange?: (dragging: boolean) => void;
   labels: { start: string; end: string };
 } & ({
   // Only the two boundaries are interactive here. The player owns seeking.
@@ -36,7 +37,9 @@ export function VideoTrimTimeline(props: TrimProps) {
   const { total, start, end, onTrim, labels, step = 1 } = props;
   const fallbackRef = useRef<HTMLDivElement>(null);
   const track = props.rail ? fallbackRef : props.trackRef ?? fallbackRef;
-  const drag = useRef<(Drag & { pointer: number }) | null>(null);
+  const drag = useRef<(Drag & { pointer: number; onTrimDragChange?: TrimProps['onTrimDragChange'] }) | null>(null);
+  // A handle removed during a drag won't receive lostpointercapture.
+  useEffect(() => () => drag.current?.onTrimDragChange?.(false), []);
   const percentage = (value: number) => total > 0 ? value * 100 / total : 0;
   const clamp = (value: number, from: number, to: number) => Math.min(to, Math.max(from, value));
   const snap = (value: number) => Math.round(value / step) * step;
@@ -65,8 +68,10 @@ export function VideoTrimTimeline(props: TrimProps) {
     const next = { side, startX: clientX, startVal: value };
     if (!props.rail && props.onDragStart) props.onDragStart(next);
     else {
-      drag.current = { ...next, pointer: pointerId };
+      const onTrimDragChange = side === 'seek' ? undefined : props.onTrimDragChange;
+      drag.current = { ...next, pointer: pointerId, onTrimDragChange };
       event.currentTarget.setPointerCapture(pointerId);
+      onTrimDragChange?.(true);
     }
   }
 
@@ -91,7 +96,9 @@ export function VideoTrimTimeline(props: TrimProps) {
       onPointerDown: (event: PointerEvent<HTMLDivElement>) => begin(event, side, value),
       onPointerMove: move,
       onLostPointerCapture: (event: PointerEvent<HTMLDivElement>) => {
-        if (drag.current?.pointer === event.pointerId) drag.current = null;
+        if (drag.current?.pointer !== event.pointerId) return;
+        drag.current.onTrimDragChange?.(false);
+        drag.current = null;
       },
       onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
         if (!total) return;

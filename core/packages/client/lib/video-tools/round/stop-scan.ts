@@ -2,15 +2,19 @@ import { ALL_FORMATS, BlobSource, Input } from 'mediabunny';
 import { scanFrames } from './scan-frames';
 import { sceneCutTime } from './timing';
 import { hz } from './locate';
+import { turnMotion } from './turn-signals';
 import type { Source } from './project';
 
-export async function scan(source: Source, signal: AbortSignal, progress: (time: number) => void) {
+export async function scan(source: Source, signal: AbortSignal, progress: (time: number) => void, withTurns = false) {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(source.file) });
   const motion: number[] = [], cuts: number[] = [];
   try {
     const width = 64, height = 36;
+    const measure = withTurns ? turnMotion(width, height) : undefined;
+    const turns: number[] = [];
     const last = new Uint8Array(width * height);
     for await (const frame of scanFrames(input, source, { width, height, fps: hz, start: 0, stop: source.duration }, signal)) {
+      if (measure) turns.push(frame ? measure(frame.pixels) : 0);
       if (!frame) { motion.push(0); continue; }
       const { pixels } = frame;
       let energy = 0, changed = 0;
@@ -28,6 +32,6 @@ export async function scan(source: Source, signal: AbortSignal, progress: (time:
       motion.push(!motion.length || changed > last.length * .32 ? 0 : energy / (48 * 13));
       if (motion.length % hz === 0) progress(motion.length / hz);
     }
-    return { motion, cuts };
+    return { motion, cuts, turns };
   } finally { input.dispose(); }
 }

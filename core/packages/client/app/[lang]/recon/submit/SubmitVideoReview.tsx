@@ -20,6 +20,7 @@ interface Props {
   event?: string;
   solution: string;
   scramble: string;
+  solveSeconds?: number;
   captionScramble: string;
   reviewEvent?: typeof WCA_EVENT_ORDER[number];
   recognition?: VerifiedVideoDraft;
@@ -28,7 +29,7 @@ interface Props {
   onUse?: (file: File, draft?: VerifiedVideoDraft) => void;
 }
 
-export default function SubmitVideoReview({ file, onReplace, onClose, event, solution, scramble, captionScramble, reviewEvent,
+export default function SubmitVideoReview({ file, onReplace, onClose, event, solution, scramble, solveSeconds, captionScramble, reviewEvent,
   recognition, onReady, onApply, onUse }: Props) {
   const t = useT();
   const [mode, setMode] = useState<VideoToolMode>('detector');
@@ -51,7 +52,7 @@ export default function SubmitVideoReview({ file, onReplace, onClose, event, sol
     )}</p>;
   return <VideoToolsWorkspace title={tr(PAGE_META['frame-count'].title)} mode={mode} setMode={setMode}
     reviewEvent={detectorEvent} submission={{
-      file, onReplace, onClose, onEditRange: editRange, manual: !detectorEvent, scramble: scramble.trim(), options,
+      file, onReplace, onClose, onEditRange: editRange, manual: !detectorEvent, scramble: scramble.trim(), solveSeconds, options,
       picker: { event: reviewEvent, locked: true, hint: true },
       onBegin: next => {
         if (detectorEvent) onReady(undefined);

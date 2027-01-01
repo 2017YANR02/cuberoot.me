@@ -1,4 +1,6 @@
-import type { A6cPenalty, CountedAttempt, ReportFacts } from '@cuberoot/shared/timing-review';
+import { Film } from '@app-foundation/icons/lucide';
+import { states } from './context';
+import type { A6cPenalty, CountedAttempt, ReportFacts, ReportLine } from '@cuberoot/shared/timing-review';
 import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
@@ -6,6 +8,34 @@ import PenaltySelect from './PenaltySelect';
 import { generalIssues, issuePhases, issues, rulesFor, summarizeIssues, type ReviewSelection } from './judging';
 
 export { AttemptHeading } from './AttemptHeading';
+
+type VerdictRow = ReportLine & { recommendation?: string };
+
+export function VerdictBadge({ row }: { row: VerdictRow }) {
+  const t = useT();
+  if (!row.issues.length) return null;
+  const recommendation = row.recommendation || summarizeIssues(row).recommendation;
+  return (
+    <span className="trv-verdict-badge" role="status" aria-atomic="true"
+      data-severity={recommendation === 'DNF' ? 'dnf' : recommendation ? 'penalty' : 'tbd'}>
+      <span>{t('建议判罚', 'Suggested penalty')}</span>
+      <strong>{recommendation || t('待定', 'TBD')}</strong>
+    </span>
+  );
+}
+
+export function ReviewSummary({ row }: { row: VerdictRow }) {
+  const t = useT();
+  return (
+    <MoreToggle as="summary" className="att-action">
+      <Film size={19} aria-hidden />
+      <span>{t('数帧', 'Frame count')}</span>
+      <small>{row.state === 'published' ? t('用户举报', 'User report')
+        : row.issues.length ? <VerdictBadge row={row} />
+        : row.state === 'suspected' ? t('待定', 'TBD') : tr(states[row.state])}</small>
+    </MoreToggle>
+  );
+}
 
 export function Measurement({ row, showState = true }: { row: CountedAttempt; showState?: boolean }) {
   const t = useT();

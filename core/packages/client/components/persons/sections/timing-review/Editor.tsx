@@ -5,7 +5,7 @@ import { captureName, isReviewCapture, reviewScreenshots, type PublicationAction
 import { MediaProgress } from './SharedFrame';
 import SettingsDialog from '@/components/SettingsDialog';
 import type { WcaCompetition } from '@/lib/wca-person-api';
-import { AttemptHeading, Measurement, Judgment } from './ReviewResult';
+import { AttemptHeading, Measurement, Judgment, ReviewSummary, VerdictBadge } from './ReviewResult';
 import { summarizeIssues } from './judging';
 import BoolToggle from '@/components/BoolToggle';
 import { ClearButton } from '@/components/ClearButton';
@@ -163,19 +163,12 @@ export default function Editor({ imageCache, person, initial, close, update, cou
       else setFiles(files.filter(item => item !== f));
     }} />;
   const title = t('数帧', 'Frame count');
-  const recommendation = row.issues.length ? (row.recommendation || summarizeIssues(row).recommendation) : '';
   const editorHead = (
     <div className="trv-editor-head">
       <button className="btn-secondary" type="button" disabled={dirty || saving} onClick={count}>
         {t('开始数帧', 'Count frames')}
       </button>
-      {row.issues.length > 0 && (
-        <div className="trv-verdict-badge" role="status" aria-atomic="true"
-          data-severity={recommendation === 'DNF' ? 'dnf' : recommendation ? 'penalty' : 'tbd'}>
-          <span>{t('建议判罚', 'Suggested penalty')}</span>
-          <strong>{recommendation || t('待定', 'TBD')}</strong>
-        </div>
-      )}
+      {!inline && <VerdictBadge row={row} />}
     </div>
   );
   const zoomContent = zoom && (
@@ -263,15 +256,18 @@ export default function Editor({ imageCache, person, initial, close, update, cou
   );
   if (inline) {
     return (
-      <section className="trv trv-inline" aria-label={title}>
-        {editorHead}
-        {formContent}
-        {zoom && (
-          <SettingsDialog label={zoom.name} heading panelClassName="trv-large" onClose={() => setZoom(null)}>
-            {zoomContent}
-          </SettingsDialog>
-        )}
-      </section>
+      <>
+        <ReviewSummary row={row} />
+        <section className="trv trv-inline" aria-label={title}>
+          {editorHead}
+          {formContent}
+          {zoom && (
+            <SettingsDialog label={zoom.name} heading panelClassName="trv-large" onClose={() => setZoom(null)}>
+              {zoomContent}
+            </SettingsDialog>
+          )}
+        </section>
+      </>
     );
   }
   return (

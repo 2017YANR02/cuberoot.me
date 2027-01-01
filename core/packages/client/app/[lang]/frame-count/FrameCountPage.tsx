@@ -2,7 +2,7 @@
 
 /**
  * @module FrameCountPage
- * 数帧、裁切与提交复盘共用视频工作区。
+ * 数帧、截取片段与提交复盘共用视频工作区。
  * 加载本地视频，逐帧控制，标记帧，计算精确时间差。
  */
 import { CutPanel, CutStrip } from './CutPanel';
@@ -13,6 +13,7 @@ import ReviewCapture, { encodeReviewImage, useReviewTarget, visibleFrameCrop } f
 import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import { userErrorMessage } from '@/lib/user-error';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { copyClipboardText } from '@/lib/clipboard';
 import {
   ChevronDown, ChevronsUp, Film, Keyboard as IconKeyboard, Upload as IconUpload,
@@ -21,6 +22,9 @@ import {
 } from '@app-foundation/icons/lucide';
 import { memo, useReducer, useState, useRef, useEffect, useEffectEvent, useLayoutEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { useSuggestedCrop } from './useSuggestedCrop';
+import { locateReview } from '@/lib/video-tools/round/locate';
+import { scanFilm } from '@/lib/video-tools/round/scan-film';
 import { VideoCropSelection } from '@/components/VideoCropSelection';
 import { ExclusionOverlay, ExclusionTools } from './ReviewExclusions';
 import type { SourceCrop } from '@/lib/video-recon/engine/source-crop';
@@ -515,6 +519,10 @@ interface FrameReviewControls {
 }
 
 interface FrameReviewSource {
+  cubeOrder: number;
+  scramble: string;
+  autoRange: boolean;
+  solveSeconds?: number;
   inlineTimeline?: boolean;
   file: File;
   manual?: boolean;
@@ -537,6 +545,7 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
   const captureTarget = useReviewTarget();
   const reviewTarget = review ? null : captureTarget;
   const reviewFile = review?.file;
+  const initial = review?.initial;
   const onReplace = review?.onReplace;
   const [capturing, setCapturing] = useState(false);
   const firstFramePlay = useRef<Promise<void> | null>(null);
@@ -606,6 +615,7 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
 
   // The target belongs to an exact loaded File, never to whichever video happens to render later.
   const [saveTarget, setSaveTarget] = useState<{ dir: FileSystemDirectoryHandle; file: File } | null>(null);
+  const [mediaFailed, setMediaFailed] = useState(false);
   const [readyFile, setReadyFile] = useState<File | null>(null);
   const [saveStatus, setSaveStatus] = useState<'permission' | 'saving' | 'saved' | 'error'>('permission');
   const loadSequenceRef = useRef(0);
@@ -630,7 +640,9 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
   const [selectionTool, setSelectionTool] = useState<'crop' | 'exclude' | null>(null);
   const cropMode = selectionTool === 'crop';
   const [exclusions, setExclusions] = useState<SourceCrop[]>([]);
-  const [cropRect, setCropRect] = useState<{ top: number; left: number; bottom: number; right: number } | null>(null);
+  // undefined follows the suggestion, null explicitly keeps the full frame.
+  const [manualCrop, setManualCrop] = useState<SourceCrop | null>();
+  const [wheelCrop, setWheelCrop] = useState<SourceCrop>();
   const viewport = useVideoViewport(wrapperRef, !!videoSrc && active, !!selectionTool);
   const resetViewport = viewport.reset;
 
@@ -638,6 +650,7 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
   const [showReviewStrip, setShowReviewStrip] = useState(true);
   const [countStart, setTrimStart] = useState(0);
   const [countEnd, setTrimEnd] = useState(0);
+  const [rangeSet, setRangeSet] = useState<false | 'auto' | 'manual'>(false);
   const trimStart = cutting ? 0 : countStart;
   const trimEnd = cutting ? 0 : countEnd;
   const [cuts, edit] = useReducer(editCuts, uncut);
@@ -778,33 +791,46 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
     return { endFrame, framesBack, byFps, byTs, truncatedTime, endSampleTs, targetTs, byTsSampleTs };
   }, [solveTimeNum, videoFps, activeSolve, currentFrame, timeline]);
 
+  const endFrame = trimEnd || totalFrames;
+  const selectedRange = useCallback(() => {
+    const duration = timeline?.duration ?? videoRef.current?.duration;
+    const estimatedEnd = endFrame / videoFps;
+    const start = trimStart === 0 ? 0 : (timeline?.timeAt(trimStart) ?? trimStart / videoFps);
+    const end = endFrame === totalFrames && duration && Number.isFinite(duration)
+      ? duration : (timeline?.timeAt(endFrame) ?? estimatedEnd);
+    return end > start ? { start, end } : { start: trimStart / videoFps, end: estimatedEnd };
+  }, [timeline, trimStart, endFrame, totalFrames, videoFps]);
+  const trimmed = trimStart > 0 || endFrame < totalFrames;
+  const canReconstruct = videoFile && readyFile === videoFile && videoFps > 0 && endFrame > trimStart;
+  const range = review && canReconstruct ? selectedRange() : undefined;
+  const order = review?.cubeOrder ?? 0;
+  const solveSeconds = review?.solveSeconds && review.solveSeconds > 0 ? review.solveSeconds : solveTimeNum;
+  const scanDuration = active && review?.autoRange && readyFile === reviewFile && !initial &&
+    !rangeSet && !mediaFailed && range && Number.isFinite(range.end) ? range.end : 0;
+  const { suggested, preview, pick, locating, trimming, setTrimming } = useSuggestedCrop(videoSrc,
+    active && !scanDuration && !!reviewFile && reviewFile === readyFile && videoFirstFrameReady && !mediaFailed &&
+    manualCrop === undefined && !selectionTool && !exclusions.length && !initial?.crop,
+    order, review?.scramble ?? '', range, trimmed);
+  const preparationLabel = scanDuration
+    ? tr({ zh: '正在自动截取片段', en: 'Auto-trimming the clip' })
+    : locating && !trimming ? tr({ zh: '正在自动裁切画面', en: 'Auto-cropping the frame' }) : null;
+  const sourceCrop = manualCrop === undefined ? suggested : manualCrop ?? undefined;
+  const previewCrop = manualCrop === undefined ? preview : sourceCrop;
   // 图像 transform CSS（应用到 video 元素）
   const getVideoStyle = useCallback((): React.CSSProperties => {
     if (cropMode || cutting) return {};
     const transforms: string[] = [];
     const orientation = videoImageTransformCss(imageTransform);
     if (orientation) transforms.push(orientation);
-    // 裁切放大
-    if (cropRect) {
-      const visibleW = 100 - cropRect.left - cropRect.right;
-      const visibleH = 100 - cropRect.top - cropRect.bottom;
-      if (visibleW > 0 && visibleH > 0) {
-        const scale = Math.min(100 / visibleW, 100 / visibleH);
-        const centerX = cropRect.left + visibleW / 2;
-        const centerY = cropRect.top + visibleH / 2;
-        transforms.push(`scale(${scale}) translate(${50 - centerX}%, ${50 - centerY}%)`);
-      }
+    let clipPath: string | undefined;
+    if (previewCrop && previewCrop.width > 0 && previewCrop.height > 0) {
+      const { x, y, width, height } = previewCrop;
+      const scale = 1 / Math.max(width, height);
+      transforms.push(`scale(${scale}) translate(${(0.5 - x - width / 2) * 100}%, ${(0.5 - y - height / 2) * 100}%)`);
+      clipPath = `inset(${y * 100}% ${(1 - x - width) * 100}% ${(1 - y - height) * 100}% ${x * 100}%)`;
     }
-    return {
-      transform: transforms.length > 0 ? transforms.join(' ') : 'none',
-      clipPath: cropRect
-        ? `inset(${cropRect.top}% ${cropRect.right}% ${cropRect.bottom}% ${cropRect.left}%)`
-        : undefined,
-    };
-  }, [imageTransform, cropRect, cropMode, cutting]);
-
-
-
+    return { transform: transforms.join(' ') || 'none', clipPath };
+  }, [imageTransform, previewCrop, cropMode, cutting]);
 
   // ── Toast ──
 
@@ -824,7 +850,6 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
   const cancelPreview = useRef<() => void>(undefined);
   const reverseRaf = useRef(0);
   const ownedVideoUrl = useRef<string>(undefined);
-  const [mediaFailed, setMediaFailed] = useState(false);
 
   useEffect(() => () => {
     loadSequenceRef.current++;
@@ -975,8 +1000,6 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
   // 最后一帧的中点仍早于媒体结尾。自然播完和手动定位到底都应一次重播。
   const sourceEnd = totalFrames - 1;
   // 复盘与导出使用 [start, end)，预览停在保留的最后一帧。
-  const endFrame = trimEnd || totalFrames;
-  const trimmed = trimStart > 0 || endFrame < totalFrames;
   const reviewTrimmed = !!review && trimmed && totalFrames > 0;
   const lastFrame = reviewTrimmed ? endFrame - 1 : Math.min(endFrame, sourceEnd);
   const replay = !playing && totalFrames > 0 && currentFrame >= (frameMode || reviewTrimmed ? lastFrame : sourceEnd);
@@ -1347,10 +1370,11 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
       resetViewport();
       setTrimStart(0);
       setTrimEnd(0);
+      setRangeSet(false);
       setShowReviewStrip(true);
       setSelectionTool(null);
       setExclusions([]);
-      setCropRect(null);
+      setManualCrop(undefined);
       setImageTransform(INITIAL_VIDEO_TRANSFORM);
       setIsPlaying(false);
       setUseCanvasDisplay(false);
@@ -1522,12 +1546,40 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
     });
   }, [reviewFile, initialFile, loadFile]);
 
+  // Only the initial selection may move automatically. Snap outwards on the
+  // original presentation clock, including variable-rate and edited files.
+  const applyRange = useEffectEvent((suggestion?: { start: number; end: number }) => {
+    if (rangeSet || initial || !active || reviewFile !== readyFile) return;
+    setRangeSet('auto');
+    if (!suggestion) return;
+    const start = timeline?.frameAt(suggestion.start) ?? Math.floor(suggestion.start * videoFps);
+    const last = timeline?.frameAt(suggestion.end) ?? Math.floor(suggestion.end * videoFps);
+    const lastTime = timeline?.timeAt(last) ?? last / videoFps;
+    const end = Math.min(totalFrames, lastTime < suggestion.end - 1e-6 ? last + 1 : last);
+    if (start >= end || (!start && end === totalFrames)) return;
+    setTrimStart(start);
+    setTrimEnd(end);
+    if (videoRef.current?.paused && currentFrameRef.current < start) seekToFrame(start);
+  });
+  useEffect(() => {
+    if (!scanDuration || !reviewFile) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => { controller.abort(); applyRange(); }, 12000);
+    if (videoFirstFrameReady) void scanFilm({ kind: 'stops', file: reviewFile, duration: scanDuration, withTurns: true }, controller.signal)
+      .then(scan => {
+        if (!controller.signal.aborted) applyRange(locateReview(scan, scanDuration, solveSeconds));
+      })
+      .catch(() => { if (!controller.signal.aborted) applyRange(); })
+      .finally(() => window.clearTimeout(timeout));
+    return () => { window.clearTimeout(timeout); controller.abort(); };
+  }, [reviewFile, scanDuration, videoFirstFrameReady, solveSeconds]);
+
   // 从「复盘此区间」带入原片坐标，切回选区时不覆盖用户后续调整。
-  const initial = review?.initial;
   const restored = useRef<VideoReconHandoff>(undefined);
   useEffect(() => {
     if (!initial || initial === restored.current || initial.file !== readyFile || !totalFrames || !videoFps) return;
     restored.current = initial;
+    setRangeSet('manual');
     const { range, transform, crop } = initial;
     const frameAt = (time: number) => timeline?.frameAt(time) ?? Math.round(time * videoFps);
     const start = Math.min(frameAt(range.start), totalFrames - 1);
@@ -1537,10 +1589,7 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
     setTrimEnd(end);
     setImageTransform(transform);
     setExclusions(initial.exclusions ?? []);
-    setCropRect(crop ? {
-      top: crop.y * 100, left: crop.x * 100,
-      right: (1 - crop.x - crop.width) * 100, bottom: (1 - crop.y - crop.height) * 100,
-    } : null);
+    setManualCrop(crop);
     seekToFrame(start);
   }, [initial, readyFile, totalFrames, videoFps, timeline, seekToFrame]);
 
@@ -1841,6 +1890,7 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
       const side = pendingSide;
       pendingFrame = null;
       pendingSide = null;
+      if (side === 'left' || side === 'right') setRangeSet('manual');
       if (side === 'left') setTrimStart(f);
       else if (side === 'right') setTrimEnd(f);
       // playhead/tooltip 走 DOM 直改避免 React re-render (trim 拖动本身要 re-render, 这里也无害)
@@ -1962,19 +2012,6 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
   }, [timeline, active, totalFrames, trimStart, trimEnd, videoFps, seekToFrame, seekToFrameRough, beginDragOverlay, playbackMuted, startPlayback]);
 
   // ── Export logic ──
-  const sourceCrop = useMemo(() => cropRect ? {
-    x: cropRect.left / 100, y: cropRect.top / 100,
-    width: (100 - cropRect.left - cropRect.right) / 100,
-    height: (100 - cropRect.top - cropRect.bottom) / 100,
-  } : undefined, [cropRect]);
-  const selectedRange = useCallback(() => {
-    const duration = timeline?.duration ?? videoRef.current?.duration;
-    const estimatedEnd = endFrame / videoFps;
-    const start = trimStart === 0 ? 0 : (timeline?.timeAt(trimStart) ?? trimStart / videoFps);
-    const end = endFrame === totalFrames && duration && Number.isFinite(duration)
-      ? duration : (timeline?.timeAt(endFrame) ?? estimatedEnd);
-    return end > start ? { start, end } : { start: trimStart / videoFps, end: estimatedEnd };
-  }, [timeline, trimStart, endFrame, totalFrames, videoFps]);
   const handleExport = useCallback(async () => {
     if (!videoFile || !videoSrc || exporting || clipExport.current) return;
     const controller = new AbortController();
@@ -2106,8 +2143,9 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
   const totalMarkTime = totalMarkFrames > 0
     ? frameTime(activeSolve.marks[activeSolve.marks.length - 1].frame) - frameTime(activeSolve.marks[0].frame) : 0;
 
-  const canReconstruct = videoFile && readyFile === videoFile && videoFps > 0 && endFrame > trimStart;
   function toggleSelection(tool: 'crop' | 'exclude') {
+    if (cropMode && wheelCrop) setManualCrop(wheelCrop);
+    setWheelCrop(undefined);
     if (selectionTool === tool) return setSelectionTool(null);
     setFramePlaying(false);
     videoRef.current?.pause();
@@ -2121,7 +2159,8 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
     onReconstruct({
       file: videoFile,
       ...(review && !review.manual && openingFrame ? { openingFrame } : {}),
-      range: selectedRange(),
+      range: review && trimmed && rangeSet === 'auto'
+        ? { ...selectedRange(), autoTrimmed: true } : selectedRange(),
       crop: sourceCrop,
       ...(exclusions.length ? { exclusions } : {}),
       transform: imageTransform,
@@ -2138,6 +2177,7 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
   }
 
   function trimToFrame(side: 'left' | 'right', frame: number) {
+    if (review) setRangeSet('manual');
     const next = side === 'left' ? Math.min(frame, endFrame - 1) : Math.max(frame, trimStart + 1);
     if (side === 'left') setTrimStart(next);
     else setTrimEnd(next);
@@ -2147,13 +2187,13 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
 
   const trimProps = {
     total: totalFrames, start: trimStart, end: endFrame, onTrim: trimToFrame,
+    onTrimDragChange: review ? setTrimming : undefined,
     labels: {
-      start: tr({ zh: '裁剪起点', en: 'Trim start' }),
-      end: tr({ zh: '裁剪终点', en: 'Trim end' }),
+      start: tr({ zh: '片段起点', en: 'Trim start' }),
+      end: tr({ zh: '片段终点', en: 'Trim end' }),
       seek: tr({ zh: '视频进度', en: 'Video position' }),
     },
   };
-  const range = review && canReconstruct && selectedRange();
   const canToggleStrip = !!review && !review.inlineTimeline;
   const stripVisible = canToggleStrip && showReviewStrip;
   const stripLabel = showReviewStrip
@@ -2288,7 +2328,9 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
               {/* Row 1: filename + info (仅有视频时) */}
               {videoSrc && (
                 <div className="fc-toolbar-row1">
-                  <span className="fc-video-label">{videoName}</span>
+                  <span className="fc-video-label" role="status">
+                    {cropMode && order ? tr({ zh: '点选魔方或拖动选框', en: 'Tap a cube or drag to crop' }) : videoName}
+                  </span>
                   {videoFile && (
                     <VideoInfoButton
                       info={{
@@ -2311,8 +2353,9 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
               {/* Row 2: 图像变换 + New/Folder/Export + Shortcuts (New/Folder/Shortcuts 即便没视频也可用) */}
               <div className="fc-toolbar-row2">
                 {!cutting && <VideoImageTools transform={imageTransform} onTransform={setImageTransform} disabled={!videoSrc}
-                  cropping={cropMode} onCrop={() => toggleSelection('crop')} onResetCrop={cropMode && cropRect ? () => {
-                    setCropRect(null);
+                  cropping={cropMode} onCrop={() => toggleSelection('crop')} onResetCrop={(cropMode || order > 0) && sourceCrop ? () => {
+                    setManualCrop(null);
+                    viewport.reset();
                     setSelectionTool(null);
                   } : undefined} />}
                 {review && !review.manual && videoSrc && !mediaFailed && <ExclusionTools
@@ -2445,12 +2488,23 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
                           setExclusions(previous => [...previous, area]);
                           setSelectionTool(null);
                         }} />}
-                    {cropMode && <VideoCropSelection onCancel={() => setSelectionTool(null)} onSelect={({ top, left, bottom, right }) => {
-                      setCropRect({ top: top * 100, left: left * 100, bottom: (1 - bottom) * 100, right: (1 - right) * 100 });
-                      setSelectionTool(null);
-                    }} />}
+                    {cropMode && <VideoCropSelection onCancel={() => setSelectionTool(null)}
+                      selection={order ? wheelCrop ?? sourceCrop : undefined} onAdjust={setWheelCrop}
+                      onPick={order ? (x, y) => {
+                        setManualCrop(pick(x, y, videoAspect ?? 1));
+                        setSelectionTool(null);
+                      } : undefined}
+                      onSelect={({ top, left, bottom, right }) => {
+                        setManualCrop({ x: left, y: top, width: right - left, height: bottom - top });
+                        setSelectionTool(null);
+                      }} />}
                   </div>
                 </div>
+                {preparationLabel && !selectionTool && (
+                  <div className="fc-preparation" data-site-surface="popover">
+                    <LoadingIndicator>{preparationLabel}</LoadingIndicator>
+                  </div>
+                )}
                 {!selectionTool && !mediaFailed && <VideoPlaybackControls key={videoSrc + cutting} filmstrip={cutting || stripVisible ? undefined : filmstrip}
                   trimHandles={range && !exporting && videoFile === reviewFile && <VideoTrimTimeline {...trimProps} rail
                     times={{ start: timecode(range.start), end: timecode(range.end) }} />}
@@ -2518,11 +2572,10 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
             ) : review ? (
               <div className="fc-drop-hint" role="status">{tr({ zh: '读取视频', en: 'Reading video' })}</div>
             ) : (
-              <div className={`fc-drop-hint ${dragging ? 'dragging' : ''}`}>
-                <button type="button" className="fc-drop-upload-btn" onClick={openVideo} aria-label={t('frameCount.video.uploadAria')}>
-                  <IconUpload />
-                </button>
-              </div>
+              <button type="button" className={`fc-drop-hint fc-drop-upload-btn ${dragging ? 'dragging' : ''}`}
+                onClick={openVideo} aria-label={t('frameCount.video.uploadAria')}>
+                <IconUpload />
+              </button>
             )}
             <input ref={fileInputRef} type="file" accept="video/*" className="fc-file-input fc-page-input" onChange={handleFileSelect} />
           </div>
@@ -2536,9 +2589,9 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
         </div>
 
         {review ? active && review.sidebar({
-          disabled: !canReconstruct || videoFile !== reviewFile || !!selectionTool || mediaFailed || exporting,
+          disabled: !canReconstruct || videoFile !== reviewFile || !!scanDuration || locating || !!selectionTool || mediaFailed || exporting,
           trimmed,
-          resetRange: () => { setTrimStart(0); setTrimEnd(0); },
+          resetRange: () => { setRangeSet('manual'); setTrimStart(0); setTrimEnd(0); },
           onBegin: reconstruct,
         }) : cutting ? <CutPanel key={videoSrc} file={readyFile === videoFile ? videoFile : null}
           segments={segments} current={currentCut} history={cuts} edit={edit}

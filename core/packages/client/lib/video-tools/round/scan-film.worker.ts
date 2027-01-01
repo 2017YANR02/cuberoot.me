@@ -10,7 +10,7 @@ self.onmessage = async ({ data }: MessageEvent<ScanJob>) => {
     const source = { file, duration, timeline: await readVideoTimeline(file) };
     const signal = new AbortController().signal;
     const result = data.kind === 'stops'
-      ? await scan(source, signal, time => reply({ time }))
+      ? await scan(source, signal, time => reply({ time }), data.withTurns)
       : await syncTurns(data.plan, source, data.view, data.start, data.stop, signal);
     reply({ result });
   } catch {

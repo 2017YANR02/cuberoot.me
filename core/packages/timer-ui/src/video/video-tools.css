@@ -41,3 +41,22 @@
   box-shadow: 0 0 0 120vmax color-mix(in srgb, black 50%, transparent);
   pointer-events: none;
 }
+
+.video-crop-selection[data-adjustable] {
+  pointer-events: auto;
+  cursor: move;
+}
+.video-crop-selection [data-handle] {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+}
+.video-crop-selection [data-handle]::after {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--background);
+}

@@ -146,7 +146,8 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
     || selection.a6cPenalty !== initialSelection.a6cPenalty
     || selection.issues.length !== initialSelection.issues.length
     || selection.issues.some((issue, i) => issue !== initialSelection.issues[i]);
-  const shouldSave = isClear ? valid : (valid || (selectionChanged && (isUnknown || hasIssues)));
+  const canSaveClear = valid || solve.marks.length === 0;
+  const shouldSave = isClear ? canSaveClear : (valid || (selectionChanged && (isUnknown || hasIssues)));
   useEffect(() => {
     function onSaveMessage(e: MessageEvent) {
       if (e.source !== window.parent || e.origin !== location.origin) return;
@@ -163,7 +164,7 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
   }, [setBusy, t]);
 
   function mark(type: typeof pendingMark) {
-    if (busy || (type === 'review-clear' && !valid)) return;
+    if (busy || (type === 'review-clear' && !canSaveClear)) return;
     setPendingMark(type);
     setError('');
     setBusy(true);
@@ -238,10 +239,10 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
     {attemptMeta ? <AttemptHeading row={attemptMeta.row} competition={attemptMeta.competition} /> : <strong>{label}</strong>}
     <span role={error ? 'alert' : 'status'}>{warning || error || (step?.kind === 'capture' ? step.caption
       : valid ? t('起表 #', 'Start #') + start + t(' 至拍表 #', ' to stop #') + end
-        : isClear && selectionChanged ? t('未标帧，需标出起表和拍表帧后再保存正常', 'Mark start and stop frames before saving as normal')
+        : isClear && !canSaveClear ? t('请检查起表和拍表帧', 'Check the start and stop frames')
         : hasIssues && selectionChanged ? t('未标帧，保存后仅记录判罚', 'No frame marks. Saving records the penalties only')
         : isUnknown && selectionChanged ? t('未标帧，保存后记录为未知', 'No frame marks. Saving records unknown')
-        : t('导入视频，在拍表帧按 M，检查首尾标记', 'Load a video, press M at the stop, then check both marks'))}</span>
+        : null)}</span>
     {busy && <div className="fc-save-progress">
       <LoadingIndicator>{step?.kind === 'capture' ? t('正在截图 ', 'Capturing ') + step.index + '/2'
         : step?.kind === 'upload' ? t('正在上传 ', 'Uploading ') + step.percent + '%'
@@ -251,10 +252,12 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
     </div>}
     {!busy && (warning ? <>
       <button type="button" className="btn-secondary" onClick={() => setWarning('')}>{t('取消', 'Cancel')}</button>
-      <button type="button" className="fc-confirm-clear" disabled={pendingMark === 'review-clear' && !valid} onClick={() => mark(pendingMark)}>
+      <button type="button" className="fc-confirm-clear" disabled={pendingMark === 'review-clear' && !canSaveClear} onClick={() => mark(pendingMark)}>
         {pendingMark === 'review-unknown' ? t('确认未知', 'Confirm unknown') : t('确认正常', 'Confirm normal')}</button>
     </> : <>
       <PenaltySelect value={selection} onChange={setSelection} disabled={busy} />
+      {isClear && canSaveClear && !valid && <button type="button" className="btn-secondary"
+        onClick={() => window.parent.postMessage({ type: 'review-close' }, location.origin)}>{t('返回', 'Back')}</button>}
       <button type="button" className="btn-primary" disabled={busy}
         onClick={() => {
           if (!shouldSave) {
