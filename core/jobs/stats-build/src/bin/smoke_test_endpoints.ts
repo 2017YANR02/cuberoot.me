@@ -15,7 +15,7 @@ const cases: Array<[string, string]> = [
 console.log(`== Testing ${base}/v1/wca/* ==`);
 for (const [name, route] of cases) {
   try {
-    const response = await fetch(base + route, { signal: AbortSignal.timeout(10_000) });
+    const response = await fetch(base + route, { headers: { 'User-Agent': 'CubeRoot/1.0 (wca-check)' }, signal: AbortSignal.timeout(10_000) });
     const body = await response.text();
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${body.slice(0, 80)}`);
     const data = JSON.parse(body) as { rows?: unknown[] };

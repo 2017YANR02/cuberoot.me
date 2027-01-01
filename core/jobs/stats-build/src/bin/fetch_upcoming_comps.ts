@@ -428,7 +428,10 @@ async function fetchWithRetry(url: string, raw = false, timeoutMs = 10_000, opti
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     let text: string;
     try {
-      const headers: Record<string, string> = { 'User-Agent': USER_AGENT, ...options.headers };
+      const headers: Record<string, string> = {
+        ...options.headers,
+        'User-Agent': new URL(url).origin === 'https://api.cuberoot.me' ? 'CubeRoot/1.0 (wca-upcoming)' : USER_AGENT,
+      };
       // 仅对经代理的 WCA 请求带密钥头;cubing.com 等其它 host 直连,不泄露 secret。
       if (WCA_PROXY_SECRET && url.startsWith(WCA_API_BASE)) headers['X-Proxy-Secret'] = WCA_PROXY_SECRET;
       const resp = await fetch(url, {

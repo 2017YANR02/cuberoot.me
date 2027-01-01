@@ -29,7 +29,7 @@ mkdirSync('scripts/.cache', { recursive: true });
 async function load(set: string) {
   const path = `scripts/.cache/${set}.json`;
   if (!existsSync(path)) {
-    const res = await fetch(`https://api.cuberoot.me/v1/alg/sets/3x3/${set}`);
+    const res = await fetch(`https://api.cuberoot.me/v1/alg/sets/3x3/${set}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (scan-precondition)' } });
     if (!res.ok) throw new Error(`拉取 ${set} 失败:${res.status}`);
     writeFileSync(path, await res.text());
   }

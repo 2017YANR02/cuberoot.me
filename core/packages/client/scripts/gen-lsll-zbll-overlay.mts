@@ -80,7 +80,7 @@ let total = 0, mapped = 0;
 const misses: string[] = [];
 
 for (const set of SETS) {
-  const db: { cases: AlgCase[] } = await (await fetch(`${API}/${set}?fresh=${Date.now()}`)).json();
+  const db: { cases: AlgCase[] } = await (await fetch(`${API}/${set}?fresh=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (gen-lsll-zbll-overlay)' } })).json();
   const slugMap = buildCaseSlugMap(db.cases, set);
   total += db.cases.length;
   for (const c of db.cases) {

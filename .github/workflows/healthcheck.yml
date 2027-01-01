@@ -36,7 +36,7 @@ jobs:
           body=$(mktemp)
           trap 'rm -f "$body"' EXIT
           for i in 1 2; do
-            if code=$(curl -sS -m 10 -o "$body" -w '%{http_code}' https://api.cuberoot.me/v1/health); then
+            if code=$(curl -sS --user-agent 'CubeRoot/1.0 (health-check)' -m 10 -o "$body" -w '%{http_code}' https://api.cuberoot.me/v1/health); then
               if [[ "$code" == 200 ]] && jq -es 'length == 1 and .[0].status == "ok" and .[0].db == "connected"' "$body" >/dev/null; then
                 echo "attempt $i OK"
                 exit 0

@@ -7,7 +7,7 @@ import { puzzles } from 'cubing/puzzles';
 const root = resolve(import.meta.dirname, '../../../../..');
 const read = async (path) => JSON.parse(await readFile(resolve(root, path), 'utf8'));
 const get = async (slug) => {
-  const response = await fetch(`https://api.cuberoot.me/v1/alg/sets/2x2/${slug}?fresh=1&t=${Date.now()}`, { cache: 'no-store' });
+  const response = await fetch(`https://api.cuberoot.me/v1/alg/sets/2x2/${slug}?fresh=1&t=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (best2x2-repair-import)' }, cache: 'no-store' });
   if (!response.ok) throw new Error(`GET ${slug}: ${response.status}`);
   return response.json();
 };

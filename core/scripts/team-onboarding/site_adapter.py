@@ -13,6 +13,7 @@ ADMIN_USERS = "/v1/auth/admin/users"
 @contextmanager
 def admin_session(operator, password):
     web = Session("api.cuberoot.me")
+    web.headers["User-Agent"] = "CubeRoot/1.0 (team-onboarding)"
     auth = web.request("POST", "/v1/auth/email/password",
                        {"email": operator, "password": password})
     web.headers["Authorization"] = "Bearer " + auth["token"]

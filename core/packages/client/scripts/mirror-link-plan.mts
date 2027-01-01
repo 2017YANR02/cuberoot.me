@@ -325,7 +325,7 @@ async function load(set: string): Promise<Loaded | null> {
   const cfg = SETS[set] ?? { renorm: 'fr-slot' };
   let data: { cases: AlgCase[] };
   try {
-    const res = await fetch(`https://api.cuberoot.me/v1/alg/sets/3x3/${set}?fresh=${Date.now()}`);
+    const res = await fetch(`https://api.cuberoot.me/v1/alg/sets/3x3/${set}?fresh=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (mirror-link-plan)' } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = await res.json();
   } catch (err) {

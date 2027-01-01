@@ -2,6 +2,7 @@
 // before its shared results cache. Visitor responses must stay private.
 import dns from 'node:dns';
 import { competitionOnlyVerificationEnabled, trafficDefenseEnabled } from '@/lib/traffic-defense';
+import { isDevelopmentLoopback } from '@/lib/competition-gate';
 import { COMPETITION_ACCESS_COOKIE, COMPETITION_SERVICE_HEADER, competitionCookie, createCompetitionProof, verifyCompetitionProof } from '@cuberoot/shared/competition-access';
 import { SITE_READER_HEADERS } from '@/lib/api-base';
 import { isVerifiedGooglebot } from '@cuberoot/shared/googlebot';
@@ -40,7 +41,9 @@ export async function GET(
   const secret = process.env.COMPETITION_ACCESS_SECRET ?? '';
   const userAgent = req.headers.get('user-agent') ?? '';
   const fullProtection = await trafficDefenseEnabled();
-  const scopedProtection = await competitionOnlyVerificationEnabled();
+  // The local /v1/competition-access/check route issues a loopback proof. Do
+  // not apply the production competition-only switch before that flow can run.
+  const scopedProtection = !isDevelopmentLoopback(req) && await competitionOnlyVerificationEnabled();
   const vercel = process.env.VERCEL === '1';
   const trustedIngress = vercel || process.env.NODE_ENV === 'production';
   const caller = new URL(req.url);

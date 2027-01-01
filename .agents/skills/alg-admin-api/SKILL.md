@@ -48,11 +48,11 @@ base = `https://api.cuberoot.me/v1/alg/sets`(prod)。
 
 ```bash
 # 删 case
-curl -X DELETE -H "X-Admin-Key: $KEY" \
+curl --user-agent 'CubeRoot/1.0 (alg-admin)' -X DELETE -H "X-Admin-Key: $KEY" \
   https://api.cuberoot.me/v1/alg/sets/3x3/zbls/cases/6051
 
 # 重排(必须传该 set 全部 case id)
-curl -X PUT -H "X-Admin-Key: $KEY" -H 'Content-Type: application/json' \
+curl --user-agent 'CubeRoot/1.0 (alg-admin)' -X PUT -H "X-Admin-Key: $KEY" -H 'Content-Type: application/json' \
   -d '{"ids":[6049,6053,6055,...]}' \
   https://api.cuberoot.me/v1/alg/sets/3x3/zbls/reorder
 ```

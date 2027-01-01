@@ -254,7 +254,7 @@ async function popupPass(page, url) {
 
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
-  const ctx = await browser.newContext({ locale: ENGLISH ? 'en-US' : undefined });
+  const ctx = await browser.newContext({ userAgent: 'CubeRoot/1.0 (mobile-layout)', locale: ENGLISH ? 'en-US' : undefined });
   await disableWebRTC(ctx);
   const page = await ctx.newPage();
   page.on('pageerror', () => {});

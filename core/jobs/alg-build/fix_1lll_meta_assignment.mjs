@@ -77,7 +77,7 @@ if (!sheetRows) console.log('⚠ 没有 .local-data/phase0/sheet_1lll.json,验�
 // ══ 拉数据 + 算态 ═════════════════════════════════════════════════════════════
 const cases = [];
 for (const [puzzle, set] of SETS) {
-  const r = await fetch(`${API}/${puzzle}/${set}`);
+  const r = await fetch(`${API}/${puzzle}/${set}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-fix-1lll-meta-assignment)' } });
   if (!r.ok) throw new Error(`${puzzle}/${set}:HTTP ${r.status}`);
   for (const c of (await r.json()).cases) if (c.meta?.no != null) cases.push({ ...c, set });
 }

@@ -21,7 +21,7 @@ const go = async (page: Page, path: string): Promise<void> => {
   expect(response?.status()).toBe(200);
 };
 async function check(name: string, browser: Browser, action: (page: Page) => Promise<unknown>, locale = 'zh-CN'): Promise<void> {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale, permissions: ['clipboard-read', 'clipboard-write'] });
+  const context = await browser.newContext({ userAgent: 'CubeRoot/1.0 (puzzle-check)', viewport: { width: 1440, height: 1000 }, locale, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
   const errors: string[] = [];

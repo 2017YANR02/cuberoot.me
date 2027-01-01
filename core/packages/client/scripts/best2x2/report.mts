@@ -58,6 +58,7 @@ if (!OFFLINE) {
       ? JSON.parse(await readFile(resolve(ROOT, SITE_DIR, `site-${slug}.json`), 'utf8'))
       : await (async () => {
         const res = await fetch(`https://api.cuberoot.me/v1/alg/sets/2x2/${slug}`, {
+          headers: { 'User-Agent': 'CubeRoot/1.0 (best2x2-report)' },
           signal: AbortSignal.timeout(15_000),
         });
         if (!res.ok) throw new Error(`站内 ${slug} 拉取失败:HTTP ${res.status}`);

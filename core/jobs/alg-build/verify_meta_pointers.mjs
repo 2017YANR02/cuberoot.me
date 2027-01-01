@@ -49,7 +49,7 @@ const SETS = [['3x3', 'pll'], ['3x3', 'ell'], ['3x3', 'zbll'], ['3x3', '1lll']];
 // ══ 拉数据 ════════════════════════════════════════════════════════════════════
 const cases = [];
 for (const [puzzle, set] of SETS) {
-  const r = await fetch(`${API}/${puzzle}/${set}`);
+  const r = await fetch(`${API}/${puzzle}/${set}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-verify-meta-pointers)' } });
   if (!r.ok) throw new Error(`${puzzle}/${set} 拉不下来:HTTP ${r.status}`);
   const d = await r.json();
   for (const c of d.cases) if (c.meta?.no != null) cases.push({ ...c, set });

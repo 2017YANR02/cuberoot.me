@@ -466,7 +466,7 @@ async function run(set: string): Promise<void> {
   const from = FROM?.replace('{set}', set);
   const file: { cases: AlgCase[] } = from
     ? JSON.parse(readFileSync(from, 'utf8'))
-    : await (await fetch(`${API}/${set}?fresh=${Date.now()}`)).json();
+    : await (await fetch(`${API}/${set}?fresh=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (normalize-slot-to-fr)' } })).json();
   if (from) console.log(`\n[输入] ${from}(本地备份,不是线上)`);
   console.log(`\n${'='.repeat(78)}\n== 3x3/${set} —— ${file.cases.length} 个 case\n${'='.repeat(78)}`);
 
@@ -634,7 +634,7 @@ async function run(set: string): Promise<void> {
         try {
           res = await fetch(`${API}/${set}/cases/${p.c.id}`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json', 'X-Admin-Key': ADMIN_KEY },
+            headers: { 'User-Agent': 'CubeRoot/1.0 (normalize-slot-to-fr)', 'Content-Type': 'application/json', 'X-Admin-Key': ADMIN_KEY },
             body: JSON.stringify(bodyOf(p)),
           });
         } catch (e) {
@@ -660,7 +660,7 @@ async function run(set: string): Promise<void> {
     for (const f of sendFail.slice(0, 20)) console.log(`    失败 ${f}`);
 
     // 回读复核 —— HTTP 200 不等于库里就是那份数据,逐字段比一遍才算落库成功
-    const back: { cases: AlgCase[] } = await (await fetch(`${API}/${set}?fresh=${Date.now()}`)).json();
+    const back: { cases: AlgCase[] } = await (await fetch(`${API}/${set}?fresh=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (normalize-slot-to-fr)' } })).json();
     const byId = new Map(back.cases.map(c => [c.id, c]));
     let verified = 0;
     const drift: string[] = [];

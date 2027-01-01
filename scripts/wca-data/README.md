@@ -4,6 +4,10 @@
 
 Both the search index and the five snapshot probes use `fetchPublicStat` in `common.ts`. It identifies the publisher as `CubeRoot/1.0 (wca-stats)` when reading files back from the public static host. A bare Node request can receive 403 from the crawler filter. Keep the byte checks and rollback behavior intact. Run `node --test scripts/wca-data/release.test.ts` from the repository root to check all six requests offline. The statistics workflow runs this check before the full calculation. See the [first-party request rules](../../docs/operations/observability/traffic-defense.md#自有程序访问本站).
 
+For a read-only public check, run `node scripts/wca-data/check-public.ts` from the repository root with the web client's Playwright and Chromium installed. Append the expected Update Stats run number to detect stale data. The check reads the public manifest, compares the bytes fetched by the personal record interval page with its published digest, and waits for visible table rows. It samples one page and does not publish or recalculate data.
+
+Use this command for manual and AI checks. It shares the publisher's task label in a fresh browser context. Plain curl or default headless Chromium can trigger `403 crawl=bulk` even after successful publication. Check the request log before diagnosing a release failure. Keep real visitors' browser identities unchanged.
+
 The Release body starts with a short Chinese introduction. A marked JSON code block inside a collapsed details section remains the publication manifest. `readReleaseBody` accepts both the original JSON body and this format; both publishers preserve the introduction. Old checkouts that parse the body directly as JSON must pull current scripts before hydration or publication.
 
 `Maintain WCA data Release` runs daily at 09:17 UTC and after the WCA publication workflow completes. Manual dispatch defaults to a dry run. It shares the `deploy-core-production` queue, defers while any data publication is running or waiting, and rechecks the manifest before each deletion. Lookup or validation errors stop cleanup.

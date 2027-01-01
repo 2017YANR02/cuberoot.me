@@ -62,7 +62,7 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader', '--disable-background-timer-throttling'],
 });
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ userAgent: 'CubeRoot/1.0 (hand-render)' });
   const origin = 'http://127.0.0.1:3000';
   await page.route('**/*', (r) => {
     const u = new URL(r.request().url());

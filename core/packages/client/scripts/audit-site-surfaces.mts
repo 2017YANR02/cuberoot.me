@@ -39,7 +39,7 @@ function save() {
 
 const browser = await chromium.launch({ channel: process.env.AUDIT_BROWSER_CHANNEL ?? 'chrome' });
 try {
-  const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme as 'light' | 'dark', locale: 'zh-CN' });
+  const context = await browser.newContext({ userAgent: 'CubeRoot/1.0 (site-check)', viewport: { width, height: 900 }, colorScheme: theme as 'light' | 'dark', locale: 'zh-CN' });
   await context.addInitScript(theme => {
     if (window !== top) return;
     localStorage.setItem('theme', theme);

@@ -169,7 +169,7 @@ function timestamp(steps: Step[], totalMs: number): Array<{ m: string; ts: numbe
 }
 
 async function fetchRecon(id: string): Promise<ReconRow> {
-  const res = await fetch(`${API}/v1/recon/${id}`);
+  const res = await fetch(`${API}/v1/recon/${id}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (recon-to-timer)' } });
   if (!res.ok) throw new Error(`recon ${id}: HTTP ${res.status}`);
   return res.json() as Promise<ReconRow>;
 }

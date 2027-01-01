@@ -17,7 +17,7 @@ if (snapshot.version !== 1 || !Array.isArray(snapshot.fixtures) || snapshot.fixt
 for (const fixture of snapshot.fixtures) {
   const response = await fetch(`${BASE}/${fixture.id}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key },
+    headers: { 'User-Agent': 'CubeRoot/1.0 (import-recon-ground-truth)', 'Content-Type': 'application/json', 'X-Admin-Key': key },
     body: JSON.stringify({
       status: 'confirmed',
       replay: fixture.replay,

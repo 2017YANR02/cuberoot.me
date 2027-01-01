@@ -112,7 +112,7 @@ const report = { changed: [], skipped: [], stillBroken: [], perSet: [] };
 const sqlUpdates = [];
 
 for (const set of LL_SETS) {
-  const res = await fetch(`${API}/${set}`);
+  const res = await fetch(`${API}/${set}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-canonicalize-ll-algs)' } });
   if (!res.ok) throw new Error(`${set}: HTTP ${res.status}`);
   const { cases } = await res.json();
   const row = { set, cases: cases.length, algs: 0, 'y→U': 0, '补收尾AUF': 0, '跳过': 0, '无需改': 0 };

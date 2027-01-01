@@ -106,7 +106,7 @@ const browser = await chromium.launch({ channel: process.env.AUDIT_BROWSER_CHANN
 const results: { fixture: string; mode: string; issues: string[]; blur?: string }[] = [];
 try {
   for (const mode of modes) {
-    const context = await browser.newContext({ viewport: { width: mode.width, height: 1000 }, colorScheme: mode.os, locale: 'zh-CN' });
+    const context = await browser.newContext({ userAgent: 'CubeRoot/1.0 (glass-check)', viewport: { width: mode.width, height: 1000 }, colorScheme: mode.os, locale: 'zh-CN' });
     await context.addInitScript(({ theme, image }) => {
       if (window !== window.top) return;
       localStorage.setItem('theme', theme);

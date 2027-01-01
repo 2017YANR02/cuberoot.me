@@ -12,7 +12,7 @@ if (apply && (!process.env.ADMIN_API_KEY || !process.env.ALG_API_BASE)) {
 }
 for (const key of MIRROR_ALG_SYNC_SETS) {
   const url = `${base}/v1/alg/sets/${key}`;
-  const response = await fetch(url, { cache: 'no-store' });
+  const response = await fetch(url, { headers: { 'User-Agent': 'CubeRoot/1.0 (backfill-mirror-algs)' }, cache: 'no-store' });
   if (!response.ok) throw new Error(`${key}: GET ${response.status}`);
   const { cases } = await response.json() as { cases: AlgCase[] };
   const byId = new Map(cases.map(c => [c.id, c]));
@@ -55,7 +55,7 @@ for (const key of MIRROR_ALG_SYNC_SETS) {
   if (apply) {
     // Complete current link map; unchanged links also trigger regeneration.
     const saved = await fetch(`${url}/mirror-links`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': process.env.ADMIN_API_KEY! },
+      method: 'PUT', headers: { 'User-Agent': 'CubeRoot/1.0 (backfill-mirror-algs)', 'Content-Type': 'application/json', 'X-Admin-Key': process.env.ADMIN_API_KEY! },
       body: JSON.stringify({ links }),
     });
     if (!saved.ok) throw new Error(`${key}: sync failed (${saved.status})`);

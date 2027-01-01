@@ -817,7 +817,7 @@ async function main() {
     sites = JSON.parse(await fs.readFile(inputFile, 'utf8'));
   } else {
     console.log(`Fetching sites from ${API_URL} ...`);
-    const res = await fetch(API_URL);
+    const res = await fetch(API_URL, { headers: { 'User-Agent': 'CubeRoot/1.0 (site-icons)' } });
     if (!res.ok) throw new Error(`API returned ${res.status}`);
     sites = (await res.json()) as SiteRecord[];
   }

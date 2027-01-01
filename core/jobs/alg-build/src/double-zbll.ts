@@ -50,7 +50,7 @@ function memory() {
 try {
   const sourcePath = resolve(work, 'source.json');
   if (!existsSync(sourcePath)) {
-    const response = await fetch('https://api.cuberoot.me/v1/alg/sets/3x3/zbll');
+    const response = await fetch('https://api.cuberoot.me/v1/alg/sets/3x3/zbll', { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-double-zbll)' } });
     if (!response.ok) fail(`ZBLL source HTTP ${response.status}`);
     atomic(sourcePath, await response.text());
   }

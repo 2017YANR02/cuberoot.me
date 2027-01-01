@@ -78,6 +78,7 @@ async function seedTimer(page, language) {
 async function renderLanguage(browser, language) {
   const isChinese = language === 'zh';
   const context = await browser.newContext({
+    userAgent: 'CubeRoot/1.0 (timer-pdf)',
     locale: isChinese ? 'zh-CN' : 'en-US',
     timezoneId: 'America/Los_Angeles',
     viewport: { width: 1280, height: 900 },

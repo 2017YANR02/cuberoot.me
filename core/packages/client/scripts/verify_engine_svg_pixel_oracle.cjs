@@ -143,7 +143,7 @@ async function measure({ S, tol }) {
 
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath: CHROME });
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+  const ctx = await browser.newContext({ userAgent: 'CubeRoot/1.0 (svg-check)', viewport: { width: 1400, height: 1000 } });
   await disableWebRTC(ctx);
   // 图像面板默认折叠;持久化偏好钉成展开(SimPage 读 localStorage['sim.panel.image'])。
   await ctx.addInitScript(() => { try { localStorage.setItem('sim.panel.image', '1'); } catch { /* private */ } });

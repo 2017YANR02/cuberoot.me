@@ -47,7 +47,7 @@ ALIYUN_SMS_TEMPLATE_CODE=SMS_511315001
 
 改完 `ssh root@cuberoot 'cd /root/core-api && pm2 reload core-api --update-env'`,**不需要重新部署**。备份在 `.env.bak-smsadd`。
 
-生效验证:`curl -s https://api.cuberoot.me/v1/auth/providers` 看 `phone` 是否为 `true`。
+生效验证:`curl --user-agent 'CubeRoot/1.0 (auth-check)' -s https://api.cuberoot.me/v1/auth/providers` 看 `phone` 是否为 `true`。
 
 ## 阿里云侧资源(申请时的坑)
 

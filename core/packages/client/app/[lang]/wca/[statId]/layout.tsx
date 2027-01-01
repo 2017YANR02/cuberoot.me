@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { metadataFromEntry } from '@/lib/page-meta';
+import { SITE_READER_HEADERS } from '@/lib/api-base';
 import { statsUrl } from '@/lib/stats-base';
 import { isWcaStatPage } from '@cuberoot/shared/wca-stat-catalog';
 
@@ -17,6 +18,7 @@ async function findStat(id: string): Promise<{ stat: StatEntry; group: StatGroup
   if (!isWcaStatPage(id)) return null;
   try {
     const res = await fetch(statsUrl('/stats/index.json'), {
+      headers: SITE_READER_HEADERS,
       next: { revalidate: REVALIDATE, tags: ['wca-stats-index'] },
     });
     if (!res.ok) return null;

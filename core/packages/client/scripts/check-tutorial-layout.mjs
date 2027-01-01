@@ -118,8 +118,11 @@ const browser = useWebKit ? await webkit.launch() : await chromium.launch({
   args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 
+const userAgent = 'CubeRoot/1.0 (tutorial-check)';
+
 async function openPage(language = 'zh') {
   const surface = await browser.newPage({
+    userAgent,
     viewport: { width: 1280, height: 850 },
     reducedMotion: 'reduce',
     locale: language === 'en' ? 'en-US' : 'zh-CN',
@@ -607,7 +610,7 @@ async function continueQuestion(view, step, touch = false) {
 }
 
 async function checkInteractiveAnimations() {
-  const preview = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+  const preview = await browser.newPage({ userAgent, viewport: { width: 1280, height: 850 } });
   try {
     await preview.clock.install();
     await preview.goto(origin + route + '?step=white-orange-blue');
@@ -693,7 +696,7 @@ async function checkInteractiveAnimations() {
 }
 
 async function checkTouchRotation() {
-  const touchPage = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true,
+  const touchPage = await browser.newPage({ userAgent, viewport: { width: 390, height: 844 }, hasTouch: true,
     isMobile: true, deviceScaleFactor: 3, reducedMotion: 'reduce' });
   try {
     await touchPage.goto(origin + route + '?step=white-orange-blue');

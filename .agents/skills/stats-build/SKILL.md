@@ -76,6 +76,10 @@ Get-Service | Where-Object Name -match mysql  # 服务状态
 
 **写 bin/ SQL 前先 grep 表名是否在 `core/database.ts` REQUIRED_TABLES 里** —— CI 只导白名单内的表，本地全量 dump 跑得通 ≠ CI 通过，已被 `result_values`(根本没这表)和 `eligible_country_iso2s_for_championship`(漏白)各坑一次。
 
+## 发布后复查
+
+在仓库根目录运行 `node scripts/wca-data/check-public.ts`，核对指定批次时在末尾加上 Update Stats 运行编号。该命令使用自有任务标识，读取公网清单并抽查一个榜单的实际显示。不要用默认 curl 或无头浏览器的 403 判断发布失败。详见[统计发布说明](../../../scripts/wca-data/README.md)。
+
 ## 验证新 stat
 
 1. 本地跑 `npx tsx src/bin/compute.ts <stat_name>` 检查输出 JSON 结构

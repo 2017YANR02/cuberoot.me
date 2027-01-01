@@ -16,3 +16,10 @@ jobs:
       - run: node --test scripts/local-artifacts/check.test.mjs
       - name: Verify documentation links and migration targets
         run: node scripts/check-documentation.mjs
+      - name: Check first-party request labels
+        run: |
+          # This job has a full checkout but does not install the web workspace.
+          npm install --prefix "$RUNNER_TEMP/request-check" --no-audit --no-fund --ignore-scripts --no-save typescript@5.9.3
+          export NODE_PATH="$RUNNER_TEMP/request-check/node_modules"
+          node --test scripts/check-site-requests.test.mjs
+          node scripts/check-site-requests.mjs

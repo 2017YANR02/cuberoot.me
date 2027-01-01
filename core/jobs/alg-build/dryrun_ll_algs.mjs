@@ -48,7 +48,7 @@ const stripLead = (alg) => alg.replace(/^(?:\s*[yU]\d*'?(?=\s|$))+\s*/, '');
 // ── 1. 抓生产现状
 const before = new Map();
 for (const set of LL_SETS) {
-  const { cases } = await (await fetch(`${API}/${set}`)).json();
+  const { cases } = await (await fetch(`${API}/${set}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-dryrun-ll-algs)' } })).json();
   for (const c of cases) before.set(c.id, { set, name: c.name, setup: c.setup, algs: c.algs });
 }
 console.log(`生产现状:${before.size} 个 case`);

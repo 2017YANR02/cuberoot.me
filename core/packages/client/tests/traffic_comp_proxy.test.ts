@@ -23,6 +23,18 @@ describe('competition proxy query budget', () => {
     expect((await request()).status).toBe(200);
     expect(upstream).toHaveBeenCalledTimes(1);
   });
+  it('lets the loopback verification route handle production competition-only mode', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.mocked(trafficDefenseEnabled).mockResolvedValue(false);
+    vi.mocked(competitionOnlyVerificationEnabled).mockResolvedValue(true);
+    const upstream = vi.fn(async () => Response.json({ events: [] }));
+    vi.stubGlobal('fetch', upstream);
+    const response = await GET(new Request('http://localhost:3000/api/comp/TestComp2026', {
+      headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
+    }), { params: Promise.resolve({ slug: 'TestComp2026' }) });
+    expect(response.status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
   it('distinguishes a local proxy timeout from an upstream failure without retrying either', async () => {
     vi.mocked(trafficDefenseEnabled).mockResolvedValue(false);
     const upstream = vi.fn()

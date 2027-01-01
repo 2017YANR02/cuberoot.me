@@ -7,7 +7,16 @@
 - 服务端主动读取本站公开数据时，网页端复用 `core/packages/client/lib/api-base.ts` 的 `SITE_READER_HEADERS`，API 端复用 `core/apps/api/src/utils/site_reader.ts` 的同名常量。独立任务使用 `User-Agent: CubeRoot/1.0 (任务名)`，名称用固定的小写英文和短横线。例如 `wca-stats` 校验统计发布，`dev-preview` 负责开发预览，`remote-access` 负责远程连接。不要把凭据、账号、设备名或用户输入放入标识。
 - 此标识公开且可伪造，只用于识别调用方和查日志。不得仅凭标识授予权限、豁免限流或跳过验证码。涉及账号、后台和服务间操作，照常校验会话、令牌或签名。登录、注册、验证码使用各自的频率限制，不能因为浏览公开资料触发限制就连带封锁这些入口。
 - 浏览器自己发出的请求保留浏览器标识。代转访客的比赛验证或恢复会话等与浏览器绑定的请求，保留绑定时的原始标识。不要把外部请求统一改写成自有程序，也不要整体放行 `node`、`curl`、服务器 IP 或整个 API。
+- localhost 开发代理不能直接套用线上 `competitionOnlyUntil`。本地 `/v1/competition-access/check` 会先签发回环凭证，再由比赛代理把凭证转发到 API。新增服务端标识时，必须保留这条本地验证流程，并覆盖无凭证、验证后重试和线上保护状态三种情况。
 - 排查时先按时间、域名、路径、标识和拦截原因核对日志与任务记录。单凭 `node` 或 `CubeRoot` 不能判断来源。修调用端时同时检查第二阶段校验、重试和已安装的任务副本。更新脚本后再核对实际运行版本及日志，避免旧副本继续发出匿名请求。
+
+临时命令和 AI 复查也遵守相同约定。只读检查可用 `curl --user-agent 'CubeRoot/1.0 (site-check)' -fsS https://api.cuberoot.me/v1/health`。检查 WCA 统计用 `node scripts/wca-data/check-public.ts`，需要核对批次时追加运行编号。
+
+独立的 Playwright 桌面检查优先用 [headless.mjs](../../../core/packages/client/scripts/headless.mjs) 的 `withPage`。自行创建浏览器上下文时传入 `userAgent: 'CubeRoot/1.0 (site-check)'`，让页面、后续接口及静态资源都有标识。localhost 页面也可能访问线上接口。真实登录、验证码转发、设备模拟和专门测试匿名拦截的请求保留各自原貌。不要把登录凭据加入标识或给其他站点统一设置请求头。
+
+CI 在主分支推送和拉取请求中使用[自有请求检查器](../../../scripts/check-site-requests.mjs)检查常见遗漏。本地可在仓库根目录运行 `node scripts/check-site-requests.mjs`。临时命令、运行时拼接的地址、外部脚本和已安装的旧副本仍需单独核对。
+
+更换执行机器或更新后台任务时，在对应机器用 `launchctl print` 核对启动项实际加载的入口和最后退出码。开发预览可能从独立目录加载，远程连接使用[单独打包的脚本](../remote-access-enrollment.md)，轨迹影片使用[固定版本的节点副本](../../../core/jobs/trail-film/README.md)。按各自安装规则更新，保留原有授权与停用状态。至少核对一次后续请求的路径、标识和状态码。
 
 修改规则时在本地同时验证正常浏览、自有任务和未授权采集。阿里云入口运行 `node ops/nginx/scanner-ban.integration.ts`（需要带 Lua 的 Nginx），Vercel 运行 `node --test ops/vercel-ban-relay/relay.test.mjs`。两端都要覆盖混入未获准机器人名称的请求。入口放行后还需由业务服务核验身份。统计校验的离线检查见 [WCA 发布说明](../../../scripts/wca-data/README.md)。
 

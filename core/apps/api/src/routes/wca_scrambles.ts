@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { FAMILY_333, getStepsLayout, sampleDifficulty, sampleWcaReserve, type StepsLayout } from '../utils/wca-difficulty-index.js';
 import { query } from '../db/connection.js';
+import { SITE_READER_HEADERS } from '../utils/site_reader.js';
 
 /**
  * /v1/wca/scrambles — WCA 官方比赛打乱。两条路径共用全量镜像表 wca_scrambles
@@ -349,7 +350,7 @@ wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
         c.header('Cache-Control', 'no-store');
         try {
           const upstream = await fetch('https://api.cuberoot.me/v1/wca/scrambles/random?' + params, {
-            credentials: 'omit', redirect: 'error',
+            headers: SITE_READER_HEADERS, credentials: 'omit', redirect: 'error',
             signal: AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(10_000)]),
           });
           const data = await upstream.json() as { event?: string; scrambles?: unknown[]; error?: string };

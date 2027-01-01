@@ -62,7 +62,7 @@ function fmt(ms) {
 
 async function timedFetch(url, signal) {
   const t0 = performance.now();
-  const res = await fetch(url, { signal });
+  const res = await fetch(url, { headers: { 'User-Agent': 'CubeRoot/1.0 (scramble-bench)' }, signal });
   const body = await res.text();
   const t1 = performance.now();
   return { ok: res.ok, status: res.status, body, ms: t1 - t0 };
@@ -126,7 +126,7 @@ async function suiteBatch() {
   let firstScrambleMs = null;
   const scrambleMs = [];
   try {
-    const res = await fetch(url, { signal: ctrl.signal });
+    const res = await fetch(url, { headers: { 'User-Agent': 'CubeRoot/1.0 (scramble-bench)' }, signal: ctrl.signal });
     ttfbHeaders = performance.now() - t0;
     if (res.status === 404) {
       clearTimeout(tm);

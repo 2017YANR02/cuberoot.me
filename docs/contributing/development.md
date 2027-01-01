@@ -40,7 +40,7 @@ Mac mini 复用既有常驻 FRP；MacBook Pro 的 preview runner 管理独立 SS
 
 - **代码量统计（维护者要求，2026-10-22）**：用户说“统计代码量”“看看代码统计”等时，AI 直接运行 `cloc` 并汇总结果，不只提供命令让用户自行执行。默认在仓库根目录用 `cloc --vcs=git` 统计 Git 跟踪文件的当前本地内容，按需补充语言和主要模块统计；明确区分代码、注释、空行，以及数据、资源、第三方和生成内容，不把总行数称为自研代码量。维护者 Mac 已通过 Homebrew 安装 cloc；换环境先检查可用性。
 
-新增或修改服务端、定时任务和发布脚本对本站的请求，先读[自有程序访问本站](../operations/observability/traffic-defense.md#自有程序访问本站)。请求须带可识别的程序标识，保留原有鉴权和频率限制。涉及浏览器绑定校验时保留原始访客标识。
+访问自有网站前先读[自有程序访问本站](../operations/observability/traffic-defense.md#自有程序访问本站)，包括手动复查、AI 临时命令、Playwright、服务端和定时任务。仓库根目录运行 `node scripts/check-site-requests.mjs` 检查常见遗漏。
 
 流量异常排查先读 [`docs/operations/observability/traffic-monitor.md`](../operations/observability/traffic-monitor.md) 与 [`docs/operations/observability/traffic-defense.md`](../operations/observability/traffic-defense.md)（当前防护、费用保护、暂停及恢复步骤），2026-09-22 `/zh/calc` 峰值的证据见 [`docs/operations/history/traffic-incident-2026-09-22.md`](../operations/history/traffic-incident-2026-09-22.md)。先核对报表的 `coverage`：自动来源分析目前只覆盖自有服务器 nginx；Vercel 请求在现有 Firewall 和 Logs 中按时间与路径核查。Analytics 是浏览器事件，自有线路也可能上报，不能等同于 Vercel 页面线路；停用时不得为了监控自行重新开启。User-Agent 和浏览器名称不能证明是真人；不要把 nginx 请求数当作全站访客数，也不要为监控启用额外收费项。
 

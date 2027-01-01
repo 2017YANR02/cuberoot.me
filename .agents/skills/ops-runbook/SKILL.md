@@ -11,7 +11,7 @@ description: "Use when adding or editing ops commands or prompt templates on `/d
 
 ```bash
 KEY=$(grep -oP 'ADMIN_API_KEY\*\* \| `\K[^`]+' D:/cube/cuberoot.me/.password.md)
-curl -X POST -H "X-Admin-Key: $KEY" -H 'Content-Type: application/json' \
+curl --user-agent 'CubeRoot/1.0 (ops-admin)' -X POST -H "X-Admin-Key: $KEY" -H 'Content-Type: application/json' \
   https://api.cuberoot.me/v1/ops/commands \
   -d '{
     "id": "unique-kebab",

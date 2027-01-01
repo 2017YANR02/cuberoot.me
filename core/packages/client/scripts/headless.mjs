@@ -1,14 +1,13 @@
 /**
- * Shared headless chromium setup for all ad-hoc playwright scripts.
+ * Shared headless Chromium setup for isolated CubeRoot website checks.
  *
- * Bakes in the same init script the MCP playwright browser uses
- * (`~/.codex/playwright-mcp-init.js` ),
- * so behavior matches between MCP and standalone runs.
+ * Use a separate browser context for each check. Keep the optional legacy
+ * Windows init script when installed. Do not attach to a visitor session.
  *
  * Usage — concise (auto teardown):
  *   import { withPage } from '../scripts/headless.mjs';
  *   await withPage(async (page) => {
- *     await page.goto('https://example.com/');
+ *     await page.goto('http://localhost:3000/zh');
  *     await page.screenshot({ path: '.tmp/png/foo.png', fullPage: true });
  *   });
  *
@@ -19,6 +18,7 @@
  *   await browser.close();
  */
 
+import { existsSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 const INIT_SCRIPT = 'C:/Users/CubeRoot/.codex/playwright-mcp-init.js';
@@ -51,8 +51,11 @@ export async function withPage(fn, opts = {}) {
  */
 export async function openHeadless(opts = {}) {
   const browser = await chromium.launch(opts.launchOptions);
-  const context = await browser.newContext(opts.contextOptions);
-  await context.addInitScript({ path: INIT_SCRIPT });
+  const context = await browser.newContext({
+    userAgent: 'CubeRoot/1.0 (site-check)',
+    ...opts.contextOptions,
+  });
+  if (existsSync(INIT_SCRIPT)) await context.addInitScript({ path: INIT_SCRIPT });
   const page = await context.newPage();
   await page.setViewportSize(opts.viewport ?? DEFAULT_VIEWPORT);
   return { browser, context, page };

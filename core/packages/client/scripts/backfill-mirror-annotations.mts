@@ -33,7 +33,7 @@ const canonical = (value: unknown): string => JSON.stringify(value, (key, v) =>
 async function read<T>(url: string): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     let res: Response;
-    try { res = await fetch(`${url}?_=${Date.now()}`, { cache: 'no-store' }); }
+    try { res = await fetch(`${url}?_=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (backfill-mirror-annotations)' }, cache: 'no-store' }); }
     catch (error) {
       if (attempt >= 2) throw error;
       await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
@@ -109,7 +109,7 @@ for (const set of sets) {
       if (canonical(current) === canonical(c)) continue; // A newer server may already have synced this partner.
       if (canonical(current) !== canonical(old)) throw new Error(`case ${c.id} changed since planning; rerun`);
       const res = await fetch(`${url}/cases/${c.id}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': process.env.ADMIN_API_KEY! },
+        method: 'PUT', headers: { 'User-Agent': 'CubeRoot/1.0 (backfill-mirror-annotations)', 'Content-Type': 'application/json', 'X-Admin-Key': process.env.ADMIN_API_KEY! },
         body: JSON.stringify({ caseName: c.name, subgroup: c.subgroup, setup: c.setup,
           standard: c.standard ?? null, sticker: c.sticker, algs: c.algs,
           oriNames: c.oriNames ?? null, trainerKey: c.trainerKey ?? null }),

@@ -319,7 +319,7 @@ function verify(p: Plan, ctx: Ctx, set: string): string[] {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function loadSet(set: string): Promise<AlgCase[]> {
-  const r = await fetch(`${API}/${set}?fresh=${Date.now()}`);
+  const r = await fetch(`${API}/${set}?fresh=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (auf-align-f2l)' } });
   if (!r.ok) throw new Error(`GET ${set} → ${r.status}`);
   return (await r.json()).cases as AlgCase[];
 }
@@ -458,7 +458,7 @@ async function run(set: string, ctx: Ctx): Promise<void> {
       try {
         const r = await fetch(`${API}/${set}/cases/${p.c.id}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': ADMIN_KEY },
+          headers: { 'User-Agent': 'CubeRoot/1.0 (auf-align-f2l)', 'Content-Type': 'application/json', 'X-Admin-Key': ADMIN_KEY },
           body: JSON.stringify(body),
         });
         if (r.status === 429) { console.log('  429,等一个窗口…'); await sleep(RATE_WINDOW_MS); continue; }

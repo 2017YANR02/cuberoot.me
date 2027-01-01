@@ -9,11 +9,13 @@ export const TAG = 'wca-data-latest';
 export const FILES = ['nemesizer/persons.bin.gz', 'nemesizer/ranks.bin.gz', 'nemesizer/counts.bin.gz', 'nemesizer/meta.json', 'persons_search.json.gz'] as const;
 export const MAX_ARCHIVE = 128 * 1024 * 1024;
 
-// Both publishers copy this module to the server. This public label identifies
-// the caller in access logs, and grants no credentials or rate-limit exemption.
+// Shared by both publishers and the independent, read-only browser check.
+// This public label grants no credentials or rate-limit exemption.
+export const WCA_STATS_USER_AGENT = 'CubeRoot/1.0 (wca-stats)';
+
 export function fetchPublicStat(path: string, version: 'wca' | 'snapshot', digest: string) {
   return fetch(`https://static.cuberoot.me/stats/${path}?${version}=${digest}`, {
-    headers: { 'User-Agent': 'CubeRoot/1.0 (wca-stats)' },
+    headers: { 'User-Agent': WCA_STATS_USER_AGENT },
     redirect: 'error',
     signal: AbortSignal.timeout(45_000),
   });

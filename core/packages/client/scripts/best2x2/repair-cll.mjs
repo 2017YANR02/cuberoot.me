@@ -14,7 +14,7 @@ const original = await read('.local-data/best2x2/site-cll.json');
 const imported = (await read('.local-data/best2x2/import.json')).sets.find((s) => s.slug === 'cll');
 const url = 'https://api.cuberoot.me/v1/alg/sets/2x2/cll';
 const get = async () => {
-  const r = await fetch(`${url}?fresh=1&t=${Date.now()}`, { cache: 'no-store' });
+  const r = await fetch(`${url}?fresh=1&t=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (best2x2-repair-cll)' }, cache: 'no-store' });
   if (!r.ok) throw new Error(`GET ${r.status}`);
   return r.json();
 };
@@ -90,7 +90,7 @@ async function applyPlan({ before, updates }, artifact) {
     }
     for (let attempt = 0; ; attempt++) {
       const r = await fetch(`${url}/cases/${update.id}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': process.env.ADMIN_API_KEY },
+        method: 'PUT', headers: { 'User-Agent': 'CubeRoot/1.0 (best2x2-repair-cll)', 'Content-Type': 'application/json', 'X-Admin-Key': process.env.ADMIN_API_KEY },
         body: JSON.stringify(update.body),
       });
       if (r.ok) break;

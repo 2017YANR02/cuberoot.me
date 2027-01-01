@@ -103,7 +103,7 @@ async function competitionOnly(mode: string, apply: boolean) {
       for (let attempt = 0; attempt < 5; attempt++) {
         try {
           const response = await fetch('https://api.cuberoot.me/v1/traffic-defense', {
-            cache: 'no-store', headers: { Connection: 'close' }, signal: AbortSignal.timeout(3000),
+            cache: 'no-store', headers: { 'User-Agent': 'CubeRoot/1.0 (traffic-check)', Connection: 'close' }, signal: AbortSignal.timeout(3000),
           });
           if (response.ok && (await response.json()).competitionOnlyUntil === competitionOnlyUntil) { confirmed = true; break; }
         } catch { /* Retry during worker reload. */ }
@@ -220,7 +220,7 @@ export async function run(mode: string, apply: boolean) {
     for (let attempt = 0; attempt < 10; attempt++) {
       try {
         const response = await fetch('https://api.cuberoot.me/v1/traffic-defense', {
-          cache: 'no-store', headers: { Connection: 'close' }, signal: AbortSignal.timeout(3000),
+          cache: 'no-store', headers: { 'User-Agent': 'CubeRoot/1.0 (traffic-check)', Connection: 'close' }, signal: AbortSignal.timeout(3000),
         });
         if (response.ok && (await response.json()).enabled === Number(enabled)) { confirmed = true; break; }
       } catch { /* A short reload interruption is retryable; a persistent failure rolls back. */ }

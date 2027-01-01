@@ -98,7 +98,7 @@ function* oneTokenEdits(alg) {
 }
 
 const sets = {};
-for (const s of ['pll', 'ollcp', '1lll']) sets[s] = (await (await fetch(`${API}/${s}`)).json()).cases;
+for (const s of ['pll', 'ollcp', '1lll']) sets[s] = (await (await fetch(`${API}/${s}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-fix-bad-ll-cases)' } })).json()).cases;
 
 const fixes = [];  // { set, id, name, setup?, algs?, why }
 const fail = [];

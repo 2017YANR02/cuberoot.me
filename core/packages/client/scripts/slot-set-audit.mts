@@ -61,7 +61,7 @@ const summary: string[] = [];
 for (const set of sets) {
   let data: { cases: Case[] };
   try {
-    const res = await fetch(`https://api.cuberoot.me/v1/alg/sets/3x3/${set}`);
+    const res = await fetch(`https://api.cuberoot.me/v1/alg/sets/3x3/${set}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (slot-set-audit)' } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = await res.json();
   } catch (err) {

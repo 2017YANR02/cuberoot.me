@@ -41,8 +41,11 @@ describe('website frontend is Next-only', () => {
       'node ../../scripts/next-dev.mts',
     ]);
     const launcher = readFileSync(new URL('../../../scripts/next-dev.mts', import.meta.url), 'utf8');
-    expect(launcher).toContain("require.resolve('next/dist/bin/next')");
-    expect(launcher).toContain("[nextBin, 'dev',");
+    const runner = launcher.match(/from '([.][.]\/vendor\/app-foundation\/next-dev-[\d.]+\.mts)'/)?.[1];
+    expect(runner).toBeDefined();
+    const shared = readFileSync(new URL(`../../../scripts/${runner}`, import.meta.url), 'utf8');
+    expect(shared).toContain('require.resolve("next/dist/bin/next")');
+    expect(shared).toContain('[nextBin, "dev",');
     expect(pkg.scripts?.build).toContain('next build');
     expect(pkg.scripts?.start).toContain('next start');
   });

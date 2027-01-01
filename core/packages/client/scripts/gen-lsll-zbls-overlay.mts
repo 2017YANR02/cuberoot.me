@@ -75,7 +75,7 @@ function keyOfSetup(setup: string): string | null {
   return null;
 }
 
-const db: { cases: AlgCase[] } = await (await fetch(`${API}?fresh=${Date.now()}`)).json();
+const db: { cases: AlgCase[] } = await (await fetch(`${API}?fresh=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (gen-lsll-zbls-overlay)' } })).json();
 const slugMap = buildCaseSlugMap(db.cases, 'zbls');
 
 const overlay: Record<string, { name: string; subgroup: string; slug: string; algCount: number }[]> = {};

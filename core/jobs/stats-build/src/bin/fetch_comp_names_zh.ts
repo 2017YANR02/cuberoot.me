@@ -68,7 +68,9 @@ async function fetchUrl(url: string, raw = false): Promise<string | unknown> {
       // 经代理走服务器出口(被 WCA 限带宽)时 CN list 可能慢,15s 偏紧 → 90s。
       const t = setTimeout(() => ctrl.abort(), 90 * 1000);
       try {
-        const headers: Record<string, string> = { 'User-Agent': USER_AGENT };
+        const headers: Record<string, string> = {
+          'User-Agent': new URL(url).origin === 'https://api.cuberoot.me' ? 'CubeRoot/1.0 (wca-names)' : USER_AGENT,
+        };
         // 仅对经代理的 WCA 请求带密钥头;cubing.com 等其它 host 直连,不泄露 secret。
         if (WCA_PROXY_SECRET && url.startsWith(WCA_API_BASE)) headers['X-Proxy-Secret'] = WCA_PROXY_SECRET;
         const resp = await fetch(url, {

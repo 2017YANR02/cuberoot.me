@@ -8,7 +8,7 @@ type Probe = Window & { __simWorld?: World; failedWorld?: World; injectFailure?:
 const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome' });
 try {
   for (const fault of ['webgl', 'observer']) {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ userAgent: 'CubeRoot/1.0 (sim-check)' });
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(mode => {

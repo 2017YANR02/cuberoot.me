@@ -15,14 +15,14 @@ const checks: { name: string; status: 'passed' | 'failed' | 'skipped'; detail?: 
 const errors: { url: string; error: string }[] = [];
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 for (let attempt = 0; ; attempt++) {
-  try { if ((await fetch(base, { signal: AbortSignal.timeout(20_000) })).ok) break; } catch { /* dev startup */ }
+  try { if ((await fetch(base, { headers: { 'User-Agent': 'CubeRoot/1.0 (radio-check)' }, signal: AbortSignal.timeout(20_000) })).ok) break; } catch { /* dev startup */ }
   if (attempt >= 30) throw new Error(`Browser target did not become ready: ${base}`);
   await pause(2000);
 }
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const contexts: BrowserContext[] = [];
 async function context(noWebGL = false) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1100 }, locale: 'en-US', permissions: ['clipboard-read', 'clipboard-write'], acceptDownloads: true });
+  const ctx = await browser.newContext({ userAgent: 'CubeRoot/1.0 (radio-check)', viewport: { width: 1440, height: 1100 }, locale: 'en-US', permissions: ['clipboard-read', 'clipboard-write'], acceptDownloads: true });
   contexts.push(ctx);
   if (noWebGL) await ctx.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext;
