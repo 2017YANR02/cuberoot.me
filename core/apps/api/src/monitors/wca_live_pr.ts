@@ -24,7 +24,7 @@ import { startPoller } from './poll.js';
 import { enrichName } from './names.js';
 import { formatRecords } from '../routes/wca_format.js';
 import type { RecordEvent } from '../utils/record_format.js';
-import { extractInferredRecords, resolveRecordResult, type InferredRecord } from '../routes/cubing_live.js';
+import { extractInferredRecords, recentWebsitePrs, resolveRecordResult, type InferredRecord } from '../routes/cubing_live.js';
 
 const MONITOR: MonitorId = 'wca_live_pr';
 const WCA_LIVE_API = 'https://live.worldcubeassociation.org/api';
@@ -301,7 +301,9 @@ export async function toFormatEvent(c: Candidate): Promise<RecordEvent> {
     tied: c.tied || destination?.tied,
     // Match the page’s actual round and competitor; unresolved results remain eligible for retry.
     url:
-      destination ? SITE_BASE + destination.href : `https://live.worldcubeassociation.org/competitions/${c.compId}/rounds/${c.roundId}`,
+      destination ? SITE_BASE + destination.href : c.resultId.startsWith('site-')
+        ? `https://www.worldcubeassociation.org/competitions/${c.compId}/live/rounds/${c.roundId}`
+        : `https://live.worldcubeassociation.org/competitions/${c.compId}/rounds/${c.roundId}`,
   };
 }
 
@@ -357,9 +359,8 @@ async function runOnce(): Promise<void> {
     comps = await listOngoingComps();
   } catch (e) {
     console.warn(`[wca-live-pr] list ongoing comps failed: ${(e as Error).message}`);
-    return;
+    comps = [];
   }
-  if (comps.length === 0) return;
 
   // 并发拉 ongoing 比赛元数据(每场失败仅 skip 该场)。
   const metas = await mapBounded(
@@ -380,7 +381,7 @@ async function runOnce(): Promise<void> {
     };
     for (const round of activeRounds(meta)) tasks.push({ ctx, round });
   }
-  if (tasks.length === 0) return;
+
 
   // 并发拉 results(每个 round 失败仅 skip 该 round),平铺成全部候选。
   const candLists = await mapBounded(
@@ -394,6 +395,16 @@ async function runOnce(): Promise<void> {
       console.warn(`[wca-live-pr] fetch round results failed rid=${task.round.roundId}: ${(e as Error).message}`),
   );
   const allCandidates = candLists.flat();
+  for (const rec of recentWebsitePrs()) {
+    if (!watchedIds.has(rec.personWcaId)) continue;
+    allCandidates.push({
+      resultId: 'site-' + rec.id, wcaid: rec.personWcaId, name: rec.personName,
+      personIso2: rec.personIso2, personCountryEn: '', eventId: rec.eventId, eventName: rec.eventId,
+      recType: rec.type, value: rec.attemptResult, recordTag: rec.tag, roundId: rec.eventId + '-r' + rec.roundNumber,
+      roundNumber: rec.roundNumber ?? null, compId: rec.compId, compWcaId: rec.compId, compName: rec.compNameEn,
+      compIso2: '',
+    });
+  }
   if (allCandidates.length === 0) return;
 
   // FWR/NWR are inferred by the competition pipeline and are absent from WCA Live's record tags.

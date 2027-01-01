@@ -1,3 +1,4 @@
+import { websiteRecords } from './wca_website_live.js';
 /**
  * WCA Live 近期纪录 overlay —— 给世界/全国排名(/WRn 后缀、rank-for)补上「官方 dump 尚未收录
  * 的刚结束比赛」。
@@ -71,7 +72,7 @@ function overlayKey(eventId: string, isAvg: boolean): string {
   return `${eventId.toLowerCase()}|${isAvg ? 1 : 0}`;
 }
 
-async function fetchOverlay(): Promise<OverlayMap> {
+async function legacyOverlay(): Promise<RawRecent[]> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 10000);
   try {
@@ -84,32 +85,37 @@ async function fetchOverlay(): Promise<OverlayMap> {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const j = (await res.json()) as { data?: { recentRecords?: RawRecent[] }; errors?: { message: string }[] };
     if (j.errors?.length) throw new Error(`GraphQL: ${j.errors[0]!.message}`);
-    const recs = j.data?.recentRecords ?? [];
-
-    // 同 (event, isAvg, 选手) 只留最快一条(同人可能连破)。
-    const byKeyPerson = new Map<string, Map<string, OverlayEntry>>();
-    for (const r of recs) {
-      const wcaId = r.result?.person?.wcaId;
-      const eventId = r.result?.round?.competitionEvent?.event?.id;
-      const comp = r.result?.round?.competitionEvent?.competition;
-      const compId = comp?.wcaId || comp?.id;
-      const value = Number(r.attemptResult);
-      if (!wcaId || !eventId || !compId || !(value > 0)) continue;
-      const isAvg = r.type === 'average';
-      const key = overlayKey(eventId, isAvg);
-      const iso2 = (r.result?.person?.country?.iso2 ?? '').toUpperCase();
-      let people = byKeyPerson.get(key);
-      if (!people) { people = new Map(); byKeyPerson.set(key, people); }
-      const cur = people.get(wcaId);
-      if (!cur || value < cur.value) people.set(wcaId, { wcaId, iso2, compId, value });
-    }
-
-    const map: OverlayMap = new Map();
-    for (const [key, people] of byKeyPerson) map.set(key, [...people.values()]);
-    return map;
+    return j.data?.recentRecords ?? [];
   } finally {
     clearTimeout(t);
   }
+}
+
+async function fetchOverlay(): Promise<OverlayMap> {
+  const [legacy, website] = await Promise.all([legacyOverlay().catch(() => []), websiteRecords().catch(() => [])]);
+  const recs: RawRecent[] = [...legacy, ...website];
+
+  // 同 (event, isAvg, 选手) 只留最快一条(同人可能连破)。
+  const byKeyPerson = new Map<string, Map<string, OverlayEntry>>();
+  for (const r of recs) {
+    const wcaId = r.result?.person?.wcaId;
+    const eventId = r.result?.round?.competitionEvent?.event?.id;
+    const comp = r.result?.round?.competitionEvent?.competition;
+    const compId = comp?.wcaId || comp?.id;
+    const value = Number(r.attemptResult);
+    if (!wcaId || !eventId || !compId || !(value > 0)) continue;
+    const isAvg = r.type === 'average';
+    const key = overlayKey(eventId, isAvg);
+    const iso2 = (r.result?.person?.country?.iso2 ?? '').toUpperCase();
+    let people = byKeyPerson.get(key);
+    if (!people) { people = new Map(); byKeyPerson.set(key, people); }
+    const cur = people.get(wcaId);
+    if (!cur || value < cur.value) people.set(wcaId, { wcaId, iso2, compId, value });
+  }
+
+  const map: OverlayMap = new Map();
+  for (const [key, people] of byKeyPerson) map.set(key, [...people.values()]);
+  return map;
 }
 
 /** 近期纪录 overlay(60s 缓存 + in-flight 去重);拉取失败静默返空 Map。 */

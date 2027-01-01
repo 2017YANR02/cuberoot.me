@@ -1,3 +1,4 @@
+import { websiteRecords } from '../utils/wca_website_live.js';
 /**
  * WCA Live 近期纪录查询 + 格式化 —— 移植自退役 Python wca_live_records.py。
  *
@@ -87,6 +88,12 @@ export interface LiveRecord {
 
 /** 查询 WCA Live 最近的纪录列表 */
 export async function queryRecentRecords(): Promise<LiveRecord[]> {
+  const [site, legacy] = await Promise.allSettled([websiteRecords(), legacyRecords()]);
+  if (site.status === 'rejected' && legacy.status === 'rejected') throw site.reason;
+  return [...site.status === 'fulfilled' ? site.value : [], ...legacy.status === 'fulfilled' ? legacy.value : []];
+}
+
+async function legacyRecords(): Promise<LiveRecord[]> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 15000);
   try {
@@ -125,7 +132,8 @@ async function recordToEvent(record: LiveRecord): Promise<RecordEvent> {
     person_country_en: person.country.name,
     comp_name: competition.name,
     comp_iso2: compIso2,
-    url: `https://live.worldcubeassociation.org/competitions/${competition.id}/rounds/${round.id}`,
+    url: record.id.startsWith('site:') ? `https://www.worldcubeassociation.org/competitions/${competition.id}/live/rounds/${round.name}`
+      : `https://live.worldcubeassociation.org/competitions/${competition.id}/rounds/${round.id}`,
   };
 }
 

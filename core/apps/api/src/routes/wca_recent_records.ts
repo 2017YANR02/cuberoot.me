@@ -1,3 +1,4 @@
+import { websiteRecords } from '../utils/wca_website_live.js';
 /**
  * /v1/wca/recent-records — WCA Live "recent records" 镜像 + Bark 推送文案
  *
@@ -292,7 +293,7 @@ async function buildInferredRecords(): Promise<RecentRecord[]> {
   return out;
 }
 
-async function fetchOnce(): Promise<void> {
+async function legacyRecords(): Promise<RawRecord[]> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
   let raw: RawRecord[];
@@ -311,6 +312,16 @@ async function fetchOnce(): Promise<void> {
     clearTimeout(t);
   }
 
+  return raw;
+}
+
+async function fetchOnce(): Promise<void> {
+  const [website, legacy] = await Promise.allSettled([websiteRecords(), legacyRecords()]);
+  if (website.status === 'rejected' && legacy.status === 'rejected') throw website.reason;
+  const raw: RawRecord[] = [
+    ...website.status === 'fulfilled' ? website.value : [],
+    ...legacy.status === 'fulfilled' ? legacy.value : [],
+  ];
   // 串行 format — 单条 ~100ms,72 条 ~7s 首次冷启;后续 polls 全 cache 命中近 0 成本
   const records: RecentRecord[] = [];
   for (const r of raw) {
@@ -349,7 +360,10 @@ async function fetchOnce(): Promise<void> {
   }
   const seen = new Set<string>();
   const merged: RecentRecord[] = [];
-  for (const r of [...inferred, ...records]) {
+  // A failed provider is not a deletion. Keep only its last good rows.
+  const retained = snapshot.records.filter(r => r.id.startsWith('site:')
+    ? website.status === 'rejected' : legacy.status === 'rejected' && !r.id.startsWith('inferred'));
+  for (const r of [...inferred, ...records, ...retained]) {
     // competitionId 小写归一:WCA Live feed 与本地 dump 偶尔大小写不同(StartOfSummer… vs
     // Startof…),同一条纪录两源都出时需当成重复去掉。
     // 含 personName:同场同项同成绩可有多人并列破纪录(如 FM 9 人并列 17 步 AsR),

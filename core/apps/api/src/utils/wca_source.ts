@@ -170,6 +170,10 @@ export async function wcaFetch(input: string | URL, init: RequestInit = {}, prio
     || [...new Headers(init.headers).keys()].some(key => !['accept', 'user-agent', 'content-type'].includes(key))) {
     throw new TypeError('Only public WCA JSON reads can be shared');
   }
+  if (url.origin === REST && !url.search && method === 'GET' && init.body == null
+    && /^\/api\/v1\/competitions\/(live\/records|[A-Za-z0-9_]+\/live\/rounds(\/[A-Za-z0-9]+-r[1-9]\d*)?)$/.test(url.pathname)) {
+    return rest.request(url.href, undefined, init.signal, priority === 'urgent');
+  }
   if (url.origin === REST && /^\/api\/v0\/(competitions|persons)(\/|$)/.test(url.pathname)
     && method === 'GET' && init.body == null) {
     return rest.request(url.href, undefined, init.signal, priority === 'urgent');

@@ -330,3 +330,60 @@ it('keeps the previous week out of the 65-second live result refresh', async () 
   expect(query).toHaveBeenCalledOnce();
   expect(wcaFetch).not.toHaveBeenCalled();
 });
+
+it('uses integrated Live tags and registration numbers, accepts corrections and preserves scores on failure', async () => {
+  setup(null, today);
+  vi.setSystemTime(Date.parse(first));
+  const slug = 'IntegratedLive2026';
+  const id = 'fto-r1';
+  const meta = { id, format: 'a', state: 'open', completed_competitors: 2, total_competitors: 2 };
+  const competitors = [10, 7].map((n, i) => ({ id: 100 + i, registrant_id: n, country_iso2: i ? 'MY' : 'NZ',
+    wca_id: null, name: 'Person ' + n }));
+  const results = competitors.map((p, i) => ({
+    result_id: 1000 + i, registration_id: p.id, round_wcif_id: id, best: i ? 2098 : 1593, average: i ? 2481 : 1831,
+    single_record_tag: i ? 'AsR' : 'WR', average_record_tag: i ? 'AsR' : 'WR', advancing: true,
+    attempts: [{ attempt_number: 2, value: 3000 }, { attempt_number: 1, value: i ? 2098 : 1593 }],
+  }));
+  let offline = false;
+  vi.mocked(wcaFetch).mockImplementation(async input => {
+    const path = String(input);
+    if (path.endsWith('/api')) return Response.json({ data: { competitions: [] } });
+    if (path.endsWith('/results')) return Response.json([]);
+    if (path.endsWith('/wcif/public')) return Response.json({ id: slug, name: slug, events: [] });
+    if (path.endsWith('/live/rounds')) return Response.json({ rounds: [meta] });
+    if (path.endsWith('/live/rounds/' + id)) return offline ? new Response(null, { status: 502 })
+      : Response.json({ ...meta, competitors: competitors.slice().reverse(), results });
+    throw new Error(path);
+  });
+  const url = '/cubing-live/' + slug;
+  const read = async () => (await cubingLiveRoutes.request(url + '?v=5')).json();
+  expect(await read()).toMatchObject({
+    source: 'wca_live', events: [{ rs: [{ s: 2, completed: 2, total: 2, liveId: id }] }],
+    resultsByRound: { 'fto:f': [
+      { n: 10, sr: 'WR', ar: 'WR', advancing: true, v: [1593, 3000] },
+      { n: 7, sr: 'AsR', ar: 'AsR' },
+    ] },
+  });
+  results[0].single_record_tag = 'PR';
+  vi.setSystemTime(Date.now() + 13_000);
+  const changed = await cubingLiveRoutes.request(url + '/wca-round/' + id);
+  expect(await changed.json()).toMatchObject({ results: [{ singleRecordTag: 'PR' }, { singleRecordTag: 'AsR' }] });
+  expect((await cubingLiveRoutes.request(url + '/wca-round/fto-r2')).status).toBe(404);
+  offline = true;
+  vi.setSystemTime(Date.now() + 61_000);
+  expect(await read()).toMatchObject({ stale: true, resultsByRound: { 'fto:f': [{ b: 1593 }, { b: 2098 }] } });
+});
+
+it('keeps a stable achievement identity when the scorer regenerates record IDs', async () => {
+  const { websiteRecords } = await import('../src/utils/wca_website_live.js');
+  const entry = { id: 21, competition_scoretaking_software: 'internal', competition_id: 'IntegratedRecords2026',
+    competition_name: 'Integrated Records', round_wcif_id: 'fto-r1', name: 'Example', country_iso2: 'MY',
+    event_id: 'fto', record_type: 'average', record_tag: 'AsR', value: 2481 };
+  vi.mocked(wcaFetch).mockImplementation(async input => String(input).endsWith('/live/records')
+    ? Response.json([entry]) : new Response(null, { status: 503 }));
+  const [original] = await websiteRecords();
+  expect(original).toMatchObject({ tag: 'AsR', attemptResult: 2481 });
+  entry.id++;
+  vi.setSystemTime(Date.now() + 61_000);
+  expect((await websiteRecords())[0].id).toBe(original.id);
+});

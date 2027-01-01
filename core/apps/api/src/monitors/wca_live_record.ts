@@ -1,3 +1,4 @@
+import { websiteRecords } from '../utils/wca_website_live.js';
 /**
  * WCA Live 纪录监控 —— 移植自 Python wca_record_monitor.py 的 RECORD 主路径。
  * 轮询 WCA Live GraphQL recentRecords,过滤 WR/CR/NR(NR 再过国家白名单),
@@ -165,7 +166,9 @@ export async function recordToEvent(r: RecentRecord): Promise<RecordEvent> {
     comp_iso2: compIso2,
     // Match the page’s actual round and competitor; unresolved results remain eligible for retry.
     url:
-      destination ? SITE_BASE + destination.href : `https://live.worldcubeassociation.org/competitions/${competition.id}/rounds/${round.id}`,
+      destination ? SITE_BASE + destination.href : r.id.startsWith('site:')
+        ? `https://www.worldcubeassociation.org/competitions/${competition.id}/live/rounds/${round.name}`
+        : `https://live.worldcubeassociation.org/competitions/${competition.id}/rounds/${round.id}`,
   };
 }
 
@@ -193,12 +196,18 @@ async function runOnce(): Promise<void> {
   const firstRun = (await countPushed(MONITOR)) === 0;
   try { await pushFemaleRecords(firstRun); }
   catch (e) { console.warn('[wca-live-record] FWR/NWR push failed, will retry:', (e as Error).message); }
-  const records = await queryRecentRecords();
-  if (records === null) return;
+  const [legacy, website] = await Promise.all([queryRecentRecords(), websiteRecords().catch(() => null)]);
+  if (!legacy && !website) return;
+  const records: RecentRecord[] = [...legacy ?? [], ...website ?? []];
+  // A one-time baseline for this new provider. A restart must not swallow new records.
+  const marker = 'website-live-v1';
+  if (website && !(await getPushedSet(MONITOR, [marker])).has(marker)) {
+    await markPushed(MONITOR, [marker, ...website.map(r => r.id)]);
+  }
 
   // 过滤:tag 在 RECORD_TAGS 内;NR 且白名单非空时,只留白名单国家。
   const filtered = records.filter((r) => {
-    if (!RECORD_TAGS.has(r.tag)) return false;
+    if (!RECORD_TAGS.has(r.tag) && !(RECORD_TAGS.has('CR') && /^(AsR|AfR|ER|OcR|NAR|SAR)$/.test(r.tag))) return false;
     if (r.tag === 'NR' && NR_COUNTRIES.size > 0) {
       return NR_COUNTRIES.has(r.result.person.country.iso2);
     }
