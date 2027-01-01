@@ -180,6 +180,15 @@
   overflow-wrap: inherit;
   cursor: pointer;
 }
+.alg-case-setup-copy {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.alg-case-copy-check {
+  flex: none;
+  vertical-align: middle;
+}
 .alg-mirror-toggle {
   justify-content: center;
   min-width: 28px;

@@ -7,7 +7,9 @@ import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
 import { AlgFormulaReadRow } from '@/components/AlgFormulaRow';
 import AppLink from '@/components/AppLink';
 import AlgMirrorPanel, { supportsAlgMirrorPreview } from '@/components/AlgMirrorPanel';
+import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
+import { useCopy } from '@/hooks/useCopy';
 import { caseAlgIssue } from '@/lib/alg_case_alignment';
 import { caseViewAlg, displayCaseAlg, displayCaseAlgHtml, type CaseViewAngle } from '@/lib/alg_display';
 import { DEFAULT_ALG_CUBE_ORIENTATION } from '@/lib/alg_thumb_plan';
@@ -26,14 +28,18 @@ export function AlgCaseSetupRow({ puzzle, setup, sq1NotationMode = 'compact', se
   note?: string;
   issue?: string;
 }) {
-  const activate = () => { onPlay?.(); };
   const sq1Text = puzzle === 'sq1' ? sq1NotationText(setup, sq1NotationMode) : null;
   const text = sq1Text ? tr(sq1Text) : formatScrambleForEvent(puzzle, setup);
+  const { copied, copy } = useCopy({ scope: text });
+  const activate = () => {
+    void copy(text);
+    onPlay?.();
+  };
   return (
     <div className="alg-case-standard alg-case-standard-detail"
       role={onPlay ? 'button' : undefined} tabIndex={onPlay ? 0 : undefined}
       aria-pressed={onPlay ? selected : undefined}
-      aria-label={onPlay ? tr({ zh: `播放打乱：${text}`, en: `Play scramble: ${text}` }) : undefined}
+      aria-label={onPlay ? tr({ zh: `播放并复制打乱：${text}`, en: `Play and copy scramble: ${text}` }) : undefined}
       onClick={onPlay ? activate : undefined}
       onKeyDown={onPlay ? event => {
         if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
@@ -42,7 +48,15 @@ export function AlgCaseSetupRow({ puzzle, setup, sq1NotationMode = 'compact', se
         }
       } : undefined}>
       <Shuffle className="alg-case-icon" aria-label={tr({ zh: '打乱', en: 'Setup' })} />
-      <code>{text}</code>
+      {onPlay ? <code>{text}</code> : (
+        <button type="button" className="alg-case-select-formula alg-case-setup-copy"
+          aria-label={tr({ zh: `复制打乱：${text}`, en: `Copy scramble: ${text}` })}
+          onClick={() => { void copy(text); }}>
+          <code>{text}</code>
+        </button>
+      )}
+      {copied && <CopySuccessIcon className="alg-case-copy-check" />}
+      <span role="status" className="sr-only">{copied ? tr({ zh: '已复制', en: 'Copied' }) : ''}</span>
       {(issue || note) && <span className="alg-alg-note">{issue || note}</span>}
     </div>
   );
@@ -78,9 +92,15 @@ export function AlgCaseReadRow({ entry, puzzle, set, mirror, ori = 0, viewAngle 
     ? sq1NotationText(angledAlg, sq1NotationMode, sourceKarnaukh ? entry.note : undefined)
     : null;
   const shownText = sq1Notation ? tr(sq1Notation) : shown;
+  const { copied, copy } = useCopy({ scope: shownText });
   const isKarnaukh = puzzle === 'sq1' && sq1NotationMode === 'karnaukh';
   const panelId = useId();
   const canExpand = selected && onToggleActions && supportsAlgMirrorPreview(puzzle) && !issue;
+  const handleSelect = () => {
+    if (issue) return;
+    void copy(shownText);
+    onSelect?.();
+  };
   // The short label may omit a final U or y. Inverting that label would
   // start a physical rehearsal from a different case or grip.
   const practice = canExpand && puzzle === '3x3' && !invalidReason
@@ -100,14 +120,17 @@ export function AlgCaseReadRow({ entry, puzzle, set, mirror, ori = 0, viewAngle 
   return (
     <>
       <AlgFormulaReadRow tags={entry.tags} selected={selected}
+        actions={copied ? <CopySuccessIcon className="alg-case-copy-check" /> : undefined}
         className={`alg-alg-row${selected ? ' is-expanded' : ''}${invalidReason ? ' is-invalid' : ''}`}
         title={invalidReason}>
-        {onSelect ? <button type="button" className="alg-case-select-formula" aria-pressed={selected}
-          disabled={!!issue} onClick={onSelect}>{formula}</button> : formula}
+        <button type="button" className="alg-case-select-formula"
+          aria-pressed={onSelect ? selected : undefined}
+          disabled={!!issue} onClick={handleSelect}>{formula}</button>
         {canExpand && <MoreToggle className="alg-mirror-toggle" expanded={actionsVisible} onToggle={onToggleActions}
           aria-controls={panelId} aria-label={practice
             ? tr({ zh: '镜像、旋转和公式消音练习', en: 'Mirrors, rotations and Algorithm Echo' })
             : tr({ zh: '镜像和旋转公式', en: 'Mirrored and rotated algorithms' })} />}
+        <span role="status" className="sr-only">{copied ? tr({ zh: '已复制', en: 'Copied' }) : ''}</span>
       </AlgFormulaReadRow>
       {onSelect && supportsAlgMirrorPreview(puzzle) && !issue && (
         <MoreTogglePanel id={panelId} expanded={selected && actionsVisible}>

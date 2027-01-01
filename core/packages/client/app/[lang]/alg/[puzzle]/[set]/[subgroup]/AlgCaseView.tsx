@@ -251,6 +251,7 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
   useDocumentTitle(primary, primary, !embedded);
   const thumbParams = cubeThumbParams(puzzle, set, caseObj.sticker);
   const canChooseViewAngle = supportsCaseViewAngle(thumbParams);
+  const isPlanTopLayer = (/^([2-7])x\1$/.test(puzzle) && canChooseViewAngle) || puzzle === 'megaminx';
   const canChooseOrientation = supportsCubeOrientation(puzzle, thumbParams);
   const effectiveViewAngle: CaseViewAngle = canChooseViewAngle ? viewAngle : 'default';
   const effectiveOrientation = canChooseOrientation ? orientation : DEFAULT_ALG_CUBE_ORIENTATION;
@@ -634,6 +635,7 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
             set={set}
             playable
             previewImage={showAnimation ? undefined : renderPreviewImage(caseObj.setup, caseObj.algs[0]?.[0]?.alg ?? '', 0)}
+            planImage={showAnimation && isPlanTopLayer ? renderPreviewImage(caseObj.setup, caseObj.algs[0]?.[0]?.alg ?? '', 0) : undefined}
             editorAlgorithms={editor?.algorithms}
             subgroupEditor={editor?.subgroup}
             editing={!!editor && effectiveViewAngle === 'default'}
@@ -703,10 +705,11 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
                 <div key={oi} id={`slot-${shortOriName(oriNames?.[oi] ?? '')}`} data-alg-motion-ori={oi} data-mobile-active={oi === mobileSlotIndex} data-slot={shortOriName(oriNames?.[oi] ?? '')} className="alg-case-detail-ori">
                   {!useF2lOrientationGrid && slotLabel}
                   <div className="alg-case-detail-ori-main alg-player-list-layout">
-                    {(!showAnimation || selectedEntry || playingScramble || oi === 0) && (
+                    {(!showAnimation || isPlanTopLayer || selectedEntry || playingScramble || oi === 0) && (
                       <div className="alg-case-detail-ori-player alg-player-list-player">
                         {useF2lOrientationGrid && !labelInStage && slotLabel}
-                        {!showAnimation ? renderPreviewImage(orientedSetup, oriAlgs[0]?.alg ?? caseObj.standard ?? '', oi) : (selectedEntry || playingScramble) && <AlgPlayer
+                        {(!showAnimation || isPlanTopLayer) && renderPreviewImage(orientedSetup, oriAlgs[0]?.alg ?? caseObj.standard ?? '', oi)}
+                        {showAnimation && (selectedEntry || playingScramble) && <AlgPlayer
                           alg={playingScramble ? orientationSetup : playbackCaseAlg(puzzle, selectedAlg)}
                           puzzle={puzzle}
                           set={set}

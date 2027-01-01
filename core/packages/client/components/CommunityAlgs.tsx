@@ -213,6 +213,7 @@ export default function CommunityAlgs({
 }: Props) {
   const { i18n } = useTranslation(); // subscribe to language changes; text via tr()
   const isZh = i18n.language.startsWith('zh');
+  const { copiedKey, copy: copySubmission } = useCopy();
   const feedback = useAlgWriteFeedback();
   const user = useAuthUser();
   const login = authActions.login;
@@ -418,9 +419,16 @@ export default function CommunityAlgs({
               </div>
             ) : (
               <>
-                <code className="alg-community-alg">
-                  {shownText}
-                </code>
+                <button
+                  type="button"
+                  className="alg-case-select-formula alg-community-alg"
+                  aria-label={tr({ zh: `复制公式：${shownText}`, en: `Copy algorithm: ${shownText}` })}
+                  onClick={() => { void copySubmission(shownText, String(s.id)); }}
+                >
+                  <code>{shownText}</code>
+                  {copiedKey === String(s.id) && <CopySuccessIcon className="alg-case-copy-check" size={13} />}
+                  <span role="status" className="sr-only">{copiedKey === String(s.id) ? tr({ zh: '已复制', en: 'Copied' }) : ''}</span>
+                </button>
                 <div className="alg-community-meta">
                   {(s.tags ?? []).map(tag => (
                     <AlgTagLabel key={tag} tag={tag} label={communityTagLabel(tag)} hand={null} />

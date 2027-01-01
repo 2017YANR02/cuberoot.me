@@ -1,1 +1,5 @@
 @import '@cuberoot/timer-ui/recon/visual-cube.css';
+
+.timer-room-overlay > .timer-room-dialog.visualcube-preview:has(.scramble-net-zoom) {
+  width: min(100%, 680px);
+}

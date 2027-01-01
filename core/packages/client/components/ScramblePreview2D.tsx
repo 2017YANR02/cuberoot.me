@@ -116,6 +116,7 @@ export function ScramblePreview2D({
   );
   if (enlargeable) {
     const title = tr({ zh: '打乱平面展开图', en: 'Scramble net' });
+    const aspect = Number(hostStyle.width) / Number(hostStyle.height);
     return <>
       <button ref={thumbnail} type="button" aria-label={title} aria-haspopup="dialog"
         style={{ display: 'inline-flex', padding: 0, border: 0, background: 'transparent', cursor: 'zoom-in' }}
@@ -123,8 +124,8 @@ export function ScramblePreview2D({
         {inner}
       </button>
       {expanded && thumbnail.current && <DiagramPreview source={thumbnail.current} title={title} onClose={() => setExpanded(false)}>
-          <div className="puzzle-art" role="img" aria-label={title}
-            style={{ width: '100%', maxWidth: 300, aspectRatio: `${hostStyle.width} / ${hostStyle.height}`, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'auto' }}
+          <div className="puzzle-art scramble-net-zoom" role="img" aria-label={title}
+            style={{ width: '100%', maxWidth: `calc((100dvh - 128px) * ${aspect})`, aspectRatio: aspect, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'auto' }}
             dangerouslySetInnerHTML={{ __html: customSvg }} />
       </DiagramPreview>}
     </>;

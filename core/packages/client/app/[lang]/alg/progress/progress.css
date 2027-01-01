@@ -48,16 +48,6 @@
 }
 .alg-prog-ring.is-large { width: clamp(124px, 13cqi, 162px); font-size: clamp(1.625rem, 2.7cqi, 2.125rem); }
 .alg-prog-ring > * { grid-area: 1 / 1; }
-.alg-prog-ring svg {
-  width: 100%;
-  height: auto;
-  fill: none;
-  stroke: var(--prog-track);
-  stroke-width: 10;
-  transform: rotate(-90deg);
-}
-.alg-prog-ring .is-mastered { stroke: var(--signal-success); }
-.alg-prog-ring .is-learning { stroke: var(--signal-warning); }
 .alg-prog-ring > div { text-align: center; }
 .alg-prog-ring strong { font-weight: 650; letter-spacing: -0.035em; }
 .alg-prog-ring.is-complete strong { color: var(--signal-success); }

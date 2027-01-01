@@ -30,7 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { useTimerConfirmController } from '@cuberoot/timer-ui/confirm-dialog';
 import { getSessionToken, useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { API_ORIGIN } from '@/lib/api-base';
-import { countSetProgress } from '@cuberoot/timer-ui/practice/SetProgressStrip';
+import { countSetProgress, ProgressRing, progressPercent } from '@cuberoot/timer-ui/practice/SetProgressStrip';
 import { loadMarkOverview, readProgressMarks, resetSetMarks, MARK_STATUS_LABEL, type MarkOverview } from '@/lib/trainer-marks';
 import { loadSrsDashboard, resetSetSrs, resetSrsDaily, type SrsDashboardData, type SrsOverview } from '@/lib/alg-srs-store';
 import {
@@ -84,30 +84,17 @@ async function reconcileProgress(marks: MarkOverview, srs: SrsDashboardData, cou
   }));
 }
 
-function masteryPercent(n: number, total: number) {
-  const percent = 100 * n / total;
-  if (n > 0 && percent < 0.1) return '<0.1%';
-  if (n < total && percent > 99.9) return '>99.9%';
-  return `${Number(percent.toFixed(percent < 10 || percent > 99 ? 1 : 0))}%`;
-}
-
 /** 环弧和文字使用同一个分母。未学由底轨表示，不用最小弧长放大小比例。 */
 function MasteryRing({ mastered, learning, total, large = false }: {
   mastered: number; learning: number; total: number | null; large?: boolean;
 }) {
-  const pct = total ? masteryPercent(mastered, total) : null;
+  const pct = total ? progressPercent(mastered, total) : null;
   return (
     <div className={`alg-prog-ring${large ? ' is-large' : ''}${mastered === total ? ' is-complete' : ''}`}
       role="img" aria-label={pct
         ? tr({ zh: `掌握率 ${pct}`, en: `${pct} mastered` })
         : tr({ zh: '总数未知', en: 'Total unavailable' })}>
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <circle cx="50" cy="50" r="44" />
-        {total && learning > 0 && <circle className="is-learning" cx="50" cy="50" r="44"
-          pathLength="100" strokeDasharray={`${100 * (mastered + learning) / total} 100`} />}
-        {total && mastered > 0 && <circle className="is-mastered" cx="50" cy="50" r="44"
-          pathLength="100" strokeDasharray={`${100 * mastered / total} 100`} />}
-      </svg>
+      <ProgressRing completed={mastered} learning={learning} total={total} />
       <div>
         <strong>{pct ?? '—'}</strong>
         {large && <span>{pct ? tr({ zh: '掌握率', en: 'Mastery' }) : tr({ zh: '总数未知', en: 'No total' })}</span>}

@@ -89,6 +89,8 @@ interface Props {
   playable?: boolean;
   /** Replace the detail player with a static case diagram, without mounting an animation. */
   previewImage?: ReactNode;
+  /** Plan diagram shown above the animation player for top-layer sets. */
+  planImage?: ReactNode;
   /** 详情页的社区公式紧跟主公式列表；训练弹窗不传。 */
   algsAfter?: React.ReactNode;
   onRotate?: () => Promise<void>;
@@ -110,6 +112,7 @@ export default function AlgCaseMetaContent({
   orientation,
   playable = false,
   previewImage,
+  planImage,
   algsAfter,
   onRotate, editorAlgorithms, subgroupEditor, setupEditor, editing = false,
   renderMetadata,
@@ -397,17 +400,20 @@ export default function AlgCaseMetaContent({
         <div className={playable ? 'alg-meta-case-player-layout alg-case-detail-ori-main alg-player-list-layout' : undefined}>
           {playable && (
             <div className="alg-case-detail-ori-player alg-player-list-player">
-              {previewImage ?? ((selectedAlg || scramblePlaybackAlg) && <AlgPlayer
-                alg={scramblePlaybackAlg ?? selectedAlg?.playbackAlg ?? ''}
-                puzzle={puzzle}
-                set={set}
-                setup={scramblePlaybackAlg !== null ? undefined : caseViewSetup(caseObj.setup, viewAngle)}
-                startSolved={scramblePlaybackAlg !== null}
-                orientation={orientation}
-                size={ALG_CASE_PREVIEW_SIZE}
-                autoPlay={playRequest > 0}
-                playRequest={playRequest}
-              />)}
+              {previewImage ?? <>
+                {planImage}
+                {(selectedAlg || scramblePlaybackAlg) && <AlgPlayer
+                  alg={scramblePlaybackAlg ?? selectedAlg?.playbackAlg ?? ''}
+                  puzzle={puzzle}
+                  set={set}
+                  setup={scramblePlaybackAlg !== null ? undefined : caseViewSetup(caseObj.setup, viewAngle)}
+                  startSolved={scramblePlaybackAlg !== null}
+                  orientation={orientation}
+                  size={ALG_CASE_PREVIEW_SIZE}
+                  autoPlay={playRequest > 0}
+                  playRequest={playRequest}
+                />}
+              </>}
               {!renderMetadata && <AlgCaseRelationCards items={relationCards} puzzle={puzzle} set={set} viewAngle={viewAngle} orientation={orientation} />}
             </div>
           )}
