@@ -4,7 +4,6 @@ import MoreToggle from '@/components/MoreToggle';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { Camera, Film, Maximize, Timer, Upload, Video } from '@app-foundation/icons/lucide';
 import { HandSkeletonToggle } from './HandSkeletonToggle';
-import BoolToggle from '@/components/BoolToggle';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
 import { VideoCropSelection } from '@/components/VideoCropSelection';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, type VideoImageTransform } from '@/components/VideoImageTools';
@@ -17,7 +16,7 @@ import { ReviewDetails, saveRecordingLog } from './ReviewDetails';
 import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
 import { createVideoWorkspace, type VideoWorkspace, type WorkspaceTab } from '@/lib/video-recon/workspace';
-import { videoPuzzle, type VideoEvent } from '@/lib/video-recon/multi/types';
+import { hasCubePreview, reviewCubeEvent, usesCubeReplay, videoPuzzle, type VideoEvent } from '@/lib/video-recon/multi/types';
 import { prepareOfflineVideoRecon } from '@/lib/video-recon/offline';
 import { reviewDiagnostic, type ReviewTiming } from '@/lib/video-recon/engine/review-diagnostic';
 import { type MoveStep } from '@/lib/video-recon/engine/move-search-types';
@@ -37,7 +36,7 @@ import { recordingWindows } from '@/lib/video-recon/engine/camera-recording';
 import { supportsCaptionCube } from '@/lib/video-tools/recon-captions';
 import { cameraZoomRange, drawCameraZoom, supportsDigitalCameraZoom } from '@/lib/video-recon/engine/camera-zoom';
 import { ReviewResultPanels, ReviewWorkspaceLayout } from '@cuberoot/timer-ui/video/review';
-import { SolveRange } from './SolveRange';
+import { ReviewRecoveryOptions, SolveRange } from './SolveRange';
 import { VideoStatsStage } from './VideoStatsStage';
 import { TpsGraph } from './TpsGraph';
 import { LiveVideoNotation } from './LiveVideoNotation';
@@ -45,14 +44,17 @@ import { replayTimelines, TimerReplay } from './TimerReplay';
 import dynamic from 'next/dynamic';
 import { TimerMoviePlayer } from './TimerMoviePlayer';
 import { useReviewProgress } from '@cuberoot/timer-ui/video/review-progress';
-import { VideoFrameProgressRing, videoFileFrameProgress } from './VideoReconProgress';
+import { CubeProgressPreview, PuzzleProgress, ReviewCompletion, VideoFrameProgressRing, VideoReconProgress,
+  isPuzzleComplete, puzzleProgressPercent, reviewRunnerSrc, videoFileFrameProgress } from './VideoReconProgress';
 import { VideoReconResultPet, videoReconReaction } from './VideoReconResultPet';
-import { VideoEventPicker, PuzzleReviewPanel, PuzzleReviewStats, puzzleDiagnostic, saveReviewLog } from './PuzzleReview';
+import { VideoEventPicker } from './VideoEventPicker';
+import { PuzzleReviewPanel, PuzzleReviewStats, puzzleDiagnostic, saveReviewLog } from './PuzzleReview';
 import { useMultiBlindReview } from './MultiBlindReview';
 import type { VerifiedNotation, VerifiedVideoDraft, VideoSolveAnalysisProps } from './VideoSolveAnalysis';
 import './video-recon.css';
 
 const PuzzlePlayback = dynamic(() => import('./PuzzlePlayback'), { ssr: false });
+const AdminRunCapture = dynamic(() => import('./AdminRunCapture'), { ssr: false });
 const LocalReviewSet = process.env.NODE_ENV === 'development'
   ? dynamic(() => import('./LocalReviewSet'), { ssr: false }) : undefined;
 const TimerSolution = dynamic(() => import('./VideoSolveAnalysis').then(module => module.VideoSolveAnalysis), {
@@ -71,6 +73,7 @@ export interface VideoReconHandoff {
   file: File;
   range: TimeRange;
   crop?: SourceCrop;
+  exclusions?: SourceCrop[];
   transform: VideoImageTransform;
 }
 
@@ -93,10 +96,14 @@ export interface VideoReviewSurface {
     };
 }
 
-export function VideoReconWorkspace({ mode, handoff, submission: submitReview, onModeChange, onTimerBusyChange, onWorkspace, simulatedCamera, timedCameraControls, timerSource, reviewEvent, onEventChange }: {
+export function VideoReconWorkspace({ mode, handoff, fileSetup: FileSetup, submission: submitReview, onModeChange, onTimerBusyChange, onWorkspace, simulatedCamera, timedCameraControls, timerSource, reviewEvent, onEventChange }: {
   mode: WorkspaceTab | null;
   handoff?: VideoReconHandoff;
-  submission?: NonNullable<VideoSolveAnalysisProps['draftTarget']> & { file: File; transform?: VideoImageTransform; range?: TimeRange; captions?: (surface: VideoReviewSurface) => ReactNode };
+  fileSetup?: typeof import('../frame-count/FrameReviewSetup').default;
+  submission?: NonNullable<VideoSolveAnalysisProps['draftTarget']> & { skipFailedSpans?: boolean } & (
+    | { file: File; transform?: VideoImageTransform; range?: TimeRange; crop?: never; exclusions?: never; captions?: never; onEditRange?: never }
+    | (VideoReconHandoff & { captions: (surface: VideoReviewSurface) => ReactNode; onEditRange: () => void })
+  );
   onModeChange?: (mode: Exclude<WorkspaceTab, 'timer'>) => void | Promise<unknown>;
   reviewEvent?: VideoEvent;
   onEventChange?: (event: VideoEvent) => void;
@@ -115,6 +122,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     onSelectFile?: (file: File) => void;
     onReviewFile?: (file: File, scramble: string, live?: TimerReconstructionResult) => void;
     takeCamera?: () => Promise<MediaStream> | undefined;
+    recordOnly?: boolean;
     onViewfinderChange?: (active: boolean) => void;
     onTimedCapture?: (deviceId?: string) => void;
     switchSourceAction?: ReactNode;
@@ -164,8 +172,9 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const [cameraSize, setCameraSize] = useState<{ stream: MediaStream; aspect: number }>();
   const [workspace, setWorkspace] = useState<VideoWorkspace>();
   const [dragOver, setDragOver] = useState(false);
+  const [waitingForPreview, setWaitingForPreview] = useState(false);
   const view = useSyncExternalStore(workspace?.subscribe ?? noSubscription, workspace?.getSnapshot ?? noWorkspace, noWorkspace);
-  // Timer and submission hosts supply their own 3x3 scramble and result contract.
+  // Embedded hosts supply the event and scramble, so the picker stays in the host.
   const standalone = !!(reviewEvent && onEventChange && onModeChange && !timerSource && !submitReview);
   const selectedEvent = standalone || submitReview || timerSource ? reviewEvent : undefined;
   const videoEvent = view?.videoEvent ?? selectedEvent ?? '333';
@@ -179,7 +188,9 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const timerBusy = !!view?.timerBusy;
   const imageTransform = view?.sourceTransform ?? INITIAL_VIDEO_TRANSFORM;
   const fileSelected = detector && (view?.sourceKind === 'image' || view?.sourceKind === 'video');
-  const viewport = useVideoViewport(viewportRef, !!mode && fileSelected, !!view?.cropPreview, 'modified');
+  const toolReview = standalone || !!submitReview?.onEditRange;
+  const embeddedClip = !!submitReview && !toolReview;
+  const viewport = useVideoViewport(viewportRef, !!mode && fileSelected, !!view?.cropPreview, submitReview || (standalone && detector) ? 'always' : 'modified');
   const resetViewport = viewport.reset;
   const initialMode = useRef(mode ?? 'detector');
   const appliedHandoff = useRef<VideoReconHandoff>(undefined);
@@ -187,11 +198,24 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const timerScramble = timerSource?.scramble;
   const timerFile = timerSource?.file;
   const liveMovie = timerSource && mode === 'record' ? view?.cameraRecordingFile : undefined;
-  const autoStart = !!timerSource?.recorded;
+  // 本地选区期间只有共用播放器读原片。点开始后才交给识别器。
+  const [localVideo, setLocalVideo] = useState<{ file: File; initial?: VideoReconHandoff; started: boolean }>();
+  const selectingVideo = !!localVideo && !localVideo.started && mode === 'detector';
+  const selectLocalVideo = useCallback((file: File, initial?: VideoReconHandoff) => {
+    resetViewport();
+    workspace?.stopSource();
+    setLocalVideo({ file, initial, started: false });
+  }, [workspace, resetViewport]);
+  const onEditRange = submitReview?.onEditRange ?? (localVideo?.started
+    ? () => selectLocalVideo(localVideo.file, localVideo.initial) : undefined);
+  const autoStart = !!timerSource?.recorded || !!submitReview?.onEditRange;
+  const submissionCrop = submitReview?.crop;
+  const submissionExclusions = submitReview?.exclusions;
   const timerFileStarted = !!timerFile && view?.sourceFile === timerFile && !view.trimming && view.fileReviewId !== undefined;
   const processingFile = timerFileStarted && !view.reconstructionComplete && !view.mediaError && !view.poseError && view.status !== 'error';
   const finishedTake = processingFile ? undefined : timerFileStarted ? timerFile : liveMovie;
   const takeCamera = timerSource?.takeCamera;
+  const recordOnly = !!timerSource?.recordOnly;
   const submissionRange = submitReview?.range;
   const submissionTransform = submitReview?.transform;
   const submissionFile = submitReview?.file ?? timerFile;
@@ -220,17 +244,18 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   }, [notifyDraftReady]);
 
   const onReviewFile = timerSource?.onReviewFile;
-  const embeddedReview = !!timerSource || !!submitReview;
+  const recoverHiddenFrames = submitReview?.skipFailedSpans ?? (!!timerSource || !!submitReview);
   const initialEvent = useRef(selectedEvent);
   const acceptRecording = useEffectEvent(() => onModeChange?.('detector'));
   useEffect(() => {
     const canvas = stage.current;
     if (!canvas) return;
-    const session = createVideoWorkspace(canvas, initialMode.current, onReviewFile, standalone ? () => acceptRecording() : undefined, embeddedReview);
+    const session = createVideoWorkspace(canvas, initialMode.current, onReviewFile, standalone ? () => acceptRecording() : undefined,
+      recoverHiddenFrames, recordOnly);
     if (initialEvent.current) session.setVideoEvent(initialEvent.current);
     setWorkspace(session);
     let mounted = true;
-    void prepareOfflineVideoRecon().then(() => { if (mounted) void session.loadModel(); });
+    if (!recordOnly) void prepareOfflineVideoRecon().then(() => { if (mounted) void session.loadModel(); });
     const pagehide = (event: PageTransitionEvent) => { if (!event.persisted) session.cleanup(); };
     window.addEventListener('pagehide', pagehide);
     return () => {
@@ -238,7 +263,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
       window.removeEventListener('pagehide', pagehide);
       session.cleanup();
     };
-  }, [onReviewFile, standalone, embeddedReview]);
+  }, [onReviewFile, standalone, recoverHiddenFrames, recordOnly]);
 
   useEffect(() => {
     if (selectedEvent && !timerBusy && !view?.recordingReview) workspace?.setVideoEvent(selectedEvent);
@@ -262,21 +287,33 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   }, [mode, workspace]);
 
   useEffect(() => {
+    if (mode === 'record') setLocalVideo(undefined);
+    if (!mode && workspace && !workspace.getSnapshot().reconstructionComplete) {
+      if (localVideo?.started) selectLocalVideo(localVideo.file, localVideo.initial);
+      else submitReview?.onEditRange?.();
+    }
+  }, [mode, localVideo, workspace, selectLocalVideo, submitReview?.onEditRange]);
+
+  useEffect(() => {
     if (mode && !timerBusy) workspace?.selectTab(mode);
   }, [mode, timerBusy, workspace]);
 
   useEffect(() => {
-    if (mode !== 'detector' || !workspace || submissionFile) return;
+    if (mode !== 'detector' || !workspace || submissionFile || selectingVideo) return;
     window.addEventListener('keydown', workspace.reviewKeydown);
     return () => window.removeEventListener('keydown', workspace.reviewKeydown);
-  }, [mode, workspace, submissionFile]);
+  }, [mode, workspace, submissionFile, selectingVideo]);
 
   useEffect(() => {
     if (!workspace || mode !== 'record' || timerScramble === undefined) return;
     workspace.setScramble(timerScramble);
+    if (recordOnly) {
+      void workspace.camera();
+      return;
+    }
     const request = takeCamera?.();
     if (request) void workspace.camera(request);
-  }, [workspace, mode, timerScramble, takeCamera]);
+  }, [workspace, mode, timerScramble, takeCamera, recordOnly]);
 
   const fileAnalysisBusy = !!timerSource && detector && view?.sourceKind === 'video' && !view.trimming &&
     !view.reconstructionComplete && !view.mediaError && view.status !== 'error';
@@ -285,16 +322,16 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   }, [mode, timerBusy, view?.recordingReview, fileAnalysisBusy, onTimerBusyChange]);
 
   useEffect(() => {
-    if (mode !== 'detector' || !detector || !handoff || !workspace || appliedHandoff.current === handoff) return;
+    if (mode !== 'detector' || !detector || !FileSetup || !handoff || !workspace || appliedHandoff.current === handoff) return;
     appliedHandoff.current = handoff;
-    resetViewport();
-    void workspace.openFile(handoff.file, handoff.crop, handoff.range, true, performance.now(), handoff.transform);
-  }, [mode, detector, handoff, workspace, resetViewport]);
+    selectLocalVideo(handoff.file, handoff);
+  }, [mode, detector, handoff, workspace, selectLocalVideo, FileSetup]);
 
   useEffect(() => {
     if (!workspace || !submissionFile || submissionScramble === undefined) return;
-    void workspace.openLocalReview({ file: submissionFile, scramble: submissionScramble, autoStart, range: submissionRange, transform: submissionTransform });
-  }, [workspace, submissionFile, submissionScramble, autoStart, submissionRange, submissionTransform]);
+    void workspace.openLocalReview({ file: submissionFile, scramble: submissionScramble, autoStart,
+      range: submissionRange, crop: submissionCrop, exclusions: submissionExclusions, transform: submissionTransform });
+  }, [workspace, submissionFile, submissionScramble, autoStart, submissionRange, submissionCrop, submissionExclusions, submissionTransform]);
 
   const beginReconstruction = useCallback(() => {
     if (!workspace || starting.current === workspace) return;
@@ -360,12 +397,21 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const detectorLabel = t('视频检测', 'Video detector');
   const fitFrameLabel = t('适应画面', 'Fit frame');
   const timerLabel = t('摄像头计时', 'Camera timer');
-  const filmingLabel = multi || videoEvent === '333mbf' || videoEvent === '333bf'
+  const filmingLabel = recordOnly || multi || videoEvent === '333mbf' || videoEvent === '333bf'
     ? t('录制视频', 'Record video') : t('边拍边复盘', 'Live reconstruction');
   const reviewing = detector && view?.sourceKind === 'video' && view.reconstructionComplete && !view.trimming;
   const reconstructing = detector && view?.sourceKind === 'video' && !view.trimming && !view.reconstructionComplete;
   const pendingResult = reconstructing && !view.mediaError && view.status !== 'error';
   const showResults = reviewing || pendingResult;
+  // Selecting another cube must keep the current multi-blind session and its saved segments.
+  const editingSegment = videoEvent === '333mbf' && view?.trimming && !!view.reviewStartedAt && view.fileReviewId === undefined;
+  const pageProgress = detector && (standalone || !!submitReview);
+  const progressAbove = pageProgress && multi && !waitingForPreview;
+  const puzzleProgress = progressAbove ? view?.multiProgress : undefined;
+  const trackingPreview = hasCubePreview(videoEvent) && puzzleProgress?.preview;
+  const completedPuzzle = progressAbove && reviewing && !puzzleProgress && view.multiResult &&
+    view.initialScramble.trim() === view.multiResult.scramble.trim() && isPuzzleComplete(view.multiResult)
+    ? view.multiResult : undefined;
   const liveResult = pendingResult ? view.liveReconstruction : undefined;
   const resultTime = liveResult?.timestamp ?? view?.presentedTimestamp ?? 0;
   const searchSteps = view?.searchResult?.steps ?? NO_MOVES;
@@ -409,16 +455,16 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const showDigitalZoom = digitalZoom !== undefined && digitalZoom > 1;
   // This guide follows the puzzle without writing an overlay or a moving
   // crop into the saved camera track. A manual zoom takes precedence.
-  const followFour = !!showCamera && videoEvent === '444' && !showDigitalZoom && !switchingLens;
+  const followCube = !!showCamera && hasCubePreview(videoEvent) && !showDigitalZoom && !switchingLens;
   useEffect(() => {
     const video = cameraPreview.current, canvas = fourPreview.current;
-    if (!followFour || !video || !canvas || !cameraTrack) return;
+    if (!followCube || !video || !canvas || !cameraTrack) return;
     let disposed = false, stop: (() => void) | undefined;
     void import('@/lib/video-recon/engine/four-preview').then(({startFourPreview}) => {
       if (!disposed) stop = startFourPreview(video, canvas);
     }).catch(() => { /* The recording does not depend on this optional preview. */ });
     return () => { disposed = true; stop?.(); };
-  }, [followFour, cameraTrack]);
+  }, [followCube, cameraTrack]);
   const paintZoom = useEffectEvent((video: HTMLVideoElement, canvas: HTMLCanvasElement) => drawCameraZoom(video, canvas, digitalZoom ?? 1));
   const paintingZoom = showDigitalZoom || (digitalZoom !== undefined && recordingPhase === 'recording');
   useEffect(() => {
@@ -479,20 +525,30 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     </button>);
   const restartButton = workspace && showResults && !(multi && pendingResult) && <button type="button" className="btn-secondary"
     style={pendingResult ? { visibility: 'hidden' } : undefined} onClick={() => {
-      onDraftReady?.(undefined);
-      void workspace.editSolveRange();
+      onDraftReady(undefined);
+      if (onEditRange && !multiBlind.summary) onEditRange();
+      else void workspace.editSolveRange();
     }}>
     {t('重试', 'Retry')}
   </button>;
-  const showImageTools = fileSelected && (view?.sourceKind === 'image' || view?.trimming);
+  const showImageTools = (!onEditRange || editingSegment) && fileSelected && (view?.sourceKind === 'image' || view?.trimming);
+  const captionActions = reviewing && captions && <div className="video-recon-actions video-recon-caption-actions">
+    <div ref={setCaptionSettings} />
+    {restartButton}
+  </div>;
   function openMedia(file?: File) {
     if (!file) return;
+    if (FileSetup && !file.type.startsWith('image/')) return selectLocalVideo(file);
     viewport.reset();
     if (timerSource?.onSelectFile) timerSource.onSelectFile(file);
-    else void workspace?.openFile(file);
+    else {
+      setLocalVideo(undefined);
+      void workspace?.openFile(file);
+    }
   }
+  const modelLoadingProgress = downloadProgress !== undefined && downloadProgress < 100 ? downloadProgress : undefined;
   const modelLoadingLabel = view?.status !== 'loading' ? undefined
-    : downloadProgress !== undefined && downloadProgress < 100
+    : modelLoadingProgress !== undefined
       ? t('正在下载识别模型', 'Downloading detector models')
       : t('正在初始化识别模型', 'Initializing detector models');
   const analyzing = !!view && !mediaError && view.status !== 'error' &&
@@ -532,16 +588,25 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     window.dispatchEvent(new CustomEvent('cuberoot:video-recon-result', { detail }));
   }, [reviewing, view, fileReviewId, awaitingNotation, verified]);
   const reaction = videoReconReaction(view, hasMoves, analysis ? verified : !submissionFile);
+  const threeProgressAbove = pageProgress && !multi;
+  const reviewRunning = multi ? !!puzzleProgress : analyzing || awaitingNotation;
+  const reviewSolved = multi ? !!completedPuzzle : !!(reviewing && verified && view.cubeSolved);
+  const showCompletion = pageProgress && reviewSolved && !reviewRunning && !modelLoadingLabel;
+  const analysisLabel = view?.videoInputComplete ? t('生成复盘...', 'Generating reconstruction...') : t('分析视频...', 'Analyzing video...');
+  const filePercent = view?.videoInputComplete ? 99 : videoFileFrameProgress(view ?? undefined) ?? 0;
+  const framePercent = puzzleProgress ? puzzleProgressPercent(puzzleProgress)
+    : threeProgressAbove && reviewRunning ? filePercent : undefined;
   const frameProgress = useReviewProgress({
-    reviewId: fileReviewId, running: !multi && (analyzing || awaitingNotation),
-    complete: !!(reviewing && verified && view.cubeSolved),
+    reviewId: fileReviewId, running: reviewRunning, complete: reviewSolved, measuredPercent: framePercent,
     duration: view ? view.solveEnd - view.solveStart : 0,
-    label: view?.videoInputComplete ? t('生成复盘...', 'Generating reconstruction...') : t('分析视频...', 'Analyzing video...'),
-    runnerSrc: '/deskpet/rootbeast-3d/motion/run.webp?v=1',
-    readFrameFraction: () => view?.videoInputComplete ? 1 : (videoFileFrameProgress(view ?? undefined) ?? 0) / 100,
+    label: analysisLabel,
+    runnerSrc: reviewRunnerSrc,
+    readFrameFraction: () => view?.videoInputComplete ? 1 : filePercent / 100,
   });
-  const frameDecoration = !multi && (frameProgress ??
-    (modelLoadingLabel && !submissionFile && <VideoFrameProgressRing progress={downloadProgress ?? 0} label={modelLoadingLabel} />));
+  // Only the visible movie owns the ring. Tracking temporarily replaces the player with a cropped frame.
+  const frameDecoration = trackingPreview ? undefined : frameProgress ??
+    (!pageProgress && !multi && modelLoadingLabel && !submissionFile &&
+      <VideoFrameProgressRing progress={downloadProgress ?? 0} label={modelLoadingLabel} />);
   const previewSize = view?.videoSize;
   const displayPreviewSize = previewSize && fileSelected ? transformVideoDimensions(previewSize.width, previewSize.height, imageTransform) : previewSize;
   const liveAspect = cameraSize?.stream === stream ? cameraSize?.aspect : undefined;
@@ -630,18 +695,48 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   }, [compareStart, compareEnd, inferredScramble, notifyWindow]);
   const movieTimeline = view?.projectedTimeline.length ? view.projectedTimeline : measured ?? [];
   const movieFrame = Math.round(playbackTime * (view?.clockFps ?? 30));
-  const eventPicker = standalone && <VideoEventPicker event={videoEvent}
-    locked={timerBusy || !!view?.recordingReview || !workspace} onSelect={onEventChange}
-    ftoNotation={view?.ftoNotation} onFtoNotation={fileReviewId === undefined ? workspace?.setFtoNotation : undefined}
-    hint={!showResults && !view?.cropPreview && !timerBusy} />;
+  const picker = {
+    event: videoEvent, locked: !!submitReview || timerBusy || !!view?.recordingReview || !workspace,
+    onSelect: (event: VideoEvent) => {
+      if (localVideo?.started && event !== videoEvent) onEditRange?.();
+      onEventChange?.(event);
+    },
+    ftoNotation: view?.ftoNotation,
+    onFtoNotation: fileReviewId === undefined ? workspace?.setFtoNotation : undefined,
+    hint: !showResults && !view?.cropPreview && !timerBusy,
+  };
+  const eventPicker = toolReview && <VideoEventPicker {...picker} />;
   const recordedFile = standalone && detector && view?.sourceFile && recordingWindows.has(view.sourceFile) ? view.sourceFile : undefined;
-  return <section className="video-recon-page" hidden={!mode} data-review-results={finishedTake || processingFile ? '' : undefined} data-viewfinder={viewfinder ? '' : undefined}
-    data-video-event={standalone ? videoEvent : undefined}
+  const recovery = !multi && !timerSource && !submitReview && !filming && view && workspace &&
+    <ReviewRecoveryOptions scramble={view.initialScramble} enabled={view.skipFailedSpans} onChange={workspace.setSkipFailedSpans} />;
+  return <>
+    {FileSetup && localVideo && workspace && view &&
+      <FileSetup active={selectingVideo} file={localVideo.file} initial={localVideo.initial} onReplace={openMedia}
+        picker={picker} scramble={view.initialScramble} onScrambleChange={workspace.setScramble}
+        onRecord={() => onModeChange?.('record')} onClose={() => setLocalVideo(undefined)}
+        onBegin={input => {
+          setLocalVideo({ ...localVideo, started: true });
+          void workspace.openLocalReview({ ...input, scramble: view.initialScramble, autoStart: true });
+        }}>
+        {recovery}
+      </FileSetup>}
+  <section className="video-recon-page" hidden={!mode || selectingVideo} data-review-results={finishedTake || processingFile ? '' : undefined} data-viewfinder={viewfinder ? '' : undefined}
+    data-video-event={standalone || submitReview ? videoEvent : undefined}
     data-live-review={viewfinder ? '' : undefined}
     style={viewfinder ? { '--camera-aspect': frameAspect } as CSSProperties : undefined}
     onKeyDown={submissionFile && !finishedTake ? event => workspace?.reviewKeydown(event.nativeEvent) : undefined}>
-    {LocalReviewSet && standalone && videoEvent === '444' && workspace &&
-      <LocalReviewSet workspace={workspace} active={mode === 'detector'} source={view?.sourceFile} />}
+    {standalone && detector && multi && workspace && <AdminRunCapture workspace={workspace} />}
+    {LocalReviewSet && standalone && !localVideo && reviewCubeEvent(videoEvent) && workspace &&
+      <LocalReviewSet key={videoEvent} event={videoEvent} workspace={workspace} active={mode === 'detector'}
+        source={view?.sourceFile} result={view?.multiResult} onWaiting={setWaitingForPreview} />}
+    {threeProgressAbove && (modelLoadingLabel || reviewRunning) && <div className="video-review-running">
+      <VideoReconProgress label={modelLoadingLabel ?? analysisLabel} onFrame
+        value={modelLoadingLabel ? modelLoadingProgress : framePercent} />
+    </div>}
+    {puzzleProgress && <div className="video-review-running">
+      <PuzzleProgress event={videoEvent} progress={puzzleProgress} startedAt={view?.reviewStartedAt} showPreview={false} />
+    </div>}
+    {showCompletion && <ReviewCompletion result={completedPuzzle} />}
     {finishedTake && takeWindow && (timerSource?.cubeComparison || notifyWindow) && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
     {finishedTake && <ReviewResultPanels movie={moviePlayer} frameProgress={frameProgress} movieAspect={frameAspect} actions={<>
       {handToggle}
@@ -660,8 +755,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           if (originalPlayer.current) originalPlayer.current.currentTime = timestamp;
         } }} /> : <aside className="video-recon-result-notation" aria-label={t('复盘结果', 'Reconstruction')}>{recordingNotation}</aside>}
     </ReviewResultPanels>}
-    <ReviewWorkspaceLayout hidden={!!finishedTake || !!(timerSource && hasReplay && !viewfinder)} results={!splitRecording && showResults}
-      className={splitRecording ? 'video-recon-camera-layout' : !detector ? onWorkspace || timerSource ? 'video-recon-camera-layout' : 'video-recon-columns video-recon-camera-layout' : submissionFile && !timerSource ? 'video-recon-columns' : undefined}>
+    <ReviewWorkspaceLayout hidden={waitingForPreview || !!finishedTake || !!(timerSource && hasReplay && !viewfinder)} results={!splitRecording && showResults}
+      className={splitRecording ? 'video-recon-camera-layout' : !detector ? onWorkspace || timerSource ? 'video-recon-camera-layout' : 'video-recon-columns video-recon-camera-layout' : embeddedClip ? 'video-recon-columns' : undefined}>
       <section className={filming && !timerSource ? 'video-recon-source-panel video-recon-panel' : 'video-recon-source-panel'}
         data-site-surface={filming && !timerSource ? 'panel' : undefined}
         data-timer-trimming={timerSource && detector && view?.trimming ? '' : undefined} data-timer-camera-connected={activeMode === 'timer' && cameraConnected ? '' : undefined}
@@ -670,8 +765,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         {detector && view?.sourceKind === 'image' && <span className="video-recon-file-name" dir="auto">{view.sourceName}</span>}
         {!finishedTake && moviePlayer}
         <VideoStatsStage hidden={!!originalFile || !!timerSource && filming && view?.sourceKind === 'none' && !!(mediaError || view.cameraRecordingFile)}
-          reviewRunning={!multi && !!frameProgress && !finishedTake} frameDecoration={viewfinder || finishedTake ? undefined : frameDecoration}
-          frameAspect={submitReview && !frameProgress ? undefined : frameAspect}
+          reviewRunning={!!frameProgress && !trackingPreview && !finishedTake} frameDecoration={viewfinder || finishedTake ? undefined : frameDecoration}
+          frameAspect={embeddedClip && !frameProgress && !view?.cropPreview ? undefined : frameAspect}
           className="video-recon-stage" settingsAvailable={reviewing} settingsSlotRef={captions ? setPlayerMenu : undefined}
           fileName={detector ? submissionFile?.name ?? (view?.sourceKind === 'video' ? view.sourceName : undefined) : undefined}
           playback={!finishedTake && reviewing && workspace && (!multi || view.reviewLength > 0) ? {
@@ -697,7 +792,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
             openMedia(event.dataTransfer.files[0]);
           }}>
           <div ref={viewportRef} className="video-recon-source-viewport"
-            hidden={!!timerSource && filming || !view || view.sourceKind === 'none' || view.showCameraPreview} data-camera-overlay={liveRecordingCamera || undefined} data-zoomed={viewport.zoomed}
+            hidden={!!timerSource && filming || !view || !!view.cropPreview || view.sourceKind === 'none' || view.showCameraPreview} data-camera-overlay={liveRecordingCamera || undefined} data-zoomed={viewport.zoomed}
             style={viewport.style} {...viewport.interaction}>
             <canvas ref={stage} hidden={!!view?.cropPreview}
               aria-label={t('检测后的源画面', 'Processed source frame')} />
@@ -711,15 +806,15 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           <video ref={cameraPreview} hidden={!showCamera} data-camera-zoom={canZoomCamera && (digitalZoomAvailable || hardwareZoom) ? '' : undefined}
             muted autoPlay playsInline aria-label={t('摄像头预览', 'Camera preview')} />
           <canvas ref={cameraZoomPreview} className="camera-zoom-preview" data-camera-zoom="" data-visible={showDigitalZoom || undefined} aria-hidden />
-          {followFour && <canvas ref={fourPreview} className="four-camera-guide" aria-hidden />}
+          {followCube && <canvas ref={fourPreview} className="four-camera-guide" aria-hidden />}
           {showCamera && cameraTrack && !simulatedCamera && !nativeCapturing &&
             <CameraFocus key={cameraTrack.id} track={cameraTrack} preview={cameraPreview} canvas={cameraZoomPreview} zoom={digitalZoom ?? 1} />}
           <canvas ref={lensCover} className="camera-lens-cover" data-visible={switchingLens || undefined} aria-hidden />
           {!multi && !splitRecording && <VideoReconResultPet result={reaction} />}
-          {submissionFile && !fileSelected && !mediaError && <div className="video-recon-empty">
+          {(submissionFile || localVideo?.started) && !fileSelected && !mediaError && <div role="status">
             <LoadingIndicator>{t('正在读取视频', 'Reading video')}</LoadingIndicator>
           </div>}
-          {!viewfinder && !submitReview && (!timerFile || mediaError) && (!view || view.sourceKind === 'none' || view.sourceKind === 'camera' && !cameraConnected) && <div className="video-recon-empty">
+          {!localVideo && !waitingForPreview && !viewfinder && !submitReview && (!timerFile || mediaError) && (!view || view.sourceKind === 'none' || view.sourceKind === 'camera' && !cameraConnected) && <div className="video-recon-empty">
             {detector ? <>
               {eventPicker || <Film size={34} strokeWidth={1.5} aria-hidden />}
               <strong>
@@ -779,42 +874,33 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
             <Upload size={16} aria-hidden />{t('更换', 'Replace')}
           </button>}
           {recordedFile && <SaveRecordingButton file={recordedFile} />}
-          {reviewing && videoEvent === '444' && !!view.multiResult?.diagnostics?.followCrops?.length &&
+          {reviewing && usesCubeReplay(view.multiResult) && !!view.multiResult?.diagnostics?.followCrops?.length &&
             <button type="button" className="btn-secondary" onClick={() => {
               viewport.reset();
               workspace.setFourFollow(!view.followFour);
             }}>{view.followFour ? t('显示原画', 'Show full frame') : t('跟随魔方', 'Follow cube')}</button>}
-          {showImageTools && <VideoImageTools transform={imageTransform} onTransform={workspace.setTransform} cropping={!!view.cropPreview}
+          {showImageTools && <VideoImageTools showCropLabels={view.trimming} transform={imageTransform} onTransform={workspace.setTransform} cropping={!!view.cropPreview}
             cropDisabled={view.cropLocked || view.cropLoading} onCrop={() => {
               if (view.cropPreview) workspace.closeCrop();
               else {
                 viewport.reset();
                 void workspace.editCrop();
               }
-            }} onResetCrop={view.cropPreview && view.sourceCrop ? () => void workspace.applyCrop(undefined) : undefined} />}
+            }} onResetCrop={view.sourceCrop && (view.trimming || view.cropPreview) ? () => void workspace.applyCrop(undefined) : undefined} />}
           {viewport.zoomed && <Tooltip content={fitFrameLabel}>{tip =>
             <button {...tip} type="button" className="video-image-tool" aria-label={fitFrameLabel} onClick={resetViewport}>
               <Maximize size={16} aria-hidden />
             </button>}</Tooltip>}
           {(!captions || !reviewing) && handToggle}
-          {!multi && view.trimming && !view.cropPreview && !timerSource && !submitReview && !filming &&
-            <BoolToggle label={t('跳过问题帧（实验）', 'Skip problem frames (experimental)')}
-              value={view.skipFailedSpans && !view.initialScramble.trim()} disabled={!!view.initialScramble.trim()}
-              onChange={workspace.setSkipFailedSpans} />}
           {!multi && showResults && !submitReview && !timerSource && <ReviewDetails key={fileReviewId} view={view}
             notation={notationVerdict?.id === fileReviewId ? notationVerdict?.notation : undefined}
             elapsed={elapsed?.id === fileReviewId ? elapsed : undefined} onSeek={workspace.requestReview} />}
           {!captions && restartButton}
           {switchSourceActions}
         </div>}
-        {!multi && detector && view?.trimming && !view.cropPreview && !timerSource && !submitReview &&
-          (view.initialScramble.trim() || view.skipFailedSpans) && <p className="video-recon-muted">
-            {view.initialScramble.trim()
-              ? t('已填写打乱，直接使用原片复盘。', 'With a scramble, reconstruction uses the original video directly.')
-              : t('倒推失败时，跳过连续无法确认的画面重算，再用原片逐帧复核。', 'If inference fails, retry without consecutive unconfirmed frames, then verify against the original video.')}
-          </p>}
-        {!finishedTake && workspace && view?.trimming && (!filming || view.recordingReview === 'range') && <SolveRange view={view} workspace={workspace}
-          showScramble={!submitReview && !timerSource} timerScramble={detector && !timerSource?.recorded ? timerSource?.availableScramble ?? timerScramble : undefined} onBegin={beginReconstruction} />}
+        {detector && view?.trimming && !view.cropPreview && !onEditRange && recovery}
+        {(!onEditRange || editingSegment) && !finishedTake && workspace && view?.trimming && (!filming || view.recordingReview === 'range') && <SolveRange view={view} workspace={workspace}
+          showScramble={(!submitReview || editingSegment) && !timerSource} timerScramble={detector && !timerSource?.recorded ? timerSource?.availableScramble ?? timerScramble : undefined} onBegin={beginReconstruction} />}
         {execution && workspace && <div className="video-blind-execution">
           <div className="video-recon-actions">
             <button type="button" className="btn-secondary" onClick={() => void workspace.requestReview(execution.start_ms / 1000)}>
@@ -854,10 +940,14 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           <button type="button" className="btn-secondary" onClick={() => void workspace.loadModel()}>{t('重新加载检测器', 'Reload detector')}</button>
         </div>}
       </section>
+      {trackingPreview &&
+        <CubeProgressPreview order={Number(videoEvent[0])} sample={trackingPreview} frameDecoration={frameProgress} />}
       {!finishedTake && splitRecording && <aside className="timer-live-review" aria-label={t('实时复盘', 'Live reconstruction')}>
         {recordingNotation}
       </aside>}
-      {multi && showResults && view && workspace && <PuzzleReviewPanel key={`review-${fileReviewId}`} view={view} workspace={workspace} />}
+      {multi && showResults && view && workspace && <PuzzleReviewPanel key={`review-${fileReviewId}`} view={view} workspace={workspace}
+        statusAbove={puzzleProgress ? 'running' : showCompletion ? 'solved' : undefined}
+        onDraftReady={submitReview ? onDraftReady : undefined} onEditRange={onEditRange} actions={captionActions} />}
       {multi && reviewing && workspace && view.activeMultiResult &&
         (view.activeMultiResult.status === 'matched' || view.activeMultiResult.status === 'inferred' ||
           view.activeMultiResult.status === 'partial' && view.activeMultiResult.segment) &&
@@ -874,10 +964,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         {reviewing && workspace && (!view.cubeSolved || submissionFile && !hasMoves) &&
           <ReviewFailure key={fileReviewId} view={view} lastMoveTime={lastMoveTime} playback={{ workspace }}
             position={view.presentedTimestamp} playing={view.running} />}
-        {reviewing && captions && <div className="video-recon-actions video-recon-caption-actions">
-          <div ref={setCaptionSettings} />
-          {restartButton}
-        </div>}
+        {captionActions}
       </ProjectedCube>}
       {!finishedTake && filming && !viewfinder && workspace && view && <CameraRecordingControls
         phase={view.cameraRecordingPhase} fileOnly={view.cameraRecordFileOnly} scramble={view.initialScramble}
@@ -892,6 +979,11 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         inferenceFailure={view.cameraRecordingResult?.result?.inference_failure}
         recognizedMoves={view.cameraRecordingResult?.moves?.length} trackedFrames={view.cameraRecordingResult?.frames} />}
     </ReviewWorkspaceLayout>
+    {onEditRange && !editingSegment && !reviewing && (!view?.multiProgress || !pendingResult) && <div className="video-recon-actions">
+      <button type="button" className="btn-secondary" onClick={onEditRange}>
+        {mediaError || view?.status === 'error' ? t('调整区间', 'Adjust range') : t('取消复盘', 'Cancel reconstruction')}
+      </button>
+    </div>}
     {!finishedTake && captions && workspace && view && captions({ workspace, view, cubeEngine, solidFoundation, setSolidFoundation, previewDraft: reviewing ? previewDraft : undefined, verifiedDraft: reviewing ? verifiedDraft : undefined, settings: captionSettings, playerMenu,
       overlay: fileSelected && !view.cropPreview && (reviewing || view.trimming) ? viewportRef.current : null })}
     {!finishedTake && filming && !viewfinder && hasReplay && view?.cameraRecordingReplay && view.cameraRecordingResult
@@ -914,5 +1006,6 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         openMedia(event.currentTarget.files?.[0]);
         event.currentTarget.value = '';
       }} />}
-  </section>;
+  </section>
+  </>;
 }

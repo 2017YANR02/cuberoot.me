@@ -7,7 +7,7 @@ import AlgSimPlayer from '@/components/AlgPlayer/AlgSimPlayer';
 import '@/components/AlgPlayer/alg-sim-player.css';
 import type { AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import { useT } from '@/hooks/useT';
-import type { MultiResult } from '@/lib/video-recon/multi/types';
+import { reviewCubeEvent, type MultiResult } from '@/lib/video-recon/multi/types';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
 import { reviewIndex } from '@/lib/video-recon/engine/frame-review';
 import { camera } from '@/lib/video-recon/multi/camera-fit';
@@ -39,15 +39,12 @@ export default function FourPlayback({ result, label, position, playing, readTim
   const views = useMemo(() => viewpoints(result), [result]);
   const [following, setFollowing] = useState(true);
   const { moves } = result;
+  const cube = reviewCubeEvent(result.event) ?? '4x4';
   const setup = [result.segment?.setup ?? result.scramble, result.initialGrip].filter(Boolean).join(' ');
   const alg = useMemo(() => moves.map(m => m.token).join(' '), [moves]);
   const paused = playing ? undefined : position;
   const pinned = replayIndex === undefined ? undefined : moves[replayIndex];
   const active = replayIndex ?? moves.findLastIndex(m => m.start <= position + 1e-6);
-  const indices = useMemo(() => {
-    let n = 0;
-    return moves.map(({token}) => /^[xyz]2?'?$/.test(token) ? n : ++n);
-  }, [moves]);
 
   useEffect(() => {
     if (!ready || outside) return;
@@ -81,13 +78,13 @@ export default function FourPlayback({ result, label, position, playing, readTim
   return <figure className="video-puzzle-playback video-four-playback" aria-label={label}>
     {outside && <span className="video-recon-muted">{t('当前位置不在已识别片段内', 'Outside the reconstructed segment')}</span>}
     <div className="video-four-sim" hidden={outside} onPointerDownCapture={() => setFollowing(false)}>
-      <AlgSimPlayer ref={player} puzzle="4x4" set="" setup={setup} alg={alg}
+      {/* /sim takes the exact size via puzzleOrder even beyond the notation presets. */}
+      <AlgSimPlayer ref={player} puzzle={cube === '7x7' ? '6x6' : cube} puzzleOrder={Number(cube[0])} set="" setup={setup} alg={alg}
         controlMode="none" fillPane onReady={() => setReady(true)} />
     </div>
     <figcaption hidden={outside}>
       <strong dir="ltr">{moves[active]?.token ?? t('起手', 'Start')}</strong>
       {moves[active]?.uncertain && <span>{t('待核对', 'Uncertain')}</span>}
-      <span className="video-recon-muted">{indices[active] ?? 0} / {indices.at(-1)} {t('转', 'turns')}</span>
       {!!views.length && <BoolToggle label={t('跟随视角', 'Follow orientation')} value={following} onChange={value => {
         setFollowing(value);
         if (!value) player.current?.resetView?.(240);

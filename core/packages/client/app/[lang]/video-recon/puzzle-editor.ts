@@ -4,7 +4,7 @@ import { decodeUrlAlg } from '@/lib/cubedb-url';
 import { buildReconSubmitQuery } from '@/lib/sim-recon-link';
 import { wcaToReconEvent } from '@/lib/wca-events';
 import { puzzleGeometry } from '@/lib/video-recon/multi/puzzles';
-import { videoPuzzle, type MultiResult } from '@/lib/video-recon/multi/types';
+import { usesCubeReplay, videoPuzzle, type MultiResult } from '@/lib/video-recon/multi/types';
 
 // The 4x4 simulator uses M/E/S for both inner layers. cubing.js accepts
 // the explicit block as one turn. Keep the suffix and stage comments intact.
@@ -31,10 +31,10 @@ export async function matchedPuzzleEditor(result: MultiResult, inputScramble: st
   const puzzle = puzzleGeometry(result.puzzle);
   const original = (value: string) => puzzle.parse(value).join(' ');
   const roundTrip = (value: string) => original(result.puzzle === 'fto' ? translateFtoFaceConvention(value, 'simulator') :
-    result.puzzle === '444' ? value.replace(/\/\/[^\n]*/g, '')
+    usesCubeReplay(result) ? value.replace(/\/\/[^\n]*/g, '')
       .replace(/\b(\d*)([rufldb])(?=2?'?(?:\s|$))/g, (_, n, face) => n + face.toUpperCase() + 'w') : value);
   if (original(result.scramble) !== original(inputScramble) || roundTrip(scramble) !== original(inputScramble) ||
     roundTrip(solution) !== original(moves)) return;
   const check = await checkReconCompletion({ event, scramble, solution });
-  if (check.status === 'solved') return `/recon/submit?${query}`;
+  if (check.status === 'solved') return { href: `/recon/submit?${query}`, solution };
 }

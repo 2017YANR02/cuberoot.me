@@ -13,7 +13,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ bund
     !local.test(request.headers.get('x-forwarded-host') ?? new URL(request.url).host) ||
     request.headers.get('sec-fetch-site') !== 'same-origin') return missing();
   const { bundle, asset } = await params;
-  if (!/^[a-f0-9]{24}$/.test(bundle) || (asset !== 'review.json' && asset !== 'source.mp4')) return missing();
+  if (!/^[a-f0-9]{24}$/.test(bundle) || !['review.json', 'source.mp4', 'progress.json'].includes(asset)) return missing();
   const file = resolve(process.cwd(), '../../../.local-data/video-recon/previews', bundle, asset);
   try {
     if (await realpath(file) !== file) return missing();
@@ -24,7 +24,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ bund
       'X-Content-Type-Options': 'nosniff',
       'X-Robots-Tag': 'noindex, nofollow',
     } });
-  } catch {
+  } catch (error) {
+    // Older, immutable replays do not have a live progress file.
+    if (asset === 'progress.json' && (error as NodeJS.ErrnoException).code === 'ENOENT')
+      return new Response(null, { status: 204, headers: { 'Cache-Control': 'private, no-store' } });
     return missing();
   }
 }

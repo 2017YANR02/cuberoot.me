@@ -3,15 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { RotateCcw } from '@app-foundation/icons/lucide';
-import { COLORS, STICKER_GAP_DEFAULT } from '@cuberoot/puzzle-render-core/engine/define';
+import { drawPuzzleFrame } from './drawPuzzleFrame';
 import { useT } from '@/hooks/useT';
 import { reviewIndex } from '@/lib/video-recon/engine/frame-review';
 import { camera } from '@/lib/video-recon/multi/camera-fit';
-import { applyTurn, EMPTY, playTurns, type PuzzleGeometry, type Spin, type Turn, type Vec3 } from '@/lib/video-recon/multi/geometry';
+import { applyTurn, EMPTY, playTurns, type PuzzleGeometry, type Turn } from '@/lib/video-recon/multi/geometry';
 import { puzzleGeometry } from '@/lib/video-recon/multi/puzzles';
-import { dot, facing, project, rotate } from '@/lib/video-recon/multi/projection';
-import { isSq1SolvedPose, sq1GripAfter, sq1ReplayPoint } from '@/lib/video-recon/multi/sq1-grip';
-import type { MultiResult } from '@/lib/video-recon/multi/types';
+import { isSq1SolvedPose, sq1GripAfter } from '@/lib/video-recon/multi/sq1-grip';
+import { usesCubeReplay, type MultiResult } from '@/lib/video-recon/multi/types';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
 
 const FourPlayback = dynamic(() => import('./FourPlayback'), { ssr: false });
@@ -54,13 +53,15 @@ function prepareReplay(result: MultiResult): Replay | undefined {
     const opening = puzzle.parse(setup);
     let state = playTurns(puzzle, opening);
     let grip = puzzle.id === 'sq1' ? sq1GripAfter(opening) : undefined;
-    // A complete four-layer path can span a brief obstruction. The notation
+    // A complete cube path can span a brief obstruction. The notation
     // marks these moves for review. Check the full geometry before rendering.
-    const reviewable = result.puzzle === '444' && !segment &&
+    const reviewable = usesCubeReplay(result) && !segment &&
       (result.status === 'matched' || result.status === 'inferred');
     const frames: Replay['frames'] = [];
     for (const { token, start, end, uncertain } of result.moves) {
-      const turn = turns.get(token);
+      // Keep one timestamp per action even for an equivalent wide/slice spelling.
+      const canonical = reviewable && !turns.has(token) ? puzzle.parse(token) : [token];
+      const turn = canonical.length === 1 ? turns.get(canonical[0]) : undefined;
       if ((uncertain && !reviewable) || !turn || !Number.isFinite(start) || !Number.isFinite(end) ||
         start < (frames.at(-1)?.start ?? 0) || end < start) return;
       if (segment && (start < segment.start - .001 || end > segment.end + .001)) return;
@@ -99,48 +100,7 @@ function draw(canvas: HTMLCanvasElement, replay: Replay, orbit: Orbit, time: num
     perspective: Math.min(.3 / radius, Math.max(0, view.perspective)),
     yaw: view.yaw + orbit.yaw, pitch: view.pitch + orbit.pitch, roll: view.roll,
   });
-  const moving = new Map<number, Spin>();
-  if (progress > 0) for (const spin of frame.turn.spins) for (const i of spin.slots) moving.set(i, spin);
-  const faces = [];
-  for (let i = 0; i < puzzle.slots.length; i++) {
-    if (frame.state[i] === EMPTY) continue;
-    const slot = puzzle.slots[i];
-    const spin = moving.get(i);
-    const point = (v: Vec3) => frame.grip !== undefined
-      ? sq1ReplayPoint(v, frame.grip, frame.turn, spin, progress)
-      : spin ? rotate(v, spin.axis, spin.radians * progress) : v;
-    const center = point(slot.center), normal = point(slot.normal);
-    if (facing(pose, center, normal) <= 0) continue;
-    const polygon = slot.vertices.map(v => project(pose, point(v)));
-    const path = new Path2D();
-    const corner = polygon.length === 4 ? .12 : .055;
-    polygon.forEach(([x, y], j) => {
-      const [px, py] = polygon[(j + polygon.length - 1) % polygon.length];
-      const [nx, ny] = polygon[(j + 1) % polygon.length];
-      const ax = x + (px - x) * corner, ay = y + (py - y) * corner;
-      if (j === 0) path.moveTo(ax, ay);
-      else path.lineTo(ax, ay);
-      path.quadraticCurveTo(x, y, x + (nx - x) * corner, y + (ny - y) * corner);
-    });
-    path.closePath();
-    faces.push({ path, depth: dot(pose.toward, center), color: '#' + puzzle.palette[frame.state[i]],
-      brightness: .88 + .12 * Math.max(0, dot(normal, pose.up)) });
-  }
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = COLORS.Core;
-  const order = Number(puzzle.id[0]);
-  ctx.lineWidth = 2 + pose.scale * STICKER_GAP_DEFAULT * (order ? 3 / order : .5);
-  faces.sort((a, b) => a.depth - b.depth);
-  for (const face of faces) {
-    ctx.fillStyle = COLORS.Core;
-    ctx.stroke(face.path);
-    ctx.fill(face.path);
-    ctx.fillStyle = face.color;
-    ctx.globalAlpha = face.brightness;
-    ctx.fill(face.path);
-    ctx.globalAlpha = 1;
-  }
+  drawPuzzleFrame(ctx, puzzle, frame, pose, progress);
 }
 
 export default function PuzzlePlayback({ result, position, playing, readTime, replayIndex }: {
@@ -175,7 +135,7 @@ export default function PuzzlePlayback({ result, position, playing, readTime, re
   }, [replay, orbit, pausedAt, readTime, outside, pinned]);
   if (!replay) return null;
   const label = segment ? t('片段回放', 'Segment replay') : t('候选解法回放', 'Proposed solution replay');
-  if (result.event === '444') return <FourPlayback result={result} label={label}
+  if (usesCubeReplay(result)) return <FourPlayback result={result} label={label}
     position={position} playing={playing} readTime={readTime} replayIndex={replayIndex} outside={!!outside} />;
   return <figure className="video-puzzle-playback">
     {outside && <span className="video-recon-muted">{t('当前位置不在已识别片段内', 'Outside the reconstructed segment')}</span>}

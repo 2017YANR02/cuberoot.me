@@ -70,7 +70,8 @@ export function DiagramPreview({ source, title, onClose, children, language }: {
     };
   }, [source]);
 
-  return <TimerRoomDialog title={title} hideHeader className="visualcube-preview" language={language} onClose={close}>
+  return <TimerRoomDialog title={title} hideHeader className="visualcube-preview" language={language} onClose={close}
+    topLayer={!!source.closest('[aria-modal="true"]')}>
     <div ref={body} className="visualcube-preview-body" onKeyDownCapture={event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
     }}>{children}</div>

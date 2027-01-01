@@ -14,6 +14,8 @@ import { initialMovieLabels, MovieControls, MovieHandles } from './MovieControls
 import { movieLayout, type MovieTrack } from '@/lib/video-tools/movie-layout';
 import { paintMovieLabels } from '@/lib/video-tools/movie-labels';
 import BoolToggle from '@/components/BoolToggle';
+import { VideoCropSelection } from '@/components/VideoCropSelection';
+import { VideoImageTools } from '@/components/VideoImageTools';
 import { HandSkeletonToggle } from './HandSkeletonToggle';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -22,7 +24,7 @@ import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import '@/components/training-settings.css';
 import './video-review-captions.css';
 import { createPortal } from 'react-dom';
-import type { VideoReviewSurface } from './VideoReconClient';
+import type { VideoReconHandoff, VideoReviewSurface } from './VideoReconClient';
 import { cropPixels, type PixelCrop, type SourceCrop } from '@/lib/video-recon/engine/source-crop';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
 import { VideoFrameProgressRing } from './VideoReconProgress';
@@ -55,9 +57,10 @@ function bindOverlayZoom(handle: HTMLButtonElement | null, resize: (step: number
   });
 }
 
-export default function ReconCaptionEditor({ file, review, solution, recognition, scramble, event, onApply, onUse, movie }: {
+export default function ReconCaptionEditor({ file, review, selection, solution, recognition, scramble, event, onApply, onUse, movie }: {
   movie?: { track: MovieTrack; start: number; end: number; startMs: number; elapsedMs: number; fps: number; thumbnails?: string[]; crop?: SourceCrop; transform?: VideoImageTransform };
   review?: VideoReviewSurface;
+  selection?: VideoReconHandoff;
   file: File; solution: string; recognition?: VerifiedVideoDraft; scramble: string; event?: string; onApply?: () => void; onUse?: (file: File) => void;
 }) {
   const t = useT();
@@ -81,7 +84,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const paintHands = handStatus === 'ready' ? workspace?.drawExportHands : undefined;
   const cubeEngine = review?.cubeEngine ?? 'three';
   const solidFoundation = cubeEngine === 'cubing' && !!review?.solidFoundation;
-  const activeTransform = review?.view.sourceTransform ?? movie?.transform ?? INITIAL_VIDEO_TRANSFORM;
+  const activeTransform = review?.view.sourceTransform ?? movie?.transform ?? selection?.transform ?? INITIAL_VIDEO_TRANSFORM;
   const hasTransform = !isIdentityVideoTransform(activeTransform);
   const rawSource = review ? { width: review.view.videoSize?.width ?? 0, height: review.view.videoSize?.height ?? 0, duration: review.view.duration } : videoSource;
   const transformedDims = transformVideoDimensions(rawSource.width, rawSource.height, activeTransform);
@@ -92,8 +95,8 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const detectedCrop = framing?.file === file ? framing.crop : undefined;
   const [movieSelection, setSelection] = useState<ReconExportSelection>();
   const solveRange = movieSelection?.range ?? (movie ? { start: movie.start, end: Math.min(duration, movie.end) } : review && review.view.solveEnd > review.view.solveStart
-    ? { start: review.view.solveStart, end: review.view.solveEnd } : { start: 0, end: duration });
-  const clipEnd = movie ? solveRange.end : undefined;
+    ? { start: review.view.solveStart, end: review.view.solveEnd } : selection?.range ?? { start: 0, end: duration });
+  const clipEnd = movie || selection ? solveRange.end : undefined;
   const [baseLabels, setLabels] = useState(() => initialMovieLabels(movie ?? { startMs: 0, elapsedMs: 0 }));
   const makingMovie = !!movie;
   useEffect(() => {
@@ -110,12 +113,18 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   }, [makingMovie]);
   const [boxes, setBoxes] = useState<ReturnType<typeof paintMovieLabels>>([]);
   const [subtitles, setSubtitles] = useState(true);
-  const manualCrop = review?.view.sourceCrop ?? movie?.crop;
+  // Replay-only events have no detector workspace. Use the same source-space
+  // selection and feed it into the normal preview and export framing.
+  const [localCrop, setLocalCrop] = useState<{ file: File; bounds: SourceCrop } | undefined>(() =>
+    selection?.crop ? { file: selection.file, bounds: selection.crop } : undefined);
+  const [selectingFile, setSelectingFile] = useState<File>();
+  const selectingCrop = !movie && !review && selectingFile === file;
+  const manualCrop = review ? review.view.sourceCrop : movie ? movie.crop : localCrop?.file === file ? localCrop.bounds : undefined;
   const transformedManualCrop = useMemo(() => manualCrop ? mapSourceCropToTransformed(manualCrop, activeTransform) : undefined,
     [manualCrop, activeTransform]);
-  const crop = useMemo(() => movieSelection ? movieSelection.crop : transformedManualCrop && source.width && source.height
+  const crop = useMemo(() => selectingCrop ? undefined : movieSelection ? movieSelection.crop : transformedManualCrop && source.width && source.height
     ? cropPixels(transformedManualCrop, source.width, source.height) : trimBars ? detectedCrop : undefined,
-  [movieSelection, transformedManualCrop, source.width, source.height, trimBars, detectedCrop]);
+  [selectingCrop, movieSelection, transformedManualCrop, source.width, source.height, trimBars, detectedCrop]);
   useEffect(() => {
     if (!workspace || framing?.file !== file || !source.width || !source.height) return;
     // A manually cropped source has already been cropped by the frame presenter.
@@ -308,7 +317,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   useEffect(() => { if (!canEditCaption) closeStyleEditor(); }, [canEditCaption, closeStyleEditor]);
   useEffect(() => { if (styleEditorVisible) stylePanel.current?.focus({ preventScroll: true }); }, [styleEditorVisible]);
   useEffect(closeStyleEditor, [file, closeStyleEditor]);
-  const ready = (!movie || !labels.watermark || labels.logo !== undefined) && (!review || !!review.overlay) && framing?.file === file && fontReady === style.font && !loadingFont && (!enableCube || !!cube);
+  const ready = !selectingCrop && (!movie || !labels.watermark || labels.logo !== undefined) && (!review || !!review.overlay) && framing?.file === file && fontReady === style.font && !loadingFont && (!enableCube || !!cube);
   useEffect(() => {
     const url = workspace ? undefined : URL.createObjectURL(file);
     if (video.current && url) video.current.src = url;
@@ -758,7 +767,12 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       {t(`手指识别中 ${handStatus}%，现在导出的视频不含手指骨架。`, `Tracking hands ${handStatus}%. Export now without the hand skeleton.`)}
     </small>}
     {!review && <div className="recon-caption-actions">
-      {([-1, 1] as const).map(d => <button type="button" className="submit-reuse-btn" key={d} disabled={!duration || stepping} onClick={() => void stepFrame(d)}>
+      <VideoImageTools showCropLabels transform={activeTransform} cropping={selectingCrop}
+        cropDisabled={!duration || busy || stepping} onCrop={() => {
+          video.current?.pause();
+          setSelectingFile(selectingCrop ? undefined : file);
+        }} onResetCrop={manualCrop ? () => { setSelectingFile(undefined); setLocalCrop(undefined); } : undefined} />
+      {([-1, 1] as const).map(d => <button type="button" className="submit-reuse-btn" key={d} disabled={!duration || stepping || selectingCrop} onClick={() => void stepFrame(d)}>
         {d < 0 ? t('上一帧', 'Previous frame') : t('下一帧', 'Next frame')}</button>)}
     </div>}
     <div className="recon-caption-actions">
@@ -827,7 +841,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   return <div className="video-recon-columns recon-caption-editor">
     <div className="recon-caption-monitor">
       <div className="video-recon-source-panel" inert={!!movie && busy}>
-        <VideoStatsStage frameDecoration={exportRing} settingsAvailable={!movie} settingsItems={movie ? undefined : playerSettings} fileName={file.name} className="video-recon-stage recon-caption-preview" playback={paintVideo || movie ? {
+        <VideoStatsStage frameDecoration={exportRing} settingsAvailable={!movie} settingsItems={movie ? undefined : playerSettings} fileName={file.name} className="video-recon-stage recon-caption-preview" playback={paintVideo || movie || selection ? {
           filmstrip: movie ? undefined : <VideoSourceFilmstrip source={file} />,
           playing, speed, end: solveRange.end, origin: solveRange.start, position,
           index: Math.max(0, Math.round((position - solveRange.start) * 1000)), length: Math.round((solveRange.end - solveRange.start) * 1000) + 1,
@@ -846,7 +860,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
               width: `min(100cqw, calc(100cqh * ${media.width / media.height}))`,
               aspectRatio: `${media.width} / ${media.height}`,
             } : undefined}>
-              <video ref={video} {...inlineReviewVideoProps} controls={!paintVideo && !movie} playsInline preload="auto"
+              <video ref={video} {...inlineReviewVideoProps} controls={!paintVideo && !movie && !selection && !selectingCrop} playsInline preload="auto"
                 style={source.width ? { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: crop ? 'cover' : 'contain',
                   ...(paintVideo ? { visibility: 'hidden' } : {}),
                   ...(bothAxes && inset && !hasTransform ? { objectViewBox: inset } : {}),
@@ -855,15 +869,18 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
                 onLoadedMetadata={({ currentTarget: v }) => {
                   setSource({ width: v.videoWidth, height: v.videoHeight, duration: v.duration });
-                  if (movie) v.currentTime = movie.start;
+                  if (movie || selection) v.currentTime = solveRange.start;
                 }}
                 onSeeking={() => { presentedTime.current = undefined; }}
                 onTimeUpdate={({ currentTarget: v }) => {
-                  if (movie && !v.paused && v.currentTime >= solveRange.end) { v.pause(); v.currentTime = solveRange.end; }
+                  if (clipEnd !== undefined && !v.paused && v.currentTime >= clipEnd) { v.pause(); v.currentTime = clipEnd; }
                   setPosition(v.currentTime);
                 }} onSeeked={e => setPosition(e.currentTarget.currentTime)}
                 onError={() => setError(t('无法预览这个视频。', 'This video cannot be previewed.'))} />
-              {overlayControls}
+              {selectingCrop ? <VideoCropSelection onCancel={() => setSelectingFile(undefined)} onSelect={bounds => {
+                setLocalCrop({ file, bounds: mapTransformedCropToSource(bounds, activeTransform) });
+                setSelectingFile(undefined);
+              }} /> : overlayControls}
             </div>
           </div>
         </VideoStatsStage>

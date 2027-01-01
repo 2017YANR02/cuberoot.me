@@ -69,6 +69,7 @@ import { buildReconSubmitHref } from '@/lib/recon-attempt-lookup';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { useAuthUser, useIsAdmin, authActions } from '@/lib/auth-store';
+import { DetailVideoCheck } from '../VideoChecks';
 import { ownerKey as computeOwnerKey } from '@cuberoot/shared/account';
 import { RecordBadge } from '@/components/RecordBadge';
 import ReconPlayerCanvas from '@/components/recon/ReconPlayerCanvas';
@@ -260,10 +261,10 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
               {' '}
               {solve.method && <span className="detail-method-badge" title={t('recon.method')}>{reconMethod(solve.method, isZh)}</span>}
               {' '}
-              {' '}
               {(!communityDisabled || solve.visibility === 'private') && <Link href={`/recon/submit/${solve.id}`} className="detail-title-edit detail-title-edit--accent" title={t('recon.edit')} aria-label={t('recon.edit')}>
                 <Pencil size={14} />
               </Link>}
+              <DetailVideoCheck solve={solve} />
             </PageHeading>
           </div>
           <div className="detail-meta-bar">

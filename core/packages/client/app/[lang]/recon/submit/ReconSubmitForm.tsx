@@ -50,6 +50,7 @@ import { CountryInput } from '@/components/CountryInput/CountryInput';
 import { WcaPersonPicker } from '@/components/WcaPersonPicker';
 import { EventSelect } from '@/components/EventSelect';
 import { RecordSelect } from '@/components/RecordSelect';
+import { EventIcon } from '@/components/EventIcon';
 import CubeKeyboardSection from '@/components/CubeKeyboardSection';
 import SolutionView from '@/components/SolutionView';
 import ReconPlayerPane from '@/components/ReconPlayerPane';
@@ -59,6 +60,7 @@ import GroupScramblePicker from './GroupScramblePicker';
 import { SubmitRequiredBadge } from './SubmitRequiredMark';
 import { hasAdminAccess, useAuthUser, authActions } from '@/lib/auth-store';
 import { ownerKey } from '@cuberoot/shared/account';
+import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useMembership } from '@/hooks/useMembership';
 import { useRequireMembership } from '@/hooks/useRequireMembership';
@@ -517,9 +519,10 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   const draftIdentity = videoDraftKey(draftOwner, form);
   const needsUnsolvedReason = !timingOnly && unsolvedSubmissionKey !== null
     && unsolvedSubmissionKey === JSON.stringify([draftIdentity, completionScramble, form.solution]);
-  const videoScramble = normalizeReconScrambleSpacing('3x3', completionScramble);
-  const videoEvent = toWcaEventId(form.event);
-  const canReviewVideo = !readOnly && (videoEvent === '333' || videoEvent === '333oh');
+  const videoScramble = normalizeReconScrambleSpacing(form.event ?? '', completionScramble);
+  const eventId = toWcaEventId(form.event);
+  const videoEvent = WCA_EVENT_ORDER.find(id => id === eventId);
+  const canReviewVideo = !readOnly && !!videoEvent;
   const canSelectVideo = canReviewVideo || (!readOnly && !!authUser && isMember);
   const selectedVideo = submitVideo?.owner === draftOwner && (submitVideo.source === 'link' ? canReviewVideo : canSelectVideo)
     ? submitVideo : undefined;
@@ -737,9 +740,13 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     }).catch(() => setLoadingEdit(false));
   }, [fromId, fromSolveNum, isEditing, authUser, suggestTime, suggestScramble]);
 
-  // ── URL-driven WCA / optimal / generic scramble + alg decode (mount only, create mode) ──
+  // Read the event before formatting its scramble. Clock and Megaminx do not use 3x3 notation.
   useEffect(() => {
     if (isEditing || fromId) return;
+    const ev = searchParams?.get('event');
+    if (ev && EVENTS.includes(ev)) {
+      setForm(prev => prev.event === ev ? prev : { ...prev, event: ev });
+    }
     const scramble = decodeUrlAlg(searchParams?.get('scramble') || '');
     const optimal = decodeUrlAlg(searchParams?.get('optimal') || '');
     const generic = decodeUrlAlg(searchParams?.get('generic') || '');
@@ -765,16 +772,6 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       solutionHtml: solution ? solutionHtml : prev.solutionHtml,
     }));
     if (solution) solutionFieldRef.current?.setText(solution, solutionHtml);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // ── URL-driven event (handoff from /sim, mount only, create mode) ──
-  useEffect(() => {
-    if (isEditing || fromId) return;
-    const ev = searchParams?.get('event');
-    if (ev && EVENTS.includes(ev)) {
-      setForm(prev => prev.event === ev ? prev : { ...prev, event: ev });
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1712,19 +1709,19 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     if (current.activeVideoReview !== review || closingVideoReview.current === review ||
       current.readOnly || (!replace && current.hasSolution)) return;
     const { solution } = result;
-    const inferred = normalizeReconScrambleSpacing('3x3', result.inferredScramble ?? '');
+    const inferred = normalizeReconScrambleSpacing(form.event ?? '', result.inferredScramble ?? '');
     if (review.scramble ? inferred : !inferred) return;
     const scramble = review.scramble || inferred;
     setForm(prev => {
       // A pending official lookup or manual edit may already be queued with React.
       if (videoDraftKey(draftOwner, withInheritedRoundGroup(prev, inheritedGroup)) !== review.draft ||
           (!replace && hasDraftSolution(prev)) ||
-          normalizeReconScrambleSpacing('3x3', getReconScramble(prev)) !== videoScramble ||
+          normalizeReconScrambleSpacing(prev.event ?? '', getReconScramble(prev)) !== videoScramble ||
           (inferred && (prev.wcaScramble?.trim() || prev.optimalScramble?.trim()))) return prev;
       return { ...prev, ...(inferred ? { scramble: inferred } : {}), solution, solutionHtml: escapeAlgText(solution) };
     });
     setAppliedVideo({ review, scramble, solution, closeReview: replace, video });
-  }, [draftOwner, videoScramble, inheritedGroup]);
+  }, [draftOwner, videoScramble, inheritedGroup, form.event]);
   useLayoutEffect(() => {
     if (!videoApplied || !appliedVideo || syncedVideo.current === appliedVideo) return;
     syncedVideo.current = appliedVideo;
@@ -2073,11 +2070,11 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   const videoReviewTitle = tr({ zh: '视频复盘', en: 'Video reconstruction' });
   const reviewVideo = activeVideoReview?.video;
   const videoSource = reviewVideo?.sourceUrl || reviewVideo?.file.webkitRelativePath || reviewVideo?.file.name;
-  const videoReviewDialog = activeVideoReview && <SettingsDialog ref={videoReviewDialogRef} label={videoReviewTitle}
-    heading={<><h2>{videoReviewTitle}</h2><span className="submit-video-review-source" dir="auto">{videoSource}</span></>}
+  const videoReviewDialog = activeVideoReview && <SettingsDialog ref={videoReviewDialogRef} label={videoReviewTitle} surface="solid"
+    heading={<>{videoEvent && <EventIcon event={videoEvent} />}<h2>{videoReviewTitle}</h2><span className="submit-video-review-source" dir="auto">{videoSource}</span></>}
     panelClassName="submit-video-review" onCloseStart={() => { closingVideoReview.current = activeVideoReview; }}
     onClose={() => setVideoReview(prev => prev === activeVideoReview ? undefined : prev)}>
-    <SubmitVideoReview file={activeVideoReview.video.file} event={form.event} solution={captionText}
+    <SubmitVideoReview onClose={() => videoReviewDialogRef.current?.close()} file={activeVideoReview.video.file} onReplace={file => selectVideo(file, 'local')} event={form.event} solution={captionText}
       scramble={activeVideoReview.scramble} captionScramble={videoScramble} reviewEvent={canReviewVideo ? videoEvent : undefined}
       recognition={timedVideo?.review.video === activeVideoReview.video && timedVideo.review.draft === draftIdentity &&
         (timedVideo.review.scramble === videoScramble || timedVideo.result.inferredScramble === videoScramble)

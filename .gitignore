@@ -203,6 +203,11 @@ core/packages/client/public/maplibre/
 # Video reconstruction workers are bundled from the checked-in engine.
 /core/packages/client/public/vendor/video-recon/workers/
 /core/packages/client/public/vendor/video-recon/runtime/
+/core/packages/client/public/vendor/video-recon/nxn/sources.json
+/core/packages/client/public/vendor/video-recon/nxn/sparse-sources.json
+/core/packages/client/public/vendor/video-recon/nxn/sparse-review.mjs
+/core/packages/client/public/vendor/video-recon/nxn/sparse-side.mjs
+/core/packages/client/public/vendor/video-recon/nxn/sparse-stickers.onnx
 
 # Locally verified desktop release artifacts are distributed separately from source.
 /core/packages/client/public/downloads/frame-count/*.dmg

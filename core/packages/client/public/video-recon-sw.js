@@ -4,7 +4,7 @@ const path = scope.pathname.replace(/\/$/, '');
 const locale = path.startsWith('/zh/') ? 'zh' : 'en';
 const route = path.replace(/^\/(?:en|zh)(?=\/)/, '');
 const cacheName = 'cuberoot-video-recon-v1';
-const assetPath = /^\/(?:_next\/static\/|_origin\/_next\/static\/|fonts\/|cubing-chunks\/|vendor\/video-recon\/(?:models|pose|runtime|workers)\/)/;
+const assetPath = /^\/(?:_next\/static\/|_origin\/_next\/static\/|fonts\/|cubing-chunks\/|vendor\/video-recon\/(?:models|pose|runtime|workers|nxn)\/)/;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil((async () => {
@@ -19,7 +19,8 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 
 function isAsset(url) {
   // The inference worker verifies and caches model bytes for every entry point.
-  return url.origin === scope.origin && assetPath.test(url.pathname) && !url.pathname.endsWith('.onnx');
+  return url.origin === scope.origin && assetPath.test(url.pathname) && (!url.pathname.endsWith('.onnx') ||
+    url.pathname === '/vendor/video-recon/nxn/sparse-stickers.onnx');
 }
 
 function cacheKey(url, shell = false) {
@@ -36,7 +37,7 @@ async function fetchAndCache(request, key, cache, shell = false) {
 }
 
 self.addEventListener('fetch', event => {
-  if (route !== '/frame-count' && route !== '/vendor/video-recon/workers') return;
+  if (!['/frame-count', '/vendor/video-recon/workers', '/vendor/video-recon/nxn'].includes(route)) return;
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== scope.origin || request.headers.has('Range')) return;

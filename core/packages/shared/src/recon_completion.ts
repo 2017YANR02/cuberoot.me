@@ -431,6 +431,17 @@ export async function checkReconCompletion(input: {
       : `${scramble} ${solution}`;
   } catch { return { status: 'invalid' }; }
 
+  // On even cubes /sim uses M, E and S for the two central slices.
+  // KPuzzle rejects those grips. Its lowercase moves cover *all* inner
+  // slices, which would move four layers on a 6x6. Spell out the exact
+  // block only for evaluation and leave the displayed algorithm intact.
+  if (puzzle === '4x4x4' || puzzle === '6x6x6') {
+    const block = puzzle === '4x4x4' ? '2-3' : '3-4';
+    const side = { M: 'Lw', E: 'Dw', S: 'Fw' } as const;
+    stateAlg = stateAlg.replace(/(^|\s)([MES])(?=\d*'?(?:\s|$))/g,
+      (_, space, slice: keyof typeof side) => space + block + side[slice]);
+  }
+
   let kpuzzle;
   try {
     const { puzzles } = await import('cubing/puzzles');

@@ -9,7 +9,7 @@ import { reconPlaybackSegments, reconPlaybackTokenPositions } from '@/lib/recon-
 import { buildCaptionHeader, computeStm } from '@/lib/recon-stats';
 import { PLAYBACK_SPEEDS } from '@/lib/video-recon/engine/playback-timing';
 import { timecode } from '@/lib/video-recon/engine/solve-range';
-import type { MultiResult } from '@/lib/video-recon/multi/types';
+import { referenceSource, reviewCubeEvent, type MultiResult } from '@/lib/video-recon/multi/types';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
 
 type View = ReturnType<VideoWorkspace['getSnapshot']>;
@@ -24,22 +24,27 @@ export default function FourNotation({ view, result, workspace, solution }: {
   const [mode, setMode] = useState<NotationView>('recon');
   const imageRef = useRef<HTMLDivElement>(null);
   const { moves, officialSeconds, scramble } = result;
+  const event = reviewCubeEvent(result.event) ?? '4x4';
   const { tokens, segments, counts, caption, opening } = useMemo(() => {
     const tokens = reconPlaybackTokenPositions(solution);
     const opening = tokens.length - moves.length;
     const segments = reconPlaybackSegments(solution).map(n => n - opening);
-    const counts = solution.split('\n').map(line => computeStm(line, '4x4')).filter(Boolean);
+    const counts = solution.split('\n').map(line => computeStm(line, event)).filter(Boolean);
     const caption = officialSeconds && officialSeconds > 0
-      ? buildCaptionHeader(solution, officialSeconds, '4x4') : computeStm(solution, '4x4') + 'STM';
+      ? buildCaptionHeader(solution, officialSeconds, event) : computeStm(solution, event) + 'STM';
     return { tokens: tokens.slice(opening), segments, counts, caption, opening };
-  }, [solution, moves, officialSeconds]);
+  }, [solution, moves, officialSeconds, event]);
 
   const active = view.replayMoveIndex ?? moves.findLastIndex(m => m.start <= view.presentedTimestamp + 1e-6);
   const selected = moves[active];
   const pending = useMemo(() => moves.flatMap((m, i) => m.uncertain ? [i] : []), [moves]);
   const count = pending.length;
   const warning = count ? t(`${count} 步待核对`, `${count} moves to review`) : '';
-  const header = warning ? `${caption}  ${warning}` : caption;
+  const source = referenceSource(result);
+  const origin = source === 'ai-assisted'
+    ? t('AI 看图标注，程序核验', 'AI frame annotations, checked by replay')
+    : source ? t('导入的参考复盘', 'Imported reference reconstruction') : '';
+  const header = [origin, caption, warning].filter(Boolean).join('  ');
   const step = active + 1;
   const seek = (n: number) => void workspace.seekMove(n - 1);
   const replay = (index: number) => {
@@ -53,15 +58,25 @@ export default function FourNotation({ view, result, workspace, solution }: {
     onSeek: (offset: number) => replay(tokens.findLastIndex(token => token.end <= offset)),
   };
   const inferred = result.status === 'inferred';
+  const finish = result.diagnostics?.playerView && result.diagnostics.finishView;
+  const pausedFrame = !view.running && view.replayMoveIndex === undefined;
+  const atFinish = pausedFrame && finish && Math.abs(finish.time - view.presentedTimestamp) < 1e-4;
+  const inGap = pausedFrame && selected && view.presentedTimestamp > selected.end + 1e-4;
+  const skipEnd = () => {
+    if (finish && finish.time >= moves.at(-1)!.end) void workspace.requestReview(finish.time);
+    else seek(moves.length);
+  };
   const sourceText = [scramble, result.initialGrip, moves.map(m => m.token).join(' ')].filter(Boolean).join('\n');
   return <div className="video-recon-notation video-four-notation" data-notation-view={mode}>
     <PlaybackBar layout="wide" step={step} total={moves.length}
       segmentEnds={segments} segmentCounts={counts} playing={view.running}
-      onScrub={seek} onSkipStart={() => seek(0)} onSkipEnd={() => seek(moves.length)}
+      onScrub={seek} onSkipStart={() => seek(0)} onSkipEnd={skipEnd}
       onStepBack={() => seek(Math.max(0, step - 1))} onStepForward={() => replay(step)}
       onTogglePlay={() => void workspace.togglePlayback()}
-      leading={<span className="video-recon-muted" dir="ltr">{selected?.inferredTiming && '≈'}
-        {timecode(selected?.start ?? view.presentedTimestamp)}{selected && ' – ' + timecode(selected.end)}</span>}
+      leading={<span className="video-recon-muted" dir="ltr">{atFinish || inGap
+        ? <>{atFinish && t('还原画面 ', 'Solved frame ')}{timecode(view.presentedTimestamp)}</>
+        : <>{selected?.inferredTiming && '≈'}{timecode(selected?.start ?? view.presentedTimestamp)}
+            {selected && ' – ' + timecode(selected.end)}</>}</span>}
       trailing={<PlaybackSpeedSelect label={t('播放倍速', 'Playback speed')} options={PLAYBACK_SPEEDS}
         value={view.playbackSpeed} onChange={workspace.changePlaybackSpeed} />}
       labels={{
@@ -82,15 +97,15 @@ export default function FourNotation({ view, result, workspace, solution }: {
     </div>}
     <ReconNotationToolbar view={mode} onChange={setMode} canSolve={false} imageRef={imageRef}
       formattedText={[header, scramble, solution].filter(Boolean).join('\n')} sourceText={sourceText}
-      copyKey={solution} imageName="video-recon-444" />
+      copyKey={solution} imageName={'video-recon-' + result.event} />
     {mode === 'source' && <ReconSourceText text={sourceText} />}
     <div className="detail-scramble-solution" ref={imageRef} hidden={mode !== 'recon'}>
-      <ReconNotationBlock captionHeader={header} scramble={scramble} scrambleCubeOrder={4}
+      <ReconNotationBlock captionHeader={header} scramble={scramble} scrambleCubeOrder={Number(event[0])}
         displayScramble={inferred ? t('等效打乱', 'Equivalent scramble') : scramble}
-        solutionText={solution} rawDisplayText={solution} displayText={solution} solve={{ event: '4x4' }}
+        solutionText={solution} rawDisplayText={solution} displayText={solution} solve={{ event }}
         playback={opening >= 0 ? playback : undefined} />
     </div>
-    {selected?.inferredTiming && <p className="video-recon-muted">
+    {selected?.inferredTiming && !atFinish && !inGap && <p className="video-recon-muted">
       {t('当前这一步的时间为估计值。', 'The timing of this move is estimated.')}
     </p>}
   </div>;

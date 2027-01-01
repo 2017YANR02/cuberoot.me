@@ -1182,7 +1182,26 @@
   font-weight: normal;
 }
 
-.submit-video-review .video-recon-page {
+/* 视频工具统一负责选区、识别和结果的布局，弹窗只负责关闭、焦点和滚动。 */
+.settings-dialog .settings-popover-panel.settings-dialog-panel.submit-video-review:has(> .video-tools-page) {
+  padding: 0;
+  gap: 0;
+  scrollbar-gutter: auto;
+}
+
+.submit-video-review:has(> .video-tools-page) > .settings-dialog-heading {
+  display: none;
+}
+
+.submit-video-review > .video-tools-page {
+  flex: none;
+}
+
+.submit-video-review > .settings-dialog-heading h2 {
+  flex: 1;
+}
+
+.submit-video-review > .video-recon-page {
   width: 100%;
   padding: 0;
   min-width: 0;

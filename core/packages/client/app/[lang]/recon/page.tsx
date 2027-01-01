@@ -4,6 +4,7 @@ import { ownerKey } from '@cuberoot/shared/account';
 import { reconLocation, reconMethod } from '@/lib/recon-labels';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import ReconRankings from './ReconRankings';
+import { useVideoChecks } from './VideoChecks';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { currentEntryHref } from '@/lib/entry-navigation';
 /**
@@ -361,13 +362,15 @@ function ViewerList() {
 
   const waitingForContent = loading || (favoritesOnly && !!user && favorites === null && !curationError);
 
-  const filtered = useMemo(() => getFilteredSolves(favoritesOnly ? (favorites ?? []) : undefined).filter(s =>
+  const candidates = useMemo(() => getFilteredSolves(favoritesOnly ? (favorites ?? []) : undefined).filter(s =>
     recordKind === 'all' || (recordKind === 'timing' ? s.recordType === 'timing' : s.recordType !== 'timing')
   ), [
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useReconStore.getState().allSolves,
     filters, sortKey, sortDir, recordKind, favoritesOnly, favorites,
   ]);
+  const checks = useVideoChecks(candidates, recordKind !== 'timing');
+  const filtered = checks.visible;
 
   // NOTE: 同一轮里 avg / aoxr 在每把都重复——按 (person, comp, event, round) 分组，
   //       只有 solveNum 最小的那把保留正常显示，其他变淡。
@@ -1025,17 +1028,15 @@ function ViewerList() {
 
       {!loading && !error && <MoreTogglePanel expanded={rankings}><ReconRankings solves={allSolves} isZh={isZh} /></MoreTogglePanel>}
       {curationError && <p role="alert">{curationError}</p>}
-      {/* 工具栏：WCA 筛选 + 计数 + 登录；filter 全在表头 popover */}
+      {/* 列表的项目列在窄屏上需要横向滚动，两个视图共用搜索框旁的选择器。 */}
       <div className="recon-toolbar">
-        {viewMode !== 'list' && (
-          <EventSelect
-            className="recon-toolbar-event"
-            events={events}
-            value={filters.event}
-            onChange={(v) => setFilter('event', v)}
-            allLabel={t('recon.allEvents')}
-          />
-        )}
+        <EventSelect
+          className="recon-toolbar-event"
+          events={events}
+          value={filters.event}
+          onChange={(v) => setFilter('event', v)}
+          allLabel={t('recon.allEvents')}
+        />
         {/* 卡片视图：表头没了，提供一条紧凑筛选 + 排序栏（与表头共用同一份 store filter） */}
         {!loading && !error && viewMode !== 'list' && (
           <div className="recon-grid-filters">
@@ -1078,11 +1079,12 @@ function ViewerList() {
         />
       </div>
 
-      {!favoritesOnly && !filters.search.trim() && (isAdmin || !!featuredRecons?.length) && (
+      {!loading && !error && checks.control}
+      {!checks.filtering && !favoritesOnly && !filters.search.trim() && (isAdmin || !!featuredRecons?.length) && (
         <section className="recon-featured" aria-label={tr({ zh: '复盘', en: 'Reconstructions' })}>
           <div className="recon-grid">
             {featuredRecons?.map(solve => <CuratedReconCard key={solve.id} solve={solve} isZh={isZh}
-              href={getDetailUrl(solve)} {...curationActions(solve)} />)}
+              href={getDetailUrl(solve)} statusAction={checks.badge(solve, 'card')} {...curationActions(solve)} />)}
           </div>
           {featuredRecons?.length === 0 && isAdmin && <p>{tr({ zh: '点击复盘卡片上的星标，将精彩复盘加入精选。', en: 'Use the star on a solve card to add it to featured solves.' })}</p>}
         </section>
@@ -1093,13 +1095,14 @@ function ViewerList() {
       {waitingForContent && <ContentSkeleton variant={viewMode === 'list' ? 'table' : 'cards'} media />}
       {error && <div className="recon-error"><TriangleAlert size={16} /> {error}</div>}
 
-      {!waitingForContent && !error && (
+      {!waitingForContent && !checks.waiting && !error && (
         <>
           {viewMode === 'list' && (
           <div className="recon-table-wrap sticky-scroll-mobile">
             <table className="recon-table sticky-thead">
               <thead>
                 <tr>
+                  {checks.ready && <th className="recon-check-column">{tr({ zh: '视频识别', en: 'Video status' })}</th>}
                   {COLUMNS.map((col) => {
                     const filterEl = renderColFilter(col);
                     // 统一菜单: th 任意位置点击都打开此列的 popup;
@@ -1145,6 +1148,7 @@ function ViewerList() {
                     onMouseDown={handleRowMouseDown}
                     onMouseUp={(e) => handleRowMouseUp(e, solve)}
                   >
+                    {checks.ready && <td className="recon-check-column">{checks.badge(solve, 'row')}</td>}
                     {COLUMNS.map((col) => {
                       // NOTE: col-solver 和 col-comp 需要溢出 tooltip
                       const needsTip = col.className?.includes('col-solver') || col.className?.includes('col-comp');
@@ -1181,6 +1185,7 @@ function ViewerList() {
                   solve={solve}
                   isZh={isZh}
                   href={getDetailUrl(solve)}
+                  statusAction={checks.badge(solve, 'card')}
                   {...curationActions(solve)}
                 />
               ))}

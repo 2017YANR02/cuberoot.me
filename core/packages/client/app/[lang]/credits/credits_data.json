@@ -93,6 +93,27 @@
     "section": "practice"
   },
   {
+    "name": "Pyodide / CPython / NumPy / OpenCV",
+    "url": "/vendor/video-recon/nxn/licenses/SOURCES.txt",
+    "zh": "视频复盘通过 Pyodide 在浏览器中运行与本机共用的 Python 代码。NumPy 提供数组运算，OpenCV 用于处理视频帧和跟踪魔方。",
+    "en": "Pyodide lets Video Reconstruction run the desktop version’s Python code in the browser. NumPy handles array operations and OpenCV processes video frames and tracks the cube.",
+    "section": "practice"
+  },
+  {
+    "name": "FFmpeg / libswscale",
+    "url": "/vendor/video-recon/nxn/licenses/FFmpeg.txt",
+    "zh": "视频复盘通过 FFmpeg 的 libswscale 和 libavutil 在浏览器中转换视频帧的颜色、缩放画面。链接提供 LGPL 许可和对应源码。",
+    "en": "Video Reconstruction uses FFmpeg’s libswscale and libavutil in the browser to convert colors and resize frames. The link provides the LGPL license and corresponding source code.",
+    "section": "practice"
+  },
+  {
+    "name": "libjpeg-turbo",
+    "url": "/vendor/video-recon/nxn/licenses/libjpeg-turbo.txt",
+    "zh": "视频复盘用 libjpeg-turbo 缓存和读取魔方定位画面。该软件部分基于独立 JPEG 小组的成果。",
+    "en": "Video Reconstruction uses libjpeg-turbo to cache and read frames for cube detection. This software is based in part on the work of the Independent JPEG Group.",
+    "section": "practice"
+  },
+  {
     "name": "Pixter / Matt Grey",
     "url": "https://tragatierra.com/fonts/pixter/",
     "zh": "复盘视频字幕默认使用 Matt Grey 设计的 Pixter Granular Bold。",
