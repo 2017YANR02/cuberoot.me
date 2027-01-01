@@ -2,11 +2,12 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import ReconDetailClient from '@/app/[lang]/recon/[id]/ReconDetailClient';
 import { exportReconImages } from '@/lib/export-recon-image';
 import { toBlob } from 'html-to-image';
 import { listRecons, listRelatedRecons } from '@/lib/recon-api';
-import type { ReconSolve } from '@cuberoot/shared';
+import type { ReconSolve } from '@cuberoot/shared/types';
 
 const fixture = vi.hoisted(() => ({
   source: "\nx' z' // insp\n  U' r' R2 U' R2' D' R2 // W psxcross (OB) cancel into\n\nU R' U'D' // xxcross (RG)\n",
@@ -26,6 +27,7 @@ vi.mock('@/lib/auth-store', async original => ({
   useAuthUser: () => fixture.user,
   useIsAdmin: () => fixture.isAdmin,
 }));
+vi.mock('@/lib/recon-video-run-api', () => ({ videoRunHistory: vi.fn(async () => []) }));
 vi.mock('@/lib/recon-api', async original => ({
   ...await original<typeof import('@/lib/recon-api')>(),
   listComments: vi.fn(async () => []), listRecons: vi.fn(async () => []), listRelatedRecons: vi.fn(async () => []), getSameScramble: vi.fn(async () => []),
@@ -51,7 +53,7 @@ beforeEach(() => {
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
-const render = () => act(async () => root.render(createElement(ReconDetailClient)));
+const render = () => act(async () => root.render(createElement(NuqsTestingAdapter, { children: createElement(ReconDetailClient) })));
 const choose = (index: number) => act(async () => (host.querySelectorAll('.detail-notation-toolbar [role="radio"]')[index] as HTMLButtonElement).click());
 
 it('lets a guest read and copy exact source, independently of normalized display', async () => {

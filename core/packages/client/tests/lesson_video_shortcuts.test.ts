@@ -75,9 +75,15 @@ it('closes help on a backdrop click while keeping content and panel padding clic
   vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue({ left: 100, right: 500, top: 100, bottom: 500 } as DOMRect);
   await act(async () => dialog.querySelector('h2')!.click());
   expect(dialog.open).toBe(true);
-  await act(async () => dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 110, clientY: 110 })));
+  const gesture = (start: number, end: number) => act(async () => {
+    dialog.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: start, clientY: 110 }));
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: end, clientY: 110 }));
+  });
+  await gesture(110, 110);
   expect(dialog.open).toBe(true);
-  await act(async () => dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 50, clientY: 110 })));
+  await gesture(110, 50);
+  expect(dialog.open).toBe(true);
+  await gesture(50, 50);
   expect(host.querySelector('dialog')).toBeNull();
   expect(document.activeElement).toBe(player);
 });

@@ -469,6 +469,7 @@ it.each([
       expect(button.disabled).toBe(false);
     }
     await show(oneHanded.scramble);
+    await act(async () => vi.dynamicImportSettled());
     for (const enabled of [true, false]) {
       if (!enabled) await act(async () => toggle().click());
       expect(toggle().getAttribute('aria-checked')).toBe(String(enabled));

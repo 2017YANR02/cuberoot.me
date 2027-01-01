@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ReconSubmitForm from '@/app/[lang]/recon/submit/ReconSubmitForm';
 import { addRecon, getRecon, listRecons, updateRecon, deleteRecon, uploadReconVideo, RECON_VIDEO_MAX_BYTES } from '@/lib/recon-api';
 import { checkReconCompletion, type ReconCompletionResult } from '@cuberoot/shared/recon-completion';
-import type { VideoReviewSurface } from '@/app/[lang]/video-recon/VideoReconClient';
+import type { VideoReconHandoff, VideoReviewSurface } from '@/app/[lang]/video-recon/VideoReconClient';
 import type { VerifiedVideoDraft } from '@/app/[lang]/video-recon/VideoSolveAnalysis';
 
 const fixture = vi.hoisted(() => ({
@@ -53,6 +53,16 @@ vi.mock('@/app/[lang]/video-recon/ReconCaptionDialog', () => ({
     type: 'button', 'data-attach-caption': true,
     onClick: () => onUse(new File(['rendered video'], 'solve-captioned.mp4', { type: 'video/mp4' })),
   }, 'Use for this submission'),
+}));
+// Keep the real frame-selection handoff, replacing only browser media decoding.
+vi.mock('@/app/[lang]/frame-count/FrameCountPage', () => ({
+  default: ({ active, review, onReconstruct }: {
+    active: boolean; review?: { file: File }; onReconstruct: (input: VideoReconHandoff) => void;
+  }) => active && review && createElement('button', {
+    type: 'button', 'data-start-review': true, onClick: () => onReconstruct({
+      file: review.file, range: { start: 0, end: 3 }, transform: { rotation: 0, flipH: false, flipV: false },
+    }),
+  }, 'Start review'),
 }));
 vi.mock('@/app/[lang]/video-recon/VideoReconClient', () => ({
   VideoReconWorkspace: ({ submission, reviewEvent }: { reviewEvent?: string; submission: { file: File; captions: (review?: VideoReviewSurface) => import('react').ReactNode; onApply?: (draft: VerifiedVideoDraft) => void } }) =>
@@ -191,6 +201,14 @@ it('lets an editor review an existing explanation after submitting', async () =>
   expect(updateRecon).toHaveBeenCalledWith(2795, expect.objectContaining({ unsolvedReason: 'Old reason' }));
 });
 
+async function startReview() {
+  await act(async () => vi.dynamicImportSettled());
+  const begin = document.querySelector<HTMLButtonElement>('[data-start-review]');
+  expect(begin).not.toBeNull();
+  await act(async () => begin!.click());
+  await act(async () => vi.dynamicImportSettled());
+}
+
 function attachmentAction(label: string) {
   return [...host.querySelectorAll<HTMLButtonElement>('.submit-video-upload button')].find(button => button.textContent === label);
 }
@@ -211,7 +229,8 @@ it.each([
   Object.defineProperty(file, 'size', { value: RECON_VIDEO_MAX_BYTES + 1 });
   Object.defineProperty(input, 'files', { value: [file] });
   await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
-  await act(async () => vi.waitFor(() => expect(document.querySelector('[data-video-review="true"]')?.textContent).toBe(file.name)));
+  await startReview();
+  expect(document.querySelector('[data-video-review="true"]')?.textContent).toBe(file.name);
   expect(document.querySelector('[data-video-review]')?.getAttribute('data-event')).toBe(detector);
   expect(document.querySelector('[data-video-review]')?.getAttribute('data-can-apply')).toBe(String(uid !== null));
   expect(attachmentAction('Use for this submission')).toBeUndefined();
@@ -249,8 +268,10 @@ it('runs the same review for a direct link without replacing the attached URLs o
     await pasteVideoLink(url);
     await vi.waitFor(async () => {
       await act(async () => {});
-      expect(document.querySelector('[data-video-review]')?.textContent).toBe('1');
+      expect(document.querySelector('[data-start-review]')).not.toBeNull();
     });
+    await startReview();
+    expect(document.querySelector('[data-video-review]')?.textContent).toBe('1');
     expect(fetchSpy).toHaveBeenCalledWith(new URL(url), expect.objectContaining({ credentials: 'omit' }));
     expect(attachmentAction('Use for this submission')).toBeUndefined();
     expect(attachmentAction('Remove from submission')).toBeUndefined();
@@ -288,7 +309,8 @@ async function openVideoReview() {
   const input = host.querySelector<HTMLInputElement>('#recon-video-local')!;
   Object.defineProperty(input, 'files', { value: [file], configurable: true });
   await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
-  await act(async () => vi.waitFor(() => expect(document.querySelector('[data-video-review="true"]')).not.toBeNull()));
+  await startReview();
+  expect(document.querySelector('[data-video-review="true"]')).not.toBeNull();
   return file;
 }
 
