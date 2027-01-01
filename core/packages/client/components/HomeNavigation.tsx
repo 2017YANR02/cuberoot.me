@@ -312,7 +312,7 @@ export default function HomeNavigation({ selected, onSelect, isAdmin = false, se
         className="home-navigation-toggle home-navigation-drawer-toggle menu-toggle-icon"
         aria-label={tr({ zh: '关闭', en: 'Close' })} aria-expanded={!closing}
         aria-disabled={closing || undefined} onClick={close} />}
-      surface="solid" panelClassName="home-navigation-drawer" onCloseStart={() => setDrawerClosing(true)} onClose={() => setOpen(false)}>
+      surface="dialog" panelClassName="home-navigation-drawer" onCloseStart={() => setDrawerClosing(true)} onClose={() => setOpen(false)}>
       {close => <div ref={drawerContentRef} className="home-navigation-drawer-content">
         {menu(close)}
         {drawerActions && <div className="home-navigation-drawer-actions"

@@ -6,6 +6,7 @@
 
 import { Tooltip } from '@/components/Tooltip';
 import BoolToggle from '@/components/BoolToggle';
+import { Keycap } from '@cuberoot/timer-ui/keycap';
 import '@cuberoot/timer-ui/compact-select.css';
 import { ClearButton } from '@/components/ClearButton';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -1017,8 +1018,8 @@ export function KeymapModal({ pocket = false, doubleClickReset = false, open, on
 
           <div className="sim-keymap-misc">
             <span>{t('其它 (固定):', 'Misc (fixed):')}</span>
-            <span>{t('撤销', 'Undo')} <kbd>Ctrl</kbd>+<kbd>Z</kbd> <kbd>⌫</kbd></span>
-            <span>{t('重做', 'Redo')} <kbd>Ctrl</kbd>+<kbd>Y</kbd></span>
+            <span>{t('撤销', 'Undo')} <Keycap>Ctrl</Keycap>+<Keycap>Z</Keycap> <Keycap>⌫</Keycap></span>
+            <span>{t('重做', 'Redo')} <Keycap>Ctrl</Keycap>+<Keycap>Y</Keycap></span>
           </div>
 
           <div className="sim-keymap-title" style={{ marginTop: 12 }}>{t('鼠标 / 触控板', 'Mouse / trackpad')}</div>
@@ -1036,11 +1037,11 @@ export function KeymapModal({ pocket = false, doubleClickReset = false, open, on
               <span className="sim-mouse-act">{pocket ? t('上排 = U，下排 = D', 'Top row = U, bottom row = D') : t('点最上 = U,中央 = E,最下 = D', 'top = U, middle = E, bottom = D\'')}</span>
             </div>
             <div>
-              <span className="sim-mouse-op"><kbd>Shift</kbd> {t('+ 单击 / 右键单击', '+ click / right click')}</span>
+              <span className="sim-mouse-op"><Keycap>Shift</Keycap> {t('+ 单击 / 右键单击', '+ click / right click')}</span>
               <span className="sim-mouse-act">{t('逆时针', 'Counter-clockwise')}</span>
             </div>
             {!pocket && <div>
-              <span className="sim-mouse-op"><kbd>Alt</kbd> {t('+ 单击 / 拖动', '+ click / drag')}</span>
+              <span className="sim-mouse-op"><Keycap>Alt</Keycap> {t('+ 单击 / 拖动', '+ click / drag')}</span>
               <span className="sim-mouse-act">{t('宽层转动 (深度=宽度):内层 → Rw/3Lw/...,中线 → x/y/z', 'Wide turn (depth = width): inner → Rw/3Lw/..., center → x/y/z')}</span>
             </div>}
             <div>

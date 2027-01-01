@@ -87,7 +87,7 @@ body .landing-page.landing-page--navigation {
 .home-navigation, .home-navigation-drawer {
   --af-nav-text: var(--foreground);
   --af-nav-active: var(--foreground);
-  --af-nav-hover: var(--muted);
+  --af-nav-hover: var(--menu-row-hover);
   --af-nav-selected: var(--menu-row-pressed);
 }
 .landing-page--navigation .home-navigation .landing-auth { flex: 0 0 auto; margin-inline-start: auto; }
@@ -316,24 +316,26 @@ body .landing-page.landing-page--navigation {
 .settings-dialog-backdrop:has(.home-navigation-drawer) {
   inset-block-start: var(--home-drawer-top);
   justify-content: flex-start;
-  align-items: stretch;
+  align-items: flex-start;
   padding: 0;
   background: var(--navigation-curtain-bg);
 }
 .settings-dialog:has(.home-navigation-drawer) {
   width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 .settings-dialog .settings-popover-panel.settings-dialog-panel.home-navigation-drawer {
   --home-drawer-gutter-start: calc(var(--tools-top-left, max(var(--landing-inline-gutter, var(--home-inline-gutter, 16px)), var(--sal))) + var(--home-mobile-nav-padding, 0px));
   --home-drawer-gutter-end: calc(var(--tools-top-right, max(var(--landing-inline-gutter, var(--home-inline-gutter, 16px)), var(--sar))) + var(--home-mobile-nav-padding, 0px));
   --home-drawer-icon-size: var(--compact-header-icon-size, 20px);
   --home-drawer-row-inset: calc((var(--compact-header-control-size, 44px) - var(--home-drawer-icon-size)) / 2);
+  --site-frost-shadow: none;
   height: calc(100dvh - var(--home-drawer-top));
-  max-height: 100%;
+  max-height: none;
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  background: var(--background);
   overflow: hidden;
   padding: 0 0 max(12px, var(--sab), var(--installed-chrome-bottom, 0px));
   gap: 0;
@@ -349,7 +351,7 @@ body .landing-page.landing-page--navigation {
   padding-inline-start: calc(var(--home-drawer-gutter-start) + var(--home-drawer-row-inset));
   overflow: hidden;
 }
-/* The opaque curtain reveals the aligned header icon as it clips away.
+/* The frosted curtain reveals the aligned header icon as it clips away.
    Keep the header inert until the drawer finishes closing. */
 .home-navigation[data-drawer-open]:not([data-drawer-closing]) > .home-navigation-toggle {
   visibility: hidden;
@@ -373,7 +375,8 @@ body .landing-page.landing-page--navigation {
 .home-navigation > .home-navigation-desktop { transition: opacity 280ms ease; }
 .home-navigation[data-drawer-open]:not([data-drawer-closing]) > .home-navigation-actions,
 .home-navigation[data-drawer-open]:not([data-drawer-closing]) > .home-navigation-brand,
-.home-navigation[data-drawer-open]:not([data-drawer-closing]) > .home-navigation-desktop { opacity: 0; }
+.home-navigation[data-drawer-open]:not([data-drawer-closing]) > .home-navigation-desktop,
+.home-navigation[data-drawer-open]:not([data-drawer-closing]) > .home-navigation-surface { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .home-navigation > .home-navigation-actions,
   .home-navigation > .home-navigation-brand,
@@ -447,7 +450,7 @@ body .landing-page.landing-page--navigation {
   text-align: start;
   cursor: pointer;
 }
-.home-navigation-submenu .home-navigation-card:is(:hover, :focus-visible) { background: var(--muted); }
+.home-navigation-submenu .home-navigation-card:is(:hover, :focus-visible) { background: var(--menu-row-hover); }
 .home-navigation-drawer .home-navigation-submenu .landing-card-icon { display: none; }
 .home-navigation-drawer .home-navigation-submenu .landing-card-name {
   margin: 0;
