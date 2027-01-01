@@ -1,7 +1,13 @@
 .trainer-set-block {
   container-type: inline-size;
-  --picker-surface: color-mix(in srgb, var(--foreground) 8%, var(--background));
-  --picker-label: color-mix(in srgb, var(--foreground) 50%, var(--muted-foreground));
+  --picker-surface: var(--muted);
+  --picker-label: var(--muted-foreground);
+}
+@supports (color: color-mix(in srgb, currentColor, transparent)) {
+  .trainer-set-block {
+    --picker-surface: color-mix(in srgb, var(--foreground) 8%, var(--background));
+    --picker-label: color-mix(in srgb, var(--foreground) 50%, var(--muted-foreground));
+  }
 }
 .trainer-set-block button {
   appearance: none;

@@ -48,11 +48,15 @@ body .timer-menu-selection :is(
   [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=radio],
   .country-input-item, .tsession-name-btn
 ):is([aria-current=page], [aria-current=true], [aria-selected=true], [aria-checked=true], [aria-pressed=true]):not(:disabled),
-.shell-device-center .lg-menu-item:has(.shell-device-center-item-copy[data-connected]),
 .bt-cube-list .bt-cube-option[aria-pressed=true],
 body .settings-row-control .rank-scope-option[aria-pressed=true],
 .timer-history-quick-item[aria-pressed=true]:not(.danger),
 body .timer-history-tag-filter-option[aria-pressed=true] {
+  background-color: var(--lg-selection, color-mix(in srgb, var(--foreground) 10%, transparent));
+  color: var(--foreground);
+  font-weight: 600;
+}
+.shell-device-center .lg-menu-item:has(.shell-device-center-item-copy[data-connected]) {
   background-color: var(--lg-selection, color-mix(in srgb, var(--foreground) 10%, transparent));
   color: var(--foreground);
   font-weight: 600;

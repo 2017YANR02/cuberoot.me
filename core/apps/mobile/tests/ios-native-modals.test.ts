@@ -36,10 +36,11 @@ describe('iOS native modal appearance override and manual entry sync', () => {
     expect(menu).toContain('animator.addCompletion(complete)');
   });
 
-  it('uses each device checkmark while keeping the single-choice fallback', () => {
+  it('exposes each device selection to VoiceOver while keeping the single-choice fallback', () => {
     const menu = readSwift('TimerMenuPlugin.swift');
     expect(menu).toContain('let checked = item["checked"] as? Bool ?? (selection == id)');
-    expect(menu).toContain('state: checked ? .on : .off');
+    expect(menu).toContain('disabled: disabled, selected: checked');
+    expect(menu).toContain('if selected { action.accessibilityTraits.insert(.selected) }');
   });
 
   it('applies explicit appearance override on SmartCubePickerPlugin and TimerMenuPlugin custom NxN alert', () => {
