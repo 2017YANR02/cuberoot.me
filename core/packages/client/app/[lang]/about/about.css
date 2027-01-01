@@ -95,7 +95,16 @@
   padding-top: 1.25rem;
 }
 
+.about-profile-trigger {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
 .about-founder h3 a,
+.about-profile-trigger,
 .about-related a {
   color: inherit;
   text-decoration: underline;
@@ -104,8 +113,52 @@
 }
 
 .about-founder h3 a:hover,
+.about-profile-trigger:is(:hover, :focus-visible),
+.about-profile-links a:is(:hover, :focus-visible),
 .about-related a:hover {
   color: var(--accent);
+}
+
+.about-profile-links {
+  width: fit-content;
+  padding: 0.25rem;
+  border: 1px solid var(--border-default);
+  border-radius: 1rem;
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: var(--glass-shadow);
+}
+
+@supports (position-area: bottom span-right) {
+  .about-profile-links {
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-block;
+    inset: auto;
+    justify-self: start;
+    margin: 0.5rem 0;
+  }
+}
+
+.about-profile-links a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  min-height: 44px;
+  border-radius: 0.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.about-github-logo {
+  width: 26px;
+  height: 26px;
+  background: currentColor;
+  mask: url('/images/dev/stack/github.svg') center / contain no-repeat;
+}
+
+.about-profile-links a:is(:hover, :focus-visible) {
+  background: var(--accent-soft);
 }
 
 @media (max-width: 600px) {
