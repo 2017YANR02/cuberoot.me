@@ -40,7 +40,7 @@ test('buildPushCheckPlan selects server checks and guards for API edits', () => 
     ['tests/dev-schema-api-drift.test.ts'],
   );
   const ids = plan.tasks.map((t) => t.id);
-  assert.deepEqual(ids, ['server-typecheck', 'client-guards', 'server-related']);
+  assert.deepEqual(ids, ['server-typecheck', 'client-guards', 'server-related', 'assistant-data-contracts']);
 });
 
 test('checks schema reads, Chromium layouts and patched TwistyPlayer consumers without import edges', () => {
