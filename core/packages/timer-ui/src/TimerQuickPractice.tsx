@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Dumbbell, X } from 'lucide-react';
+import { Circle } from 'lucide-react';
 import { TIMER_QUICK_PRACTICE_GROUPS, TIMER_QUICK_PRACTICE_TITLE } from '@cuberoot/shared/timer/event-catalog';
 import {
   TIMER_CROSS_LEVELS, TIMER_CROSS_STAGES, quickCrossChange, quickCrossSelection, timerColorSubsetOption,
@@ -12,7 +12,7 @@ import { CompactSelect } from './CompactSelect';
 import LiquidGlassChips from './LiquidGlassChips';
 import { VisualCube } from './recon/VisualCube';
 import { TimerMenuPresence } from './TimerMenuSurface';
-import { TimerToolbarDialog, difficultyCloseLabel } from './TimerDifficultyDialog';
+import { TimerToolbarDialog } from './TimerDifficultyDialog';
 import { TIMER_OVERLAY_IDS, useTimerOverlayControl, type TimerOverlayControlProps } from './timer-overlay-control';
 import './timer-quick-practice.css';
 
@@ -53,17 +53,13 @@ export function TimerQuickPractice({ language, settings, source, onDifficulty, d
     <button type="button" className="timer-quick-trigger" data-no-timer
       ref={anchorRef} aria-haspopup="dialog" aria-expanded={open} aria-label={title}
       disabled={disabled} onClick={() => changeOpen(!open, 'trigger')}>
-      <Dumbbell size={18} aria-hidden="true" />
+      <Circle size={18} aria-hidden="true">
+        <circle cx="12" cy="12" r="5" />
+      </Circle>
       <span>{{ zh: '训练', en: 'Practice' }[language]}</span>
     </button>
     <TimerMenuPresence>{open && !disabled && <TimerToolbarDialog anchorRef={anchorRef} title={title}
       className="timer-quick-panel" placement="above" onClose={() => changeOpen(false, 'outside')}>
-      <header className="timer-room-dialog-head">
-        <h2>{title}</h2>
-        <button type="button" aria-label={difficultyCloseLabel[language]} onClick={() => changeOpen(false, 'clear')}>
-          <X size={18} aria-hidden="true" />
-        </button>
-      </header>
       <QuickDifficulty language={language} settings={settings} source={source}
         onDifficulty={change => {
           changeOpen(false, 'select');

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from './PracticeHost';
 import { parseAsStringEnum } from 'nuqs';
 import { useTrainingRouter as useRouter, useTrainingParams as useParams, useTrainingQueryState as useQueryState, useTrainingHost } from './PracticeHost';
-import { useLang } from './messages';
+import { caseGroupView, toggleCaseKeys } from './alg-case-groups';
 import { Eraser, MousePointer2 } from 'lucide-react';
 import { virtualAlgSet } from './alg-virtual-sets';
 import { virtualTrainingSessionId } from '@cuberoot/shared/timer/training-set-metadata';
@@ -24,13 +24,10 @@ import { displayZbllToken, primaryCaseName } from '@cuberoot/shared/recon/alg-ca
 import { sortAlgItemsBySignedLabel } from './alg_group_order';
 import { CaseTreePicker, TrainerLoadError, TrainerMarkBadge } from './trainer-components';
 import MixSetPicker from './MixSetPicker';
-import SetProgressStrip from './SetProgressStrip';
 import { CompactSelect } from '../CompactSelect';
 import '../compact-select.css';
 import { resolveAlgPuzzle } from '@cuberoot/shared/timer/training-events';
-import { useAlgSrs } from './alg-srs-store';
 import './trainer.css';
-import './memory.css';
 import { tr } from './messages';
 import { ClientLoadStatus } from './PracticeHost';
 
@@ -46,7 +43,6 @@ export default function TrainerSetClient() {
   const puzzleParam = (Array.isArray(params?.puzzle) ? params.puzzle[0] : params?.puzzle) ?? '';
   const setSlug = (Array.isArray(params?.set) ? params.set[0] : params?.set) ?? '';
   const router = useRouter();
-  const isZh = useLang() === 'zh';
   // Pattern B:en 裸 URL、zh 带 /zh —— 非 Link 导航按路由参数手补前缀(同 AppLink 的判定源)
   const langPrefix = params?.lang === 'zh' ? '/zh' : '';
 
@@ -108,8 +104,6 @@ export default function TrainerSetClient() {
   const applyMarks = useTrainerMarks(s => s.applyMarks);
   const loadMarks = useTrainerMarks(s => s.loadMarks);
   const loadMarksMulti = useTrainerMarks(s => s.loadMarksMulti);
-  const loadSrs = useAlgSrs(s => s.loadSrs);
-  const loadSrsMulti = useAlgSrs(s => s.loadSrsMulti);
   /** 画笔:null = 普通选择;其余 = 点 cell / 组头 涂该标记(再涂同标记 = 清除)。会话内状态,不进 URL。 */
   const [brush, setBrush] = useState<TrainerMarkBrush | null>(null);
 
@@ -118,12 +112,10 @@ export default function TrainerSetClient() {
     if (isMix) {
       const sets = mixKey.split(',').filter(Boolean);
       loadMarksMulti(puzzle, sets);
-      loadSrsMulti(puzzle, sets);
       return;
     }
     loadMarks(puzzle, setSlug);
-    loadSrs(puzzle, setSlug);   // 顶部进度条要显示「待复习」
-  }, [puzzle, setSlug, meta, isMix, mixKey, loadMarks, loadSrs, loadMarksMulti, loadSrsMulti]);
+  }, [puzzle, setSlug, meta, isMix, mixKey, loadMarks, loadMarksMulti]);
 
   useEffect(() => {
     if (!puzzle || !meta) return;
@@ -169,7 +161,7 @@ export default function TrainerSetClient() {
     return hit.length > 0 ? hit : all;
   }, [cases, puzzle, scopeSlug, setSlug]);
 
-  // 过滤后的可见 case(过滤只影响显示,不动 selected)。进度统计在 SetProgressStrip 里算。
+  // 过滤后的可见 case(过滤只影响显示,不动 selected)。
   const visibleCases = useMemo(() => {
     if (markFilter === 'all') return scopedCases;
     return scopedCases.filter((c) => {
@@ -178,6 +170,13 @@ export default function TrainerSetClient() {
       return markFilter === 'none' ? !st : st === markFilter;
     });
   }, [scopedCases, marks, markFilter]);
+
+  // 合练按成员集分别导航，避免不同公式集的同名分组互相影响。
+  const [activeGroups, setActiveGroups] = useState<Record<string, string>>({});
+  const sections = useMemo(() => (isMix ? mixSets : [setSlug]).flatMap(slug => {
+    const own = isMix ? visibleCases.filter(c => c.srcSet === slug) : visibleCases;
+    return own.length ? [{ slug, own, groups: caseGroupView(own, activeGroups[slug]) }] : [];
+  }), [isMix, mixSets, setSlug, visibleCases, activeGroups]);
 
   if (!puzzle || !meta) {
     // 静态页挂载后才能读取合练成员。
@@ -207,25 +206,26 @@ export default function TrainerSetClient() {
   const scopeQuery = scopeSlug ? `?scope=${encodeURIComponent(scopeSlug)}` : '';
 
   /** 画笔落地:整批已是目标态 → 清该维度(再涂一次 = 擦掉),否则涂上。 */
+  const paintStatus = (keys: string[]) =>
+    !brush || brush === 'clear' || keys.every(k => markStatus(marks, k) === brush) ? null : brush;
+  const paintLabel = (keys: string[], label = tr({ zh: '本组', en: 'group' })) => {
+    const status = paintStatus(keys);
+    if (!status) return tr({ zh: `清除 ${label} 的标记`, en: `Clear marks for ${label}` });
+    const text = MARK_STATUS_LABEL[status]();
+    return tr({ zh: `标记 ${label} 为${text}`, en: `Mark ${label} as ${text}` });
+  };
   const onPaint = (keys: string[]) => {
-    if (!brush || keys.length === 0) return;
-    if (brush === 'clear') { applyMarks(keys, { s: null }); return; }
-    const allOn = keys.every(k => markStatus(marks, k) === brush);
-    applyMarks(keys, { s: allOn ? null : brush });
+    if (brush && keys.length) applyMarks(keys, { s: paintStatus(keys) });
   };
 
   /** 按标记快选:scope 内选择集替换为该类 case(可预期,不与旧选择混叠);scope 外的选择保留。 */
   const quickSelect = (pred: (k: string) => boolean) => {
+    setBrush(null);
     const inScope = new Set(scopedCases.map(caseKey));
     const kept = selected.filter(k => !inScope.has(k));
     setSelected([...kept, ...scopedCases.map(caseKey).filter(pred)]);
   };
 
-  // 进度条统计 scope 内的整套(不受「只看某类」的显示过滤影响)
-  const scopedKeys = scopedCases.map(caseKey);
-  const selectBase = isMix
-    ? mixHref(puzzleParam, mixSets, 'select')
-    : `/alg/${puzzleParam}/${setSlug}/select${scopeQuery}`;
   const originalRunBase = isMix
     ? mixHref(puzzleParam, mixSets, 'run')
     : `/alg/${puzzleParam}/${setSlug}/run${scopeQuery}`;
@@ -235,6 +235,29 @@ export default function TrainerSetClient() {
     if (modeParam === 'memo' && drawParam) runUrl.searchParams.set('draw', drawParam);
   }
   const runBase = `${runUrl.pathname}${runUrl.search}`;
+  const bulkItems: { value: string; label: string; keys: string[] }[] = [];
+  const addBulk = (value: string, target: typeof cases, label: string) => {
+    const keys = target.map(caseKey);
+    const action = brush ? paintLabel(keys, label)
+      : keys.every(key => selectedSet.has(key))
+        ? tr({ zh: `取消全选 ${label}`, en: `Deselect ${label}` })
+        : tr({ zh: `全选 ${label}`, en: `Select ${label}` });
+    bulkItems.push({ value, keys, label: action });
+  };
+  for (const { slug, own, groups } of sections) {
+    const { active } = groups;
+    const prefix = isMix ? setLabel(puzzle, slug) : '';
+    if (active.label && active.subs.size > 1 && groups.tops.length > 1) {
+      const group = slug === 'zbll' ? displayZbllToken(active.label) : active.label;
+      const name = prefix ? `${prefix} ${group}` : group;
+      addBulk(`group-${slug}`, active.allCases, tr({ zh: `${name} 组`, en: `${name} group` }));
+    }
+    if (isMix && sections.length > 1) addBulk(`set-${slug}`, own, prefix);
+  }
+  if (visibleCases.length) {
+    const n = visibleCases.length;
+    addBulk('visible', visibleCases, tr({ zh: `${n} 题`, en: `${n} cases` }));
+  }
   const brushItems = [
     {
       value: 'off',
@@ -256,6 +279,14 @@ export default function TrainerSetClient() {
       label: tr({ zh: '清除标记', en: 'Clear marks' }),
       icon: <Eraser size={16} strokeWidth={2.5} />,
     },
+    ...bulkItems.map(({ value, label }) => ({
+      value, label, icon: <MousePointer2 size={16} strokeWidth={2.5} />,
+    })),
+    {
+      value: 'clear-selection',
+      label: tr({ zh: '清空选择', en: 'Clear selection' }),
+      icon: <Eraser size={16} strokeWidth={2.5} />,
+    },
     {
       value: 'select-unmastered',
       label: tr({ zh: '选未掌握', en: 'Select not mastered' }),
@@ -269,6 +300,8 @@ export default function TrainerSetClient() {
     },
   ];
 
+  const filterLabel = tr({ zh: '筛选', en: 'Filter' });
+  const actionLabel = tr({ zh: '操作', en: 'Actions' });
   const filters = [
     { value: 'all', label: tr({ zh: '全部情况', en: 'All cases' }) },
     { value: 'none', label: tr({ zh: '未学', en: 'Unlearned' }) },
@@ -291,13 +324,16 @@ export default function TrainerSetClient() {
         >
           {tr({ zh: '记忆', en: 'Memory' })}
         </Link>}
+        {trainingHost && <span className="trainer-selection-count" role="status">
+          {tr({ zh: `已选 ${scopedSelectedCount}`, en: `${scopedSelectedCount} selected` })}
+        </span>}
         <button
           className={`trainer-start-btn${!canStart ? ' is-disabled' : ''}`}
           onClick={() => router.push(`${langPrefix}${runBase}`) /* allow-button-nav: disabled 门控(canStart)的开始按钮,选 case 后才跳 /run */}
           disabled={!canStart}
         >
           {trainingHost
-            ? `${tr({ zh: '开始练习', en: 'Start practice' })} (${scopedSelectedCount})`
+            ? tr({ zh: '开始', en: 'Start' })
             : `${tr({ zh: '训练', en: 'Train' })} (${scopedSelectedCount})`}
         </button>
       </div>
@@ -305,22 +341,35 @@ export default function TrainerSetClient() {
       <div className="trainer-marks-toolbar">
         <div className="trainer-marks-tool">
           <CompactSelect showArrow
-            className="trainer-filter-select"
+            className={`trainer-filter-select${markFilter !== 'all' ? ' is-active' : ''}`}
             value={markFilter}
             onChange={next => setMarkFilter(next === 'all' ? null : next as MarkFilter)}
             items={filters}
-            label={filters.find(item => item.value === markFilter)?.label}
-            ariaLabel={tr({ zh: '全部情况', en: 'All cases' })}
+            label={filterLabel}
+            ariaLabel={filterLabel}
+            valueText={filters.find(item => item.value === markFilter)?.label}
           />
         </div>
         <div className="trainer-marks-tool">
           <CompactSelect showArrow
-            className="trainer-brush-select"
-            items={brushItems.map(item => ({ ...item, ariaLabel: item.label,
+            className={`trainer-brush-select${brush ? ' is-active' : ''}`}
+            items={brushItems.map(item => ({ ...item, ariaLabel: item.label, nativeOption: { label: item.label },
               label: <span className="trainer-brush-option">{item.icon}{item.label}</span> }))}
-            label={brushItems.find(item => item.value === (brush ?? 'off'))?.label}
+            label={actionLabel}
+            ariaLabel={actionLabel}
+            valueText={brushItems.find(item => item.value === (brush ?? 'off'))?.label}
             value={brush ?? 'off'}
             onChange={next => {
+              const bulk = bulkItems.find(item => item.value === next);
+              if (bulk) {
+                if (brush) onPaint(bulk.keys);
+                else setSelected([...toggleCaseKeys(selectedSet, bulk.keys)]);
+                return;
+              }
+              if (next === 'clear-selection') {
+                quickSelect(() => false);
+                return;
+              }
               if (next === 'select-unmastered') {
                 quickSelect(k => markStatus(marks, k) !== 'mastered');
                 return;
@@ -331,54 +380,31 @@ export default function TrainerSetClient() {
               }
               setBrush(next === 'off' ? null : next as TrainerMarkBrush);
             }}
-            ariaLabel={tr({ zh: '选情况', en: 'Pick cases' })}
           />
         </div>
       </div>
-      <SetProgressStrip keys={scopedKeys} selectHref={selectBase} />
       {visibleCases.length === 0 && (
         <p className="trainer-selection-empty" role="status">
           {tr({ zh: '没有符合筛选的情况，可切换为全部情况。', en: 'No matching cases. Switch to all cases to see the full set.' })}
         </p>
       )}
-      {/* 合练按成员集分块 —— 两套里都有叫「T」的组,混在一棵树里会并成一组、认不出谁是谁 */}
-      {isMix ? mixSets.map(slug => {
-        const own = visibleCases.filter(c => c.srcSet === slug);
-        if (own.length === 0) return null;
-        return (
+      {sections.map(({ slug, own, groups }) => {
+        const picker = (
+          <CaseTreePicker key={slug} puzzle={puzzle} set={slug} groups={groups}
+            onTopChange={label => setActiveGroups(prev => ({ ...prev, [slug]: label }))}
+            selected={selectedSet} onChange={next => setSelected([...next])}
+            marks={marks} brush={brush} onPaint={onPaint} paintLabel={paintLabel} />
+        );
+        return isMix ? (
           <section key={slug} className="trainer-mix-section">
             <h2 className="trainer-mix-section-title">
               {setLabel(puzzle, slug)}
               <span>{own.filter(c => selectedSet.has(caseKey(c))).length}/{own.length}</span>
             </h2>
-            <CaseTreePicker
-              showSetName={!trainingHost}
-              puzzle={puzzle}
-              set={slug}
-              cases={own}
-              selected={selectedSet}
-              onChange={(next) => setSelected([...next])}
-              isZh={isZh}
-              marks={marks}
-              brush={brush}
-              onPaint={onPaint}
-            />
+            {picker}
           </section>
-        );
-      }) : (
-        <CaseTreePicker
-          showSetName={!trainingHost}
-          puzzle={puzzle}
-          set={setSlug}
-          cases={visibleCases}
-          selected={selectedSet}
-          onChange={(next) => setSelected([...next])}
-          isZh={isZh}
-          marks={marks}
-          brush={brush}
-          onPaint={onPaint}
-        />
-      )}
+        ) : picker;
+      })}
     </div>
   );
 }

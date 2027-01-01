@@ -1,5 +1,4 @@
 import { TimerPracticeControl } from '@cuberoot/timer-ui/TimerSoloPage';
-import { TIMER_SCRAMBLE_SOURCE_COPY } from '@cuberoot/shared/timer/wca-source-config';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { algCaseHref } from '@cuberoot/shared/recon/alg-case-link';
 import { encodeTimerPracticeSearch } from '@cuberoot/shared/practice/timer-practice-url';
@@ -341,7 +340,7 @@ function ScreenContent(props: Props) {
   const { language, destination, entry, nativeMenu, active, back, running, tools } = props;
   // Solo overlays are retired when practice replaces the solo view. Own the
   // toolbar here so a late close from one picker cannot unlock a second one.
-  type Menu = 'more' | 'quick' | 'project' | 'content' | 'method' | 'source';
+  type Menu = 'more' | 'quick' | 'project' | 'content' | 'method';
   const [menu, setMenu] = useState<Menu | null>(null);
   const menuProps = (id: Menu) => ({
     open: menu === id,
@@ -405,10 +404,7 @@ function ScreenContent(props: Props) {
     if (!item || String(item.id) !== id) return;
     return s.set === 'zbll' ? primaryCaseName('3x3', 'zbll', item) : item.name;
   });
-  const selectedLabel = linkedCase ? tr({ zh: `仅 ${linkedCase}`, en: `Only ${linkedCase}` }) : tr({ zh: '选定', en: 'Selected' });
-  useEffect(() => {
-    if ((menu === 'method' && fixedMethod) || (menu === 'source' && roomLocked)) setMenu(null);
-  }, [menu, fixedMethod, roomLocked]);
+  const casesLabel = linkedCase ? tr({ zh: `仅 ${linkedCase}`, en: `Only ${linkedCase}` }) : undefined;
   const route = (path: string, method: string) => {
     const url = new URL(path, 'https://cuberoot.me');
     for (const key of ['scope', 'sets', 'cases', 'draw']) if (query.has(key)) url.searchParams.set(key, query.get(key)!);
@@ -461,52 +457,34 @@ function ScreenContent(props: Props) {
               const next = props.entries.find(e => e.id === id);
               if (next && next !== entry) props.choose(next, mode);
             }} />
-          {!fixedMethod && (entry?.runPath || recognize) && <TimerPracticeMethodPicker {...menuProps('method')} language={language} nativeMenu={nativeMenu} disabled={locked}
-            value={mode} recall={!!entry?.runPath} recognize={recognize || !!entry?.recognizePath} onChange={next => {
-              if (next === mode) return;
-              // Standalone recognition (e.g. Square-1 shapes) has no formula run.
+          {(entry?.runPath || recognize) && <TimerPracticeMethodPicker {...menuProps('method')} language={language}
+            nativeMenu={nativeMenu} disabled={locked || roomLocked} content={entry} casesLabel={casesLabel}
+            source={randomLsll || randomPair ? 'random' : entry?.set === 'lsll' && rounds ? 'rounds' : 'cases'}
+            value={mode} recall={!fixedMethod && !!entry?.runPath} recognize={!fixedMethod && (recognize || !!entry?.recognizePath)}
+            onChange={(next, source) => {
               if (!entry?.runPath) {
+                if (next === mode) return;
                 const timer = entry?.timer ?? props.entries.find(item => item.id === 'solve')?.timer;
                 if (timer) props.startTimer(timer, 'random');
                 return;
               }
-              if (randomLsll && next === 'memo') return tools('/timer?content=lsll&source=cases&view=select&method=recall');
-              if (lsll) {
-                const q = new URLSearchParams(query);
-                if (mode === 'train') q.set('draw', q.get('mode') || 'recap');
-                q.set('mode', next === 'memo' ? 'memo' : q.get('draw') || 'recap');
-                setQuery(q);
-              } else if (next === 'recognize' && entry.recognizePath) tools(entry.recognizePath);
-              else route((picking || (recognize && !count)) && select ? select : entry.runPath, next);
-            }} />}
-          <TimerPracticeControl>
-            {entry?.set === 'lsll' ? <CompactSelect {...menuProps('source')} align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked || roomLocked}
-              ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)} label={randomLsll ? tr({zh:'随机',en:'Random'}) : rounds ? tr({zh:'分轮',en:'Rounds'}) : tr({zh:'选定',en:'Selected'})}
-              value={randomLsll ? 'random' : rounds ? 'rounds' : 'cases'}
-              items={[{value:'random',label:tr({zh:'随机训练',en:'Random practice'})},
-                {value:'cases',label:tr({zh:'选定情况',en:'Selected cases'})},{value:'rounds',label:tr({zh:'分轮训练',en:'Rounds'})}]}
-              onChange={source => {
+              if (entry.set === 'lsll' && select) {
                 if (source === 'random') return tools('/timer?content=lsll&source=random');
-                const q = new URLSearchParams({training:'/alg/lsll', 'train.mode':mode === 'memo' ? 'memo' : 'recap'});
-                if (source === 'rounds') q.set('train.scope',rounds && query.get('scope') || 'zbls');
+                const q = new URLSearchParams({training: select, 'train.mode': next === 'memo' ? 'memo' : 'recap'});
+                if (source === 'rounds') q.set('train.scope', rounds && query.get('scope') || 'zbls');
                 else if (!rounds && !randomLsll && query.has('scope')) q.set('train.scope',query.get('scope')!);
-                tools('/timer?' + encodeTimerPracticeSearch(q));
-              }} /> : mode === 'train' && (entry?.timer || randomPath) && select ? <CompactSelect {...menuProps('source')}
-              align="center" variant="plain" showArrow={false} dataNoTimer disabled={locked || roomLocked}
-              ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)}
-              label={randomPair ? tr({ zh: '随机', en: 'Random' }) : selectedLabel}
-              value={randomPair ? 'random' : 'cases'}
-              items={[{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) },
-                { value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) },
-                ...(entry?.timer ? [{ value: 'manual', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.manualOption) }] : [])]}
-              onChange={source => {
-                if (source === 'cases') return tools(select);
-                if (entry?.timer) return props.startTimer(entry.timer, source === 'manual' ? 'manual' : 'random');
-                if (randomPath) tools(randomPath);
-              }} />
-            : !recognize && !picking && select && <button className="practice-select timer-practice-settings__action" disabled={locked || roomLocked} onClick={() => route(select, mode)}
-              aria-label={(linkedCase ? selectedLabel : tr({ zh: '选定情况', en: 'Selected cases' })) + ' (' + count + ')'}>{linkedCase ? selectedLabel : tr({ zh: '选定', en: 'Cases' })}</button>}
-          </TimerPracticeControl>
+                return tools('/timer?' + encodeTimerPracticeSearch(q));
+              }
+              if (source === 'random' && randomPath) return tools(randomPath);
+              if ((source === 'random' || source === 'manual') && entry.timer) return props.startTimer(entry.timer, source);
+              if (source === 'cases' && select && (next === mode || randomPair)) {
+                if (randomPair && next === 'train') return tools(select);
+                return route(select, next);
+              }
+              if (next === mode) return;
+              if (next === 'recognize' && entry.recognizePath) return tools(entry.recognizePath);
+              route((picking || (recognize && !count)) && select ? select : entry.runPath, next);
+            }} />}
         </TrainerToolbar>
         <div className="timer-training-workspace__content" inert={menu !== null}>
           {recognize ? <RecognizeTrainer algSetId={target.params.algSetId} />

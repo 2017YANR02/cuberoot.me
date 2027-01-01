@@ -84,7 +84,7 @@ it.each([
     const frame = page.frameLocator('iframe');
     const stage = frame.locator('.trainer-stage');
     const toolbar = frame.locator('.timer-training-workspace__toolbar');
-    const progress = toolbar.locator('.trainer-recap-progress');
+    const progress = toolbar.locator('.trainer-progress-ring');
     const history = frame.getByRole('button', { name: lang === 'zh' ? '历史' : 'History', exact: true });
     await stage.locator('.trainer-scramble-text').first().waitFor();
     expect(await history.count()).toBe(0);
@@ -92,8 +92,17 @@ it.each([
       // Document capture can close the picker before the stage receives that
       // same pointerdown. Neither that press nor keyboard input may advance.
       const pickers = toolbar.locator('.pp-trigger, .compact-select-trigger');
-      expect(await pickers.count()).toBe(4);
-      const initial = await progress.textContent();
+      expect(await pickers.count()).toBe(3);
+      const method = toolbar.locator('.timer-practice-control--method');
+      await method.locator('.pp-trigger').click();
+      await method.locator('.pp-group-items [aria-current=page]').click();
+      const activeRows = method.locator('.pp-item[aria-current=page]');
+      await expect.poll(() => activeRows.count()).toBe(2);
+      expect(await activeRows.evaluateAll(rows => rows.every(row =>
+        !row.querySelector('.lucide-check') && getComputedStyle(row, '::before').content === 'none',
+      ))).toBe(true);
+      await method.locator('.pp-trigger').click();
+      const initial = await progress.getAttribute('aria-label');
       for (const picker of await pickers.all()) {
         await picker.click();
         await expect.poll(() => picker.getAttribute('aria-expanded')).toBe('true');
@@ -102,12 +111,14 @@ it.each([
         const rect = (await stage.boundingBox())!;
         await page.mouse.click(rect.x + 4, Math.min(rect.y + rect.height - 20, height - bottom - 20));
         await expect.poll(() => picker.getAttribute('aria-expanded')).toBe('false');
-        expect(await progress.textContent()).toBe(initial);
+        expect(await progress.getAttribute('aria-label')).toBe(initial);
       }
     }
     for (let i = 1; i <= 3; i++) {
       await stage.tap({ position: { x: 4, y: 4 } });
-      await expect.poll(() => progress.textContent()).toBe(mix ? i * 3 + '/493' : i + '/472');
+      const count = mix ? i * 3 + '/493' : i + '/472';
+      await expect.poll(() => progress.getAttribute('aria-label')).toBe((lang === 'zh' ? '进度 ' : 'Progress ') + count);
+      expect(await progress.textContent()).toBe((mix ? i * 0.6 : i * 0.2).toFixed(1) + '%');
     }
 
     const more = toolbar.locator('.trainer-more-trigger');
@@ -115,8 +126,8 @@ it.each([
     await expect.poll(() => toolbar.locator('.trainer-more-panel').isVisible()).toBe(true);
     const issues = await toolbar.evaluate(bar => {
       const selectors = [
-        '.shell-topbar-home', '.shell-device-center-trigger', '.pp-trigger', '.compact-select-trigger',
-        '.trainer-more-trigger', '.trainer-progress-link', '.trainer-recap-progress', '.trainer-opts-gear', '.trainer-layout-toggle',
+        '.shell-topbar-home', '.shell-device-center-trigger', '.pp-trigger', '.timer-practice-control--method .pp-trigger',
+        '.trainer-more-trigger', '.trainer-progress-ring', '.trainer-opts-gear',
       ];
       const controls = [...bar.querySelectorAll<HTMLElement>(selectors.join(','))];
       const problems: string[] = [];
@@ -129,11 +140,6 @@ it.each([
       if (Math.abs(panel.right - trigger.right) > 1) problems.push('overflow menu detached from trigger');
       if (panel.top < row.bottom || panel.bottom > innerHeight) problems.push('overflow menu out of bounds');
       const rects = controls.map(el => el.getBoundingClientRect());
-      const gear = bar.querySelector('.trainer-opts-gear')?.getBoundingClientRect();
-      const layout = bar.querySelector('.trainer-layout-toggle')?.getBoundingClientRect();
-      if (gear && layout && (gear.bottom <= layout.top || layout.bottom <= gear.top)) {
-        problems.push('settings and layout split across rows');
-      }
       controls.forEach((el, index) => {
         const r = rects[index];
         const bounds = el.closest('.trainer-more-panel') ? panel : row;
@@ -162,7 +168,17 @@ it.each([
       return problems;
     });
     expect.soft(issues).toEqual([]);
-    await more.click();
+    const editLabel = lang === 'zh' ? '调整布局' : 'Edit layout';
+    expect(await toolbar.getByRole('button', { name: editLabel }).count()).toBe(0);
+    const beforeEditing = await progress.getAttribute('aria-label');
+    await toolbar.locator('.trainer-opts-gear').tap();
+    const settings = frame.getByRole('dialog', { name: lang === 'zh' ? '训练设置' : 'Trainer settings' });
+    await settings.getByRole('button', { name: editLabel }).tap();
+    await frame.locator('.solo-layout-done').waitFor();
+    expect(await settings.isVisible()).toBe(false);
+    expect(await toolbar.locator('.trainer-more-panel').isVisible()).toBe(false);
+    await frame.locator('.solo-layout-done').tap();
+    expect(await progress.getAttribute('aria-label')).toBe(beforeEditing);
     const barTop = (await page.locator('nav').boundingBox())!.y;
     await history.waitFor();
     const button = (await history.boundingBox())!;

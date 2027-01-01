@@ -16,6 +16,30 @@ import { useAlgSrs } from './alg-srs-store';
 import { streakDays, dayKey } from '@cuberoot/shared/practice/alg-srs';
 import { tr } from './messages';
 
+export function progressPercent(n: number, total: number) {
+  const percent = 100 * n / total;
+  if (n > 0 && percent < 0.1) return '<0.1%';
+  if (n < total && percent > 99.9) return '>99.9%';
+  return `${Number(percent.toFixed(percent < 10 || percent > 99 ? 1 : 0))}%`;
+}
+
+/** 学习总览与训练栏共用同一刻度，文字和读屏说明由各自的入口提供。 */
+export function ProgressRing({ completed, learning = 0, total }: {
+  completed: number; learning?: number; total: number | null;
+}) {
+  return (
+    <svg viewBox="0 0 100 100" width="100%" fill="none" strokeWidth="10" aria-hidden="true">
+      <g transform="rotate(-90 50 50)">
+        <circle cx="50" cy="50" r="44" stroke="color-mix(in srgb, var(--foreground) 15%, transparent)" />
+        {!!total && learning > 0 && <circle cx="50" cy="50" r="44" stroke="var(--signal-warning)"
+          pathLength="100" strokeDasharray={`${100 * (completed + learning) / total} 100`} />}
+        {!!total && completed > 0 && <circle cx="50" cy="50" r="44" stroke="var(--signal-success)"
+          pathLength="100" strokeDasharray={`${100 * completed / total} 100`} />}
+      </g>
+    </svg>
+  );
+}
+
 export interface SetProgressCounts {
   mastered: number;
   learning: number;

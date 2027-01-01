@@ -8,7 +8,8 @@ import SettingsDialog from './SettingsDialog';
 import BoolToggle from './BoolToggle';
 import { usePopoverPosition } from '@cuberoot/timer-ui/popover-position';
 import { usePopoverDismiss } from '@cuberoot/timer-ui/popover-dismiss';
-import { tr } from './messages';
+import { tr, useLang } from './messages';
+import { TimerSettingsHeaderActions, type TimerLayoutAction } from '../TimerSettingsHeaderActions';
 import { practiceStorage, persistItem } from './services';
 import { useTrainingHost } from './PracticeHost';
 import './training-settings.css';
@@ -75,7 +76,7 @@ export function SettingsPopover({
   align,
   triggerPrefix,
   triggerSuffix,
-  trailingAction,
+  layoutAction,
   iconSize = 18,
   open: controlledOpen,
   onOpenChange,
@@ -92,8 +93,7 @@ export function SettingsPopover({
   align?: 'start' | 'end';
   triggerPrefix?: ReactNode;
   triggerSuffix?: ReactNode;
-  /** Keep this action beside the gear even when the host moves progress into its own slot. */
-  trailingAction?: ReactNode;
+  layoutAction?: TimerLayoutAction;
   iconSize?: number;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -103,6 +103,7 @@ export function SettingsPopover({
   modal?: boolean;
   children?: ReactNode;
 }) {
+  const language = useLang();
   const trainingHost = useTrainingHost();
   const settingsHost = hosted ? trainingHost : null;
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
@@ -137,9 +138,13 @@ export function SettingsPopover({
       >
         <Settings size={iconSize} aria-hidden="true" />
       </button>}</Tooltip>
-      {trailingAction}
       {!settingsHost && triggerSuffix}
-      {modal && open && <SettingsDialog label={label} panelClassName={panelClassName} onClose={close}>{children}</SettingsDialog>}
+      {modal && open && <SettingsDialog label={label} panelClassName={panelClassName} onClose={close}
+        heading={!!layoutAction}
+        renderCloseButton={layoutAction && (dismiss => <TimerSettingsHeaderActions language={language}
+          layoutAction={layoutAction} close={dismiss} closeImmediately={close} />)}>
+        {children}
+      </SettingsDialog>}
       {open && !modal && (
         // Nested fixed menus portal into this unfiltered dialog boundary, so
         // outside dismissal and viewport coordinates both remain correct.

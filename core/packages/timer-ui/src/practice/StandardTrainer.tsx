@@ -21,12 +21,12 @@ import {
 import { useLang } from './messages';
 import { TimerConfirmDialog } from '../TimerConfirmDialog';
 import { CopySuccessIcon } from '@cuberoot/timer-ui/copy-success-icon';
-import { LayoutTemplate, Copy, HelpCircle, QrCode, RotateCcw, SkipForward, X } from 'lucide-react';
+import { Copy, HelpCircle, QrCode, RotateCcw, SkipForward, X } from 'lucide-react';
 import { Tooltip } from '@cuberoot/timer-ui/tooltip';
 import { ALG_CATALOG, getAlgSetMeta, type AlgCase } from '@cuberoot/shared/alg';
 import { loadTrainingAlg as loadAlg } from './practice-loader';
 import {
-  useTrainerStore, TimerState, canGradeTrainerSolve, trainerPool, trainerScreenEntries, trainerScramblesReady, mixSessionId,
+  useTrainerStore, TimerState, canGradeTrainerSolve, trainerPool, trainerScreenSize, trainerScreenEntries, trainerScramblesReady, mixSessionId,
   completedRecapCount, readSessionSelection, subscribeTrainerHistory, type TrainerMode, type TrainerSolve,
 } from './trainer-store';
 import { timerHidesRunningUi } from '@cuberoot/shared/timer';
@@ -59,6 +59,8 @@ import { virtualAlgSet } from './alg-virtual-sets';
 import { virtualTrainingSessionId } from '@cuberoot/shared/timer/training-set-metadata';
 import { decodeTimerPracticeSearch, encodeTimerPracticeSearch } from '@cuberoot/shared/practice/timer-practice-url';
 import { useTrainerMarks, markStatus, type CaseMarkStatus } from './trainer-marks';
+import type { PracticeProgressValue } from './PracticeProgress';
+import { ProgressRing, progressPercent } from './SetProgressStrip';
 import { ALG_SET_UNIVERSE } from './alg_probability';
 import {
   TimerDisplay, ScrambleHeader, SolveCard, StatsList, HistoryList, CaseMarkBar, DoubleZbllThumb, formatSolveTime, TrainerSummary, TrainerLoadError,
@@ -72,10 +74,12 @@ import MixSetPicker from './MixSetPicker';
 import LiquidGlassChips from '@cuberoot/timer-ui/liquid-glass-chips';
 import OrientationPicker from './OrientationPicker';
 import TrainerSplitScreen from './TrainerSplitScreen';
+import { readManualTiming, TrainerTimingControls } from './TrainerTimingControls';
 import { hasScrambleSolution, puzzleHasSmartCube, scrambleSolution } from './smartcube';
 import { resolveAlgPuzzle } from '@cuberoot/shared/timer/training-events';
 import { useAlgSrs } from './alg-srs-store';
 import { memoSweepBaseline, useAlgSweep } from './alg-sweep-store';
+import { Keycap } from '../Keycap';
 import './trainer.css';
 import './memory.css';
 
@@ -300,6 +304,32 @@ type Ports<C extends PracticeCube> = {
   ReplayPracticeCube?: ComponentType<{ setup: string; slot?: F2lSlotId; set: string; size: number }>;
   returnToTrainingReplay?(id: string, path: string): void;
 };
+function TrainerProgressLink({ completed, total, label }: {
+  completed: number;
+  total: number | null;
+  label: string;
+}) {
+  // 随机训练没有终点。空队列仍是有限训练，不能显示为随机题数或 0/0。
+  const count = tr({ zh: `已练 ${completed} 题`, en: `${completed} done` });
+  const description = total === null
+    ? tr({ zh: `${count}，查看学习进度`, en: `${count}, view learning progress` })
+    : total > 0 ? `${label} ${completed}/${total}` : label;
+  const percent = total === null ? null : total > 0 ? progressPercent(completed, total) : '—';
+  return (
+    <Tooltip content={description} placement="bottom">{tip => (
+      <Link {...tip} href="/alg/progress" prefetch={false} aria-label={description}
+        className={percent ? 'trainer-progress-link trainer-progress-ring' : 'trainer-progress-link'}>
+        {percent ? (
+          <>
+            <ProgressRing completed={completed} total={total} />
+            <strong role="status" data-compact={percent.length > 3 || undefined}>{percent}</strong>
+          </>
+        ) : <span role="status">{completed}</span>}
+      </Link>
+    )}</Tooltip>
+  );
+}
+
 function trainingQueryKey(key: string, hosted: boolean) { return hosted ? 'train.' + key : key; }
 export function StandardTrainer<C extends PracticeCube>({
   active = true, assignment = false, inviteHref, getSettings, updateSettings,
@@ -427,6 +457,8 @@ export function StandardTrainer<C extends PracticeCube>({
     return cases.filter(c => keys.has(caseKey(c)));
   }, [cases, selected, scope]);
   const solves = useTrainerStore(s => s.solves);
+  const randomPracticed = useTrainerStore(s => s.randomPracticed);
+  const [sessionProgress, setSessionProgress] = useState<PracticeProgressValue>({ completed: 0, total: 0 });
   const roundStart = useTrainerStore(s => s.roundStart);
   const marks = useTrainerMarks(s => virtual ? s.marks : undefined);
   const currentName = useTrainerStore(s => s.currentName);
@@ -492,8 +524,7 @@ export function StandardTrainer<C extends PracticeCube>({
     const workspace = trainingSearch?.get('workspace');
     if (timedDrill || assignment || workspace === 'timed') return true;
     if ((!trainingHost && !virtual) || workspace === 'untimed' || multiParam === '1') return false;
-    try { return practiceStorage.getItem('trainer:manual-timing') !== 'off'; }
-    catch { return true; }
+    return readManualTiming();
   });
   const hardwareConnectedRef = useRef(false);
   const abandonCubeRef = useRef<() => boolean>(() => false);
@@ -543,7 +574,8 @@ export function StandardTrainer<C extends PracticeCube>({
   const setShowStageThumb = useTrainerStore(s => s.setShowStageThumb);
   const pureScramble = useTrainerStore(s => s.pureScramble);
   const setPureScramble = useTrainerStore(s => s.setPureScramble);
-  const multiScramble = useTrainerStore(s => !virtual && s.multiScramble);
+  const screenSize = useTrainerStore(trainerScreenSize);
+  const multi = screenSize === 3;
   const setMultiScramble = useTrainerStore(s => s.setMultiScramble);
   const nextScramble = useTrainerStore(s => s.nextScramble);
   const prevScramble = useTrainerStore(s => s.prevScramble);
@@ -658,9 +690,8 @@ export function StandardTrainer<C extends PracticeCube>({
     if (!sessionReady || viewApplied.current === roomParam || multiParam !== '1' || !roomParam) return;
     viewApplied.current = roomParam;
     setManualTiming(false);
-    setTiming(false);
     setMultiScramble(true);
-  }, [sessionReady, multiParam, roomParam, setTiming, setMultiScramble]);
+  }, [sessionReady, multiParam, roomParam, setMultiScramble]);
 
   useEffect(() => {
     if (!sessionReady || trainingHost || modeApplied.current) return;
@@ -792,11 +823,6 @@ export function StandardTrainer<C extends PracticeCube>({
     }
   }, [sessionReady, cases.length, pool.length, currentName, nextScramble]);
 
-  // 三条一屏(仅不计时模式):屏上第 2、3 条就是 store 预抽的 peek / peek2,所以「切下一屏」
-  // = 连推 3 格 —— 新一屏是全新的三条,每条照常进历史(← 仍能逐条回看)。
-  // 监听器常驻不重订阅,用 ref 读当次最新值。
-  const multiRef = useRef(false);
-  multiRef.current = multiScramble && !timing;
   // 「换到下一题」= 这题做完了:还没打过任何标记的,默认落成「已掌握」。只动「未学」——
   // 手动标过的一律不覆盖,做炸了由 SRS 的自动降级打回「不熟」。
   // 挂在前进这一个出口上(← 回看、进页首次出题都不经过这里,所以不会误标)。
@@ -811,8 +837,8 @@ export function StandardTrainer<C extends PracticeCube>({
   }, []);
   const advanceScramble = useCallback(() => {
     if (!sessionReadyRef.current) return;
-    const n = multiRef.current ? 3 : 1;
     const st = useTrainerStore.getState();
+    const n = trainerScreenSize(st);
     // 本轮末屏可能不足三题，只标记已经显示且打乱就绪的题目。
     if (!trainerScramblesReady(st, n)) return;
     const entries = trainerScreenEntries(st, n);
@@ -860,7 +886,7 @@ export function StandardTrainer<C extends PracticeCube>({
     onStart(kind, elapsedMs) {
       const st = useTrainerStore.getState();
       if ((trainerCube.queue && !trainerCube.queue.activeId) || externalOwner.current || !stageMounted || overlayOpen || st.recapRoundDone
-        || st.timerState !== TimerState.NOT_RUNNING || !trainerScramblesReady(st, multiRef.current ? 3 : 1)) return;
+        || st.timerState !== TimerState.NOT_RUNNING || !trainerScramblesReady(st, trainerScreenSize(st))) return;
       externalOwner.current = kind;
       st.startTimer(Date.now() - (Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0));
     },
@@ -888,7 +914,7 @@ export function StandardTrainer<C extends PracticeCube>({
   splitActiveRef.current = splitActive;
   const cubeSupported = !isMemo && !splitActive && puzzleHasSmartCube(puzzle);
   useEffect(() => { if (!cubeSupported) setDeviceOpen(false); }, [cubeSupported]);
-  const separateThumb = isMemo || (multiScramble && !timing) || splitActive;
+  const separateThumb = isMemo || multi || splitActive;
   const showStageThumb = separateThumb ? trainingThumb : settings.showCubePreview && !settings.soloLayout.hideCubePreview;
 
   // 直接打开 / 分享 ?split=1 也必须落到与手动开关相同的稳定配置，不能只靠点击事件校正。
@@ -973,11 +999,11 @@ export function StandardTrainer<C extends PracticeCube>({
     const u = new URL(inviteHref ?? window.location.href);
     if (trainingHost) u.search = decodeTimerPracticeSearch(u.searchParams).toString();
     u.searchParams.set(trainingQueryKey('room', !!trainingHost), room.code);
-    if (multiScramble && !timing) u.searchParams.set(trainingQueryKey('multi', !!trainingHost), '1');
+    if (multi) u.searchParams.set(trainingQueryKey('multi', !!trainingHost), '1');
     else u.searchParams.delete(trainingQueryKey('multi', !!trainingHost));
     if (trainingHost) u.search = encodeTimerPracticeSearch(u.searchParams).toString();
     return u.toString();
-  }, [room, multiScramble, timing, trainingHost, inviteHref]);
+  }, [room, multi, trainingHost, inviteHref]);
   const copyRoomLink = useCallback(() => {
     const url = roomInviteUrl();
     if (url) copyCode(url);
@@ -1051,7 +1077,7 @@ export function StandardTrainer<C extends PracticeCube>({
       const hasLast = st.solves.length > 0;
       return [
         st.timerState === TimerState.NOT_RUNNING
-          && trainerScramblesReady(st, multiRef.current ? 3 : 1),
+          && trainerScramblesReady(st, trainerScreenSize(st)),
         hasLast, hasLast, hasLast,
         st.hist.idx > 0,
         !!st.currentKey,
@@ -1448,24 +1474,16 @@ export function StandardTrainer<C extends PracticeCube>({
   // 与智能魔方那边同一份(它在提前 return 之前就要算),别各算一次免得漂
   const currentCase = cubeCase;
 
-  const [, nextEntry, next2Entry] = trainerScreenEntries({ hist, peek, peek2 }, 3);
-  const nextCase = nextEntry ? findCaseByKey(cases, nextEntry.key) ?? null : null;
-  const next2Case = next2Entry ? findCaseByKey(cases, next2Entry.key) ?? null : null;
-
-  // 三条一屏只在不计时模式下成立(计时是一把一把的,一屏三条无从计时)。房间协同同样支持:
-  // store 在房间里也维护 peek/peek2(靠 roomAdvance 预领),第 2、3 条照常从预抽取。
-  const multi = multiScramble && !timing;
-  // 虚拟集的打乱异步补齐。单条等 current;三条一屏等屏上的三条全到,
-  // 期间所有前进入口都被上面的 gate 拦住,这里给用户一个明确、稳定的状态。
+  // 显示、等待异步打乱和失败重试都只处理本屏实际题目，轮末不借用下一轮的预抽。
+  const screenRows = trainerScreenEntries({ hist, peek, peek2 }, screenSize).map(entry => ({
+    scramble: entry.scramble,
+    item: findCaseByKey(cases, entry.key),
+    bottom: entry.bottomKey ? findCaseByKey(cases, entry.bottomKey) : undefined,
+  }));
   const asyncScramble = !!virtual || (puzzle === '3x3' && setSlug === 'psf2l');
-  const scramblePending = asyncScramble && (
-    !currentKey || !currentScramble
-    || (multi && (!!nextEntry?.key && !nextEntry.scramble))
-    || (multi && (!!next2Entry?.key && !next2Entry.scramble))
-  );
+  const scramblePending = asyncScramble && (!currentKey || !currentScramble || screenRows.some(row => !row.scramble));
   const failedScreenCases = asyncScramble
-    ? [currentCase, ...(multi ? [nextCase, next2Case] : [])]
-        .filter((c): c is AlgCase => !!c && !!caseResolveErrors[caseKey(c)])
+    ? screenRows.map(row => row.item).filter((c): c is AlgCase => !!c && !!caseResolveErrors[caseKey(c)])
     : [];
   const scrambleFailed = failedScreenCases.length > 0;
   const scrambleLoading = (
@@ -1505,11 +1523,8 @@ export function StandardTrainer<C extends PracticeCube>({
   const prevHeader = tr({ zh: '上一个', en: 'Previous' });
   // 三条一屏时「上一个」= 上一屏那三条(点一次跨 3 格,所以回看的单位也是一屏三条),
   // 顺序与主屏一致(上屏第 1/2/3 条)，直接读取历史。
-  const prevTrio = multi
-    ? [hist.idx - 3, hist.idx - 2, hist.idx - 1]
-        .filter(i => i >= 0)
-        .map(i => hist.list[i])
-        .filter(Boolean)
+  const prevTrio = multi && hist.idx > 0
+    ? hist.list.slice(Math.max(0, hist.idx - screenSize), hist.idx)
     : [];
   // 纯打乱纯粹是**呈现**:store / 历史 / 缩略图 / 云备份仍存原打乱,只有给人看和复制的
   // 那一份剥掉括号与 `↑↓·` 标注。
@@ -1529,7 +1544,8 @@ export function StandardTrainer<C extends PracticeCube>({
   const historyVisible = !timing && showStats
     && hist.list.some((_, index) => index !== hist.idx);
   // 三块各自成列:上一个在左、统计在右、历史铺满底部。哪块空了哪列就不占宽。
-  const leftShown = (!timing || (!trainingHost && !virtual)) && showPrevCard && (!trainingHost || (multi ? prevTrio.length > 0 : !!prevCase));
+  const canShowPrevious = !isMemo && !splitActive && (!timing || (!trainingHost && !virtual));
+  const leftShown = canShowPrevious && showPrevCard && (!trainingHost || (multi ? prevTrio.length > 0 : !!prevCase));
   const doubleAvailable = puzzle === '3x3' && setSlug === 'zbll' && !isMix;
   const changeScrambleType = async (value: string) => {
     const activity = activityRef.current;
@@ -1574,12 +1590,18 @@ export function StandardTrainer<C extends PracticeCube>({
   // recap 进度:历史条目记的是当前题的 1-based 位置；顶部数字表达的是已经练完的数量，
   // 所以进入首题显示 0，前进后才增加。轮末确认后题面仍停在最后一题，要单独显示 total。
   const recapCur = hist.idx >= 0 ? hist.list[hist.idx]?.recap : undefined;
-  const recapShown = mode === 'recap' && !!recapCur;
   const recapCompleted = completedRecapCount(recapCur, recapRoundDone || recapRoundAcked);
   // 双底每题覆盖两个 case；奇数范围的最后一个 case 仍算一题。
   const recapCasesPerQuestion = doubleZbll ? 2 : 1;
   const recapQuestionsCompleted = Math.ceil(recapCompleted / recapCasesPerQuestion);
   const recapQuestionsTotal = Math.ceil((recapCur?.total ?? 0) / recapCasesPerQuestion);
+  const recapShown = mode === 'recap' && !splitActive && recapQuestionsTotal > 0;
+  const progress = isMemo || splitActive
+    ? sessionProgress
+    : mode === 'train'
+      ? { completed: randomPracticed, total: null }
+      : { completed: recapQuestionsCompleted, total: recapQuestionsTotal };
+  const progressLabel = weakKeys ? tr({ zh: '薄弱项进度', en: 'Weak spot progress' }) : tr({ zh: '进度', en: 'Progress' });
 
   const roundSolves = !room && recapRoundDone ? solves.slice(roundStart) : [];
   const failed = new Set(roundSolves.filter(s => s.penalty === 'DNF' || s.chain?.missed).map(s => s.caseKey));
@@ -1721,27 +1743,19 @@ export function StandardTrainer<C extends PracticeCube>({
           onOpenChange={setOptsOpen}
           ignoreTimer
           hosted
-          trailingAction={!isMemo && !splitActive && !emptySelection && <Tooltip content={tr({ zh: '调整布局', en: 'Edit layout' })}>{tip => (
-            <button {...tip} type="button" className="trainer-layout-toggle" data-no-timer
-              aria-label={tr({ zh: '调整布局', en: 'Edit layout' })} aria-pressed={layoutEditing}
-              disabled={timerState !== TimerState.NOT_RUNNING}
-              onClick={() => setLayoutEditing(value => !value)}>
-              <LayoutTemplate size={18} strokeWidth={1.6} />
-            </button>
-          )}</Tooltip>}
+          layoutAction={!isMemo && !splitActive && !emptySelection ? {
+            disabled: timerState !== TimerState.NOT_RUNNING,
+            onSelect: () => setLayoutEditing(true),
+          } : undefined}
           triggerPrefix={(
             <div className="trainer-top-actions">
-              <Link href="/alg/progress" className="trainer-progress-link" prefetch={false}>
-                {tr({ zh: '进度', en: 'Progress' })}
-              </Link>
+              <TrainerProgressLink {...progress} label={progressLabel} />
             </div>
           )}
-          triggerSuffix={mode === 'train' && timing && !splitActive && !room ? (
-            <span className="trainer-recap-progress" role="status">{tr({zh:`已练 ${solves.length} 题`,en:`${solves.length} done`})}</span>
-          ) : recapShown && recapCur && !splitActive ? (
+          triggerSuffix={recapShown && roundLabel ? (
             <span className="trainer-recap-progress">
-              {/* 分轮次的范围(LSLL 已收录:302 条一轮、494 轮)把「第几轮」摆在进度前面 */}
-              {roundLabel && roundNumber && totalRounds && virtual?.scopeForRound ? (
+              {/* 分轮训练保留独立的轮次选择器。 */}
+              {roundNumber && totalRounds && virtual?.scopeForRound ? (
                 <span className="trainer-recap-round">
                   {tr({ zh: '第', en: 'Round' })}{' '}
                   <select className="trainer-round-input" value={roundNumber}
@@ -1751,10 +1765,9 @@ export function StandardTrainer<C extends PracticeCube>({
                   </select>
                   {tr({ zh: ` / ${totalRounds} 轮`, en: ` / ${totalRounds}` })}
                 </span>
-              ) : roundLabel ? (
+              ) : (
                 <span className="trainer-recap-round">{tr(roundLabel)}</span>
-              ) : null}
-              <span role="status">{weakKeys && tr({zh:'薄弱项 ', en:'Weak spots '})}{recapQuestionsCompleted}/{recapQuestionsTotal}</span>
+              )}
             </span>
           ) : undefined}
         >
@@ -2123,15 +2136,9 @@ export function StandardTrainer<C extends PracticeCube>({
                   )}
                 </>
               )}
-              {/* 极简:侧栏两块各自可隐藏(issue #30)。统计=成绩用时列表,不计时根本
-                  没有用时可统计 —— 不计时时连开关一起隐掉,而不是留一个永远关着的死开关。 */}
               {!(isMemo && virtual) && <div className="trainer-opts-row trainer-opts-toggles">
-                {!isMemo && <BoolToggle value={timing} onChange={value => {
-                  setManualTiming(value);
-                  practiceStorage.setItem('trainer:manual-timing', value ? 'on' : 'off');
-                }}
-                  disabled={hardwareConnected || splitActive || timerState !== TimerState.NOT_RUNNING}
-                  label={tr({ zh: '计时', en: 'Timing' })} />}
+                {!isMemo && <TrainerTimingControls hardwareConnected={hardwareConnected}
+                  splitActive={splitActive} onManualTimingChange={setManualTiming} />}
                 {aufSupported && (
                   <>
                     <BoolToggle value={preAuf} onChange={setPreAuf} label="pre-AUF" />
@@ -2151,14 +2158,6 @@ export function StandardTrainer<C extends PracticeCube>({
                   onChange={setPureScramble}
                   label={tr({ zh: '纯打乱', en: 'Plain scramble' })}
                 />}
-                {/* 三条一屏只在不计时下有意义(计时是一把一把的),分屏时每边独立显示一组。 */}
-                {!virtual && !isMemo && !timing && (
-                  <BoolToggle
-                    value={multiScramble}
-                    onChange={setMultiScramble}
-                    label={tr({ zh: '三条', en: 'Three at once' })}
-                  />
-                )}
                 {/* 计时 = 成绩统计;不计时 = 打乱历史(查看以前的打乱)。同一开关,标签随模式变。 */}
                 {!isMemo && !splitActive && (!trainingHost || !timing) && (
                   <BoolToggle
@@ -2185,7 +2184,7 @@ export function StandardTrainer<C extends PracticeCube>({
                   </div>
                 )}
                 {/* 三条一屏时「上一个」整屏回看,改叫「上三个」。 */}
-                {!virtual && !isMemo && !splitActive && (!trainingHost || !timing) && (
+                {canShowPrevious && (
                   <BoolToggle
                     value={showPrevCard}
                     onChange={setShowPrevCard}
@@ -2237,15 +2236,12 @@ export function StandardTrainer<C extends PracticeCube>({
                 </div>
               )}
               {!virtual && !isMemo && <div className="trainer-opts-help trainer-keyboard-hint">
+                {tr({ zh: '快捷键：', en: 'Keyboard shortcuts: ' })}
+                <span><Keycap>1</Keycap> {tr({ zh: '不熟，', en: 'Shaky, ' })}</span>
+                <span><Keycap>2</Keycap> {tr({ zh: '掌握', en: 'Mastered' })}</span>
                 {multi
-                  ? tr({
-                      zh: '1 不熟，2 掌握（上一组末题）',
-                      en: '1 Shaky, 2 Mastered (last of previous 3)',
-                    })
-                  : tr({
-                      zh: '1 不熟，2 掌握（上一题）',
-                      en: '1 Shaky, 2 Mastered (previous case)',
-                    })}
+                  ? tr({ zh: '（上一组末题）', en: ' (last of previous 3)' })
+                  : tr({ zh: '（上一题）', en: ' (previous case)' })}
               </div>}
             </>}
         </SettingsPopover>
@@ -2271,6 +2267,7 @@ export function StandardTrainer<C extends PracticeCube>({
 
       {emptySelection ? emptySelection : isMemo ? (
         <MemoryTrainer
+          onProgress={setSessionProgress}
           puzzle={puzzle}
           set={setSlug}
           cases={cases}
@@ -2289,6 +2286,7 @@ export function StandardTrainer<C extends PracticeCube>({
         />
       ) : splitActive ? (
         <TrainerSplitScreen
+          onProgress={setSessionProgress}
           puzzle={puzzle}
           set={setSlug}
           cases={cases}
@@ -2299,14 +2297,14 @@ export function StandardTrainer<C extends PracticeCube>({
           showThumb={showStageThumb}
           pureScramble={pureScramble}
           scrambleFont={scrambleFont}
-          multi={multi}
+          screenSize={screenSize}
           doubleZbll={doubleZbll}
           resolveCase={resolveCase}
           markPassedAsMastered={markPassedAsMastered}
           onExit={() => { void setSplitParam(null); }}
         />
       ) : (
-      <TrainerRun stageRef={stageRef} pending={scramblePending} live={cubeConnected}
+      <TrainerRun key={sessionId} stageRef={stageRef} pending={scramblePending && !scrambleFailed} failed={scrambleFailed} live={cubeConnected}
         left={!trainingHost && leftShown} right={!trainingHost && statsVisible}
         sidebar={!trainingHost && reviewContent}
         editor={layoutEditing ? { contentKey: `${currentKey}-${multi}-${timing}-${showStageThumb}-${scramblePending}`,
@@ -2322,39 +2320,33 @@ export function StandardTrainer<C extends PracticeCube>({
               图走 local 渲染:三张与三条文字在同一次 commit 出现,不再各自等自己的网络往返。 */}
           {multi && (scramblePending ? scrambleLoading : (
             <div className="trainer-scramble-multi">
-              {[
-                { s: currentScramble, c: currentCase, bottom: currentBottomCase },
-                { s: nextEntry?.scramble ?? null, c: nextCase, bottom: nextEntry?.bottomKey ? findCaseByKey(cases, nextEntry.bottomKey) : undefined },
-                { s: next2Entry?.scramble ?? null, c: next2Case, bottom: next2Entry?.bottomKey ? findCaseByKey(cases, next2Entry.bottomKey) : undefined },
-              ]
-                .filter(row => !!row.s)
-                .map((row, i) => (
-                  <div className="trainer-scramble-row" key={i} data-trainer-case={row.c ? caseKey(row.c) : undefined}>
+              {screenRows.filter(row => !!row.scramble).map((row, i) => (
+                  <div className="trainer-scramble-row" key={i} data-trainer-case={row.item ? caseKey(row.item) : undefined}>
                     {/* 每条自带标记条(与左边「上三个」那三张卡片一一对应):
                         屏上三题各是各的,一条公共标记条指谁都不对。 */}
-                    {showStageThumb && row.c && !row.bottom && (
+                    {showStageThumb && row.item && !row.bottom && (
                       <div className="trainer-stage-marks">
-                        <CaseMarkBar k={caseKey(row.c)} onlyActive />
+                        <CaseMarkBar k={caseKey(row.item)} onlyActive />
                       </div>
                     )}
-                    <div className="trainer-layout-cube">{showStageThumb && row.c && row.bottom && row.s ? <DoubleZbllThumb top={row.c} bottom={row.bottom} scramble={row.s} /> : showStageThumb && ReplayPracticeCube && replayOrigin && row.s ? (
-                      <ReplayPracticeCube setup={'z2 ' + row.s} slot={replayOrigin.slot} set={setSlug} size={140}/>
-                    ) : showStageThumb && row.c && (
+                    <div className="trainer-layout-cube">{showStageThumb && row.item && row.bottom && row.scramble ? <DoubleZbllThumb top={row.item} bottom={row.bottom} scramble={row.scramble} /> : showStageThumb && ReplayPracticeCube && replayOrigin && row.scramble ? (
+                      <ReplayPracticeCube setup={'z2 ' + row.scramble} slot={replayOrigin.slot} set={setSlug} size={140}/>
+                    ) : showStageThumb && row.item && (
                       <CaseThumb
                         puzzle={puzzle}
-                        set={row.c.srcSet ?? setSlug}
-                        sticker={row.c.sticker}
-                        alg={row.c.algs.flat()[0]?.alg ?? row.c.standard ?? ''}
-                        setup={row.s ?? row.c.setup}
+                        set={row.item.srcSet ?? setSlug}
+                        sticker={row.item.sticker}
+                        alg={row.item.algs.flat()[0]?.alg ?? row.item.standard ?? ''}
+                        setup={row.scramble ?? row.item.setup}
                         size={140}
                         local
                       />
                     )}
                     </div>
                     <div className="trainer-scramble-line">
-                      {!showStageThumb && row.c && <CaseMarkBar k={caseKey(row.c)} onlyActive />}
+                      {!showStageThumb && row.item && <CaseMarkBar k={caseKey(row.item)} onlyActive />}
                       <ScrambleHeader
-                        scramble={shownScramble(row.s)}
+                        scramble={shownScramble(row.scramble)}
                         hint={i === 0 ? trainerCube.scrambleHint : null}
                         concealed={i === 0 && concealManualScramble}
                         label={i === 0 && copied ? tr({ zh: '已复制', en: 'Copied' }) : undefined}
@@ -2377,7 +2369,8 @@ export function StandardTrainer<C extends PracticeCube>({
               />
             </div>
           )}
-          {timing && (timerState === TimerState.RUNNING
+        </>}
+        clock={timing && (timerState === TimerState.RUNNING
             ? <RunningTrainerClock key={timerStarted} startedAt={timerStarted} font={timerFont} />
             : <TimerDisplay
               state={timerState}
@@ -2385,8 +2378,7 @@ export function StandardTrainer<C extends PracticeCube>({
               penalty={solves.length > 0 ? solves[solves.length - 1].penalty : undefined}
               font={timerFont}
             />
-          )}
-        </>}>
+          )}>
           {/* 当前这道题的 case 图 + 一左一右夹着它的标记条(与「上一个」卡片同一个排法):
               图从「实际打乱」渲染(含 pre/post-AUF),与下方打乱公式朝向一致。
               标记条只出两个图标、不带 case 名:训练模式下答案还不能露。数字键 1、2、4 打的仍是

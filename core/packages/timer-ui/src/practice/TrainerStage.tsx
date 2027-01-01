@@ -3,7 +3,7 @@
 import { Ellipsis } from 'lucide-react';
 import { usePopoverDismiss } from '../usePopoverDismiss';
 import { tr } from './messages';
-import { useId, useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react';
 import type { TimerSoloLayoutSettings } from '@cuberoot/shared/timer/solo-layout';
 import { soloLayoutStyle } from '../solo-spacing-fit';
 import { TimerSoloLayoutEditor } from '../TimerSoloLayoutEditor';
@@ -169,17 +169,40 @@ export function TrainerResultsToggle({ language, expanded, disabled, onClick }: 
   </MoreToggle>;
 }
 
-export function TrainerRun({ stageRef, head, children, editor, left, right, sidebar, live, pending, surface }: {
+/** 快速换题时保留最后一次完整题面，不能用半屏新题或短暂的加载提示替换它。
+ * 首次进入和生成失败直接展示当前内容。计时数字和进度独立更新。 */
+export function ScrambleFrame({ className, pending, failed, children, clock }: {
+  className: string; pending: boolean; failed: boolean; children: ReactNode; clock?: ReactNode;
+}) {
+  const ready = useRef<ReactNode>(null);
+  const [expired, setExpired] = useState(false);
+  useLayoutEffect(() => {
+    if (failed || expired) ready.current = null;
+    else if (!pending) ready.current = children;
+  });
+  useLayoutEffect(() => {
+    if (!pending || failed) {
+      setExpired(false);
+      return;
+    }
+    const timeout = setTimeout(() => setExpired(true), 300);
+    return () => clearTimeout(timeout);
+  }, [pending, failed]);
+  const holding = pending && !failed && !expired && ready.current != null;
+  return <div className={className} inert={holding}>{holding ? ready.current : children}{clock}</div>;
+}
+
+export function TrainerRun({ stageRef, head, clock, children, editor, left, right, sidebar, live, pending, failed, surface }: {
   stageRef: RefObject<HTMLDivElement | null>; head: ReactNode; children: ReactNode;
   editor?: Omit<ComponentProps<typeof TimerSoloLayoutEditor>, 'surfaceRef' | 'regionSelectors'>;
-  left?: boolean; right?: boolean; sidebar?: ReactNode; live?: boolean; pending?: boolean;
+  left?: boolean; right?: boolean; sidebar?: ReactNode; live?: boolean; pending: boolean; failed: boolean; clock?: ReactNode;
   surface?: React.HTMLAttributes<HTMLDivElement>;
 }) {
   return <div className={`trainer-run${left ? ' has-left' : ''}${right ? ' has-right' : ''}`}>
     <div {...surface} data-layout-editing={editor ? '' : undefined} ref={stageRef} className={`trainer-stage${pending ? ' is-loading' : ''}`}
       data-live-practice={live ? '' : undefined} aria-busy={pending}>
-      <div className="trainer-stage-head">{head}</div>
-      <div className="trainer-stage-body">{children}</div>
+      <ScrambleFrame className="trainer-stage-head" pending={pending} failed={failed} clock={clock}>{head}</ScrambleFrame>
+      <ScrambleFrame className="trainer-stage-body" pending={pending} failed={failed}>{children}</ScrambleFrame>
     </div>
     {editor && <TimerSoloLayoutEditor {...editor} surfaceRef={stageRef} regionSelectors={TRAINER_LAYOUT_REGIONS} />}
     {sidebar}

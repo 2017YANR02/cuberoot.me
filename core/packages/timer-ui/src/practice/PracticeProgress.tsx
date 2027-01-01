@@ -1,12 +1,18 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { tr } from './messages';
 import './practice-progress.css';
 
-export function PracticeProgress({ completed, total, children }: {
-  completed: number;
-  total: number;
-  children?: ReactNode;
-}) {
+export type PracticeProgressValue = { completed: number; total: number };
+export type ReportPracticeProgress = (progress: PracticeProgressValue) => void;
+
+// 记忆和分屏各自维护动态队列。顶部圆环跟随同一组计数，包括撤销、重练和轮末。
+export function useReportPracticeProgress(report: ReportPracticeProgress | undefined, completed: number, total: number) {
+  useLayoutEffect(() => {
+    report?.({ completed, total });
+  }, [report, completed, total]);
+}
+
+export function PracticeProgress({ completed, total, children }: PracticeProgressValue & { children?: ReactNode }) {
   return (
     <div className="practice-progress">
       <span className="srs-session-count" aria-hidden>{completed}<i>/</i>{total}</span>

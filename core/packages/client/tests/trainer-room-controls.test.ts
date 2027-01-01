@@ -143,10 +143,12 @@ afterEach(async () => {
 
 const assignment = { organizationSlug: 'cube-school', assignmentId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' };
 
-async function renderTrainer(surface: boolean | 'assignment', invite?: string, multi = false, strict = false, inputBlocked = false) {
+async function renderTrainer(surface: boolean | 'assignment' | 'lsll', invite?: string, multi = false, strict = false, inputBlocked = false) {
   const hosted = !!surface;
   const key = trainingQueryKey('room', hosted);
-  const initial = new URLSearchParams(hosted ? { event: '333', players: '2', room: '9876', training: '/alg/3x3/pll/run' } : {});
+  const set = surface === 'lsll' ? 'lsll' : 'pll';
+  const path = '/alg/3x3/' + set + '/run';
+  const initial = new URLSearchParams(hosted ? { event: '333', players: '2', room: '9876', training: path } : {});
   if (invite) initial.set(key, invite);
   if (multi) initial.set(trainingQueryKey('multi', hosted), '1');
   if (surface === 'assignment') {
@@ -178,7 +180,7 @@ async function renderTrainer(surface: boolean | 'assignment', invite?: string, m
     children: createElement('div', null,
       createElement(QueryControl),
       hosted ? createElement(TrainingHostProvider, {
-        value: { inputBlocked, path: '/alg/3x3/pll/run', params: { puzzle: '3x3', set: 'pll' }, mapHref: href => href }, children: page,
+        value: { inputBlocked, path, params: { puzzle: '3x3', set }, mapHref: href => href }, children: page,
       }) : page,
     ),
   });
@@ -199,6 +201,25 @@ it('changes hosted practice method in place without replacing the session or its
   expect(useTrainerStore.getState().set).toBe('pll');
   expect(useTrainerStore.getState().selected).toEqual(selected);
   expect(useTrainerStore.getState().solves).toBe(solves);
+});
+
+it('keeps both timing controls available in LSLL and advances only the visible cases', async () => {
+  const items = ['A', 'B', 'C', 'D', 'E'].map(name => ({ ...cases[0], name }));
+  useTrainerStore.getState().loadSession('3x3', 'lsll:zbls', items, { defaultAll: true, noAufDefault: true });
+  await renderTrainer('lsll');
+  const toggle = (en: string, zh: string) => container.querySelector<HTMLButtonElement>(
+    `[role="switch"][aria-label="${en}"], [role="switch"][aria-label="${zh}"]`)!;
+  const rows = () => container.querySelectorAll('.trainer-scramble-row').length;
+  await act(async () => toggle('Three at once', '三条').click());
+  expect(useTrainerStore.getState().timing).toBe(false);
+  expect(rows()).toBe(3);
+  await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' })); });
+  expect(rows()).toBe(2);
+  expect(useTrainerStore.getState().hist.idx).toBe(3);
+  await act(async () => toggle('Timing', '计时').click());
+  expect(useTrainerStore.getState().timing).toBe(true);
+  expect(toggle('Three at once', '三条').getAttribute('aria-checked')).toBe('false');
+  expect(rows()).toBe(0);
 });
 
 it('remembers untimed practice and automatically times a smart-cube connection', async () => {

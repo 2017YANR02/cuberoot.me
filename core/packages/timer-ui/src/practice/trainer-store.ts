@@ -438,6 +438,8 @@ interface TrainerState {
    * 单机整集:默认弹出；用户关闭轮末提示后直接进入下一轮。
    */
   roundStart: number;
+  /** 本次随机训练已练题数。历史有长度上限，成绩还包含其他模式，均不能直接作为题数。 */
+  randomPracticed: number;
   recapRoundDone: boolean;
   /**
    * 单机:用户在「本轮复习结束」里选了「先不了」—— 本轮不再弹,下次换题直接进新一轮。
@@ -590,6 +592,11 @@ interface TrainerState {
   setSolvePenalty: (idx: number, penalty: TrainerPenalty) => void;
   deleteSolve: (idx: number) => void;
   clearSolves: () => void;
+}
+
+/** 普通集和异步出题的虚拟集共用同一屏题数，轮末再按剩余题数截断。 */
+export function trainerScreenSize(st: Pick<TrainerState, 'multiScramble' | 'timing'>): 1 | 3 {
+  return st.multiScramble && !st.timing ? 3 : 1;
 }
 
 /** 历史回看、预抽和轮末共用一份屏幕切片。下一轮预抽不能上屏或被标记。 */
@@ -909,6 +916,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     const epoch = sessionEpoch;
     const st = get();
     if (st.caseResolver === preparePseudoSlot && (!st.psf2lExtraScramble || st.mode === 'memo')) return;
+    prepareNextScreen();
     const keys = [st.currentKey, st.peek?.key, st.peek2?.key].filter((k): k is string => !!k);
     for (const key of new Set(keys)) {
       const c = findCaseByKey(st.cases, key);
@@ -916,6 +924,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       void fillCase(c).then(() => {
         if (!ownsSession(epoch)) return;
         patchScramble(key);
+        if (get().peek2?.key === key && !st.peek2?.scramble) prepareNextScreen();
         if (!st.currentScramble && get().currentKey === key) cstimerize();
       });
     }
@@ -1007,25 +1016,45 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     };
   };
 
-  /** 出一道新题(current)并预抽下一题(peek)、再下一题(peek2)、推进历史。pool 空时清空。 */
   const reserved = new WeakMap<TrainerHistEntry, NonNullable<ReturnType<typeof draw>>>();
+  // 共用预抽链。只有 promoteNext 消费条目时才更新历史、轮次和题数。
+  const reserveAfter = (st: TrainerState, tail: TrainerHistEntry, count: number) => {
+    let cursor = st;
+    const draws = [];
+    for (let i = 0; i < count; i++) {
+      const next = reserved.get(tail) ?? draw(cursor);
+      if (!next) break;
+      reserved.set(tail, next);
+      draws.push(next);
+      tail = next.entry;
+      cursor = { ...cursor, recapQueue: next.recapQueue, recapPos: next.recapPos, recapSig: next.recapSig };
+    }
+    return draws;
+  };
+  // 三条模式的 peek 和 peek2 已经在屏上。等队尾稳定后再为下一屏准备 setup，
+  // 不把预抽的随机样本加入当前题池，也不占用房间的领题额度。
+  const prepareNextScreen = () => {
+    const st = get();
+    if (!st.caseResolver || st.room || st.mode === 'memo' || trainerScreenSize(st) !== 3 || !st.peek2?.scramble) return;
+    if (st.caseResolver === preparePseudoSlot && !st.psf2lExtraScramble) return;
+    for (const next of reserveAfter(st, st.peek2, 3)) {
+      if (next.entry.scramble) continue;
+      const c = next.sample ?? findCaseByKey(st.cases, next.entry.key);
+      if (c && !st.caseResolveErrors[next.entry.key]) void fillCase(c);
+    }
+  };
   const trainingEntry = (offset: number) => {
     const st = get();
     if (st.hist.idx < 0 || offset < 0) return null;
     const following = st.hist.list.slice(st.hist.idx);
     for (const entry of [st.peek, st.peek2, ...st.roomBuf]) if (entry) following.push(entry);
-    let cursor = st;
-    while (following.length <= offset) {
+    if (following.length <= offset) {
       const tail = following.at(-1);
       if (!tail || st.room || (st.caseResolver && (st.caseResolver !== preparePseudoSlot || st.psf2lExtraScramble))) return null;
-      const next = reserved.get(tail) ?? draw(cursor);
-      if (!next) return null;
-      reserved.set(tail, next);
-      following.push(next.entry);
-      cursor = { ...cursor, recapQueue: next.recapQueue, recapPos: next.recapPos, recapSig: next.recapSig };
+      for (const next of reserveAfter(st, tail, offset + 1 - following.length)) following.push(next.entry);
     }
     const entry = following[offset];
-    if (!entry.scramble) return null;
+    if (!entry?.scramble) return null;
     // The displayed scramble cannot be replaced by a late async optimization.
     fixedScrambles.add(entry);
     if (!offset) cstimerToken++;
@@ -1037,6 +1066,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     for (const d of draws) if (d?.sample && !findCaseByKey(st.cases, d.entry.key)) extra.set(d.entry.key, d.sample);
     return extra.size ? { cases: [...st.cases, ...extra.values()], selected: [...st.selected, ...extra.keys()] } : {};
   };
+  /** 出一道新题并预抽两题。 */
   const pickFresh = () => {
     const st = get();
     const a = draw(st);
@@ -1075,9 +1105,16 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     const st = get();
     if (!st.peek) { pickFresh(); return; }
     const committed = st.peek;
-    const c = (st.peek2 && reserved.get(st.peek2)) || draw(st); // st.recap* 已反映 peek2 抽取后的状态 → 抽 peek2 之后的那一题
+    const c = (st.peek2 && reserved.get(st.peek2)) || draw(st);
+    // 预抽时 setup 可能尚未就绪。保留条目身份，后续两条仍沿用同一条预抽链。
+    if (c && !c.entry.scramble && st.caseResolver) {
+      const item = c.sample ?? findCaseByKey(st.cases, c.entry.key);
+      if (item?.setup) c.entry.scramble = generateTrainerScramble(item, st, c.entry.f2lFinalAdjustment);
+    }
     set({
       ...keepSamples(st, c),
+      // 计时题在停表时计数。不计时只统计真正翻过的新题，不计预抽和历史回看。
+      randomPracticed: st.randomPracticed + Number(st.mode === 'train' && !st.timing && st.timerState !== TimerState.STOPPING),
       roundStart: committed.recap?.pos === 1 ? st.solves.length : st.roundStart,
       recapQueue: c ? c.recapQueue : st.recapQueue,
       recapPos: c ? c.recapPos : st.recapPos,
@@ -1132,12 +1169,6 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       recapSig: [...pool].sort().join('|'),        // 与 draw 里的 sig 同源,不触发重洗
     };
   };
-
-  /**
-   * 屏上是不是一次摆三条(三条一屏且不计时)—— 第 2、3 条就是 peek / peek2。
-   * 房间据此决定要不要提前领两条;本轮进度判定也据此看屏上最后一条而非 current。
-   */
-  const screenShowsThree = (st: TrainerState): boolean => st.multiScramble && !st.timing && !st.set?.startsWith('lsll:');
 
   // 翻屏之前已判定轮末。中间的逐条推进只更新历史，不再次判断尚未显示的题。
   const advanceEntries = (steps: number) => {
@@ -1234,7 +1265,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
    * 一条 = 一次 solve(线上相邻两次领取的中位间隔 5s),后台补领远快于想题时间,备一屏就够。
    * 再深只会把「已领未做」的格占死更多 —— 用户中途关页面,那些格这一轮就没人做了。
    */
-  const roomAheadTarget = (st: TrainerState): number => (screenShowsThree(st) ? 5 : 1);
+  const roomAheadTarget = (st: TrainerState): number => 2 * trainerScreenSize(st) - 1;
 
   /** 队尾手上已领、还没扶正的条目(顺序 = 将来的出题顺序)。 */
   const roomAheadList = (st: TrainerState): TrainerHistEntry[] =>
@@ -1434,7 +1465,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
   /** 起一场会话(单集 / 合练共用):清干净运行时态,按持久化的勾选出第一题。 */
   // Per-tab navigation checkpoints contain only draws, never live timers or room claims.
   type Cursor = Pick<TrainerState, 'currentKey' | 'currentName' | 'currentScramble' | 'peek' | 'peek2'
-    | 'roundStart' | 'hist' | 'recapQueue' | 'recapPos' | 'recapSig' | 'recapRoundDone' | 'recapRoundAcked' | 'scrambleKind'>;
+    | 'roundStart' | 'randomPracticed' | 'hist' | 'recapQueue' | 'recapPos' | 'recapSig' | 'recapRoundDone' | 'recapRoundAcked' | 'scrambleKind'>;
   const cursors = new Map<string, { selected: string[]; signature: string; cursor: Cursor; bag: F2LFinalAdjustment[]; bagSig: string; last: string }>();
   const drawSignature = (st: TrainerState) => JSON.stringify([st.set === 'lsll:random' ? [] : st.selected, st.doubleZbll, st.doubleZbllIncludePll, st.mode, st.probMode, st.recapOrder,
     st.preAuf, st.postAuf, st.randomInitialD, st.psf2lExtraScramble, st.psf2lSlots, st.randomFinalAuf, st.f2lSlots, st.oriSel]);
@@ -1457,7 +1488,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     const key = st.puzzle + '/' + st.set + (st.doubleZbll ? ':double' : '');
     cursors.delete(key);
     cursors.set(key, { selected: st.selected, signature: drawSignature(st), bag: [...f2lAdjustmentBag], bagSig: f2lAdjustmentSig,
-      last: lastF2LAdjustment, cursor: { roundStart: st.roundStart, currentKey, currentName, currentScramble, peek, peek2, hist,
+      last: lastF2LAdjustment, cursor: { roundStart: st.roundStart, randomPracticed: st.randomPracticed, currentKey, currentName, currentScramble, peek, peek2, hist,
         recapQueue, recapPos, recapSig, recapRoundDone, recapRoundAcked, scrambleKind } });
     if (st.set.startsWith('lsll:') && st.mode !== 'memo') {
       const saved = cursors.get(key)!;
@@ -1545,6 +1576,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       oriSel: prefs.oriSel,
       selected,
       roundStart: persisted.solves.length,
+      randomPracticed: 0,
       solves: persisted.solves,
       currentKey: null,
       currentName: null,
@@ -1628,6 +1660,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     randomPairKeys: null,
     scope: null,
     roundStart: 0,
+    randomPracticed: 0,
     solves: [],
     currentKey: null,
     currentName: null,
@@ -1648,7 +1681,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       let includePll = false;
       try { includePll = enabled && practiceStorage.getItem('trainer:double-zbll-pll') === '1' && doubleZbllPllCases().length > 0; } catch { /* storage disabled */ }
       set({ ...doublePllSelection(st, includePll), doubleZbll: enabled, doubleZbllIncludePll: includePll, scrambleKind: enabled ? 'htm' : st.scrambleKind, solves,
-        observingIdx: Math.max(0, solves.length - 1), observingPinned: false,
+        randomPracticed: 0, observingIdx: Math.max(0, solves.length - 1), observingPinned: false,
         hist: EMPTY_HIST, recapQueue: [], recapPos: 0, recapSig: '', peek: null, peek2: null });
       const key = st.puzzle + '/' + st.set + ':double';
       const saved = cursors.get(key);
@@ -1809,7 +1842,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       regenCurrent();
     },
     setTiming: (v) => {
-      set({ timing: v });
+      set(v ? { timing: true, multiScramble: false } : { timing: false });
       persistPrefs(prefsOf(get()));
     },
     setMode: (m) => {
@@ -1884,11 +1917,11 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     setMultiScramble: (v) => {
       // 三条一屏要摆三张打乱图,一屏根本放不下(手机尤甚),所以开三条时顺手把打乱图关掉。
       // 关回单条不自动开回来 —— 还想要图自己再勾上,别跟用户抢开关。
-      set(v ? { multiScramble: true, showStageThumb: false } : { multiScramble: false });
+      set(v ? { multiScramble: true, timing: false, showStageThumb: false } : { multiScramble: false });
       persistPrefs(prefsOf(get()));
       // 房间里现开三条一屏:预取目标从 1 涨到 5,立刻补上 —— 当前这屏马上凑满三条
       // (否则要先切一次才补上),下一屏也一并备好。
-      if (v) void roomRefill();
+      if (v) { prepareNextScreen(); void roomRefill(); }
     },
     // 记忆模式的四个额度/开关:改了只影响「下一场」怎么组队列,当前这场不重排
     // (刷到一半突然把卡片抽掉最劝退)。MemoryTrainer 里有显式的「重开一场」。
@@ -1942,7 +1975,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       if (!sessionActive || !st.recapRoundDone) return;
       if (st.room) { void roomContinue(); return; }
       // 末屏可能只有一两题，保留下一轮的首题。
-      const screen = trainerScreenEntries(st, screenShowsThree(st) ? 3 : 1);
+      const screen = trainerScreenEntries(st, trainerScreenSize(st));
       set({ recapRoundDone: false });
       advanceEntries(screen.length || 1);
     },
@@ -2056,7 +2089,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
           ...(st.set === 'zbll' ? doublePllSelection(get(), includePll) : {}),
           doubleZbll: doubleRoom, doubleZbllIncludePll: includePll,
           ...(doubleRoom ? { scrambleKind: 'htm' as const } : {}),
-          ...(doubleRoom !== st.doubleZbll ? { solves: loadPersisted(st.puzzle, doubleRoom ? 'zbll:double' : st.set).solves } : {}),
+          ...(doubleRoom !== st.doubleZbll ? { randomPracticed: 0, solves: loadPersisted(st.puzzle, doubleRoom ? 'zbll:double' : st.set).solves } : {}),
           mode: 'recap',
           randomPairKeys: null,
           room: { code: info.code, order: info.order, round: info.round, total: info.total },
@@ -2186,6 +2219,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       persist(puzzle, get().doubleZbll ? `${setSlug}:double` : setSlug, { selected: get().selected, solves: newSolves });
       set({
         solves: newSolves,
+        randomPracticed: settings.randomPracticed + Number(settings.mode === 'train'),
         timerState: TimerState.STOPPING,
         observingIdx: newSolves.length - 1,
       });

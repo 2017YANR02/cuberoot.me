@@ -29,3 +29,20 @@ export function groupAlgCases(cases: readonly AlgCase[]) {
   }
   return { tops: Array.from(map.values()), hasSubLevel: hasSub };
 }
+
+/** The toolbar and the picker must agree on the active group after filtering. */
+export function caseGroupView(cases: AlgCase[], label?: string) {
+  const { tops, hasSubLevel } = groupAlgCases(cases);
+  const active = tops.find(top => top.label === label) ?? tops[0];
+  return { tops, hasSubLevel, active };
+}
+
+export function toggleCaseKeys(selected: ReadonlySet<string>, keys: string[]) {
+  const remove = keys.every(key => selected.has(key));
+  const next = new Set(selected);
+  for (const key of keys) {
+    if (remove) next.delete(key);
+    else next.add(key);
+  }
+  return next;
+}

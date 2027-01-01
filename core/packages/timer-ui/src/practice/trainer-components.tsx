@@ -498,7 +498,7 @@ export function CaseMarkBar({ k, onlyActive = false, shortcut = true }: { k: str
 }
 
 /** case 图上的学习标记角标:右上状态(✓ 已掌握 / ● 不熟)。 */
-export function TrainerMarkBadge({ status, inline = false }: { status: CaseMarkStatus; inline?: boolean }) {
+export function TrainerMarkBadge({ status, inline = false }: { status: CaseMarkStatus | 'none'; inline?: boolean }) {
   return (
     <span className={`trainer-mark-badge is-${status}${inline ? ' is-inline' : ''}`} aria-hidden>
       {status === 'mastered' ? <Check size={11} strokeWidth={3.5} /> : null /* learning = 纯色圆点 */}
@@ -508,15 +508,31 @@ export function TrainerMarkBadge({ status, inline = false }: { status: CaseMarkS
 
 export function CaseMarkBadges({ marks, k }: { marks: CaseMarks; k: string }) {
   const st = markStatus(marks, k);
-  return st ? <TrainerMarkBadge status={st} /> : null;
+  return <>
+    {st && <TrainerMarkBadge status={st} />}
+    <span className="sr-only">{st ? MARK_STATUS_LABEL[st]() : tr({ zh: '未学', en: 'Unlearned' })}</span>
+  </>;
 }
 
-export function CaseTreePicker({ marks, brush, ...props }: Omit<React.ComponentProps<typeof SharedCaseTreePicker>, 'thumbnail' | 'badge' | 'painting'> & {
+function CaseSelectionLegend() {
+  return (
+    <div className="trainer-case-legend">
+      {(['mastered', 'learning'] as const).map(status => (
+        <span key={status}><TrainerMarkBadge status={status} inline />{MARK_STATUS_LABEL[status]()}</span>
+      ))}
+      <span><TrainerMarkBadge status="none" inline />{tr({ zh: '未学', en: 'Unlearned' })}</span>
+      <span><span className="trainer-selection-swatch" aria-hidden />{tr({ zh: '已选', en: 'Selected' })}</span>
+    </div>
+  );
+}
+
+export function CaseTreePicker({ marks, brush, ...props }: Omit<React.ComponentProps<typeof SharedCaseTreePicker>, 'thumbnail' | 'badge' | 'legend' | 'painting'> & {
   marks?: CaseMarks;
   brush?: TrainerMarkBrush | null;
 }) {
   return <SharedCaseTreePicker {...props}
     painting={!!brush && !!props.onPaint}
+    legend={marks && <CaseSelectionLegend />}
     badge={marks ? key => <CaseMarkBadges marks={marks} k={key} /> : undefined}
     thumbnail={(item, size, options) => {
       const alg = item.algs.flat()[0]?.alg ?? item.standard ?? '';

@@ -35,7 +35,7 @@
 .timer-quick-trigger:disabled { visibility: hidden; }
 .timer-quick-trigger:hover,
 .timer-quick-trigger[aria-expanded="true"],
-.timer-quick-trigger:focus-visible,
+.timer-quick-trigger:focus-visible { color: var(--foreground); }
 .timer-quick-panel button:focus-visible { color: var(--accent); }
 
 .timer-room-dialog.timer-anchored-dialog.timer-quick-panel {
@@ -43,7 +43,6 @@
   padding: 6px 16px 18px;
   border-radius: 22px;
 }
-.timer-quick-panel .timer-room-dialog-head { margin: 0 -8px 2px 2px; }
 .timer-quick-panel section + section { margin-top: 14px; }
 .timer-quick-difficulty {
   display: flex;

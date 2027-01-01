@@ -27,7 +27,6 @@
 }
 
 .bt-cube-option:hover:not(:disabled) { background: var(--muted); }
-.bt-cube-option[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .bt-cube-option:disabled { cursor: default; opacity: .55; }
 .bt-cube-number {
   display: inline-flex;
@@ -49,8 +48,7 @@
 .bt-cube-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .bt-cube-battery { display: inline-flex; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 11px; }
 .bt-cube-battery[data-low="true"] { color: var(--signal-warning); }
-.bt-cube-selected { flex-shrink: 0; color: var(--accent); visibility: hidden; }
-.bt-cube-option[aria-pressed="true"] .bt-cube-selected { visibility: visible; }
+.bt-cube-selected { flex-shrink: 0; color: var(--accent); }
 .training-cube-status { color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
 .training-cube-status[data-status="preparing"] { color: var(--signal-info); }
 .training-cube-status[data-status="active"],

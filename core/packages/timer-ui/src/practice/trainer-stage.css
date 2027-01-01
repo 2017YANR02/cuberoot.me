@@ -62,7 +62,7 @@
 .timer-training-workspace__toolbar :is(.timer-training-workspace__settings, .timer-training-workspace__context, .timer-practice-control):empty {
   display: none;
 }
-.timer-training-workspace .timer-training-workspace__navigation :is(.trainer-opts-gear, .trainer-layout-toggle) {
+.timer-training-workspace .timer-training-workspace__navigation .trainer-opts-gear {
   inline-size: max-content;
   padding-inline: 0;
 }
@@ -132,7 +132,7 @@
   .timer-training-workspace__toolbar .pp-trigger-label {
     white-space: nowrap;
   }
-  .timer-training-workspace__navigation :is(.pp-trigger, .compact-select-trigger, .trainer-opts-gear, .trainer-layout-toggle) {
+  .timer-training-workspace__navigation :is(.pp-trigger, .compact-select-trigger, .trainer-opts-gear) {
     min-height: 44px;
   }
   /* Reserve the real tap area so the last icon cannot extend past the viewport. */
@@ -285,6 +285,10 @@
   max-width: 100%;
   font-size: calc(6rem * var(--solo-timer-scale));
 }
+/* 普通计时器的独立偏移在训练页可能挤掉行间距。只补足缺口，让下方图示一起随排版移动。 */
+.trainer-root--adjustable .trainer-scramble-line + .trainer-timer {
+  margin-top: max(var(--solo-timer-gap), calc(16px + var(--solo-scramble-offset-y) - var(--solo-timer-offset-y)));
+}
 .trainer-root--adjustable:not(.trainer-root--fixed) .trainer-stage .trainer-scramble-text {
   font-size: calc(1.6rem * var(--solo-scramble-scale));
 }
@@ -317,6 +321,8 @@
 
 
 .trainer-progress-link {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
   line-height: 16px;
   color: var(--muted-foreground);
@@ -434,20 +440,12 @@
   }
 }
 
-/* Keep the selection hierarchy without nesting large framed panels. */
-.timer-training-workspace .trainer-set-block,
-.timer-training-workspace .trainer-subgroup {
-  background: none;
-  border: 0;
-  border-radius: 0;
-}
-
 .timer-training-workspace__settings {
   display: inline-flex;
   align-items: center;
 }
 
-/* Give both trailing actions the same spacing as the other toolbar controls. */
+/* Let the toolbar control spacing around the portaled settings gear. */
 .timer-training-workspace__actions,
 .timer-training-workspace__actions .trainer-opts {
   display: contents;
@@ -468,6 +466,25 @@
   min-height: 44px;
   color: var(--foreground);
 }
+.trainer-progress-link.trainer-progress-ring {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  text-decoration: none;
+}
+.trainer-progress-ring > :is(svg, strong) { grid-area: 1 / 1; }
+.trainer-progress-ring > svg { width: 40px; height: 40px; }
+.trainer-progress-ring > strong {
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  color: var(--foreground);
+}
+.trainer-progress-ring > strong[data-compact] { font-size: 10px; }
+.trainer-progress-ring:is(:hover, :focus-visible) > strong { color: var(--signal-success); }
 .settings-popover-context .trainer-recap-progress {
   font-size: 13px;
   font-weight: 400;
@@ -638,7 +655,7 @@
     align-items: center;
     gap: 0;
   }
-  .timer-training-workspace .trainer-more-panel[data-open] :is(.trainer-opts-gear, .trainer-layout-toggle) {
+  .timer-training-workspace .trainer-more-panel[data-open] .trainer-opts-gear {
     inline-size: 44px;
     block-size: 44px;
     padding: 0;

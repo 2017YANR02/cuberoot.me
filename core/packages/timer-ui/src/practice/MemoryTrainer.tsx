@@ -20,7 +20,7 @@ import {
   Eye, Undo2, RotateCcw,
 } from 'lucide-react';
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
-import { PracticeProgress } from './PracticeProgress';
+import { PracticeProgress, useReportPracticeProgress, type ReportPracticeProgress } from './PracticeProgress';
 import { ScrambleHeader } from './TrainerStage';
 import { CaseMarkBar } from './trainer-components';
 import { caseKey, findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
@@ -81,7 +81,7 @@ interface UndoFrame {
 }
 
 export default function MemoryTrainer({
-  puzzle, set, cases, pool, scrambleKind, scrambleFont, onExit, onShowCase, paused, reviewSingleCase,
+  puzzle, set, cases, pool, scrambleKind, scrambleFont, onExit, onShowCase, paused, reviewSingleCase, onProgress,
 }: {
   puzzle: AlgPuzzle;
   set: string;
@@ -97,6 +97,7 @@ export default function MemoryTrainer({
   /** 上头盖着弹层:键盘一律让位(空格别在背后揭示答案,1-4 别在背后记账)。 */
   paused?: boolean;
   reviewSingleCase?: boolean;
+  onProgress?: ReportPracticeProgress;
 }) {
   const recs = useAlgSrs(s => s.recs);
   const cloudRev = useAlgSrs(s => s.cloudRev);
@@ -114,6 +115,7 @@ export default function MemoryTrainer({
 
   const [queue, setQueue] = useState<SrsQueueItem[]>([]);
   const [pos, setPos] = useState(0);
+  useReportPracticeProgress(onProgress, pos, queue.length);
   const [revealed, setRevealed] = useState(false);
   const [tally, setTally] = useState<SessionTally>(emptyTally);
   const [restoredPrompt, setRestoredPrompt] = useState(false);

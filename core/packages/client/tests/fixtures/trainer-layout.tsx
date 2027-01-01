@@ -3,6 +3,7 @@ import '@/app/[lang]/timer/timer.css';
 import '@/app/[lang]/timer/_shell/shell.css';
 import '@/app/[lang]/timer/_shell/timer-training-workspace.css';
 import '@/app/[lang]/timer/_shell/timer-toolbar-spacing.css';
+import { TimerMenuHighlights } from '@cuberoot/timer-ui';
 import { createRoot } from 'react-dom/client';
 import MobileEmbedBridge from '@/components/MobileEmbedBridge';
 import TimerTrainingWorkspace from '@/app/[lang]/timer/_shell/TimerTrainingWorkspace';
@@ -38,6 +39,6 @@ if (new URLSearchParams(location.search).has('timed')) {
 createRoot(document.getElementById('app')!).render(
   <TimerPracticeUrlProvider>
     <MobileEmbedBridge />
-    <TimerTrainingWorkspace />
+    <TimerMenuHighlights.Provider value><TimerTrainingWorkspace /></TimerMenuHighlights.Provider>
   </TimerPracticeUrlProvider>,
 );

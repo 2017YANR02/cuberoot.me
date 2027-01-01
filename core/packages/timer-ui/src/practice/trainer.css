@@ -60,9 +60,10 @@
   .trainer-memo-btn:hover { border-color: var(--accent); color: var(--accent); }
 }
 
-/* ─── selection page (subgroup tree) ─── */
+/* ─── selection page ─── */
 .trainer-root.trainer-select {
   --tr-sel: var(--accent);
+  font-size: 16px;
   max-width: 1200px;
   font-family: var(--font-sans);
   display: grid;
@@ -82,18 +83,15 @@
   margin: 0 0 20px;
   gap: 10px;
 }
-/* Selection screens use the same responsive text size as the algorithm library. */
-.trainer-root.trainer-select,
-.trainer-root.trainer-select :is(
-  .trainer-filter-select, .trainer-brush-select, .trainer-strip-num, .trainer-strip-num b, .trainer-strip-more,
-  .trainer-set-header, .trainer-start-btn, .trainer-memo-btn, .trainer-subgroup-header,
-  .trainer-sub-subgroup-header, .trainer-group-expand, .trainer-case-cell-name, .trainer-mix-section-title,
-  .trainer-mix-section-title span, .trainer-selection-empty
-) { font-size: var(--page-heading-font-size); }
-/* CompactSelect menus are mounted under body, outside the training toolbar. */
-.trainer-root.trainer-select,
-.trainer-root.trainer-select :is(button, a, input, label, span, b, strong, h2, p) {
-  font-weight: 300;
+.trainer-select .trainer-selection-count {
+  font-size: 15px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.trainer-select .trainer-marks-tool .is-active .compact-select-trigger {
+  background: color-mix(in srgb, var(--accent) 20%, var(--muted));
+  color: color-mix(in srgb, var(--accent) 50%, var(--foreground));
 }
 .timer-training-workspace:has(.trainer-select) .timer-training-workspace__toolbar :is(button, span, .pp-group-title),
 body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(button, span) {
@@ -101,23 +99,29 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
 }
 .trainer-select .trainer-filter-select,
 .trainer-select .trainer-brush-select { width: auto; min-width: 0; height: auto; }
-.trainer-select > .trainer-strip { width: 100%; max-width: none; margin: 0 0 20px; padding: 0; }
-.trainer-select .trainer-start-btn { font-family: inherit; min-height: 40px; }
+.trainer-select .trainer-start-btn { font-family: inherit; font-size: inherit; min-height: 40px; padding-inline: 24px; }
 .trainer-selection-empty { padding: 24px 0; color: var(--muted-foreground); }
-.trainer-select :is(.trainer-start-btn, .trainer-memo-btn, .trainer-set-header, .trainer-bulk-toggle, .trainer-group-expand, .trainer-case-cell, .trainer-strip-more):active { transform: translateY(1px); }
+.trainer-select :is(.trainer-start-btn, .trainer-memo-btn):active { transform: translateY(1px); }
 @media (max-width: 560px) {
-  .trainer-root.trainer-select { padding: 16px; column-gap: 8px; }
-  .trainer-select > .trainer-topbar { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; margin-bottom: 16px; }
-  .trainer-select .trainer-start-btn { justify-content: center; width: 100%; }
-  .trainer-select > .trainer-marks-toolbar {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-bottom: 12px;
+  .trainer-root.trainer-select { padding: 12px; column-gap: 6px; font-size: 14px; }
+  .trainer-select > :is(.trainer-topbar, .trainer-marks-toolbar) { gap: 6px; margin-bottom: 14px; }
+  .trainer-select .trainer-selection-count { font-size: 12px; }
+  .trainer-select .trainer-marks-tool .compact-select-trigger { padding-inline: 10px; gap: 4px; }
+  .trainer-select .trainer-start-btn { padding-inline: 14px; }
+  .trainer-select .trainer-start-btn, .trainer-select .trainer-marks-tool .compact-select-trigger { min-height: 34px; padding-block: 5px; }
+  .trainer-select:has(.trainer-topbar > :not(.trainer-start-btn, .trainer-selection-count)) {
+    & > .trainer-topbar { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; margin-bottom: 16px; }
+    & .trainer-start-btn { justify-content: center; width: 100%; }
+    & > .trainer-marks-toolbar {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-bottom: 12px;
+    }
+    & .trainer-marks-tool :is(.compact-select, .compact-select-trigger) { width: 100%; justify-content: space-between; }
   }
-  .trainer-select .trainer-marks-tool :is(.compact-select, .compact-select-trigger) { width: 100%; justify-content: space-between; }
 }
-/* ─── 学习标记(角标 / 画笔 / 进度 / 工具栏) ─── */
+/* ─── 学习标记(角标 / 画笔 / 工具栏) ─── */
 /* 右上状态角标:✓ 已掌握(绿)/ ● 不熟(橙)。
    角标压在图外沿,cell 无 overflow:hidden,负偏移安全。 */
 .trainer-mark-badge {
@@ -128,17 +132,13 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   color: var(--background);
   box-shadow: 0 0 0 2px var(--background);
 }
-.trainer-mark-badge.is-learning { background: var(--signal-warning); width: 12px; height: 12px; top: -3px; right: -3px; }
-.trainer-mark-badge.is-inline,
-.trainer-mark-badge.is-learning.is-inline {
+.trainer-mark-badge:is(.is-learning, .is-none) { width: 12px; height: 12px; top: -3px; right: -3px; }
+.trainer-mark-badge.is-learning { background: var(--signal-warning); }
+.trainer-mark-badge.is-none { background: var(--faint-foreground); }
+.trainer-mark-badge.is-inline {
   position: static;
   flex: 0 0 auto;
 }
-/* 画笔模式:格子光标提示「点了是涂不是选」 */
-.trainer-set-block.is-painting .trainer-case-cell,
-.trainer-set-block.is-painting .trainer-bulk-toggle,
-.trainer-set-block.is-painting .trainer-set-header { cursor: crosshair; }
-
 .trainer-marks-toolbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px;
   margin: 8px 0 12px;
@@ -260,7 +260,7 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   }
 }
 
-.trainer-stage.is-loading { cursor: progress; }
+.trainer-stage.is-loading:has(.trainer-scramble-loading) { cursor: progress; }
 .trainer-scramble-loading {
   min-height: 180px;
   display: flex;
@@ -714,6 +714,8 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   color: var(--faint-foreground);
   white-space: nowrap;
 }
+.trainer-opts-help.trainer-keyboard-hint { white-space: normal; }
+.trainer-keyboard-hint > span { white-space: nowrap; }
 
 /* ─── 顶层朝向偏好(post-AUF 的细化版,见 _trainer/OrientationPicker.tsx) ─── */
 /* 展开/收起:裸文字 + 箭头,不做成按钮块 —— 它只是把下面那张图列折起来 */
@@ -1424,23 +1426,8 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
 .trainer-double-thumbs.is-compact { gap: 4px; flex-shrink: 0; max-width: none; }
 .trainer-double-thumbs.is-compact figure { flex: 0 0 auto; }
 
-/* Shared timer handles edit the existing trainer regions in normal document flow. */
 /* The host toolbar is outside the trainer root. Keep the in-drill skip action reachable. */
 .timer-training-workspace:has(.trainer-root[data-timer-hide-ui]) > .timer-training-workspace__toolbar {
   visibility: hidden;
   pointer-events: none;
 }
-.trainer-layout-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-.trainer-layout-toggle[aria-pressed='true'], .trainer-layout-toggle:hover { color: var(--foreground); }

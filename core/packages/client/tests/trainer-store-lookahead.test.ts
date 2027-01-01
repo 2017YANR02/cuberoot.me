@@ -130,6 +130,34 @@ describe('trainer-store lookahead (peek)', () => {
     expect(nextEntry.key).toBe(x1Key);
   });
 
+  it('三条预先准备下一屏，翻屏时立即可用且不会提前推进覆盖进度', async () => {
+    const cases = [...'ABCDEFGH'].map(name => ({
+      subgroup: 'T', name, setup: '', algs: [[]], sticker: { kind: 'raw', tag: 'virtual', attrs: {} },
+    } as unknown as AlgCase));
+    const state = useTrainerStore.getState;
+    state().setMode('recap');
+    state().setRecapOrder('seq');
+    state().loadSession('3x3', 'virtual-next-screen', cases, {
+      defaultAll: true,
+      caseResolver: async () => ({ setup: "R U R'", alg: "R U' R'" }),
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    state().setMultiScramble(true);
+    try {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(state().recapPos).toBe(3);
+      expect(state().hist.list).toHaveLength(1);
+      expect(cases.filter(c => c.setup).map(c => c.name)).toEqual([...'ABCDEF']);
+      state().nextScramble(3);
+      const { currentScramble, currentName, peek, peek2 } = state();
+      expect([currentName, peek?.name, peek2?.name]).toEqual([...'DEF']);
+      expect([currentScramble, peek?.scramble, peek2?.scramble].every(Boolean)).toBe(true);
+      expect(state().recapPos).toBe(6);
+    } finally {
+      state().setMultiScramble(false);
+    }
+  });
+
   it('虚拟集当前打乱未生成时禁止前进,生成完成后才放行', async () => {
     const releases = new Map<string, (value: { setup: string; alg: string }) => void>();
     const cases = ['A', 'B', 'C'].map(name => ({

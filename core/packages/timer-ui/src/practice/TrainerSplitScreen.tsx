@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
 import { RotateCcw, X } from 'lucide-react';
+import { useReportPracticeProgress, type ReportPracticeProgress } from './PracticeProgress';
 import { CaseThumb } from './PracticeHost';
 import { Spinner } from './PracticeHost';
 import { caseKey, findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
@@ -25,6 +26,7 @@ import {
 import { doubleZbllTrainingPair } from './double-zbll';
 import { CaseMarkBar, DoubleZbllThumb, ScrambleHeader } from './trainer-components';
 import { tr } from './messages';
+import { ScrambleFrame } from './TrainerStage';
 
 interface SplitLaneProps {
   lane: SplitLaneId;
@@ -49,7 +51,8 @@ function TrainerSplitLane({
   scrambleFont, grouped, completed, roundDone, resolveCase, onComplete,
 }: SplitLaneProps) {
   const [scrambles, setScrambles] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [preparedFor, setPreparedFor] = useState<AlgCase[] | null>(null);
+  const loading = cases.length > 0 && preparedFor !== cases;
   const [failed, setFailed] = useState(false);
   const pairs = useMemo(() => doubleZbll ? cases.filter((_, i) => i % 2 === 0).map((top, i) => {
     const bottom = cases[i * 2 + 1] ?? top;
@@ -67,11 +70,11 @@ function TrainerSplitLane({
     setScrambles([]);
     setFailed(false);
     if (cases.length === 0) {
-      setLoading(false);
+      setPreparedFor(null);
       return () => { cancelled = true; };
     }
 
-    setLoading(true);
+    setPreparedFor(null);
     void (async () => {
       if (doubleZbll) {
         if (!cancelled) setScrambles(pairs.map(pair => pair.scramble));
@@ -91,7 +94,7 @@ function TrainerSplitLane({
       if (!cancelled) setScrambles(prepared);
     })()
       .catch(() => { if (!cancelled) setFailed(true); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .finally(() => { if (!cancelled) setPreparedFor(cases); });
 
     return () => { cancelled = true; };
   }, [cases, puzzle, scrambleKind, scrambleOpts, resolveCase, attempt, doubleZbll, pairs]);
@@ -129,7 +132,7 @@ function TrainerSplitLane({
           {!roundDone && <span>{tr({ zh: '等另一边完成剩余题目', en: 'Waiting for the other side to finish' })}</span>}
         </div>
       ) : (
-          <div className={`trainer-split-case-list${grouped ? ' is-multi' : ''}`}>
+          <ScrambleFrame className={`trainer-split-case-list${grouped ? ' is-multi' : ''}`} pending={loading} failed={failed}>
             {loading ? (
               <div className="trainer-split-loading" role="status">
                 <Spinner size={24} />
@@ -174,7 +177,7 @@ function TrainerSplitLane({
                 );
               })
             )}
-          </div>
+          </ScrambleFrame>
       )}
     </section>
   );
@@ -182,7 +185,7 @@ function TrainerSplitLane({
 
 export default function TrainerSplitScreen({
   puzzle, set, cases, pool, order, scrambleKind, scrambleOpts, showThumb,
-  pureScramble, scrambleFont, multi, doubleZbll = false, resolveCase, markPassedAsMastered, onExit,
+  pureScramble, scrambleFont, screenSize, doubleZbll = false, resolveCase, markPassedAsMastered, onExit, onProgress,
 }: {
   puzzle: AlgPuzzle;
   set: string;
@@ -195,15 +198,17 @@ export default function TrainerSplitScreen({
   showThumb: boolean;
   pureScramble: boolean;
   scrambleFont: string;
-  multi: boolean;
+  screenSize: 1 | 3;
   resolveCase: (c: AlgCase) => Promise<void>;
   markPassedAsMastered: (keys: Array<string | null | undefined>) => void;
   onExit: () => void;
+  onProgress?: ReportPracticeProgress;
 }) {
-  const batchSize: SplitBatchSize = doubleZbll ? (multi ? 6 : 2) : (multi ? 3 : 1);
+  const batchSize: SplitBatchSize = doubleZbll ? (screenSize === 3 ? 6 : 2) : screenSize;
   const signature = `${doubleZbll}:${order}:${pool.join('\u0000')}`;
   const signatureRef = useRef(signature);
   const [round, setRound] = useState(() => startSplitRound(pool, order, Math.random, 1, batchSize));
+  useReportPracticeProgress(onProgress, round.completed, round.total);
   const done = splitRoundDone(round);
 
   useEffect(() => {
@@ -270,7 +275,7 @@ export default function TrainerSplitScreen({
           showThumb={showThumb}
           pureScramble={pureScramble}
           scrambleFont={scrambleFont}
-          grouped={multi}
+          grouped={screenSize === 3}
           completed={round.lanes.a.completed}
           roundDone={done}
           resolveCase={resolveCase}
@@ -287,7 +292,7 @@ export default function TrainerSplitScreen({
           showThumb={showThumb}
           pureScramble={pureScramble}
           scrambleFont={scrambleFont}
-          grouped={multi}
+          grouped={screenSize === 3}
           completed={round.lanes.b.completed}
           roundDone={done}
           resolveCase={resolveCase}

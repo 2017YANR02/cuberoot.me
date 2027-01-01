@@ -1,7 +1,6 @@
 'use client';
 
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check } from 'lucide-react';
 import { RecognitionFigure } from './RecognitionFigure';
 import MoreToggle from './MoreToggle';
 import { tr } from './messages';
@@ -65,10 +64,7 @@ export function RecognitionScope({ recog, selectedKeys, onCancel, onApply }: {
       <button key={key} type="button" className={styles.scopeDirection} aria-pressed={selected.has(key)}
         aria-label={directions ? `${name} ${label}` : label} onClick={() => toggle([key])}>
         {preview(key, 64)}
-        <span className={styles.scopeLabel}>
-          {selected.has(key) && <Check size={13} strokeWidth={2.5} aria-hidden />}
-          {label}
-        </span>
+        <span className={styles.scopeLabel}>{label}</span>
       </button>
     );
   };

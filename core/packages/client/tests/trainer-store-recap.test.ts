@@ -238,11 +238,17 @@ describe('trainer-store recap queue', () => {
     expect(useTrainerStore.getState().hist.list.length).toBe(before);
   });
 
-  it('训练模式无 recap 进度,永不暂停', () => {
+  it('随机三条只累计新题，超过历史上限仍继续，回看后不重复计数', () => {
     boot(['A', 'B', 'C']);
     const st = useTrainerStore.getState();
     st.setMode('train');
-    for (let i = 0; i < 6; i++) useTrainerStore.getState().nextScramble();
+    st.setMultiScramble(true);
+    expect(useTrainerStore.getState().randomPracticed).toBe(0);
+    for (let i = 0; i < 20; i++) st.nextScramble(3);
+    expect(useTrainerStore.getState().randomPracticed).toBe(60);
     expect(useTrainerStore.getState().recapRoundDone).toBe(false);
+    st.prevScramble();
+    st.nextScramble(3);
+    expect(useTrainerStore.getState().randomPracticed).toBe(62);
   });
 });

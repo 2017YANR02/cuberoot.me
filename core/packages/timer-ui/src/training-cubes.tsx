@@ -1,4 +1,4 @@
-import { BadgeCheck, Check, LoaderCircle, Plus } from 'lucide-react';
+import { BadgeCheck, LoaderCircle, Plus } from 'lucide-react';
 import { BatteryLevelIcon } from './TimerSmartCubeDeviceModal';
 import './training-cubes.css';
 
@@ -47,9 +47,8 @@ export function TrainingCubeSelector({ language, connections, selectedConnection
             </span>}
           </span>
         </span>
-        {resetSucceeded && selectedConnectionId === connection.id
-          ? <BadgeCheck className="bt-cube-selected" size={16} aria-hidden="true" />
-          : <Check className="bt-cube-selected" size={16} aria-hidden="true" />}
+        {resetSucceeded && selectedConnectionId === connection.id &&
+          <BadgeCheck className="bt-cube-selected" size={16} aria-hidden="true" />}
       </button>
     </li>)}
   </ol>
