@@ -90,7 +90,7 @@ export default function AuthFlowPage() {
 
       <AccountChapter id="signin" title={t('登录与注册', 'Sign in and register')} summary={t('复用已有账号，或确认后创建新账号。', 'Reuse your existing account or confirm that you want a new one.')}>
         <ol>
-          <li>{t('选择当前平台提供的登录方式，完成验证码、密码或第三方授权。', 'Choose an available sign-in method and complete code, password, or provider verification.')}</li>
+          <li>{t('网站和 App 同时支持手机号和邮箱时，默认选中手机号。直接输入手机号或邮箱，页面会自动识别。用密码登录时，先选择「邮箱」。也可以用第三方账号登录。', 'When both options are available on the website or in the app, Phone is selected by default. Enter a phone number or email address and the form switches automatically. For password sign-in, select Email first. You can also sign in with a third-party account.')}</li>
           <li id="existing-account">{t('首次使用这个登录方式时，如果你已有 CubeRoot 账号，选择「登录已有账号」并验证原身份，再确认绑定。误选时，在验证原账号前点「返回上一步」即可重新选择。', 'If this is your first time using the method and you already have a CubeRoot account, choose the existing-account option, verify it, then confirm linking. To change your choice, go back before verifying that account.')}</li>
           <li>{t('需要新账号时，阅读并同意用户协议与隐私政策，再确认创建。', 'To create an account, read and agree to the User Agreement and Privacy Policy, then confirm creation.')}</li>
         </ol>

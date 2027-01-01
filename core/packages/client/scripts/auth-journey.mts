@@ -109,6 +109,7 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch, contin
     const settled = () => page.waitForLoadState(runner === webkit ? 'networkidle' : 'load');
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const email = 'journey@example.com';
+    const identifier = page.locator('.auth-flow input[autocomplete=username]');
     const code = page.locator('input[autocomplete=one-time-code]');
     const uid = () => page.evaluate(() => JSON.parse(localStorage.getItem('wca_user') ?? 'null')?.uid);
     const reloadAccount = async (expected: number) => {
@@ -138,10 +139,10 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch, contin
       const response = await page.goto(site + '/account', { waitUntil: 'domcontentloaded', timeout: 25000 });
       assert.equal(response?.status(), 200);
       assert.ok((await response.text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').includes('settings-panel-content'));
-      await page.locator('input[type=email]').waitFor();
+      await identifier.waitFor();
       await capture('desktop');
       step('错误验证码不建号，改正后可继续');
-      await page.locator('input[type=email]').fill(email);
+      await identifier.fill(email);
       await button('Send code').click();
       await code.waitFor();
       const delivered = fixture.code(email);
@@ -178,7 +179,7 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch, contin
           confirmation.getByRole('button', { name: 'Sign out', exact: true }).click(),
         ]);
         assert.equal(removed.status(), 200);
-        await page.locator('input[type=email]').waitFor();
+        await identifier.waitFor();
         assert.equal(await uid(), undefined);
       };
       step('刷新恢复和退出');
@@ -190,6 +191,7 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch, contin
       assert.ok(!(await context.cookies()).some(c => c.name === 'cuberoot-web-session'));
       step('邮箱找回密码');
       await fixture.advanceCooldown();
+      await page.getByRole('radio', { name: 'Email', exact: true }).click();
       await button('Sign in with a password').click();
       await button('Forgot your password?').click();
       await page.locator('input[type=email]').fill(email);
@@ -204,6 +206,7 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch, contin
       await page.locator('.account-id-row').first().waitFor();
       await logout();
       step(runner === webkit ? '模拟密码管理器填入后登录原账号' : '密码登录原账号');
+      await page.getByRole('radio', { name: 'Email', exact: true }).click();
       await button('Sign in with a password').click();
       if (runner === webkit) {
         // Native autofill can change the form without notifying React.
@@ -227,11 +230,11 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch, contin
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(site + '/zh/account', { waitUntil: 'domcontentloaded' });
       const channels = page.getByRole('radiogroup', { name: '登录方式', exact: true });
-      await channels.getByRole('radio', { name: '手机号', exact: true }).click();
-      await page.locator('input[type=tel]').waitFor();
+      await channels.getByRole('radio', { name: '手机号', exact: true, checked: true }).waitFor();
+      await identifier.waitFor();
       await capture('phone');
       const phone = '13800000000';
-      await page.locator('input[type=tel]').fill(phone);
+      await identifier.fill(phone);
       await button('发送验证码').click();
       await code.waitFor();
       await code.fill(fixture.code(phone));

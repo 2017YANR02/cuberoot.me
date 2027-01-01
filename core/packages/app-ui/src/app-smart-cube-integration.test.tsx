@@ -1478,7 +1478,8 @@ describe('installed App GAN lifecycle integration', () => {
       data: { type: 'cuberoot:mobile:select-tab', surface: 'tools', tab: 'account' },
     })));
     expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Me');
-    expect(container.querySelector('.installed-account input[type=email]')).not.toBeNull();
+    await act(async () => vi.dynamicImportSettled());
+    expect(container.querySelector('.installed-account .auth-flow input[autocomplete=username]')).not.toBeNull();
   });
 
   it('opens competition notifications directly in the Competitions surface after auth and ignores duplicate/foreign taps', async () => {

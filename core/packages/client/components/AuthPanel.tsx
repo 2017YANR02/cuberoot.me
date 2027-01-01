@@ -530,7 +530,7 @@ function LoginFormFields({
         {localUsernameLogin ? t('登录', 'Sign in') : recovering ? t('找回密码', 'Reset password') : signInTitle}
       </h2>
 
-      <WebCredentialForms><FirstPartyLogin recovering={recovering} onRecoveryChange={changeRecovery} existingOnly={existingOnly} email={avail.email} phone={avail.phone} onDone={onDone} usernameOnly={localUsernameLogin} /></WebCredentialForms>
+      <WebCredentialForms><FirstPartyLogin recovering={recovering} onRecoveryChange={changeRecovery} email={avail.email} phone={avail.phone} onDone={onDone} usernameOnly={localUsernameLogin} /></WebCredentialForms>
 
       {hasCred && hasSso && <OrDivider />}
 

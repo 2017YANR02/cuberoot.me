@@ -70,8 +70,7 @@ const fill = async (selector: string, value: string) => {
   });
 };
 const enterCredential = async (provider: 'email' | 'phone') => {
-  if (provider === 'phone') await act(async () => button('Phone').click());
-  await fill(`input[type="${provider === 'email' ? 'email' : 'tel'}"]`, provider === 'email' ? 'new@example.test' : '13800138000');
+  await fill('.auth-clearfield input', provider === 'email' ? 'new@example.test' : '13800138000');
   await act(async () => button('Send code').click());
   await fill('input[autocomplete="one-time-code"]', '123456');
 };
@@ -119,6 +118,7 @@ describe('verified email and phone use the canonical choice UI', () => {
   it('keeps email password recovery existing-only and does not offer registration', async () => {
     mocks.verifyEmailCode.mockRejectedValue(new Error('account not found'));
     await render();
+    await act(async () => button('Email').click());
     await act(async () => button('Sign in with a password').click());
     await act(async () => button('Forgot your password?').click());
     await enterCredential('email');

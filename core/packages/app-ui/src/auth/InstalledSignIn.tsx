@@ -256,7 +256,7 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
         <FirstPartyLogin recovering={recovering} onRecoveryChange={open => {
           if (!open) candidate.current = null;
           onRecoveryChange(open);
-        }} existingOnly={verifyExisting} key={verifyExisting ? 'existing' : 'sign-in'} email={providers.email} phone={providers.phone} onDone={completeCredentials} />
+        }} key={verifyExisting ? 'existing' : 'sign-in'} email={providers.email} phone={providers.phone} onDone={completeCredentials} />
       </div>
     )}
     {!recovering && providers.social.length > 0 && (

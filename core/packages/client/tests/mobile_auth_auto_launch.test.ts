@@ -66,7 +66,7 @@ describe('mobile browser handoff auto-launch', () => {
     root = createRoot(host);
     await act(async () => root.render(createElement(LoginForm, { autoStartProvider: 'wca', onDone: vi.fn() })));
     expect(mocks.loginWithWca).toHaveBeenCalledTimes(1);
-    expect(host.querySelector('input[type="email"]')).not.toBeNull();
+    expect(host.querySelector('.auth-flow input[autocomplete="username"]')).not.toBeNull();
   });
 
   it.each(['wechat', 'alipay', 'douyin', 'apple'] as const)('auto-launches %s authorization directly on handoff', async (provider) => {

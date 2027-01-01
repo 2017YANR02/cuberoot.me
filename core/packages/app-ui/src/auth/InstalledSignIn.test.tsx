@@ -99,23 +99,33 @@ async function render(
 }
 
 describe('bundled Account sign-in', () => {
-  it('focuses the email input and requests the email keyboard layout', async () => {
+  it('defaults to phone and keeps focus while detecting email and formatted phone input', async () => {
     const { request } = await render(() => Response.json({ ok: true }));
-    const email = container.querySelector<HTMLInputElement>('input[type=email]')!;
-    expect(document.activeElement).toBe(email);
-    expect(email.inputMode).toBe('email');
-    expect(container.querySelector('.auth-registration-hint')?.textContent).toContain('create an account');
+    const input = container.querySelector<HTMLInputElement>('input[autocomplete=username]')!;
+    expect(document.activeElement).toBe(input);
+    expect(input.inputMode).toBe('email');
+    expect(button('Phone').getAttribute('aria-checked')).toBe('true');
+    expect(container.querySelector('.auth-phoneprefix')?.textContent).toBe('+86');
     for (const provider of ['wca', 'apple']) {
       expect(container.querySelector(`[data-mobile-auth-provider="${provider}"] :is(img,svg)`)).not.toBeNull();
     }
-    expect(email.getAttribute('autocapitalize')).toBe('none');
-    expect(email.getAttribute('autocorrect')).toBe('off');
-    expect(email.getAttribute('spellcheck')).toBe('false');
+    expect(input.getAttribute('autocapitalize')).toBe('none');
+    expect(input.getAttribute('autocorrect')).toBe('off');
+    expect(input.getAttribute('spellcheck')).toBe('false');
 
-    await act(async () => { enter('input[type=email]', 'test@example.invalid'); });
+    for (const [value, channel] of [
+      ['123456', 'Phone'], ['123456@', 'Email'], ['123456@example.invalid', 'Email'],
+      ['+86 130-0000-0000', 'Phone'], ['test', 'Email'], ['test@example.invalid', 'Email'],
+    ]) {
+      await act(async () => { enter('input[autocomplete=username]', value); });
+      expect(button(channel).getAttribute('aria-checked')).toBe('true');
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe(value);
+      if (channel === 'Email' || value.startsWith('+86')) expect(container.querySelector('.auth-phoneprefix')).toBeNull();
+    }
     await act(async () => {
-      email.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
-      email.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, keyCode: 229 }));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, keyCode: 229 }));
     });
     expect(request).not.toHaveBeenCalled();
     await act(async () => { button('Sign in with a password').click(); });
@@ -127,6 +137,7 @@ describe('bundled Account sign-in', () => {
     await act(async () => { button('Continue with WCA').click(); });
     expect(auth.login).toHaveBeenCalledExactlyOnceWith('wca');
     auth.login.mockClear();
+    await act(async () => { button('Email').click(); });
 
     await act(async () => { button('Sign in with a password').click(); });
     await act(async () => {
@@ -143,12 +154,12 @@ describe('bundled Account sign-in', () => {
   });
 
   it.each([
-    { channel: 'email', selector: 'input[type=email]', target: 'test@example.invalid' },
-    { channel: 'phone', selector: 'input[type=tel]', target: '13000000000' },
-  ] as const)('verifies a $channel code inside the app', async ({ channel, selector, target }) => {
+    { channel: 'email', target: 'test@example.invalid' },
+    { channel: 'phone', target: '13000000000' },
+  ] as const)('verifies a $channel code inside the app', async ({ channel, target }) => {
     const { auth, request } = await render(path => Response.json(path.endsWith('/send') ? { ok: true } : session));
-    if (channel === 'phone') await act(async () => { button('Phone').click(); });
-    await act(async () => { enter(selector, target); });
+    if (channel === 'phone') await act(async () => { button('Email').click(); });
+    await act(async () => { enter('input[autocomplete=username]', target); });
     await act(async () => { button('Send code').click(); });
     await act(async () => { enter('input[autocomplete=one-time-code]', '123456'); });
     expect(request.mock.calls).toEqual([
@@ -159,11 +170,27 @@ describe('bundled Account sign-in', () => {
     expect(auth.login).not.toHaveBeenCalled();
   });
 
+  it('discards a pending code on manual switch and keeps edits over remembered accounts', async () => {
+    localStorage.setItem('cuberoot_login_email', 'saved@example.invalid');
+    const { request } = await render(() => Response.json({ ok: true }));
+    const field = 'input[autocomplete=username]';
+    await act(async () => { enter(field, 'new@example.invalid'); });
+    await act(async () => { button('Send code').click(); });
+    expect(request).toHaveBeenCalledExactlyOnceWith('/v1/auth/email/send', { email: 'new@example.invalid' });
+    await act(async () => { enter('input[autocomplete=one-time-code]', '123'); });
+    await act(async () => { button('Phone').click(); });
+    expect(container.querySelector('input[autocomplete=one-time-code]')).toBeNull();
+    expect(container.querySelector<HTMLInputElement>(field)?.value).toBe('');
+    await act(async () => { button('Email').click(); });
+    expect(container.querySelector<HTMLInputElement>(field)?.value).toBe('saved@example.invalid');
+  });
+
   it('uses a top channel switcher, inline forgot-password link, and at most one centered footer action per state', async () => {
     const { request } = await render(() => Response.json({ ok: true }));
     expect(container.querySelector('.auth-channel-switch')).not.toBeNull();
     const channels = container.querySelector('[role="radiogroup"][aria-label="Sign-in method"]');
-    expect(Array.from(channels!.querySelectorAll('[role="radio"]'), item => item.textContent?.trim())).toEqual(['Email', 'Phone']);
+    expect(Array.from(channels!.querySelectorAll('[role="radio"]'), item => item.textContent?.trim())).toEqual(['Phone', 'Email']);
+    await act(async () => { button('Email').click(); });
     expect(button('Phone').getAttribute('aria-checked')).toBe('false');
     expect(container.querySelectorAll('.auth-footer-action')).toHaveLength(1);
     expect(container.querySelector('.auth-footer-action')?.textContent).toBe('Sign in with a password');
@@ -176,7 +203,7 @@ describe('bundled Account sign-in', () => {
 
     // Phone state keeps the top switcher and places the region note under the input with no stray footer buttons
     await act(async () => { button('Phone').click(); });
-    expect(container.querySelector('input[type=tel]')).not.toBeNull();
+    expect(container.querySelector('input[autocomplete=username]')).not.toBeNull();
     expect(container.querySelector('.auth-field-hint')?.textContent).toContain('+86');
     expect(container.querySelectorAll('.auth-footer-action')).toHaveLength(0);
 
@@ -196,7 +223,7 @@ describe('bundled Account sign-in', () => {
       code: 'ACCOUNT_CHOICE_REQUIRED',
       pending: { provider: 'email', ticket: 'A'.repeat(43), expiresInSeconds: 900 },
     }, { status: path.endsWith('/send') ? 200 : 409 }));
-    await act(async () => { enter('input[type=email]', 'test@example.invalid'); });
+    await act(async () => { enter('input[autocomplete=username]', 'test@example.invalid'); });
     await act(async () => { button('Send code').click(); });
     await act(async () => { enter('input[autocomplete=one-time-code]', '123456'); });
     expect(container.textContent).toContain('Do you have a CubeRoot account?');
@@ -228,13 +255,14 @@ describe('bundled Account sign-in', () => {
       return Response.json(session);
     });
     const verify = async (email: string) => {
-      await act(async () => { enter('input[type=email]', email); });
+      await act(async () => { enter('.auth-clearfield input', email); });
       await act(async () => { button('Send code').click(); });
       await act(async () => { enter('input[autocomplete=one-time-code]', '123456'); });
     };
     await verify('test@example.invalid');
     await act(async () => { button('Sign in to an existing account').click(); });
     if (recoverPassword) {
+      await act(async () => { button('Email').click(); });
       await act(async () => { button('Sign in with a password').click(); });
       await act(async () => { button('Forgot your password?').click(); });
     }

@@ -78,6 +78,7 @@ async function signIn(first: boolean, password?: string) {
   flushSync(() => root.render(<InstalledSignIn auth={auth} language="zh" onClose={() => { closed = true; }}
     openPolicy={() => {}} recovering={false} onRecoveryChange={() => {}} />));
   if (!first && password) {
+    if (container.querySelector('.auth-channel-switch')) await click('邮箱');
     await click('用密码登录');
     const user = await wait(() => container.querySelector<HTMLInputElement>('input[name=username][autocomplete=username]'));
     const field = await wait(() => container.querySelector<HTMLInputElement>('input[name=password][autocomplete=current-password]'));
@@ -87,7 +88,7 @@ async function signIn(first: boolean, password?: string) {
     field.value = password;
     field.form.requestSubmit();
   } else {
-    await fill('input[type=email]', email);
+    await fill('.auth-clearfield input', email);
     await click('发送验证码');
     await wait(() => container.querySelector('[autocomplete=one-time-code]'));
     await fill('[autocomplete=one-time-code]', await (await endpoint('/delivery')).text());

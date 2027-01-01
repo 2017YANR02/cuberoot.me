@@ -193,11 +193,6 @@
 .installed-account-verify-hint {
   margin: 0 0 10px;
 }
-.installed-account-signin-card .auth-registration-hint {
-  margin: 0 0 12px;
-  font-size: 13px;
-  line-height: 1.45;
-}
 .installed-account-signin-card .auth-textbtn {
   min-height: 40px;
 }
