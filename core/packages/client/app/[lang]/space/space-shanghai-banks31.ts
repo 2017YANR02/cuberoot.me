@@ -1,0 +1,57 @@
+import { shiliupuLujiazhaiSites } from './space-shanghai-banks31-shiliupu-lujiazhai';
+import { shiliupuFangbangSites } from './space-shanghai-banks31-shiliupu-fangbang';
+import { pingfuSites } from './space-shanghai-huabin-pingfu-road';
+import { shiliupuXueyuanSites } from './space-shanghai-banks31-shiliupu-xueyuan';
+// One parcel list feeds Blender, lightweight silhouettes and the detail worker.
+import { huabinHomeSites } from './space-shanghai-huabin-homes';
+import { huabinNeighborSites } from './space-shanghai-huabin-neighbors';
+import { huabinGateSites } from './space-shanghai-huabin-gate';
+import { huabinStreetSites } from './space-shanghai-huabin-street';
+import { huabinGardenSites } from './space-shanghai-huabin-garden';
+import { huabinYuannanSites } from './space-shanghai-huabin-yuannan';
+import { huabinCampusSites } from './space-shanghai-huabin-campus';
+import { huabinConservatorySites } from './space-shanghai-huabin-conservatory';
+import { baiseResidential } from './space-shanghai-baise-arcade';
+import { baiseCorner } from './space-shanghai-baise-corner';
+import { shiliupuQianyeSites } from './space-shanghai-banks31-shiliupu-qianye';
+import { baiseWest } from './space-shanghai-baise-west';
+import { huabinLongchuanSites } from './space-shanghai-huabin-longchuan-street';
+import { huabinBotanySites } from './space-shanghai-huabin-botany';
+import { gladeSite } from './space-shanghai-botanic-glade';
+import { gallerySite } from './space-shanghai-botanic-gallery';
+import { northGardenSites } from './space-shanghai-botanic-north';
+import { gardenSites } from './space-shanghai-botanic';
+import { longwuTrees } from './space-shanghai-longwu-trees';
+import { huabinCanal } from './space-shanghai-huabin-canal';
+import { laobaiduSites } from './space-shanghai-banks31-laobaidu';
+import { jiangnanSites } from './space-shanghai-banks31-jiangnan';
+import { shiliupuSites } from './space-shanghai-banks31-shiliupu';
+import { shiliupuSouthSites } from './space-shanghai-banks31-shiliupu-south';
+import { shiliupuShibaSites } from './space-shanghai-banks31-shiliupu-shiba';
+import { shiliupuDongyeSites } from './space-shanghai-banks31-shiliupu-dongye';
+import { shiliupuPujiangSites } from './space-shanghai-banks31-shiliupu-pujiang';
+import { shiliupuHuiguanSites } from './space-shanghai-banks31-shiliupu-huiguan';
+import { shiliupuZhonghuaSites } from './space-shanghai-banks31-shiliupu-zhonghua';
+import { shiliupuTunnelSites } from './space-shanghai-banks31-shiliupu-tunnel';
+import { shiliupuDadongmenSites } from './space-shanghai-banks31-shiliupu-dadongmen';
+import { shiliupuZixiaSites } from './space-shanghai-banks31-shiliupu-zixia';
+import { shiliupuGongheyuanSites } from './space-shanghai-banks31-shiliupu-gongheyuan';
+import { shiliupuKangjiaSites } from './space-shanghai-banks31-shiliupu-kangjia';
+import { shiliupuRenminLaneSites } from './space-shanghai-banks31-shiliupu-renmin-lane';
+import { shiliupuDanfengLaneSites } from './space-shanghai-banks31-shiliupu-danfeng-lane';
+import { shiliupuGuchengWestSites } from './space-shanghai-banks31-shiliupu-gucheng-west';
+import { shiliupuGuchengSites } from './space-shanghai-banks31-shiliupu-gucheng';
+import { shiliupuXiaodongmenSites } from './space-shanghai-banks31-shiliupu-xiaodongmen';
+import { shiliupuXinyuanSites } from './space-shanghai-banks31-shiliupu-xinyuan';
+import { haichaoSites } from './space-shanghai-banks31-haichao';
+import { dongjiaduSites } from './space-shanghai-banks31-dongjiadu';
+import { nanpuGreenways } from './space-shanghai-banks31-nanpu-greenway';
+import { nanmatouSites } from './space-shanghai-banks31-nanmatou';
+import type { ShanghaiSite } from './space-shanghai-lujiazui';
+
+export const huabinSites = [...huabinHomeSites, ...huabinGateSites, ...huabinStreetSites, ...huabinGardenSites, ...pingfuSites, huabinCanal, longwuTrees, ...huabinNeighborSites,
+  ...huabinYuannanSites, ...huabinCampusSites, ...gardenSites, ...northGardenSites, gallerySite, gladeSite, ...huabinConservatorySites, ...huabinBotanySites, ...huabinLongchuanSites, baiseWest, baiseCorner, ...baiseResidential];
+export const leftBankSites: ShanghaiSite[] = [...shiliupuSites, ...shiliupuQianyeSites, ...shiliupuSouthSites, ...shiliupuTunnelSites, ...shiliupuGuchengSites, ...shiliupuGuchengWestSites, ...shiliupuDanfengLaneSites, ...shiliupuRenminLaneSites, ...shiliupuKangjiaSites, ...shiliupuXinyuanSites, ...shiliupuXueyuanSites, ...shiliupuXiaodongmenSites, ...shiliupuGongheyuanSites, ...shiliupuZixiaSites, ...shiliupuDadongmenSites, ...shiliupuZhonghuaSites, ...shiliupuHuiguanSites, ...shiliupuPujiangSites, ...shiliupuDongyeSites, ...shiliupuShibaSites, ...shiliupuLujiazhaiSites, ...shiliupuFangbangSites,
+  ...dongjiaduSites, ...haichaoSites, ...jiangnanSites];
+export const rightBankSites = [...laobaiduSites, ...nanmatouSites, ...nanpuGreenways];
+export const riverfrontParcels = [...huabinSites, ...leftBankSites, ...rightBankSites];
