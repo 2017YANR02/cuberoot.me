@@ -861,16 +861,16 @@ td.is-pr {
 }
 /* Result columns must not resize with names, record badges or virtual windows. */
 .comp-results-table {
-  --result-place: 4.5rem;
-  --result-person: 11rem;
-  --result-summary: 9rem;
-  --result-attempt: 6rem;
+  --result-place: 4.25rem;
+  --result-person: clamp(13.5rem, 22vw, 22rem);
+  --result-summary: 7.5rem;
+  --result-attempt: 5.25rem;
   table-layout: fixed;
 }
 @media (max-width: 640px) {
   .comp-results-table {
     --result-place: 3.5rem;
-    --result-person: 9rem;
+    --result-person: 13rem;
     --result-summary: 6.5rem;
     --result-attempt: 5.5rem;
   }
@@ -903,10 +903,21 @@ td.is-pr {
   max-width: none;
 }
 .comp-result-person-name { flex: 1; }
-.comp-table-cn .comp-result-person-name {
-  max-width: 8em;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* Non-virtual tables know whether any competitor has a team. Keep the
+   header aligned with the flag and allow long names to use a second line. */
+.comp-results-table[data-team-column='when-present']:not(:has(.wca-person-team-slot:not(:empty))) th.wca-person-column::before {
+  display: none;
+}
+.comp-results-table[data-team-column='when-present'] .comp-result-person-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.comp-live-progress {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--muted-foreground);
 }
 
 /* 管理员编辑铅笔:绝对定位 + 仅悬停显示,不挤占固定 110px 选手列(否则名字被压成「耿…」)。

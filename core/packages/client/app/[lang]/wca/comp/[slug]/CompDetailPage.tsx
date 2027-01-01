@@ -1181,7 +1181,8 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
       const events = prev.events.map(ev => ev.i !== update.eventId ? ev : {
         ...ev,
         rs: ev.rs.map(rd => rd.i !== update.roundTypeId ? rd : {
-          ...rd, s: snapshot.finished ? 1 : snapshot.active ? 2 : 0, rn: rows.length, tt: rows.length,
+          ...rd, ...(rd.websiteId ? { completed: snapshot.completed, total: snapshot.total, state: snapshot.state } : {}),
+          s: snapshot.finished ? 1 : snapshot.active ? 2 : 0, rn: rows.length, tt: rows.length,
         }),
       });
       return { ...prev, events, users: incoming.users, resultsByRound: { ...prev.resultsByRound, [key]: rows },
@@ -1191,7 +1192,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   const wcaLiveStatus = useWcaLiveStream({
     slug,
     round: wcaRound?.liveId && wcaRound.s !== 1
-      ? { liveId: wcaRound.liveId, eventId: eventParam, roundTypeId: roundParam } : null,
+      ? { liveId: wcaRound.liveId, websiteId: wcaRound.websiteId, eventId: eventParam, roundTypeId: roundParam } : null,
     onRoundUpdate: onWcaLiveUpdate,
   });
   const wsStatus = isWcaLive ? wcaLiveStatus : cubingWsStatus;
@@ -1302,6 +1303,9 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     for (let i = idx + 1; i < rs.length; i++) {
       const key = roundKey(currentRound.ev.i, rs[i].i);
       for (const r of data.resultsByRound[key] || []) nextEntrants.add(r.n);
+    }
+    if (currentRound.rd.websiteId && !changeMap.size && allRoundResults.every(row => typeof row.advancing === 'boolean')) {
+      return new Set(allRoundResults.filter(row => row.advancing).map(row => row.n));
     }
     return computeOverallAdvancers(
       allRoundResults,
@@ -2003,6 +2007,15 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
                 </button>
               )}
               {chatEnabled && currentRound && <ChatButton unread={chatUnread} open={chatOpen} onClick={toggleChat} />}
+              {currentRound?.rd.websiteId && currentRound.rd.total != null && currentRound.rd.total > 0
+                && currentRound.rd.completed != null && (
+                  <span className="comp-live-progress" aria-live="polite">
+                    {currentRound.rd.s === 1 ? tr({ zh: '已结束', en: 'Closed' })
+                      : currentRound.rd.completed === currentRound.rd.total ? tr({ zh: '完成', en: 'Complete' })
+                        : currentRound.rd.s === 2 ? tr({ zh: '正在进行', en: 'In progress' }) : tr({ zh: '未开始', en: 'Upcoming' })}
+                    {' '}{currentRound.rd.completed}/{currentRound.rd.total}
+                  </span>
+                )}
             </div>
 
             {showCombined && dualPair && currentRound ? (
@@ -2692,7 +2705,7 @@ function ResultsTable({ results, search = '', users, round, isZh, pbMap, advance
 
   return (
     <div className="comp-table-wrap sticky-scroll-mobile sticky-scroll">
-      <table aria-rowcount={displayResults.length + 1} style={{ width: tableWidth }} className={`comp-table comp-results-table${isMbldEvent(round.e) ? ' comp-results-table-mbld' : ''}${compIso2 === 'cn' && isZh ? ' comp-table-cn' : ''}`}>
+      <table data-team-column={windowed ? undefined : 'when-present'} aria-rowcount={displayResults.length + 1} style={{ width: tableWidth }} className={`comp-table comp-results-table${isMbldEvent(round.e) ? ' comp-results-table-mbld' : ''}${compIso2 === 'cn' && isZh ? ' comp-table-cn' : ''}`}>
         <colgroup>
           <col style={{ width: 'var(--result-place)' }} />
           <col style={{ width: 'var(--result-person)' }} />
@@ -2811,7 +2824,7 @@ const ResultsTableRow = memo(function ResultsTableRow({
 }: ResultsTableRowProps) {
   if (!u) return null;
   const fullCuberName = displayCuberName(u.name, isZh);
-  const cuberName = displayCuberName(u.name, isZh, { compactForeign: compIso2 === 'cn' && isZh });
+  const cuberName = fullCuberName;
   const wcaid = u.wcaid;
   const { chain, best: effBest, average: effAvg, attempts, singleRank, averageRank, pendingVideos } =
     resolveResultsTableRow(r, pb ?? null, wcaid ? changes : undefined);

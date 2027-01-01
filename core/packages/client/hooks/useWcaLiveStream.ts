@@ -11,17 +11,28 @@ export function normalizeWcaLiveRecordTag(tag: string | null): string {
 }
 
 interface RoundRef {
+  websiteId?: string;
   eventId: string;
   roundTypeId: string;
   liveId: string;
 }
 interface RoundSnapshot {
+  completed?: number;
+  total?: number;
+  state?: string;
   id: string;
   fetchedAt: number;
   finished: boolean;
   active: boolean;
   format: { id: string };
   results: {
+    number?: number;
+    ranking?: number | null;
+    localRanking?: number | null;
+    advancing?: boolean;
+    advancingQuestionable?: boolean;
+    forecast?: { best_possible_average: number; worst_possible_average: number; projected_average: number } | null;
+    enteredAt?: string | null;
     id: string;
     best: number | null;
     average: number | null;
@@ -59,7 +70,7 @@ export function normalizeLiveRound(update: WcaLiveRoundUpdate, users: Record<str
     const livePersonId = person.id;
     const wcaid = person.wcaId ?? '';
     const i = Number(result.id);
-    const n = byId.get('p:' + livePersonId) ?? byId.get(wcaid) ?? byResult.get(i) ?? ++last;
+    const n = result.number ?? byId.get('p:' + livePersonId) ?? byId.get(wcaid) ?? byResult.get(i) ?? ++last;
     byId.set('p:' + livePersonId, n);
     if (wcaid) byId.set(wcaid, n);
     const user = next[String(n)];
@@ -73,6 +84,11 @@ export function normalizeLiveRound(update: WcaLiveRoundUpdate, users: Record<str
     return {
       i, c: 0, n, e: update.eventId, r: update.roundTypeId, f: update.snapshot.format.id,
       b: result.best ?? 0, a: result.average ?? 0, v: result.attempts.map(a => a.result),
+      ...(result.number ? {
+        ranking: result.ranking, localRanking: result.localRanking, advancing: result.advancing,
+        advancingQuestionable: result.advancingQuestionable, forecast: result.forecast, enteredAt: result.enteredAt,
+        pS: result.singleRecordTag === 'PR' ? 1 : undefined, pA: result.averageRecordTag === 'PR' ? 1 : undefined,
+      } : {}),
       sr: normalizeWcaLiveRecordTag(result.singleRecordTag), ar: normalizeWcaLiveRecordTag(result.averageRecordTag),
     };
   });
@@ -90,7 +106,7 @@ export function useWcaLiveStream({ slug, round, onRoundUpdate }: UseWcaLiveStrea
   const onUpdateRef = useRef(onRoundUpdate);
   const cooldown = useRef<{ slug: string; until: number } | null>(null);
   onUpdateRef.current = onRoundUpdate;
-  const { eventId, roundTypeId, liveId } = round ?? {};
+  const { eventId, roundTypeId, liveId, websiteId } = round ?? {};
 
   useEffect(() => {
     if (!slug || !eventId || !roundTypeId || !liveId) { setStatus('idle'); return; }
@@ -105,9 +121,43 @@ export function useWcaLiveStream({ slug, round, onRoundUpdate }: UseWcaLiveStrea
     let fingerprint = '';
     setStatus('connecting');
 
+    // Public AnyCable diffs invalidate the currently viewed round only. Always
+    // load the complete, validated snapshot via our shared quota and cache.
+    let socket: WebSocket | undefined;
+    let changed = false;
+    let reconnectAt = 0;
+    let lastSignal = 0;
+    const connect = () => {
+      if (!websiteId || socket || Date.now() < reconnectAt || typeof WebSocket === 'undefined') return;
+      reconnectAt = Date.now() + 30_000;
+      const identifier = JSON.stringify({ channel: '$pubsub', stream_name: 'results_' + websiteId + '_' + liveId });
+      try {
+        const ws = new WebSocket('wss://www.worldcubeassociation.org/api/v1/live/cable', ['actioncable-v1-json']);
+        socket = ws;
+        lastSignal = Date.now();
+        ws.onmessage = e => {
+          if (socket !== ws || stopped || typeof e.data !== 'string') return;
+          lastSignal = Date.now();
+          try {
+            const frame = JSON.parse(e.data);
+            if (frame.type === 'welcome') ws.send(JSON.stringify({ command: 'subscribe', identifier }));
+            if (frame.identifier !== identifier || !frame.message) return;
+            changed = true;
+            if (!pending) {
+              clearTimeout(timer);
+              timer = setTimeout(poll, 250);
+            }
+          } catch { ws.close(); }
+        };
+        ws.onclose = () => { if (socket === ws) socket = undefined; };
+      } catch { /* The regular round check also works without WebSocket support. */ }
+    };
     const poll = async () => {
       if (stopped || pending || document.visibilityState === 'hidden') return;
       if (retryAt > Date.now()) { timer = setTimeout(poll, retryAt - Date.now()); return; }
+      if (socket && Date.now() - lastSignal > 35_000) { socket.close(); socket = undefined; }
+      connect();
+      changed = false;
       const controller = new AbortController();
       pending = controller;
       let delay = 15_000;
@@ -120,9 +170,10 @@ export function useWcaLiveStream({ slug, round, onRoundUpdate }: UseWcaLiveStrea
         // Wait past the server's 12s active-round TTL. Quiet rounds keep the
         // regular cadence and a throttled read always follows Retry-After.
         if (snapshot.active && !snapshot.finished) delay = 12_500;
+        if (websiteId && snapshot.fetchedAt <= lastVersion) delay = 2_100;
         if (snapshot.fetchedAt > lastVersion) {
           lastVersion = snapshot.fetchedAt;
-          const key = JSON.stringify([snapshot.active, snapshot.finished, snapshot.results]);
+          const key = JSON.stringify([snapshot.active, snapshot.finished, snapshot.completed, snapshot.total, snapshot.state, snapshot.results]);
           if (key !== fingerprint) {
             fingerprint = key;
             onUpdateRef.current({ ...link, snapshot });
@@ -145,11 +196,14 @@ export function useWcaLiveStream({ slug, round, onRoundUpdate }: UseWcaLiveStrea
       } finally {
         if (pending === controller) {
           pending = undefined;
-          if (!stopped) timer = setTimeout(poll, delay);
+          if (!stopped) timer = setTimeout(poll, changed ? 250 : delay);
         }
       }
     };
     const pause = () => {
+      socket?.close();
+      socket = undefined;
+      reconnectAt = 0;
       clearTimeout(timer);
       pending?.abort();
       pending = undefined;
@@ -165,7 +219,7 @@ export function useWcaLiveStream({ slug, round, onRoundUpdate }: UseWcaLiveStrea
       pause();
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [slug, eventId, roundTypeId, liveId]);
+  }, [slug, eventId, roundTypeId, liveId, websiteId]);
 
   return status;
 }

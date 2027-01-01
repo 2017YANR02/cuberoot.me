@@ -35,6 +35,10 @@ export interface RoundMeta {
   tt: number;
   name: string;
   liveId?: string;
+  websiteId?: string;
+  completed?: number;
+  total?: number;
+  state?: string;
 }
 
 export interface EventMeta {
@@ -45,6 +49,12 @@ export interface EventMeta {
 }
 
 export interface LiveResult {
+  advancing?: boolean;
+  advancingQuestionable?: boolean;
+  ranking?: number | null;
+  localRanking?: number | null;
+  forecast?: { best_possible_average: number; worst_possible_average: number; projected_average: number } | null;
+  enteredAt?: string | null;
   i: number; c: number; n: number; e: string; r: string; f: string;
   b: number; a: number; v: number[]; sr: string; ar: string | number;
   pS?: number; pA?: number;
