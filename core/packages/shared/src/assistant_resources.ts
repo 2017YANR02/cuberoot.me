@@ -23,6 +23,7 @@ export const assistantResources: readonly AssistantResource[] = [
   entry("/v1/timing-reports/:person/:compId/:eventId/:round/:attempt", "public", "wca", "read", "", "单次数帧结果及自愿公开的举报人 ID 和截图", "Frame count results, with optional reporter IDs and screenshots"),
   entry("/v1/timing-reports/image/:id/:slot", "public", "wca", "file", "", "经本人明确公开的数帧截图", "Read a frame count screenshot explicitly made public by its owner"),
   entry("/_internal/verify-walk", "proof", "dev/api", "proof", "", "仅供本机 Nginx 校验 Vercel 发来的流量记录签名", "Local nginx only. Verify signed traffic observations from Vercel"),
+  entry("/_internal/verify-automation", "proof", "dev/api", "proof", "", "仅供本机 Nginx 校验 自有任务的读取请求签名", "Local nginx only. Verify signed read requests from automated tasks"),
   entry("/v1/career-applications/status", "public", "careers", "read", "", "招聘投递服务可用状态", "Career application availability"),
   entry("/v1/feedback/:id/thread", "public", "feedback", "read", "", "公开反馈对话", "Public feedback thread"),
   entry("/v1/feedback/public", "public", "feedback", "read", "page size status", "公开反馈流(不含联系方式与环境字段)", "Public feedback feed without contact or environment fields"),

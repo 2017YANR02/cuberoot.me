@@ -673,7 +673,7 @@ it('keeps public frame counts separate from personal notes, sharing and attachme
     screenshots:{id:'private'},publication:{reporter:'private'}}]);
   expect(result.cells.map(c=>c.value)).toEqual([1,0]);
   for(const path of ['/v1/timing-photos/inbox','/v1/timing-reviews/shares/photos',
-    '/v1/timing-photos/media/:grant/:file/:part','/_internal/verify-walk']){
+    '/v1/timing-photos/media/:grant/:file/:part','/_internal/verify-walk','/_internal/verify-automation']){
     expect(()=>projectResource(source(path),{count:1})).toThrow();
   }
 });
