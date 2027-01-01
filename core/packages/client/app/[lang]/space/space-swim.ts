@@ -1,6 +1,7 @@
 import { MathUtils } from 'three';
 import type { BundWalk } from './space-bund-walk';
 import { northRail, railStand, stoneHalf, quayEdge, quayHalf, shoulderRadius, shoulderSweep, swimQuays, type Quay } from './space-swim-quay';
+import { pedestrianWidth } from './space-shanghai-bridge-roam';
 import { STREET_STEP, WATER_LEVEL, type ShanghaiTerrain } from './space-shanghai-terrain';
 import type { Vec3 } from './space-state';
 import { GRAVITY } from './space-walk-jump';
@@ -18,6 +19,7 @@ const catchDuration=.48;
 const armReach=.79;
 const maxClimb=1.57;
 const gripSamples=9;
+const landingInset=.18;
 // Metres and seconds. The view tracks the eyes; feet are a standing-height
 // reference only. Legs fold up behind the body as it becomes buoyant.
 export class Swim {
@@ -160,10 +162,11 @@ export class Swim {
     if (length<.001) return;
     const dx=fx/length,dz=fz/length;
     let quayTop:number|undefined, lip:Exit['lip'];
+    let rail:{floor:number;top:number}|undefined;
     const exit=(distance:number,level:number,crest:number,room=false):Exit|undefined=>{
       // Put both feet on the landing, beyond the edge of the quay. A
       // handrail cap alone cannot support a standing player.
-      let reach=distance+.18;
+      let reach=distance+landingInset;
       if (quayTop!==undefined) {
         // Include the landward half of the wall, even on an oblique approach.
         // Do not use an almost parallel grip to skip along the entire bank.
@@ -193,7 +196,12 @@ export class Swim {
             if (r) guard=Math.max(guard,r.cap);
           }
           if (!this.terrain.swimClear(px,pz)) {
-            const support=this.terrain.footLevel(px,pz,WATER_LEVEL);
+            let support=this.terrain.footLevel(px,pz,WATER_LEVEL);
+            if (rail && support===null) {
+              const hold=this.terrain.railHandhold(px,pz);
+              if (!hold || hold.top>rail.top+.01 || Math.abs(hold.floor-rail.floor)>STREET_STEP) return;
+              support=hold.floor;
+            }
             if (support===null || support>top+.08) return;
             if (quayTop!==undefined && previous!==undefined && Math.abs(support-previous)>STREET_STEP) return;
             previous=support;
@@ -254,8 +262,36 @@ export class Swim {
         // skipped by finding another dry sample behind it. A detailed dock
         // fascia may, however, touch the shoulders just before its tread.
         const floor=this.terrain.footLevel(x,z,WATER_LEVEL);
+        // A surveyed handrail can only be pulled over from within arm's
+        // reach. Trace each blocked sample and require a full dry landing
+        // afterwards. Walls, vehicles and open gaps cannot start this pull.
+        if (floor===null && quayTop===undefined) {
+          const hold=this.terrain.railHandhold(x,z);
+          if (hold) {
+            if (hold.top-this.water>maxClimb || (rail && Math.abs(hold.top-rail.top)>.01)) return;
+            if (!rail) {
+              // The collision sample includes the pedestrian's toe radius.
+              const distance=d+pedestrianWidth/2;
+              if (distance>armReach) return;
+              rail=hold;
+              lip={top:hold.top,distance};
+              touched=true;
+              crest=Math.max(crest,hold.top);
+            }
+            continue;
+          }
+        }
+        if (rail && floor!==null && Math.abs(floor-rail.floor)>STREET_STEP) return;
         if (floor===null && this.walk && this.terrain.swimClear(x,z)) continue;
         if (floor===null || floor-this.water>maxClimb || (crest!==quayTop && crest-floor>=1.37)) return;
+        // A sliver of paving can project in front of a railing. If the
+        // landing would put both feet in the rail, keep tracing up to the
+        // actual cap. Still require arm reach and the full crossing sweep.
+        if (!rail && !this.walk && quayTop===undefined &&
+            this.terrain.railHandhold(x+dx*landingInset,z+dz*landingInset)) {
+          touched=true;
+          continue;
+        }
         return exit(d,floor,Math.max(crest,floor));
       }
     }

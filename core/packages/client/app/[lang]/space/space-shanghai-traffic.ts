@@ -1,3 +1,4 @@
+import { longchuanTraffic } from './space-shanghai-huabin-longchuan-traffic';
 import * as THREE from 'three';
 import {
   bundJunctions,
@@ -17,6 +18,7 @@ import { shanghaiRoadElevations, type ShanghaiRoad } from './space-shanghai-brid
 import { shanghaiRoadWidth } from './space-shanghai-streets';
 import { zhapuBridgeTrack } from './space-shanghai-bund-zhapu-bridge-grade';
 import { postBridgeTrack } from './space-shanghai-bund-post-bridge-grade';
+import { huabinStreetTrafficTrack } from './space-shanghai-huabin-street-plan';
 
 type Track = {
   road: number;
@@ -32,6 +34,7 @@ type Track = {
   localOrigin?: number;
   stopBar?: boolean;
   bend?: (pose: CarPose, distance: number) => boolean;
+  guide?: (position: THREE.Vector3, direction: THREE.Vector3) => void;
 };
 const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
 
@@ -39,15 +42,17 @@ const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary
 // Follow the same elevation solution as the rendered bridges and spiral ramps.
 export function shanghaiTrafficTracks(roads: ShanghaiRoad[], elevations = shanghaiRoadElevations(roads)): Track[] {
   const tracks: Track[] = [];
+  const minimumFor = longchuanTraffic(roads);
   roads.forEach((road, ri) => {
     if (!DRIVABLE.has(road.kind ?? '') || road.width < 5 || (road.layer ?? 0) < 0) return;
     const vertices = postBridgeTrack(road) ?? zhapuBridgeTrack(road) ?? road.points.map(([x, z], i) => new THREE.Vector3(x, elevations[ri][i], z))
       .filter((p, i, a) => !i || p.distanceToSquared(a[i - 1]) > .0001);
+    const minimum = minimumFor(road, vertices);
     if (vertices.length < 2) return;
     for (const direction of road.oneway ? [road.oneway] : [1, -1]) {
       const points = direction === 1 ? vertices : [...vertices].reverse(), distances = [0];
       for (let i = 1; i < points.length; i++) distances.push(distances[i - 1] + points[i].distanceTo(points[i - 1]));
-      if (distances.at(-1)! < 8) continue;
+      if (distances.at(-1)! < minimum) continue;
       // Lüshun Road now has a reversible middle lane. The mapped 6 m
       // residential width predates the new kerbs outside Magnolia Plaza.
       const lushun = road.id === 1068447145 || road.id === 71521593;
@@ -151,6 +156,10 @@ function sampleSegment(track: Track, distance: number, position: THREE.Vector3, 
   position.lerpVectors(a, b, (d - track.distances[lo - 1]) / segment);
   if (lo !== previous) direction.subVectors(b, a).normalize();
   position.x -= direction.z * (track.offset + laneOffset); position.z += direction.x * (track.offset + laneOffset);
+  if (track.guide) {
+    track.guide(position,direction);
+    return -1; // The guide adjusts the heading even within an OSM segment.
+  }
   return lo;
 }
 
@@ -526,6 +535,9 @@ export class ShanghaiTraffic {
   activatePedestrians(terrain: Pick<ShanghaiTerrain, 'roads' | 'footLevel'>, material: MaterialFactory, narrow: boolean) {
     if (this.disposed || this.pedestrians) return;
     const crossings = streetCrossings(terrain.roads, this.heights, this.tracks);
+    // Link the shared river-walk signal before trimming the vehicle tracks.
+    const street = huabinStreetTrafficTrack(terrain);
+    if (street) for (const t of this.tracks) if (t.road === street.road) street.install(t);
     this.pedestrians = new ShanghaiPedestrianBikeAI(terrain.roads, material, {
       terrain, crossings, heights: this.heights, maxPedestrians: narrow ? 6 : 12, maxBikes: narrow ? 2 : 4,
     });

@@ -1,5 +1,6 @@
 import { directSun, puddleGLSL, weatherPositionGLSL, weatherProfile } from './space-weather-conditions';
 import { bundRoof, bundRoofShader } from './space-bund-shelter';
+import { huabinLobbyRoof, huabinLobbyRoofShader } from './space-shanghai-huabin-shelter';
 import * as THREE from 'three';
 import { WEATHER_NOISE_GLSL as noiseShader, precipitationGeometry, debrisFlowSample } from '@/lib/three-weather';
 import { WeatherSystem } from './abyssal/WeatherSystem.js';
@@ -90,6 +91,8 @@ export function weatherRoof(x: number, z: number, style: RoomStyle, atrium = fal
   // The surveyed shelter bounds already include the newer riverside decks.
   const cityRoof = bundRoof(x, z);
   if (cityRoof > -120) return cityRoof;
+  const porch = huabinLobbyRoof(x, z);
+  if (porch > -120) return porch;
   if (style === 'company') return companyRoomAt(x, z)?.ceiling ?? -120;
   if (atrium) return rubikAtriumRoofHeight(x, z);
   return Object.values(VILLA_ROOMS).reduce((height, r) => Math.abs(x - r.x) <= r.width / 2 + .35 && Math.abs(z - r.z) <= r.depth / 2 + .35
@@ -109,6 +112,7 @@ const cityRoofShader = `
 uniform float uCompany, uAtrium;
 float roofAt(vec2 p) {
   ${bundRoofShader}
+  ${huabinLobbyRoofShader}
   return -120.;
 }`;
 const roofShader = `
@@ -119,6 +123,7 @@ float x5Strip(vec2 p, float lo, float hi, vec4 ends) {
 }
 float roofAt(vec2 p) {
   ${bundRoofShader}
+  ${huabinLobbyRoofShader}
   float h = -120.;
   if(uCompany > 0.5) {
     ${x5Shelter}

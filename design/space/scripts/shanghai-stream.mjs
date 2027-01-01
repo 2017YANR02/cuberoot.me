@@ -14,6 +14,8 @@ import {checkKtxHeader,checkLineage,fileDigest,filename,jsonBytes,protectMetadat
   sha256 as hash,validateRecords} from './shanghai-stream-assets.mjs';
 import {assertUnchanged,candidateReport,checkStreamHeaders,compileManifest,readGltfJson} from './shanghai-stream-manifest.mjs';
 import {reviewBatchedBuildings} from './shanghai-candidate-footprints.mjs';
+import {cityBudgets} from './shanghai-budgets.mjs';
+import {footprintIds,riverfrontRanges,riverfrontSource} from './shanghai-stream-manifest.mjs';
 
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 const assets=resolve(root,'core/packages/client/public/assets/space');
@@ -265,6 +267,22 @@ async function browserDecoder() {
   await MeshoptDecoder.ready;
   return MeshoptDecoder;
 }
+// The optional layer has its own model and its own integrity record. No
+// quantisation or reordering is allowed, including for legacy fallbacks.
+async function compactLayer(layer) {
+  const require=createRequire(resolve(root,'core/package.json'));
+  const {MeshoptEncoder}=await import(pathToFileURL(require.resolve('meshoptimizer/encoder')));
+  await MeshoptEncoder.ready;
+  const raw=inflated(library,layer.base);
+  const packed=compactBase(raw,MeshoptEncoder);
+  if(!packed || packed.length>raw.length) return;
+  const data=gzipSync(packed,{level:6});
+  if(data.length>=layer.base.bytes) return;
+  const decoder=await browserDecoder();
+  verifyCompact(raw,packed,decoder);
+  layer.meshoptBase={...save(data,'glb.gz'),decoded:packed.length};
+}
+
 // Optional pass over the existing checked base only. Unchanged clients,
 // unsupported browsers, tiles and full-city verification retain the old path.
 async function compact() {
@@ -273,17 +291,8 @@ async function compact() {
   const pack=JSON.parse(manifest);
   files(pack);
   assert.equal(pack.source,read(join(source,'shanghai.json')).sha256,'Stale export');
-  const require=createRequire(resolve(root,'core/package.json'));
-  const {MeshoptEncoder}=await import(pathToFileURL(require.resolve('meshoptimizer/encoder')));
-  await MeshoptEncoder.ready;
-  const raw=inflated(library,pack.base);
-  const packed=compactBase(raw,MeshoptEncoder);
-  if(!packed || packed.length>raw.length) return;
-  const data=gzipSync(packed,{level:6});
-  if(data.length>=pack.base.bytes) return;
-  const decoder=await browserDecoder();
-  verifyCompact(raw,packed,decoder);
-  pack.meshoptBase={...save(data,'glb.gz'),decoded:packed.length};
+  await compactLayer(pack);
+  if (!pack.meshoptBase) return;
   assert(readFileSync(join(library,index)).equals(manifest),'Stream changed while packing');
   assert.equal(pack.source,read(join(source,'shanghai.json')).sha256,'Export changed while packing');
   atomic(library,index,await prepareIndex(pack,pack.lineage,manifest));
@@ -291,11 +300,13 @@ async function compact() {
 }
 async function verifyBase(dir,pack=read(join(dir,index))) {
   files(pack);
-  assert(pack.meshoptBase,'Missing meshopt base');
+  assert(pack.meshoptBase || pack.increment?.meshoptBase,'Missing meshopt base');
   assert.equal(pack.source,read(join(source,'shanghai.json')).sha256,'Stale export');
   const decoder=await browserDecoder();
-  verifyCompact(inflated(dir,pack.base),inflated(dir,pack.meshoptBase),decoder);
-  console.log('Exact Shanghai base',pack.meshoptBase.sha256);
+  for (const layer of [pack,pack.increment]) if (layer?.meshoptBase) {
+    verifyCompact(inflated(dir,layer.base),inflated(dir,layer.meshoptBase),decoder);
+    console.log('Exact Shanghai base',layer.meshoptBase.sha256);
+  }
 }
 function verifyGeometry(dir,pack,full) {
   const all=files(pack);
@@ -364,15 +375,21 @@ function readIncrement(pack,expected) {
   assert.equal(scenes[scene].nodes.length,1);
   const origin=nodes[scenes[scene].nodes[0]];
   assert.equal(origin.extras.spaceId,'root');
+  const section=meta.source===riverfrontSource;
+  if(section)assert.equal(origin.extras.spaceSurveyBase,pack.source);
   const old=new Set(pack.tiles.map(t=>t.id));
   const keys=origin.children.map(i=>{
-    const {spacePudongSite:key,spaceId,spaceFootprints}=nodes[i].extras;
-    assert(key&&!spaceFootprints&&spaceId==='authored/pudong/'+key&&!old.has(spaceId));
+    const {spacePudongSite,spaceBundSite,spaceId,spaceFootprints}=nodes[i].extras;
+    const key=spacePudongSite??spaceBundSite;
+    const districts=section && spaceBundSite?['bund','xuhui']:['pudong'];
+    assert(key && !old.has(spaceId) && districts.some(d=>spaceId==='authored/'+d+'/'+key));
+    assert(section || (!spaceFootprints && spacePudongSite));
     assert(nodes[i].children.length&&nodes[i].children.every(j=>nodes[j].mesh!==undefined));
     return key;
   });
   assert.deepEqual(keys.sort(),meta.sites.sort());
-  return {glb,meta};
+  const ids=origin.children.flatMap(i=>footprintIds(nodes[i].extras));
+  return {glb,meta,ids};
 }
 async function verify(dir) {
   const fullPack=read(join(dir,index));
@@ -380,11 +397,11 @@ async function verify(dir) {
   verifyLink(fullPack);
   const {increment,budgets,lineage,...pack}=fullPack;
   assert.equal(pack.source,read(join(source,'shanghai.json')).sha256,'Source changed, rebuild first');
-  if(pack.meshoptBase)await verifyBase(dir,pack);
+  if(pack.meshoptBase || increment?.meshoptBase)await verifyBase(dir,fullPack);
   let bytes=verifyGeometry(dir,pack,readGLB(readCitySource(pack.source)));
   if(increment)bytes+=verifyGeometry(dir,increment,readIncrement(pack,increment.source).glb);
   console.log('Verified',files(fullPack).size,'objects',bytes,'bytes. Initial payload including textures and manifest',
-    (pack.meshoptBase??pack.base).bytes+(increment?.base.bytes??0)+pack.textures.reduce((s,f)=>s+f.bytes,0)+readFileSync(join(dir,index)).length);
+    (pack.meshoptBase??pack.base).bytes+((increment?.meshoptBase??increment?.base)?.bytes??0)+pack.textures.reduce((s,f)=>s+f.bytes,0)+readFileSync(join(dir,index)).length);
 }
 
 // Only the additional selections go through splitCity. The last published
@@ -397,12 +414,18 @@ async function installIncrement() {
   const active=JSON.parse(visible);
   assert.deepEqual({...active,increment:null,lineage:null},{...pack,increment:null,lineage:null},'Local stream needs sync first');
   assert.equal(pack.source,read(join(source,'shanghai.json')).sha256,'Stale export');
-  const {glb,meta}=readIncrement(pack);
+  const {glb,meta,ids}=readIncrement(pack);
   const {base,tiles:rawTiles}=splitCity(glb,b=>({...save(gzipSync(b,{level:6}),'glb.gz'),decoded:b.length}));
   const tiles=annotateTiles(rawTiles,meta.sha256,'increment');
   const increment={version:1,source:meta.sha256,base,tiles,textures:[]};
+  if(meta.source===riverfrontSource) {
+    const map=read(join(root,collisionDependency.map));
+    increment.replacements=riverfrontRanges(root,source,map.polygons,ids);
+  }
   increment.provenance=provenance(meta.sha256,base,'increment');
+  await compactLayer(increment);
   const next={...pack,increment};
+  if(pack.budgets)next.budgets=cityBudgets(next,pack);
   files(next);
   for(const [name,file] of files(increment))atomic(local,name,checked(library,file));
   const bytes=verifyGeometry(local,increment,readIncrement(pack,meta.sha256).glb);
@@ -412,7 +435,7 @@ async function installIncrement() {
   const manifest=await prepareIndex(next,pack.lineage,previous,visible);
   atomic(library,index,manifest);
   atomic(local,index,manifest);
-  console.log('Added sites',meta.sites,'initial bytes',base.bytes,'detail groups',tiles.length,'total bytes',bytes);
+  console.log('Added sites',meta.sites,'initial bytes',(increment.meshoptBase??base).bytes,'detail groups',tiles.length,'total bytes',bytes);
 }
 // Do not invalidate the previous live tile index during a long export. All
 // immutable objects go first, the complete file and its two tiny indices last.

@@ -11,6 +11,21 @@ import {createGunzip} from 'node:zlib';
 import {bindLineage,fileDigest,filename,fingerprint,jsonBytes,sha256} from './shanghai-stream-assets.mjs';
 
 import {checkCrystalHeights} from './shanghai-crystal-heights.mjs';
+import {reviewBatchedBuildings} from './shanghai-candidate-footprints.mjs';
+
+export const riverfrontSource='design/space/scenes/shanghai-riverfront.blend';
+
+// Bind every range to an entire surveyed shell in this exact city version.
+// Both stream encodings retain the source order for building-data batches.
+export function riverfrontRanges(root,source,polygons,ids) {
+  const require=createRequire(resolve(root,'core/packages/client/package.json'));
+  const {Footprints}=require('./app/[lang]/space/space-shanghai-footprints.ts');
+  const city=join(source,'shanghai.glb');
+  const rows=reviewBatchedBuildings(city,readGltfJson(city),polygons,new Set(ids),Footprints,{stacked:true});
+  assert.deepEqual(rows.map(r=>r.id).sort(),[...new Set(ids)].sort(),'Missing or ambiguous city shells');
+  assert.equal(rows.length,ids.length,'Each building needs one owner');
+  return rows.map(({id,meshId,triangleRanges})=>({id,meshId,triangleRanges}));
+}
 
 const client='core/packages/client/app/[lang]/space/';
 const refs='design/space/references/';
@@ -445,7 +460,15 @@ export function compileManifest({root,source,incrementDir,pack,sourcePaths,colli
     const file=join(dir,'shanghai.json');
     const sidecar=fileDigest(file,null,watched);
     const meta=JSON.parse(readFileSync(file));
-    assert(meta.asset==='shanghai' && meta.schemaVersion===2 && meta.source===sourcePaths.blend,'Unexpected Shanghai source');
+    const section=context.increment && meta.source===riverfrontSource;
+    assert(meta.asset==='shanghai' && meta.schemaVersion===2 && (section || meta.source===sourcePaths.blend),'Unexpected Shanghai source');
+    if(section) {
+      const component=resolve(root,riverfrontSource);
+      assert.equal(realpathSync(component),component);
+      assert.equal(statSync(component).dev,statSync(path).dev);
+      assert.equal(meta.baseBlendSha256,blend.sha256,'Section targets another Blender source');
+      assert.equal(reference(riverfrontSource).sha256,meta.blendSha256,'Section was edited after export');
+    }
     assert.equal(meta.sha256,layer.source,'Shanghai stream source mismatch');
     const blendHash=meta.blendSha256;
     if(blendHash===undefined && meta.sourceSha256)assert.equal(meta.sourceSha256,blend.sha256,'Legacy source mismatch');
@@ -472,11 +495,18 @@ export function compileManifest({root,source,incrementDir,pack,sourcePaths,colli
     if(context.increment) {
       assert(!images.length && json.nodes.length===meta.objects,'Invalid increment');
       assert.deepEqual(sites.map(s=>s.site).sort(),[...meta.sites].sort(),'Unexpected increment group');
-      assert(sites.every(s=>s.site && s.id==='authored/pudong/'+s.site && !s.footprints.length),'Invalid additive increment');
+      if(section) {
+        assert(sites.every(s=>s.site && ['pudong','bund','xuhui'].some(d=>s.id==='authored/'+d+'/'+s.site)));
+        assert.equal(json.nodes[json.scenes[json.scene].nodes[0]].extras.spaceSurveyBase,pack.source);
+        assert.deepEqual(layer.replacements,riverfrontRanges(root,source,map.polygons,sites.flatMap(s=>s.footprints)));
+      } else {
+        assert(!layer.replacements && sites.every(s=>s.site && s.id==='authored/pudong/'+s.site && !s.footprints.length),'Invalid additive increment');
+      }
     }
     return {sites,glb:{
       status:'sidecar-verified',...verified,objects:meta.objects,nodes:json.nodes.length,meshes:json.meshes.length,
       blender:meta.blender,blendBinding:recorded?'recorded':'observed',blendSha256:blendHash,
+      ...(section?{component:reference(riverfrontSource),baseBlendSha256:meta.baseBlendSha256}:{}),
       sidecarSha256:sidecar.sha256,sidecarBytes:sidecar.bytes,images,
       ...(context.increment?{base:meta.base,path:'.local-data/space/shanghai-increment/shanghai.glb',
         sidecar:'.local-data/space/shanghai-increment/shanghai.json'}:{
@@ -489,7 +519,7 @@ export function compileManifest({root,source,incrementDir,pack,sourcePaths,colli
   context.increment=true;
   const addition=pack.increment?exportMetadata(incrementDir,pack.increment):null;
   // A saved increment can supersede the base's master hash, never certify the combined city.
-  const latest=addition?.glb.blendSha256??main.glb.blendSha256;
+  const latest=addition?.glb.baseBlendSha256??addition?.glb.blendSha256??main.glb.blendSha256;
   if(latest!==undefined)assert.equal(latest,blend.sha256,'Exported Blender source differs from current file');
   if(pack.lineage?.sourceSha256===pack.source && binding==='observed' && !addition?.glb.blendSha256) {
     assert.equal(pack.lineage.blendSha256,blend.sha256,
@@ -520,7 +550,8 @@ export function compileManifest({root,source,incrementDir,pack,sourcePaths,colli
   }
   const inputs=[...references.values()].filter(entry=>sourcePathsUsed.has(entry.path));
   const generator=['shanghai-geometry.mjs','shanghai-compact.mjs','batch.mts','pack_gltf.py','export_scene.py',
-    ...(addition?['export_city_increment.py']:[])].map(name=>reference(code+name));
+    ...(addition?.glb.component?['build_riverfront_layer.py','shanghai-candidate-footprints.mjs','lujiazui_parts.mjs','refine_lujiazui.py']:
+      addition?['export_city_increment.py']:[])].map(name=>reference(code+name));
   const document={
     version:calibrated?'2026-12-29':'2026-12-28',kind:'shanghai-city-resource-manifest',schemaVersion:2,sceneId:'shanghai',
     coordinateSystem:'Shanghai web Y-up metres',originWgs84:map.origin,

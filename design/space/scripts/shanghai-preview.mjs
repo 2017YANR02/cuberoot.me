@@ -2,8 +2,9 @@
 // Only procedural geometry enters this asset. Full meshes run in a Web Worker.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { gzipSync, gunzipSync } from 'node:zlib';
+import { createWriteStream, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { createGzip, gunzipSync } from 'node:zlib';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { compileFunction } from 'node:vm';
@@ -15,6 +16,7 @@ const {outputFiles}=require('esbuild').buildSync({
     export { silhouetteFile, encodeSilhouette, decodeSilhouette } from './app/[lang]/space/space-shanghai-silhouettes';
     export { FontLoader } from 'three/addons/loaders/FontLoader.js';
     export { lujiazuiSites } from './app/[lang]/space/space-shanghai-lujiazui';
+    export { riverfrontParcels } from './app/[lang]/space/space-shanghai-banks31';
     export { siteMaterial } from './app/[lang]/space/space-shanghai-site-material';
   `},
   platform:'node',bundle:true,format:'cjs',minifyWhitespace:true,write:false,
@@ -34,7 +36,8 @@ const {polygons,roads}=staging?JSON.parse(readFileSync(resolve(staging,'huangpu.
 const sites=lujiazuiSites(polygons,roads);
 // Reuse untouched, already encoded districts. A refresh replaces entire
 // sites so the worker and the silhouette agree on material names and order.
-const [mode,output,...requested]=process.argv.slice(2);
+const riverSites=new Set(bundle.exports.riverfrontParcels.map(site=>site.key));
+const [mode,output,...requested]=process.argv.slice(2).flatMap(value=>value==='--riverfront'?[...riverSites]:[value]);
 const rebuild=new Set(requested);
 let existing=[];
 if (mode!==undefined) {
@@ -84,7 +87,7 @@ for(const site of sites){
     // Preserve the continuous curved skins and signage on the western
     // towers. Cluster tree cards as before to avoid a halo of flat shards.
     const office=/^westBund(Twin|AIPlaza|Lumina|Media)/.test(site.key)&&key!=='xuhui-tree-v1';
-    const riverBlock=/^bank[A-Z]+\d+$/.test(site.key);
+    const riverBlock=/^bank[A-Z]+\d+$/.test(site.key)||riverSites.has(site.key);
     const campus=/^xuhui[XYZ]$/.test(site.key)||office;
     const skin=office&&/ (porcelain|curtain|sky-lobby|lobby|crown-light|shadow-pane)$/.test(mesh.name);
     // A painted circle is only a few cm above the tarmac. Round its
@@ -168,14 +171,24 @@ const byKey=new Map([...existing,...preview].map(d=>[d.key,d]));
 assert.equal(byKey.size,mode?existing.length+rebuild.size:sites.length);
 const districts=sites.filter(s=>byKey.has(s.key)).map(site=>byKey.get(site.key));
 assert.equal(districts.length,byKey.size,'District catalogue contains repeated keys');
-const data=gzipSync(JSON.stringify({version:3,districts}),{level:9});
-console.log({sites:preview.length,triangles,detail,bytes:data.length});
+// Emit exactly the same JSON one district at a time. A single stringify
+// held the entire city as both UTF-16 and UTF-8 next to the decoded geometry.
+function* serializeDistricts() {
+  yield '{"version":3,"districts":[';
+  for (let i=0;i<districts.length;i++) {
+    if (i) yield ',';
+    yield JSON.stringify(districts[i]);
+  }
+  yield ']}';
+}
 // Readers can refresh the city while a preview is being rebuilt.
 const target=staging?resolve(staging,output??silhouetteFile):path(output??silhouetteFile);
 const stage=target+'.'+process.pid+'.tmp';
 try {
-  writeFileSync(stage,data,{flag:'wx'});
+  await pipeline(serializeDistricts(),createGzip({level:9}),createWriteStream(stage,{flags:'wx'}));
+  const bytes=statSync(stage).size;
   renameSync(stage,target);
+  console.log({sites:preview.length,triangles,detail,bytes});
 } finally {
   rmSync(stage,{force:true});
 }

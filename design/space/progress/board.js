@@ -138,16 +138,19 @@
     if (mapFullscreen) mapFullscreen.textContent = active ? '退出全屏' : '全屏地图';
   }
   async function toggleMapFullscreen() {
-    if (document.fullscreenElement === map) {
-      await document.exitFullscreen?.();
-      return;
-    }
+    if (closeMapFullscreen()) return;
     if (document.fullscreenElement) await document.exitFullscreen?.();
     if (map.requestFullscreen) {
       await map.requestFullscreen();
     } else {
-      setMapFullscreen(!map.classList.contains('is-fullscreen'));
+      setMapFullscreen(true);
     }
+  }
+  function closeMapFullscreen() {
+    if (document.fullscreenElement === map) document.exitFullscreen().catch(() => setMapFullscreen(false));
+    else if (map.classList.contains('is-fullscreen')) setMapFullscreen(false);
+    else return false;
+    return true;
   }
   mapFullscreen?.addEventListener('click', () => { toggleMapFullscreen().catch(() => setMapFullscreen(true)); });
   document.addEventListener('fullscreenchange', () => setMapFullscreen(document.fullscreenElement === map));
@@ -182,7 +185,9 @@
     const { type, id } = event.data ?? {};
     if (type === 'atlas:highlight') markDistrict(id);
     if (type === 'atlas:ready') send({ type: 'progress:filter', sites: lastFilter });
+    if (type === 'atlas:escape') closeMapFullscreen();
     if (type === 'atlas:select' && !byId('map').hidden && lastFilter.some(site => site.id === id)) {
+      closeMapFullscreen();
       location.hash = state.sites ? href(id) : siteHref(indexed.get(id));
     }
   });
@@ -260,6 +265,7 @@
     });
   }
   addEventListener('keydown', e => {
+    if (e.key === 'Escape' && closeMapFullscreen()) return;
     if (e.key === 'Escape' && e.target !== query) {
       if (state.selected || state.group) select(state.selected ? state.group : '');
       else { state.stage = ''; query.value = ''; select(''); }

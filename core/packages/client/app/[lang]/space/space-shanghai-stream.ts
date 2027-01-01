@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { prepareT5Pairs } from './space-shanghai-t5-prefilter';
+import { replaceSurveyShells, type ShanghaiReplacement } from './space-shanghai-replacements';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { SpaceAssetProgress } from './space-blender';
 import { cityMapPath, citySourcePath, cityStreamPath as dir } from './space-shanghai-policy';
@@ -31,11 +32,11 @@ type Model = { sha256: string; bytes: number; decoded: number; format: 'glb.gz' 
 type District = { id: string; ids: string[]; site?: string; indoor: boolean };
 type Part = Model & District & { full: number; far: number };
 export type ProceduralPart = District & { display?: (close:boolean)=>void; build: () => Promise<Map<string,THREE.BufferGeometry>> };
-type Layer = { base: Model; tiles: Part[] };
+type Layer = { base: Model; meshoptBase?: Model; tiles: Part[]; replacements?: ShanghaiReplacement[] };
 type TextureRecord = { sha256: string; bytes: number; format: 'png'|'jpg'|'webp' };
 type TileBudget = { id:string; triangles:number; far:number; decoded:number; bytes:number; textures:number };
 type Pack = Layer & {
-  version: 1; source: string; textures?: TextureRecord[]; meshoptBase?: Model; increment?: Layer;
+  version: 1; source: string; textures?: TextureRecord[]; increment?: Layer;
   basis?: ShanghaiBasis;
   budgets?: {version:1; source:string; profiles:typeof limits; tiles:TileBudget[]};
   lineage?: {version:1; collisionSha256?:string; collisionBytes?:number; revision:string; sourceSha256:string; manifestSha256:string; blendSha256:string};
@@ -59,7 +60,7 @@ function checkBudgets(pack: Pack) {
   const budgets = new Map(b.tiles.map(item => [item.id,item]));
   const positive = (n:number) => Number.isSafeInteger(n) && n > 0;
   const textureBytes = (pack.textures ?? []).reduce((sum,t) => sum+t.bytes,0);
-  const first = (pack.meshoptBase ?? pack.base).bytes + (pack.increment?.base.bytes ?? 0) + textureBytes;
+  const first = (pack.meshoptBase ?? pack.base).bytes + ((pack.increment?.meshoptBase ?? pack.increment?.base)?.bytes ?? 0) + textureBytes;
   for (const id of ['desktop','touch','mobile'] as const) {
     const p = b.profiles?.[id];
     if (!p || (Object.keys(limits[id]) as (keyof typeof p)[]).some(k => !positive(p[k])) ||
@@ -94,6 +95,9 @@ function validateLayer(layer: unknown, seenTiles: Set<string>, seenMeshes: Set<s
   if (!layer || typeof layer !== 'object') return false;
   const value = layer as Partial<Layer> & { source?: unknown; version?: unknown };
   if (!valid(value.base) || !Array.isArray(value.tiles) || value.tiles.length > maxTiles) return false;
+  const compact=value.meshoptBase;
+  if (compact != null && (!valid(compact) || compact.bytes >= value.base.bytes ||
+      compact.decoded > value.base.decoded)) return false;
   if (value.source !== undefined && (typeof value.source !== 'string' || !digest.test(value.source))) return false;
   if (value.version !== undefined && value.version !== streamVersion) return false;
   let meshCount = 0;
@@ -122,15 +126,12 @@ function validatePack(value: unknown): asserts value is Pack {
   if (pack.version !== streamVersion || typeof pack.source !== 'string' || !digest.test(pack.source))
     throw Error('Unsupported Shanghai stream manifest version');
   const seenTiles = new Set<string>(), seenMeshes = new Set<string>();
-  const baseLayer: unknown = {base: pack.base, tiles: pack.tiles};
+  const baseLayer: unknown = {base: pack.base, meshoptBase: pack.meshoptBase, tiles: pack.tiles};
   if (!validateLayer(baseLayer, seenTiles, seenMeshes))
     throw Error('Invalid Shanghai base layer');
   if (!valid(pack.base)) throw Error('Invalid Shanghai base layer');
   if (pack.increment !== undefined && pack.increment !== null && !validateLayer(pack.increment, seenTiles, seenMeshes))
     throw Error('Invalid Shanghai increment layer');
-  if (pack.meshoptBase !== undefined && pack.meshoptBase !== null && (!valid(pack.meshoptBase) ||
-      pack.meshoptBase.bytes >= pack.base.bytes || pack.meshoptBase.decoded > pack.base.decoded))
-    throw Error('Invalid Shanghai compact base');
   if (pack.textures !== undefined && pack.textures !== null && (!Array.isArray(pack.textures) || pack.textures.some(texture => {
     if (!texture || typeof texture !== 'object') return true;
     const record = texture as {sha256?: unknown; bytes?: unknown; format?: unknown};
@@ -288,23 +289,60 @@ class DetailCache {
 // An additive export contains the same city origin and only new sites.
 // Validate everything before attaching it. The main city is still usable
 // when the optional layer is absent or a cached download is incomplete.
-async function withIncrement(scene: THREE.Group, pack: Pack, signal: AbortSignal) {
+type ReadyPack = NonNullable<Awaited<ReturnType<typeof shanghaiMetadata>>>;
+
+// Both the city and the optional riverfront retain a checked plain version.
+// Prefer one transfer per layer and only retry this layer on decoder failure.
+async function preferredBase(layer: Layer, pack: ReadyPack, signal: AbortSignal, options: ModelOptions = {}) {
+  const compact = layer.meshoptBase;
+  if (compact && pack.decoder) {
+    try {
+      const decoder = await pack.decoder;
+      signal.throwIfAborted();
+      if (decoder) {
+        const loader = new GLTFLoader().setMeshoptDecoder(decoder);
+        return await model(compact, signal, {...options,loader});
+      }
+    } catch (error) {
+      signal.throwIfAborted();
+      console.warn('Falling back to the original Shanghai layer', error);
+    }
+  }
+  signal.throwIfAborted();
+  const fallbackBudget = Math.min(limits.desktop.loadingBytes, maxCompressedPackage);
+  if (pack.budgets && layer.base.bytes > fallbackBudget) return;
+  return model(layer.base, signal, options);
+}
+
+async function withIncrement(scene: THREE.Group, pack: ReadyPack, signal: AbortSignal) {
   const version = {source: pack.source, revision:pack.lineage?.revision ?? pack.source, profiles:pack.budgets?.profiles};
   const extra = pack.increment;
   if (extra) {
     let addition: THREE.Group | undefined;
     try {
       if (!valid(extra.base) || !Array.isArray(extra.tiles)) throw Error('Invalid increment');
-      ({ scene: addition } = await model(extra.base, signal));
+      const loaded = await preferredBase(extra, pack, signal);
+      if (!loaded) throw Error('Increment exceeds recovery budget');
+      addition = loaded.scene;
       signal.throwIfAborted();
       const city = scene.children.find(o => o.userData.spaceId === 'root');
       const origin = addition.children[0];
       if (!city || !origin || addition.children.length !== 1 || origin.userData.spaceId !== 'root' ||
           !origin.children.length || !closeMatrix(origin.matrix,city.matrix)) throw Error('Wrong city origin');
       const added = new Map<string, THREE.Object3D>();
+      const claims = new Set<string>();
+      const section = origin.userData.spaceSurveyBase === pack.source;
+      if (section !== !!extra.replacements) throw Error('Wrong Shanghai survey base');
       for (const site of origin.children) {
-        if (!site.userData.spacePudongSite || site.userData.spaceFootprints ||
-            site.userData.spaceId !== 'authored/pudong/' + site.userData.spacePudongSite) throw Error('Unexpected site');
+        const {spacePudongSite,spaceBundSite,spaceId,spaceFootprints}=site.userData;
+        const key=spacePudongSite ?? spaceBundSite;
+        const districts=section && spaceBundSite ? ['bund','xuhui'] : ['pudong'];
+        if (!key || !districts.some(d=>spaceId==='authored/'+d+'/'+key) ||
+            (!section && (!spacePudongSite || spaceFootprints))) throw Error('Unexpected site');
+        for (const id of (spaceFootprints || '').split(',').filter(Boolean)) {
+          if (claims.has(id)) throw Error('Duplicate city lot '+id);
+          claims.add(id);
+        }
         site.traverse(o => {
           const id = o.userData.spaceId;
           if (!id || added.has(id)) throw Error('Duplicate city increment node ' + id);
@@ -322,6 +360,7 @@ async function withIncrement(scene: THREE.Group, pack: Pack, signal: AbortSignal
           added.delete(id);
         }
       }
+      if (extra.replacements) replaceSurveyShells(city,extra.replacements,claims);
       city.add(...origin.children.slice());
       return { scene, tiles: pack.tiles.concat(extra.tiles), ...version };
     } catch (error) {
@@ -380,32 +419,8 @@ export async function streamedCity(signal: AbortSignal, progress?: (p: SpaceAsse
     if (!(await verifiedSurvey(response, signal, pack.lineage)).matched) return;
   }
   signal.throwIfAborted();
-  // A v1 manifest always keeps the checked plain base for older clients.
-  // Fetch only one base on the successful path. Never retry a cancelled load.
-  const compact = pack.meshoptBase;
-  if (compact && valid(compact) && compact.bytes < pack.base.bytes &&
-      compact.decoded <= pack.base.decoded && typeof WebAssembly !== 'undefined') {
-    try {
-      const MeshoptDecoder = await pack.decoder;
-      if (MeshoptDecoder) {
-        signal.throwIfAborted();
-        const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-        const { scene } = await model(compact, signal, {notify:progress,loader,pack,renderer});
-        return withIncrement(scene, pack, signal);
-      }
-    } catch (error) {
-      signal.throwIfAborted();
-      console.warn('Falling back to the original Shanghai base', error);
-    }
-  }
-  // The normal first-load budget applies to the preferred encoding.
-  // Allow the checked original as a recovery path only, still bounded
-  // independently of manifest input and by the same decoded-size ceiling.
-  signal.throwIfAborted();
-  const fallbackBudget = Math.min(limits.desktop.loadingBytes, maxCompressedPackage);
-  if (pack.budgets && pack.base.bytes > fallbackBudget) return;
-  const { scene } = await model(pack.base, signal, {notify:progress,pack,renderer});
-  return withIncrement(scene, pack, signal);
+  const base = await preferredBase(pack, pack, signal, {notify:progress,pack,renderer});
+  if (base) return withIncrement(base.scene, pack, signal);
 }
 
 type Tile = {
@@ -852,9 +867,11 @@ export class ShanghaiStream {
 
   // Query the actual eye, not the last streaming selection. Bounds already
   // include the full-detail envelope, even while a tile is still loading.
-  orbitClearance(eye:THREE.Vector3) {
+  orbitClearance(eye:THREE.Vector3, surveyed = 0) {
     if (!this.sightlines || !this.tiles.length) return 0;
-    let clear=this.sightlines.planClearance(eye,32);
+    // A checked camera sphere also covers the air above a low roof whose
+    // plan contains the eye. New detail tiles still restrict that sphere.
+    let clear=Math.max(surveyed,this.sightlines.planClearance(eye,32));
     for (const {bounds} of this.tiles) {
       if (clear<=8) break;
       if (bounds.max.y+clear>=eye.y) clear=Math.min(clear,bounds.distanceToPoint(eye));

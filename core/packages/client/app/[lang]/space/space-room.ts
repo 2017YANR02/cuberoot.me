@@ -1,13 +1,12 @@
+import { IndoorRoom, opaqueShadow } from '@app-foundation/space-viewer/room';
+import roomCameras from './space-room-cameras.json';
+
 import * as THREE from 'three';
-import { Reflector } from 'three/addons/objects/Reflector.js';
-import { companyContact, companyFloorGloss, companyGlazing, companyMirrorCorner, companyWindow } from './space-company-lighting';
-import { guardPlanarReflection } from './space-planar-reflections';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadSpaceBlender, SPACE_ASSET_SOURCE, type SpaceAssetProgress } from './space-blender';
-import { RUBIK_ATRIUM, RUBIK_RESIDENCE_ROOFS, rubikAtriumRoofHeight, VILLA_ROOMS, type RoomStyle, type WalkObstacle, type Environment } from './space-state';
+import { RUBIK_ATRIUM, RUBIK_RESIDENCE_ROOFS, rubikAtriumRoofHeight, VILLA_ROOMS, type RoomStyle, type Environment } from './space-state';
 
 import { applyIslandMaterial, createIsland } from './space-island';
 
@@ -35,13 +34,7 @@ type ResidenceFinishes = {
   foliage: THREE.MeshStandardMaterial; soil: THREE.MeshStandardMaterial;
   privacy: THREE.MeshPhysicalMaterial; rail: THREE.MeshPhysicalMaterial;
 };
-const opaqueShadow: THREE.Mesh['onBeforeShadow'] = (_renderer, _object, _camera, _shadowCamera, _geometry, material) => {
-  const depth = material as THREE.MeshDepthMaterial;
-  // Opaque shadows need no color maps. Three's shared depth uniforms can retain a disposed room's map.
-  if (!depth.alphaTest && !depth.alphaHash) { depth.map = null; depth.alphaMap = null; }
-};
-export class SpaceRoom {
-  readonly root = new THREE.Group();
+export class SpaceRoom extends IndoorRoom {
   readonly palette;
   readonly ready: Promise<void>;
   private resume?: () => void;
@@ -53,25 +46,12 @@ export class SpaceRoom {
     this.resume?.();
     this.resume = undefined;
   }
-  floor!: Reflector;
-  readonly surfaces: THREE.Mesh[] = [];
-  readonly obstacles: WalkObstacle[] = [];
   private solids: THREE.Object3D[] = [];
-  private lights: THREE.RectAreaLight[] = [];
-  private lightSlots = Array.from({ length: 4 }, () => new THREE.RectAreaLight());
-  private roof = new THREE.Group();
-  private back = new THREE.Group();
-  private mirrors: Reflector[] = [];
-  private disposeCorner?: () => void;
-  private galleryDoors?: (eye: THREE.Vector3) => void;
-  private textures = new Map<string, THREE.Texture>();
   private models = new Map<string, Promise<THREE.Group | null>>();
   private carsLoaded = false;
   private distantMeshes?: THREE.Mesh[];
   private residenceFinishesCache: ResidenceFinishes | null = null;
   private plantingGeometry: THREE.SphereGeometry | null = null;
-  private disposed = false;
-  private glass = new THREE.MeshPhysicalMaterial({ color: 0xd7e6e5, roughness: 0.07, metalness: 0.15, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
   private stone!: THREE.MeshStandardMaterial;
   private wall!: THREE.MeshStandardMaterial;
   private wood!: THREE.MeshStandardMaterial;
@@ -80,10 +60,18 @@ export class SpaceRoom {
   private dark = new THREE.MeshStandardMaterial({ color: 0x242a2b, roughness: 0.5 });
   private ceramic = new THREE.MeshPhysicalMaterial({ color: 0xf0efdf, roughness: 0.12, clearcoat: 1 });
   private led!: THREE.MeshBasicMaterial;
-  constructor(readonly style: RoomStyle, private helpers: THREE.Object3D[], private invalidate = () => {}, readonly environment: Environment = 'original', source: 'blender' | 'bootstrap' = SPACE_ASSET_SOURCE, private progress?: (progress: SpaceAssetProgress) => void, deferResidence = false) {
-    this.palette = style === 'minimal' && source === 'bootstrap' ? ATRIUM_PALETTE : style in PALETTES ? PALETTES[style as keyof typeof PALETTES] : EXTRA[style as keyof typeof EXTRA];
-    const p = this.palette;
-    if (!('LTC_FLOAT_1' in THREE.UniformsLib)) RectAreaLightUniformsLib.init();
+  constructor(readonly style: RoomStyle, helpers: THREE.Object3D[], invalidate = () => {}, readonly environment: Environment = 'original', source: 'blender' | 'bootstrap' = SPACE_ASSET_SOURCE, private progress?: (progress: SpaceAssetProgress) => void, deferResidence = false) {
+    const palette = style === 'minimal' && source === 'bootstrap' ? ATRIUM_PALETTE : style in PALETTES ? PALETTES[style as keyof typeof PALETTES] : EXTRA[style as keyof typeof EXTRA];
+    super({ office: style === 'company', mirrorColor: palette.mirror, helpers,
+      aislePosition: roomCameras.company.courtyard[0],
+      decorate: (material, key) => {
+        if (key === 'space-island-terrain' || key.includes('vCoast')) applyIslandMaterial(material);
+        const facade = /^space-city-facade-([0-3])/.exec(key);
+        if (facade) this.configureCityFacade(material, Number(facade[1]));
+      },
+    }, invalidate);
+    this.palette = palette;
+
     if (source === 'blender' || style === 'company') {
       this.carsLoaded = true;
       // A city link can be kilometres from the editable residence. Reserve
@@ -100,12 +88,12 @@ export class SpaceRoom {
       return;
     }
     this.ready = Promise.resolve();
-    this.stone = this.material(p.stone, 'marble', 0.25);
-    this.wall = new THREE.MeshStandardMaterial({ color: p.wall, roughness: 0.9 });
-    this.wood = this.material(p.wood, 'wood', 0.48);
-    this.fabric = this.material(p.fabric, 'fabric', 0.95);
-    this.metal = new THREE.MeshStandardMaterial({ color: p.frame, metalness: 0.85, roughness: 0.25 });
-    this.led = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.glow).multiplyScalar(2.2) });
+    this.stone = this.material(palette.stone, 'marble', 0.25);
+    this.wall = new THREE.MeshStandardMaterial({ color: palette.wall, roughness: 0.9 });
+    this.wood = this.material(palette.wood, 'wood', 0.48);
+    this.fabric = this.material(palette.fabric, 'fabric', 0.95);
+    this.metal = new THREE.MeshStandardMaterial({ color: palette.frame, metalness: 0.85, roughness: 0.25 });
+    this.led = new THREE.MeshBasicMaterial({ color: new THREE.Color(palette.glow).multiplyScalar(2.2) });
     this.root.add(this.roof, this.back);
     this.floor = this.mirror(20, 18, [0, 0.014, 0]);
     this.floor.rotation.x = -Math.PI / 2;
@@ -146,84 +134,7 @@ export class SpaceRoom {
       : (await loadSpaceBlender(`${this.style}-${this.environment}`, progress => {
         if (!this.disposed) this.progress?.(progress);
       })).scene;
-    if (this.disposed) { this.disposeModel(scene); return; }
-    let source: THREE.Object3D = scene;
-    scene.traverse(o => { if (o.userData.spaceId === 'root') source = o; });
-    if (scene.userData.space_contract !== 2) { this.disposeModel(scene); throw new Error('Space Blender asset needs contract 2 export'); }
-    this.root.add(scene);
-    this.root.userData.spaceSource = kind;
-    const objects: THREE.Object3D[] = [];
-    scene.traverse(o => objects.push(o));
-    const materials = new Set<THREE.Material>();
-    for (let object of objects) {
-      const tags = object.userData;
-      if (typeof tags.spaceVisible === 'boolean') object.visible = tags.spaceVisible;
-      if (typeof tags.spaceRenderOrder === 'number') object.renderOrder = tags.spaceRenderOrder;
-      if (tags.spaceRole === 'roof') this.roof = object as THREE.Group;
-      if (tags.spaceRole === 'back') this.back = object as THREE.Group;
-      if (!(object instanceof THREE.Mesh)) continue;
-      if (tags.spaceRuntime === 'reflection') {
-        // Retain Blender's edited plane and transform; only reflection rendering is live.
-        const mirror = this.mirror(1, tags.spaceRole === 'floor' ? 18 : 1, [0, tags.spaceRole === 'floor' ? 0 : 1, 0]);
-        mirror.geometry.dispose(); mirror.geometry = object.geometry;
-        mirror.position.copy(object.position); mirror.quaternion.copy(object.quaternion); mirror.scale.copy(object.scale);
-        mirror.userData = tags; mirror.renderOrder = object.renderOrder;
-        const uniforms = (mirror.material as THREE.ShaderMaterial).uniforms;
-        if (Number.isFinite(tags.spacePolish)) uniforms.uPolish.value = THREE.MathUtils.clamp(tags.spacePolish, 0, 1);
-        if (tags.spaceId === 'root/x5/reflection/0') companyWindow(mirror.material as THREE.ShaderMaterial);
-        if (Number.isInteger(tags.spaceTint)) uniforms.color.value.setHex(tags.spaceTint);
-        object.parent!.add(mirror); object.removeFromParent();
-        for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose();
-        object = mirror;
-        if (tags.spaceRole === 'floor') this.floor = mirror;
-      } else if (tags.spaceRuntime === 'shadow') {
-        for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose();
-        object.material = new THREE.ShadowMaterial({ opacity: .3, depthWrite: false });
-      }
-      const mesh = object as THREE.Mesh;
-      mesh.castShadow = tags.spaceCastShadow === true;
-      mesh.receiveShadow = tags.spaceReceiveShadow === true;
-      mesh.onBeforeShadow = opaqueShadow;
-      if (tags.spaceSurface) this.surfaces.push(mesh);
-      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
-    }
-    for (const material of materials) {
-      if (typeof material.userData.spaceDepthWrite === 'boolean') material.depthWrite = material.userData.spaceDepthWrite;
-      if (material.userData.spaceGlass) this.glass = material as THREE.MeshPhysicalMaterial;
-      const key = String(material.userData.spaceShaderKey ?? '');
-      const kind = /^space-world-texture-(wood|marble|fabric|carpet|parquet)/.exec(key)?.[1];
-      if (kind && material instanceof THREE.MeshStandardMaterial) this.configureMaterial(material, kind as 'wood' | 'marble' | 'fabric' | 'carpet' | 'parquet');
-      if (material instanceof THREE.MeshStandardMaterial) {
-        if (this.style === 'company') companyContact(material);
-        if (key === 'space-island-terrain' || key.includes('vCoast')) applyIslandMaterial(material);
-        const facade = /^space-city-facade-([0-3])/.exec(key);
-        if (facade) this.configureCityFacade(material, Number(facade[1]));
-      }
-    }
-    const rootTags = source.userData;
-    if (rootTags.spaceArchitecture) this.root.userData.spaceArchitecture = rootTags.spaceArchitecture;
-    if (Array.isArray(rootTags.spaceObstacles)) this.obstacles.push(...rootTags.spaceObstacles);
-    for (const light of rootTags.spaceLights ?? []) {
-      const area = new THREE.RectAreaLight();
-      area.position.fromArray(light.position); area.quaternion.fromArray(light.quaternion);
-      area.color.fromArray(light.color); area.intensity = light.intensity; area.width = light.width; area.height = light.height;
-      this.lights.push(area);
-    }
-    // A dolly shot sees the office and both passages in one continuous
-    // take. Keep the installed bays lit even when another is closer.
-    // Switching area lights by distance shows up as a flash on a camera move.
-    if (this.style === 'company') {
-      while (this.lightSlots.length < this.lights.length) this.lightSlots.push(new THREE.RectAreaLight());
-    }
-    if (!this.waiting) this.root.add(...this.lightSlots);
-    this.root.updateWorldMatrix(true, true);
-    if (rootTags.spaceArchitecture === 'x5-406') {
-      this.disposeCorner = companyMirrorCorner(this.mirrors);
-      companyGlazing(objects, () => this.mirror(1, 1, [0, 1, 0]));
-      companyFloorGloss(objects, () => this.mirror(1, 1, [0, 1, 0]));
-      this.galleryDoors = galleryDoors(objects);
-    }
-    this.invalidate();
+    this.install(scene, kind, this.waiting);
   }
 
   private material(color: number, kind: 'wood' | 'marble' | 'fabric' | 'carpet' | 'parquet', roughness: number) {
@@ -241,52 +152,6 @@ export class SpaceRoom {
     material.normalScale.setScalar(kind === 'fabric' ? 0.25 : 0.3);
     this.configureMaterial(material, kind);
     return material;
-  }
-
-  private configureMaterial(material: THREE.MeshStandardMaterial, kind: 'wood' | 'marble' | 'fabric' | 'carpet' | 'parquet') {
-    // World-scale UVs keep the veining/wood grain consistent across different furniture sizes.
-    const officeYarn = this.style === 'company' && (kind === 'fabric' || kind === 'carpet');
-    if (officeYarn) {
-      if (material.map) material.map.anisotropy = 4;
-      if (material.normalMap) material.normalMap.anisotropy = 4;
-    }
-    material.onBeforeCompile = shader => {
-      if (kind === 'fabric' || kind === 'carpet') {
-        // The X5 yarn colours are on the mesh. Normalize the two source
-        // weaves around their own linear luminances (.027 and .45).
-        const value = officeYarn
-          ? kind === 'carpet' ? 'clamp(.62 + 6.3 * yarn, .55, 1.1)' : 'clamp(2.35 * yarn - .24, .36, 1.24)'
-          : `clamp(yarn * ${kind === 'carpet' ? '3.5' : '1.8'}, 0.0, 1.0)`;
-        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', `float yarn = dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); sampledDiffuseColor.rgb = vec3(${value}); diffuseColor *= sampledDiffuseColor;`));
-      }
-      if (this.style === 'company' && (kind === 'wood' || kind === 'parquet')) {
-        // The inherited floor boards have much stronger variation than
-        // the thin veneer on the X5 joinery and the matte parquet finish.
-        const veneer = kind === 'wood'
-          ? 'sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(.318,.198,.122), .70);'
-          : 'sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(.42,.27,.16), .22);';
-        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', `
-          sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.25) * 1.6;
-          ${veneer}
-          diffuseColor *= sampledDiffuseColor;
-        `));
-      }
-      if (officeYarn && kind === 'fabric') {
-        // Preserve the sculpted upholstery UVs. The inherited 5 repeats
-        // per metre erase the boucle even in the close camera.
-        shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-          #ifdef USE_MAP
-          vMapUv *= .24;
-          #endif
-          #ifdef USE_NORMALMAP
-          vNormalMapUv *= .24;
-          #endif`);
-      } else if (kind !== 'fabric') {
-        const repeat = officeYarn ? '0.94' : kind === 'carpet' ? '1.8' : '0.25';
-        shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvec3 wp = (modelMatrix * vec4(position, 1.0)).xyz; vec3 wn = abs(mat3(modelMatrix) * normal); vec2 surfaceUv = wn.y > max(wn.x,wn.z) ? wp.xz : wn.x > wn.z ? wp.zy : wp.xy;\n#ifdef USE_MAP\nvMapUv = surfaceUv * ${repeat};\n#endif\n#ifdef USE_NORMALMAP\nvNormalMapUv = surfaceUv * ${repeat};\n#endif`);
-      }
-    };
-    material.customProgramCacheKey = () => 'space-world-texture-' + kind + (this.style === 'company' ? '-company' : '');
   }
 
   private box(w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, parent = this.root, round = 0.025) {
@@ -344,18 +209,6 @@ export class SpaceRoom {
       holder.add(object); this.invalidate();
     });
     return holder;
-  }
-  private disposeModel(root: THREE.Object3D) {
-    const textures = new Set<THREE.Texture>();
-    root.traverse(o => {
-      if (!(o instanceof THREE.Mesh)) return;
-      o.geometry.dispose();
-      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        for (const value of Object.values(m)) if (value instanceof THREE.Texture) textures.add(value);
-        m.dispose();
-      }
-    });
-    textures.forEach(t => t.dispose());
   }
   private platform(w: number, d: number, x: number, y: number, z: number, mat: THREE.Material) {
     const mesh = this.box(w, 0.16, d, x, y - 0.08, z, mat);
@@ -1208,47 +1061,7 @@ export class SpaceRoom {
       const mesh = new THREE.Mesh(merged, material); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
     }
   }
-  private mirror(width: number, height: number, position: [number, number, number], parent = this.root) {
-    const horizontal = height >= 10 || position[1] < 0.1;
-    const clipBias = this.style === 'company' && !horizontal ? 0 : .001;
-    const mirror = new Reflector(new THREE.PlaneGeometry(width, height), { color: horizontal ? this.palette.mirror : 0xffffff, textureWidth: 512, textureHeight: 512, clipBias, multisample: 0 });
-    const material = mirror.material as THREE.ShaderMaterial;
-    material.uniforms.uTexel = { value: new THREE.Vector2(1 / 1024, 1 / 1024) };
-    material.uniforms.uPolish = { value: horizontal ? 0.58 : 0.94 };
-    material.vertexShader = material.vertexShader.replace('varying vec4 vUv;', 'varying vec4 vUv; varying vec3 vMirrorWorld;').replace('vUv =', 'vMirrorWorld = (modelMatrix * vec4(position,1.0)).xyz; vUv =');
-    material.fragmentShader = material.fragmentShader.replace('varying vec4 vUv;', 'varying vec4 vUv; varying vec3 vMirrorWorld; uniform vec2 uTexel; uniform float uPolish;').replace('vec4 base = texture2DProj( tDiffuse, vUv );', `
-        vec2 uv = vUv.xy / vUv.w;
-        vec2 stepUv = uTexel * ${horizontal ? '1.25' : '0.45'};
-        vec4 base = texture2D(tDiffuse,uv) * 0.5;
-        base += (texture2D(tDiffuse,uv+vec2(stepUv.x,0)) + texture2D(tDiffuse,uv-vec2(stepUv.x,0)) + texture2D(tDiffuse,uv+vec2(0,stepUv.y)) + texture2D(tDiffuse,uv-vec2(0,stepUv.y))) * 0.125;
-      `).replace('vec4( blendOverlay( base.rgb, color ), 1.0 )', horizontal ? `vec4(mix(color * (0.45 + 0.08 * sin(vMirrorWorld.x * 1.6 + sin(vMirrorWorld.z * 0.7) * 3.0)), base.rgb, uPolish + 0.25 * pow(1.0 - abs(normalize(cameraPosition-vMirrorWorld).y), 3.0)), 1.0)` : 'vec4(mix(color * 0.28, base.rgb, uPolish), 1.0)');
-    mirror.position.set(...position);
-    const reflect = mirror.onBeforeRender;
-    mirror.onBeforeRender = (...args) => {
-      // ponytail: one bounce per mirror; recursive mirror rooms need a pass budget.
-      const hidden = [...this.mirrors, ...this.helpers];
-      const visibility = hidden.map(o => o.visible);
-      hidden.forEach(o => { o.visible = false; });
-      try { reflect.apply(mirror, args); }
-      finally { hidden.forEach((o, i) => { o.visible = visibility[i]; }); }
-    };
-    guardPlanarReflection(mirror);
-    parent.add(mirror);
-    this.mirrors.push(mirror);
-    return mirror;
-  }
-
-  resize(width: number) {
-    if (this.disposed) return;
-    for (const mirror of this.mirrors) {
-      const size = mirror.userData.x5FloorGloss ? (width < 600 ? 192 : 384)
-        : width < 600 ? 384 : mirror.userData.x5Glass ? 512 : 768;
-      mirror.getRenderTarget().setSize(size, size);
-      (mirror.material as THREE.ShaderMaterial).uniforms.uTexel.value.set(1 / size, 1 / size);
-    }
-  }
-
-  update(camera: THREE.Camera, cutaway: boolean) {
+  update(camera: THREE.Camera, cutaway: boolean, daylight = 1) {
     if (this.disposed) return;
     if (this.waiting) {
       // A free flight can approach the house without using the room menu.
@@ -1278,7 +1091,6 @@ export class SpaceRoom {
         this.distantMeshes=undefined;
       }
     }
-    this.galleryDoors?.(camera.position);
     // Load the detailed cars only when their wing is approached.
     const nearGarage = camera.position.distanceToSquared(new THREE.Vector3(21, 1, -10)) < 24 * 24;
     if (this.style !== 'company' && !this.carsLoaded && nearGarage) {
@@ -1286,80 +1098,11 @@ export class SpaceRoom {
       for (const x of [16.3, 25.5]) this.model('car-concept', x, 0.04, -10, 1.35, 0);
     }
     this.root.traverse(child => { if (child.name.startsWith('car-concept')) child.visible = nearGarage || cutaway; });
-    // A fixed light count avoids recompiling every material when changing styles.
-    const nearby = this.lights.length <= this.lightSlots.length ? this.lights : [...this.lights].sort((a, b) => b.intensity * b.width * b.height / (4 + b.position.distanceToSquared(camera.position)) - a.intensity * a.width * a.height / (4 + a.position.distanceToSquared(camera.position))).slice(0, this.lightSlots.length);
-    this.lightSlots.forEach((slot, i) => { const source = nearby[i]; if (source) { slot.copy(source); slot.intensity = source.intensity; } else slot.intensity = 0; });
-    this.roof.visible = !cutaway;
-    this.back.visible = true;
-    for (const mirror of this.mirrors) {
-      const world = mirror.getWorldPosition(new THREE.Vector3());
-      const distance = camera.position.distanceTo(world);
-      if (mirror.userData.x5FloorGloss) {
-        mirror.visible = !cutaway && camera.position.y > .02 && camera.position.z > 2;
-      } else if (mirror.userData.x5Glass) {
-        // The last corner fades out at 7 m, before the pass is retired.
-        mirror.visible = distance < 9 && !cutaway;
-      } else {
-        mirror.visible = this.style === 'company' ? mirror !== this.floor && distance < 25 : (mirror === this.floor ? distance < 85 : world.y > 5 ? distance < 23 : distance < 85);
-      }
-    }
-    this.glass.opacity = this.root.userData.spaceArchitecture === 'rubik-atrium' ? (cutaway ? 0.07 : 0.30) : cutaway ? 0.035 : 0.075;
+    super.update(camera, cutaway, daylight);
   }
 
   dispose() {
-    if (this.disposed) return;
-    this.disposed = true;
     this.enter();
-    this.textures.forEach(t => t.dispose());
-    this.root.removeFromParent();
-    this.disposeCorner?.();
-    const geometries = new Set<THREE.BufferGeometry>();
-    const materials = new Set<THREE.Material>();
-    this.root.traverse(o => {
-      if (o instanceof THREE.InstancedMesh) o.dispose();
-      if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
-        geometries.add(o.geometry);
-        for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m);
-      }
-    });
-    for (const mirror of this.mirrors) {
-      for (const m of Array.isArray(mirror.material) ? mirror.material : [mirror.material]) materials.delete(m);
-      mirror.dispose();
-    }
-    geometries.forEach(g => g.dispose());
-    materials.forEach(m => { for (const value of Object.values(m)) if (value instanceof THREE.Texture) value.dispose(); m.dispose(); });
+    super.dispose();
   }
-}
-
-// The exported hinge groups include the pulls, patches and etched bands.
-// Use distance along the doorway normal, not elapsed frames. This keeps a
-// fast walker, a paused film frame and the same shot after a seek in sync.
-function galleryDoors(objects: THREE.Object3D[]) {
-  const leaves = objects.filter(o => Number.isFinite(o.userData.spaceDoorSwing))
-    .sort((a, b) => a.userData.spaceDoorSwing - b.userData.spaceDoorSwing);
-  if (leaves.length !== 2) return;
-  const [a, b] = leaves.map(o => o.getWorldPosition(new THREE.Vector3()));
-  const centre = a.clone().lerp(b, .5);
-  const axis = b.sub(a).normalize();
-  const closed = leaves.map(leaf => leaf.quaternion.clone());
-  const spin = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  let previous = -1;
-  return (eye: THREE.Vector3) => {
-    const x = eye.x - centre.x, z = eye.z - centre.z;
-    const along = Math.abs(x * axis.x + z * axis.z);
-    const normal = x * axis.z - z * axis.x;
-    // Swing into the landing. Reserve the entire one-metre arc on that
-    // side before starting to close. Passing parallel in the lounge at a
-    // distance leaves both leaves shut, as in the recorded walkthrough.
-    const outside = Math.hypot(Math.max(0, normal - .46, -normal - 1.42), Math.max(0, along - 1.02));
-    const gap = Math.max(outside, eye.y - 2.65);
-    const open = 1 - THREE.MathUtils.smoothstep(gap, 0, 1.34);
-    if (open === previous) return;
-    previous = open;
-    leaves.forEach((leaf, i) => {
-      spin.setFromAxisAngle(up, open * leaf.userData.spaceDoorSwing);
-      leaf.quaternion.copy(closed[i]).multiply(spin);
-      leaf.updateMatrixWorld(true);
-    });
-  };
 }

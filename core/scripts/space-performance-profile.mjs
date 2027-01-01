@@ -444,7 +444,7 @@ async function runProfile(browser, args, profile, out) {
   const definition = profileDefinitions[profile];
   const remote = profile === 'mobile';
   const context = remote ? browser.contexts()[0] :
-    await browser.newContext({ ...definition.context, serviceWorkers: 'block' });
+    await browser.newContext({ userAgent: 'CubeRoot/1.0 (space-profile)', ...definition.context, serviceWorkers: 'block' });
   const page = await context.newPage();
   const started = Date.now();
   const initialUrl = absoluteUrl(args.base, args.route);

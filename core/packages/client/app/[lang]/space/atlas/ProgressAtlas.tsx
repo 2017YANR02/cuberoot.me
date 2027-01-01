@@ -157,10 +157,14 @@ export default function ProgressAtlas() {
       chart.getSource<GeoJSONSource>(source)!.setData(data);
       if (refit) fit();
     }
+    // Keyboard focus moves into the embedded map after panning or zooming.
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') send('atlas:escape'); };
+    window.addEventListener('keydown', escape);
     window.addEventListener('message', receive);
     send('atlas:ready');
     return () => {
       reset.current = null;
+      window.removeEventListener('keydown', escape);
       window.removeEventListener('message', receive);
       subscriptions.forEach(s => s.unsubscribe());
     };

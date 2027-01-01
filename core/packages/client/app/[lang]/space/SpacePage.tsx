@@ -45,6 +45,7 @@ import {
 import { CompanyTourControls } from './CompanyTourControls';
 import type { CompanyTour } from './space-company-tour';
 import { companyLayout, companyPlaces, companyViews, restoreRoom, type CompanyPlace } from './space-company';
+import address from './space-company-address.json';
 import { turnButtons } from './space-turn';
 import { saveSpaceFile } from './space-photo';
 import { loadOutfit, OUTFIT_KEY, type Outfit } from './space-bund-outfit';
@@ -426,7 +427,7 @@ export default function SpacePage({ camera, motion, selectCamera, companyPlace, 
       const createdAt = Date.now();
       const frame = city ? journal.photoFrame() : undefined;
       const image = await scene.current.captureCity();
-      saveSpaceFile(image, (company ? 'company-406-' : 'shanghai-')+new Date(createdAt).toISOString().replace(/[:.]/g,'-')+'.png');
+      saveSpaceFile(image, (company ? 'company-' : 'shanghai-')+new Date(createdAt).toISOString().replace(/[:.]/g,'-')+'.png');
       if (frame) await journal.rememberPhoto(image, createdAt, frame.view);
       setPhoto('ready');
     } catch { setPhoto('error'); }
@@ -723,6 +724,18 @@ export default function SpacePage({ camera, motion, selectCamera, companyPlace, 
   useEffect(() => {
     scene.current?.sync(displayLayout, active?.id ?? null, mode, snap, placing);
   }, [displayLayout, active?.id, mode, snap, placing, ready, rendererGeneration]);
+  // The office is interactive while its GLB loads. Apply a static camera once
+  // after sync(), never again on asset readiness over a user's new heading.
+  // Walking and drone snapshots still wait for the room's collision data.
+  useEffect(() => {
+    if (!ready || !company || companyPlace === 'tour') return;
+    const session = restoredSession.current;
+    if (session?.navigation === 'orbit' && scene.current?.restorePlayerSnapshot?.(session)) {
+      restoredSession.current = null;
+      return;
+    }
+    if (companyPlace) scene.current?.view(companyViews[companyPlace], true);
+  }, [ready, rendererGeneration, company, companyPlace]);
   useEffect(() => {
     if (!ready) return;
     scene.current?.setTravelControls?.(controls);
@@ -763,9 +776,7 @@ export default function SpacePage({ camera, motion, selectCamera, companyPlace, 
         scene.current?.startCompanyTour(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
         return;
       }
-      const view = companyViews[companyPlace];
-      setLocalView(view);
-      scene.current?.view(view, true);
+      setLocalView(companyViews[companyPlace]);
       return;
     }
     if (!camera || !landing.current) return;
@@ -993,6 +1004,9 @@ export default function SpacePage({ camera, motion, selectCamera, companyPlace, 
   const destinations = room === 'company'
     ? [
       { value: 'interior' as const, label: tr({ zh: '办公室 406', en: 'Office 406' }) },
+      { value: 'studio407' as const, label: tr({ zh: '办公室 407', en: 'Office 407' }) },
+      { value: 'window406' as const, label: tr({ zh: '406 窗景', en: 'View from 406' }) },
+      { value: 'corner406' as const, label: tr({ zh: '转角江景', en: 'River view' }) },
       { value: 'workstation' as const, label: tr({ zh: '窗边工位', en: 'Window desk' }) },
       { value: 'study' as const, label: tr({ zh: '公共休息区', en: 'Shared lounge' }) },
       { value: 'courtyard' as const, label: tr({ zh: '电话亭', en: 'Phone booths' }) },
@@ -1044,6 +1058,17 @@ export default function SpacePage({ camera, motion, selectCamera, companyPlace, 
       onClick={()=>goToView(item.value)} disabled={!sceneReady}/>)}</div>
     {company && <Shortcut icon={<Play/>} label={tr({zh:'按实拍路线参观',en:'Follow the filmed route'})}
       onClick={startCompanyTour} disabled={!sceneReady}/>}
+    {company && <div className="space-company-address">
+      <h3>{tr({zh:'办公地址', en:'Office address'})}</h3>
+      <address>
+        <span>{tr(address.district)} {tr(address.street)}</span>
+        <span>{tr(address.campus)} {address.zone}{tr({zh:'区',en:' Zone'})}</span>
+        <span>{tr({zh:`${address.building} 栋 ${address.floor} 楼 ${address.office} 室`,
+          en:`Building ${address.building}, Floor ${address.floor}, Room ${address.office}`})}</span>
+      </address>
+      <Shortcut icon={<MapPin/>} label={tr({zh:'在上海场景中查看园区',en:'View campus in Shanghai'})}
+        onClick={()=>chooseCityCamera('alibabaX')}/>
+    </div>}
   </section>;
   const shortcuts = <span id="space-instructions">{vessel ? <ShipHelp/> : ride ? <RideHelp bike={navigation==='bike'} motorcycle={navigation==='motorcycle'} /> : navigation === 'drone' ? <>
     {city && tr({zh:'空格开始低空航拍或悬停。',en:'Space starts the flyby or hovers. '})}
@@ -1060,7 +1085,8 @@ export default function SpacePage({ camera, motion, selectCamera, companyPlace, 
       ? tr({zh:'拖动魔方表面转层，也可点击转动按钮。',en:'Drag a puzzle face or use the move buttons to turn a layer. '})
       : tr({zh:'选中后可拖动魔方。',en:'Select a cube and drag to move it. '})}
     {active ? tr({zh:'方向键移动选中的魔方，鼠标拖动空白处环绕。',en:'Arrow keys move the selected cube. Drag empty space with the mouse to orbit. '})
-      : tr({zh:'用方向键或鼠标拖动空白处环绕。',en:'Use the arrow keys or drag empty space with the mouse to orbit. '})}
+      : company ? tr({zh:'方向键原地环视，WASD 步行，鼠标拖动空白处环绕。',en:'Use the arrow keys to look around, WASD to walk and drag empty space to orbit. '})
+      : tr({zh:'方向键原地环视，鼠标拖动空白处环绕。',en:'Use the arrow keys to look around in place. Drag empty space to orbit. '})}
     {tr({zh:'滑动平移，双指捏合或张开缩放。',en:'Swipe to pan and pinch to zoom.'})}
   </>}</span>;
   const panelContent = () => {

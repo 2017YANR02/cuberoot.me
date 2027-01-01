@@ -7,7 +7,7 @@ from mathutils import Vector
 
 CAMERAS = Path(__file__).resolve().parents[3] / 'core/packages/client/app/[lang]/space/space-room-cameras.json'
 CITY_CAMERAS = CAMERAS.with_name('space-shanghai-cameras.json')
-NAMES = {'workstation': '406 workstation', 'pantry': 'X5 pantry', 'salon': 'X5 lounge', 'interior': 'Living room', 'study': 'Study', 'bedroom': 'Bedroom', 'bathroom': 'Bathroom',
+NAMES = {'studio407': '407 studio', 'window406': '406 window', 'corner406': '406 corner', 'workstation': '406 workstation', 'pantry': 'X5 pantry', 'salon': 'X5 lounge', 'interior': 'Living room', 'study': 'Study', 'bedroom': 'Bedroom', 'bathroom': 'Bathroom',
          'courtyard': 'Courtyard', 'garage': 'Garage', 'cinema': 'Cinema', 'gym': 'Gym'}
 
 

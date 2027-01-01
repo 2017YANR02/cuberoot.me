@@ -3,9 +3,13 @@ import { removeCollinearCaps, wordmark, type Face, type Plan } from './space-sha
 import type { Members } from './space-shanghai-tower-members';
 import { west, type Tailong } from './space-shanghai-pudong-tailong-kit';
 
+type SignKit = Pick<Tailong, 'g' | 'font'> & {
+  m: Pick<Tailong['m'], 'white' | 'ink' | 'orange' | 'yellow'>;
+};
+
 // The upper swash and tail are separate pieces of the illuminated channel
 // sign. Coordinates are fractions of its front elevation, from the top left.
-function relief(k: Tailong, f: Face, m: Members, u: number, y: number, d: number,
+function relief(k: SignKit, f: Face, m: Members, u: number, y: number, d: number,
   w: number, h: number, depth: number, points: Plan, hole?: Plan) {
   const contour = (path:Plan) => path.map(([x,v]) => new THREE.Vector2((x/100-.5)*w,(.5-v/100)*h));
   const shape = new THREE.Shape(contour(points));
@@ -19,7 +23,7 @@ function relief(k: Tailong, f: Face, m: Members, u: number, y: number, d: number
 
 // The shared subset has 泰, 银 and 行. Build 隆 here from its three groups
 // of strokes, leaving the original typeface and its advances untouched.
-function longCharacter(k: Tailong, f: Face, m: Members, u: number, y: number, d: number,
+function longCharacter(k: SignKit, f: Face, m: Members, u: number, y: number, d: number,
   w: number, h: number, depth: number) {
   const stroke = (p:Plan, hole?:Plan) => relief(k,f,m,u,y,d,w,h,depth,p,hole);
   stroke([[1,4],[29,4],[29,11],[21,37],[27,46],[30,56],[30,66],[28,72],[23,76],
@@ -33,7 +37,7 @@ function longCharacter(k: Tailong, f: Face, m: Members, u: number, y: number, d:
     [93,59],[93,66],[70,66],[70,74],[90,74],[90,81],[70,81],[70,90],[98,90],[98,97],[27,97]]);
 }
 
-function bankName(k: Tailong, f: Face, u: number, y: number, d: number, scale: number, onRoof: boolean) {
+export function bankName(k: SignKit, f: Face, u: number, y: number, d: number, scale: number, onRoof: boolean) {
   const { m, g, font } = k, ink = onRoof ? m.white : m.ink;
   const h = 3.79 * scale, w = 5.35 * scale, depth = .19 * scale;
   for (const [i, ch] of [...'泰隆银行'].entries()) {

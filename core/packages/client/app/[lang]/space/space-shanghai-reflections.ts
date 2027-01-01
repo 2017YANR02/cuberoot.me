@@ -218,8 +218,14 @@ const crystalEntranceX = new Map([
   ['way/862246964', -1], ['way/862246966', 1], ['way/862246965', -1],
 ]);
 
-// The fixed facade probes cover the central districts. A driving mirror
-// has already limited its input to a neighbourhood around the vehicle.
+// Include the southern waterfront and Huabin in the fixed probe bake.
+// A driving mirror already bounds its input around the vehicle.
+function nearBuildings(x: number, z: number) {
+  return (x >= -3050 && x <= 2850 && z >= -1400 && z <= 4840)
+    || (x >= -2500 && x <= 1500 && z > 4840 && z <= 7500)
+    || (x >= -5780 && x <= -4360 && z >= 11650 && z <= 13000);
+}
+
 export function edges(polygons: ShanghaiPolygon[], scope: 'facade' | 'vehicle' = 'facade') {
   const result: Edge[] = [];
   for (const p of polygons) {
@@ -227,7 +233,7 @@ export function edges(polygons: ShanghaiPolygon[], scope: 'facade' | 'vehicle' =
     const height = roofHeight(p);
     const [px, pz] = p.points[0];
     if (!(height > 0)) continue;
-    const outside = scope === 'facade' && (px < -3050 || px > 2850 || pz < -1400 || pz > 4840);
+    const outside = scope === 'facade' && !nearBuildings(px, pz);
     const entranceX = scope === 'facade' ? crystalEntranceX.get(p.id) : undefined;
     if ((height < 9 || (outside && !entranceX)) && !correction.has(p.id)) continue;
     let area = 0;
@@ -251,35 +257,58 @@ export function edges(polygons: ShanghaiPolygon[], scope: 'facade' | 'vehicle' =
   return result;
 }
 
+// XZ origin, texel size and texture rectangle. Generate the sampling
+// transform from exactly the same registration as the ground render.
+const groundRegions = [
+  { x: -1874, z: 58, metres: 2, left: 0, top: 0, width: 1536, height: 1536 },
+  { x: -2520, z: 2770, metres: 8, left: 1536, top: 0, width: 512, height: 1024 },
+  { x: -5560, z: 11820, metres: 2, left: 1536, top: 1024, width: 512, height: 512 },
+];
+const groundUv = groundRegions.map(({ x, z, metres, left, top, width, height }) =>
+  `coords = (hit - vec2(${x}., ${z}.)) / vec2(${width * metres}., ${height * metres}.);
+   atlasUv = (vec2(${left}., ${top}.) + clamp(coords, .002, .998) * vec2(${width}., ${height}.)) / vec2(2048., 1536.);`);
+
 // A coarse plan is enough for the diffuse ground reflection. Sample it at
 // the intersection of the reflected ray with the street level. The same
 // small mipmapped map is shared by all glass, regardless of probe count.
 function groundPlan(polygons: ShanghaiPolygon[], roads: ShanghaiRoad[]) {
   const paper = document.createElement('canvas');
-  paper.width = paper.height = 1536;
+  // Glass with different anchors may share a draw call. Keep a single
+  // texture and the original central district at 2 metres per texel.
+  paper.width = 2048;
+  paper.height = 1536;
   const ctx = paper.getContext('2d', { alpha: false })!;
   ctx.fillStyle = '#891400';
-  ctx.fillRect(0, 0, 1536, 1536);
-  ctx.setTransform(.5, 0, 0, .5, 937, -29);
+  ctx.fillRect(0, 0, paper.width, paper.height);
   function path(points: Point[]) {
     ctx.moveTo(...points[0]);
     for (let i = 1; i < points.length; i++) ctx.lineTo(...points[i]);
   }
-  // Red stores ground brightness, green road light and blue water coverage.
-  for (const p of polygons) {
-    if (!p.points.some(([x,z]) => x > -1920 && x < 1240 && z > 24 && z < 3170)) continue;
-    ctx.beginPath(); path(p.points); ctx.closePath();
-    for (const hole of p.holes ?? []) { path(hole); ctx.closePath(); }
-    ctx.fillStyle = p.kind === 'green' ? '#491000' : p.kind === 'water' ? '#be02ff' : '#741a00';
-    ctx.fill('evenodd');
-  }
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#49bb00';
-  for (const r of roads) {
-    if (r.width < 3 || !r.points.some(([x,z]) => x > -1920 && x < 1240 && z > 24 && z < 3170)) continue;
-    ctx.beginPath(); path(r.points);
-    ctx.lineWidth = r.width;
-    ctx.stroke();
+  for (const { left, top, width, height, metres, x, z } of groundRegions) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top, width, height);
+    ctx.clip();
+    ctx.setTransform(1 / metres, 0, 0, 1 / metres, left - x / metres, top - z / metres);
+    const endX = x + width * metres + 48, endZ = z + height * metres + 48;
+    const inside = ([u,v]: Point) => u > x - 48 && u < endX && v > z - 48 && v < endZ;
+    // Red stores ground brightness, green road light and blue water coverage.
+    for (const p of polygons) {
+      if (!p.points.some(inside)) continue;
+      ctx.beginPath(); path(p.points); ctx.closePath();
+      for (const hole of p.holes ?? []) { path(hole); ctx.closePath(); }
+      ctx.fillStyle = p.kind === 'green' ? '#491000' : p.kind === 'water' ? '#be02ff' : '#741a00';
+      ctx.fill('evenodd');
+    }
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#49bb00';
+    for (const r of roads) {
+      if (r.width < 3 || !r.points.some(inside)) continue;
+      ctx.beginPath(); path(r.points);
+      ctx.lineWidth = r.width;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   const result = new THREE.CanvasTexture(paper);
   result.name = 'Shanghai reflected ground';
@@ -462,12 +491,20 @@ export const skylineShader = /* glsl */ `
     float rise=reflected.y/ground;
     float pixel=max(.0001,length(fwidth(reflected)));
     float range=(pdPoint.y+.65)/max(-rise,.001);
-    vec2 coords=(pdPoint.xz+ray*range+vec2(1874.,-58.))/3072.;
-    vec3 site=texture2D(pdGround,coords).rgb;
+    vec2 hit=pdPoint.xz+ray*range;
+    vec2 coords, atlasUv;
+    if (pdAnchor.y>11500. && pdAnchor.x < -4200.) {
+      ${groundUv[2]}
+    } else if (pdAnchor.y>3000.) {
+      ${groundUv[1]}
+    } else {
+      ${groundUv[0]}
+    }
+    vec3 site=texture2D(pdGround,atlasUv).rgb;
     vec2 edge=min(coords,1.-coords);
     float visible=smoothstep(.0,.05,min(edge.x,edge.y));
     float streetFade=(1.-smoothstep(1800.,3200.,range))*(1.-smoothstep(-.065,.0,rise));
-    vec3 groundColour=vec3(.34+visible*(.52*site.r-.026*site.b),site.g*.38,.84*streetFade);
+    vec3 groundColour=vec3(.34+visible*(.52*site.r-.026*site.b),visible*site.g*.38,.84*streetFade);
     vec3 result=groundColour;
     vec4 remote=pdBand(rel,ray,rise,1270.,3.,pixel);
     vec4 district=pdBand(rel,ray,rise,507.,2.,pixel);

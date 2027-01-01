@@ -1,3 +1,6 @@
+import { withLuochengWest, luochengWestKey } from './space-shanghai-huabin-longchuan-luocheng-road';
+import { huabinGardenZhonghengKey, huabinGardenZhonghengFootprints, huabinGardenZhonghengPaving } from './space-shanghai-huabin-garden-zhongheng-plan';
+import { bindPingfuNorth, pingfuRoads, pingfuNorthKey, pingfuParkingKey, pingfuVehicles, westWall } from './space-shanghai-huabin-pingfu-road-plan';
 import { gridFilter } from './space-shanghai-grid-filter';
 import { portDisplay, portScreenKey } from './space-shanghai-media-port-display';
 import { mediaPortStone, portStoneKey, portOakKey } from './space-shanghai-media-port-light';
@@ -30,6 +33,59 @@ import { HuangpuSurface } from './space-shanghai-wave-surface';
 import { BRIDGE_LIGHTS, DEFAULT_BRIDGE_LIGHT, type BridgeLight, type RiverColor, type Vec3, type Weather } from './space-state';
 import { createShanghaiBridges, createShanghaiRoads, shanghaiRoadElevations, type ShanghaiRoad } from './space-shanghai-bridges';
 import { ShanghaiTerrain, WATER_LEVEL } from './space-shanghai-terrain';
+import { huabinConservatoryPaving } from './space-shanghai-huabin-conservatory-plan';
+import { huabinYingtaiPaving } from './space-shanghai-huabin-homes-yt-court-plan';
+import { huabinCampusPaving } from './space-shanghai-huabin-campus-plan';
+import { huabinBaisePaving } from './space-shanghai-huabin-garden-baise-plan';
+import { huabinShangzhongTowerPaving } from './space-shanghai-huabin-garden-portal-plan';
+import { huabinAvenuePaving } from './space-shanghai-huabin-street-avenue-plan';
+import { huabinSpanPaving } from './space-shanghai-huabin-street-span-plan';
+import { huabinShangzhongPaving } from './space-shanghai-huabin-garden-shangzhong-plan';
+import { guchengLevels, paveGuchengGate } from './space-shanghai-banks31-shiliupu-gucheng-bridge-plan';
+import { danfengKey, danfengSpans, bindDanfengGround } from './space-shanghai-banks31-shiliupu-gucheng-plan';
+import { jingmiBuildings, jingmiParcel, jingmiPaving, jingmiPiers, jingmiSpans } from './space-shanghai-banks31-shiliupu-jingmi-plan';
+import { galleryFeet, gallerySpans, gladeFeet } from './space-shanghai-botanic-gallery-plan';
+import { huabinGardenEastFootprints, huabinGardenEastPaving } from './space-shanghai-huabin-garden-east-plan';
+import { huabinGardenTerraceFootprints, huabinGardenTerracePaving } from './space-shanghai-huabin-garden-terrace-plan';
+import { huabinGardenRails, huabinGardenRailsKey, huabinGardenShorePaving, huabinWaterfrontRails } from './space-shanghai-huabin-garden-shore-plan';
+import { longchuanFootKey, longchuanFootSpans } from './space-shanghai-huabin-longchuan-foot-plan';
+import { huabinGardenQuayKey, huabinGardenQuayCeilings, huabinGardenQuayObstacles, huabinGardenQuayPaving } from './space-shanghai-huabin-garden-quay-plan';
+import { huabinGardenWestFootprints, huabinGardenWestPaving } from './space-shanghai-huabin-garden-west-plan';
+import { northWaters, paveNorthPark, shellLots } from './space-shanghai-botanic-north-plan';
+import { gardenTrunks } from './space-shanghai-botanic-plan';
+import { huabinNeighborPaving } from './space-shanghai-huabin-neighbors-plan';
+import { huabinCourtPaving } from './space-shanghai-huabin-garden-plan';
+import { huabinLongchuanLots, huabinLongchuanWaters } from './space-shanghai-huabin-longchuan-shells-plan';
+import { nanpuRaised } from './space-shanghai-banks31-nanmatou-grade';
+import { replaceNanpuNorth } from './space-shanghai-banks31-nanmatou-replace';
+import { longchuanReplacements } from './space-shanghai-longchuan-verges';
+import { retireLongwuStrips } from './space-shanghai-longwu-verges';
+import { bindNanmatouGround, bindNanmatouPaving, nanmatouNanzhanRails } from './space-shanghai-banks31-nanmatou-plan';
+import { applyLaobaiduCollision } from './space-shanghai-banks31-laobaidu-plan';
+import { expoDeckKeys, expoPierFeet } from './space-shanghai-banks31-jiangnan-deck-plan';
+import { expoSpans } from './space-shanghai-banks31-jiangnan-deck-paths';
+import { bindJiangnanBanks, bindJiangnanGround } from './space-shanghai-banks31-jiangnan-plan';
+import { haixiYardKey, haixiYardSolids } from './space-shanghai-banks31-haichao-yard-plan';
+import { fitHaichaoGround } from './space-shanghai-banks31-haichao-plan';
+import { bindDongjiaduPassages } from './space-shanghai-banks31-dongjiadu-plan';
+import { huabinSpannedWater, huabinEastWater, huabinEastBankFootprints, huabinEastBankPaving } from './space-shanghai-huabin-street-bank-plan';
+import { huabinLongwuPaving } from './space-shanghai-huabin-street-longwu-plan';
+import { cornerGround, cornerKey, cornerYard } from './space-shanghai-baise-corner-plan';
+import { bindRenminLaneGround } from './space-shanghai-banks31-shiliupu-renmin-lane-plan';
+import { bindKangjiaGround } from './space-shanghai-banks31-shiliupu-kangjia-plan';
+import { laoqingyunKey, jinglaoCeilings } from './space-shanghai-banks31-shiliupu-laoqingyun-plan';
+import { arcadeKey as danfengArcadeKey, bindDanfengLaneGround, danfengLaneCeilings } from './space-shanghai-banks31-shiliupu-danfeng-lane-plan';
+import { bindGuchengWestGround } from './space-shanghai-banks31-shiliupu-gucheng-west-plan';
+import { bindQianyeGround } from './space-shanghai-banks31-shiliupu-qianye-plan';
+import { baiseBuildings, paveAprons } from './space-shanghai-baise-arcade-plan';
+import { baiseFrontage, paveBaise } from './space-shanghai-baise-west-plan';
+import { baiseWestKey, longchuanActive, withLongchuanRoads } from './space-shanghai-huabin-longchuan-roads';
+import { retireLongtengCanopies } from './space-shanghai-huabin-street-shore-retire';
+import { longchuanSpanKey } from './space-shanghai-huabin-longchuan-span-plan';
+import { huabinLongchuanFootprints, huabinLongchuanPaving, longchuanStreets } from './space-shanghai-huabin-longchuan-plan';
+import { huabinBotanyPaving, huabinBotanyElevations, huabinBotanyWestWaters } from './space-shanghai-huabin-botany-plan';
+import { huabinPaving } from './space-shanghai-huabin-paving';
+import { huabinTerrain, huabinWater } from './space-shanghai-huabin-plan';
 import { ShanghaiFlightMeshes } from './space-shanghai-flight-meshes';
 import { shanghaiShape as shape, type ShanghaiPolygon as Polygon } from './space-shanghai-geometry';
 import { createShanghaiArchitecture, setShanghaiClockTime, SHANGHAI_ARCHITECTURE_IDS, applyPeaceWash } from './space-shanghai-architecture';
@@ -92,6 +148,8 @@ type Road = ShanghaiRoad;
 export type ShanghaiData = { version: number; origin: Point; river: Point[]; polygons: Polygon[]; roads: Road[] };
 export const SHANGHAI_VIEWS = shanghaiCameras as { [K in keyof typeof shanghaiCameras]: {
   zh: string; en: string; camera: Vec3; target: Vec3; near?: number; shadowSpan?: number; shiftY?: number; inside?: boolean; fov?: number; mobileFov?: number; tour?: 'waibaidu';
+  /** Measured clear radius in metres at this exact aerial eye. */
+  clearRadius?: number;
   /** Exact site keys for a walkable room and its connected approaches. */
   walkSites?: string[];
   /** Keep this facade in full detail for its long-distance portrait. */
@@ -100,7 +158,7 @@ export const SHANGHAI_VIEWS = shanghaiCameras as { [K in keyof typeof shanghaiCa
 export type ShanghaiView = keyof typeof SHANGHAI_VIEWS;
 
 // One version for bootstrap, progressive and Blender frontage loading.
-const signFontUrl = '/assets/space/shanghai-v1/sign-font.json?v=6048759fdf8e';
+const signFontUrl = '/assets/space/shanghai-v1/sign-font.json?v=68982e890f91';
 
 export function validateShanghaiData(raw: unknown): asserts raw is ShanghaiData {
   const d = raw as ShanghaiData;
@@ -158,6 +216,7 @@ export class ShanghaiScene {
   private traffic?: ShanghaiTraffic;
   readonly blockedByTraffic=(vehicle:TrafficObstacle,from?:THREE.Vector3,fromYaw?:number)=>this.traffic?.blocked(vehicle,from,fromYaw)??false;
   private banks: Polygon[] = [];
+  private inlets: THREE.Shape[] = [];
   private night = { value: 0 };
   private creekGate = new CreekGate();
   private bridgeLight = {
@@ -211,6 +270,15 @@ export class ShanghaiScene {
     });
   }
 
+  // Branch cards added at street level use the same shaded atlas as the
+  // Blender tiles. Binding the cutout alone leaves the tree nearly black.
+  private bindRiverFinish(m: THREE.MeshStandardMaterial, key: string) {
+    if (key !== LEAF_KEY) return this.bindWestBund(m,key);
+    if (!m.userData.spaceIllumination) this.material(m.color.getHex(), m.metalness, m.roughness, 0, m, true);
+    packedFoliage(m);
+    this.bindBranches(m);
+  }
+
   private bindWestBund(m: THREE.MeshStandardMaterial, key: string) {
     // Even steel with zero authored emission uses cityNight for light
     // reflected from the street. Keep the uniform layout identical across
@@ -261,7 +329,7 @@ export class ShanghaiScene {
       shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncityPosition=(modelMatrix*vec4(position,1.)).xyz; cityNormal=normalize(mat3(modelMatrix)*normal); cityUV=uv; cityBuilding='+(distant?'vec3(uv,-.65);':'buildingData;'));
       shader.fragmentShader = gridFilter + 'varying vec3 cityBuilding,cityPosition,cityNormal; varying vec2 cityUV; uniform float cityNight; uniform sampler2D cityWindows;\n' + shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>',
-        '#include <color_fragment>\n'+districtWindows(glass,tower));
+        '#include <color_fragment>\n'+districtWindows(glass,tower,distant));
       shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.29,windowMask*(1.-frames));
       `);
@@ -302,14 +370,134 @@ export class ShanghaiScene {
       // building the road index synchronously on the main thread.
       if (streamed) await Promise.resolve();
       signal.throwIfAborted();
-      const heights = shanghaiRoadElevations(data.roads);
-      this.streets = bundRoads(data.roads,heights);
-      this.terrain = new ShanghaiTerrain(data.roads,heights,data.polygons);
-      // Prebuild the survey before input. Verified arcade and paving details
-      // update their own cells when the waterfront geometry arrives.
-      this.terrain.prepareCollisionIndex();
-      this.sailing.terrain = this.terrain;
-      registerVesselRoute(this.terrain, data.river);
+      const baseRoadCount = data.roads.length;
+      // Only change the solids after the matching group is known to exist.
+      // A rejected increment retains the base city's visual and collision map.
+      const prepareGround=(keys: ReadonlySet<string>,north:Polygon[]=[])=>{
+        const hasStreet = keys.has(longchuanSpanKey) && longchuanStreets.every(s => keys.has(s.key));
+        const west = keys.has(baiseWestKey);
+        if (hasStreet) data.roads = withLongchuanRoads(data.roads, west);
+        const longchuan = hasStreet && longchuanActive(data.roads, west);
+        const heights = shanghaiRoadElevations(data.roads);
+        this.streets = bundRoads(data.roads,heights);
+        const houses=['huabinTowers','huabinNorth','huabinSlabs'].every(key=>keys.has(key));
+        const quay=keys.has(huabinGardenQuayKey);
+        const canal=keys.has('huabinChunshengang') ? huabinWater(data.roads, quay) : undefined;
+        const ground=houses ? huabinTerrain(data.polygons,keys) : data.polygons.slice();
+        ground.push(...north);
+        const inlets = canal ? [canal] : [];
+        if (keys.has('huabinEastBank')) {
+          inlets.push(keys.has('huabinChunshenSpan') ? huabinSpannedWater : huabinEastWater);
+          ground.push(...huabinEastBankFootprints);
+        }
+        if (keys.has('huabinBotanicLake')) inlets.push(...northWaters);
+        if (keys.has(longchuanSpanKey)) inlets.push(...huabinLongchuanWaters);
+        if (keys.has('huabinBotanyWestBank')) inlets.push(...huabinBotanyWestWaters);
+        if (keys.has('huabinBotanicShells')) ground.push(...shellLots);
+        // Only activate the upper layer when its geometry is available.
+        // Keep independent gardens traversable even in a partial export.
+        const raisedPaths=[];
+        if (keys.has('huabinBotanicGallery')) {
+          ground.push(...galleryFeet);
+          raisedPaths.push(...gallerySpans);
+        }
+        if (expoDeckKeys.every(key => keys.has(key))) {
+          ground.push(...expoPierFeet);
+          raisedPaths.push(...expoSpans);
+        }
+        if (keys.has(jingmiParcel)) {
+          ground.push(...jingmiBuildings, ...jingmiPiers);
+          raisedPaths.push(...jingmiSpans);
+        }
+        bindQianyeGround(ground, keys);
+        bindGuchengWestGround(ground, keys);
+        bindKangjiaGround(ground, keys);
+        if (keys.has(laoqingyunKey)) raisedPaths.push(...jinglaoCeilings);
+        bindDanfengLaneGround(ground, keys);
+        bindRenminLaneGround(ground, keys);
+        if (longchuan && keys.has(longchuanFootKey)) raisedPaths.push(...longchuanFootSpans);
+        if (keys.has(danfengArcadeKey)) raisedPaths.push(...danfengLaneCeilings);
+        bindDanfengGround(ground, keys);
+        if (keys.has(danfengKey)) {
+          raisedPaths.push(...danfengSpans);
+        }
+        if (longchuan) ground.push(...huabinLongchuanFootprints(keys), ...huabinLongchuanLots(keys), ...baiseFrontage(keys), ...baiseBuildings(keys), ...cornerGround(keys));
+        if (keys.has('huabinBotanicGlade')) ground.push(...gladeFeet);
+        if (keys.has('huabinGardenEast')) ground.push(...huabinGardenEastFootprints);
+        if (keys.has('huabinGardenTerrace')) ground.push(...huabinGardenTerraceFootprints);
+        if (keys.has('huabinGardenWest')) ground.push(...huabinGardenWestFootprints);
+        if (quay) {
+          ground.push(...huabinGardenQuayObstacles(Boolean(canal)));
+          raisedPaths.push(...huabinGardenQuayCeilings);
+        }
+        ground.push(...inlets);
+        this.banks.push(...inlets);
+        this.inlets=inlets.map(p=>shape(p));
+        if (keys.has('pumingWind')) ground.push({ id:'pumingWindNorth',kind:'building',height:24,
+          points:[[785.6,4712.2],[818.7,4721.9],[812.4,4744],[779.3,4734.4],[785.6,4712.2]] });
+        gardenTrunks(ground, data.polygons, data.roads, keys);
+        applyLaobaiduCollision(ground, keys);
+        if (keys.has(huabinGardenZhonghengKey)) ground.push(...huabinGardenZhonghengFootprints);
+        if (keys.has(pingfuNorthKey)) ground.push(westWall);
+        if (keys.has(pingfuParkingKey)) ground.push(...pingfuVehicles);
+        if (keys.has(haixiYardKey)) ground.push(...haixiYardSolids);
+        const haixiSteps=fitHaichaoGround(ground, keys);
+        bindNanmatouGround(ground, keys);
+        bindJiangnanGround(ground, keys);
+        const parkLevels = huabinBotanyElevations(data.roads, heights, keys);
+        const pavedRoads = quay && keys.has(pingfuNorthKey) ? pingfuRoads(data.roads) : [];
+        if (longchuan && keys.has(luochengWestKey)) {
+          for (const road of withLuochengWest(data.roads).slice(data.roads.length)) {
+            pavedRoads.push({road, heights:road.points.map(()=>-.64)});
+          }
+        }
+        this.terrain = new ShanghaiTerrain(data.roads, guchengLevels(data.roads, parkLevels, keys), ground, raisedPaths, pavedRoads);
+        for(const step of haixiSteps) this.terrain.addPaving(step.points,()=>step.y-.65);
+        paveGuchengGate(this.terrain, keys);
+        if (keys.has(jingmiParcel)) this.terrain.addPaving(jingmiPaving.points, () => jingmiPaving.y);
+        if (houses && keys.has('huabinGate') && keys.has('huabinStreet') && keys.has('huabinGardenLandscape')) {
+          huabinPaving(this.terrain);
+        }
+        if (keys.has('huabinLongwuRoad')) huabinLongwuPaving(this.terrain);
+        if (keys.has('huabinEastBank')) huabinEastBankPaving(this.terrain);
+        if (keys.has('huabinGardenCourts')) huabinCourtPaving(this.terrain);
+        if (keys.has('huabinGardenEast')) huabinGardenEastPaving(this.terrain);
+        if (keys.has('huabinGardenTerrace')) huabinGardenTerracePaving(this.terrain);
+        if (keys.has('huabinGardenLandscape')) {
+          huabinGardenShorePaving(this.terrain, data.roads);
+          this.terrain.addLowRails(huabinWaterfrontRails(data.roads));
+        }
+        if (keys.has(huabinGardenRailsKey)) this.terrain.addLowRails(huabinGardenRails(data.roads));
+        if (keys.has('huabinGardenWest')) huabinGardenWestPaving(this.terrain);
+        if (keys.has(huabinGardenZhonghengKey)) huabinGardenZhonghengPaving(this.terrain);
+        if (keys.has(pingfuNorthKey)) bindPingfuNorth(this.terrain);
+        if (quay) huabinGardenQuayPaving(this.terrain, Boolean(canal));
+        if (keys.has('huabinConservatory') || keys.has('huabinConservatoryII')) huabinConservatoryPaving(this.terrain, keys);
+        huabinCampusPaving(this.terrain, keys);
+        huabinYingtaiPaving(this.terrain, keys);
+        huabinBotanyPaving(this.terrain, keys);
+        if (longchuan) {
+          huabinLongchuanPaving(this.terrain, keys);
+          paveBaise(this.terrain, keys);
+          paveAprons(this.terrain, keys);
+          if (keys.has(cornerKey)) this.terrain.addPaving(cornerYard, () => -.523);
+        }
+        if (keys.has('huabinBotanicLake')) paveNorthPark(this.terrain);
+        if (keys.has('huabinBaiseField')) huabinBaisePaving(this.terrain);
+        if (keys.has('huabinShangzhong')) huabinShangzhongPaving(this.terrain);
+        if (keys.has('huabinShangzhongTower')) huabinShangzhongTowerPaving(this.terrain);
+        if (keys.has('huabinChunshenSpan')) huabinSpanPaving(this.terrain);
+        huabinAvenuePaving(this.terrain,keys);
+        if (houses) huabinNeighborPaving(this.terrain, keys);
+        bindDongjiaduPassages(this.terrain, ground, keys);
+        bindJiangnanBanks(this.terrain, keys);
+        bindNanmatouPaving(this.terrain, keys);
+        this.terrain.addLowRails(nanmatouNanzhanRails(keys,data.roads));
+        this.terrain.prepareCollisionIndex();
+        this.sailing.terrain = this.terrain;
+        registerVesselRoute(this.terrain, data.river);
+        return longchuan ? longchuanReplacements(keys) : undefined;
+      };
       if (this.disposed) return;
       this.route = HuangpuSailing.route(data.river);
       this.banks = data.polygons.filter(p => p.kind === 'water' || p.kind === 'green');
@@ -319,6 +507,24 @@ export class ShanghaiScene {
         const details = this.loadRiverDetails();
         const pack = await streamed;
         if (pack) {
+          const keys = new Set<string>();
+          pack.scene.traverse(node=>{
+            const key=node.userData.spaceBundSite??node.userData.spacePudongSite;
+            if (key) keys.add(key);
+          });
+          const north=replaceNanpuNorth(pack.scene,data.roads,keys);
+          data.roads=north.roads;
+          const replaceLegacy = prepareGround(keys,north.columns);
+          if (keys.has('huabinLongwuTrees') || replaceLegacy) pack.scene.traverse(node => {
+            if (!(node instanceof THREE.Mesh)) return;
+            const role = node.material.userData?.spaceShaderKey;
+            if (role === HORIZON+'canopy' && keys.has('huabinLongwuTrees')) retireLongwuStrips(node.geometry);
+            replaceLegacy?.(node.geometry, role);
+          });
+          retireLongtengCanopies(pack.scene, keys);
+          if (data.roads.length > baseRoadCount) {
+            this.root.add(createShanghaiRoads(data.roads, this.material.bind(this), undefined, false, this.roadLights, baseRoadCount));
+          }
           this.root.userData.spaceRevision = pack.revision;
           this.root.userData.spaceExport = pack.source;
           await this.loadBlender(data, pack, details);
@@ -328,16 +534,19 @@ export class ShanghaiScene {
       }
       // Never translate a transient stream failure into a multi-gigabyte
       // authoring download. The bundled city uses the same cameras and terrain.
-      if (!this.streaming && this.source === 'blender') { await this.loadBlender(data); return; }
+      if (!this.streaming && this.source === 'blender') { prepareGround(new Set()); await this.loadBlender(data); return; }
       this.root.userData.spaceSource = 'bootstrap';
-      const [horizon, preview, fontResponse] = bootstrap ?? await fallback();
+      const [horizon, districts, fontResponse] = bootstrap ?? await fallback();
+      const preview=districts?.filter(s=>!nanpuRaised(s.key));
       if (this.disposed) return;
       // Coverage travels with the preview. The foreground only needs to load
       // the modelling catalogue itself on the non-worker fallback path.
-      const generators = preview ? [] : (await import('./space-shanghai-lujiazui')).lujiazuiSites(data.polygons, data.roads);
+      const generators = preview ? [] : (await import('./space-shanghai-lujiazui')).lujiazuiSites(data.polygons, data.roads)
+        .filter(s=>!nanpuRaised(s.key));
       if (this.disposed) return;
       const sites = preview ?? generators;
       const keys = new Set(sites.map(site => site.key));
+      const replaceLegacy = prepareGround(keys);
       if (!fontResponse.ok) throw new Error(`Bund sign font HTTP ${fontResponse.status}`);
       const fontData = await fontResponse.json();
       if (this.disposed) return;
@@ -359,6 +568,8 @@ export class ShanghaiScene {
       this.root.add(distant);
       for (const mesh of distant.children) if (mesh instanceof THREE.Mesh) {
         const role = mesh.material.userData.spaceShaderKey;
+        replaceLegacy?.(mesh.geometry, role);
+        if (role === HORIZON+'canopy' && keys.has('huabinLongwuTrees')) retireLongwuStrips(mesh.geometry);
         if (role === HORIZON+'glass' || role === HORIZON+'wall') {
           this.facade(mesh.material.color.getHex(), role === HORIZON+'glass', false, mesh.material, true);
         } else if (role === HORIZON+'roof') bindDistrictRoof(mesh.material);
@@ -420,7 +631,7 @@ export class ShanghaiScene {
       this.textures.add(normals);
       const channels = distant.children.find(o => o instanceof THREE.Mesh && riverExtension(o));
       if (!(channels instanceof THREE.Mesh)) throw new Error('Missing outer river');
-      this.makeWater(extendRiver(new THREE.ShapeGeometry(waters), channels), normals); this.makeLandmarks(this.material(0xadb7b6, .58, .3));
+      this.makeWater(extendRiver(new THREE.ShapeGeometry(waters), channels, this.inlets), normals); this.makeLandmarks(this.material(0xadb7b6, .58, .3));
       this.root.add(createShanghaiBridges(this.material.bind(this)));
       const architecture = createShanghaiArchitecture(data.polygons, this.material.bind(this), data.roads, { keys, footprints: authored });
       this.root.add(architecture);
@@ -440,11 +651,12 @@ export class ShanghaiScene {
       const details = await this.loadRiverDetails(font);
       if (this.disposed) return;
       this.makeTrees(data.polygons, grass, new Set(sites.flatMap(s => s.replanted)));
+      retireLongtengCanopies(this.root, keys);
       if (details) this.riverDetail = details.add(this.root, data, this.material.bind(this), details.font, 'bootstrap',
-        (m, key) => this.bindWestBund(m, key), authored, this.terrain);
+        (m, key) => this.bindRiverFinish(m, key), authored, this.terrain);
       this.facadeLighting.register(this.root);
       this.bindFoliage();
-      const reflection = reflectCity(this.root, data.polygons, data.roads);
+      const reflection = reflectCity(this.root, this.terrain?.polygons ?? data.polygons, data.roads);
       for (const texture of reflection.textures) this.textures.add(texture);
       await reflection.ready;
       if (this.disposed) return;
@@ -531,6 +743,7 @@ export class ShanghaiScene {
       const hand = /^root\/147\/5\/[4-7]\/([23])$/.exec(o.userData.spaceId);
       if (hand) o.name = hand[1] === '2' ? 'Customs hour hand' : 'Customs minute hand';
       if (typeof o.userData.spaceVisible === 'boolean') o.visible = o.userData.spaceVisible;
+      if (!pack && nanpuRaised(o.userData.spacePudongSite)) o.visible=false;
       if (Number.isFinite(o.userData.spaceRenderOrder)) o.renderOrder = o.userData.spaceRenderOrder;
       if (!(o instanceof THREE.Mesh)) return;
       details?.glass(o, this.night, finishes);
@@ -578,10 +791,10 @@ export class ShanghaiScene {
     }
     if (details) {
       this.riverDetail = details.add(scene, data, this.material.bind(this), details.font, 'blender',
-        (m, key) => this.bindWestBund(m, key), undefined, this.terrain, this.narrow ? undefined : this.flightFinishes);
+        (m, key) => this.bindRiverFinish(m, key), undefined, this.terrain, this.narrow ? undefined : this.flightFinishes);
       this.bindFoliage();
     }
-    const reflection = reflectCity(scene, data.polygons, data.roads, this.progressive ? this.abort.signal : undefined);
+    const reflection = reflectCity(scene, this.terrain?.polygons ?? data.polygons, data.roads, this.progressive ? this.abort.signal : undefined);
     for (const texture of reflection.textures) this.textures.add(texture);
     this.distantGlass = shanghaiDistantGlass(scene, this.materials);
     this.creekGate.bind(scene);
@@ -615,7 +828,7 @@ export class ShanghaiScene {
     this.textures.add(normals);
     if (this.disposed) { this.dispose(); return; }
     const channels = [...nodes.values()].find(o => o instanceof THREE.Mesh && riverExtension(o));
-    const river = this.makeWater(channels instanceof THREE.Mesh ? extendRiver(water.geometry, channels) : water.geometry, normals);
+    const river = this.makeWater(channels instanceof THREE.Mesh ? extendRiver(water.geometry, channels, this.inlets) : water.geometry, normals);
     river.position.copy(water.position); river.quaternion.copy(water.quaternion); river.scale.copy(water.scale);
     river.renderOrder = water.renderOrder;
     water.parent!.add(river); water.removeFromParent();

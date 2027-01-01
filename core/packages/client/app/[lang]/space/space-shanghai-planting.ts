@@ -120,9 +120,9 @@ export function crownUnderstory(
 // light through the blades on the reverse side of the double-sided cards.
 // Scope the response to the Pudong trees, preserving all older plantings.
 export function packedFoliage(m: THREE.Material) {
-  // The convention centre grove has a white base colour under its cutout.
-  // Route its night wash through the sampled leaves, preserving one shader.
-  const mappedWash = m.userData.spaceMaterialId?.includes('/authored/pudong/northGrove/');
+  // The convention centre and museum park both use a light base
+  // under leaf cutouts. Sample the leaf colour for night lighting too.
+  const mappedWash = /\/authored\/pudong\/(?:northGrove|mamPark)\//.test(m.userData.spaceMaterialId ?? '');
   m.alphaToCoverage = true;
   const compile = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {

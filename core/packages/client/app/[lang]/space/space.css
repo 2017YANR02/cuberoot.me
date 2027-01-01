@@ -334,6 +334,16 @@ body:has(.cube-space) :is(.clawd-deskpet, .deskpet-compact) { visibility: hidden
 .space-group { margin-top: 15px; }
 .space-group h3, .space-note { margin: 4px 8px 5px; font-size: 12px; line-height: 1.55; color: var(--muted-foreground); }
 .space-group h3 { font-weight: 560; }
+.space-company-address { margin-top: 16px; }
+.space-company-address address {
+  display: grid;
+  gap: 2px;
+  margin: 0 8px 8px;
+  font-size: 14px;
+  font-style: normal;
+  line-height: 1.55;
+  user-select: text;
+}
 .space-note { margin-block: 10px; }
 .space-room-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 6px; }
 .space-shortcut, .space-icon, .space-control {

@@ -114,7 +114,9 @@ function inspectStream(check) {
   const pack = JSON.parse(readFileSync(file, 'utf8'));
   assert.equal(pack.version, 1, `${file} version`);
   assert(digest.test(pack.source), `${file} source checksum missing`);
-  const records = [pack.base, ...(pack.meshoptBase ? [pack.meshoptBase] : []), ...(pack.tiles ?? []), ...(pack.textures ?? [])];
+  const layers = pack.increment ? [pack,pack.increment] : [pack];
+  const records = layers.flatMap(layer => [layer.base, ...(layer.meshoptBase ? [layer.meshoptBase] : []),
+    ...(layer.tiles ?? []), ...(layer.textures ?? [])]);
   const missing = [];
   for (const record of records) {
     if (!record || !digest.test(record.sha256) || !Number.isSafeInteger(record.bytes) || record.bytes <= 0) {
@@ -126,7 +128,9 @@ function inspectStream(check) {
   if (check) assert.equal(missing.length, 0, `${file} references missing objects`);
   return {
     manifest: file.slice(root.length + 1),
-    tiles: pack.tiles?.length ?? 0,
+    tiles: layers.reduce((n,l)=>n+(l.tiles?.length ?? 0),0),
+    incrementBytes: pack.increment?.base.bytes ?? null,
+    incrementMeshoptBytes: pack.increment?.meshoptBase?.bytes ?? null,
     baseBytes: pack.base?.bytes ?? null,
     baseDecoded: pack.base?.decoded ?? null,
     meshoptBytes: pack.meshoptBase?.bytes ?? null,

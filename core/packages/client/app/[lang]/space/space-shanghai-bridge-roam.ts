@@ -34,7 +34,9 @@ export type BridgeRoadSegment = {
   to: number;
   width: number;
   depth?: number;
-  access?: 'steps' | 'walk' | 'nonmotor';
+  access?: 'steps' | 'walk' | 'nonmotor' | 'ceiling';
+  /** OSM stair replaced by this elevated flight, including its underpass. */
+  stairWay?: number;
 };
 
 export const bridgeRoamZones: readonly BridgeRoamZone[] = [
@@ -177,8 +179,12 @@ export function bridgeOverheadBlocked(x:number,z:number,y:number,height:number,s
   return false;
 }
 
+export type LowRail = Pick<BridgeRoadSegment,'a'|'b'> & { half:number; top:number; bottom:number };
+
+// Clip against the same XZ segments as the ground controller. Rails stop
+// the lens at their actual base and cap, even below the bridge threshold.
 export function bridgeCameraFraction(eye: Vector3, end: Vector3, margin: number, limit: number,
-  segments: readonly BridgeRoadSegment[] = cameraSpans) {
+  segments: readonly (BridgeRoadSegment | LowRail)[] = cameraSpans) {
   const dx = end.x-eye.x, dy = end.y-eye.y, dz = end.z-eye.z;
   let enter = 0, leave = limit, outside = false;
   // Clip the ray to the time interval inside each half-space. A lens
@@ -193,8 +199,15 @@ export function bridgeCameraFraction(eye: Vector3, end: Vector3, margin: number,
     }
     return enter < leave;
   }
-  for (const {a,b,from,to,width,depth} of segments) {
-    if (Math.max(from,to) < 1 || Math.min(eye.y,end.y) > Math.max(from,to)+.15+margin) continue;
+  const low = Math.min(eye.y,end.y)-margin, high = Math.max(eye.y,end.y)+margin;
+  for (const segment of segments) {
+    const {a,b} = segment;
+    if ('top' in segment) {
+      if (low > segment.top || high < segment.bottom) continue;
+    } else {
+      const peak = Math.max(segment.from,segment.to);
+      if (peak < 1 || low > peak+.15) continue;
+    }
     const vx = b[0]-a[0], vz = b[1]-a[1], length = Math.hypot(vx,vz);
     const x = eye.x-a[0], z = eye.z-a[1];
     const along = (x*vx+z*vz)/length, forward = (dx*vx+dz*vz)/length;
@@ -202,14 +215,20 @@ export function bridgeCameraFraction(eye: Vector3, end: Vector3, margin: number,
     enter = 0;
     leave = limit;
     outside = false;
+    const half = 'top' in segment ? segment.half : segment.width/2;
     if (!plane(-along,-forward) || !plane(along-length,forward) ||
-        !plane(across-width/2,side) || !plane(-across-width/2,-side)) continue;
-    const slope = (to-from)/length, deck = from+along*slope;
-    const bottom = bridgeUnderside(from,depth), grade = (bridgeUnderside(to,depth)-bottom)/length;
-    // Leave ground-level approaches to terrain. Test every stacked deck
-    // independently, including a vertical flight and both sloping faces.
-    if (Math.min(from,to) < 1 && !plane(1-deck,-forward*slope,0)) continue;
-    if (!plane(eye.y-deck-.15,dy-forward*slope) || !plane(bottom+along*grade-eye.y,forward*grade-dy)) continue;
+        !plane(across-half,side) || !plane(-across-half,-side)) continue;
+    if ('top' in segment) {
+      if (!plane(eye.y-segment.top,dy) || !plane(segment.bottom-eye.y,-dy)) continue;
+    } else {
+      const {from,to,depth} = segment;
+      const slope = (to-from)/length, deck = from+along*slope;
+      const bottom = bridgeUnderside(from,depth), grade = (bridgeUnderside(to,depth)-bottom)/length;
+      // Leave ground-level approaches to terrain. Test every stacked deck
+      // independently, including a vertical flight and both sloping faces.
+      if (Math.min(from,to) < 1 && !plane(1-deck,-forward*slope,0)) continue;
+      if (!plane(eye.y-deck-.15,dy-forward*slope) || !plane(bottom+along*grade-eye.y,forward*grade-dy)) continue;
+    }
     if (outside) limit = enter;
     if (!limit) break;
   }
@@ -274,6 +293,8 @@ function bridgeRoadAt(x: number, z: number, segments: readonly BridgeRoadSegment
   let restricted: BridgeRoadHit | undefined;
   const walking = footprintWidth <= pedestrianWidth;
   for (const segment of segments) {
+    // Gatehouse floors limit headroom and camera movement only.
+    if (segment.access === 'ceiling') continue;
     const dx = segment.b[0] - segment.a[0], dz = segment.b[1] - segment.a[1];
     const length2 = dx * dx + dz * dz;
     if (length2 < .01) continue;

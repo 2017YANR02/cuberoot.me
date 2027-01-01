@@ -1,3 +1,5 @@
+import { longchuanActive } from './space-shanghai-huabin-longchuan-roads';
+import { longchuanCorners } from './space-shanghai-huabin-longchuan-traffic';
 import * as THREE from 'three';
 import { waibaiduSurface } from './space-bund-waibaidu-surface';
 import { SHANGHAI_BRIDGES, type ShanghaiRoad } from './space-shanghai-bridges';
@@ -211,13 +213,14 @@ function connector(a: Track, b: Track, before: number, after: number, ratio: num
 export function bundJunctions(roads: ShanghaiRoad[], tracks: Track[], sample: typeof sampleShanghaiTraffic) {
   const turns = new Map<Track, (Junction | undefined)[]>();
   let height: ReturnType<typeof roadHeight> | undefined;
-  const sources = new Set(corners.map(([from]) => from));
+  const choices: typeof corners = longchuanActive(roads) ? [...corners, ...longchuanCorners] : corners;
+  const sources = new Set(choices.map(([from]) => from));
   for (const a of tracks) {
     const ra = roads[a.road];
     if (!a.next.length || !ra.id || !sources.has(ra.id) || ra.bridge || ra.layer) continue;
     turns.set(a, a.next.map(index => {
       const b = tracks[index], rb = roads[b.road];
-      const line = corners.find(([from,to]) => from === ra.id && to === rb.id);
+      const line = choices.find(([from,to]) => from === ra.id && to === rb.id);
       if (!line || rb.bridge || rb.layer) return;
       const inclined = b.points[0].y > 0 || a.points.at(-2)!.y > -.64 || b.points[1].y > -.64;
       if (inclined) height ??= roadHeight(roads);

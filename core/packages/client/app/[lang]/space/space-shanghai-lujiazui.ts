@@ -1,3 +1,6 @@
+import { withLuochengWest, luochengWestActive } from './space-shanghai-huabin-longchuan-luocheng-road';
+import { longchuanActive, withLongchuanRoads } from './space-shanghai-huabin-longchuan-roads';
+import { huabinSites, leftBankSites, rightBankSites } from './space-shanghai-banks31';
 import { artTower, campusShell } from './space-xuhui-shells';
 import { riverfrontSites } from './space-xuhui-riverfront';
 import { airfieldSites } from './space-xuhui-airfield';
@@ -151,6 +154,7 @@ export type ShanghaiSite = {
 };
 const regentWays = [293504479, 446933512, 405326599];
 const xuhui: ShanghaiSite[] = [
+  ...huabinSites,
   ...xuhuiAdditions,
   { key: 'xuhuiX', ways: [863990764], build: artTower },
   { key: 'xuhuiY', ways: [792384120], build: campusShell(false) },
@@ -168,6 +172,7 @@ const xuhui: ShanghaiSite[] = [
   ...mediaSites,
 ];
 const bundSites: ShanghaiSite[] = [
+  ...leftBankSites,
   ...yuSites,
   ...bundHeritageSites,
   ...bundLandmarks,
@@ -188,6 +193,7 @@ const bundSites: ShanghaiSite[] = [
 ];
 
 const sites: ShanghaiSite[] = [
+  ...rightBankSites,
   ...bundSites,
   ...xuhui,
   { key:'pingAn', ways:[164958064,164958063,164958065,164958066,165170316,520990201], build:pingAn },
@@ -296,7 +302,14 @@ const sites: ShanghaiSite[] = [
 
 export function lujiazuiSites(polygons: ShanghaiPolygon[], roads: ShanghaiRoad[]) {
   const lots = new Map(polygons.filter(p => p.kind === 'building').map(p => [p.id, p]));
+  // Keep the editor, worker and foreground generator on the same road
+  // graph. A mismatched survey must not gain an unconnected bridge.
+  if (lots.has('way/163798693')) roads = withLuochengWest(withLongchuanRoads(roads));
+  const longchuan = longchuanActive(roads);
+  const luocheng = longchuan && luochengWestActive(roads);
   return sites.flatMap(site => {
+    if (site.key.startsWith('huabinLongchuanLuocheng') && !luocheng) return [];
+    if (site.key.startsWith('huabinLongchuan') && !longchuan) return [];
     const { key, ways, walks = [], openings = [], replanted = [], greens = [], build } = site;
     const district = bundSites.includes(site) ? 'bund' : xuhui.includes(site) ? 'xuhui' : 'pudong';
     const osm = (way: number | string) => typeof way === 'number' ? 'way/' + way : way;

@@ -85,7 +85,15 @@ function simplify(pos, indices, grid) {
 // On a layered facade, snapping one slab to the glass behind it can
 // destroy the whole floor rhythm. Keep the original corners of broad
 // surfaces and remove narrow trim below a pixel at a kilometre instead.
-function distantFacade(pos,indices) {
+function distantFacade(pos,indices,housing,surveyed) {
+  // Rows of individual apartments split a storey into several hundred
+  // small quads. Drop the narrow reveals before dropping whole panes.
+  // Dense batches of repeated facade panels dominate the riverfront
+  // bootstrap. At kilometre range, discard subpixel reveals on those
+  // batches only. The close-up tile retains the original Blender mesh.
+  const dense = surveyed && indices.length >= 900 * 3;
+  const areaLimit = housing ? 4 : dense ? 2.25 : 1.44;
+  const widthLimit = (housing ? .55 : dense ? .41 : .32) ** 2;
   const retained=[], vertices=[], remap=new Uint32Array(pos.length/3);
   let best=-1, biggest=0;
   for(let i=0;i<indices.length;i+=3) {
@@ -95,7 +103,7 @@ function distantFacade(pos,indices) {
     const area2=(y*w-z*v)**2+(z*u-x*w)**2+(x*v-y*u)**2;
     const edge2=Math.max(x*x+y*y+z*z,u*u+v*v+w*w,(u-x)**2+(v-y)**2+(w-z)**2);
     if (area2>best) { best=area2; biggest=i; }
-    if (area2<1.44 || area2<edge2*.32**2) continue;
+    if (area2<areaLimit || area2<edge2*widthLimit) continue;
     for(let j=i;j<i+3;j++) {
       const old=indices[j];
       if (!remap[old]) remap[old]=vertices.push(old);
@@ -132,6 +140,9 @@ function sparsePlanting(pos,indices,stride) {
 
 export function splitCity({json,bin}, emit) {
   const {nodes,meshes,accessors,bufferViews}=json;
+  // The surveyed riverfront layer uses narrow, separate facade grids.
+  // Welding them moves roof edges and stretches UVs across open bays.
+  const surveyed = nodes.some(node => node.extras?.spaceSurveyBase);
   assert.equal(nodes.filter(n=>n.mesh!==undefined).length,meshes.length);
   assert.equal(new Set(nodes.map(n=>n.extras.spaceId)).size,nodes.length);
   const blocks=bufferViews.map(v=>bin.subarray(v.byteOffset??0,(v.byteOffset??0)+v.byteLength));
@@ -188,6 +199,11 @@ export function splitCity({json,bin}, emit) {
     const chunks=[];
     const ids=[];
     let full=0, far=0;
+    const facade = surveyed || /^bank[A-Z]+\d+$/.test(site);
+    const housing = surveyed && (
+      /^huabin(Slabs|Towers|North|Yingtai(Middle|East)?|HuaqinFront)$/.test(site)
+      || /^tangqiao(Jiahua|Guoxin(North|Middle|South))$/.test(site)
+    );
     const indoor=Object.hasOwn(interiors, site ?? id.split('/').at(-1));
     for(const {n,p} of entries) {
       const attr={...p.attributes,indices:p.indices};
@@ -205,9 +221,13 @@ export function splitCity({json,bin}, emit) {
       // A site name pins the walking geometry on either bank. Its presence
       // must not accidentally select the denser heritage grid across Pudong.
       const grid=indoor?2.25:bund?1.04:1.85;
+      // Never remove the small fan panels at the two ends of either
+      // conservatory. Removing individual panes opens a hole in the shell.
+      if(site==='huabinBotanicShells' &&
+          json.materials[p.material]?.extras?.spaceShaderKey==='pudong-glass-structural-v1')continue;
       const stride=thinning.get(json.materials[p.material]?.extras?.spaceShaderKey);
       const coarse=stride?sparsePlanting(data.POSITION,data.indices,stride)
-        :/^bank[A-Z]+\d+$/.test(site)?distantFacade(data.POSITION,data.indices)
+        :facade?distantFacade(data.POSITION,data.indices,housing,surveyed)
         :simplify(data.POSITION,data.indices,grid);
       if (!coarse) continue;
       const {retained,vertices,first}=coarse;

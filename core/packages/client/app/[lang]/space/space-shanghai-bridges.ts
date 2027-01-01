@@ -10,6 +10,7 @@ import { createNanpuBridgePrecisionDetail } from './space-shanghai-nanpu-detail'
 import { createLupuBridgeDetail } from './space-shanghai-lupu-detail';
 import { createWaibaiduBridgeEnhancement } from './space-bund-waibaidu-enhancement';
 import type { Vec3 } from './space-state';
+import { nanpuAdjustment } from './space-shanghai-banks31-nanmatou-grade';
 
 type Point = [number, number];
 export type ShanghaiRoad = { id?: number; kind?: string; points: Point[]; width: number; bridge: boolean; name?: string; layer?: number; oneway?: -1 | 0 | 1; lanes?: number };
@@ -48,9 +49,10 @@ export function shanghaiRoadElevations(roads: ShanghaiRoad[]): number[][] {
 // pavement faces. The authored ramps above them carry the traffic.
 function roadLevels(roads: ShanghaiRoad[], includeApproaches: boolean): number[][] {
   const key = (p: Point) => `${p[0]},${p[1]}`;
-  const ground = new Set(roads.filter(r => !r.bridge).flatMap(r => [key(r.points[0]), key(r.points[r.points.length - 1])]));
+  const graph=roads.map(r=>nanpuAdjustment(r)?.original??r);
+  const ground = new Set(graph.filter(r => !r.bridge).flatMap(r => [key(r.points[0]), key(r.points[r.points.length - 1])]));
   const nodes = new Map<string, RoadNode>();
-  for (const r of roads) if (r.bridge) {
+  for (const r of graph) if (r.bridge) {
     for (let i = 0; i < r.points.length; i++) {
       const p = r.points[i], k = key(p), lowBridge = p[1] < 1400;
       const n: RoadNode = nodes.get(k) ?? { p, edges: new Map(), ground: ground.has(k), fallback: lowBridge ? 6.2 : 12 * Math.max(1, r.layer ?? 2) };
@@ -71,7 +73,7 @@ function roadLevels(roads: ShanghaiRoad[], includeApproaches: boolean): number[]
     return result;
   };
   const fromDeck = distances(n => n.deck !== undefined), fromGround = distances(n => n.ground && n.deck === undefined);
-  return roads.map(r => r.points.map(p => {
+  return roads.map(r => nanpuAdjustment(r)?.levels ?? r.points.map(p => {
     const level = includeApproaches ? waibaiduLevel(r, p) : undefined;
     if (level !== undefined) return level;
     if (!r.bridge) return -.64;
@@ -246,11 +248,12 @@ export function bridgeSlice(r: ShanghaiRoad, a: Point, b: Point, from: number, t
   const named = r.bridge && !!roadBridgeAt(r, [(ax + bx) / 2, (az + bz) / 2]);
   const detailed = r.bridge && !named && Math.min(ay, by) >= 2 &&
     Object.values(SHANGHAI_BRIDGES).some(b => Math.hypot(ax - b.x, az - b.z) < (b.length > 200 ? 1050 : 85));
-  return { t0, t1, ax, az, bx, bz, ay, by, named, depth: detailed ? 1.6 : undefined };
+  return { t0, t1, ax, az, bx, bz, ay, by, named, depth: nanpuAdjustment(r)?.depths?.get(a) ?? (detailed ? 1.6 : undefined) };
 }
 
 export function createShanghaiRoads(roads: ShanghaiRoad[], material: MaterialFactory,
-  modelledSurfaces = new Set<number>(), replacementOnly = false, lamps?: RoadLights) {
+  modelledSurfaces = new Set<number>(), replacementOnly = false, lamps?: RoadLights, firstRoad = 0,
+  retainSegment?: (road:ShanghaiRoad,start:number)=>boolean) {
   const g = new CityGeometry(), elevations = roadLevels(roads, false);
   g.group.name = 'Shanghai roads and graded approaches';
   const asphalt = shanghaiStreetMaterial(material, false, true), concrete = material(0xafafa3, 0, .82), steel = material(0xb3b8b0, .25, .6);
@@ -262,6 +265,9 @@ export function createShanghaiRoads(roads: ShanghaiRoad[], material: MaterialFac
   const positions: number[] = [], walkPositions: number[] = [], sidePositions: number[] = [];
   const roadUV: number[] = [];
   roads.forEach((r, index) => {
+    // Blender already has the original road faces. Calculate bridge
+    // approaches on the complete graph, but emit only the new ways.
+    if (index < firstRoad) return;
     // Keep the full graph for bridge heights even when authored stairs
     // replace a flat path. The Blender transfer uses the complementary set
     // to identify only the corresponding old pavement triangles.
@@ -280,6 +286,10 @@ export function createShanghaiRoads(roads: ShanghaiRoad[], material: MaterialFac
         const {t0,t1,ax,az,bx,bz,ay,by,named,depth} =
           bridgeSlice(r,a,b,elevations[index][i-1],elevations[index][i],j,steps);
         if (named) continue;
+        if (retainSegment && !retainSegment(r,i-1)) {
+          if(depth) pierDistance=(pierDistance+len/steps)%32;
+          continue;
+        }
         surfacePositions.push(ax - nx, ay, az - nz, ax + nx, ay, az + nz, bx + nx, by, bz + nz, ax - nx, ay, az - nz, bx + nx, by, bz + nz, bx - nx, by, bz - nz);
         if (!isShanghaiWalkway(r)) {
           const lit = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified'].includes(r.kind ?? '') && width >= 5;

@@ -1,4 +1,5 @@
 import type { BufferGeometry, MeshStandardMaterial } from 'three';
+import { mapBankWalls } from './space-shanghai-bank-walls';
 import type { ShanghaiPolygon } from './space-shanghai-geometry';
 
 type Plan = ShanghaiPolygon & { use?: string };
@@ -25,7 +26,7 @@ export function districtRoofMapper(polygons: readonly Plan[],
     if (!data) return;
     const pos = geometry.getAttribute('position'), uv = geometry.getAttribute('uv'), n = geometry.getAttribute('normal');
     if (!pos || !uv || !n) return;
-    let moved = false;
+    let moved = false, streetFinish = false;
     for (let start = 0, end; start < data.count; start = end) {
       const seed = data.getX(start), height = data.getY(start), base = data.getZ(start);
       end = start + 1;
@@ -36,7 +37,14 @@ export function districtRoofMapper(polygons: readonly Plan[],
         && Math.abs(p.minHeight! - .65 - base) < .03
         && (p.points.some(atStart) || p.holes?.some(h => h.some(atStart))));
       if (!plan) continue;
-      if (finishWalls && Math.abs(base+.65)<.01 && finishWalls(geometry,plan,start,end)) moved = true;
+      if (Math.abs(base+.65)<.01) {
+        if (finishWalls?.(geometry,plan,start,end)) {
+          moved = true;
+          streetFinish = true;
+        } else if (mapBankWalls(geometry,plan,start,end,plans[seed])) {
+          moved = true;
+        }
+      }
 
       // The longest mapped edge gives the frame. Reject curves and irregular
       // plans without a dominant pair of axes rather than guessing a heading.
@@ -81,7 +89,7 @@ export function districtRoofMapper(polygons: readonly Plan[],
       if (geometry.boundingSphere) geometry.computeBoundingSphere();
     }
     uv.needsUpdate = true;
-    return moved;
+    return streetFinish;
   };
 }
 

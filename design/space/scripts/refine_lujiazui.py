@@ -57,7 +57,7 @@ def part_mesh(part):
     return data
 
 
-def add_part(part, parent, collection, *, revision=REVISION):
+def add_part(part, parent, collection, *, revision=REVISION, runtime_cutouts=False):
     name = part['name']
     data = part_mesh(part)
     obj = bpy.data.objects.new(name, data)
@@ -69,7 +69,7 @@ def add_part(part, parent, collection, *, revision=REVISION):
     glazed = part['shader'] in ('bund-regent-clear-v1', 'pudong-glass-structural-v1', 'pudong-pontoon-guides-v1', 'pudong-glass-tower-skin-v1', 'pudong-outline-light-v1', 'pudong-glass-pleat-v1')
     obj['spaceCastShadow'] = not glazed
     obj['spaceReceiveShadow'] = True
-    if part['shader'] == 'pudong-branches-v1':
+    if part['shader'] == 'pudong-branches-v1' and not runtime_cutouts:
         # Reuse the packed CC0 branch atlas. A private material copy protects
         # the earlier Alibaba campus from subsequent changes to this site.
         source = next(m for m in bpy.data.materials if m.get('spaceSurfaceProvenance', '')

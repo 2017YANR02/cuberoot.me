@@ -41,7 +41,8 @@ export function shanghaiWindowTexture(office: boolean) {
 // Snapshot geometry fixes the silhouette. Use its real base and roof to
 // terminate whole storeys, and the facade tangent for rotated street grids.
 // Each room is mipmapped with its own blinds and lamp temperature.
-export function districtWindows(glass:boolean, tower:boolean) {
+export function districtWindows(glass:boolean, tower:boolean, distant=false) {
+  const bank = !tower && !distant;
   return `
     float seed=floor(cityBuilding.x+.5);
     vec3 variant=fract(seed*vec3(.1271,.01379,.2273));
@@ -55,6 +56,19 @@ export function districtWindows(glass:boolean, tower:boolean) {
     float bay=mix(${glass?'2.3,3.45':'2.75,4.0'},variant.y);
     vec2 tangent=vec2(-cityNormal.z,cityNormal.x);
     vec2 facadeUV=${tower?'cityUV/vec2(bay,floorHeight)':'vec2(dot(tangent,cityPosition.xz)/bay+variant.x,localHeight/floorHeight)'};
+    ${bank ? `
+    // The two ends of an edge share a whole number of bays. Unmapped
+    // shells keep their existing UVs, including the heritage street pass.
+    float coded=floor(-cityUV.y-32768.+.5);
+    float riverWall=step(0.,coded)*step(coded,1279.)*wall;
+    float finish=floor(coded/256.);
+    float bays=mod(coded,256.);
+    float housing=riverWall*float(finish==1.);
+    float works=riverWall*float(finish==2.);
+    float shop=riverWall*float(finish==3.);
+    float publicHall=riverWall*float(finish==4.);
+    facadeUV.x=mix(facadeUV.x,cityUV.x,riverWall);
+    ` : ''}
     vec2 posInBay=fract(facadeUV);
     vec2 footprint=fwidth(facadeUV);
     float resolution=1.-smoothstep(.2,.5,max(footprint.x,footprint.y));
@@ -65,6 +79,17 @@ export function districtWindows(glass:boolean, tower:boolean) {
     vec2 pane=${glass?'vec2(.465,.378)':'mix(vec2(.278,.281),vec2(.425,.347),variant.x)'};
     pane.x*=mix(.86,1.06,bayHash);
     pane.y*=mix(.88,1.04,floorHash);
+    ${bank ? `
+    // A common pier line keeps the windows above each other. The curtains
+    // and colours may vary by room, the size of the masonry opening cannot.
+    float solidReturn=riverWall*(1.-step(.5,bays));
+    vec2 strip=mix(vec2(.297,.286),vec2(.407,.327),step(.64,variant.x));
+    strip=mix(strip,vec2(.315,.295),housing);
+    strip=mix(strip,vec2(.455,.378),shop);
+    strip=mix(strip,vec2(.404,.227),works);
+    strip=mix(strip,vec2(.41,.303),publicHall);
+    pane=mix(pane,strip,riverWall);
+    ` : ''}
     vec2 opening=vec2(gridCoverage(facadeUV.x-.5,2.*pane.x,footprint.x),
                       gridCoverage(facadeUV.y-.5,2.*pane.y,footprint.y));
     float topDistance=skylineHeight-localHeight;
@@ -89,10 +114,35 @@ export function districtWindows(glass:boolean, tower:boolean) {
     vec3 skyTint=mix(paneTint,vec3(.49,.573,.61),smoothstep(0.,1.,localHeight/skylineHeight)*.67);
     vec3 glazingTint=mix(skyTint,vec3(.65,.62,.551),room.g*.64);
     vec3 glassColor=diffuseColor.rgb*glazingTint*${glass?'1.64':'1.06'}*facadeTone*floorTone*(1.-.31*recess);
+    ${bank ? `
+    // Readable shadows follow the lintel and jambs, with a thin sunlit
+    // sill. Same analytic coverage as the window edges at grazing angles.
+    if (riverWall > .5) {
+      float frameX=1.-2.*pane.x;
+      float frameY=1.-2.*pane.y;
+      float head=gridCoverage(facadeUV.y-(1.-frameY*.5-.052),.104,footprint.y);
+      float edge=gridCoverage(facadeUV.x-(frameX*.5+.031),.062,footprint.x);
+      float ledge=gridCoverage(facadeUV.y-(frameY*.5-.019),.038,footprint.y);
+      float joint=gridCoverage(facadeUV.x,.052,footprint.x);
+      float divider=gridCoverage(facadeUV.x/3.,.066,footprint.x/3.);
+      float baseShade=1.-smoothstep(0.,floorHeight*1.4,localHeight);
+      float upper=1.-smoothstep(parapet+.02,parapet+.36,topDistance);
+      vec3 brick=mix(vec3(.86,.539,.384),vec3(.693,.37,.302),variant.y);
+      vec3 finishColor=mix(vec3(1.),brick,clamp(.84*works+housing*step(.68,variant.z)*.77,0.,1.));
+      finishColor=mix(finishColor,vec3(.718,.85,.935),shop*.7);
+      float inset=riverWall*glazing*resolution;
+      stone*=mix(vec3(1.),finishColor*(1.-.26*baseShade-.12*upper),riverWall);
+      stone*=1.+inset*(.23*ledge*opening.x-.13*joint-.092*divider);
+      glassColor*=1.-inset*(.38*head+.28*edge);
+      glassColor=mix(glassColor,stone*.42,divider*housing*.53);
+      windowMask*=1.-solidReturn;
+    }
+    ` : ''}
     glassColor=mix(glassColor,stone*.67,frames*.83);
     diffuseColor.rgb=mix(stone,glassColor,windowMask);
     diffuseColor.rgb*=1.-wall*.32*exp(-localHeight*.26);
     float lit=room.r*mix(glazing,windowMask,resolution)*(1.-.87*frames)*mix(.72,1.08,floorHash);
+    ${bank ? 'lit*=1.-solidReturn;' : ''}
     float cool=mix(.21,.71,office);
     vec3 lampColor=mix(vec3(1.,.605,.294),vec3(.757,.871,1.),smoothstep(.84-cool,1.26-cool,room.b));
     float crownDistance=abs(topDistance-1.2);

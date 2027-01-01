@@ -10,7 +10,7 @@ Blender 是静态场景的编辑源，Three.js 是网页运行引擎。住宅、
 
 | 内容 | 位置 | Git |
 | --- | --- | --- |
-| 26 份可编辑原工程 | `design/space/scenes/*.blend` | 维护者在 MacBook Pro 内置盘保存实体文件，Git 忽略 |
+| 27 份可编辑原工程 | `design/space/scenes/*.blend` | 维护者在 MacBook Pro 内置盘保存实体文件，Git 忽略 |
 | 首次导入清单 | `design/space/scenes/*.import.json` | 跟踪首次导入，不代表后续编辑状态 |
 | 网页模型、共享纹理 | `core/packages/client/public/assets/space/blender-v1/` | GLB 和纹理单独打包，JSON 清单入库 |
 | Blender 软件 | `blender`（从 `PATH` 查找，可用 `CUBEROOT_BLENDER` 指定） | 仓库外 |
@@ -26,15 +26,19 @@ Blender 是静态场景的编辑源，Three.js 是网页运行引擎。住宅、
 export CUBEROOT_BLENDER="$HOME/Applications/Blender 5.3.1.app/Contents/MacOS/Blender"
 ```
 
-资产名由 8 种风格 `modern / minimal / cyberpunk / vintage / italian / penthouse / japanese / company` 和 3 种环境 `original / island / shanghai` 组成，例如 `italian-island`。另有上海城市 `shanghai.blend`、连岛渔港 `liandao.blend` 两份独立工程，共 26 份。住宅的 `*-shanghai.blend` 与城市分别加载。
+资产名由 8 种风格 `modern / minimal / cyberpunk / vintage / italian / penthouse / japanese / company` 和 3 种环境 `original / island / shanghai` 组成，例如 `italian-island`。另有上海城市 `shanghai.blend`、连岛渔港 `liandao.blend` 两份独立工程，共 26 份。另有 407 采集室源工程 `company-407.blend`，合入公司场景，不单独占用网站资产名。住宅的 `*-shanghai.blend` 与城市分别加载。
 
 2026-11-03 已按维护者要求从 Windows **剪切迁移**到 Mac：当时 25 份 `.blend` 和 25 份正式 GLB 使用上述仓库路径，初始捕获、历史导出、独立候选及配套截图和报告放在 Mac 的 `CubeRoot-Assets/space/`，历史工作目录位于其 `windows-history/`。保留 2,007 个文件、10,617,111,467 字节，其中 200 个模型文件（包含候选和旧运行资源副本）；逐文件 SHA-256 校验后删除 Windows 对应原件，另重新连接核实 34 个源目录均不存在。
 
 维护者随后明确不保留旧备份，已删除两端的 `.blend1` 等自动备份、旧 `backups/` 目录及 `shanghai-before-*` 操作前快照，共 65 个文件、7,401,188,548 字节。独立候选、恢复版本和烘焙试验工程保留。迁移清单在 Mac 的 `/Users/eula/Documents/CubeRoot-Assets/space/migration-20261103.json`。后文历史记录中的 Windows 备份路径不再代表可恢复文件；代码推送仍不包含这些重资产，未启用 LFS 或发布。
 
-## 阿里巴巴滨江园区 X5 栋 406
+## 阿里巴巴滨江园区 X5 栋 406 和 407
 
 选择「我的公司」会进 [406 办公室](http://localhost:3000/zh/space?company=406)。网页把公司与室内环境一起保存，并清掉前一次上海定位和移动模式。旧存档同时勾选「上海黄浦江」和「我的公司」时优先恢复室内。显式的上海地点链接仍能进入城市。公司入口不需要先等上海资源加载。
+
+打开 [406 窗景](http://localhost:3000/zh/space?company=window) 对照楼下路口，再从[转角江景](http://localhost:3000/zh/space?company=corner)看油罐和黄浦江。两面玻璃、格栅和窗框在 Blender 中建模。窗景取自同一版「上海黄浦江」，用 `IMG_4293` 和窗角照片 `IMG_4295`、`IMG_4296` 校对机位。楼层高度、位置和角度均为估计。六个方向的 90° 画面已打包进公司工程，重建会保留内嵌图。原始取景脚本与渲染在本机 `.local-data/space/x5-406-day/panorama/`。两站共用 `space-company-address.json`，地址按维护者提供的楼栋房号和官网已有的街道门牌分项展示。
+
+打开 [407 采集室](http://localhost:3000/zh/space?company=407) 或从走廊步行进入。编辑 `scenes/company-407.blend` 的 `AUTHORING` 集合并保存，按下方流程用 `refine_company_x5.py` 更新公司工程。`x5_studio.py` 在烘焙前合入室内、天花板与碰撞数据。保持 407 与走廊的门口边界一致。轻量版也从同一份 407 工程生成。房间尺寸按实拍估算，预览图在 `.local-data/space/x5-407/review/`。
 
 从[工位近景](http://localhost:3000/zh/space?company=desk)核对三台电脑与平板的位置。公共区可以分别打开[长桌](http://localhost:3000/zh/space?company=lounge)、[电话亭](http://localhost:3000/zh/space?company=booths)、[茶水间](http://localhost:3000/zh/space?company=pantry)和[沙发区](http://localhost:3000/zh/space?company=salon)。[走拍](http://localhost:3000/zh/space?company=tour)在三维场景内按原片时间前进，支持暂停、拖动进度、调速和切换步行。网页不读参考视频。
 
@@ -42,7 +46,7 @@ export CUBEROOT_BLENDER="$HOME/Applications/Blender 5.3.1.app/Contents/MacOS/Ble
 
 主入口使用 `scenes/company-original.blend`。另外两份环境变体为 `company-island` 和 `company-shanghai`，共用 `scripts/refine_company_x5.py` 及各 `x5_*.py` 模块。更新前按上文核对主机和卷。脚本默认预演，写入前须备份并核对当前文件摘要。屏幕内容使用抽象图形，原始视频和拍摄样张仅留本机。
 
-相机位置取自网页的 `space-room-cameras.json`。改动门洞、地面、家具或路径后，在 `core/` 运行 `pnpm exec tsx ../design/space/scripts/x5_walkthrough.mts --check` 核对两端轨迹。在仓库根目录用 Blender 后台执行 `design/space/scripts/export_x5_fallback.py`，附加 `-- --check` 校验轻量版本与正式工程。常规导出仍须按下文核对三份 GLB 与清单。
+相机位置取自网页的 `space-room-cameras.json`。改动门洞、地面、家具或路径后，在 `core/` 运行 `node ../design/space/scripts/x5_walkthrough.mts --check` 核对两端轨迹。在仓库根目录用 Blender 后台执行 `design/space/scripts/export_x5_fallback.py`，附加 `-- --check` 校验轻量版本与正式工程。常规导出仍须按下文核对三份 GLB 与清单。
 
 ## 世界地图与连岛渔港
 
@@ -154,7 +158,7 @@ U9 Xtreme 以[吉尼斯单向量产车速度纪录](https://www.guinnessworldrec
 cd core && pnpm space:batch --asset italian-original --preview-camera Bathroom
 ```
 
-住宅相机可用 `Overview`、`"Living room"`、`Study`、`Bedroom`、`Bathroom`、`Courtyard`、`Garage`、`Cinema`、`Gym`；公司工程预置 `Overview`、`"Living room"`、`"406 workstation"`、`Study`、`Courtyard`、`"X5 pantry"`、`"X5 lounge"`。城市预览可使用 `space-shanghai-cameras.json` 中的网页机位键或英文名称，例如 `jinmaoEntrance`、`jinmaoBase`、`swfcSkywalk`；工程里原有的 `Overview`、`"Jin Mao"`、`"Jin Mao crown"` 等相机按原名继续可用。图片和日志输出到 `.tmp/png/space-blender/`。预览不会保存修改源工程，也不会导出网页资源。
+住宅相机可用 `Overview`、`"Living room"`、`Study`、`Bedroom`、`Bathroom`、`Courtyard`、`Garage`、`Cinema`、`Gym`；公司工程预置 `Overview`、`"Living room"`、`"406 workstation"`、`"406 window"`、`"406 corner"`、`"407 studio"`、`Study`、`Courtyard`、`"X5 pantry"`、`"X5 lounge"`。城市预览可使用 `space-shanghai-cameras.json` 中的网页机位键或英文名称，例如 `jinmaoEntrance`、`jinmaoBase`、`swfcSkywalk`；工程里原有的 `Overview`、`"Jin Mao"`、`"Jin Mao crown"` 等相机按原名继续可用。图片和日志输出到 `.tmp/png/space-blender/`。预览不会保存修改源工程，也不会导出网页资源。
 
 ```sh
 cd core && pnpm space:batch --asset shanghai --preview-camera jinmaoBase

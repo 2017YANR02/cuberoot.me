@@ -1,5 +1,6 @@
 // One-time authoring input for refine_lujiazui.py. Only the new parts cross
 // this boundary. Never capture or regenerate the existing city from the web.
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { createRequire } from 'node:module';
@@ -16,7 +17,7 @@ const { outputFiles } = buildSync({
     contents: `
       export { skylinePart } from './app/[lang]/space/space-shanghai-horizon';
       export { shanghaiShape } from './app/[lang]/space/space-shanghai-geometry';
-      export { MeshStandardMaterial, ShapeGeometry, DoubleSide } from 'three';
+      export { Box3, MeshStandardMaterial, ShapeGeometry, DoubleSide } from 'three';
       export { FontLoader } from 'three/addons/loaders/FontLoader.js';
       export { createShanghaiQuays } from './app/[lang]/space/space-shanghai-streets';
       export { createShanghaiRoads } from './app/[lang]/space/space-shanghai-bridges';
@@ -24,6 +25,7 @@ const { outputFiles } = buildSync({
       export { parkSeeds } from './app/[lang]/space/space-shanghai-planting';
       export { waitanyuan } from './app/[lang]/space/space-bund-waitanyuan';
       export { lujiazuiSites } from './app/[lang]/space/space-shanghai-lujiazui';
+      export { riverfrontParcels } from './app/[lang]/space/space-shanghai-banks31';
       export { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
       export { jinMao } from './app/[lang]/space/space-shanghai-jinmao';
       export { financialCenter } from './app/[lang]/space/space-shanghai-swfc';
@@ -90,7 +92,8 @@ function authoredSite(group, key, ids = []) {
   return { name: group.name, key, ids, anchor: group.position.toArray(), parts: group.children.map(part) };
 }
 
-const requested = process.argv.slice(2);
+const requested = process.argv.slice(2).flatMap(key =>
+  key === '--riverfront' ? lib.riverfrontParcels.map(s => s.key) : [key]);
 const readAsset = file => JSON.parse(readFileSync(resolve(client, 'public/assets/space/shanghai-v1', file), 'utf8'));
 if (!requested.length) {
   process.stdout.write(JSON.stringify([authoredSite(lib.createOrientalPearl(material), 'pearl')]));
@@ -98,10 +101,26 @@ if (!requested.length) {
   const font = new lib.FontLoader().parse(readAsset('sign-font.json'));
   const { polygons, roads } = readAsset('huangpu.json');
   const sites = lib.lujiazuiSites(polygons, roads);
+  // Catch stale source lots before replacing an editable Blender component.
+  // The stream also revalidates the exported faces against the same base.
+  if (process.argv.includes('--riverfront')) {
+    const { riverfrontRanges } = await import('./shanghai-stream-manifest.mjs');
+    const keys = new Set(requested);
+    const selected = sites.filter(site => keys.has(site.key));
+    if (selected.length !== keys.size || requested.length !== keys.size) throw Error('Check riverfront site keys');
+    // The incremental Blender layer can retire buildings only. Changing a
+    // road, park or cutout also needs the matching city-wide ground mesh.
+    for (const site of selected) {
+      const changes = ['walks', 'openings', 'greens', 'replanted'].filter(field => site[field].length);
+      if (changes.length) throw Error(`${site.key} needs a full city export for ${changes.join(', ')}`);
+    }
+    riverfrontRanges(resolve(client, '../../..'), resolve(client, 'public/assets/space/blender-v1'),
+      polygons, selected.flatMap(site => site.ids));
+  }
   const cuts = sites.flatMap(site => site.openings);
   let groundAdded = false;
   let regional;
-  const groups = requested.map(key => {
+  function createGroup(key) {
     if (key === 'pearl') return authoredSite(lib.createOrientalPearl(material), key);
     if (['skyline','yangpu','xupu'].includes(key)) {
       regional ??= JSON.parse(gunzipSync(readFileSync(resolve(client, 'public/assets/space/shanghai-v1/skyline-261218.json.gz'))));
@@ -146,6 +165,18 @@ if (!requested.length) {
     const site = sites.find(s => s.key === key);
     if (!site) throw Error('Missing Lujiazui site: ' + key);
     const created = site.create(material, font);
+    if (process.argv.includes('--riverfront')) {
+      // A transposed northing can put a flower bed kilometres above the
+      // camera and corrupt far culling. Test the world-space bounds before
+      // serialising the site. This layer contains local blocks and paths,
+      // not the city-wide terrain, water or skyline meshes.
+      const bounds = new lib.Box3().setFromObject(created, true);
+      const { min, max } = bounds;
+      if (bounds.isEmpty() || ![...min, ...max].every(Number.isFinite) ||
+          min.y < -100 || max.y > 700 || max.x - min.x > 1500 || max.z - min.z > 1500) {
+        throw Error(`Check riverfront XYZ (metres) for ${key}: [${min.toArray()}] to [${max.toArray()}]`);
+      }
+    }
     const data = { ...authoredSite(created, key, site.ids), district: site.district };
     if (created.userData.facadeLighting) {
       const { bundNumber, frontage, facadeLighting } = created.userData;
@@ -188,6 +219,13 @@ if (!requested.length) {
         indices: binary(Uint32Array.from(ground.index.array)) };
     }
     return data;
-  });
-  process.stdout.write(JSON.stringify(groups));
+  }
+  // The complete waterfront exceeds V8's maximum string length. Keep
+  // Blender's JSON array contract while releasing each site as it drains.
+  process.stdout.write('[');
+  for (const [i, key] of requested.entries()) {
+    const row = JSON.stringify(createGroup(key));
+    if (!process.stdout.write((i ? ',\n' : '') + row)) await once(process.stdout, 'drain');
+  }
+  process.stdout.write(']');
 }

@@ -2,6 +2,7 @@ import { Box3, Group, Mesh, MeshStandardMaterial, type PerspectiveCamera } from 
 import type { Font } from 'three/addons/loaders/FontLoader.js';
 import type { ShanghaiData } from './space-shanghai';
 import type { ShanghaiTerrain } from './space-shanghai-terrain';
+import { LEAF_KEY } from './space-shanghai-planting';
 import type { MaterialFactory } from './space-shanghai-geometry';
 import type { ShanghaiSite } from './space-shanghai-lujiazui';
 import { bund26 } from './space-shanghai-bund26';
@@ -15,6 +16,11 @@ import { groundFootprints, mangoOverhead, boxId } from './space-shanghai-xuhui26
 import { bindQiantanPark } from './space-shanghai-qiantan-riverfront-public-safe';
 import { dongchangPaving } from './space-shanghai-dongchang-paving';
 import { attachMagnoliaSouth } from './space-shanghai-magnolia-south';
+import { dongjiaduDetails } from './space-shanghai-banks31-dongjiadu';
+import { shiliupuDetails } from './space-shanghai-banks31-shiliupu';
+import { huabinEntryDetails } from './space-shanghai-huabin-gate-entry';
+import { huabinHomeDetails } from './space-shanghai-huabin-homes';
+import { huabinGardenDetails } from './space-shanghai-huabin-garden';
 
 export { applyPudong26 } from './space-shanghai-pudong-lujia26';
 export { applyExpo26Lighting } from './space-shanghai-expo26-lighting';
@@ -28,6 +34,11 @@ const reach = (list: Detail[], distance: number) =>
 // Detail only. The authored skyline, collision plan and stream own the buildings.
 // A missing source lot must never detach hardware and leave it over an empty quay.
 export const riverDetails = [
+  ...reach(huabinHomeDetails.map(site => ({ ...site, baseSite: site.key.replace(/Details$/, '') })), 185),
+  ...reach(huabinEntryDetails.map(site => ({ ...site, baseSite: 'huabinSlabs' })), 148),
+  ...reach(huabinGardenDetails.map(site => ({ ...site, baseSite: 'huabinGardenLandscape' })), 185),
+  ...reach(shiliupuDetails, 270),
+  ...reach(dongjiaduDetails, 175),
   ...reach(bund26, 270), ...reach(north26Sites, 370), ...reach(pudongDetailSites, 450),
   ...reach([{ key: 'dongchangPaving', ways: [],
     build: (_lots, material, _font, roads) => dongchangPaving(roads,material) }], 385),
@@ -39,7 +50,7 @@ export function addRiverDetails(parent: Group, data: ShanghaiData, material: Mat
   authored?: ReadonlySet<string>, terrain?: ShanghaiTerrain, preflight?: Mesh[]) {
   bindExpo26Bridge(parent, source);
   const baseSites = new Set<string>();
-  if (source === 'bootstrap') parent.traverse(node => {
+  parent.traverse(node => {
     const id = node.userData.spacePudongSite ?? node.userData.spaceBundSite;
     if (typeof id === 'string') baseSites.add(id);
   });
@@ -55,7 +66,7 @@ export function addRiverDetails(parent: Group, data: ShanghaiData, material: Mat
       for (const m of Array.isArray(part.material) ? part.material : [part.material]) {
         if (!(m instanceof MeshStandardMaterial) || finishes.has(m)) continue;
         const key = m.userData.spaceShaderKey;
-        if (typeof key !== 'string' || !key.startsWith('xuhui-')) continue;
+        if (typeof key !== 'string' || (key !== LEAF_KEY && !key.startsWith('xuhui-'))) continue;
         finishes.add(m);
         bindFinish(m, key);
       }
@@ -89,7 +100,7 @@ export function addRiverDetails(parent: Group, data: ShanghaiData, material: Mat
       continue;
     }
     keys.add(site.key);
-    if (site.baseSite && source === 'bootstrap' && !baseSites.has(site.baseSite)) continue;
+    if (site.baseSite && (source === 'bootstrap' || /^(?:huabin|dongjiadu|shiliupu)/.test(site.baseSite)) && !baseSites.has(site.baseSite)) continue;
     if (site.onlyMissingLot && (source !== 'bootstrap' || authored?.has(site.onlyMissingLot))) continue;
     if (site.requires?.some(id => !lots.has(typeof id === 'number' ? 'way/' + id : id))) continue;
     try {

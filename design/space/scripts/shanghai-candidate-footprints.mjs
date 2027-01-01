@@ -36,14 +36,17 @@ function signature(faces,top,base) {
     wallTriangles:walls.length,roofTriangles:roof.length,floorTriangles:floor.length};
 }
 
-export function reviewBatchedBuildings(path,json,polygons,ids,Footprints) {
+export function reviewBatchedBuildings(path,json,polygons,ids,Footprints,{stacked=false}={}) {
   const matches=[],targets=new Map();
-  // Skip ambiguous IDs, raised floors and holes. Identity needs more than the
+  // A replacement can own the separate tiers of a tower, each with its own
+  // exact base, roof and full wall signature. General audits stay ground-only.
+  // Skip ambiguous IDs and holes. Identity needs more than the
   // shader seed, which has only 9,973 possible values and real collisions.
   for(const p of polygons)if(ids.has(p.id))targets.set(p.id,targets.has(p.id)?null:p);
   const wanted=[];
   for(const p of targets.values()) {
-    if(!p || p.kind!=='building' || p.holes?.length || p.minHeight!==0 || !(p.height>0))continue;
+    if(!p || p.kind!=='building' || p.holes?.length || (!stacked && p.minHeight!==0) ||
+        !Number.isFinite(p.minHeight) || p.minHeight<0 || !(p.height>p.minHeight))continue;
     const model=new Footprints();
     model.add(p);
     const {position,buildingData}=model.geometry().attributes;
@@ -54,7 +57,11 @@ export function reviewBatchedBuildings(path,json,polygons,ids,Footprints) {
     for(let i=1;i<position.array.length;i+=3)top=Math.max(top,position.array[i]);
     const expected=signature(faces,top,base);
     if(!expected.roof || expected.roof==='[]' || !expected.roofTriangles || !expected.wallTriangles)continue;
-    wanted.push({p,top,base,seed,expected,vertices:new Set(faces.flat()),attr:xyz(buildingData.array,0)});
+    // The height edit in Blender sums two float32 attributes. Footprints
+    // computes the top in JS before storing it. Accept that second exact
+    // encoding, never a tolerance or mixed elevations in one building.
+    const packedTop=Math.fround(base+buildingData.array[1]);
+    wanted.push({p,top,packedTop,base,seed,expected,vertices:new Set(faces.flat()),attr:xyz(buildingData.array,0)});
   }
   if(!wanted.length)return matches;
   const root=json.scenes[json.scene].nodes.map(i=>json.nodes[i]).find(n=>n.extras?.spaceId==='root');
@@ -89,20 +96,23 @@ export function reviewBatchedBuildings(path,json,polygons,ids,Footprints) {
       const data=read(attributes._BUILDINGDATA,true),pos=read(attributes.POSITION,true),idx=read(indices,false);
       assert.equal(data.length,pos.length);
       assert.equal(idx.length%3,0);
-      for(const {p,top,base,seed,expected,vertices,attr} of possible) {
+      for(const {p,top,packedTop,base,seed,expected,vertices,attr} of possible) {
         const faces=[],triangleRanges=[];
+        const tops=new Set();
         for(let j=0;j<idx.length;j+=3) {
           if(data[3*idx[j]]!==seed)continue;
           const indices=[idx[j],idx[j+1],idx[j+2]];
           if(!indices.every(k=>xyz(data,k)===attr))continue;
-          const face=indices.map(k=>xyz(pos,k));
+          const face=indices.map(k=>pos[3*k+1]===packedTop && packedTop!==top ?
+            [pos[3*k],top,pos[3*k+2]].join(',') : xyz(pos,k));
           if(!face.every(key=>vertices.has(key)))continue;
+          for(const k of indices)if(pos[3*k+1]!==base)tops.add(pos[3*k+1]);
           faces.push(face);
           const last=triangleRanges.at(-1);
           if(last && last.firstTriangle+last.triangleCount===j/3)last.triangleCount++;
           else triangleRanges.push({firstTriangle:j/3,triangleCount:1});
         }
-        if(!faces.length)continue;
+        if(!faces.length || tops.size!==1)continue;
         const actual=signature(faces,top,base);
         if(actual.walls!==expected.walls || actual.roof!==expected.roof || actual.floor!==expected.roof)continue;
         const {wallTriangles,roofTriangles,floorTriangles}=actual;

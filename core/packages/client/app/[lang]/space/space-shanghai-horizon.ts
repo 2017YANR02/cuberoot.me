@@ -55,7 +55,7 @@ export function placeHorizon(mesh:THREE.Mesh, key:string) {
 
 // Borrow one reflection target from the core Huangpu. Keep the whole outer
 // river editable as an independent horizontal mesh in the Blender source.
-export function extendRiver(water:THREE.BufferGeometry, extension:THREE.Mesh) {
+export function extendRiver(water:THREE.BufferGeometry, extension:THREE.Mesh, inlets:THREE.Shape[] = []) {
   extension.updateWorldMatrix(true,false);
   const extra=extension.geometry.clone().applyMatrix4(extension.matrixWorld);
   extra.translate(0,.5,0).rotateX(Math.PI/2);
@@ -65,7 +65,9 @@ export function extendRiver(water:THREE.BufferGeometry, extension:THREE.Mesh) {
     q.setIndex(g.getIndex());
     return q.index?q.toNonIndexed():q;
   };
-  const combined=mergeGeometries([plain(water),plain(extra)]);
+  const shapes=[plain(water),plain(extra)];
+  if (inlets.length) shapes.push(plain(new THREE.ShapeGeometry(inlets)));
+  const combined=mergeGeometries(shapes);
   if(!combined)throw new Error('Shanghai river geometry');
   extension.removeFromParent();
   extension.geometry.dispose(); extra.dispose(); water.dispose();
@@ -74,7 +76,7 @@ export function extendRiver(water:THREE.BufferGeometry, extension:THREE.Mesh) {
 
 function point([x,z]:Point,y:number):Vec3 { return [x,y,z]; }
 function ring(points:Point[]) { return points.map(([x,z])=>new THREE.Vector2(x,z)); }
-function fill(m:Members,p:Patch,y:number,roofFacets?:Set<string>) {
+function fill(m:Pick<Members, 'triangle'>,p:Pick<Patch, 'points' | 'holes'>,y:number,roofFacets?:Set<string>) {
   const q=ring(p.points), holes=(p.holes??[]).map(ring);
   const points=holes.length?[...p.points,...p.holes!.flat()]:p.points;
   for(const [i,j,k] of THREE.ShapeUtils.triangulateShape(q,holes)){
@@ -91,9 +93,30 @@ function fill(m:Members,p:Patch,y:number,roofFacets?:Set<string>) {
   }
 }
 
+// The same triangulation identifies walls and roof panels in the baked
+// skyline when a neighbourhood subsequently gets a detailed model.
+export function skylineShell(p: Pick<Building, 'id' | 'points' | 'holes' | 'minHeight' | 'height'>,
+  walls: Pick<Members, 'quad'>, roof: Pick<Members, 'triangle'>, roofFacets?: Set<string>) {
+  const seed=Number(p.id.split('/')[1])%9973;
+  const top=grade+p.height,bottom=grade+p.minHeight;
+  fill(roof,p,top,roofFacets);
+  const sides=(loop:Point[],hole:boolean)=>{
+    const flip=THREE.ShapeUtils.isClockWise(ring(loop))!==hole;
+    for(let i=0;i<loop.length;i++){
+      const start=loop[i],end=loop[(i+1)%loop.length];
+      if(start[0]===end[0]&&start[1]===end[1])continue;
+      const a=flip?end:start, b=flip?start:end;
+      // Constant UV per face stores stable window seed and crown height.
+      walls.quad(point(a,bottom),point(a,top),point(b,top),point(b,bottom),seed,p.height,seed,p.height);
+    }
+  };
+  sides(p.points,false);
+  for(const hole of p.holes??[])sides(hole,true);
+}
+
 // Use a joined offset section, including on the short approach ramps. Limit
 // the miter at switchbacks and keep both ends of a clipped way at the seam.
-function strip(m:Members,line:Line,h:number,levels?:number[],crown=0) {
+export function skylineStrip(m:Pick<Members, 'quad'>,line:Line,h:number,levels?:number[],crown=0) {
   const {points:p,width}=line;
   let a:Vec3|undefined,b:Vec3|undefined,c:Vec3|undefined;
   let nx=0,nz=0;
@@ -159,10 +182,10 @@ function field(data:Skyline,material:MaterialFactory){
   for(const p of data.green)fill(batch('park',greens[p.cover]??0x657552),p,-.75);
   for(const p of data.water)fill(batch('water',0x51655a),p,-.5);
   const shore=batch('bank',0x999483);
-  for(const line of data.banks)strip(shore,{...line,width:3.4},-.21);
+  for(const line of data.banks)skylineStrip(shore,{...line,width:3.4},-.21);
   for(const road of data.roads)if(!road.spanBridge){
     const top=road.bridge?batch('viaduct',0x737676,.052):batch('street',road.kind==='motorway'?0x68696a:0x5b6061,.041);
-    strip(top,road,-.64,road.elevations);
+    skylineStrip(top,road,-.64,road.elevations);
   }
   const roofFacets=new Set<string>();
   // The temple occupies these existing OSM blocks. Keep the neighbouring
@@ -178,20 +201,7 @@ function field(data:Skyline,material:MaterialFactory){
     const color=nearest(tag?.wall,swatches,swatches[seed%swatches.length]);
     const roof=nearest(tag?.roof,roofs,office?0x9da8ad:roofs[seed%4]);
     const walls=batch(office?'glass':'wall',color);
-    const top=grade+p.height,bottom=grade+p.minHeight;
-    fill(batch('roof',roof),p,top,roofFacets);
-    const sides=(loop:Point[],hole:boolean)=>{
-      const flip=THREE.ShapeUtils.isClockWise(ring(loop))!==hole;
-      for(let i=0;i<loop.length;i++){
-        const start=loop[i],end=loop[(i+1)%loop.length];
-        if(start[0]===end[0]&&start[1]===end[1])continue;
-        const a=flip?end:start, b=flip?start:end;
-        // Constant UV per face stores stable window seed and crown height.
-        walls.quad(point(a,bottom),point(a,top),point(b,top),point(b,bottom),seed,p.height,seed,p.height);
-      }
-    };
-    sides(p.points,false);
-    for(const hole of p.holes??[])sides(hole,true);
+    skylineShell(p, walls, batch('roof', roof), roofFacets);
   }
   const leaves=[batch('canopy',0x435f44),batch('canopy',0x516a42),batch('canopy',0x38503c)];
   for(const t of data.trees){
@@ -205,7 +215,7 @@ function field(data:Skyline,material:MaterialFactory){
   }
   let i=0;
   for(const list of [data.rows,data.hedges,data.bands])for(const line of list)
-    strip(leaves[i++%3],line,grade+.23*line.height,undefined,line.height*.77);
+    skylineStrip(leaves[i++%3],line,grade+.23*line.height,undefined,line.height*.77);
   for(const [key,m] of batches){
     if(!/^(street|viaduct|bank|canopy) /.test(key)){m.flush();continue;}
     // At sharp hairpins one edge of an offset section can collapse to

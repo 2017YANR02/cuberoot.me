@@ -3,16 +3,7 @@
 import { controlModes, type ControlMode } from './space-travel-modes';
 export type { ControlMode } from './space-travel-modes';
 
-// The HUD and the keyboard share one layout across all travel modes.
-export const TRAVEL_DIRECTIONS = [
-  { key: 'W', move: 'forward', arrow: 'ArrowUp', look: 'look-up' },
-  { key: 'A', move: 'left', arrow: 'ArrowLeft', look: 'look-left' },
-  { key: 'S', move: 'back', arrow: 'ArrowDown', look: 'look-down' },
-  { key: 'D', move: 'right', arrow: 'ArrowRight', look: 'look-right' },
-] as const;
-export const travelKeys = new Map<string, string>(
-  TRAVEL_DIRECTIONS.flatMap(({ key, move, arrow, look }) => [[`Key${key}`, move] as const, [arrow, look] as const]),
-);
+export { TRAVEL_DIRECTIONS, travelKeys } from '@app-foundation/space-viewer/input';
 
 export type TravelSettings = {
   speed: number;

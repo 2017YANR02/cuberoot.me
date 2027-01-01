@@ -4,7 +4,7 @@ import { MathUtils, Vector3 } from 'three';
 import { axles as cabAxles } from './cybercab/kit';
 import type { FleetFootprint } from './road-fleet/footprint';
 import type { ShanghaiRoad } from './space-shanghai-bridges';
-import { bridgeAccessBlocked, bridgeCameraFraction, bridgeLip, bridgeOverheadBlocked, bridgeRoadSegments, bridgeSurfaceAt, pedestrianWidth, type BridgeRoadSegment } from './space-shanghai-bridge-roam';
+import { bridgeAccessBlocked, bridgeCameraFraction, bridgeLip, bridgeOverheadBlocked, bridgeRoadSegments, bridgeSurfaceAt, pedestrianWidth, type BridgeRoadSegment, type LowRail } from './space-shanghai-bridge-roam';
 import type { ShanghaiPolygon } from './space-shanghai-geometry';
 import { isShanghaiWalkway, shanghaiRoadWidth } from './space-shanghai-streets';
 import { jinganBuildings, jinganGround, jinganRoads } from './space-shanghai-jingan-ground';
@@ -59,16 +59,17 @@ function taipingIsland():ShanghaiPolygon {
 
 // Front axle, side and back of the vehicle must all stay clear. Separating
 // axes for a segment and an oriented rectangle, including very short walls.
-function touchesWall({a,b}:Wall,x:number,z:number,c:number,s:number,w:number,h:number) {
+function touchesWall({a,b}:Pick<Wall,'a'|'b'>,x:number,z:number,c:number,s:number,w:number,h:number) {
   const ax=a[0]-x,az=a[1]-z,bx=b[0]-x,bz=b[1]-z;
   const u=ax*c-az*s, v=ax*s+az*c, p=bx*c-bz*s, q=bx*s+bz*c;
   if (Math.min(u,p)>w || Math.max(u,p)<-w || Math.min(v,q)>h || Math.max(v,q)<-h) return false;
   return Math.abs(u*q-v*p)<=w*Math.abs(v-q)+h*Math.abs(u-p);
 }
-type Segment = { a: Point; b: Point; from: number; to: number; half: number; avenue: number; road: ShanghaiRoad };
-type Surface = (x:number,z:number) => number;
+type Segment = { a: Point; b: Point; from: number; to: number; half: number; avenue: number; road: ShanghaiRoad; paved: boolean };
+// An elevated path can decline a surface below its deck so swimmers stay in the water.
+type Surface = (x:number,z:number,previous?:number) => number;
 type Lip = { a:Point; b:Point; from:number; to:number };
-type Tile = { forecourt?:Point[]; land: ShanghaiPolygon[]; streets: Segment[]; steps?: Segment[]; bridges?: BridgeRoadSegment[]; paving?: Surface[]; edges?: Lip[]; walls?: Wall[] };
+type Tile = { forecourt?:Point[]; land: ShanghaiPolygon[]; streets: Segment[]; steps?: Segment[]; bridges?: BridgeRoadSegment[]; paving?: Surface[]; edges?: Lip[]; walls?: Wall[]; rails?: LowRail[] };
 const cellSize = 96;
 const cell = (n: number) => Math.floor(n/cellSize);
 const key = (x: number,z: number) => x*65536+z;
@@ -85,14 +86,16 @@ function onSteps(steps:Segment[],x:number,z:number,y:number|undefined,width:numb
   }
   return false;
 }
-function paved(tile:Tile|undefined,x:number,z:number) {
+function paved(tile:Tile|undefined,x:number,z:number,previous?:number) {
   let top=-Infinity;
-  if (tile?.paving) for (const surface of tile.paving) top=Math.max(top,surface(x,z));
+  if (tile?.paving) for (const surface of tile.paving) top=Math.max(top,surface(x,z,previous));
   return top;
 }
 
 // Streets supply elevation, never a constraint on heading or a destination.
 // Both the base survey and later verified street details feed the same grid.
+export type PavedRoad = {road:ShanghaiRoad; heights:number[]};
+
 export class ShanghaiTerrain {
   private tiles = new Map<number,Tile>();
   private wide: Tile = {land:[],streets:[]};
@@ -104,6 +107,7 @@ export class ShanghaiTerrain {
   }
   private readonly passages = new Map<ShanghaiPolygon, Passage>();
   private readonly arcadeObstacles: ShanghaiPolygon[] = [];
+  private readonly railSegments: LowRail[] = [];
   private readonly bridgeSegments: ReturnType<typeof bridgeRoadSegments>;
   private readonly mediaPort?:MediaPortGround;
   private lastGround?:Vec3;
@@ -114,11 +118,15 @@ export class ShanghaiTerrain {
   /** True when land() had to leave the requested point or preserve its launch plane. */
   lastLandingFallback = false;
 
-  constructor(readonly roads: ShanghaiRoad[], private heights: number[][], readonly polygons: ShanghaiPolygon[]) {
+  constructor(readonly roads: ShanghaiRoad[], private heights: number[][], readonly polygons: ShanghaiPolygon[],
+    pedestrianSpans: readonly BridgeRoadSegment[] = [], private readonly pavedRoads: readonly PavedRoad[] = []) {
     if (roads.some(r=>r.id===bridgePath)&&polygons.some(p=>p.id===mediaCinemaLot)) {
       this.mediaPort=new MediaPortGround(polygons,contains);
     }
     const segments=bridgeRoadSegments(roads, heights);
+    // Author-only spans share the deck and clearance solver but never
+    // enter the OSM road network used for routing or road rendering.
+    segments.push(...pedestrianSpans);
     this.bridgeSegments = this.mediaPort ? segments.filter(s=>!s.id.startsWith(bridgePath+'-')) : segments;
   }
 
@@ -138,8 +146,38 @@ export class ShanghaiTerrain {
   }
 
   addPaving(points: Point[], elevation: Surface) {
-    this.pave(points, (x,z) => contains(points,x,z) ? elevation(x,z) : -Infinity);
+    this.pave(points, (x,z,previous) => contains(points,x,z) ? elevation(x,z,previous) : -Infinity);
     return true;
+  }
+
+  // Surveyed rail axes use the same XZ metres and absolute cap height
+  // as the renderer. Do not infer a vaultable edge from a building wall.
+  addLowRails(rails:ReadonlyArray<{path:readonly Point[];top:number;bottom:number;width:number}>) {
+    for (const {path,top,bottom,width} of rails) {
+      if (!Number.isFinite(top) || !Number.isFinite(bottom) || bottom>=top || !(width>0 && width<=.5)) throw Error('Invalid rail profile');
+      for (let i=1;i<path.length;i++) {
+        const a=path[i-1],b=path[i];
+        if (![...a,...b].every(Number.isFinite)) throw Error('Invalid rail axis');
+        if (a[0]===b[0] && a[1]===b[1]) continue;
+        const rail={a,b,top,bottom,half:width/2};
+        this.railSegments.push(rail);
+        this.add([a,b],7,tile=>(tile.rails ??= []).push(rail));
+      }
+    }
+  }
+
+  // A person's collision disk starts behind the toe. Airborne shoes can
+  // pass over a cap, but the rail must never become ground for a save.
+  private railTop(x:number,z:number,y:number) {
+    const rails=this.tiles.get(key(cell(x),cell(z)))?.rails;
+    let high=-Infinity;
+    if (rails) for (const {a,b,top,half} of rails) {
+      if (top<=y || top-y>2.7) continue;
+      const dx=b[0]-a[0],dz=b[1]-a[1],t=project(x,z,a,dx,dz);
+      const u=x-a[0]-t*dx,v=z-a[1]-t*dz,r=half+pedestrianWidth*.5;
+      if (u*u+v*v<=r*r) high=Math.max(high,top);
+    }
+    return high;
   }
 
   // Prebuild the map once. A first camera/landing query may do this too.
@@ -156,6 +194,10 @@ export class ShanghaiTerrain {
       extra.delete(road.id);
       visit(road,this.heights[i]);
     });
+    // Authored streets already have their own mesh, grade and underside.
+    // Share their alignments with the local map and vehicle recovery without
+    // generating a second slab or feeding an extra bridge to the roof solver.
+    for (const {road,heights} of this.pavedRoads) visit(road,heights);
     for (const road of extra.values()) visit(road);
   }
 
@@ -309,7 +351,11 @@ export class ShanghaiTerrain {
     // cannot leave a gap or sink through the visible authored paving while a
     // streamed district is changing.
     for (const {points,surface} of huangpuGroundPatches) pave(points,surface);
+    const raisedStairs = new Set<number>();
     for (const segment of this.bridgeSegments) {
+      // The deck solver already respects the underside of each flight.
+      // Re-indexing the original steps at ground level blocks paths beneath.
+      if (segment.access === 'steps' && segment.stairWay != null) raisedStairs.add(segment.stairWay);
       // A vehicle's outside wheel can touch a walking strip in the next
       // grid cell. Use the same body margin as the street and wall index.
       const margin=segment.access ? 3 : bridgeLip;
@@ -317,12 +363,14 @@ export class ShanghaiTerrain {
     }
     const addRoad = (road: ShanghaiRoad, heights?: number[]) => {
       const half=shanghaiRoadWidth(road)/2;
+      const paved=this.pavedRoads.some(r=>r.road===road);
+      const groundSteps = !road.bridge && road.kind === 'steps' && (road.id == null || !raisedStairs.has(road.id));
       const avenue=longteng.findIndex(ids=>(ids as readonly number[]).includes(road.id ?? -1));
       for (let i=1;i<road.points.length;i++) {
-        const segment={a:road.points[i-1],b:road.points[i],half,avenue,road,from:heights?.[i-1] ?? -.64,to:heights?.[i] ?? -.64};
+        const segment={a:road.points[i-1],b:road.points[i],half,avenue,road,paved,from:heights?.[i-1] ?? -.64,to:heights?.[i] ?? -.64};
         add([segment.a,segment.b],half+3,tile=>{
           tile.streets.push(segment);
-          if (!road.bridge && road.kind==='steps') (tile.steps??=[]).push(segment);
+          if (groundSteps) (tile.steps??=[]).push(segment);
         });
       }
     };
@@ -390,16 +438,19 @@ export class ShanghaiTerrain {
     const z1=cell(from.z+Math.min(0,dz*limit)-margin), z2=cell(from.z+Math.max(0,dz*limit)+margin);
     if (this.wide.bridges || (x2-x1+1)*(z2-z1+1)>64) {
       limit=bridgeCameraFraction(from,to,margin,limit,this.bridgeSegments);
+      if (this.railSegments.length) limit=bridgeCameraFraction(from,to,margin,limit,this.railSegments);
     } else {
       for (let x=x1;x<=x2;x++) for (let z=z1;z<=z2;z++) {
-        const spans=this.tiles.get(key(x,z))?.bridges;
-        if (spans) limit=bridgeCameraFraction(from,to,margin,limit,spans);
+        const tile=this.tiles.get(key(x,z));
+        if (tile?.bridges) limit=bridgeCameraFraction(from,to,margin,limit,tile.bridges);
+        if (tile?.rails) limit=bridgeCameraFraction(from,to,margin,limit,tile.rails);
       }
     }
     // Only a road vehicle supplies a connected floor. Follow its grade
     // under elevated roads, including the exact tip of a low camera arm.
     if (ground!==undefined) {
-      const steps=Math.ceil(Math.hypot(dx,dz)*limit/.66);
+      // Even a vertical arm has an endpoint below the vehicle to test.
+      const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)*limit/.66));
       for (let i=1;i<=steps;i++) {
         const t=limit*i/steps;
         const level=this.floor(from.x+t*dx,from.z+t*dz,ground);
@@ -448,10 +499,12 @@ export class ShanghaiTerrain {
     let level = -.73, score = Infinity;
     for (const area of [tile,this.wide]) {
       if (!area) continue;
-      for (const {a,b,from,to,half,avenue,road} of area.streets) {
+      for (const {a,b,from,to,half,avenue,road,paved:hasMesh} of area.streets) {
         // Keep bridges on the passenger map but never use them a second
         // time as a full-width street after the bridge check above.
-        if (road.bridge) continue;
+        // A rounded end on an inclined lane would otherwise extend its
+        // generic kerb onto the bridge and lift wheels by 32 cm.
+        if (road.bridge || hasMesh) continue;
         const dx=b[0]-a[0],dz=b[1]-a[1];
         const t=project(x,z,a,dx,dz);
         const d=Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);
@@ -473,7 +526,7 @@ export class ShanghaiTerrain {
       if (!this.passThrough && stationEquipment.some(ring=>contains(ring,x,z))) return null;
       level = -.64;
     }
-    const top=level<=1 ? paved(tile,x,z) : -Infinity;
+    const top=level<=1 ? paved(tile,x,z,previous) : -Infinity;
     if (top!==-Infinity) level=top;
     const deck = top!==-Infinity || level>-.3;
     // On the land side, grade the unsurveyed gap back to the old terrain.
@@ -639,12 +692,21 @@ export class ShanghaiTerrain {
     return this.fitsBody(x,y,z,yaw,size,!!size.axles && size.model==='tractor');
   }
 
-  private fitsBody(x:number,y:number,z:number,yaw:number,size:Footprint,mirrors:boolean) {
+  private fitsBody(x:number,y:number,z:number,yaw:number,size:Footprint,mirrors:boolean,overCap=false) {
     if (!this.ready) this.index();
     if (this.passThrough) return true;
     if(this.mediaPort&&nearMediaPort(x,z)&&this.mediaPort.obstructed(x,z,y,size.width/2))return false;
     const w=size.width/2,h=size.length/2;
     const c=Math.cos(yaw),s=Math.sin(yaw);
+    const rails=this.tiles.get(key(cell(x),cell(z)))?.rails;
+    if (rails && !overCap) {
+      if (size===pedestrian) {
+        if (this.railTop(x,z,y)>y) return false;
+      } else for (const rail of rails) {
+        if (rail.top>y && rail.top-y<=2.7 &&
+            touchesWall(rail,x,z,c,s,w+rail.half,h+rail.half)) return false;
+      }
+    }
     // Sample the body through both bumpers. A sideways vehicle can span a
     // narrow rail even with its centre and bumper on separate valid surfaces.
     if (size.width>pedestrian.width) {
@@ -950,11 +1012,27 @@ export class ShanghaiTerrain {
       !this.atVehicle(x,z,WATER_LEVEL);
   }
 
+  // A cap is a handhold only where there is a solid, unobstructed
+  // footing underneath. Return the paving separately from the top so a
+  // swimmer can land on dry ground, never on a narrow rail.
+  railHandhold(x:number,z:number) {
+    if (this.passThrough || !this.railSegments.length) return;
+    const top=this.railTop(x,z,WATER_LEVEL);
+    if (top===-Infinity) return;
+    const floor=this.footSupport(x,z,WATER_LEVEL,true);
+    if (floor===null || top-floor<.43 || top-floor>1.39) return;
+    return {top,floor};
+  }
+
   footLevel(x:number,z:number,y?:number) {
+    return this.footSupport(x,z,y,false);
+  }
+
+  private footSupport(x:number,z:number,y:number|undefined,overCap:boolean) {
     const floor=this.floor(x,z,y);
     // Dismounts and walking need headroom. Swimming uses a lower profile.
     return floor!==null && Number.isFinite(floor) && !this.atVehicle(x,z,floor) &&
-      (this.passThrough || !this.blockedAbove(x,floor,z,1.65)) && this.fits(x,floor,z,0,pedestrian) ? floor : null;
+      (this.passThrough || !this.blockedAbove(x,floor,z,1.65)) && this.fitsBody(x,floor,z,0,pedestrian,false,overCap) ? floor : null;
   }
 
   // Used by both the street and detailed jump solvers. Only a genuine drop
@@ -962,6 +1040,12 @@ export class ShanghaiTerrain {
   // same-level guard rail must not turn into a shortcut to the water.
   jumpColumn(x:number,z:number,launch:number,shoe?:number):FootColumn|null {
     if (this.passThrough) return {floor:launch,safe:true};
+    const cap=this.railTop(x,z,launch);
+    if (cap>launch) {
+      if (shoe===undefined || shoe+.015<cap) return null;
+      const support=this.footSupport(x,z,launch,true);
+      return support!==null && support<=shoe ? {floor:support,safe:false} : null;
+    }
     let floor=this.footLevel(x,z,launch);
     if (floor===null && launch>1) {
       if (this.bridgeSurface(x,z,launch,pedestrian.width)===null ||
@@ -980,7 +1064,21 @@ export class ShanghaiTerrain {
   // heights even when no detailed walk mesh is loaded. Examine both sides
   // of a narrow cap before allowing a plant. Solid walls never qualify.
   vaultEdge([x,y,z]:Vec3,ux:number,uz:number) {
-    if (!this.mediaPort || !nearMediaPort(x,z) || this.passThrough) return;
+    if (this.passThrough) return;
+    if (this.tiles.get(key(cell(x),cell(z)))?.rails) {
+      for (let i=1;i<=84;i++) {
+        const distance=i*.02,px=x+ux*distance,pz=z+uz*distance;
+        const top=this.railTop(px,pz,y);
+        if (top===-Infinity) continue;
+        if (top-y<.43 || top-y>1.39 || this.footSupport(px,pz,y,true)===null) return;
+        // The far column has to clear the entire rail. Only mapped,
+        // swimmable water qualifies when stepping off a quay.
+        const far=this.jumpColumn(px+.91*ux,pz+.91*uz,y);
+        if (!far || (!far.safe && !far.water) || far.floor>y+STREET_STEP) return;
+        return {distance,height:top-y};
+      }
+    }
+    if (!this.mediaPort || !nearMediaPort(x,z)) return;
     for (let i=1;i<=42;i++) {
       const distance=.04*i, px=x+distance*ux, pz=z+distance*uz;
       const top=this.mediaPort.surface(px,pz,y,false);

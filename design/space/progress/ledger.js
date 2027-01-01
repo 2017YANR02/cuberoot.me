@@ -13,6 +13,10 @@
     photo: 'reviews/district30/field/' + photo + '.jpg',
     caption: 'MacBook Pro 分区实测，' + caption,
   });
+  const riverView = (run, scene, caption) => ({
+    photo: 'reviews/banks31/' + run + '/' + scene + '-day.jpg',
+    caption: 'MacBook Pro 实机取景，' + caption,
+  });
   const rideViews = (mode, title) => ({
     title, scene: 'regentEntrance', mode,
     shots: [['follow', '跟随'], ['pov', '第一人称（POV）']].map(([view, label]) => ({
@@ -21,7 +25,7 @@
   });
 
   globalThis.huangpuProgress = {
-    updated: '2026-12-30 02:54',
+    updated: '2027-01-01 10:00',
     edition: '7c',
     goal: '网页和独立版各从地图进入任一分区，连续移动 15 分钟。跨区、换乘、入水上岸、进楼和读档时，不出现卡死、穿模或跳层。晴天和雨夜都能看清、听清。',
     application: '分区用本机开发版复测，日常版尚未更新',
@@ -106,7 +110,7 @@
       group('entry', 'P1 / P2', '地图、存档与探索', '从地图选定地点，进楼、换区、重试和重新打开后仍能继续游玩。', [
         test('save', 'fix', '强退后天气回滚', '新天气已写入布局，但旧会话尚未更新时，强退再打开可能恢复到原来的天气。',
           '覆盖写入中断、旧档和正常重开，确保位置与天气都保留。', 'reviews/keyboard/office7c/save-weather/README.md'),
-        test('atlas', 'doing', '地图十六区切站', '历史网页测试覆盖中英文入口。旧独立版完成了 9 处中文图钉，第 10 处前触发内存保护。',
+        test('atlas', 'doing', '地图分区切换', '历史网页测试覆盖中英文入口。旧独立版完成了 9 处中文图钉，第 10 处前触发内存保护。',
           '分别核实两端进入正确地点、画面就绪、放大定位和返回地图。', 'reviews/atlas/7b/partial.json'),
         test('recovery', 'ready', '暂停、设置与场景恢复', '已接入暂停、声音、画质、控制偏好、加载重试与安全回退。仍需核对失活与图形恢复。',
           '暂停后重新打开，检查机位、音量、画质、控制偏好和方向键，确认没有黑屏。', 'reviews/atlas-recovery/RETRY-7C.md'),
@@ -157,6 +161,14 @@
       district('pudongRiverfront', 'pass', '修复拾步街转弯缺口、雨夜路面横纹与路口灯色。富都平台上岸后连续右移能被栏杆挡住，跳水露头时倒影随视角更新。', '东昌路、富城路、拾步街与陆家嘴环路的车流，晴天和雨夜驾驶，亲水平台入水、返岸与右移。', ['network', 'bend', 'lights', 'swim', 'grip', 'rail', 'waterline'], field('pudongRiverfront', 'water02/sd-turn-jump-open', '转身跳水后露头首帧')),
       district('yuGarden', 'pass', '进入湖心亭时先对准茶室门口。桥面双向各走约 97 米，34 处栏杆均有阻挡。独立测试进程在桥上折返，退出再开后位置和朝向一致。', '网页地图入口、昼夜水面与步行。另用 7c 独立运行时测试豫园分区跨进程读档，未测整城。', ['weather', 'atlas'], field('yuGarden', 'garden01/yuGardenLake-night', '九曲桥与湖心亭夜景')),
       district('jingan', 'pass', '从世界地图进入山门，第一段实走 2.49 米。三条门道和 25 级台阶做了往返检查，四处实墙均能阻挡。', '山门入口、金顶屋檐、昼夜照明与步行落点。', ['atlas', 'weather'], field('jingan', 'temple01/jinganTempleGate-night', '静安寺山门夜景')),
+      district('shiliupu', 'doing', '丹凤路门洞环线实走 77 米，回民小学门前约 55 米。陆家宅支路替换 10 个原轮廓，方浜中路补 24 段店面，已查看聚奎街西口及方浜中路。', '从聚奎街西口沿店面实走，再核对后排屋顶和支弄交界。丹凤阁和起凤旧址待补。', ['atlas', 'far', 'weather'], riverView('panorama43b', 'shiliupuFangbangRoad', '方浜中路沿街')),
+      district('dongjiadu', 'doing', '中华路实走约 93 米，国货路店前约 83 米，普育菜市场一线约 225 米。已调整小南门站 1 号口的两块站牌和下行踏步，复查了夜景和国货路行道树。', '实走改过的小南门站下行台阶，核对院落、幼儿园外墙和沿街净空。地下站厅未开放。', ['atlas', 'far', 'weather'], riverView('atlasStreet43', 'dongjiaduGuohuoWalk', '国货路沿街')),
+      district('bansongyuan', 'doing', '已看飞轮广场、活水公园步道和鱼鳞塘床。已查看设计中心、渡口与桥下球场。', '复核长廊与亲水平台通行，核对沿街旧厂房外墙。', ['atlas', 'far', 'weather'], riverView('panorama30', 'bansongLivingWater', '活水公园亲水步道')),
+      district('jiangnan', 'doing', '世博连廊及两端楼梯实走约 650 米。复核了三号船坞、远望一号、工业博物馆与局门路。海外滩新增 16 组，查看了缤纷城入口及中庭天幕。', '在网页从打浦路走到江滨路。上层连桥目前仅供远观，天幕和部分屋面按参考图估算。', ['atlas', 'far', 'weather'], riverView('panorama43b', 'jiangnanBinfenAtrium', '缤纷城中庭')),
+      district('laobaidu', 'doing', '浦城路、浦电路、张家浜沿街已逐段走过。浦南加油站实走约 74 米。张家浜、仁恒、茂兴新增 14 组，已查看仁恒临街入口。', '从塘桥新路北门实走茂兴院落，复查沿街低层立面和仁恒骑楼转角净空。', ['atlas', 'far', 'weather'], riverView('panorama43b', 'laobaiduYanlordView', '仁恒广场')),
+      district('tangqiao', 'doing', '塘桥渡口至江边实走 70 米，塘桥新路 87 号沿街实走 90 米，已核对门牌和自行车停靠区。', '核对后院两座配楼的楼高和入口，实走小路。', ['atlas', 'far', 'weather'], riverView('panorama33b', 'tangqiaoBureauFront', '塘桥新路沿街')),
+      district('nanmatou', 'doing', '两条高架道各走约 592 米，另骑行 592 米。南栈入水、游回和翻栏上岸通过。本轮查看了南浦大桥下砖房、步道和北坡。', '按最新坡道复走桥上和桥下，确认三条车道不再受阻。轻量回退仍使用旧坡。', ['atlas', 'far', 'weather'], riverView('panorama43b', 'nanmatouBrickFront', '南浦大桥下步道')),
+      district('huabin', 'doing', '华滨家园已接入 12 处楼体，南门、东环和西侧分别实走 527、652、139 米。平福路桥头台阶、过桥和罗城路步桥分别走通约 114、147、171 米。已查看中恒苑门和长桥入口。', '实走中恒苑北门和龙瑞路内院，复查桥西岸空地、停车带与小区窗带。罗城路以西还有简化住宅。', ['atlas', 'far', 'weather'], riverView('panorama43a', 'huabinGardenZhongEntry', '平福路中恒苑门前')),
       district('expo', 'pass', '北广场、入口柱廊和卢浦大桥逐一切换。日夜两次都能看清桥拱，入口和门廊没有缺面。', '展馆门前、柱廊、卢浦大桥日夜远景，不含周边楼群。', ['weather', 'far'], field('expo', 'expo01/expoExhibitionEaves-day', '展览馆柱廊与桥体')),
       district('houtan', 'pass', '已校正木栈道和 15 号望江驿脚下的高度。复测北侧与中廊贴地，东段最大误差约 1.1 厘米。', '内塘木平台、柳岸、南侧草坡和望江驿中廊、侧坡。', ['far', 'weather'], field('houtan', 'park01/bankAH02-day', '内塘木栈道')),
       district('qiantan', 'pass', 'T5 横转和推拉的窗格闪烁均下降。T3 按规划许可保留 75.8 米，与另一版设计剖面相差 9.9 米，竣工高度仍待核实。', 'T5 自动画质下的四段运动、T3 高度依据和三个角度、晶耀前滩日夜实拍。', ['moire', 'far', 'weather'], field('qiantan', 't302/bankE10-day', '晶耀前滩日间外观')),

@@ -1,6 +1,11 @@
+import {
+  cancelLookTaps, lookAround, pressDirection, readSpaceKey, releaseDirection,
+  sampleDirections, spaceKeyCode, type DirectionKeys,
+} from '@app-foundation/space-viewer/input';
+import { OFFICE_LIGHT, officeFov } from '@app-foundation/space-viewer/room';
 import { spaceHidden, watchSpaceWindow } from './space-window';
 import { isRoadVehicle, SPACE_NAVIGATIONS, type Navigation } from './space-travel-modes';
-import { defaultControls, DRONE_DEFAULT_SPEED, DRONE_MAX_SPEED, DRONE_MIN_SPEED, SHANGHAI_ORBIT, travelKeys, type PerspectiveMode, type TravelPreferences } from './space-travel-settings';
+import { defaultControls, DRONE_DEFAULT_SPEED, DRONE_MAX_SPEED, DRONE_MIN_SPEED, SHANGHAI_ORBIT, type PerspectiveMode, type TravelPreferences } from './space-travel-settings';
 import type { VesselAction, VesselInfo, VesselRide } from './space-vessel-ride';
 import type { VesselKind } from './vessels/specs';
 import type { CruiseView } from './space-shanghai-sailing';
@@ -12,12 +17,10 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
+import type { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import type { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import type { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { configureSunShadow, createSpaceEffects, createSpaceRenderer, disposeSpaceEffects, renderSpaceFrame } from '@app-foundation/space-viewer/effects';
 import Cube from '@/components/puzzle-models/nxn/cube';
 import Cubelet from '@/components/puzzle-models/nxn/cubelet';
 import { mirrorFaces } from '@/components/puzzle-models/mirror/mirrorGeometry';
@@ -73,14 +76,8 @@ export type WalkState = 'loading' | 'error' | 'guideError' | null;
 export type { Navigation } from './space-travel-modes';
 export { DRONE_DEFAULT_SPEED, DRONE_MIN_SPEED, DRONE_MAX_SPEED, DRONE_SPEEDS } from './space-travel-settings';
 export const DRONE_MAX_HEIGHT = 6000;
-const SCENE_SAMPLES = 4;
 const TRAVEL_HOLD_MS = 220;
 const PINCH_GAIN = 1.5;
-const KEY_LOOK_RATE = Math.PI / 3;
-const MIN_KEY_TAP = .035;
-// The same installed luminaires light a room whether it is entered via a
-// preset, on foot, or by following the recorded walkthrough.
-const OFFICE_LIGHT = { environment: .17, ambient: .36, bloom: .092 };
 const DRONE_LIFT: Record<string,string> = { KeyR: 'up', KeyF: 'down', KeyE: 'up', KeyQ: 'down' };
 
 // Horizontal flight follows heading, independently of the camera's pitch.
@@ -314,6 +311,7 @@ export class SpaceScene {
     return this.controls[mode] ?? defaultControls(mode);
   }
   private altitude = NaN;
+  private get companyRoom() { return this.room?.style === 'company' && this.room.environment === 'original'; }
   get navigating() { return this.navigation !== 'orbit'; }
   get pendingTravel() { return !!(this.pendingWalk || this.pendingCar || this.pendingShip); }
   get saveSuspended() {
@@ -460,7 +458,7 @@ export class SpaceScene {
     if (quality==='low') this.takeU9()?.dispose();
     this.resize();
   }
-  private walkKeys = new Map<string, {direction:string;held:boolean;remaining:number}>();
+  private walkKeys: DirectionKeys = new Map();
   private walkTime = 0;
   private walkInputChanged=true;
   private railHold=0;
@@ -515,61 +513,16 @@ export class SpaceScene {
     cruising: (active: boolean) => void;
     zoom: (value: number) => void;
   }) {
-    // The screen receives a full-screen FXAA triangle. Sample coverage belongs
-    // to the earlier 3D pass, not this high-DPI presentation buffer.
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
+    this.renderer = createSpaceRenderer();
     this.scene.matrixAutoUpdate = false;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.95;
     this.weather = new SpaceWeather(host.clientWidth < 600, this.renderer, this.render, callbacks.weatherError);
     this.scene.add(this.weather.root);
-    // RenderPass needs multisampled depth for visibility. Its consumers
-    // only read colour. GTAO renders a separate depth and normal buffer.
-    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType, samples: SCENE_SAMPLES, resolveDepthBuffer: false,
-    }));
-    // The second buffer is the one RenderPass reads into. The other buffer
-    // only stores full-screen pixels (AO or tone mapping), with no depth.
-    this.composer.renderTarget1.samples = 0;
-    this.composer.renderTarget1.depthBuffer = false;
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
-    this.ao.updateGtaoMaterial({ radius: 0.24, thickness: 0.5, distanceExponent: 1.4 });
-    this.ao.blendIntensity = 0.6;
+    const { composer, ao, bloom, output } = createSpaceEffects(this.renderer, this.scene, this.camera,
+      () => !!this.city || this.room?.style === 'company', () => this.transform.getHelper());
+    this.composer = composer;
+    this.ao = ao;
+    this.bloom = bloom;
     this.cityRooms = new ShanghaiRoomLights(this.interiorLight, this.hemisphere, this.ao);
-    const renderAO = this.ao.render.bind(this.ao);
-    this.ao.render = (...args) => {
-      // Glass, reflection surfaces and invisible editing proxies must not occlude
-      // the room's depth pass. Their opaque backing supplies the physical surface.
-      const hidden: THREE.Object3D[] = [];
-      this.scene.traverseVisible(o => {
-        if (o === this.transform.getHelper() || o.userData.spaceBackdrop || o instanceof THREE.Mesh &&
-          (o.type === 'Reflector' || (Array.isArray(o.material) ? o.material : [o.material]).every(m => !m.visible || m.transparent))) hidden.push(o);
-      });
-      hidden.forEach(o => { o.visible = false; });
-      // Furniture needs a local depth pass. Clipping the other bank here
-      // keeps it out of the normals pass without changing the window view.
-      const far = this.camera.far;
-      if (this.city || this.room?.style === 'company') { this.camera.far = 41; this.camera.updateProjectionMatrix(); }
-      try {
-        renderAO(...args);
-      } finally {
-        if (this.camera.far !== far) { this.camera.far = far; this.camera.updateProjectionMatrix(); }
-        hidden.forEach(o => { o.visible = true; });
-      }
-    };
-    this.composer.addPass(this.ao);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.65, 1.1);
-    // One fullscreen triangle per target, with no occluders. Keep all five
-    // HDR levels and filters, but omit the eleven unused depth attachments.
-    const { renderTargetBright, renderTargetsHorizontal, renderTargetsVertical } = this.bloom;
-    for (const target of [renderTargetBright, ...renderTargetsHorizontal, ...renderTargetsVertical]) {
-      target.depthBuffer = false;
-    }
     // A single non-finite HDR sample on a distant edge would otherwise
     // propagate to the entire frame through the progressively wider blurs.
     const highPass = this.bloom.materialHighPassFilter;
@@ -585,8 +538,6 @@ export class SpaceScene {
          texel.rgb *= (1.8 + hot / (1. + .65 * hot)) / v;
        }`,
     );
-    this.composer.addPass(this.bloom);
-    const output = new OutputPass();
     // Keep one output program. The front-facing river reflector has no
     // underside; grade the whole view, including the sky, before sRGB.
     Object.assign(output.material.uniforms, {
@@ -611,8 +562,6 @@ export class SpaceScene {
         gl_FragColor.rgb = mix(gl_FragColor.rgb, scatter + through, wet);
       }
       $&`);
-    this.composer.addPass(output);
-    this.composer.addPass(new FXAAPass());
     const canvas = this.renderer.domElement;
     canvas.tabIndex = 0;
     canvas.setAttribute('aria-label', host.getAttribute('aria-label') ?? '3D cube space');
@@ -649,12 +598,7 @@ export class SpaceScene {
     this.scene.add(this.hemisphere);
     const light = this.sun;
     light.position.set(-12, 10, 9);
-    light.castShadow = true;
-    light.shadow.mapSize.set(2048, 2048);
-    Object.assign(light.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 0.5, far: 180 });
-    light.shadow.bias = -0.0002;
-    light.shadow.normalBias = 0.025;
-    light.shadow.radius = 3;
+    configureSunShadow(light);
     this.scene.add(light);
     const fill = this.fill;
     fill.position.set(6, 5, 10);
@@ -810,36 +754,30 @@ export class SpaceScene {
     }
     window.addEventListener('keydown', event => {
       if (event.metaKey || event.ctrlKey) releaseKeyboard();
-      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
-          this.gamePaused || this.inspecting || this.contextLost || !this.inViewport || spaceHidden() || this.preparingCity) return;
-      const target=event.target;
-      if (!(target instanceof HTMLElement) || surface.hasAttribute('data-open') ||
-          target.isContentEditable || target.closest('input,textarea,select,[role=slider],[role=dialog],[role=menu],[role=listbox]')) return;
-      const code=event.code || event.key;
-      const direction=travelKeys.get(code) ?? (this.navigation==='drone' ? DRONE_LIFT[code]
+      if (this.gamePaused || this.inspecting || this.contextLost || !this.inViewport || spaceHidden() || this.preparingCity) return;
+      const key=readSpaceKey(event,surface);
+      if (!key) return;
+      const {code,target,looking,groundKey}=key;
+      const direction=key.direction ?? (this.navigation==='drone' ? DRONE_LIFT[code]
         : this.journey && code==='Space' ? 'brake' : undefined);
-      const looking=direction?.startsWith('look-');
-      const groundKey=direction && ['forward','back','left','right'].includes(direction);
-      if (this.officeTour && (target === canvas || target === document.body)) {
-        if (code === 'Space') {
+      if (this.officeTour) {
+        if (code === 'Space' && (target === canvas || target === document.body)) {
           event.preventDefault();
           if (!event.repeat) this.officeTour.toggle();
           return;
         }
-        if (looking) this.leaveCompanyTour();
+        if (looking && !event.repeat) this.leaveCompanyTour();
       }
-      const office = this.room?.style === 'company' && this.room.environment === 'original';
       if (target!==canvas) {
-        if ((!this.city && !office) || target!==document.body && !surface.contains(target)) return;
-        // A focussed tab, button or switch keeps native keyboard interaction.
-        if (code==='Space' && target!==document.body || code.startsWith('Arrow') && target.closest('[role=tablist],[role=radiogroup]')) return;
+        if (!this.city && !this.companyRoom) return;
+        if (code==='Space' && target!==document.body) return;
         if (!direction && !['KeyR','KeyT','KeyC','KeyE','KeyV','KeyH','KeyF','KeyB','Space'].includes(code)) return;
       }
       if (!this.navigating && !this.pendingTravel) {
         if (this.selected || this.placing || this.drag || this.turnDrag || this.press || !this.orbit.enabled) return;
         if (!looking) {
           if (!groundKey || event.repeat) return;
-          if (!office && (!this.city?.terrain || this.city.cruising || !Object.hasOwn(SHANGHAI_VIEWS,this.currentView))) return;
+          if (!this.companyRoom && (!this.city?.terrain || this.city.cruising || !Object.hasOwn(SHANGHAI_VIEWS,this.currentView))) return;
           this.setNavigation('walk');
         }
       }
@@ -855,7 +793,7 @@ export class SpaceScene {
       if (this.pendingTravel) {
         if (direction && (groundKey || looking)) {
           event.preventDefault();
-          this.walkKeys.set(code,{direction,held:true,remaining:MIN_KEY_TAP});
+          pressDirection(this.walkKeys,code,direction);
         }
         return;
       }
@@ -938,7 +876,7 @@ export class SpaceScene {
       if (event.key==='Meta' || event.key==='Control') releaseKeyboard();
       // Both physical Shift keys share the sprint binding.
       if (event.key==='Shift' && event.shiftKey) return;
-      const code=event.key==='Shift' ? 'sprint' : event.code||event.key, input=this.walkKeys.get(code);
+      const code=event.key==='Shift' ? 'sprint' : spaceKeyCode(event), input=this.walkKeys.get(code);
       if (input) this.navigationInput(input.direction,false,code);
     }, { signal: this.events.signal });
     this.view('interior');
@@ -1170,19 +1108,29 @@ export class SpaceScene {
     // Aerial portraits need depth precision for layered glazing kilometres
     // away. At ground level and near walls retain the original clip plane.
     const city = this.city, eye = this.camera.position;
-    if (eye.y > 125 && city?.stream && city.terrain && !city.terrain.passThrough &&
+    const preset = SHANGHAI_VIEWS[this.currentView as ShanghaiView];
+    if ((eye.y > 125 || preset?.clearRadius) && city?.stream && city.terrain && !city.terrain.passThrough &&
         !this.navigating && !this.freeCamera && !this.flight && !this.swimmer &&
-        !this.pendingTravel && !city.cruising && SHANGHAI_VIEWS[this.currentView as ShanghaiView] &&
-        !SHANGHAI_VIEWS[this.currentView as ShanghaiView].inside) {
+        !this.pendingTravel && !city.cruising && preset && !preset.inside) {
       const range = this.orbit.getDistance();
       if (range > 180) {
         // The furthest corner matters on wide screens and shifted lenses.
         // Leave 8 m plus half the near plane's enclosing radius in reserve.
         const p = this.camera.projectionMatrix.elements;
         const radius = Math.hypot(1, (1 + Math.abs(p[8])) / Math.abs(p[0]), (1 + Math.abs(p[9])) / Math.abs(p[5]));
-        const limit = Math.min(6, (city.stream.orbitClearance(eye) - 8) / (1.5 * radius));
-        if (limit > near) near += (limit - near) * THREE.MathUtils.smoothstep(eye.y, 125, 170) *
-          THREE.MathUtils.smoothstep(range, 180, 350);
+        // When the camera moves, subtract its full displacement from the
+        // measured sphere. Never carry a portrait's near plane to the street.
+        const [x, y, z] = preset.camera;
+        const surveyed = (preset.clearRadius ?? 0) - Math.hypot(eye.x - x, eye.y - y, eye.z - z);
+        if (eye.y > 125 || surveyed > 8) {
+          const clearance = city.stream.orbitClearance(eye, surveyed);
+          const limit = (clearance - 8) / (1.5 * radius);
+          if (limit > near) {
+            const altitude = THREE.MathUtils.smoothstep(eye.y, 125, 170) * THREE.MathUtils.smoothstep(range, 180, 350);
+            const portrait = THREE.MathUtils.smoothstep(surveyed, 8, 13) * THREE.MathUtils.smoothstep(range, 180, 220);
+            near += Math.max((Math.min(6, limit) - near) * altitude, (Math.min(1.5, limit) - near) * portrait, 0);
+          }
+        }
       }
     }
     if (this.camera.near === near) return;
@@ -1271,7 +1219,7 @@ export class SpaceScene {
         if (turnBusy(e.model)) this.render();
         else if (e.turning) { e.turning = false; this.apply(e, e.data); }
       }
-      this.room?.update(this.camera, !this.freeCamera && ['home', 'front', 'side', 'top'].includes(this.currentView));
+      this.room?.update(this.camera, !this.freeCamera && ['home', 'front', 'side', 'top'].includes(this.currentView), this.weather.daylight.day);
       const gait = this.navigation === 'walk' ? this.traveller?.steps : undefined;
       if (gait) {
         const reduced = this.reducedMotion.matches;
@@ -1392,17 +1340,14 @@ export class SpaceScene {
       const light = (1 - .93 * this.city.darkness) * Math.exp(-.78 * Math.max(depth, 0));
       this.riverEye.set(depth, light, 1 / p[0], 1 / p[5]);
     }
-    // Optional AO changes the number of swaps. Always restore the MSAA
-    // scene target first, even after changing environments or taking photos.
-    if (this.composer.readBuffer !== this.composer.renderTarget2) this.composer.swapBuffers();
-    if (!this.memoryProtected) { this.composer.render(delta); return; }
+    if (!this.memoryProtected) { renderSpaceFrame(this.composer, delta); return; }
     // Limit only this draw. A time-of-day or room change during pressure
     // must still take effect at its intended strength when quality returns.
     const ao = this.ao.enabled, bloom = this.bloom.strength;
     this.ao.enabled = false;
     this.bloom.strength = Math.min(bloom, .08);
     try {
-      this.composer.render(delta);
+      renderSpaceFrame(this.composer, delta);
     } finally {
       this.ao.enabled = ao;
       this.bloom.strength = bloom;
@@ -1535,7 +1480,7 @@ export class SpaceScene {
         this.weatherPatchedCity = city;
       }
       this.weather.patchSurfaces(room.root);
-      room.update(this.camera, !this.freeCamera && ['home', 'front', 'side', 'top'].includes(this.currentView));
+      room.update(this.camera, !this.freeCamera && ['home', 'front', 'side', 'top'].includes(this.currentView), this.weather.daylight.day);
       city.update(performance.now(), false, this.camera, this.orbit.target);
       this.weather.update(performance.now(), this.camera, false);
       if (this.weather.environment) this.scene.environment = this.weather.environment;
@@ -1845,14 +1790,14 @@ export class SpaceScene {
       const cyber = style === 'cyberpunk';
       this.scene.environment = style === 'company' ? this.environment.texture : (this.outdoorEnvironment ?? this.environment).texture;
       this.scene.environmentIntensity = cyber ? 0.3 : style === 'company' ? OFFICE_LIGHT.environment : 0.38;
-      this.hemisphere.color.setHex(style === 'company' ? 0xf3f3ef : 0xcbdfff);
+      this.hemisphere.color.setHex(style === 'company' ? OFFICE_LIGHT.sky : 0xcbdfff);
       this.hemisphere.intensity = cyber ? 0.06 : style === 'company' ? OFFICE_LIGHT.ambient : 0.1;
       this.sun.color.setHex(cyber ? 0x8cb8ff : 0xffead4);
       this.sun.intensity = cyber ? 0.15 : 2.2;
       this.sun.position.set(-35, 32, 42);
       if (!reloadAssets) this.sun.target.position.set(-9, 0, -3);
       this.scene.add(this.sun.target);
-      if (style === 'company') this.sun.intensity = 0.12;
+      if (style === 'company') this.sun.intensity = OFFICE_LIGHT.sunlight;
       this.fill.intensity = cyber ? 0.08 : 0.12;
       this.bloom.strength = cyber ? 0.18 : style === 'company' ? OFFICE_LIGHT.bloom : 0.04;
       this.renderer.toneMappingExposure = cyber ? 0.85 : 0.92;
@@ -1888,19 +1833,19 @@ export class SpaceScene {
       const light = this.weather.lighting(), company = style === 'company' && environment !== 'shanghai';
       const city = environment === 'shanghai';
       // City photometry must not inherit the selected villa's interior exposure.
-      this.renderer.toneMappingExposure = city ? THREE.MathUtils.lerp(1.08, .92, daylight.day) : style === 'cyberpunk' ? .85 : .92;
+      this.renderer.toneMappingExposure = city ? THREE.MathUtils.lerp(1.08, .92, daylight.day) : style === 'cyberpunk' ? .85 : company ? OFFICE_LIGHT.exposure : .92;
       this.bloom.strength = city ? THREE.MathUtils.lerp(.18, .06, daylight.day) : company ? OFFICE_LIGHT.bloom : style === 'cyberpunk' ? .18 : .04;
-      this.bloom.radius = city ? .55 : company ? .42 : .65;
+      this.bloom.radius = city ? .55 : company ? OFFICE_LIGHT.radius : .65;
       // White laminate below the 406 light panels should stay below bloom.
-      this.bloom.threshold = city ? 1.2 : company ? 1.65 : 1.1;
+      this.bloom.threshold = city ? 1.2 : company ? OFFICE_LIGHT.threshold : 1.1;
       this.scene.environment = company ? this.environment.texture : this.weather.environment ?? this.environment.texture;
       this.scene.environmentIntensity = company ? OFFICE_LIGHT.environment : THREE.MathUtils.lerp(.45, .8, daylight.day);
       this.scene.environmentRotation.y = 0;
       this.scene.fog = light.fog;
-      this.sun.intensity = (company ? .12 : 2.2) * light.sun * daylight.sun;
+      this.sun.intensity = (company ? OFFICE_LIGHT.sunlight : 2.2) * light.sun * daylight.sun;
       this.sun.color.setHex(0xffb66e).lerp(new THREE.Color(0xffead4), daylight.sun);
-      this.hemisphere.color.setHex(company ? 0xf3f3ef : city ? 0xe2e8e6 : 0xcbdfff);
-      this.hemisphere.groundColor.setHex(company ? 0xc2ab90 : 0x383328);
+      this.hemisphere.color.setHex(company ? OFFICE_LIGHT.sky : city ? 0xe2e8e6 : 0xcbdfff);
+      this.hemisphere.groundColor.setHex(company ? OFFICE_LIGHT.ground : 0x383328);
       this.hemisphere.intensity = (company ? OFFICE_LIGHT.ambient : city ? THREE.MathUtils.lerp(.25, .85, daylight.day ** 2) : THREE.MathUtils.lerp(.08, .28, daylight.day)) * light.ambient;
       this.fill.intensity = THREE.MathUtils.lerp(city ? .025 : .035, city ? .22 : .12, city ? daylight.day ** 2 : daylight.day) * light.ambient;
       this.positionSun();
@@ -1912,14 +1857,19 @@ export class SpaceScene {
       this.render();
       return;
     }
+    // The villa and office share a saved layout. Do not draw or pick villa
+    // puzzles through the clear X5 windows. Preserve them in the saved layout.
+    const objects = style === 'company'
+      ? layout.objects.filter(({ position: [x, z] }) => companyRoomAt(x, z))
+      : layout.objects;
     for (const [id, entry] of this.entries) {
-      if (!layout.objects.some(o => o.id === id && o.kind === entry.data.kind)) {
+      if (!objects.some(o => o.id === id && o.kind === entry.data.kind)) {
         this.transform.detach();
         this.remove(entry);
         this.entries.delete(id);
       }
     }
-    for (const data of layout.objects) {
+    for (const data of objects) {
       let entry = this.entries.get(data.id);
       if (!entry) {
         entry = this.create(data); this.entries.set(data.id, entry);
@@ -2064,7 +2014,8 @@ export class SpaceScene {
       return width < 600 ? preset.mobileFov ?? 60 : preset.fov ?? 46;
     }
     const inside = this.isInterior(this.currentView);
-    return inside ? (width < 600 ? 76 : this.room?.style === 'company' ? (this.currentView === 'workstation' ? 61 : 64) : 58) : width < 600 ? 60 : 46;
+    if (inside && this.room?.style === 'company') return officeFov(width, this.currentView);
+    return inside ? (width < 600 ? 76 : 58) : width < 600 ? 60 : 46;
   }
 
   private enterResidence() {
@@ -2679,17 +2630,8 @@ export class SpaceScene {
     this.scheduleRender();
   }
 
-  // A new view input takes over only its own axis. Keep held keys and
-  // the minimum tap duration on axes that have no new input.
   private releaseLookTaps(horizontal:boolean,vertical:boolean) {
-    if (!this.walkKeys.size || (!horizontal && !vertical)) return;
-    for (const [source,input] of this.walkKeys) {
-      const d=input.direction;
-      if (input.held || !(horizontal && (d==='look-left' || d==='look-right') ||
-          vertical && (d==='look-up' || d==='look-down'))) continue;
-      input.remaining=0;
-      this.navigationInput(d,false,source);
-    }
+    cancelLookTaps(this.walkKeys,horizontal,vertical,d=>this.showDirection(d,false));
   }
 
   private reportBlock(blocked:boolean) {
@@ -3485,46 +3427,15 @@ export class SpaceScene {
     this.gamepadPoll = window.setTimeout(poll, 0);
   }
 
-  // A click or key tap can begin and end between two GPU frames. Give that
-  // input a short simulated step, never a wall-clock timer or a latched key.
   private movementKeys(dt:number) {
-    const keys=new Set<string>();
-    if (this.pendingTravel) return keys;
-    let yaw=0, pitch=0;
-    let keyYaw=false, keyPitch=false;
-    for (const [source,input] of this.walkKeys) {
-      // A released tap may be removed by this very sample.
-      if (!input.held) this.walkInputChanged=true;
-      const step=input.held ? dt : Math.min(dt,input.remaining);
-      switch (input.direction) {
-        case 'look-left': keyYaw=true; yaw+=step; break;
-        case 'look-right': keyYaw=true; yaw-=step; break;
-        case 'look-up': keyPitch=true; pitch+=step; break;
-        case 'look-down': keyPitch=true; pitch-=step; break;
-        default: keys.add(input.direction);
-      }
-      input.remaining-=dt;
-      if (!input.held && input.remaining<=0) {
-        this.walkKeys.delete(source);
-        if (![...this.walkKeys.values()].some(k=>k.direction===input.direction)) this.showDirection(input.direction,false);
-      }
-    }
+    if (this.pendingTravel) return new Set<string>();
     const gamepad=this.gamepadInput;
     const analog=gamepad?.connected && !this.gamepadBlocked();
-    if (analog) {
-      if (!keyYaw) yaw-=gamepad.lookX*dt;
-      if (!keyPitch) pitch-=gamepad.lookY*dt;
-    }
-    // Right-stick and D-pad look use the same camera-relative path as arrow
-    // keys and touch drags, including the active mode's sensitivity/invert.
-    // Keep camera input out of steering, tour takeover and terrain collision.
-    // Normalise simultaneous axes and overlapping keyboard / pointer input.
-    const duration=Math.hypot(yaw,pitch);
-    if (duration>0) {
-      const gain=KEY_LOOK_RATE*Math.min(1,dt/duration);
-      this.look(yaw*gain,pitch*gain);
-    }
-    return analog ? new TravelKeys(keys).withPad(gamepad,!!(this.journey || this.vessel),!!this.drone) : keys;
+    const {movement,yaw,pitch,released}=sampleDirections(this.walkKeys,dt,analog ? gamepad : undefined,
+      d=>this.showDirection(d,false));
+    if (released) this.walkInputChanged=true;
+    if (yaw || pitch) this.look(yaw,pitch);
+    return analog ? new TravelKeys(movement).withPad(gamepad,!!(this.journey || this.vessel),!!this.drone) : movement;
   }
 
   navigationInput(direction: string, pressed: boolean, source = direction) {
@@ -3533,28 +3444,20 @@ export class SpaceScene {
     const key=this.walkKeys.get(source);
     if (!pressed) {
       if (!key) return;
-      key.held=false;
+      releaseDirection(this.walkKeys,source,d=>this.showDirection(d,false));
       this.resetIdleRailHold();
-      if (key.remaining<=0) {
-        this.walkKeys.delete(source);
-        if (![...this.walkKeys.values()].some(k=>k.direction===key.direction)) this.showDirection(key.direction,false);
-        if (!this.walkKeys.size && !this.motion.moving && !this.journey && !this.vessel && !this.airborne && !this.swimmer) this.walkTime=0;
-      }
+      if (!this.walkKeys.size && !this.motion.moving && !this.journey && !this.vessel && !this.airborne && !this.swimmer) this.walkTime=0;
       return;
     }
     const looking=direction.startsWith('look-');
     if (!looking && (!this.navigating || !['forward', 'back', 'left', 'right', ...(this.navigation==='walk'?['run']:[]), ...(this.navigation==='drone' ? ['up','down'] : this.journey ? ['brake'] : [])].includes(direction))) return;
     if (key?.held && key.direction===direction) return;
-    if (looking) {
-      const horizontal=direction==='look-left' || direction==='look-right';
-      this.releaseLookTaps(horizontal,!horizontal);
-    }
     this.flight = null; this.cruise(false);
     this.takeOver();
     this.stopFlightPlan();
     const padTap=source.startsWith('pointer:') && !looking && this.city && this.navigation!=='drone';
-    const tap=direction==='run' ? 0 : padTap ? .14 : MIN_KEY_TAP;
-    this.walkKeys.set(source,{direction,held:true,remaining:tap});
+    const tap=direction==='run' ? 0 : padTap ? .14 : undefined;
+    pressDirection(this.walkKeys,source,direction,d=>this.showDirection(d,false),tap);
     this.showDirection(direction,true);
     this.cameraRender();
   }
@@ -3580,11 +3483,12 @@ export class SpaceScene {
     pitch*=invert ? -sensitivity : sensitivity;
     if (this.city) this.cameraMoved = true;
     this.takeOver();
-    if (!this.navigating) {
-      // OrbitControls rotates the eye around its target. Invert its angles
-      // so that the viewing direction turns the same way as in first person.
-      if (yaw) this.orbit.rotateLeft(-yaw);
-      if (pitch) this.orbit.rotateUp(-pitch);
+    // Only dragging orbits the subject. Keyboard look turns the camera at its
+    // current position, even when the original landmark is kilometres away.
+    if (!this.navigating || (this.companyRoom && this.navigation==='walk')) {
+      lookAround(this.camera,yaw,pitch,this.orbit.target);
+      // Let the next zoom or drag resume from a view above the horizon.
+      if (!this.navigating && pitch > 0) this.orbit.maxPolarAngle = Math.PI - .025;
       return;
     }
     if (this.vessel) { this.vessel.look(yaw,pitch); return; }
@@ -3999,12 +3903,7 @@ export class SpaceScene {
     this.drop.material.dispose();
     this.outline.dispose();
     this.grid.dispose();
-    this.composer.passes.forEach(pass => pass.dispose());
-    // Three r183 omits these three materials from the pass disposers.
-    this.ao.gtaoMaterial.dispose();
-    this.ao.blendMaterial.dispose();
-    this.bloom.materialHighPassFilter.dispose();
-    this.composer.dispose();
+    disposeSpaceEffects(this.composer, this.ao, this.bloom);
     this.renderer.dispose();
   }
 }
