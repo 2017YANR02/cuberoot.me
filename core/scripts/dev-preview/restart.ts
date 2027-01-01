@@ -80,10 +80,13 @@ function processes(): Process[] {
     return m ? [{ uid: Number(m[1]), pid: Number(m[2]), parent: Number(m[3]), started: m[4], command: m[5] }] : [];
   });
 }
+// On macOS, lsof otherwise probes mounted filesystems for every PID in the
+// launch chain. Socket addresses and process working directories need no stat.
+const lsofFlags = process.platform === 'darwin' ? ['-bw'] : [];
 function cwd(pid: number) {
   try {
     if (process.platform === 'linux') return realpathSync(`/proc/${pid}/cwd`);
-    return execFileSync('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], { encoding: 'utf8' }).split('\n').find(s => s.startsWith('n'))?.slice(1);
+    return execFileSync('lsof', [...lsofFlags, '-a', '-p', String(pid), '-d', 'cwd', '-Fn'], { encoding: 'utf8' }).split('\n').find(s => s.startsWith('n'))?.slice(1);
   } catch { return undefined; }
 }
 function sameProcess(a: Process, b: Process) {
@@ -137,7 +140,7 @@ function listeningPids(): number[] {
     return lines.flatMap(line => { const fields = line.trim().split(/\s+/); return fields[0] === 'TCP' && overlapsWebListener(fields[1]) && fields[3] === 'LISTENING' ? [Number(fields[4])] : []; });
   }
   try {
-    const fields = execFileSync('lsof', ['-nP', '-Fptn', '-iTCP:3000', '-sTCP:LISTEN'], { encoding: 'utf8' });
+    const fields = execFileSync('lsof', [...lsofFlags, '-nP', '-Fptn', '-iTCP:3000', '-sTCP:LISTEN'], { encoding: 'utf8' });
     const pids = new Set<number>();
     const ipv6Wildcards = new Set<number>();
     let family = '', pid = 0;

@@ -389,6 +389,7 @@ private struct WorkbenchSidebar: View {
             ForEach(pages.filter { !$0.isTool }) { page in row(page) }
             DisclosureGroup(isExpanded: $toolsExpanded) {
                 ForEach(pages.filter(\.isTool)) { page in row(page) }
+                WindowDragButton()
             } label: {
                 Label {
                     Text(localized("工具", "Tools"))
@@ -409,7 +410,6 @@ private struct WorkbenchSidebar: View {
         .modifier(WorkbenchScrollIndicator())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                WindowDragButton().padding(.bottom, 12)
                 Text(localized("团队入口", "Team Resources"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color(nsColor: .secondaryLabelColor))
