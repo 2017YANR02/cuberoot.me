@@ -158,7 +158,7 @@ export async function executePodium(intent:NonNullable<ReturnType<typeof podiumI
       const label=(m:Meet,dated=false)=>localizeCompName(m.id,m.name,lang==='zh'&&m.country==='CN',{date:dated?m.start_date:null,resolveNameZh:n=>names?.[n]??n});
       const same=intent.named?matches:matches.filter(m=>m.end_date===matches[0].end_date);
       if(same.length>1)return {result:{answer:intent.named?t('请选择比赛年份。','Which edition?'):t('有多场比赛同日结束，你指哪一场？','Several meets ended on the same day. Which one?'),sources:[],
-        clarificationOptions:same.slice(0,5).map(m=>({label:intent.named?m.start_date+' '+label(m,true):label(m),reply:m.id+' '+(event==='all'?t('全部项目','all events'):event?(lang==='zh'?EVENT_DISPLAY_ZH:EVENT_DISPLAY_EN)[event]:'')+' '+(limit===1?t('冠军','winner'):t('领奖台','podium'))}))}};
+        clarificationOptions:same.slice(0,5).map(m=>({label:intent.named?m.start_date+' '+label(m,true):label(m),reply:m.id+' '+(event==='all'?t('全项目','all events'):event?(lang==='zh'?EVENT_DISPLAY_ZH:EVENT_DISPLAY_EN)[event]:'')+' '+(limit===1?t('冠军','winner'):t('领奖台','podium'))}))}};
       id=matches[0].id;
       name=label(matches[0]);
       listed=matches[0].events;
@@ -177,7 +177,7 @@ export async function executePodium(intent:NonNullable<ReturnType<typeof podiumI
   const sources=[{id:'competition:'+id,title,href:'/wca/comp/'+id,read:false}];
   if(!event)return {scope,result:{answer:t(title+'，你想看哪个项目？','Which event at '+title+'?'),sources,
     clarificationOptions:[...choices,'all'].map(key=>{
-      const label=key==='all'?t('全部项目','All events'):(lang==='zh'?EVENT_DISPLAY_ZH:EVENT_DISPLAY_EN)[key];
+      const label=key==='all'?t('全项目','All events'):(lang==='zh'?EVENT_DISPLAY_ZH:EVENT_DISPLAY_EN)[key];
       return {label,reply:label};
     })}};
   if(event!=='all'&&!WCA_EVENT_ORDER.includes(event))return;

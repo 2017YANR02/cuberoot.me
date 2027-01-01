@@ -271,8 +271,8 @@ export async function personDataAnswer(q:string,lang:Lang,viewer:string|undefine
   if(!name)name=old?.name;
   const same=old&&keys.length===old.keys.length&&keys.every(k=>old.keys.includes(k));
   const peerMetric=continuing&&!peer.rank&&!peer.shared&&peer.metric==='closest'?saved.peerMetric:peer.metric;
-  if(peers&&peerMetric==='streak'&&(year||events.length))return simple(t('主页按生涯和全部项目统计连续场次。','The profile tracks career PR streaks across calendar years.'));
-  if(peers&&events.length&&peerMetric!=='streak')return simple(t('主页同场统计涵盖所有项目。要查看全部项目吗？','The profile counts shared competitions across all events. Show all events?'));
+  if(peers&&peerMetric==='streak'&&(year||events.length))return simple(t('主页按生涯和全项目统计连续场次。','The profile tracks career PR streaks across calendar years.'));
+  if(peers&&events.length&&peerMetric!=='streak')return simple(t('主页同场统计涵盖所有项目。要查看全项目吗？','The profile counts shared competitions across all events. Show all events?'));
   const state:Scope={kind:'person-data',keys,wcaId,name,
     events:/全(?:部|部的)?项目|所有项目|all events/i.test(text)?[]:events.length?[...new Set(events)]:old?.events??[],
     metric:/单次.{0,4}平均|平均.{0,4}单次|both/i.test(text)?undefined:metric??(same?old.metric:undefined),

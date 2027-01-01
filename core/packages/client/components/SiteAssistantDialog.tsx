@@ -34,6 +34,7 @@ import AssistantResultTrend from './AssistantResultTrend';
 import { explicitPageInspection, resolveResourceRead, SITE_ASSISTANT_MAX_IMAGES, SITE_ASSISTANT_QUESTION_MAX_LENGTH, isAssistantSourceHref, type AssistantImage, type AssistantAnswer, type AssistantChart, type AssistantArtifact, type AssistantStatus, type AssistantErrorCode, type ChatProvider, type AssistantThinkingMode } from '@cuberoot/shared/site-assistant';
 import { ASSISTANT_ERROR_TEXT } from '@/lib/site-assistant-errors';
 import { authActions } from '@/lib/auth-store';
+import { useInstalledShellSurface } from '@/lib/installed-shell-navigation';
 import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
 import { AssistantDataLinks, AssistantDestination, AssistantDestinations, AssistantGuestDestination, separateDestinations } from './AssistantDestinations';
 import { AssistantClarification } from './AssistantClarification';
@@ -627,6 +628,9 @@ export default function SiteAssistantDialog({workspaceOwner,temporary=false,save
   };
   const modeLabel=deliveryMode==='parallel'?tr({zh:'在新对话并行处理',en:'Send in a new chat'}):deliveryMode==='steer'?tr({zh:'调整当前任务',en:'Adjust current task'}):tr({zh:'加入队列',en:'Add to queue'});
   const showDeliveryAction=busy && !paused && !authSendLabel && (!!draft.trim() || images.length>0);
+  const installedSurface=useInstalledShellSurface();
+  const loginRow=installedSurface==='tools' && embedded && !!authSendLabel && !busy && !draft.trim()
+    && !images.length && !reference && !processingImages && editing===null;
   const sendLabel=authSendLabel ?? (paused ? tr({zh:'在新对话提问',en:'Ask in a new chat'}) : busy ? modeLabel : tr({zh:'发送',en:'Send'}));
   const submit=async(question=draft,attachments=images)=>{
     if(submitLock.current || stopping || stopUnconfirmed || processing.current || editing!==null || (!question.trim() && !attachments.length) || question.trim().length>SITE_ASSISTANT_QUESTION_MAX_LENGTH)return;
@@ -961,7 +965,9 @@ export default function SiteAssistantDialog({workspaceOwner,temporary=false,save
         {(micError === 'device-timeout' || micError === 'capture-timeout' || micStatus === 'awaiting-permission') &&
           <button type="button" className="site-assistant-voice-retry" disabled={editing !== null}
             onClick={startWithBrowserMicrophone}>{tr({zh:'使用浏览器默认麦克风',en:'Use browser microphone'})}</button>}
-        <div className="site-assistant-input-row">
+        {loginRow && <button className="site-assistant-login-row" type="button" aria-label={authSendLabel}
+          onClick={()=>authActions.login()} />}
+        <div className="site-assistant-input-row" inert={loginRow}>
           <CompactSelect className="site-assistant-attachments" triggerClassName="site-assistant-action" popupClassName="site-assistant-menu site-assistant-attachment-menu" unstyledTrigger
             label={<Plus size={20}/>} ariaLabel={tr({zh:'添加附件',en:'Add attachments'})}
             triggerTooltip={tr(toolsAllowed?{zh:'添加照片或打开对话工具',en:'Add photos or open chat tools'}:{zh:'添加照片',en:'Add photos'})}

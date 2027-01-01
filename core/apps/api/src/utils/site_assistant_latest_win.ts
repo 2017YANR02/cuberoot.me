@@ -263,7 +263,7 @@ export async function readLatestWin(call:WinCall,lang:'zh'|'en',read:JsonReader,
   const names=lang==='zh'?EVENT_DISPLAY_ZH:EVENT_DISPLAY_EN;
   const person=displayCuberName(data.name,lang==='zh');
   const out:ToolResult={sources:[{id:'person:'+call.wcaId,title:person,href:data.officialResults ? 'https://www.worldcubeassociation.org/persons/'+id : '/wca/persons/'+id,read:true,
-    statistics:{basis:[person, call.event ? names[call.event] : label('全部项目','All events'),
+    statistics:{basis:[person, call.event ? names[call.event] : label('全项目','All events'),
       label('正式比赛决赛第一名；平均赛制须有有效平均成绩','Official first-place finals, requiring a valid average for average formats')].join(' / ')}}],artifacts:[],evidence:null};
   let missing=false;
   const wins:{row:ResultRow;date:string;end:string;id:string;name:string;average:boolean;verifiedDay?:string}[]=[];

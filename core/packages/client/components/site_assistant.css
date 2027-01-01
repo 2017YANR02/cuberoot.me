@@ -174,6 +174,9 @@
 .site-assistant-draft:focus { outline:none; }
 .site-assistant-draft::placeholder { color:var(--muted-foreground); opacity:1; }
 .site-assistant-input-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:8px; }
+.site-assistant-login-row { position:absolute; inset:0; z-index:1; border:0; padding:0; border-radius:inherit; background:transparent; cursor:pointer; }
+.site-assistant-login-row + .site-assistant-input-row .site-assistant-send { opacity:1; }
+.site-assistant-login-row:focus-visible + .site-assistant-input-row .site-assistant-draft::placeholder { color:var(--primary); }
 .site-assistant-input-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
 .site-assistant-attachments { flex:none; margin-right:auto; }
 .site-assistant-attachment-option { display:flex; align-items:center; gap:8px; }
@@ -522,6 +525,18 @@ body[data-site-scenery] .site-assistant-dialog .assistant-suggestion-anchor .ass
 .site-assistant-search-results { padding:0 10px 8px; overflow-wrap:anywhere; }
 body:has(.deskpet-search-workspace:not([inert])) { overflow:hidden; }
 body:has(.deskpet-search-workspace:not([inert])) .chat-route-placeholder { display:none; }
+/* Only /chat can expose the document or installed host scene. The same
+   workspace also opens over other pages, which must stay covered. */
+body:has(.chat-route-placeholder) { isolation:isolate; }
+body:has(.chat-route-placeholder) :is(.deskpet-search-workspace,.deskpet-navigation-header) {
+  background:transparent;
+}
+@media(min-width:768px) {
+  body:has(.chat-route-placeholder) .deskpet-detail-column { background:var(--glass-surface-bg); }
+}
+body:has(.chat-route-placeholder) .site-assistant-embedded .site-assistant-body:has(+ .site-assistant-compose)::after {
+  background:linear-gradient(to bottom,transparent 24px,var(--glass-surface-bg));
+}
 .assistant-section-nav { display:none; }
 @media(max-width:767px) {
   .assistant-section-nav { display:block; position:sticky; top:0; z-index:3; width:fit-content; max-width:100%; }

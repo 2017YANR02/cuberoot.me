@@ -57,7 +57,7 @@ describe('competition calendar',()=>{
   it('offers only published events and keeps the selection ID',async()=>{
     const reply=await executePodium({id:row.id,limit:1},'2024-12-30','zh',async()=>null,signal,
       async()=>({title:'示例赛2024',events:row.events}));
-    expect(reply?.result.clarificationOptions?.map(c=>c.label)).toEqual(['最少步','全部项目']);
+    expect(reply?.result.clarificationOptions?.map(c=>c.label)).toEqual(['最少步','全项目']);
     expect(reply?.scope?.id).toBe(row.id);
   });
   it('counts hosts once and retains scope and distribution across repeated questions',async()=>{

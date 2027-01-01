@@ -1050,7 +1050,7 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     if (verified) out.sources.push(source('wca-profile:'+call.wcaId,'WCA '+title,'https://www.worldcubeassociation.org/persons/'+call.wcaId));
     const sourceId = national ? `person:${call.wcaId}:${call.event}:${call.metric ?? 'both'}:rank:${region}` : call.metric || !rankings ? `person:${call.wcaId}:${call.event}:${call.metric ?? 'both'}:${rankings?'ranks':'no-ranks'}:${call.progress?'progress':'current'}` : `person:${call.wcaId}`;
     const metricName = call.metric==='single' ? label('单次','single') : label('平均','average');
-    const eventName = call.event==='all' ? label('全部项目','all events') : ({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][call.event];
+    const eventName = call.event==='all' ? label('全项目','all events') : ({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][call.event];
     // A scalar's citation must still distinguish people/events when several
     // values are requested together; the value itself stays concise.
     out.sources.push(source(sourceId, call.metric ? `${title} ${eventName} ${metricName}` : title, href, statistics(

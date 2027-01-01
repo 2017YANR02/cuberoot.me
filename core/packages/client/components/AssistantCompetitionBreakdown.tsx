@@ -41,7 +41,7 @@ function HostMap({counts}:{counts:Record<string,number>}) {
   if(!hosts.length) return null;
   const maximum=hosts[0][1];
   return <figure className="assistant-host-preview">
-    {!!areas?.length && <figcaption>{tr({zh:'全部项目按举办地统计，颜色越深场数越多',en:'All events by host. Deeper shading means more competitions.'})}</figcaption>}
+    {!!areas?.length && <figcaption>{tr({zh:'全项目按举办地统计，颜色越深场数越多',en:'All events by host. Deeper shading means more competitions.'})}</figcaption>}
     {!areas ? <LoadingIndicator/> : areas.length>0 && <svg viewBox="0 0 360 155" aria-hidden="true">
       {areas.map(({code,path},index)=><path key={index} d={path} fillRule="evenodd"
         fill={counts[code] ? 'var(--accent)' : 'var(--muted-foreground)'}
