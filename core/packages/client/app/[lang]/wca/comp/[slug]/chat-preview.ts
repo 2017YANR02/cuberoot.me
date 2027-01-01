@@ -1,4 +1,5 @@
 // Development-only synthetic competition. No account or external chat service is used.
+import { persistItem, readPersistedItem } from '@/lib/safe-storage';
 import type { EventMeta, LiveResult, User } from '@/lib/competition-podium';
 import type { ChatQuote, Observation } from './chat-results';
 import { changeReaction } from './chat-state';
@@ -57,7 +58,7 @@ function seed(): PreviewRow[] {
 }
 
 function previewRows(): PreviewRow[] {
-  const saved = localStorage.getItem(key);
+  const saved = readPersistedItem(key);
   if (saved) {
     const messages: PreviewRow[] = JSON.parse(saved);
     // Refresh the sample commentary without replacing locally authored messages.
@@ -69,7 +70,7 @@ function previewRows(): PreviewRow[] {
     });
   }
   const initial = seed();
-  localStorage.setItem(key, JSON.stringify(initial));
+  persistItem(key, JSON.stringify(initial));
   return initial;
 }
 export function previewMessages(): ChatMessage[] {
@@ -85,7 +86,7 @@ export function previewObservations(rows: ChatMessage[]): Observation[] {
 type BroadcastReaction = import('./chat-state').ReactionCount & { target: string };
 const broadcastStorage = key + ':broadcasts';
 export function previewBroadcasts(): BroadcastReaction[] {
-  return JSON.parse(localStorage.getItem(broadcastStorage) ?? '[]');
+  return JSON.parse(readPersistedItem(broadcastStorage) ?? '[]');
 }
 // Fixture counts are aggregate only. Give each sample reaction a distinct, stable cast.
 export function previewReactors(id: string, emoji: CompChatReaction) {
@@ -108,14 +109,14 @@ export function previewReaction(id: string, reaction: CompChatReaction | null) {
   if (id.startsWith('[')) {
     const rows = previewBroadcasts();
     const updated = changeReaction(rows.filter(r => r.target === id), reaction).map(row => ({ ...row, target: id }));
-    localStorage.setItem(broadcastStorage, JSON.stringify([...rows.filter(r => r.target !== id), ...updated]));
+    persistItem(broadcastStorage, JSON.stringify([...rows.filter(r => r.target !== id), ...updated]));
     return;
   }
   const rows = previewRows();
   const target = rows.find(m => m.id === id);
   if (!target) return;
   target.reactions = changeReaction(target.reactions, reaction);
-  localStorage.setItem(key, JSON.stringify(rows));
+  persistItem(key, JSON.stringify(rows));
 }
 
 // One incoming message per interaction in the local demo, never sent to the API.
@@ -124,7 +125,7 @@ export function previewArrival(reason: 'reading' | 'closed', round: string) {
   const body = reason === 'reading' ? '这场三阶决赛太精彩了！' : '刚才那把有复盘了吗？';
   rows.push({ id: String(Date.now()), name: '溪流', userId: '2', round, body,
     createdAt: new Date().toISOString(), avatarUrl: '/deskpet/originals/ray/01-idle.svg?v=1' });
-  localStorage.setItem(key, JSON.stringify(rows));
+  persistItem(key, JSON.stringify(rows));
 }
 
 export function updatePreview(action: string, round: string, value: string, quote?: ChatQuote, replyTo?: string, mentions?: ChatMention[]) {
@@ -132,6 +133,5 @@ export function updatePreview(action: string, round: string, value: string, quot
   if (action === 'send' && replyTo && !rows.some(m => m.id === replyTo && m.round === round)) return false;
   if (action === 'send') rows.push({ id: String(Date.now()), userId: 'demo', name: 'CubeRoot', round,
     quote, replyTo, mentions, body: value, createdAt: new Date().toISOString(), avatarPreset: 'happy' });
-  localStorage.setItem(key, JSON.stringify(action === 'delete' ? rows.filter(m => m.id !== value) : rows));
-  return true;
+  return persistItem(key, JSON.stringify(action === 'delete' ? rows.filter(m => m.id !== value) : rows));
 }

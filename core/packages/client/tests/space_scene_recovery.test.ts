@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StreetParking } from '@/app/[lang]/space/space-street-play';
 import { SpaceScene } from '@/app/[lang]/space/space-scene';
-import { INITIAL_LAYOUT, type Environment } from '@/app/[lang]/space/space-state';
+import { INITIAL_LAYOUT, VILLA_ROOMS, type Environment } from '@/app/[lang]/space/space-state';
 import { companyLayout, restoreRoom } from '@/app/[lang]/space/space-company';
 import { memoryPressure, SpaceRecoveryController } from '@/app/[lang]/space/space-recovery';
 import type { SpaceAssetProgress } from '@/app/[lang]/space/space-blender';
@@ -47,11 +47,11 @@ vi.mock('@/app/[lang]/space/space-shanghai', async () => {
   } };
 });
 
-function fixture(environment: Environment = 'original') {
+function fixture(environment: Environment = 'original', puzzle = INITIAL_LAYOUT.objects[0]) {
   const scene = Object.create(SpaceScene.prototype) as SpaceScene;
   const graph = new THREE.Scene(), camera = new THREE.PerspectiveCamera(27);
   camera.position.set(11, 22, 33);
-  const layout = { ...INITIAL_LAYOUT, room: 'modern' as const, environment, weather: 'rain' as const, timeOfDay: '20:00', objects: [INITIAL_LAYOUT.objects[0]] };
+  const layout = { ...INITIAL_LAYOUT, room: 'modern' as const, environment, weather: 'rain' as const, timeOfDay: '20:00', objects: [puzzle] };
   const root = new THREE.Group(), entry = { root, data: layout.objects[0] };
   const callbacks = { roomState: vi.fn(), cityState: vi.fn(), assetProgress: vi.fn(), cruising: vi.fn(), change: vi.fn(), unavailable: vi.fn() };
   const view = vi.fn(), create = vi.fn((_data: typeof entry.data) => entry), render = vi.fn();
@@ -142,7 +142,8 @@ describe('space asset recovery', () => {
   });
 
   it('opens 406 independently of an abandoned Shanghai load and still recovers on reload', async () => {
-    const f = fixture('shanghai');
+    // Only objects inside the X5 footprint remain rendered when switching to 406.
+    const f = fixture('shanghai', { ...INITIAL_LAYOUT.objects[0], position: [VILLA_ROOMS.study.x, VILLA_ROOMS.study.z] });
     f.sync();
     const office = companyLayout(f.layout);
     expect(restoreRoom({ ...f.layout, room: 'company' })).toEqual(office);

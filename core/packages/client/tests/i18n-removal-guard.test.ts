@@ -42,6 +42,14 @@ function checkedText(fp: string) {
   const text = readFileSync(fp, 'utf8');
   if (path.endsWith('/cube-history/_data/archive-review.ts')) return text.replace('不思議ブログ', '');
   if (path.endsWith('/sim/experience/pack/shapeArt.ts')) return text.replace("line(c, '電',", '');
+  // Preserve the exact glyphs of Shanghai signs and their hand-drawn stroke keys.
+  // Continue scanning all other text in these scene modules.
+  if (path.endsWith('/space/space-shanghai-banks31-dongjiadu-haiqi-gate.ts'))
+    return text.replaceAll("printSign(k.g, f, font, '海琪園'[j]", '');
+  if (path.endsWith('/space/space-shanghai-banks31-jiangnan-heritage.ts'))
+    return text.replace("[...'處機飛造製軍海'].entries()", '').replace(/^    [處機飛製軍]: \[/gm, '');
+  if (path.endsWith('/space/space-shanghai-banks31-shiliupu-qianye-tablet.ts'))
+    return text.replace("['所', '公', '業', '錢', '南', '滬'] as const", '').replace(/^  [業錢滬]: \[/gm, '');
   if (path.startsWith('lib/wca-hardware/')) return text.replaceAll('哪吒', '');
   if (!path.includes('/sim/fingertricks/')) return text;
   const file = ts.createSourceFile(fp, text, ts.ScriptTarget.Latest, true);
