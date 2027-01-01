@@ -6,6 +6,7 @@
     "cube555-daemon/**",
     "**/pkg/*_bg.wasm.d.ts",
     "scripts/resolve-workspace-path.d.mts",
+    "vendor/app-foundation/windows-dev-1.0.0.d.mts",
     "{packages/miniprogram,apps/miniprogram}/scripts/release-check-lib.d.mts",
     "packages/client/app/[lang]/timer/_lib/scramble/invert.ts",
     "packages/client/components/persons/sections/timing-review/Overview.tsx",
@@ -20,7 +21,7 @@
       "entry": ["scripts/assistant-data-audit.mts", "scripts/assistant-data-contracts.mts", "scripts/assistant-data-audit.test.mts", "scripts/git-identity.mjs", "scripts/gen-flag-icons-4x3.mjs", "scripts/auth-journey.mts", "scripts/auth-device/page.tsx", "scripts/ci/build-snapshot.mts", "scripts/ci/push-gate.mts", "scripts/city-localize-check.mts", "scripts/city-localize-check.test.mts", "scripts/apple-review.mjs", "scripts/cube-photo-eval/worker.mts", "scripts/desktop-bridge/check-sharing.mts", "scripts/dev-workbench/build-theme-motion.mjs", "scripts/dev-workbench/charts.js", "scripts/space-performance-profile.mjs", "scripts/dev-workbench/serve.mjs", "scripts/dev-workbench/workbench.js", "scripts/android-release/distribute.ts", "scripts/android-release/play-ci.ts", "scripts/store-downloads/run.ts", "scripts/store-downloads/sync.test.ts", "scripts/build-shanghai-space.mjs", "scripts/vercel-ignore-build.ts", "scripts/traffic-monitor.ts", "scripts/traffic-alerts.mjs", "scripts/traffic-archive.mts", "scripts/traffic-monitor.test.mjs", "scripts/traffic-guard.ts", "scripts/traffic-guard.test.mjs", "scripts/dev-preview/cli.ts", "scripts/dev-preview/client.ts", "scripts/dev-preview/model.test.ts", "scripts/local-dev.ts", "scripts/dev-preview/enroll.ts", "scripts/dev-preview/enroll.test.ts", "scripts/dev-preview/retry.test.ts", "scripts/dev-preview/provision.ts", "scripts/mac-memory-menu.mts", "scripts/mac-memory-menu.test.mts", "scripts/zbll-memory-budget.mts", "scripts/mac-system-recorder.mts", "scripts/mac-system-recorder.test.mts"]
     },
     "scripts/dev-workbench/office": {
-      "entry": ["launch.mts", "page.tsx", "assignment.test.mjs"]
+      "entry": ["launch.mts", "page.tsx", "assignment.test.mjs", "RadioArchive.tsx", "artwork.d.ts", "render-pet.mjs"]
     },
     "{packages/client,apps/web}": {
       "entry": [
@@ -61,7 +62,10 @@
         "app/**/timer/_lib/bluetooth/{legacy_session,types}.ts",
         "app/**/timer/_lib/scramble/kociemba/{coords,kociemba.worker,randomstate}.ts",
         "lib/video-recon/native-review-runtime.ts",
-        "lib/video-recon/engine/{capture,hand-skeleton,inference,move-search,move-search-side,pose}.worker.ts",
+        "lib/video-recon/engine/{capture,hand-skeleton,inference,move-search,move-search-side,multi,pose}.worker.ts",
+        "lib/video-recon/multi/native/{flow,side}.worker.ts",
+        "scripts/round-hands/frame.js",
+        "scripts/space-mac/{entry,links}.tsx",
         "lib/video-recon/pose-fitter/tools/build-opencv-wasm.mjs",
         "app/**/{page,layout,template,loading,error,not-found,route,default,global-error,sitemap,robots,manifest,opengraph-image,twitter-image,icon,apple-icon}.{ts,tsx}",
         "scripts/**/*.{mjs,cjs,mts,ts}",
@@ -72,7 +76,7 @@
         "public/**",
         "**/sim/**"
       ],
-      "ignoreBinaries": ["ffmpeg", "pdftotext", "pdftoppm"],
+      "ignoreBinaries": ["ffmpeg", "ffprobe", "pdftotext", "pdftoppm", "python3", "rustc", "mysql", "emcc", "make"],
       "ignoreDependencies": ["playwright"]
     },
     "apps/desktop": {
