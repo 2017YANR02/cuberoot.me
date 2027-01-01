@@ -12,7 +12,6 @@ import { ImagePlus, Film, X, Check, LogIn, Inbox, MessagesSquare } from '@app-fo
 import { Spinner } from '@/components/Spinner/Spinner';
 import { hasAdminAccess, useAuthUser, authActions } from '@/lib/auth-store';
 import AppLink from '@/components/AppLink';
-import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { submitFeedback, uploadFeedbackImage, uploadFeedbackVideo } from '@/lib/feedback-api';
 import { prepareImageUpload } from '@/lib/image-upload';
 import { feedbackPageUrl, FEEDBACK_URL_MAX } from '@cuberoot/shared/feedback-url';
@@ -46,7 +45,6 @@ function probeDuration(url: string): Promise<number> {
 }
 
 export default function FeedbackModal({ lang, onClose: onClosed, embedded = false }: Props) {
-  const communityDisabled = useInstalledCommunityDisabled();
   const user = useAuthUser();
   const login = authActions.login;
   const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
@@ -126,7 +124,7 @@ export default function FeedbackModal({ lang, onClose: onClosed, embedded = fals
   const canSubmit = text.trim().length > 0 && !submitting && !imgBusy;
 
   const handleSubmit = async () => {
-    if (!canSubmit || installedCommunityDisabled()) return;
+    if (!canSubmit) return;
     const source = feedbackPageUrl(pageUrl);
     if (pageUrl.trim() && !source) {
       setError(t('请输入有效的站内路径或 HTTP、HTTPS 网址，也可以留空。', 'Enter a valid site path or HTTP or HTTPS URL, or leave it blank.'));
@@ -161,7 +159,6 @@ export default function FeedbackModal({ lang, onClose: onClosed, embedded = fals
     }
   };
 
-  if (communityDisabled) return null;
   return (
     <div ref={motionRef} className={embedded ? undefined : "fb-overlay"} {...(!embedded ? backdropProps : {})}
       role={embedded ? undefined : "dialog"} aria-modal={embedded ? undefined : true}>

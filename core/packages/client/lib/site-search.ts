@@ -22,7 +22,6 @@ import { ALG_CATALOG } from '@cuberoot/shared/alg-catalog';
 import { buildFormulaLookup, isFormulaQuery, type FormulaHit, type FormulaSearchSet } from './formula-search';
 import { searchForum, type SearchData, type SearchThread } from '@/lib/forum-api';
 import { useWcaTranslationSearch, type TranslationMatch } from '@/lib/wca-translation-search';
-import { isInstalledCommunityHref, useInstalledCommunityDisabled } from '@/lib/installed-content';
 
 const localSources = ['posts', 'glossary', 'stack', 'about'] as const;
 const lastReport = new Map<string, number>();
@@ -414,7 +413,6 @@ export function useSiteSearch(
   const cards = options?.cards ?? [];
   const tools = options?.tools ?? TOOL_ITEMS;
   const lookups = options?.lookups ?? LOOKUP_ITEMS;
-  const forumDisabled = useInstalledCommunityDisabled();
 
   const [statIndex, setStatIndex] = useState<StatIndex | null>(null);
   const [personMatches, setPersonMatches] = useState<WcaPerson[]>([]);
@@ -422,8 +420,7 @@ export function useSiteSearch(
   const viewer = useReconViewerRevision();
   const [reconIndex, setReconIndex] = useState<{ viewer: number; rows: ReconRecord[] | null } | null>(null);
   const recons = reconIndex?.viewer === viewer ? reconIndex.rows : null;
-  const [platformHits, setPlatformMatches] = useState<PlatformSearchHit[]>([]);
-  const platformMatches = forumDisabled ? platformHits.filter(item => !isInstalledCommunityHref(item.href)) : platformHits;
+  const [platformMatches, setPlatformMatches] = useState<PlatformSearchHit[]>([]);
   const [platformSearchError, setPlatformSearchError] = useState(false);
   const [forumSearch, setForumSearch] = useState<{ query: string; data: SearchData | null; error: boolean } | null>(null);
   const [algSets, setAlgSets] = useState(CATALOG_ALG_SET_RECORDS);
@@ -468,7 +465,7 @@ export function useSiteSearch(
     xSearchEnabled && qRaw.length <= 200 && !/[\u0000-\u001f]/.test(qRaw) && !/^(19|20)\d{2}$/.test(qRaw) ? qRaw : '', 3, 300,
   );
 
-  const forumSearchEnabled = !forumDisabled && qRaw.length >= 2;
+  const forumSearchEnabled = qRaw.length >= 2;
   const currentForumSearch = forumSearchEnabled && forumSearch?.query === qRaw ? forumSearch : null;
   const forumMatches = currentForumSearch?.data?.threads ?? [];
   const forumTotal = currentForumSearch?.data?.total ?? 0;
@@ -640,18 +637,18 @@ export function useSiteSearch(
     ? matchAlgSetRecords(algSets, tokens) : [], [algSets, tokens, xSearchEnabled]);
 
   const cardMatches = useMemo(() => {
-    return searchSiteCards(forumDisabled ? cards.filter(card => !isInstalledCommunityHref(card.href)) : cards, q);
-  }, [cards, forumDisabled, q]);
+    return searchSiteCards(cards, q);
+  }, [cards, q]);
 
   const toolMatches = useMemo(() => {
     if (q === '' || tokens.length === 0) return [];
-    return tools.filter(t => (!forumDisabled || !isInstalledCommunityHref(t.path)) && allTokensIn(`${t.zh}\n${t.en}`.toLowerCase(), tokens));
-  }, [tools, forumDisabled, q, tokens]);
+    return tools.filter(t => allTokensIn(`${t.zh}\n${t.en}`.toLowerCase(), tokens));
+  }, [tools, q, tokens]);
 
   const lookupMatches = useMemo(() => {
     if (q === '' || tokens.length === 0) return [];
-    return lookups.filter(it => (!forumDisabled || !isInstalledCommunityHref(it.path)) && allTokensIn(`${it.zh}\n${it.en}`.toLowerCase(), tokens));
-  }, [lookups, forumDisabled, q, tokens]);
+    return lookups.filter(it => allTokensIn(`${it.zh}\n${it.en}`.toLowerCase(), tokens));
+  }, [lookups, q, tokens]);
 
   const statMatches = useMemo(() => {
     if (!statIndex || q === '' || tokens.length === 0) return [] as { cat: StatCategory; items: StatItem[] }[];

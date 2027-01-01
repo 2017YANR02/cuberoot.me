@@ -212,7 +212,8 @@ export function mobileEmbedDisablesGenerativeAi(value: string): boolean {
     || value === MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES.account;
 }
 
-export function mobileEmbedRestrictsCommunity(value: string): boolean {
+/** Identifies Apple Store frames, including earlier releases, before the billing bridge connects. */
+export function mobileEmbedUsesAppleStore(value: string): boolean {
   return mobileEmbedDisablesGenerativeAi(value)
     || value === MOBILE_EMBED_APPLE_STORE_FRAME_NAMES.tools
     || value === MOBILE_EMBED_APPLE_STORE_FRAME_NAMES.account;

@@ -17,7 +17,6 @@ export interface TimerPlayersSelectProps {
   ariaLabel: string;
   className?: string;
   disabled?: boolean;
-  onlineAvailable?: boolean;
   onlineLabel: string;
   onChange?: (value: TimerPlayersValue) => void;
   open?: boolean;
@@ -31,7 +30,6 @@ export function TimerPlayersSelect({
   ariaLabel,
   className,
   disabled = false,
-  onlineAvailable = true,
   onlineLabel,
   onChange,
   open, onOpenChange,
@@ -54,7 +52,7 @@ export function TimerPlayersSelect({
 
   const items: { value: TimerPlayersValue; label: string }[] = [
     ...([1, 2, 3, 4] as const).map((count) => ({ value: count as TimerPlayersValue, label: playerLabel(count) })),
-    ...(onlineAvailable ? [{ value: 'net' as const, label: onlineLabel }] : []),
+    { value: 'net', label: onlineLabel },
   ];
 
   return (

@@ -208,10 +208,9 @@ export async function proxy(req: NextRequest) {
   if (req.nextUrl.pathname.startsWith('/v1/')) return passThrough(req);
   const challenge = await competitionGate(req);
   if (challenge) return challenge;
-  // The already-running proxy has the per-request region. Answer here to
-  // avoid invoking a second function on every active WebView's periodic check.
+  // Avoid a second function invocation for legacy WebView polls.
   if (process.env.VERCEL === '1' && req.method === 'GET' && req.nextUrl.pathname === INSTALLED_COMMUNITY_POLICY_PATH) {
-    return installedCommunityResponse(req);
+    return installedCommunityResponse();
   }
   const adminPreview = isAdminPreviewPath(req.nextUrl.pathname);
   if (adminPreview) {

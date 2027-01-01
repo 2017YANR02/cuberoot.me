@@ -152,7 +152,6 @@ type BattleCopy = (typeof COPY)[SupportedLanguage];
 
 interface BattleModeBaseProps {
   nativeEventMenu?: import('@cuberoot/timer-ui').NativeTimerMenu;
-  onlineAvailable?: boolean;
   onOverlayCloseChange?(close: (() => void) | null): void;
   copy: BattleCopy;
   deviceControls?: ReactNode;
@@ -310,7 +309,6 @@ export function LocalBattleMode({
   language,
   onActivityChange,
   onModeChange,
-  onlineAvailable,
   onOverlayCloseChange,
   onSmartCubeHandlersChange,
   playerCount,
@@ -970,7 +968,7 @@ export function LocalBattleMode({
         }} />,
       startDisabled: visiblePlayers.some((player) => !player.scramble),
       controls: <>
-        <TimerPlayersSelect {...menus.control('players')} ariaLabel={{ en: 'Players', zh: '人数' }[language]} disabled={active || layoutEditing} onlineLabel={copy.online} onlineAvailable={onlineAvailable}
+        <TimerPlayersSelect {...menus.control('players')} ariaLabel={{ en: 'Players', zh: '人数' }[language]} disabled={active || layoutEditing} onlineLabel={copy.online}
           onChange={changeMode} playerLabel={copy.players} value={state.playerCount as 2 | 3 | 4} />
         {onSourceChange && <TimerBattlePracticeControls event={visiblePlayers[0].event} language={language}
           contentMenu={menus.control('content')} sourceMenu={menus.control('source')}

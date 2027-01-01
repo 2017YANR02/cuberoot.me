@@ -10,7 +10,6 @@ import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
 import { CollaborativeAccessState, type CollaborativeLoadState } from '@/components/collaboration/CollaborativeAccessState';
 import { CollaborativeSharePanel } from '@/components/collaboration/CollaborativeSharePanel';
-import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import WcaAuth from '@/components/WcaAuth';
 import { T, tr, useLang } from '@/i18n/tr';
 import { websocketApiUrl } from '@/lib/api-base';
@@ -38,8 +37,6 @@ function Editor({ id }: { id: string }) {
   const user = useAuthUser();
   const [details, setDetails] = useState<DocumentDetails | null>(null);
   const [loadState, setLoadState] = useState<CollaborativeLoadState>({ status: 'loading' });
-  const communityDisabled = useInstalledCommunityDisabled();
-  const publicDocumentReadOnly = communityDisabled && details?.sharing?.access === 'anyone';
   const [session, setSession] = useState<EditorSession | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [peopleOnline, setPeopleOnline] = useState<string[]>([]);
@@ -109,7 +106,6 @@ function Editor({ id }: { id: string }) {
 
   useEffect(() => restrictDocumentOutput('.doc-workspace', details?.canExport === false), [details?.canExport]);
   const saveTitle = async () => {
-    if (installedCommunityDisabled() && details?.sharing?.access === 'anyone') return;
     const cleaned = title.trim();
     if (details?.document.role !== 'owner' || !cleaned || cleaned === details.document.title) {
       if (!cleaned && details) setTitle(details.document.title);
@@ -135,7 +131,7 @@ function Editor({ id }: { id: string }) {
       <header className="doc-topbar">
         <PageBackLink fallback="/docs" prefetch={false} className="doc-back" />
         {details && <>
-          <input autoComplete="off" className="doc-title-input" value={title} readOnly={publicDocumentReadOnly || details.document.role !== 'owner'} onChange={(event) => setTitle(event.target.value)}
+          <input autoComplete="off" className="doc-title-input" value={title} readOnly={details.document.role !== 'owner'} onChange={(event) => setTitle(event.target.value)}
             onBlur={() => void saveTitle()} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
             aria-label={tr({ zh: '文档标题', en: 'Document title' })} />
           <div className={`doc-sync is-${status}`}><span aria-hidden="true" />
@@ -152,7 +148,7 @@ function Editor({ id }: { id: string }) {
         {error && <p className="doc-page-error" role="alert">{error}</p>}
         {session
           ? <CollaborativeDocumentEditor session={session}
-              details={publicDocumentReadOnly ? { ...details, document: { ...details.document, role: 'viewer' } } : details} title={title} onError={setError}
+              details={details} title={title} onError={setError}
               onShare={() => setShareOpen(true)} onSubscriptionChange={changeSubscription} />
           : <CollaborativeAccessState kind="document" id={id} returnPath={returnPath} state={{ status: 'loading' }} />}
         {shareOpen && details.canManage && <CollaborativeSharePanel id={id} kind="document" details={details} reload={load} close={() => setShareOpen(false)} />}

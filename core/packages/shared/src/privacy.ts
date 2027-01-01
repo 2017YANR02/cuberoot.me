@@ -651,8 +651,8 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
         "tag": "li",
         "children": [
           {
-            "zh": "联网对战与学习：保存房间参与者、昵称或关联 WCA 标识、回合成绩、罚时和对战历史，以及课程进度、播放位置、完成状态和学习记录，用于对战、回看和教学。普通离线计时记录不会因为这些功能存在而全部上传。",
-            "en": "Online battles and learning: we store room participants, nicknames or linked WCA IDs, round results, penalties and battle history, plus course progress, playback position, completion status and learning records, to support battles, history and teaching. These features do not cause all ordinary offline solve records to be uploaded."
+            "zh": "联机对战时，服务器保存房间参与者、昵称或关联的 WCA ID、回合成绩、罚时和对战历史。房间成员可以看到彼此的参赛身份、计时状态和成绩。拿到房间码的人可以申请加入，请只把房间码发给你希望邀请的人。使用教学功能时，我们保存课程进度、播放位置、完成状态和学习记录。",
+            "en": "For online battles, the server stores room participants, nicknames or linked WCA IDs, round results, penalties and battle history. Participants can see each other’s player identities, timer status and results. Anyone with the room code can try to join, so share it only with people you want to invite. For lessons, we store course progress, playback position, completion status and learning records."
           }
         ]
       },
@@ -866,8 +866,8 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
     "tag": "h2",
     "children": [
       {
-        "zh": "复盘分享",
-        "en": "Replay sharing"
+        "zh": "实时分享与复盘链接",
+        "en": "Live sharing and replay links"
       }
     ],
     "id": "replays"
@@ -876,8 +876,17 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
     "tag": "p",
     "children": [
       {
-        "zh": "主动分享复盘时，生成的链接会包含该条成绩的打乱、时间、动作、设备名称、可用的姿态轨迹以及已确认的复盘还原步骤。链接接收方可以查看并再次转发这些数据；删除本机成绩不会撤回已分享链接或导出副本。App 不会自动分享复盘。",
-        "en": "When you choose to share a replay, its link contains that solve’s scramble, time, turns, device name, available orientation track, and confirmed reconstruction lines. Recipients can view and forward these data; deleting the local solve does not revoke shared links or exported copies. The app does not share replays automatically."
+        "zh": "开启实时分享后，服务器向持有链接的人转发当前分组名称、最近最多 200 条成绩、打乱和计时状态。连接智能魔方时，观看者还可以看到设备型号、转动和可用的姿态轨迹。链接可以转发，4 小时后失效。你也可以提前结束分享，结束成功后链接即失效。",
+        "en": "When you start live sharing, the server relays your session name, up to 200 recent solves, scrambles and timer status to anyone with the link. With a smart cube connected, viewers can also see the device model, turns and available orientation data. The link can be forwarded and expires after four hours. You can end sharing earlier to revoke the link."
+      }
+    ]
+  },
+  {
+    "tag": "p",
+    "children": [
+      {
+        "zh": "主动分享单次复盘时，登录用户生成短链接所需的成绩数据会保存到服务器。直接生成的长链接把回放数据写在链接里。持有链接的人可以查看并转发打乱、时间、动作、设备名称、可用的姿态轨迹和已确认的复盘还原步骤。删除本机成绩不会撤回已分享的链接或导出副本。App 不会自动分享复盘。",
+        "en": "When you share a single replay using a short link while signed in, the server stores the solve data for that link. Long links carry the replay data directly. Anyone with the link can view and forward the scramble, time, turns, device name, available orientation data and confirmed reconstruction steps. Deleting the local solve does not revoke links or exported copies. The app does not share replays automatically."
       }
     ]
   },
@@ -974,9 +983,10 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
 ];
 
 // The native Mini Program reader displays both documents offline.
+export const PRIVACY_REVISION = { date: '2027-01-01', zh: '更新于 2027 年 1 月 1 日', en: 'Updated January 1, 2027' };
 export const PRIVACY_DOCUMENT: readonly PrivacyNode[] = [
   { tag: 'h1', children: [{ zh: 'CubeRoot 用户协议与隐私政策', en: 'CubeRoot User Agreement and Privacy Policy' }] },
-  { tag: 'p', children: [{ zh: '更新日期：2026-12-12', en: 'Updated December 12, 2026' }] },
+  { tag: 'p', children: [PRIVACY_REVISION] },
   ...TERMS_SECTIONS,
   { tag: 'h2', children: [{ zh: '隐私政策', en: 'Privacy Policy' }] },
   PRIVACY_INTRO,

@@ -4,7 +4,7 @@ import { IcpRegistration, PublicSecurityRegistration } from '@app-foundation/reg
 import beianBadge from '@app-foundation/registration-ui/beian-badge.png';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { douyinContentAvailable } from '@cuberoot/shared/douyin-content';
-import { isInstalledWebsiteSurface, isInstalledCommunityHref, useInstalledCommunityDisabled } from '@/lib/installed-content';
+import { isInstalledWebsiteSurface } from '@/lib/installed-content';
 
 import { rememberInstalledToolsHome } from '@/lib/installed-tools-home';
 import { useRetainedState } from '@/hooks/useRetainedState';
@@ -306,7 +306,6 @@ function useShortcutScrollColor(enabled: boolean) {
 export default function LandingPage({ initialLayout = null }: { initialLayout?: HomeLayoutSnapshot | null }) {
   useEffect(() => listenForMiniProgramTabSession('tools'), []);
   const douyin = useDouyinToolSurface();
-  const communityDisabled = useInstalledCommunityDisabled();
   // Title is owned by page.tsx's generateMetadata (lib/page-meta.ts, key '').
   // The useDocumentTitle('', '') call that used to live here forced the tab back
   // to the bare brand after hydration, which would now overwrite that title.
@@ -636,7 +635,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     if (groupId === 'other' && !adminArea) orderedCards.sort((a, b) => Number(b.id === 'forum') - Number(a.id === 'forum'));
     // Split the same full group by access; keep all IDs when saving its order.
     const visibleCards = orderedCards.filter((card) => (!douyin || douyinContentAvailable(card.href))
-      && (!communityDisabled || !isInstalledCommunityHref(card.href)) && (isAdmin || locksLoaded)
+      && (isAdmin || locksLoaded)
       && (adminArea ? isAdmin && isCardLocked(card) : !isCardLocked(card)));
     return { orderedCards, visibleCards };
   };
@@ -1011,7 +1010,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
           </Link>
         )}
       </div>} />
-      {activeSection === 'home' && !communityDisabled && !douyin && <FilmPreview />}
+      {activeSection === 'home' && !douyin && <FilmPreview />}
       {activeSection === 'home' && <div className="landing-notice-row">
         <PageNoticeBar />
         <div className="landing-featured-notices">
@@ -1131,7 +1130,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
           });
           return (
             <section key={sec.id} id={`section-${sec.id}`} className="cards-section" aria-label={tr(sec.title)} hidden={activeSection !== sec.id}>
-              {!communityDisabled && sec.id === 'other' && activeSection === 'other' && locksLoaded && !isCardLocked(sec.cards.find(card => card.id === 'forum')!) && (
+              {sec.id === 'other' && activeSection === 'other' && locksLoaded && !isCardLocked(sec.cards.find(card => card.id === 'forum')!) && (
                 <LazyVisible className="landing-widget landing-widget--forum" minHeight={0} rootMargin="120px 0px"
                   initiallyVisible={visibleWidgets.forum} onVisible={() => rememberWidget('forum')}>
                   <ForumFeedPreview />

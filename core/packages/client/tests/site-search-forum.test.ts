@@ -15,7 +15,7 @@ vi.mock('@/app/[lang]/dev/stack/_lib/stack_meta', () => ({ STACK_TOOLS_META: [] 
 vi.mock('@/app/[lang]/wca/about/[id]/_lib/registry', () => ({ ABOUT_REGISTRY: {} }));
 
 import { useSiteSearch, INITIAL_RENDER_CAP, type SiteSearchResult } from '@/lib/site-search';
-import { MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES } from '@cuberoot/shared/mobile-embed';
+import { MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES, MOBILE_EMBED_APPLE_STORE_FRAME_NAMES } from '@cuberoot/shared/mobile-embed';
 let latest: SiteSearchResult;
 function Probe({ query }: { query: string }) { latest = useSiteSearch(query, 'lazy'); return null; }
 let root: Root;
@@ -41,29 +41,17 @@ afterEach(async () => {
   host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
 
-it('waits for region confirmation before searching the forum inside the iOS app', async () => {
-  vi.spyOn(window, 'parent', 'get').mockReturnValue({} as Window);
-  vi.stubGlobal('name', MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES.tools);
-  const fetchOther = vi.mocked(fetch).getMockImplementation()!;
-  let allowForum = false;
-  vi.mocked(fetch).mockImplementation((input, init) => input === '/api/installed-forum'
-    ? Promise.resolve(Response.json({ available: allowForum })) : fetchOther(input, init));
-
-  await render('蓝牙');
-  await advance();
-  expect(searchForum).not.toHaveBeenCalled();
-  expect(latest.forumMatches).toEqual([]);
-
-  allowForum = true;
-  await act(async () => window.dispatchEvent(new Event('online')));
-  await advance();
-  expect(searchForum).toHaveBeenCalledOnce();
-  expect(latest.forumMatches).toEqual([hit]);
-
-  allowForum = false;
-  await act(async () => window.dispatchEvent(new Event('online')));
-  expect(latest.forumMatches).toEqual([]);
-});
+it.each([MOBILE_EMBED_APPLE_STORE_FRAME_NAMES.tools, MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES.tools])(
+  'searches the forum without a region check in %s', async name => {
+    vi.spyOn(window, 'parent', 'get').mockReturnValue({} as Window);
+    vi.stubGlobal('name', name);
+    await render('蓝牙');
+    await advance();
+    expect(searchForum).toHaveBeenCalledOnce();
+    expect(latest.forumMatches).toEqual([hit]);
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/api/installed-forum'))).toBe(false);
+  },
+);
 
 it('searches forum content after typing settles and includes its full count', async () => {
   await render('蓝'); await advance();

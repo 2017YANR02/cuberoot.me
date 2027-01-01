@@ -1,3 +1,4 @@
+import { TIMER_NET_MODE_LABEL } from '@cuberoot/shared/timer/net-battle';
 import { TIMER_SCRAMBLE_SOURCE_COPY } from '@cuberoot/shared/timer/wca-source-config';
 import type { DateRangeInputLabels } from '@cuberoot/timer-ui';
 
@@ -212,7 +213,7 @@ export const COPY = {
     noHistoryMatches: 'No solves match these filters.',
     offline: 'Offline',
     offlineLoadedBanner: 'Offline, showing loaded page',
-    online: 'Online',
+    online: TIMER_NET_MODE_LABEL.en,
     onePlayer: '1 player',
     autoMarkWcaHint: 'Records the result on that scramble’s public marks',
     optimalScramble: 'Optimal scramble',
@@ -498,7 +499,7 @@ export const COPY = {
     noHistoryMatches: '没有匹配的成绩。',
     offline: '离线',
     offlineLoadedBanner: '当前离线，显示已加载内容',
-    online: '在线',
+    online: TIMER_NET_MODE_LABEL.zh,
     onePlayer: '1人',
     autoMarkWcaHint: '把成绩记录到该打乱的公开打卡',
     optimalScramble: '最优打乱',

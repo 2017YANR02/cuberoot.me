@@ -143,7 +143,6 @@ export const capacitorHost: InstalledAppHost = {
   useTimerEffects: useNativeTimerEffects,
   version: packageInfo.version,
   get icpFilingNumber() { return getAppIcpFilingNumber(); },
-  communityRestricted: isIos,
   get checkStoreUpdate() {
     return isIos ? checkIosStoreUpdate : platform === 'android' && !usesAppGalleryUpdates() ? checkGooglePlayUpdate : undefined;
   },

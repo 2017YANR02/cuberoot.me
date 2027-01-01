@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from 'react';
-import { TERMS_SECTIONS, PRIVACY_INTRO, PRIVACY_SECTIONS, type PrivacyNode } from '@cuberoot/shared/privacy';
+import { TERMS_SECTIONS, PRIVACY_INTRO, PRIVACY_REVISION, PRIVACY_SECTIONS, type PrivacyNode } from '@cuberoot/shared/privacy';
 import { PAGE_META } from '@cuberoot/shared/page-catalog';
 import AppLink from '@/components/AppLink';
 import BackHome from '@/components/BackHome';
@@ -12,7 +12,7 @@ export default function LegalDocument({ kind, lang }: { kind: 'terms' | 'privacy
   const sections = terms ? TERMS_SECTIONS : PRIVACY_SECTIONS;
   const revision = terms
     ? { date: '2026-12-12', zh: '更新于 2026 年 12 月 12 日', en: 'Updated December 12, 2026' }
-    : { date: '2026-12-31', zh: '更新于 2026 年 12 月 31 日', en: 'Updated December 31, 2026' };
+    : PRIVACY_REVISION;
   const related = terms ? 'privacy' : 'terms';
   function render(node: PrivacyNode, key: number): ReactNode {
     if ('zh' in node) return node[lang];

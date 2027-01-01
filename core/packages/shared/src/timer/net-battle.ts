@@ -855,6 +855,8 @@ export const TIMER_NET_SCRAMBLE_COPY = {
   zh: { action: '复制原打乱', copied: '已复制原打乱', failed: '复制失败，请重试', loading: '生成打乱中…' },
 };
 
+export const TIMER_NET_MODE_LABEL = { en: 'Online', zh: '联机' };
+
 export const TIMER_ROOM_LOBBY_COPY = {
   en: { title: 'Online battle', create: 'Create room', join: 'Join room', recent: 'Recent rooms', code: 'Room code', joining: 'Opening room…', retry: 'Retry', own: 'Create my own room', exit: 'Exit online mode' },
   zh: { title: '联机对战', create: '创建房间', join: '加入房间', recent: '最近房间', code: '房间码', joining: '正在进入房间…', retry: '重试', own: '创建自己的房间', exit: '退出联机' },

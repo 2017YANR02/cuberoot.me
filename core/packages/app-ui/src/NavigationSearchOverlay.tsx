@@ -14,7 +14,7 @@ interface Props {
   exportBlob?: InstalledAppHost['exportBlob'];
   url: string;
   restricted: boolean;
-  communityRestricted?: boolean;
+  appleStore?: boolean;
   appearance?: AppearancePreferences;
   label: string;
   loading: string;
@@ -50,16 +50,16 @@ export function NavigationSearchOverlay(props: Props) {
   const needsResetRef = useRef(false);
   const latest = useRef(props);
   const origin = new URL(props.url).origin;
-  const prevUrlRef = useRef(`${props.url}|${props.restricted}|${Boolean(props.communityRestricted)}`);
+  const prevUrlRef = useRef(`${props.url}|${props.restricted}|${Boolean(props.appleStore)}`);
   useEffect(() => {
-    const sig = `${props.url}|${props.restricted}|${Boolean(props.communityRestricted)}`;
+    const sig = `${props.url}|${props.restricted}|${Boolean(props.appleStore)}`;
     if (prevUrlRef.current === sig) return;
     retried.current = false;
     prevUrlRef.current = sig;
     setHydrated(false);
     setStatus('loading');
     setAttempt(n => n + 1);
-  }, [props.url, props.restricted, props.communityRestricted]);
+  }, [props.url, props.restricted, props.appleStore]);
   const postInit = () => {
     const { appearance, keyboard } = latest.current;
     frame.current?.contentWindow?.postMessage(mobileEmbedInitMessage('tools', {
@@ -154,7 +154,7 @@ export function NavigationSearchOverlay(props: Props) {
         }}>{props.retry}</button></>}
       </div>}
       <iframe key={attempt} ref={frame} src={src.href} title={props.label}
-        name={(props.restricted ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : props.communityRestricted ? MOBILE_EMBED_APPLE_STORE_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES).tools}
+        name={(props.restricted ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : props.appleStore ? MOBILE_EMBED_APPLE_STORE_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES).tools}
         allow="clipboard-write; microphone; focus-without-user-activation https://cuberoot.me"
         data-ready={open && status === 'ready' && (props.nativeQuery === null || Boolean(pageQuery) && hydrated) || undefined} onLoad={postInit}
         onError={fail} />

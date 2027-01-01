@@ -2,7 +2,6 @@
 import { fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
 import { type QuickCrossChange, hasTrainingSolution, timerSupportsStageSolver, timerManualEntryCopy } from '@cuberoot/shared/timer';
 import { useTimerLiveShare, useTimerSessionHistory, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
-import { useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { captureTimerLiveAttempt, timerLiveCompletedAttempt, timerLiveSolveDetail, type TimerLiveCompletion } from '@cuberoot/shared/timer/live-share';
 import { applyOrientation } from '@cuberoot/shared/smart-cube/orientation';
 import { apiUrl as liveApiUrl, websocketApiUrl } from '@/lib/api-base';
@@ -488,7 +487,6 @@ export default function SoloView(props: SoloViewProps) {
 }
 
 function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessment }: SoloViewProps) {
-  const communityDisabled = useInstalledCommunityDisabled();
   const { i18n } = useTranslation();
   const isZh = i18n.language === 'zh';
   const timerLanguage = (['en', 'zh'] as const)[Number(isZh)];
@@ -3375,8 +3373,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       const solve = sessionHistory.solves().find(s => s.id === id);
       return solve ? timerLiveSolveDetail(solve) : null;
     },
-  }, !testing && !communityDisabled && !multiEnabled);
-  const liveShareSettings = !testing && !communityDisabled && <TimerLiveShareSettings controller={liveShare} language={isZh ? 'zh' : 'en'} copy={browserClipboardTransport}
+  }, !testing && !multiEnabled);
+  const liveShareSettings = !testing && <TimerLiveShareSettings controller={liveShare} language={isZh ? 'zh' : 'en'} copy={browserClipboardTransport}
     watchBase={typeof window === 'undefined' ? 'https://cuberoot.me/timer/watch' : `${window.location.origin}${isZh ? '/zh' : ''}/timer/watch`} />;
   const colorClass = useMemo(() => {
     if (timer.phase === 'holding') return 'holding';
@@ -3819,7 +3817,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
             } : undefined} />,
           controls: (
           <>
-          {!testing && !communityDisabled && <TimerLiveShareStatus controller={liveShare} language={isZh ? 'zh' : 'en'} />}
+          {!testing && <TimerLiveShareStatus controller={liveShare} language={isZh ? 'zh' : 'en'} />}
           {!lesson?.smartCubeOnly && trainingOrg && trainingAssignment &&
             <HomeworkProgressLink org={trainingOrg} assignment={trainingAssignment} />}
           {!testing && showReconTestEntry(isAdmin, cubeConnected, event, false) && <ReconTestPicker

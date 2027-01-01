@@ -2,7 +2,7 @@
 import { assistantAuthContinuation, assistantReturnPath, canUseAssistant } from '@/lib/assistant-auth-continuation';
 import { currentEntryHref, readEntryNavigationBack } from '@/lib/entry-navigation';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
-import { installedGenerativeAiDisabled, installedPetAvailable, useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
+import { installedGenerativeAiDisabled, useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
 import { openInstalledChat } from '@/lib/installed-shell-navigation';
 
 // Clawd web desk pet — ported interaction engine from clawd-on-desk renderer.js.
@@ -473,10 +473,10 @@ export default function DeskPet() {
   const [catalogSaving, setCatalogSaving] = useState(false);
   const catalogBusy = useRef(false);
   const entries = resolveDeskPets(THEME_IDS, catalog?.entries ?? []);
-  const visibleEntries = entries.filter(entry => installedPetAvailable(entry.id) && (isAdmin || (catalog && !entry.locked && !entry.removed)));
+  const visibleEntries = entries.filter(entry => isAdmin || (catalog && !entry.locked && !entry.removed));
   const visibleIds = visibleEntries.map(entry => entry.id);
   const visibleKey = visibleIds.join(',');
-  const petAvailable = installedPetAvailable(character) && (isAdmin || visibleIds.includes(character));
+  const petAvailable = isAdmin || visibleIds.includes(character);
   const petChoices = visibleEntries.map(entry => ({
     ...entry, label: entry.label ?? THEMES[entry.id as ThemeId].label,
     thumb: THEMES[entry.id as ThemeId].thumb, thumbScale: THEMES[entry.id as ThemeId].thumbScale,

@@ -16,7 +16,6 @@ import { TeacherEditorModes, type TeacherEditorMode } from './TeacherEditorModes
 import { TeacherProfileAiDialog } from './TeacherProfileAiDialog';
 import { TeacherBentoStudio } from './TeacherBentoStudio';
 import { TeacherPhotoCropDialog, type TeacherPhotoUpload } from './TeacherPhotoCropDialog';
-import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { prepareImageUpload, uploadImageBlob } from '@/lib/image-upload';
 import {
   teacherPortrait,
@@ -102,7 +101,6 @@ export default function TeacherDirectoryEditor({
 }) {
   const lang = useLang();
   const [previewLanguage, setPreviewLanguage] = useState(lang);
-  const communityDisabled = useInstalledCommunityDisabled();
   const [draft, setDraft] = useState<TeacherDirectoryDraft>(() => application?application.initial:initial
     ? directoryEntryToDraft(initial)
     : { ...EMPTY_DIRECTORY_DRAFT, kind: defaultKind, contacts: {}, images: [], isCurated: isAdmin, isVisible: defaultVisible });
@@ -332,11 +330,10 @@ export default function TeacherDirectoryEditor({
 
   const collectDraft=(mode?: TeacherEditorMode):TeacherDirectoryDraft=>{
     const cleanLayout = withoutLayoutJoins(layout);
-    const publicationDisabled = installedCommunityDisabled();
     const contacts = Object.fromEntries(
       Object.entries(draft.contacts).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value),
     ) as DirectoryContacts;
-    return {...draft,...(isTeacher && { profileLayout: mode ? { ...cleanLayout, displayMode: mode } : cleanLayout }),isVisible:!publicationDisabled&&draft.isVisible,contacts,specialtiesZh:splitDirectoryTags(tagsZh),specialtiesEn:splitDirectoryTags(tagsEn)};
+    return {...draft,...(isTeacher && { profileLayout: mode ? { ...cleanLayout, displayMode: mode } : cleanLayout }),contacts,specialtiesZh:splitDirectoryTags(tagsZh),specialtiesEn:splitDirectoryTags(tagsEn)};
   };
 
   const applyTemplate = (next: TeacherDirectoryDraft, missingPhotos: MissingProfilePhoto[], showCanvas?: () => void) => {
@@ -378,7 +375,6 @@ export default function TeacherDirectoryEditor({
     event.preventDefault();
     if (saving || uploading || photoBatch) return;
     setError('');
-    if (installedCommunityDisabled() && initial?.isVisible && draft.isVisible) return setError(tr({ zh: '关闭公开显示后即可编辑。', en: 'Turn off public visibility to edit.' }));
     const payload = collectDraft(mode);
     if (payload.profileLayout) payload.profileLayout = normalizeTeacherCardLinks(payload.profileLayout);
     const draftSnapshot = JSON.stringify(payload);
@@ -498,7 +494,7 @@ export default function TeacherDirectoryEditor({
   };
   const cover = isTeacher ? teacherPortrait(previewEntry) : draft.images.find(image => image.kind === 'portrait') ?? draft.images[0];
   const modeField = <div className="directory-form-select"><span>{tr({ zh: '授课方式', en: 'Teaching mode' })}</span><CompactSelect value={draft.teachingMode} label={directoryModeLabel(draft.teachingMode)} ariaLabel={tr({ zh: '授课方式', en: 'Teaching mode' })} items={(['both','online','in_person'] as const).map(value=>({value,label:directoryModeLabel(value)}))} onChange={value=>setField('teachingMode',value as DirectoryTeachingMode)} showArrow /></div>;
-  const visibilityToggle = <BoolToggle className="profile-builder-visibility" value={draft.isVisible && (!communityDisabled || initial?.isVisible === true)} disabled={communityDisabled && (!initial?.isVisible || !draft.isVisible)} onChange={(value) => setField('isVisible', value)} ariaLabel={tr({ zh: '公开显示', en: 'Show publicly' })} label={draft.isVisible ? tr({ zh: '公开展示', en: 'Public' }) : tr({ zh: '仅自己可见', en: 'Only visible to you' })} />;
+  const visibilityToggle = <BoolToggle className="profile-builder-visibility" value={draft.isVisible} onChange={(value) => setField('isVisible', value)} ariaLabel={tr({ zh: '公开显示', en: 'Show publicly' })} label={draft.isVisible ? tr({ zh: '公开展示', en: 'Public' }) : tr({ zh: '仅自己可见', en: 'Only visible to you' })} />;
   const visibilityFields = <>
           <label className="directory-wca-field"><span>WCA ID</span><input autoComplete="off" className="directory-field-control" value={draft.wcaId} readOnly={Boolean(application)} onChange={(event) => setField('wcaId', event.target.value.toUpperCase())} placeholder="2017YANR02" maxLength={10} /></label>
           {visibilityToggle}

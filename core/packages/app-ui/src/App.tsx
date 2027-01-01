@@ -54,8 +54,7 @@ import { createNetOutboxStorage, TimerNetOutboxNotice } from '@cuberoot/timer-ui
 import { BluetoothTimerModal, StackmatModal } from '@cuberoot/timer-ui/external';
 import { installedLivePresentation } from './installed-live-presentation';
 import { useExternalDevices } from './hooks/use-external-devices';
-import { installedContentUnavailable, isInstalledCommunityHref } from '@cuberoot/shared/installed-content';
-import { useInstalledCommunityAvailability } from './hooks/use-installed-community-availability';
+import { installedContentUnavailable } from '@cuberoot/shared/installed-content';
 import { decodeAppleMembershipRequest } from '@cuberoot/shared/apple-membership';
 import { decodeGoogleMembershipRequest } from '@cuberoot/shared/google-membership';
 import { TimerPreScrambleSettings, TimerColorNeutralSetting, createTimerSound, useTimerSoundFeedback } from '@cuberoot/timer-ui';
@@ -331,7 +330,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
+import { Component, lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ChangeEvent, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
 
 import {
   COPY,
@@ -451,7 +450,27 @@ const loadInstalledTimerVideoReview = () => import('./InstalledTimerVideoReview'
 const InstalledTimerVideoReview = lazy(loadInstalledTimerVideoReview);
 const AppAppearanceSettings = lazy(() => import('./AppAppearanceSettings').then(m => ({ default: m.AppAppearanceSettings })));
 const loadAccountHome = () => import('./auth/AccountHome').then(m => ({ default: m.AccountHome }));
-const AccountHome = lazy(loadAccountHome);
+// Suspense handles a pending import, but a rejected import must not unmount the navigation.
+class AccountHome extends Component<ComponentProps<typeof import('./auth/AccountHome').AccountHome>> {
+  state = { failed: false, Home: lazy(loadAccountHome) };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    const { Home, failed } = this.state;
+    if (!failed) return <Suspense fallback={null}><Home {...this.props} /></Suspense>;
+    const copy = COPY[this.props.language];
+    // React.lazy caches rejections. Retry with a fresh lazy component.
+    return <section className="recovery-screen" data-no-timer>
+      <p role="alert">{copy.accountPageUnavailable}</p>
+      <button type="button" className="primary-action"
+        onClick={() => this.setState({ failed: false, Home: lazy(loadAccountHome) })}>{copy.retry}</button>
+    </section>;
+  }
+}
+
 const TimerHistoryWorkspace = lazy(() => import('@cuberoot/timer-ui/history-workspace').then(m => ({ default: m.TimerHistoryWorkspace })));
 const TimerStatisticsWorkspace = lazy(() => import('@cuberoot/timer-ui/statistics-workspace').then(m => ({ default: m.TimerStatisticsWorkspace })));
 const TimerStatsModal = lazy(() => import('@cuberoot/timer-ui/workspace').then(m => ({ default: m.TimerStatsModal })));
@@ -546,11 +565,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const webSurfaceOrigin = useCallback((surface: WebSurface) => (
     surface === 'account' ? accountWebOrigin : SITE_ORIGIN
   ), [accountWebOrigin]);
-  const communityRestricted = Boolean(host.communityRestricted || host.generativeAiDisabled);
-  const communityAvailability = useInstalledCommunityAvailability(communityRestricted, SITE_ORIGIN);
-  const communityAvailable = communityAvailability === true;
-  const communityAvailableRef = useRef(communityAvailable);
-  communityAvailableRef.current = communityAvailable;
   const [toolsBlePicker, setToolsBlePicker] = useState<InstalledBlePicker | null>(null);
   const toolsBlePickerRef = useRef(toolsBlePicker);
   toolsBlePickerRef.current = toolsBlePicker;
@@ -632,6 +646,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const view = pageView === 'timer' && onlineExercise ? 'tools' : pageView;
   const [accountPage, setAccountPage] = useState<AccountPage>('home');
   const accountChoiceBackRef = useRef<(() => void) | null>(null);
+  const returnToChatAfterSignIn = useRef(false);
   const accountPageRef = useRef<AccountPage>('home');
   const [accountFramePage, setAccountFramePage] = useState<AccountDetailPage>('profile');
   const [inboxEntry, setInboxEntry] = useState('/notifications');
@@ -669,12 +684,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   useEffect(() => {
     if (view !== 'timer' || timerMode !== 'net') setNetInvite(null);
   }, [view, timerMode]);
-  useEffect(() => {
-    if (communityAvailability === false && timerMode === 'net') {
-      setTimerMode(1);
-      setBattleModeActive(false);
-    }
-  }, [communityAvailability, timerMode]);
   const wideLayout = useTimerWideLayout({ useHostContent: true });
   const hostViewport = useHostViewportLayout();
   const tripleFold = Boolean(hostViewport?.secondHinge);
@@ -763,7 +772,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const toolsSearchOpenRef = useRef(toolsSearchOpen);
   toolsSearchOpenRef.current = toolsSearchOpen;
   const [dockedKeyboardTop, setDockedKeyboardTop] = useState<number | null>(null);
-  const [searchViewportTop, setSearchViewportTop] = useState(0);
+  const [embeddedViewportTop, setEmbeddedViewportTop] = useState(0);
   const floatingNavigation = Boolean(host.floatingNavigation || host.primaryNavigation);
   const labeledCapsule = host.floatingNavigation === 'labeled';
   const showNavigationLabels = labeledCapsule || (wideLayout && !floatingNavigation && !sideNavigation);
@@ -3104,8 +3113,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const openWebsiteRoute = useCallback((route: string, exercise = false) => {
     const destination = new URL(route, SITE_ORIGIN);
-    if (destination.origin !== SITE_ORIGIN || installedContentUnavailable(destination.href, host.generativeAiDisabled)
-      || (!communityAvailableRef.current && isInstalledCommunityHref(destination.href))) {
+    if (destination.origin !== SITE_ORIGIN || installedContentUnavailable(destination.href, host.generativeAiDisabled)) {
       announce(copy.actionFailed);
       return;
     }
@@ -3157,10 +3165,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       openWebsiteRoute(next.route, true);
       return;
     }
-    if (next.mode === 'net' && !communityAvailableRef.current) {
-      announce(copy.actionFailed);
-      return;
-    }
     if (!selectPrimaryView('timer')) return;
     setOnlineExercise(false);
     if (!storeRef.current) return;
@@ -3191,16 +3195,16 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setPractice(null);
       openSoloPractice.current(next.params);
     } else setPractice(next);
-  }, [selectPrimaryView, openWebsiteRoute, announce, copy.finishAttemptFirst, copy.actionFailed]);
+  }, [selectPrimaryView, openWebsiteRoute, announce, copy.finishAttemptFirst]);
 
   // Hosts may also provide the room parameters on the local shell URL at launch.
   const openingSearch = useRef(window.location.search);
   useEffect(() => {
-    if (!store || communityAvailability === null || !openingSearch.current) return;
+    if (!store || !openingSearch.current) return;
     const url = new URL('/timer' + openingSearch.current, SITE_ORIGIN);
     openingSearch.current = '';
     if (practiceDestination(url)?.mode === 'net') openToolsRoute(url.href);
-  }, [store, communityAvailability, openToolsRoute]);
+  }, [store, openToolsRoute]);
 
   const remoteReturnRef = useRef(0);
   useEffect(() => {
@@ -3257,11 +3261,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [host]);
 
   useLayoutEffect(() => {
+    // On keyboard dismissal WebKit can restore height before it resets the pan.
+    // Remeasure once the shell and the docked keyboard have both settled.
     const frame = primaryNavRef.current?.getBoundingClientRect();
     const height = frame?.height ?? 0;
     const inset = floatingNavigation && frame && height > 0 ? viewportHeight - frame.top : height;
     setPrimaryNavBottomInset(sideNavigation || (wideLayout && !floatingNavigation) ? 0 : inset);
-  }, [floatingNavigation, fullscreen, shellReady, viewportHeight, wideLayout, sideNavigation]);
+  }, [floatingNavigation, fullscreen, shellReady, viewportHeight, embeddedViewportTop, dockedKeyboardTop, wideLayout, sideNavigation]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -3385,7 +3391,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         if (selectTab) {
           const selected = selectPrimaryView(selectTab.tab);
           if (selected && selectTab.tab === 'account' && selectTab.surface === 'tools'
-            && !auth.loading && !auth.busy && !auth.accountReadError && !auth.session) navigateAccount('sign-in');
+            && !auth.loading && !auth.busy && !auth.accountReadError && !auth.session) {
+            returnToChatAfterSignIn.current = publicTab === 'chat';
+            navigateAccount('sign-in');
+          }
         } else openAppAppearance();
         return;
       }
@@ -3508,8 +3517,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (external) {
         const frame = webFrameRefs.current[localSurface(external.surface)];
         if (!frame || event.source !== frame.contentWindow || viewRef.current !== localSurface(external.surface)) return;
-        if (installedContentUnavailable(external.href, host.generativeAiDisabled)
-          || (!communityAvailableRef.current && isInstalledCommunityHref(external.href))) { announce(copy.actionFailed); return; }
+        if (installedContentUnavailable(external.href, host.generativeAiDisabled)) { announce(copy.actionFailed); return; }
         // Library buttons using window.open or target="_blank" also belong to Timer.
         if (external.surface === 'tools') {
           const url = new URL(external.href);
@@ -4996,17 +5004,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const solve = sessionHistory.solves().find(s => s.id === id);
       return solve ? timerLiveSolveDetail(solve) : null;
     },
-  }, communityAvailable && !!store && timerMode === 1 && (timerVisible || view === 'history'));
-  const regionRevokedLiveShare = useRef<string | null>(null);
-  useEffect(() => {
-    if (communityAvailability !== false) {
-      regionRevokedLiveShare.current = null;
-      return;
-    }
-    if (liveShare.busy || !liveShare.session || regionRevokedLiveShare.current === liveShare.session.id) return;
-    regionRevokedLiveShare.current = liveShare.session.id;
-    void liveShare.stop();
-  }, [communityAvailability, liveShare.busy, liveShare.session, liveShare.stop]);
+  }, !!store && timerMode === 1 && (timerVisible || view === 'history'));
   if (timer.machine.phase === 'running') timerInstruction = copy.tapToStop;
   if (timer.machine.phase === 'holding') timerInstruction = copy.keepHolding;
   if (timer.machine.phase === 'ready') timerInstruction = copy.releaseToStart;
@@ -5563,19 +5561,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     LineDiagramProvider: InstalledReconLineDiagrams,
     renderCaseLink: (path: string, label: ReactNode, className: string) => renderToolsLink(path, label, { className }),
     writeClipboardText: host.writeClipboardText,
-    replayUrl: communityAvailable ? async (solve: Solve) => {
-      if (!communityAvailableRef.current) return null;
+    replayUrl: async (solve: Solve) => {
       const base = SITE_ORIGIN + (language === 'zh' ? '/zh' : '') + '/timer';
       const id = await createTimerReplayShare(solve, activeAuthSession?.token, { apiUrl: mobileApiUrl, fetcher: fetch });
-      if (!communityAvailableRef.current) return null;
       return id ? base + '?share=' + id : encodeReplayUrl(solve, base);
-    } : undefined,
-    onSubmitRecon: communityAvailable ? (solve: Solve, snapshot: import('@cuberoot/shared/recon-ground-truth').ReconSnapshot | null) => {
+    },
+    onSubmitRecon: (solve: Solve, snapshot: import('@cuberoot/shared/recon-ground-truth').ReconSnapshot | null) => {
       const path = buildSmartCubeReconSubmitPath(solve, snapshot, {
         user: activeAuthSession?.user ? { name: activeAuthSession.user.name, wcaId: activeAuthSession.user.wcaId } : null,
       });
       if (path) openToolsRoute(path);
-    } : undefined,
+    },
     cubeSettings: store?.settings,
     recordGyro: store?.settings.recordGyro ?? true,
     onEnableGyro: () => updateSettings({ recordGyro: true }),
@@ -6185,6 +6181,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const hideRunningChrome = timerMode === 1 && store && timerHidesRunningUi(timer.machine.phase, store.settings);
   const signingIn = view === 'account' && (accountPage === 'sign-in' || accountPage === 'recover-password');
+  useLayoutEffect(() => {
+    if (!signingIn) returnToChatAfterSignIn.current = false;
+  }, [signingIn]);
   const canShowNavigation = Boolean(shellReady && !fullscreen && !hideRunningChrome && (!floatingNavigation
     || (view !== 'settings' && !signingIn && !timerCoversNavigation && !manualEntryOpen && !toolsBlePicker)));
   const hasInlineToolsSearch = Boolean(floatingNavigation && (toolsSearchReady || webChrome.tools) && canShowNavigation && view === 'tools'
@@ -6288,17 +6287,19 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       && chatBaseViewport.height - viewportHeight > 120));
   const navigationInLayout = canShowNavigation && (!toolsSearchExpanded || nativeSearchQuery !== null) && !accountKeyboardVisible && !chatKeyboardVisible;
   const navigationInteractive = navigationInLayout && !videoReviewOpen;
+  const followEmbeddedViewport = toolsSearchExpanded || view === 'chat';
   useLayoutEffect(() => {
-    if (!toolsSearchExpanded || !host.addDockedKeyboardListener) {
-      setSearchViewportTop(0);
+    if (!followEmbeddedViewport || !host.addDockedKeyboardListener) {
+      setEmbeddedViewportTop(0);
       return;
     }
     const viewport = window.visualViewport;
-    // WebKit can pan its visible viewport to reveal the focused iframe field.
+    // WebKit can both shrink the viewport and pan it to reveal a focused iframe
+    // field. Anchor the resized shell to the visible top so it only moves once.
     let contracted = false;
     const update = () => {
-      setSearchViewportTop(Math.max(0, viewport?.pageTop ?? window.scrollY));
-      if (!viewport || viewport.scale !== 1) return;
+      setEmbeddedViewportTop(Math.max(0, viewport?.pageTop ?? window.scrollY));
+      if (!toolsSearchExpanded || !viewport || viewport.scale !== 1) return;
       const occlusion = window.innerHeight - viewport.height;
       if (occlusion > 80) contracted = true;
       else if (contracted && occlusion < 8) {
@@ -6315,7 +6316,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       viewport?.removeEventListener('resize', update);
       window.removeEventListener('scroll', update);
     };
-  }, [host, toolsSearchExpanded]);
+  }, [host.addDockedKeyboardListener, followEmbeddedViewport, toolsSearchExpanded]);
   useEffect(() => {
     setSearchOverlayOpen(false);
     setToolsSearchOpen(false);
@@ -6337,7 +6338,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     language,
     viewport: hostViewport,
     viewportHeight,
-    viewportTop: searchViewportTop,
+    viewportTop: embeddedViewportTop,
     searchRef: toolsSearchRef,
     showSearch: false,
     searchExpanded: toolsSearchExpanded,
@@ -6639,7 +6640,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const solverBar = solverAtTop ? hostViewport?.topBar : undefined;
   // The system draws its status capsule over the scrolling surface. Only the first row is inset.
   const shellTop = webTop !== undefined ? 0 : solverBar?.y ?? contentRect?.y ?? 0;
-  const trackSearchViewport = toolsSearchExpanded && (searchKeyboardVisible || searchViewportTop > 0);
+  const trackEmbeddedViewport = searchKeyboardVisible || (followEmbeddedViewport && embeddedViewportTop > 0);
   const shellBottom = searchKeyboardVisible ? dockedKeyboardTop : viewportHeight;
   const shellHeight = contentRect ? Math.max(1, Math.min(contentRect.y + contentRect.height, shellBottom) - shellTop) : Math.max(1, shellBottom);
   const shellViewport = mobileShellViewportLayout(shellHeight);
@@ -6698,9 +6699,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           '--surface-bar-offset': `${webTop}px`,
           '--surface-bar-depth': `${contentRect.y - webTop}px`,
         } : {}),
-        ...(trackSearchViewport ? {
+        ...(trackEmbeddedViewport ? {
           position: 'absolute',
-          top: shellTop + searchViewportTop,
+          top: shellTop + embeddedViewportTop,
           left: contentRect?.x ?? 0,
           width: contentRect?.width ?? '100%',
         } : {}),
@@ -6755,8 +6756,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
 
 
-      {videoReviewOpen && <Suspense fallback={null}><InstalledTimerVideoReview initialSource={reviewSource} retryInitialLoad={windowsWebView} shareTransport={communityAvailable ? { token: () => activeAuthSession?.token,
-        apiUrl: mobileApiUrl, fetcher: fetch, copy: text => host.writeClipboardText(text), origin: SITE_ORIGIN } : undefined} onDialogVisibilityChange={setLocalReviewDialogVisible}
+      {videoReviewOpen && <Suspense fallback={null}><InstalledTimerVideoReview initialSource={reviewSource} retryInitialLoad={windowsWebView} shareTransport={{ token: () => activeAuthSession?.token,
+        apiUrl: mobileApiUrl, fetcher: fetch, copy: text => host.writeClipboardText(text), origin: SITE_ORIGIN }} onDialogVisibilityChange={setLocalReviewDialogVisible}
         cubeComparison={reviewCube && { capture: reviewCube, solveOpening: solveMobileSmartCubeAnchor, render: solve =>
           <Suspense fallback={null}><ReconstructReport key={solve.id} solve={solve} isZh={language === 'zh'} host={reconstructionHost} hideDate hideActions /></Suspense> }}
         onSave={activeAuthSession && store ? async (review, id, start) => {
@@ -6839,7 +6840,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           </section>
         )}
         {store && practice && <Suspense fallback={view === 'timer' ? <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>{loading}</div> : null}>
-          <InstalledPractice key={practice.route + '/' + (auth.session?.user.uid ?? 'guest')}
+          <InstalledPractice key={auth.session?.user.uid ?? 'guest'}
             turn={practiceTurn} gyro={{ quatRef: smartCubeQuatRef, sensorBasis: sensorBasisForBrand(smartCube.model),
               mirror: mirrorForBrand(smartCube.model), calibrateToken: smartCubeCalibration }}
             onDifficulty={startQuickCross} destination={practice} language={language} active={view === 'timer'} settings={store!.settings}
@@ -6896,7 +6897,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           availableTopBar: solverAtTop ? undefined : nativeTopBar,
           controls: (
                 <>
-                  {communityAvailable && <TimerLiveShareStatus controller={liveShare} language={language} />}
+                  <TimerLiveShareStatus controller={liveShare} language={language} />
                   {!training && <button type="button" className="timer-solo-control" data-no-timer aria-haspopup="dialog"
                     aria-label={{ zh: '视频复盘', en: 'Video review' }[language]}
                     disabled={!sourceControlsEnabled}
@@ -7513,7 +7514,6 @@ children: <>
               await external.timer.disconnect();
               external.stackmat.stop();
             }}
-            onlineAvailable={communityAvailable}
             scrambleProvider={battleScrambleProvider}
             source={scrambleSource === 'wca' ? 'wca' : 'random'}
             onSourceChange={setScrambleSource}
@@ -7575,7 +7575,6 @@ children: <>
             inputBlocked={timerOverlayBlocking}
             onActivityChange={setBattleModeActive}
             onModeChange={(mode) => {
-              if (mode === 'net' && !communityAvailableRef.current) return;
               timerModeRef.current = mode;
               setTimerMode(mode);
             }}
@@ -7589,7 +7588,7 @@ children: <>
           />
         )}
 
-        {store && view === 'timer' && timerMode === 'net' && communityAvailable && (
+        {store && view === 'timer' && timerMode === 'net' && (
           <NetBattleMode key={netInvite?.revision ?? 0}
             initialInviteCode={netInvite?.code} onPracticeSelect={openBattlePractice}
             onSynchronizedStart={dismissSynchronizedDevice}
@@ -7655,16 +7654,18 @@ children: <>
 
         {view === 'account' && !isAccountDetailsPage(accountPage) && (
           <div style={{ '--account-nav-clearance': `${embeddedBottom}px` } as CSSProperties}>
-            <Suspense fallback={null}>
             <AccountHome auth={auth} language={language} page={accountPage} onNavigate={navigateAccount}
+              onSignedIn={() => {
+                if (!returnToChatAfterSignIn.current) return;
+                returnToChatAfterSignIn.current = false;
+                selectPrimaryView('chat');
+              }}
               choiceBack={accountChoiceBackRef}
               linkWaiting={linkWaiting} cancelLink={cancelAccountLink}
               onLinkWca={uid => openAccountLink(mobileEmbedAccountManageMessage(uid, 'account-home-wca', 'wca'))}
-              onAssistant={host.generativeAiDisabled ? undefined : () => openToolsRoute('/chat')}
               onSettings={openAppAppearance} onLogout={requestSignOut}
               nativePlatform={host.nativePlatform} nativeAuth={host.nativeAuth}
               openPolicy={(policy) => void host.openExternal(siteRouteUrl(language, `/${policy}`)).catch(() => announce(copy.actionFailed))} />
-            </Suspense>
           </div>
         )}
 
@@ -7681,7 +7682,7 @@ children: <>
           const restrictAssistant = host.generativeAiDisabled && !(surface === 'tools' && host.toolsPetChat);
           const frameNames = restrictAssistant
             ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES
-            : communityRestricted ? MOBILE_EMBED_APPLE_STORE_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES;
+            : host.appleMembership ? MOBILE_EMBED_APPLE_STORE_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES;
           const hasLoadedContent = status === 'ready' && (surface !== 'account'
             || (accountDetailsReady && accountSyncedTokenRef.current === auth.session?.token));
           const showOfflineBanner = connection === 'offline' && hasLoadedContent;
@@ -7764,7 +7765,7 @@ children: <>
                 aria-hidden={parked || showState}
                 data-warming={windowsWebView && !parked && showState && loading ? '' : undefined}
                 hidden={parked}
-                inert={parked || (showState && (windowsWebView || surface === 'account' || !!toolsAuthStatus || communityRestricted))}
+                inert={parked || (showState && (windowsWebView || surface === 'account' || !!toolsAuthStatus))}
                 key={key}
                 name={frameNames[bridgeSurface(surface)]}
                 onLoad={() => {
@@ -7802,7 +7803,7 @@ children: <>
                   // A new entry must prove it is the website. After a trusted
                   // entry, individual legacy tool documents can lack a bridge.
                   const initialEntry = !webSurfaceLoadedRef.current[surface];
-                  if (initialEntry || communityRestricted) {
+                  if (initialEntry) {
                     webSurfaceLoadedRef.current[surface] = false;
                     setWebSurfaceStatus(current => current[surface] === 'loading'
                       ? current : { ...current, [surface]: 'loading' });
@@ -7961,9 +7962,7 @@ children: <>
                 disabled={timer.machine.phase !== 'idle'
                   && timer.machine.phase !== 'stopped'}
                 onlineLabel={copy.online}
-                onlineAvailable={communityAvailable}
                 onChange={(mode) => {
-                  if (mode === 'net' && !communityAvailableRef.current) return;
                   // Leave the settings panel interactive until the battle UI is ready.
                   startTransition(() => {
                     setTimerMode(mode);
@@ -7989,7 +7988,7 @@ children: <>
             )}
             <TimerTimingSettingsSections active={settingsCategory === 'timer'}
               fixedHoldMs={padMode ? STACKMAT_PAD_HOLD_MS : undefined}
-              liveShare={communityAvailable && <TimerLiveShareSettings controller={liveShare} language={language} copy={text => host.writeClipboardText(text)}
+              liveShare={<TimerLiveShareSettings controller={liveShare} language={language} copy={text => host.writeClipboardText(text)}
                 watchBase={`${SITE_ORIGIN}${language === 'zh' ? '/zh' : ''}/timer/watch`} />}
               localize={(value) => value[language]}
               onChange={updateSettings}
@@ -8316,7 +8315,7 @@ children: <>
       {(searchOverlayMounted || searchOverlayOpen) && <NavigationSearchOverlay retryInitialLoad={windowsWebView}
         open={searchOverlayOpen && canShowNavigation}
         exportBlob={host.exportBlob} onExportError={() => announce(copy.actionFailed)}
-        url={installedWebEntryUrl(siteUrl(language), language)} restricted={Boolean(host.generativeAiDisabled)} communityRestricted={communityRestricted}
+        url={installedWebEntryUrl(siteUrl(language), language)} restricted={Boolean(host.generativeAiDisabled)} appleStore={Boolean(host.appleMembership)}
         appearance={appearance ?? undefined} label={copy.siteSearch} loading={copy.checking}
         error={connection === 'offline' ? copy.offline : copy.actionFailed} retry={copy.retry}
         findLabel={copy.findOnPage} onFindOnPage={host.primaryNavigation?.findOnPage}
@@ -8324,8 +8323,7 @@ children: <>
         nativeQuery={nativeSearchQuery} clearance={nativeSearchQuery !== null ? Math.max(64, embeddedBottom) : embeddedBottom} keyboard={searchKeyboardVisible}
         onDismiss={() => { setSearchOverlayOpen(false); toolsSearchRef.current?.focus(); }}
         onNavigate={openToolsRoute} onExternal={href => {
-          if (installedContentUnavailable(href, host.generativeAiDisabled)
-            || (!communityAvailableRef.current && isInstalledCommunityHref(href))) { announce(copy.actionFailed); return; }
+          if (installedContentUnavailable(href, host.generativeAiDisabled)) { announce(copy.actionFailed); return; }
           void host.openExternal(href).catch(() => announce(copy.actionFailed));
         }} />}
 

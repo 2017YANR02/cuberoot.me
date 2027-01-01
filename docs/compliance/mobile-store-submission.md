@@ -1,5 +1,25 @@
 # CubeRoot 移动端商店提交资料
 
+## 2027-01-01 联机与分享更新（本地，未提审）
+
+本轮按维护者决定恢复安装版内容，取代旧版地区开关和首发排除清单。审核范围包括 App 内打开的网站。部署 `/api/installed-forum` 的改动也会让仍轮询此接口的已发行 Apple 客户端收到可用状态，因此网站发布前也要核对影响，不能只看新版安装包。
+
+- 在 `core/` 运行 `node scripts/apple-review.mjs --profile CubeRoot --content-only` 可只读检查年龄分级。2027-01-01 回读「用户生成内容」「消息与聊天」「社交媒体」均已启用。该检查没有修改商店资料。年龄分级与[中国大陆合规声明](https://developer.apple.com/help/app-store-connect/manage-compliance-information/view-china-mainland-compliance-information)分别核对。按候选包实际可用的助手、公开发布、链接分享和房间音视频功能复核声明及适用材料，不能直接沿用旧包的答案。
+- 对照[审核指南 1.2](https://developer.apple.com/app-store/review/guidelines/#user-generated-content)，在非管理员账号下验证发帖过滤、举报入口、用户屏蔽和联系渠道，再用管理端验证举报处理。区分好友黑名单、论坛屏蔽和管理员封禁，分别记录实际效果。不要把未验证的能力写入审核备注。
+- 核对商店隐私问卷及线上中英文隐私政策，覆盖房间身份和成绩、实时分享的范围与期限、回放短链接的服务器存储和音视频权限。用测试数据确认拒绝相机、麦克风权限后仍可普通计时。检查当前审核账号可用、iPhone 和 iPad 可找到订阅和恢复购买入口。用候选包核实下方路径后再提交。
+
+**审核备注草稿**
+
+**中文**
+
+打开「计时 → 设置 → 计时 → 人数 → 联机」。在一台设备上创建房间，另一台设备输入四位房间码加入。两台设备可使用同一条打乱分别计时。「实时分享」位于人数设置下方，由用户主动生成链接。持有链接的人可查看当前分组最近最多 200 条成绩、计时状态及智能魔方复原过程。链接 4 小时后失效，也可提前结束分享。
+
+**English**
+
+Open Timer → Settings → Timing → Players → Online. Create a room on one device and enter its four-digit code on a second device. Each participant can time the same scramble independently. Live sharing appears below Players. The user creates a link that lets anyone with it view up to 200 recent solves in the current session, timer status and smart cube reconstructions. The link expires after four hours or when the user ends sharing.
+
+## 历次提交记录
+
 > 2026-12-31 iOS 视频复盘诊断（本地源码，未发布）。复盘失败、取消或进程中断时，正式包通过已有诊断接口自动上报，范围和保留期限见[隐私政策](../../core/packages/shared/src/privacy.ts)。上架前同步在线政策，核对 App Store Connect 的诊断数据披露和最终包隐私报告。没有接入第三方崩溃 SDK。管理员可在 `/admin/disk?tab=boot` 筛选 iOS 视频复盘，或用 `GET /v1/app/boot-diagnostics?code=TMR-RUNTIME-VREVIEW&limit=100` 查询。中断仅证明任务未完成，需结合苹果崩溃报告判断原因。
 
 > 2026-12-22 登录增量（本地源码）。iOS 引入 Google Sign-In，iOS 和 Android 可选微信及抖音 SDK，鸿蒙引入微信 SDK，Mac App Store 版增加 Apple 登录权限。见[配置和验收清单](../product/apps/installed-login.md)。按最终构建核对第三方 SDK、隐私清单、应用信息及各渠道数据披露，特别是 iOS 同时链接的两款可选 SDK、微信剪贴板提示和 Android 合并清单。未进行签名包授权验收。

@@ -87,7 +87,7 @@ import { createNativeTimerNetRoom, type NativeTimerNetRoom } from './native-time
 import {
   NET_EVENTS, effectiveNetMs, formatNetHistoryResult, formatNetHistoryStat, isNetBattleEventId, isNetBattleRoomCode,
   isNetRoundParticipant, normalizeNetBattleRoomCode, playerStats, playerTimeline, roundViews,
-  TIMER_ROOM_ADMIN_COPY, TIMER_ROOM_HISTORY_COPY, TIMER_ROOM_LOBBY_COPY, TIMER_ROOM_PLAYERS_COPY,
+  TIMER_NET_MODE_LABEL, TIMER_ROOM_ADMIN_COPY, TIMER_ROOM_HISTORY_COPY, TIMER_ROOM_LOBBY_COPY, TIMER_ROOM_PLAYERS_COPY,
   TIMER_ROOM_ROUND_STATUS_COPY, TIMER_ROOM_TOOLBAR_COPY, timerRoomPlayerName, type NetBattleEventId,
 } from '@cuberoot/shared/timer/net-battle';
 import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
@@ -206,7 +206,7 @@ function buildCopy(language: MiniProgramLocale) {
   const tr = (text: BilingualText) => text[language];
   const labels = {
   players: tr({ en: 'Players', zh: '人数' }),
-  playerOptions: [...[1, 2, 3, 4].map(count => tr({ en: `${count}P`, zh: `${count}人` })), tr({ en: 'Online', zh: '在线' })],
+  playerOptions: [...[1, 2, 3, 4].map(count => tr({ en: `${count}P`, zh: `${count}人` })), tr(TIMER_NET_MODE_LABEL)],
   battleStartAll: tr({ en: 'Start all', zh: '全部开始' }),
   battleNextRound: tr({ en: 'Next round', zh: '下一轮' }),
   battleHistory: tr({ en: 'Battle history', zh: '对战记录' }),

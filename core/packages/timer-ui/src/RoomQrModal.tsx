@@ -1,5 +1,3 @@
-import { CopySuccessIcon } from './CopySuccessIcon';
-import { Copy } from 'lucide-react';
 import { useMemo } from 'react';
 import { useClipboardFeedback } from './browser-clipboard';
 import { timerRoomQrSvg } from './room-qr';
@@ -31,20 +29,17 @@ export function RoomQrCode({ url }: { url: string }) {
 
 export function RoomQrModal({ code, labels, language, onClose, url, writeClipboardText }: RoomQrModalProps) {
   const { copy, feedback } = useClipboardFeedback(JSON.stringify([code, url]), writeClipboardText);
-  const codeCopied = feedback?.target === 'code' && feedback.copied;
-  const inviteCopied = feedback?.target === 'invite' && feedback.copied;
   return <TimerRoomDialog title={labels.scanToJoin} language={language} className="room-qr-modal" onClose={onClose}>
     <RoomQrCode url={url} />
     <button type="button" className="room-qr-code-text" aria-label={`${labels.copyCode}: ${code}`}
       onClick={() => void copy(code, 'code')}>
-      {code}{codeCopied ? <CopySuccessIcon size={16} /> : <Copy size={16} aria-hidden />}
+      {code}
     </button>
     <button type="button" className="room-qr-link" aria-label={labels.copyInvite} onClick={() => void copy(url, 'invite')}>
-      {inviteCopied ? <CopySuccessIcon size={13} /> : <Copy size={13} aria-hidden />}
       <span className="room-qr-link-text">{url}</span>
     </button>
     <div className="room-qr-status" role="status">{feedback && (
-      !feedback.copied ? labels.copyFailed : codeCopied ? labels.copiedCode : labels.copiedInvite
+      !feedback.copied ? labels.copyFailed : feedback.target === 'code' ? labels.copiedCode : labels.copiedInvite
     )}</div>
   </TimerRoomDialog>;
 }

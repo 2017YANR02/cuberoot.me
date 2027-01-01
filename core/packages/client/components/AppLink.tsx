@@ -11,7 +11,7 @@ import { platformNavigationHref, platformPathname } from '@/lib/platform-navigat
 import { useTrainingHref } from '@/lib/training-host';
 import { currentEntryHref, entryNavigationHref, navigateIsolatedToolDocument, type EntryNavigationMode } from '@/lib/entry-navigation';
 import { LinkPendingIndicator } from '@/components/StartupStatus';
-import { isInstalledCommunityHref, installedWebsiteSurface, isInstalledWebsiteSurface, useInstalledCommunityDisabled } from '@/lib/installed-content';
+import { installedWebsiteSurface, isInstalledWebsiteSurface } from '@/lib/installed-content';
 
 type Props = ComponentProps<typeof NextLink> & { navigation?: EntryNavigationMode; loadingOverlay?: boolean };
 
@@ -66,8 +66,7 @@ export default function AppLink({ href, navigation = 'push', prefetch = false, l
     h = `/${lang}${bare === '/' ? '' : bare}${h.slice(pathname.length)}`;
   }
   const contentHref = typeof h === 'string' ? h : String(h.pathname ?? '/');
-  const communityDisabled = useInstalledCommunityDisabled(isInstalledCommunityHref(contentHref));
-  if (communityDisabled || (douyin && !douyinContentAvailable(contentHref))) return null;
+  if (douyin && !douyinContentAvailable(contentHref)) return null;
   // The Platform layout owns its local loading state. Internal links should
   // not replace the persistent workspace chrome with the site-wide overlay.
   const targetPath = typeof h === 'string' ? platformPathname(h) : '';

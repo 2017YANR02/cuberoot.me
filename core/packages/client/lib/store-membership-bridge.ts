@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { mobileEmbedRestrictsCommunity, mobileEmbedSurfaceFromFrameName } from '@cuberoot/shared/mobile-embed';
+import { mobileEmbedUsesAppleStore, mobileEmbedSurfaceFromFrameName } from '@cuberoot/shared/mobile-embed';
 import { webMembershipAvailable } from './web-membership-bridge';
 import { decodeAppleMembershipResult, type AppleMembershipRequest, type AppleMembershipResult } from '@cuberoot/shared/apple-membership';
 import { decodeGoogleMembershipResult, type GoogleMembershipRequest, type GoogleMembershipResult } from '@cuberoot/shared/google-membership';
@@ -32,7 +32,7 @@ export function installedMembershipStore(): MembershipStore | null {
   if (bridges.apple.enabled) return 'apple';
   if (webMembershipAvailable()) return null;
   if (/Android/.test(navigator.userAgent)) return 'google';
-  if (mobileEmbedRestrictsCommunity(window.name) || /iPad|iPhone|iPod/.test(navigator.userAgent)
+  if (mobileEmbedUsesAppleStore(window.name) || /iPad|iPhone|iPod/.test(navigator.userAgent)
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'apple';
   return null;
 }

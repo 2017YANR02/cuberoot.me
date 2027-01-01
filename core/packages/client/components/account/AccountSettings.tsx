@@ -10,7 +10,6 @@
 import dynamic from 'next/dynamic';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { installedPetAvailable } from '@/lib/installed-content';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsInteger, parseAsStringEnum } from 'nuqs';
 import { Bell, BookOpen, Box, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Film, LockKeyhole, LogOut, Rewind, IdCard, GraduationCap, Loader2, Pencil, ShieldCheck, Upload, X, UserRound, Users } from '@app-foundation/icons/lucide';
@@ -177,7 +176,7 @@ function AvatarChooser({ onClose }: { onClose: () => void }) {
     getDeskPetCatalog().then(catalog => {
       if (!live) return;
       const pets = resolveDeskPets([...new Set(ACCOUNT_AVATAR_PRESETS.map(p => p.petId))], catalog.entries)
-        .filter(p => !p.locked && !p.removed && installedPetAvailable(p.id));
+        .filter(p => !p.locked && !p.removed);
       setAvatarPets(pets);
       setAvatarPet(current => pets.some(p => p.id === current) ? current : pets[0]?.id ?? '');
     }).catch(() => { if (live) setCatalogError(true); })

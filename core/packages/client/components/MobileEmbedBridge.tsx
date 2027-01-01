@@ -37,7 +37,7 @@ import { activateToolsWebSession } from '@/lib/web-session';
 import { exchangeWebSessionTicket } from '@/lib/web-session-handoff';
 import { tr } from '@/i18n/tr';
 import { installedContentUnavailable } from '@cuberoot/shared/installed-content';
-import { installedCommunityDisabled, isInstalledCommunityHref, setInstalledHostBackdrop } from '@/lib/installed-content';
+import { setInstalledHostBackdrop } from '@/lib/installed-content';
 import { setAppleMembershipBridge, receiveAppleMembershipResult } from '@/lib/apple-membership-bridge';
 import { setStoreMembershipBridge } from '@/lib/store-membership-bridge';
 import { setWebMembershipBridge, receiveWebMembershipResult } from '@/lib/web-membership-bridge';
@@ -465,7 +465,7 @@ export default function MobileEmbedBridge() {
       }
       if (!anchor || anchor.hasAttribute('download')) return;
       const next = new URL(anchor.href, window.location.href);
-      if ((installedCommunityDisabled() && isInstalledCommunityHref(next.href)) || installedContentUnavailable(next.href, generativeAiDisabled)) {
+      if (installedContentUnavailable(next.href, generativeAiDisabled)) {
         event.preventDefault(); event.stopImmediatePropagation();
         showNoticeRef.current(tr({ zh: '此内容暂不在 App 中提供。', en: 'This content is not available in the app.' }));
         return;

@@ -25,17 +25,15 @@
   max-width: 100%;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   margin: 10px auto 0;
   padding: 5px 10px;
-  border: 1px solid var(--border-default);
-  border-radius: 7px;
+  border: 0;
   background: transparent;
   color: var(--foreground);
   cursor: pointer;
 }
 
-.room-qr-modal :is(.room-qr-code-text, .room-qr-link):hover { background: var(--muted); }
+.room-qr-modal :is(.room-qr-code-text, .room-qr-link):is(:hover, :focus-visible, :active) { color: var(--accent); }
 
 .room-qr-code-text {
   font: 700 1.2rem var(--font-mono);
@@ -43,7 +41,6 @@
 }
 
 .room-qr-link { font-size: 0.76rem; }
-.room-qr-link svg { flex: none; }
 .room-qr-link-text {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -20,7 +20,6 @@ import type { InstalledAppHost, InstalledAppSmartCube, InstalledAppSmartCubeOpti
 import { writeRealScrambleCache } from './data/real-scramble-pool';
 import { useCompetitionEntry } from './data/competition-entry';
 import { readAppearancePreferences } from './appearance';
-import { COPY } from './copy';
 import { generateSeededTimerScramble } from '@cuberoot/shared/timer/seeded/generate';
 import { timerSessionScramble, serializeTimerStoreData, parseTimerStoreJson } from '@cuberoot/shared/timer';
 import { ivyScrambleToRlub } from '@cuberoot/puzzle-solvers/ivy';
@@ -842,9 +841,34 @@ describe('installed App GAN lifecycle integration', () => {
     else expect(document.querySelector('.solver-sheet [data-solver-body-fixture]')?.getAttribute('data-solver-body-fixture')).toBe('R U');
   });
 
-  it.each([false, true])('routes a Tools invitation through the installed lobby while respecting community restriction (%s)', async restricted => {
+  it('opens the room lobby from the native Players menu on iOS without a region check', async () => {
+    const labels: string[] = [];
+    const onlineHost: InstalledAppHost = {
+      ...host, nativePlatform: 'ios', appleMembership: vi.fn(), getNetworkStatus: async () => true,
+      nativeTimerEventMenu: async (_, { groups }) => {
+        const items = groups.flatMap(group => group.items);
+        labels.push(...items.map(item => item.label));
+        return items.find(item => item.label === 'Online')?.id;
+      },
+      netBattle: {
+        client: {} as NonNullable<InstalledAppHost['netBattle']>['client'],
+        sessions: { load: async () => null, save: async () => {}, clear: async () => {} },
+      },
+    };
+    await act(async () => root.render(<App host={onlineHost} />));
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
+    expect(document.querySelector('.settings-modal .timer-live-share')).not.toBeNull();
+    await act(async () => document.querySelector<HTMLButtonElement>('.settings-modal .shell-players-select .timer-native-menu-trigger')!.click());
+    expect(labels).toEqual(['1P', '2P', '3P', '4P', 'Online']);
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/api/installed-forum'))).toBe(false);
+    await act(async () => vi.dynamicImportSettled());
+    expect(container.querySelector('.timer-room-lobby-create')?.textContent).toContain('Create room');
+    expect(container.querySelector('.timer-room-lobby-join')).not.toBeNull();
+  });
+
+  it('routes a Tools invitation through the installed lobby', async () => {
     const joinNetRoom = vi.fn(async () => { throw new Error('room not found'); });
-    const onlineHost: InstalledAppHost = { ...host, communityRestricted: restricted, getNetworkStatus: async () => true,
+    const onlineHost: InstalledAppHost = { ...host, getNetworkStatus: async () => true,
       netBattle: {
         client: { joinNetRoom } as unknown as NonNullable<InstalledAppHost['netBattle']>['client'],
         sessions: { load: async () => null, save: async () => {}, clear: async () => {} },
@@ -869,14 +893,8 @@ describe('installed App GAN lifecycle integration', () => {
       }));
     });
     await act(async () => vi.dynamicImportSettled());
-    if (restricted) {
-      await vi.waitFor(() => expect(container.querySelector('.toast')?.textContent).toBe(COPY.en.actionFailed));
-      expect(joinNetRoom).not.toHaveBeenCalled();
-      expect(container.querySelector('.timer-room-lobby')).toBeNull();
-    } else {
-      await vi.waitFor(() => expect(joinNetRoom).toHaveBeenCalledExactlyOnceWith('0123', expect.any(Object)));
-      expect(container.querySelector('.timer-room-lobby h2')?.textContent).toContain('0123');
-    }
+    await vi.waitFor(() => expect(joinNetRoom).toHaveBeenCalledExactlyOnceWith('0123', expect.any(Object)));
+    expect(container.querySelector('.timer-room-lobby h2')?.textContent).toContain('0123');
   });
 
   it('defers the remote tools frame until opened on privacy-sensitive hosts', async () => {
@@ -966,29 +984,19 @@ describe('installed App GAN lifecycle integration', () => {
     expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Me');
   });
 
-  it.each([true, false])('opens chat from Me only on eligible hosts (disabled=%s)', async disabled => {
-    const online = {...host, generativeAiDisabled:disabled, getNetworkStatus:async () => true, deferToolsUntilOpened:true};
-    await act(async () => root.render(<App host={online} />));
+  it('keeps the assistant in primary navigation without duplicating it in Me', async () => {
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
     await act(async () => vi.dynamicImportSettled());
-    const chat = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
-      .find(button => button.textContent?.trim() === 'Chat assistant');
-    if (disabled) {
-      expect(chat).toBeUndefined();
-      return;
-    }
-    expect(chat).toBeDefined();
-    await act(async () => chat!.click());
-    await act(async () => vi.dynamicImportSettled());
-    const src = container.querySelector<HTMLIFrameElement>('.web-surface:not(.web-surface--account) iframe')?.src;
-    expect(src).toMatch(/^https:\/\/cuberoot\.me\/en\/chat(?:[/?#]|$)/);
+    const actions = container.querySelector('.installed-account-actions');
+    expect(actions).not.toBeNull();
+    expect(actions!.textContent).not.toContain('Chat assistant');
+    expect(container.querySelector('.primary-nav button[aria-label="Assistant"]')).not.toBeNull();
   });
 
   it('applies Account settings through the bundled appearance screen', async () => {
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
     await act(async () => vi.dynamicImportSettled());
-    const settings = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
-      .find(button => button.textContent?.trim() === 'Settings')!;
+    const settings = container.querySelector<HTMLButtonElement>('.installed-account-header button[aria-label="Settings"]')!;
     await act(async () => settings.click());
     expect(container.querySelector('.app-shell--appearance')).not.toBeNull();
     expect(container.querySelector('iframe')).toBeNull();
@@ -1466,6 +1474,33 @@ describe('installed App GAN lifecycle integration', () => {
     expect(dialog.open).toBe(false);
     expect(post).toHaveBeenCalledWith({ type: 'cuberoot:mobile:auth-clear', surface: 'account' }, 'https://cuberoot.me');
     expect(logout).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])('returns to the retained Assistant after sign-in only while its request is active (cancelled: %s)', async cancelled => {
+    let signedIn = false;
+    const onlineHost: InstalledAppHost = { ...host, getNetworkStatus: async () => true,
+      useAuth: () => ({ ...host.useAuth('en'), session: signedIn ? { token: 'test-session', user: {
+        uid: 7, wcaId: null, name: 'Test', avatar: '', avatarSource: 'auto', avatarPreset: null, isAdmin: false,
+      } } : null }),
+    };
+    await act(async () => root.render(<App host={onlineHost} />));
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-destination="chat"]')!.click());
+    const frame = container.querySelector<HTMLIFrameElement>('.web-surface[aria-label="Assistant"] iframe')!;
+    await act(async () => window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://cuberoot.me', source: frame.contentWindow,
+      data: { type: 'cuberoot:mobile:select-tab', surface: 'tools', tab: 'account' },
+    })));
+    await act(async () => vi.dynamicImportSettled());
+    expect(container.querySelector('.installed-account-signin')).not.toBeNull();
+    if (cancelled) {
+      await act(async () => container.querySelector<HTMLButtonElement>('.installed-account-back')!.click());
+      await act(async () => container.querySelector<HTMLButtonElement>('.installed-account-signin-cta')!.click());
+    }
+    signedIn = true;
+    await act(async () => root.render(<App host={onlineHost} />));
+    expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('data-destination'))
+      .toBe(cancelled ? 'account' : 'chat');
+    expect(container.querySelector('.web-surface[aria-label="Assistant"] iframe')).toBe(frame);
   });
 
   it('opens the installed sign-in form from a signed-out Tools account link', async () => {

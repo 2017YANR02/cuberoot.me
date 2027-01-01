@@ -21,12 +21,8 @@ it('direct installs preserve their update adapter; unknown native channels fail 
   expect(() => withDesktopDistribution(original, 'unknown', '1.2.3')).toThrow('Unknown desktop distribution');
 });
 
-it('keeps mainland community restriction while allowing Assistant on Mac App Store builds', () => {
+it('uses the same content features for Mac App Store and direct builds', () => {
   const original = { useAuth: vi.fn(), openExternal: vi.fn() } as unknown as InstalledAppHost;
-  const store = withDesktopDistribution(original, 'mac-app-store', '0.1.0');
-  expect(store.communityRestricted).toBe(true);
-  expect(store.generativeAiDisabled).toBeUndefined();
-  expect(store.useAuth).toBe(original.useAuth);
-  expect(store.openExternal).toBe(original.openExternal);
-  expect(withDesktopDistribution(original, 'direct', '0.1.0').communityRestricted).toBeUndefined();
+  expect(withDesktopDistribution(original, 'mac-app-store', '0.1.0'))
+    .toEqual(withDesktopDistribution(original, 'direct', '0.1.0'));
 });

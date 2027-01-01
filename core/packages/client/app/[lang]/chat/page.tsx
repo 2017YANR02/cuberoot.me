@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import SettingsPanel from '@/components/account/SettingsPanel';
+import HomeBackground from '@/components/HomeBackground';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useModalBackdrop } from '@/hooks/useModalDismiss';
 import { useT } from '@/hooks/useT';
@@ -25,6 +26,7 @@ export default function ChatPage() {
   }, [settings]);
 
   return <>
+    <HomeBackground />
     <main className="chat-route-placeholder"><ClientLoadStatus /></main>
     {settings && <dialog className="chat-settings-dialog" ref={dialog} aria-label={t('设置', 'Settings')}
       {...backdrop} onCancel={event => {

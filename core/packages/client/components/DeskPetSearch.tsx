@@ -28,7 +28,7 @@ import { turnSearchKey, type AssistantSearchScope, findAssistantMessages, type A
 import ChatAccountMenu from '@/components/ChatAccountMenu';
 import DonateModal from '@/components/DonateModal';
 import FeedbackModal from '@/components/FeedbackModal';
-import { isInstalledWebsiteSurface, useInstalledCommunityDisabled } from '@/lib/installed-content';
+import { isInstalledWebsiteSurface } from '@/lib/installed-content';
 import { SEARCH_CARDS, isLandingSearchCardVisible } from '@/lib/landing-sections';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { useFeedbackUnread, refreshFeedbackUnread } from '@/lib/feedback-unread';
@@ -491,7 +491,6 @@ export default function DeskPetSearch({
   const [petVisible, setPetVisible] = useDeskPetVisible();
   const user = useAuthUser();
   const mobile = useIsMobile(767);
-  const communityDisabled = useInstalledCommunityDisabled();
   const owner = assistantOwner(user);
   const readConversations = useCallback(() => assistantConversations.read(owner), [owner]);
   const chats = useSyncExternalStore(assistantConversations.subscribe, readConversations, assistantConversations.serverSnapshot);
@@ -574,7 +573,7 @@ export default function DeskPetSearch({
 
   const petSettingsOpen = activeModal === 'pet';
   const donateOpen = activeModal === 'donate';
-  const feedbackOpen = activeModal === 'feedback' && !communityDisabled;
+  const feedbackOpen = activeModal === 'feedback';
   const fbUnread = useFeedbackUnread();
 
   // 反馈按钮红点跟共享未读数;关掉反馈弹窗后复查一次(可能刚读过)。轮询由桌宠统一做。
@@ -851,7 +850,7 @@ export default function DeskPetSearch({
                 expanded
                 onOpenPetSettings={() => openModal('pet')}
                 petIcon={currentCharacter ? <img src={currentCharacter.thumb} alt="" style={{ transform: `scale(${currentCharacter.thumbScale ?? 1})` }} /> : <PawPrint size={18} />}
-                onOpenFeedback={!communityDisabled ? () => openModal('feedback') : undefined}
+                onOpenFeedback={() => openModal('feedback')}
                 feedbackUnread={fbUnread}
                 onOpenDonate={() => openModal('donate')}
                 onPrefetchDonate={prefetchDonate}

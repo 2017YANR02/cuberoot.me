@@ -21,7 +21,7 @@ import { Tooltip } from '@/components/Tooltip';
 import SettingsDialog from '@/components/SettingsDialog';
 import { useT } from '@/hooks/useT';
 import { safeNext } from '@/lib/safe-next';
-import { installedGenerativeAiDisabled, installedWebsiteSurface, isInstalledCommunityHref, useInstalledCommunityDisabled } from '@/lib/installed-content';
+import { installedGenerativeAiDisabled, installedWebsiteSurface } from '@/lib/installed-content';
 import { useAuthUser, authActions } from '@/lib/auth-store';
 import { type AccountHandoff, useInstalledAccountDetailNavigation, useInstalledAccountHandoff } from '@/lib/installed-shell-navigation';
 import {
@@ -223,7 +223,6 @@ function OpenedNotification({ item, kindLabel, handoff, refresh, refreshing, pre
   const copy = notificationCopy(item, useT());
   const traffic = item.kind === 'monitor_alert' && item.title === 'CubeRoot 流量巡检异常';
   const target = handoff && !traffic ? notificationTarget(item.link) : null;
-  const restricted = useInstalledCommunityDisabled(Boolean(target && isInstalledCommunityHref(target)));
   const handled = useRef(false);
   const redirected = useRef(false);
   useEffect(() => {
@@ -232,7 +231,7 @@ function OpenedNotification({ item, kindLabel, handoff, refresh, refreshing, pre
       handled.current = true;
       void markNotificationsRead([item.id]).then(refreshNotificationsUnread).catch(() => undefined);
     }
-    if (!handoff || restricted || redirected.current || traffic) return;
+    if (!handoff || redirected.current || traffic) return;
     if (!target) {
       if (item.kind === 'monitor_alert' && (/^https:\/\/live\.worldcubeassociation\.org\/competitions\/\d+\/rounds\/\d+$/.test(item.link)
         || /^https:\/\/cubing\.com\/competition\/[\w-]+\/live\?eventId=[\w-]+&roundNumber=\d+$/.test(item.link))) {
@@ -244,9 +243,9 @@ function OpenedNotification({ item, kindLabel, handoff, refresh, refreshing, pre
     redirected.current = true;
     const locale = window.location.pathname.match(/^\/(?:en|zh)(?=\/)/)?.[0] ?? '';
     handoff.replaceEntry(locale + target);
-  }, [item, handoff, restricted, target, traffic, preview]);
+  }, [item, handoff, target, traffic, preview]);
 
-  if (target && !restricted) return <ContentSkeleton variant="list" />;
+  if (target) return <ContentSkeleton variant="list" />;
   const run = item.kind === 'monitor_alert'
     ? /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.exec(item.excerpt) : null;
   return (
