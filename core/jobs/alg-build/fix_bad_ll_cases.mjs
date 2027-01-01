@@ -24,6 +24,7 @@
  * ⚠ sticker 的 5 个颜色串(us/ub/uf/ul/ur)**不动**:全站只读 sticker.kind,颜色串没有任何
  *   渲染路径(缩略图走 setup),而且它的 facelet 编码复现不出来 —— 重生成只会造出新的垃圾。
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { Alg } from 'cubing/alg';
 import { cube3x3x3 } from 'cubing/puzzles';
@@ -98,7 +99,7 @@ function* oneTokenEdits(alg) {
 }
 
 const sets = {};
-for (const s of ['pll', 'ollcp', '1lll']) sets[s] = (await (await fetch(`${API}/${s}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-fix-bad-ll-cases)' } })).json()).cases;
+for (const s of ['pll', 'ollcp', '1lll']) sets[s] = (await (await automationFetch('alg-fix-bad-ll-cases', `${API}/${s}`)).json()).cases;
 
 const fixes = [];  // { set, id, name, setup?, algs?, why }
 const fail = [];

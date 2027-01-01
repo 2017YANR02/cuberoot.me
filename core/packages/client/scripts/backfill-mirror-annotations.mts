@@ -5,6 +5,7 @@
  * --add-missing-lr --set puzzle/set explicitly adds validated missing LR entries.
  * --mirror-down-grip opts into the confirmed down-arrow hand-spacing convention.
  * of propagating marks. Reports and pre-write snapshots require ALG_BACKUP_DIR. */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { AlgFile } from '@cuberoot/shared/alg';
@@ -33,7 +34,7 @@ const canonical = (value: unknown): string => JSON.stringify(value, (key, v) =>
 async function read<T>(url: string): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     let res: Response;
-    try { res = await fetch(`${url}?_=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (backfill-mirror-annotations)' }, cache: 'no-store' }); }
+    try { res = await automationFetch('backfill-mirror-annotations', `${url}?_=${Date.now()}`, { cache: 'no-store' }); }
     catch (error) {
       if (attempt >= 2) throw error;
       await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));

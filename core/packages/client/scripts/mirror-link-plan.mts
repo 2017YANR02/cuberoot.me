@@ -47,6 +47,7 @@
  * 输出明细 `.tmp/mirror-link-plan.json`。**没有写路径** —— 落库是 server 端 `utils/alg_mirror.ts`
  * 的事,这里只出计划给人看。
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { createRequire } from 'node:module';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { Alg } from 'cubing/alg';
@@ -325,7 +326,7 @@ async function load(set: string): Promise<Loaded | null> {
   const cfg = SETS[set] ?? { renorm: 'fr-slot' };
   let data: { cases: AlgCase[] };
   try {
-    const res = await fetch(`https://api.cuberoot.me/v1/alg/sets/3x3/${set}?fresh=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (mirror-link-plan)' } });
+    const res = await automationFetch('mirror-link-plan', `https://api.cuberoot.me/v1/alg/sets/3x3/${set}?fresh=${Date.now()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = await res.json();
   } catch (err) {

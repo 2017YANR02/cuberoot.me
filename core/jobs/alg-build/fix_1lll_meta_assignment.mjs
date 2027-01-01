@@ -44,6 +44,7 @@
  *   node fix_1lll_meta_assignment.mjs           自验 + 写 migration
  *   node fix_1lll_meta_assignment.mjs --dry     只自验,不写文件
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseAlgCell } from './sheet_notation.mjs';
@@ -77,7 +78,7 @@ if (!sheetRows) console.log('⚠ 没有 .local-data/phase0/sheet_1lll.json,验�
 // ══ 拉数据 + 算态 ═════════════════════════════════════════════════════════════
 const cases = [];
 for (const [puzzle, set] of SETS) {
-  const r = await fetch(`${API}/${puzzle}/${set}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-fix-1lll-meta-assignment)' } });
+  const r = await automationFetch('alg-fix-1lll-meta-assignment', `${API}/${puzzle}/${set}`);
   if (!r.ok) throw new Error(`${puzzle}/${set}:HTTP ${r.status}`);
   for (const c of (await r.json()).cases) if (c.meta?.no != null) cases.push({ ...c, set });
 }

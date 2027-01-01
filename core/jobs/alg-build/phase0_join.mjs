@@ -22,6 +22,7 @@
  *
  *   node phase0_join.mjs
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseAlgCell } from './sheet_notation.mjs';
 import { ident, identOfAlg, identOfScramble, invert } from './ll_ident.mjs';
@@ -38,7 +39,7 @@ const site = [];
 // (棱块两翻的 ELL-A / ELL-B)与 `1lll` 里的**同态重复** —— 漏掉 ell 就会把表里那 5 个
 // ELL-X 误判成「站上没有的新 case」,然后往 1lll 里凭空插 5 个重复。
 for (const s of ['pll', 'zbll', '1lll', 'ell']) {
-  const { cases } = await (await fetch(`${API}/${s}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-phase0-join)' } })).json();
+  const { cases } = await (await automationFetch('alg-phase0-join', `${API}/${s}`)).json();
   for (const c of cases) {
     const I = ident(c.setup);
     if (!I) { console.log(`  ⚠ ${s}/${c.name} 的 setup 不是 LL 态`); continue; }

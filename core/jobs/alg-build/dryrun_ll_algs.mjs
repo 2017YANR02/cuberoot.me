@@ -13,6 +13,7 @@
  *
  *   node canonicalize_ll_algs.mjs --sql && node dryrun_ll_algs.mjs
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { Alg } from 'cubing/alg';
@@ -48,7 +49,7 @@ const stripLead = (alg) => alg.replace(/^(?:\s*[yU]\d*'?(?=\s|$))+\s*/, '');
 // ── 1. 抓生产现状
 const before = new Map();
 for (const set of LL_SETS) {
-  const { cases } = await (await fetch(`${API}/${set}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-dryrun-ll-algs)' } })).json();
+  const { cases } = await (await automationFetch('alg-dryrun-ll-algs', `${API}/${set}`)).json();
   for (const c of cases) before.set(c.id, { set, name: c.name, setup: c.setup, algs: c.algs });
 }
 console.log(`生产现状:${before.size} 个 case`);

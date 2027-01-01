@@ -8,6 +8,7 @@
  * 跑:node --experimental-strip-types scripts/scan-precondition.mts [set...]
  *     缓存放 scripts/.cache/<set>.json,没有就现拉。
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 const { SET_PRECONDITION, preconditionOf, checkPrecondition } = await import('../lib/alg_precondition.ts');
 const { normalizeAlg } = await import('../lib/alg_normalize.ts');
@@ -29,7 +30,7 @@ mkdirSync('scripts/.cache', { recursive: true });
 async function load(set: string) {
   const path = `scripts/.cache/${set}.json`;
   if (!existsSync(path)) {
-    const res = await fetch(`https://api.cuberoot.me/v1/alg/sets/3x3/${set}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (scan-precondition)' } });
+    const res = await automationFetch('scan-precondition', `https://api.cuberoot.me/v1/alg/sets/3x3/${set}`);
     if (!res.ok) throw new Error(`拉取 ${set} 失败:${res.status}`);
     writeFileSync(path, await res.text());
   }

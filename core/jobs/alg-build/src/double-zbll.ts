@@ -1,4 +1,5 @@
 /** Complete Double ZBLL corpus; resume native H48 h10 solves, then verify/export. */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, openSync, closeSync, fsyncSync, unlinkSync, createWriteStream, createReadStream } from 'node:fs';
@@ -50,7 +51,7 @@ function memory() {
 try {
   const sourcePath = resolve(work, 'source.json');
   if (!existsSync(sourcePath)) {
-    const response = await fetch('https://api.cuberoot.me/v1/alg/sets/3x3/zbll', { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-double-zbll)' } });
+    const response = await automationFetch('alg-double-zbll', 'https://api.cuberoot.me/v1/alg/sets/3x3/zbll');
     if (!response.ok) fail(`ZBLL source HTTP ${response.status}`);
     atomic(sourcePath, await response.text());
   }

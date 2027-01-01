@@ -48,6 +48,7 @@
  * 脚本**可重跑**:已四向化的 case 再跑一次不会二次重贴(`algs` 不是 1 组就跳过生成),
  * 校验也按组配 `setup y^gi`,所以中断后直接重跑即可。
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { Alg, Move } from 'cubing/alg';
@@ -466,7 +467,7 @@ async function run(set: string): Promise<void> {
   const from = FROM?.replace('{set}', set);
   const file: { cases: AlgCase[] } = from
     ? JSON.parse(readFileSync(from, 'utf8'))
-    : await (await fetch(`${API}/${set}?fresh=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (normalize-slot-to-fr)' } })).json();
+    : await (await automationFetch('normalize-slot-to-fr', `${API}/${set}?fresh=${Date.now()}`)).json();
   if (from) console.log(`\n[输入] ${from}(本地备份,不是线上)`);
   console.log(`\n${'='.repeat(78)}\n== 3x3/${set} —— ${file.cases.length} 个 case\n${'='.repeat(78)}`);
 
@@ -660,7 +661,7 @@ async function run(set: string): Promise<void> {
     for (const f of sendFail.slice(0, 20)) console.log(`    失败 ${f}`);
 
     // 回读复核 —— HTTP 200 不等于库里就是那份数据,逐字段比一遍才算落库成功
-    const back: { cases: AlgCase[] } = await (await fetch(`${API}/${set}?fresh=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (normalize-slot-to-fr)' } })).json();
+    const back: { cases: AlgCase[] } = await (await automationFetch('normalize-slot-to-fr', `${API}/${set}?fresh=${Date.now()}`)).json();
     const byId = new Map(back.cases.map(c => [c.id, c]));
     let verified = 0;
     const drift: string[] = [];

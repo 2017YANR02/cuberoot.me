@@ -2,6 +2,7 @@
  * resyncs them via the existing endpoint, without editing individual originals.
  * Build/run commands are documented in docs/product/cubing/history/issue-40-alg-mirror-plan.md.
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import type { AlgCase } from '@cuberoot/shared/alg';
 import { MIRROR_ALG_SYNC_SETS, regenerateMirrorAlgs } from '@cuberoot/shared/alg-mirror';
 
@@ -12,7 +13,7 @@ if (apply && (!process.env.ADMIN_API_KEY || !process.env.ALG_API_BASE)) {
 }
 for (const key of MIRROR_ALG_SYNC_SETS) {
   const url = `${base}/v1/alg/sets/${key}`;
-  const response = await fetch(url, { headers: { 'User-Agent': 'CubeRoot/1.0 (backfill-mirror-algs)' }, cache: 'no-store' });
+  const response = await automationFetch('backfill-mirror-algs', url, { cache: 'no-store' });
   if (!response.ok) throw new Error(`${key}: GET ${response.status}`);
   const { cases } = await response.json() as { cases: AlgCase[] };
   const byId = new Map(cases.map(c => [c.id, c]));

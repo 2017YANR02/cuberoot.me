@@ -23,6 +23,7 @@
  *   node canonicalize_ll_algs.mjs          # 只出报告
  *   node canonicalize_ll_algs.mjs --sql    # 额外产出 .local-data/canonicalize_ll_algs.sql
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { Alg } from 'cubing/alg';
 import { cube3x3x3 } from 'cubing/puzzles';
@@ -112,7 +113,7 @@ const report = { changed: [], skipped: [], stillBroken: [], perSet: [] };
 const sqlUpdates = [];
 
 for (const set of LL_SETS) {
-  const res = await fetch(`${API}/${set}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-canonicalize-ll-algs)' } });
+  const res = await automationFetch('alg-canonicalize-ll-algs', `${API}/${set}`);
   if (!res.ok) throw new Error(`${set}: HTTP ${res.status}`);
   const { cases } = await res.json();
   const row = { set, cases: cases.length, algs: 0, 'y→U': 0, '补收尾AUF': 0, '跳过': 0, '无需改': 0 };

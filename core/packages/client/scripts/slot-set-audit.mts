@@ -17,6 +17,7 @@
  *     pnpm --filter @cuberoot/client exec tsx scripts/slot-set-audit.mts
  *   … scripts/slot-set-audit.mts --set=zbls --verbose
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { createRequire } from 'node:module';
 import { writeFileSync, mkdirSync } from 'node:fs';
 
@@ -61,7 +62,7 @@ const summary: string[] = [];
 for (const set of sets) {
   let data: { cases: Case[] };
   try {
-    const res = await fetch(`https://api.cuberoot.me/v1/alg/sets/3x3/${set}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (slot-set-audit)' } });
+    const res = await automationFetch('slot-set-audit', `https://api.cuberoot.me/v1/alg/sets/3x3/${set}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = await res.json();
   } catch (err) {

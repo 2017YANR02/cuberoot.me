@@ -13,6 +13,7 @@
  *   ③ 跨表唯一 —— 784 格必须是 784 个互不相同的 case,撞车就是解析或判据坏了;
  *   ④ 站内配对 —— 与既有 cll/eg1/eg2 对得上的,合并;对不上的,是要新增的。
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,10 +58,7 @@ if (!OFFLINE) {
     const payload = SITE_DIR
       ? JSON.parse(await readFile(resolve(ROOT, SITE_DIR, `site-${slug}.json`), 'utf8'))
       : await (async () => {
-        const res = await fetch(`https://api.cuberoot.me/v1/alg/sets/2x2/${slug}`, {
-          headers: { 'User-Agent': 'CubeRoot/1.0 (best2x2-report)' },
-          signal: AbortSignal.timeout(15_000),
-        });
+        const res = await automationFetch('best2x2-report', `https://api.cuberoot.me/v1/alg/sets/2x2/${slug}`, { signal: AbortSignal.timeout(15_000) });
         if (!res.ok) throw new Error(`站内 ${slug} 拉取失败:HTTP ${res.status}`);
         return res.json();
       })();

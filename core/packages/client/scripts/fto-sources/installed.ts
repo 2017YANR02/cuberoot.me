@@ -1,3 +1,4 @@
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,7 +11,7 @@ export async function verifyInstalled(location: string, expected: CatalogRow[]) 
   async function read<T>(slug: string): Promise<T> {
     if (!/^https?:\/\//.test(location)) return JSON.parse(readFileSync(join(location, slug + '.json'), 'utf8'));
     const url = new URL('/v1/alg/sets/fto/' + slug, location);
-    const reply = await fetch(url, { cache: 'no-cache', redirect: 'error', signal: AbortSignal.timeout(15000) });
+    const reply = await automationFetch('fto-verify', url, { cache: 'no-cache', redirect: 'error', signal: AbortSignal.timeout(15000) });
     assert(reply.ok, slug + ' HTTP ' + reply.status);
     return await reply.json() as T;
   }

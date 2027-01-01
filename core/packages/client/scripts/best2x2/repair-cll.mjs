@@ -1,4 +1,5 @@
 /** Restore the archived CLL source moves. Preview first; --apply uses ADMIN_API_KEY. */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -14,7 +15,7 @@ const original = await read('.local-data/best2x2/site-cll.json');
 const imported = (await read('.local-data/best2x2/import.json')).sets.find((s) => s.slug === 'cll');
 const url = 'https://api.cuberoot.me/v1/alg/sets/2x2/cll';
 const get = async () => {
-  const r = await fetch(`${url}?fresh=1&t=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (best2x2-repair-cll)' }, cache: 'no-store' });
+  const r = await automationFetch('best2x2-repair-cll', `${url}?fresh=1&t=${Date.now()}`, { cache: 'no-store' });
   if (!r.ok) throw new Error(`GET ${r.status}`);
   return r.json();
 };

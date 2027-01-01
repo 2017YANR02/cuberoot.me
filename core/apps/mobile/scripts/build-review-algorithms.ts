@@ -1,3 +1,4 @@
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { renderCubeSVG } from '@cuberoot/visualcube';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createHash } from 'node:crypto';
@@ -42,7 +43,7 @@ export async function buildReviewAlgorithms(outDir: string) {
     if (!cached) {
       const url = source + '/3x3/' + set;
       // Use the site's public reader identity for both native builds, including retries.
-      const readSet = () => fetch(url, { headers: { 'User-Agent': 'CubeRoot/1.0' }, redirect: 'error' });
+      const readSet = () => automationFetch('review-algorithms', url);
       let response = await readSet();
       // The API may restart during deployment while native builds are running.
       for (const wait of [1000, 3000, 8000, 15000]) {

@@ -1,4 +1,5 @@
 /** Plan a guarded data-only repair from the verified source-preserving import. */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual as equal } from 'node:util';
@@ -7,7 +8,7 @@ import { puzzles } from 'cubing/puzzles';
 const root = resolve(import.meta.dirname, '../../../../..');
 const read = async (path) => JSON.parse(await readFile(resolve(root, path), 'utf8'));
 const get = async (slug) => {
-  const response = await fetch(`https://api.cuberoot.me/v1/alg/sets/2x2/${slug}?fresh=1&t=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (best2x2-repair-import)' }, cache: 'no-store' });
+  const response = await automationFetch('best2x2-repair-import', `https://api.cuberoot.me/v1/alg/sets/2x2/${slug}?fresh=1&t=${Date.now()}`, { cache: 'no-store' });
   if (!response.ok) throw new Error(`GET ${slug}: ${response.status}`);
   return response.json();
 };

@@ -34,6 +34,7 @@
  *   pnpm --filter @cuberoot/alg-build exec tsx verify_meta_pointers.mjs --with-sql <migration>
  *                                            ↑ 先把一份待上线的 migration 套上去再审(上线前必跑)
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ident, invert } from './ll_ident.mjs';
@@ -49,7 +50,7 @@ const SETS = [['3x3', 'pll'], ['3x3', 'ell'], ['3x3', 'zbll'], ['3x3', '1lll']];
 // ══ 拉数据 ════════════════════════════════════════════════════════════════════
 const cases = [];
 for (const [puzzle, set] of SETS) {
-  const r = await fetch(`${API}/${puzzle}/${set}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (alg-verify-meta-pointers)' } });
+  const r = await automationFetch('alg-verify-meta-pointers', `${API}/${puzzle}/${set}`);
   if (!r.ok) throw new Error(`${puzzle}/${set} 拉不下来:HTTP ${r.status}`);
   const d = await r.json();
   for (const c of d.cases) if (c.meta?.no != null) cases.push({ ...c, set });

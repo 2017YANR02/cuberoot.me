@@ -42,6 +42,7 @@
  * 默认跑 zbls。闸门与 normalize-slot-to-fr 同款:任一校验不过整批不发;发完逐字段回读。
  */
 
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { Alg, Move } from 'cubing/alg';
 import { cube3x3x3 } from 'cubing/puzzles';
 import { createRequire } from 'node:module';
@@ -319,7 +320,7 @@ function verify(p: Plan, ctx: Ctx, set: string): string[] {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function loadSet(set: string): Promise<AlgCase[]> {
-  const r = await fetch(`${API}/${set}?fresh=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (auf-align-f2l)' } });
+  const r = await automationFetch('auf-align-f2l', `${API}/${set}?fresh=${Date.now()}`);
   if (!r.ok) throw new Error(`GET ${set} → ${r.status}`);
   return (await r.json()).cases as AlgCase[];
 }

@@ -12,6 +12,7 @@
  * Run: NODE_OPTIONS=--no-experimental-strip-types pnpm --filter @cuberoot/client exec tsx scripts/gen-lsll-zbls-overlay.mts
  *      (Node ≥23 的原生 .ts 剥离会抢在 tsx 的 loader 前面,导致 extensionless import 解析失败。)
  */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -75,7 +76,7 @@ function keyOfSetup(setup: string): string | null {
   return null;
 }
 
-const db: { cases: AlgCase[] } = await (await fetch(`${API}?fresh=${Date.now()}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (gen-lsll-zbls-overlay)' } })).json();
+const db: { cases: AlgCase[] } = await (await automationFetch('gen-lsll-zbls-overlay', `${API}?fresh=${Date.now()}`)).json();
 const slugMap = buildCaseSlugMap(db.cases, 'zbls');
 
 const overlay: Record<string, { name: string; subgroup: string; slug: string; algCount: number }[]> = {};
