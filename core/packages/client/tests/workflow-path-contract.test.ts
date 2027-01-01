@@ -227,7 +227,7 @@ const NEXT_PATHS = [
   corePath('patches', '**'),
   corePath('vendor', 'continuous-corners-*.tgz'),
   corePath('vendor', 'xlsx-*.tgz'),
-  ...['careers-ui', 'collaborative-documents', 'employee-workspace', 'icons', 'navigation-ui', 'registration-ui', 'ui-controls']
+  ...['careers-ui', 'collaborative-documents', 'employee-workspace', 'icons', 'image-compression', 'navigation-ui', 'registration-ui', 'space-viewer', 'ui-controls']
     .map(name => corePath('vendor', 'app-foundation', `app-foundation-${name}-*.tgz`)),
   corePath('scripts', 'resolve-workspace-path.mjs'),
   corePath('scripts', 'build-cubing-worker.mjs'),
