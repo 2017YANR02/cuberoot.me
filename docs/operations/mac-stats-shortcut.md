@@ -2,7 +2,24 @@
 
 这是本机 Mac mini 的个人启动方式。仓库内跨平台的日常入口是在 `core/` 运行 `pnpm stats:scramble`，统计成功后自动发布；只生成本地产物用 `pnpm stats:scramble:local`，只看计划用 `pnpm stats:scramble:local --plan`。
 
+## 每天北京时间 05:00
+
+Mac mini 用用户级 LaunchAgent `~/Library/LaunchAgents/me.cuberoot.scramble-daily.plist`，需要保持开机、登录和唤醒。系统时区为洛杉矶，13:00 和 14:00 两个整点分别覆盖冬令时和夏令时。`~/.local/bin/cuberoot-scramble-daily` 只在北京时间 05 点这一小时内按北京日期触发一次。更改系统时区后需要重新核对两个整点。错过该小时可手动运行。
+
+定时器用 `open -g` 交给 Terminal 打开 `~/.local/bin/每日打乱统计.command`。后台进程无法直接读取「文稿」，Terminal 可以。定时入口通过 `caffeinate -i` 调用与手动操作相同的 `跑打乱统计.command`，完成后退出。手动和定时启动共用本机启动锁、统计资源监控和发布锁。已有统计在跑则跳过，失败当天不自动重跑。调度记录在 `~/.local/state/cuberoot/scramble-stats/daily.log`，触发与启动分别记录在同目录的 `dispatch-日期` 和 `started-日期`。
+
+```sh
+# 查看定时任务
+launchctl print "gui/$(id -u)/me.cuberoot.scramble-daily"
+# 暂停后续调度
+launchctl bootout "gui/$(id -u)/me.cuberoot.scramble-daily"
+# 恢复调度
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/me.cuberoot.scramble-daily.plist"
+```
+
 ## 进度、断点与资源保护
+
+终端和 CubeRoot Dev 只显示当前步骤、阶段和该阶段的实际进度，有多批时显示当前批次和批内百分比。没有可测进度时只显示阶段。计算结束后继续显示发布进度，发布成功才显示「已发布」。详细信息通过「打开完整日志」查看。
 
 - 标准阶段及各变体每完成一条就写入输入对应的 `.csv.checkpoint`；进程中断后先校验输入、分析器版本和配置，再只算缺失行。每批完成后按原顺序生成 CSV、同步保存并按 ID 合并，最后清理断点。同一变体跨批次保持同一个分析器 PID 和大表；日志中的 `resident analyzer PID` 可核对。逐行写入可保留进程被强制结束前已完成的记录；磁盘同步在批次结束执行，不保证逐行抵抗断电。
 - Mac 整条管道持续监测进程树、内存压力、Swapouts 和至少 2 GiB 保守余量，按当前分析器实际表文件及工作空间设置预算。触线先保存原因再停止本任务，保留结果，不自动重启。记录在 `solver/tables/stats-resources/`（自定义 `CUBE_TABLE_DIR` 时跟随该目录），失败原因也写入 `stats-local-*.json`；监控不代表系统禁用了 swap。
@@ -15,7 +32,7 @@
 
 ## 本机配置
 
-2026-12-08 在 64 GiB Mac mini 上核对过「跑打乱统计」的系统脚本权限和 Terminal 入口。正常点击运行整轮统计；在终端执行 `~/.local/bin/跑打乱统计.command --plan` 只打印计划。半槽终端行显示当前批号、总批数、批内百分比和完成条数。启动前会按当时的内存选档；半槽选用小表后，其他阶段仍检查各自的启动预算。
+2026-12-08 在 64 GiB Mac mini 上核对过「跑打乱统计」的系统脚本权限和 Terminal 入口。正常点击运行整轮统计；在终端执行 `~/.local/bin/跑打乱统计.command --plan` 只打印计划。启动前会按当时的内存选档；半槽选用小表后，其他阶段仍检查各自的启动预算。
 
 2026-11-10：日常三阶最优按物理总内存自动选 Egg 档位：128 GiB 电脑用 64G，64 GiB 电脑用 32G。启动脚本设置 H10_ENGINE=egg，不固定表档，具体配置由 stats-engine.mts 统一选择，并补齐 Terminal 的 PATH。桌面「跑打乱统计.command」链接到 ~/.local/bin/跑打乱统计.command；双击可打开终端。新增 --plan 只读验证入口，不启动求解或发布。本机 Apple 快捷指令仍保留；此次检查发现高级设置「允许运行脚本」未开启，未擅自修改。实际运行前仍校验内存、正式程序与表，不因快捷方式跳过保护。
 
@@ -26,7 +43,7 @@
 - Apple「快捷指令」中有「跑打乱统计」，已添加到 Dock。
 - 该快捷指令只有一个「运行Shell脚本」操作，内容为 `open -a Terminal "$HOME/.local/bin/跑打乱统计.command"`，Shell 选 `zsh`，不以管理员身份运行。
 - 历史配置曾开启「允许运行脚本」；2026-11-10 复查时开关关闭，当前以本机设置为准。
-- `~/.local/bin/跑打乱统计.command` 是本机文件，不在仓库中。它进入 `${CUBEROOT_REPO:-$HOME/Developer/cuberoot.me}/core`，检测是否已有统计管道进程；没有时运行 `pnpm stats:scramble`。终端把当前任务的百分比在同一行原地刷新，不为 25%、37%、50% 等更新新增行；阶段、错误和最终结果各保留一行。短操作只显示完成结果，重复 ZIP 校验不显示。网络或远端操作若无法可靠测出中途完成量，只显示 0% 和 100%，不按耗时猜测。完整输出写入 `~/.local/state/cuberoot/scramble-stats/` 的时间戳日志，失败时附上日志末尾。结束后窗口保留，便于查看结果。换电脑时先确认文件和仓库路径是否存在，不能只复制快捷指令。
+- `~/.local/bin/跑打乱统计.command` 是本机文件，不在仓库中。它进入 `${CUBEROOT_REPO:-$HOME/Developer/cuberoot.me}/core`，检测是否已有统计管道进程；没有时运行 `pnpm stats:scramble`。完整输出写入 `~/.local/state/cuberoot/scramble-stats/` 的时间戳日志。手动打开的 Terminal 窗口按回车关闭，CubeRoot Dev 内和定时任务完成后不等待输入。换电脑时先确认文件和仓库路径是否存在，不能只复制快捷指令。
 
 ## 2026-09-24 排查记录
 

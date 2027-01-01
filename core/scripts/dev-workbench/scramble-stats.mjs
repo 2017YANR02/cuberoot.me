@@ -5,6 +5,8 @@ import { access, mkdir, open, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { createStatsStatus } from '../../../scripts/stats/terminal-status.ts';
+import { explainFailure } from '../../../scripts/stats/terminal-failure.ts';
 
 const execute = promisify(execFile);
 const launcher = join(homedir(), '.local/bin/跑打乱统计.command');
@@ -60,21 +62,22 @@ async function latest() {
 export async function statsStatus() {
   if (!await installed()) return { available: false };
   const [active, { output, full }] = await Promise.all([running(), latest()]);
-  const tail = output?.tail ?? '';
-  const exit = /^\[workbench-exit\] (\d+)$/m.exec(tail)?.[1];
+  const tail = full?.tail ?? '';
+  const exit = /^\[统计退出码\] (\d+)$/m.exec(tail)?.[1]
+    ?? /^\[workbench-exit\] (\d+)$/m.exec(output?.tail ?? '')?.[1];
+  const lines = tail.trimEnd().split(/\r?\n/);
+  const status = createStatsStatus();
+  lines.forEach(status.update);
   let state = 'idle';
   if (active) state = 'running';
-  else if (exit !== undefined) state = exit === '0' ? 'complete' : 'failed';
-  else if (/^\[ELIFECYCLE\] Command failed|^Error:/m.test(tail)) state = 'failed';
-  else if (/^\[进度\] publish 100%/m.test(tail)) state = 'complete';
+  else if (exit !== undefined && exit !== '0') state = 'failed';
+  else if (status.completed) state = 'complete';
+  else if (/^\[ELIFECYCLE\] Command failed|^Error:|^\[统计失败\]|^\[统计保护停止\]/m.test(tail)) state = 'failed';
   else if (output) state = 'ended';
-  const lines = (full?.tail || tail).trimEnd().split(/\r?\n/);
-  const notice = lines.findLast(line => /^\[(统计失败|统计警告|取数|进度)\]/.test(line));
-  if (notice?.startsWith('[统计失败] ') && state !== 'complete') {
-    return { available: true, state, progress: '', log: full?.name, lines: notice.slice('[统计失败] '.length) };
-  }
-  const progress = lines.findLast(line => /^\[(进度|取数)\]/.test(line)) ?? '';
-  return { available: true, state, progress, log: full?.name, lines: lines.slice(-24).join('\n') };
+  const progress = state === 'complete' ? status.completed : state === 'idle' ? '' : status.current;
+  const error = lines.findLast(line => line.startsWith('[统计失败] '))?.slice('[统计失败] '.length)
+    ?? explainFailure(tail);
+  return { available: true, state, progress, log: full?.name, lines: state === 'failed' ? error ?? '请查看完整日志' : '' };
 }
 
 export async function startStats(core) {

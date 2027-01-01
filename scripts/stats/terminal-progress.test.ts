@@ -23,11 +23,11 @@ test('TTY percentage updates reuse one terminal line', () => {
   filter.push('=== Set: wca ===');
   filter.finish();
   const text = read();
-  assert.equal((text.match(/\n/gu) ?? []).length, 3);
+  assert.equal((text.match(/\n/gu) ?? []).length, 1);
   assert.equal((text.match(/50%/gu) ?? []).length, 1);
   assert.match(text, /\u001b\[2K/);
-  assert.match(text, /stages 25%.*stages 37%.*stages 50%/su);
-  assert.doesNotMatch(text, /\[进度\]/u);
+  assert.match(text, /2\/7 三阶统计.*25%.*37%.*50%/su);
+  assert.doesNotMatch(text, /\[进度\]|stages|===/u);
 });
 
 test('long download status fits the terminal and keeps its percentage', () => {
@@ -46,7 +46,7 @@ test('redirected output keeps meaningful milestones as separate lines', () => {
   filter.push('[进度] stages 25% (4/16)');
   filter.push('[进度] stages 50% (8/16)');
   filter.finish();
-  assert.equal(read(), 'stages 25% (4/16)\nstages 50% (8/16)\n');
+  assert.equal(read(), '2/7 三阶统计  全部阶段  25%\n2/7 三阶统计  全部阶段  50%\n');
 });
 
 test('a protected stop shows the batch and memory gap once without exposing raw errors', () => {
@@ -75,17 +75,35 @@ test('successful retries, explicit failures and unknown exits have distinct term
   assert.equal(render(['Error: fetch failed'], 0), '');
   assert.equal(render(['[统计失败] 查询失败，请稍后再试。', 'Error: fetch failed'], 1), '查询失败，请稍后再试。\n');
   assert.match(render(['Error: ENOSPC'], 1), /磁盘空间不足/);
-  assert.match(render(['[进度] publish:release 0%', 'Error: unknown'], 42), /发布统计文件[\s\S]*退出码 42.*第 2 行/);
+  assert.match(render(['[进度] publish:release 0%', 'Error: unknown'], 42), /发布  统计文件[\s\S]*退出码 42.*第 2 行/);
 });
 
-test('startup memory check is visible before progress, with no duplicate error', () => {
+test('startup keeps memory details in the log and displays a failure only once', () => {
   const { stream, read } = output(true);
   const filter = createTerminalProgressFilter(stream);
   filter.push('[内存检查] 本轮至少需要 35 GiB，当前可回收 28 GiB。');
   filter.push('[统计失败] 内存不足，统计未启动。');
   filter.push('Error: 内存不足，统计未启动。');
   filter.finish(1);
-  assert.equal(read(), '本轮至少需要 35 GiB，当前可回收 28 GiB。\n内存不足，统计未启动。\n');
+  assert.match(read(), /检查启动条件\n内存不足，统计未启动。\n$/);
+  assert.doesNotMatch(read(), /GiB|Error:/);
+});
+
+test('local completion, the last file transfer and an unsuccessful exit cannot announce publication', () => {
+  for (const code of [0, 1]) {
+    const { stream, read } = output(true);
+    const filter = createTerminalProgressFilter(stream);
+    filter.push('[进度] half_xcross 第 2/3 批 45% (900/2000)');
+    filter.push('[Egg 32G] resident solver PID=123; pending=200; threads=16');
+    filter.push('[Egg 32G] 99900/100000');
+    filter.push('统计完成：23.6 分钟；只写本地文件。');
+    filter.push('[进度] static:transfer 100% (5/5)');
+    filter.push('[进度] publish 100% (6/6)');
+    assert.match(read(), /半槽 第 2\/3 批  45%.*计算新增打乱  50%/s);
+    assert.doesNotMatch(read(), /只写本地|已发布|static|Egg|PID/);
+    filter.finish(code);
+    assert.equal(read().includes('7/7 已发布  100%'), code === 0);
+  }
 });
 
 test('a publication identity mismatch distinguishes an unconfirmed run from a failed release', () => {
