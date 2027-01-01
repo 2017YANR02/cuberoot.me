@@ -16,6 +16,7 @@
  *       · 其余 modified 提议(改成绩 / 挂比赛视频 attempt_videos 等)→ 待审核(pending),管理员批准后才生效。
  * 读端点属可变数据:浏览器短缓存;写端点 no-store。
  */
+import { uniqueRecons } from '@cuberoot/shared/recon-identity';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
@@ -42,6 +43,14 @@ const changeBodyLimit = bodyLimit({
 const validResult = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= -2 && v <= 2_147_483_647;
 const validRecord = (v: unknown) => typeof v === 'string' && /^[a-zA-Z]{0,8}$/.test(v);
 const validAttempts = (v: unknown): v is unknown[] => Array.isArray(v) && v.length > 0 && v.length <= 5;
+const validVideo = (slot: unknown) => typeof slot === 'string' && slot.length <= 4096
+  && !slot.includes('\0') && !validateReconVideoUrls(slot)
+  && slot.split(/[\r\n]/).every(line => {
+    if (!line.trim()) return true;
+    const url = new URL(line.trim());
+    return !url.username && !url.password;
+  });
+const videoFields = ['attempt_videos', 'attempt_video_additions', 'average_video'];
 const fieldValidators = new Map<string, (value: unknown) => boolean>([
   ['best', validResult],
   ['average', validResult],
@@ -50,9 +59,9 @@ const fieldValidators = new Map<string, (value: unknown) => boolean>([
   ['regional_average_record', validRecord],
   ['attempts', v => validAttempts(v) && v.every(validResult)],
   ['attempt_penalties', isValidPenaltyArray],
-  // A slot may be cleared or contain multiple links, one per line.
-  ['attempt_videos', v => validAttempts(v) && v.every((slot: unknown) =>
-    typeof slot === 'string' && slot.length <= 4096 && !slot.includes('\0') && !validateReconVideoUrls(slot))],
+  ['attempt_videos', v => validAttempts(v) && v.every(validVideo)],
+  ['attempt_video_additions', v => validAttempts(v) && v.every(validVideo) && v.some(s => String(s).trim())],
+  ['average_video', v => validVideo(v) && !!String(v).trim()],
 ]);
 
 interface ChangeField { field: string; old: unknown; new: unknown }
@@ -125,6 +134,30 @@ interface ChangeRow {
   person_iso2: string | null;
   placement_reason: RoundPlacementReason | null;
 }
+
+// One public, cacheable index for all WCA tables. Never return pending proposals, notes or author data.
+wcaResultWatchRoutes.get('/wca/result-watch/media', async (c) => {
+  const [recons, videos] = await Promise.all([
+    query<Record<string, unknown>>(`SELECT id, event, comp, comp_wca_id AS "compWcaId", person, person_id AS "personId",
+                  round, solve_num AS "solveNum", value, average, record_type AS "recordType",
+                  video_url AS "videoUrl"
+             FROM recons
+            WHERE official = 'wca' AND visibility = 'public' AND person_id IS NOT NULL
+              AND comp_wca_id IS NOT NULL AND (record_type <> 'timing' OR video_url <> '')
+            ORDER BY id DESC`),
+    query(`SELECT ch.wca_id AS "wcaId", ch.competition_id AS "compId", ch.event_id AS "eventId",
+                  ch.round_type_id AS round, r.attempts, r.average, f->>'field' AS field, f->'new' AS links
+             FROM wca_result_changes ch
+             CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(ch.fields) = 'array' THEN ch.fields END) f
+             LEFT JOIN wca_person_results r ON r.wca_id = ch.wca_id AND r.comp_id = ch.competition_id
+                  AND r.event_id = ch.event_id AND r.round_type_id = ch.round_type_id
+            WHERE ch.status = 'approved' AND ch.source = 'manual'
+              AND f->>'field' IN ('attempt_videos', 'attempt_video_additions', 'average_video')
+            ORDER BY COALESCE(ch.effective_at, ch.detected_at), ch.id`),
+  ]);
+  c.header('Cache-Control', recons.length || videos.length ? 'public, max-age=60, s-maxage=120' : 'no-store');
+  return c.json({ recons: uniqueRecons(recons), videos });
+});
 
 wcaResultWatchRoutes.get('/wca/result-watch/changes', async (c) => {
   // An omitted filter requests the feed. An invalid filter must never broaden a query.
@@ -333,15 +366,25 @@ function isInstantSelfPenalty(actorWcaId: string, change: NormalizedChange): boo
     && isPenaltyOnlyFields(change.fields);
 }
 
+async function readChange(c: Context, actorId: string) {
+  const res = validateChange(await c.req.json<ChangeInput>().catch(() => ({})));
+  if ('error' in res) return c.json({ error: res.error }, 400);
+  const f = res.value;
+  // Local accounts can have a synthetic owner key. Only the authenticated WCA identity counts.
+  if (f.fields?.some(field => videoFields.includes(field.field)) && !WCA_ID_RE.test(actorId)) {
+    return c.json({ error: 'A linked WCA ID is required to add videos' }, 403);
+  }
+  return f;
+}
+
 // POST /wca/result-watch/changes — 新增(管理员=即时;本人+2=即时;其余登录用户=待审核提议)
 wcaResultWatchRoutes.post('/wca/result-watch/changes', changeBodyLimit, async (c) => {
   c.header('Cache-Control', 'no-cache, no-store, must-revalidate');
   checkRateLimit(getIp(c));
   const actor = await authenticateActor(c);
 
-  const res = validateChange(await c.req.json<ChangeInput>().catch(() => ({})));
-  if ('error' in res) return c.json({ error: res.error }, 400);
-  const f = res.value;
+  const f = await readChange(c, actor.wcaId);
+  if (f instanceof Response) return f;
 
   let status: 'approved' | 'pending';
   if (actor.isAdmin) {
@@ -374,9 +417,8 @@ wcaResultWatchRoutes.put('/wca/result-watch/changes/:id', changeBodyLimit, async
   const id = Number(c.req.param('id'));
   if (!Number.isFinite(id)) return c.json({ error: 'invalid id' }, 400);
 
-  const res = validateChange(await c.req.json<ChangeInput>().catch(() => ({})));
-  if ('error' in res) return c.json({ error: res.error }, 400);
-  const f = res.value;
+  const f = await readChange(c, actor.wcaId);
+  if (f instanceof Response) return f;
 
   if (!actor.isAdmin) {
     if (f.change_type !== 'modified') return c.json({ error: 'Only admins can propose removals' }, 403);

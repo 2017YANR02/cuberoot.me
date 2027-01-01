@@ -6,6 +6,8 @@ const fields = new Map<string, [string, string]>([
   ['average', ['平均', 'Average']],
   ['attempts', ['各次', 'Solves']],
   ['attempt_penalties', ['尝试罚时', 'Attempt penalties']],
+  ['attempt_video_additions', ['单次视频', 'Single videos']],
+  ['average_video', ['平均视频', 'Average video']],
   ['attempt_videos', ['尝试视频', 'Attempt videos']],
   ['pos', ['名次', 'Place']],
   ['regional_single_record', ['单次纪录', 'Single record']],

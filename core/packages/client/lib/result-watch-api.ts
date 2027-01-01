@@ -582,66 +582,53 @@ export async function recordAttemptPenalty(p: {
 // 任何登录用户可提议(→ pending),管理员即时(→ approved)。与 recon 双向联动:
 // 复盘已有 videoUrl 在弹窗里以封面展示;在弹窗里填的链接 → /recon/submit 预填。
 
-/** 各把的有效视频(已批准)= 变更链最新 attempt_videos 的 new(逐把字符串,可多行)。 */
-export function effectiveAttemptVideos(changes: ResultChange[] | undefined): string[] {
-  const approved = (changes ?? []).filter(isApprovedChange);
-  for (let i = approved.length - 1; i >= 0; i--) {
-    const f = (approved[i].fields ?? []).find((x) => x.field === 'attempt_videos');
-    if (f && Array.isArray(f.new)) return (f.new as unknown[]).map((v) => String(v ?? ''));
-  }
-  return [];
+// Legacy entries are full snapshots. New submissions are independent additions, so two
+// people can propose different camera angles without overwriting one another on approval.
+export function mergeVideoSlots(slots: string[], additions: unknown) {
+  if (!Array.isArray(additions)) return;
+  additions.forEach((value, i) => {
+    if (typeof value !== 'string' || !value.trim()) return;
+    const lines = [slots[i], value].filter(Boolean).join('\n').split(/[\r\n]/).map(s => s.trim()).filter(Boolean);
+    slots[i] = [...new Set(lines)].join('\n');
+  });
 }
 
-/** 各把的待审核视频(pending 提议,跨多条提议按 index 取并集,多行合并)。 */
+export function effectiveAttemptVideos(changes: ResultChange[] | undefined): string[] {
+  let snapshot: string[] = [];
+  const additions: string[] = [];
+  for (const c of changes ?? []) {
+    if (!isApprovedChange(c)) continue;
+    for (const f of c.fields ?? []) {
+      if (f.field === 'attempt_videos' && Array.isArray(f.new)) snapshot = f.new.map(v => String(v ?? ''));
+      if (f.field === 'attempt_video_additions') mergeVideoSlots(additions, f.new);
+    }
+  }
+  mergeVideoSlots(snapshot, additions);
+  return snapshot;
+}
+
 export function pendingAttemptVideos(changes: ResultChange[] | undefined): string[] {
   const out: string[] = [];
   for (const c of changes ?? []) {
     if (c.status !== 'pending') continue;
-    const f = (c.fields ?? []).find((x) => x.field === 'attempt_videos');
-    if (!f || !Array.isArray(f.new)) continue;
-    (f.new as unknown[]).forEach((v, i) => {
-      const s = String(v ?? '').trim();
-      if (!s) return;
-      out[i] = out[i] ? `${out[i]}\n${s}` : s;
-    });
+    for (const f of c.fields ?? []) {
+      if (f.field === 'attempt_videos' || f.field === 'attempt_video_additions') mergeVideoSlots(out, f.new);
+    }
   }
   return out;
 }
 
-/**
- * 给某一把成绩挂视频链接 → 记一条变更(fields 含 attempt_videos,逐把数组)。
- * 基底取当前已批准视频(保留他把),把第 index 把设为给定链接(空串=清除)。
- * propose=true(非管理员)始终新建 pending;否则折进既有 approved 记录。
- */
-export async function recordAttemptVideos(p: {
+export async function recordAttemptVideos({ target, index, videoUrl }: {
   target: AttemptEditTarget;
-  currentAttempts: number[];
-  index: number;
+  /** Omitted for a video of the whole average. */
+  index?: number;
   videoUrl: string;
-  existingChain?: ResultChange[];
-  note?: string | null;
-  propose?: boolean;
 }): Promise<void> {
-  const { target, currentAttempts, index, videoUrl, existingChain, note } = p;
-  const arr = effectiveAttemptVideos(existingChain).slice();
-  while (arr.length < currentAttempts.length) arr.push('');
-  arr[index] = videoUrl.trim();
-  const existing = p.propose ? undefined : (existingChain ?? []).find(
-    (c) => c.changeType === 'modified' && isApprovedChange(c)
-      && (c.fields ?? []).some((f) => f.field === 'attempt_videos'),
-  );
-  const input: ResultChangeInput = {
-    wcaId: target.wcaId,
-    competitionId: target.competitionId,
-    eventId: target.eventId,
-    roundTypeId: target.roundTypeId,
-    resultId: target.resultId ?? null,
-    changeType: 'modified',
-    fields: [{ field: 'attempt_videos', old: null, new: arr }],
-    note: note ?? (existing?.note ?? null),
-  };
-  if (existing) await updateResultChange(existing.id, input);
-  else await createResultChange(input);
+  const url = videoUrl.trim();
+  const field = index == null
+    ? { field: 'average_video', old: null, new: url }
+    : { field: 'attempt_video_additions', old: null, new: [...Array(index).fill(''), url] };
+  await createResultChange({ ...target, changeType: 'modified', fields: [field] });
 }
 
 /** WCA round_type_id 归一到 4 个轮次桶('1'/'2'/'3'/'f'),含 combined / cutoff 变体。 */
@@ -669,6 +656,9 @@ export function formatChangeFieldValue(field: string, value: unknown, eventId: s
     const arr = Array.isArray(value) ? (value as number[]) : [];
     const parts = arr.map((p, i) => (Number(p) > 0 ? `#${i + 1} ${formatChangeFieldValue('attempt_penalty', p, eventId)}` : null)).filter(Boolean);
     return parts.length ? parts.join('  ') : '—';
+  }
+  if (field === 'attempt_video_additions' && Array.isArray(value)) {
+    return value.map((v, i) => v ? '#' + (i + 1) + ' ' + v : '').filter(Boolean).join('  ');
   }
   if (field === 'attempt_videos') {
     const arr = Array.isArray(value) ? (value as unknown[]) : [];

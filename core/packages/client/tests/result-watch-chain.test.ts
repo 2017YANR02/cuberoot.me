@@ -349,6 +349,14 @@ describe('effectiveAttemptPenalties', () => {
 describe('effectiveAttemptVideos / pendingAttemptVideos', () => {
   const yt = 'https://youtu.be/abc123';
   const bili = 'https://www.bilibili.com/video/BV1xx411c7mu';
+  it('retains independent video proposals regardless of approval order and preserves existing slots', () => {
+    const extra = 'https://youtu.be/another';
+    const original = mk({ id: 1, fields: [{ field: 'attempt_videos', old: null, new: [yt, bili] }] });
+    const addition = (id: number, url: string) => mk({ id, fields: [{ field: 'attempt_video_additions', old: null, new: [url] }] });
+    expect(effectiveAttemptVideos([original, addition(3, extra), addition(2, bili), addition(4, yt)]))
+      .toEqual([[yt, extra, bili].join('\n'), bili]);
+  });
+
   it('returns the latest approved attempt_videos array', () => {
     const chain = [
       mk({ id: 1, fields: [{ field: 'attempt_videos', old: null, new: ['', yt, '', '', ''] }] }),

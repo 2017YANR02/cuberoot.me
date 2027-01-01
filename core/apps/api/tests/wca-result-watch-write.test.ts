@@ -17,6 +17,7 @@ function write(method: string, body: unknown) {
 }
 
 beforeEach(() => {
+  actor.wcaId = change.wcaId;
   actor.isAdmin = true;
   query.mockReset().mockResolvedValue([{ id: 1 }]);
 });
@@ -29,8 +30,20 @@ for (const method of ['POST', 'PUT']) {
     expect(query.mock.calls[0][1][6]).toEqual(fields);
   });
 
+  it(method + ' requires a WCA identity on the session even for a valid result owner', async () => {
+    actor.wcaId = 'u123';
+    for (const field of ['attempt_videos', 'attempt_video_additions', 'average_video']) {
+      const value = field === 'average_video' ? videos.new[1] : videos.new;
+      expect((await write(method, { ...change, fields: [{ field, new: value }] })).status).toBe(403);
+    }
+    expect(query).not.toHaveBeenCalled();
+  });
+
   it(method + ' rejects malformed values before any database access', async () => {
     for (const entry of [
+      { field: 'average_video', new: 'data:text/plain,a' },
+      { field: 'average_video', new: 'https://example.org@other.invalid/a' },
+      { field: 'attempt_video_additions', new: ['', 'javascript:alert(1)'] },
       { ...videos, new: ['javascript:alert(1)'] }, { ...videos, old: ['https://example.org\ndata:text/plain,test'] },
       { ...videos, new: ['//example.org'] }, { ...videos, new: ['https://'] }, { ...videos, new: [123] },
       { ...videos, new: ['https://example.org/' + 'a'.repeat(4096)] },
@@ -52,7 +65,9 @@ for (const method of ['POST', 'PUT']) {
 it('retains self-service penalties and moderation of valid video proposals', async () => {
   actor.isAdmin = false;
   const penalties = { field: 'attempt_penalties', old: null, new: [200, 0, 400] };
-  for (const [field, status] of [[penalties, 'approved'], [videos, 'pending']] as const) {
+  for (const [field, status] of [[penalties, 'approved'], [videos, 'pending'],
+    [{ ...videos, field: 'attempt_video_additions' }, 'pending'],
+    [{ field: 'average_video', new: videos.new[1] }, 'pending']] as const) {
     expect(await (await write('POST', { ...change, fields: [field] })).json()).toMatchObject({ status });
   }
 });
