@@ -41,8 +41,11 @@
 .recon-line-free-pair::after { content: attr(data-label); }
 
 .recon-line-move-count {
-  /* Keep the hover count at the end of the text without affecting line wrapping. */
-  position: absolute;
+  /* Share the notation baseline without reserving space for the hover count. */
+  display: inline-block;
+  width: 0;
+  line-height: 0;
+  vertical-align: baseline;
   color: var(--muted-foreground);
   font-size: 0.8em;
   white-space: nowrap;

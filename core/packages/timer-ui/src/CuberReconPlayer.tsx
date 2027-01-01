@@ -35,7 +35,7 @@ function tokenize(alg: string): string[] {
 export default function CuberReconPlayer({
   scramble, alg, order, fillPane = false, playerRef, hideControls = false, fullscreenButton,
   backView = true, backViewAnchorRef, hintFacelets, anchorAtEnd = false, mirror = false, stickering = '', stickeringOrientation = '',
-  stickeringMasks, transparent = false, ariaLabel, leadingControls, trailingControls, controlLabels, stickeringOverride, segmentEnds, onPlaybackStart, renderScene, sceneStart = 0, durationMs,
+  stickeringMasks, transparent = false, ariaLabel, leadingControls, trailingControls, controlLabels, stickeringOverride, segmentEnds, showSegmentCounts = true, onPlaybackStart, renderScene, sceneStart = 0, durationMs,
 }: {
   scramble: string;
   alg: string;
@@ -43,6 +43,7 @@ export default function CuberReconPlayer({
   sceneStart?: number;
   durationMs?: number;
   segmentEnds?: readonly number[];
+  showSegmentCounts?: boolean;
   onPlaybackStart?: () => void;
   /** Start from alg inverse and finish at the setup state. */
   anchorAtEnd?: boolean;
@@ -140,8 +141,8 @@ export default function CuberReconPlayer({
       scramble={scramble}
       alg={alg}
       segmentEnds={segmentEnds}
-      segmentCounts={segmentEnds?.map((end, index) =>
-        htm(tokenize(alg).slice(segmentEnds[index - 1] ?? 0, end).join(' ')))}
+      segmentCounts={showSegmentCounts ? segmentEnds?.map((end, index) =>
+        htm(tokenize(alg).slice(segmentEnds[index - 1] ?? 0, end).join(' '))) : undefined}
       adapter={adapter}
       renderScene={renderScene}
       sceneStart={sceneStart}

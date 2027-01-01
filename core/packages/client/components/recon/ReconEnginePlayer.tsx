@@ -44,11 +44,12 @@ import './recon-engine-player.css';
 const NXN_RE = /^[2-7]x[2-7]x[2-7]$/;
 
 export default function ReconEnginePlayer({
-  solveSeconds, event, scramble, solution, anchorAtEnd = false, playerRef, fillPane = false, backView, hideControls = false, fullscreenButton, showScrambleNet = true,
+  solveSeconds, event, scramble, solution, anchorAtEnd = false, playerRef, fillPane = false, backView, hideControls = false, fullscreenButton, showScrambleNet = true, showSegmentCounts,
 }: {
   solveSeconds?: number | null;
   event: string;
   showScrambleNet?: boolean;
+  showSegmentCounts?: boolean;
   scramble: string;
   /** Solution to play. sq1 gets it raw; NxN / skewb / pyra go through cleanForPlayer. */
   solution: string;
@@ -103,6 +104,7 @@ export default function ReconEnginePlayer({
         showScrambleNet={showScrambleNet}
         reconText={solution}
         segmentEnds={reconPlaybackSegments(solution)}
+        showSegmentCounts={showSegmentCounts}
         scramble={scramble}
         alg={cleanForPlayer(solution)}
         anchorAtEnd={anchorAtEnd}

@@ -41,6 +41,7 @@ export default function ReconPlayerPane({
       event={event}
       scramble={debouncedScramble}
       solution={debouncedSolution}
+      showSegmentCounts={false}
       playerRef={playerRef}
       fillPane={fillPane}
       backView={backView}
