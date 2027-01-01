@@ -5,8 +5,8 @@ import { constants, getPriority, setPriority } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { home, preflight, prepare } from './engine.mts';
 import { baseline, guard, sample, type Baseline } from './resources.mts';
-import { miniMedia, type Media } from './mini-media.mts';
-import { queue, TRAIL_HEADERS, type Job } from './queue.mts';
+import { miniMedia, TRAIL_HEADERS, type Media } from './mini-media.mts';
+import { queue, type Job } from './queue.mts';
 import { render, NoResults } from './render.mts';
 
 const pauseFile = join(home, 'PAUSE'), stopFile = join(home, 'STOP'), lock = join(home, 'worker.lock');

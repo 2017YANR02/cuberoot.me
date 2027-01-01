@@ -2,6 +2,7 @@
   "compilerOptions": {
     "module": "NodeNext",
     "target": "ES2023",
+    "lib": ["ES2023"],
     "strict": true,
     "types": ["node"],
     "allowImportingTsExtensions": true,

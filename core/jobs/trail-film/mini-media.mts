@@ -4,6 +4,7 @@ import { chmod, copyFile, lstat, mkdir, open, readdir, statfs, unlink, utimes } 
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+export const TRAIL_HEADERS = { 'User-Agent': 'CubeRoot/1.0 (trail-film)' } as const;
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const maxMovie = 320 * 1024 ** 2;
 const quota = 6 * 1024 ** 3;
@@ -92,7 +93,9 @@ export type Media = Awaited<ReturnType<typeof miniMedia>>;
 // same bandwidth budget between all playback and download requests.
 export async function connectMedia(origin: string, ticket: string, media: Media, paused: () => boolean) {
   if (!/^[a-f0-9]{64}$/.test(ticket)) throw new Error('Invalid relay grant');
-  const ws = new WebSocket(origin.replace(/^http/, 'ws') + '/v1/trail-films/relay', ['trail-v1', ticket]);
+  const ws = new WebSocket(origin.replace(/^http/, 'ws') + '/v1/trail-films/relay', {
+    protocols: ['trail-v1', ticket], headers: TRAIL_HEADERS,
+  });
   let acknowledged = false, lastAck = Date.now(), nextSend = 0, depth = 0;
   let chain = Promise.resolve();
   const status = async () => {

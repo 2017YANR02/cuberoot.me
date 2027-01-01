@@ -1,10 +1,9 @@
-import { connectMedia, type Media } from './mini-media.mts';
+import { connectMedia, TRAIL_HEADERS, type Media } from './mini-media.mts';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export const TRAIL_HEADERS = { 'User-Agent': 'CubeRoot/1.0 (trail-film)' } as const;
 export type Job = { job: string; lease: string; wcaId: string; cached: string | null };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const hash = /^[a-f0-9]{64}$/;
