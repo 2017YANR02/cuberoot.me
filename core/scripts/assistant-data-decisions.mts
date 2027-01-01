@@ -136,6 +136,7 @@ export const decisions = {
   ],
   proof: [
     'proof /_internal/verify-walk',
+    'proof /_internal/verify-automation',
     'proof /v1/cubing-live/:slug',
     'proof /v1/cubing-live/:slug/wca-round/:roundId',
     'proof /v1/cubing-live/:slug/round/:event/:round',
