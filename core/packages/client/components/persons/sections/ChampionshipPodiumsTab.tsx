@@ -10,7 +10,7 @@ import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { compLinkProps } from '@/lib/comp-link';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { eventDisplayName } from '@/lib/wca-events';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
@@ -19,6 +19,7 @@ import { type ChampionshipPodiumRow } from '@/lib/wca-person-api';
 import { AttemptsInline } from '@/components/AttemptsInline';
 
 interface Props {
+  wcaId: string;
   /** 由 PersonTabs 预取并保证非空(无领奖台时整个 tab 不渲染)。 */
   rows: ChampionshipPodiumRow[];
   isZh: boolean;
@@ -30,7 +31,7 @@ function scopeRank(level: string): number {
   return 2;
 }
 
-export default function ChampionshipPodiumsTab({ rows, isZh }: Props) {
+export default function ChampionshipPodiumsTab({ wcaId, rows, isZh }: Props) {
   const t = useT();
   const lang = (['en', 'zh'] as const)[Number(isZh)];
 
@@ -87,7 +88,7 @@ export default function ChampionshipPodiumsTab({ rows, isZh }: Props) {
                   <th colSpan={5} scope="colgroup">{t(`${label}锦标赛领奖台`, `${label} Championship Podiums`)}</th>
                 </tr>
                 {sec.comps.map((comp) => (
-                  <PodiumCompGroup key={comp.compId} comp={comp} isZh={isZh} />
+                  <PodiumCompGroup wcaId={wcaId} key={comp.compId} comp={comp} isZh={isZh} />
                 ))}
               </Fragment>
             );
@@ -99,8 +100,9 @@ export default function ChampionshipPodiumsTab({ rows, isZh }: Props) {
 }
 
 function PodiumCompGroup({
-  comp, isZh,
+  wcaId, comp, isZh,
 }: {
+  wcaId: string;
   comp: { compId: string; compName: string; compDate: string; rows: ChampionshipPodiumRow[] };
   isZh: boolean;
 }) {
@@ -124,20 +126,20 @@ function PodiumCompGroup({
           <td className={`wp-cell-pos wp-podium-place-${r.place}`}>{r.place}</td>
           <td className="wp-cell-result">
             <span className="record-num-cell">
-              {formatWcaResult(r.best, r.eventId, 'single')}
+              <ResultMedia wcaId={wcaId} compId={r.compId} attempts={r.attempts} eventId={r.eventId} value={r.best} kind="single" />
               {r.singleRecord && <RecordBadge record={r.singleRecord} variant="inline" />}
             </span>
           </td>
           <td className="wp-cell-result">
             {r.average > 0 && (
               <span className="record-num-cell">
-                {formatWcaResult(r.average, r.eventId, 'average')}
+                <ResultMedia wcaId={wcaId} compId={r.compId} attempts={r.attempts} eventId={r.eventId} value={r.average} kind="average" />
                 {r.averageRecord && <RecordBadge record={r.averageRecord} variant="inline" />}
               </span>
             )}
           </td>
           <td className="wp-cell-attempts">
-            <AttemptsInline attempts={r.attempts} best={r.best} eventId={r.eventId} />
+            <AttemptsInline source={{ wcaId, compId: r.compId }} attempts={r.attempts} best={r.best} eventId={r.eventId} />
           </td>
         </tr>
       ))}

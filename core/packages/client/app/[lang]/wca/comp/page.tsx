@@ -47,7 +47,7 @@ import { CompetitionSearchFilters } from '@/components/competitions/CompetitionS
 import { CompetitionViewToggle } from '@/components/competitions/CompetitionViewToggle';
 import { fetchRecordsSummary, type RecordTop } from '@/lib/comp-records';
 import { useCompRecordEntries } from './_components/use_calendar_data';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { useFlagData } from '@/hooks/useFlagData';
 import { personFlagIso2, countryToIso2 } from '@/lib/country-flags';
 import { CANCELLED_BUFFER_DAYS, defaultCancelledCutoffIso, isCancelledComp, competitionCountryOptions, competitionMatcher } from '@/lib/comp-search';
@@ -414,7 +414,7 @@ function CompModal({ comp, isZh, onClose, t, cancelled, loggedIn, followed, onTo
                   <RecordBadge record={r.t} />
                   <CubingIcon icon={`event-${r.e}`} />
                   <span className="record-kind">{r.k === 's' ? t('upcoming.single') : t('upcoming.average')}</span>
-                  <span className="record-value mono">{formatWcaResult(r.v, r.e, r.k === 's' ? 'single' : 'average')}</span>
+                  <span className="record-value mono"><ResultMedia wcaId={r.p} compId={comp.id} eventId={r.e} value={r.v} kind={r.k === 's' ? 'single' : 'average'} /></span>
                   <span className="record-person">
                     <PersonLink wcaId={r.p} name={r.n} isZh={isZh}
                       flag={<><SharedFlag iso2={personFlagIso2(r.p)} />{' '}</>} />

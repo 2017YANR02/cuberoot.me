@@ -691,7 +691,7 @@ function EventSelectDemo() {
         events={['333', '222', '444', '555', 'pyram', 'skewb']}
         value={value}
         onChange={setValue}
-        allLabel={tr({ zh: '全部项目', en: 'All events' })}
+        allLabel={tr({ zh: '全项目', en: 'All events' })}
       />
     </div>
   );
@@ -1272,6 +1272,13 @@ export const CATALOG: ComponentEntry[] = [
     zh: '视口懒挂载容器：内容接近可见区域后才挂载并保持；可用 initiallyVisible 与 onVisible 在返回页面时恢复已显示的区域。',
     en: 'Viewport-deferred mount container that stays mounted once nearby; initiallyVisible and onVisible can restore visited sections on route return.',
     note: { zh: '用 minHeight 或固定宽高比防止滚动跳动；行内小图用 inline + style 预留准确宽高；依赖原顶层布局时传 unwrapWhenVisible；动画可传 unmountWhenHidden 离屏卸载，此时保留容器。', en: 'Use minHeight or a fixed aspect ratio to avoid scroll jumps; inline plus style reserves exact diagram dimensions; unwrapWhenVisible preserves the original top-level layout; unmountWhenHidden releases offscreen animations and keeps the wrapper.' },
+  },
+  {
+    name: 'ResultMedia',
+    import: "import { ResultMedia, ResultMediaProvider } from '@/components/wca-results/ResultMedia';",
+    category: 'more',
+    zh: 'WCA 成绩链接，优先显示复盘，支持同一成绩的多个视频。',
+    en: 'Links WCA results to reconstructions and multiple videos.',
   },
   {
     name: 'WcaTeacherCell',

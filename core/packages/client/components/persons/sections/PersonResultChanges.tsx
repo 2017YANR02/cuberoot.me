@@ -184,7 +184,9 @@ function displayFields(c: ResultChange, currentAttempts?: number[]): DisplayFiel
       fields.push({ ...f, key: cfg.field, label: tr({ zh: cfg.zh, en: cfg.en }) });
     }
   }
-  for (const field of ['attempts', 'attempt_penalties', 'attempt_videos'] as const) {
+  const averageVideo = c.fields?.find(f => f.field === 'average_video');
+  if (averageVideo) fields.push({ ...averageVideo, key: 'average_video', field: 'attempt_video', label: tr({ zh: '平均视频', en: 'Average video' }) });
+  for (const field of ['attempts', 'attempt_penalties', 'attempt_videos', 'attempt_video_additions'] as const) {
     const f = c.fields?.find(f => f.field === field)
         ?? (field === 'attempts' && c.before && c.after ? { old: c.before.at, new: c.after.at } : undefined);
     if (!f) continue;
@@ -206,7 +208,7 @@ function displayFields(c: ResultChange, currentAttempts?: number[]): DisplayFiel
       }
       const label = field === 'attempt_penalties'
         ? tr({ zh: `#${n} 罚时`, en: `#${n} penalty` })
-        : field === 'attempt_videos'
+        : field === 'attempt_videos' || field === 'attempt_video_additions'
           ? tr({ zh: `#${n} 视频`, en: `#${n} video` })
           : `#${n}`;
       fields.push({

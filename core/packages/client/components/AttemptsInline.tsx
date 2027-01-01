@@ -1,9 +1,9 @@
 import '@/components/wca-results/attempts-grid.css';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { isAo5Bracketed, trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
 
-// 极简只读的 5 把成绩展示(无复盘 / 编辑入口),纪录 / 领奖台表的详情列共用。
-export function AttemptsInline({ attempts: raw, best, eventId }: { attempts: number[]; best: number; eventId: string }) {
+import type { Score } from '@/lib/wca-result-media';
+export function AttemptsInline({ attempts: raw, best, eventId, source }: { source?: Pick<Score, "wcaId" | "compId" | "round">; attempts: number[]; best: number; eventId: string }) {
   const attempts = trimEmptyAttempts(raw ?? []);
   if (attempts.length === 0) return <span className="wp-text-mute">—</span>;
   const valid = attempts.filter((x) => x > 0);
@@ -16,7 +16,7 @@ export function AttemptsInline({ attempts: raw, best, eventId }: { attempts: num
         const trimmed = isAo5Bracketed(attempts, i);
         return (
           <span key={i} className={`wp-att ${isBest ? 'wp-att-best' : ''} ${trimmed ? 'wp-att-trimmed' : ''}`}>
-            {formatWcaResult(a, eventId, 'single')}
+            <ResultMedia {...source} eventId={eventId} value={a} attempts={attempts} attempt={i + 1} />
           </span>
         );
       })}

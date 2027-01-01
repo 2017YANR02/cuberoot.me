@@ -3,6 +3,7 @@ import { memo, Fragment, useEffect, useMemo, useState } from 'react';
 import { RecordBadge } from '@/components/RecordBadge';
 import AppLink from '@/components/AppLink';
 import { AchievementBadge } from './AchievementBadge';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { CompCell } from '@/components/CompCell/CompCell';
@@ -159,7 +160,7 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ credits, rows, wc
         </AchievementBadge>}
         {[...femaleGroups.entries()].map(([key, { event, level, record, current, rows: history }]) => <AchievementBadge key={`female:${key}`} kind={current ? 'wr' : `historical${level}`} female record={record} event={event} recordCount={history.length} name={event ? eventDisplayName(event, isZh) : undefined}>
           <ol>{history.map((row, index) => <li key={index}>
-            <div className="wp-achievement-result"><RecordBadge record={row.l} /><strong>{formatWcaResult(row.v, row.e, row.t === 'a' ? 'average' : 'single')}</strong><span>{eventDisplayName(row.e, isZh)}{t('', ' ')}{row.t === 'a' ? t('平均', 'Average') : t('单次', 'Single')}</span></div>
+            <div className="wp-achievement-result"><RecordBadge record={row.l} /><strong><ResultMedia wcaId={wcaId} eventId={row.e} compId={row.c} value={row.v} kind={row.t === 'a' ? 'average' : 'single'} /></strong><span>{eventDisplayName(row.e, isZh)}{t('', ' ')}{row.t === 'a' ? t('平均', 'Average') : t('单次', 'Single')}</span></div>
             {current && row.currentWorld && <span>{t('当前保持', 'Currently held')} </span>}
             <AppLink href={`/wca/comp/${row.c}`} prefetch={false}><CompCell compId={row.c} compName={compNames.get(row.c)} isZh={isZh} date={null} /></AppLink>
           </li>)}</ol>
@@ -168,7 +169,7 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ credits, rows, wc
           <AchievementBadge key={kind} kind={kind} event={event} recordCount={history.length} name={event ? eventDisplayName(event, isZh) : undefined}>
             <h4>{t('纪录历程', 'Record history')}</h4>
             <ol>{history.map(({ row, type, marker, value }, index) => <li key={index}>
-              <div className="wp-achievement-result"><RecordBadge record={marker} /><strong>{formatWcaResult(value, row.event_id, type)}</strong><span>{eventDisplayName(row.event_id, isZh)}{t('', ' ')}{type === 'single' ? t('单次', 'Single') : t('平均', 'Average')}</span></div>
+              <div className="wp-achievement-result"><RecordBadge record={marker} /><strong><ResultMedia wcaId={wcaId} compId={row.competition_id} eventId={row.event_id} round={row.round_type_id} attempts={row.attempts} value={value} kind={type} /></strong><span>{eventDisplayName(row.event_id, isZh)}{t('', ' ')}{type === 'single' ? t('单次', 'Single') : t('平均', 'Average')}</span></div>
               <AppLink href={`/wca/comp/${row.competition_id}`} prefetch={false}><CompCell compId={row.competition_id} compName={compNames.get(row.competition_id)} isZh={isZh} date={null} /></AppLink>
             </li>)}</ol>
           </AchievementBadge>

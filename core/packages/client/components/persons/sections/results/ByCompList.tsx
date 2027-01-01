@@ -10,7 +10,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { compLinkProps } from '@/lib/comp-link';
@@ -258,7 +258,7 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
                 <td className={`wp-cell-result ${isMbldEvent(r.event_id) ? 'wp-cell-result--mbld' : ''} ${oldBest.length > 0 ? 'wp-cell-changed' : ''}`}>
                   <span className="record-num-cell">
                     <ResultChangeChain oldValues={oldBest} eventId={r.event_id} kind="single" note={chain?.[chain.length - 1]?.note} />
-                    {formatWcaResult(effBest, r.event_id, 'single')}
+                    <ResultMedia wcaId={wcaId} compId={r.competition_id} round={r.round_type_id} eventId={r.event_id} attempts={effAttempts} value={effBest} />
                     {singleKeatoned
                       ? <RecordBadge record={singleRecord} iso2={personCountry} keatoned={singleKeatoned} keatonedEventId={r.event_id} variant="inline" />
                       : singleRecord
@@ -271,7 +271,7 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
                 <td className={`wp-cell-result ${oldAvg.length > 0 ? 'wp-cell-changed' : ''}`}>
                   {roundAvg ? (
                     <span className="wp-avg-cell">
-                      <AverageValueCell
+                      <AverageValueCell wcaId={wcaId} compId={r.competition_id} round={r.round_type_id}
                         effAvg={effAvg}
                         attempts={effAttempts}
                         eventId={r.event_id}
@@ -287,7 +287,7 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
                       <AvgDec text={roundAvg.tps.toFixed(2)} variant="sub" />
                     </span>
                   ) : (
-                    <AverageValueCell
+                    <AverageValueCell wcaId={wcaId} compId={r.competition_id} round={r.round_type_id}
                       effAvg={effAvg}
                       attempts={effAttempts}
                       eventId={r.event_id}
@@ -345,8 +345,7 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
                     onAddVideo={(index, url) =>
                       recordAttemptVideos({
                         target: { wcaId, competitionId: comp.id, eventId: r.event_id, roundTypeId: r.round_type_id, resultId: r.id ?? null },
-                        currentAttempts: effAttempts,
-                        index, videoUrl: url, existingChain: chain, propose: !admin,
+                        index, videoUrl: url,
                       }).then(refreshChanges)
                     }
                     attemptRanks={showAttemptRanks ? (rank?.attemptRanks ?? null) : null}

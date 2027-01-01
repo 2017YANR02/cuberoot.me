@@ -57,7 +57,6 @@ import {
   type User, type EventMeta, type RoundMeta, type LiveResult, type PodiumGroup,
 } from '@/lib/competition-podium';
 import { isAo5Bracketed, trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
-import { useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { hasAdminAccess, useAuthUser, authActions } from '@/lib/auth-store';
 import { fetchAccountBasicProfile } from '@/lib/account-api';
@@ -80,6 +79,7 @@ import WcaEventSelector from '@/components/WcaEventSelector';
 import BoolToggle from '@/components/BoolToggle';
 import type { CompPersonalRecordSlot } from '@cuberoot/shared';
 import { EventIcon, eventIconClass } from '@/components/EventIcon/EventIcon';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { summarizeAoxr } from '@/lib/wca-aoxr';
 import { isMbldEvent } from '@/lib/mbf-average';
@@ -442,9 +442,8 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   const { zone } = useDisplayTimeZone();
   const slug = rawSlug.replace(/-/g, '');
   const preview = process.env.NODE_ENV === 'development' && slug === 'ChatPreview2026';
-  const communityDisabled = useInstalledCommunityDisabled();
   const douyin = useDouyinToolSurface();
-  const chatEnabled = !communityDisabled && !douyin;
+  const chatEnabled = !douyin;
   const [chatTarget, setChatTarget] = useQueryState('chat', parseAsString);
   const [draftQuote, setDraftQuote] = useState<DraftQuote | null>(null);
   const [chatUnread, setChatUnread] = useState(false);
@@ -1867,7 +1866,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
               <>
                 <h2 className="comp-pod-section-h">{tr({ zh: '纪录', en: 'Records'
                 })}</h2>
-                <CompRecordsView
+                <CompRecordsView compId={slug}
                   groups={compRecords}
                   users={data.users}
                   isZh={isZh}
@@ -2848,7 +2847,7 @@ const ResultsTableRow = memo(function ResultsTableRow({
           <td key="avg" className={`td-avg${!singleFirst ? ' is-rank-col' : ''}`}>
             <span className="record-num-cell">
               <ResultChangeChain oldValues={changeChainOldValues(chain, 'average')} eventId={r.e} kind="average" note={chain?.[chain.length - 1]?.note} />
-              {formatLive(effAvg, r.e, true)}
+              <ResultMedia wcaId={wcaid} compId={compId} round={r.r} eventId={r.e} attempts={effAttempts} value={effAvg} kind="average">{formatLive(effAvg, r.e, true)}</ResultMedia>
               <ResultRecordBadge tag={String(r.ar || '')} keatoned={r.ak} iso2={regionToIso2(u.region)} fallback={averageBadge} eventId={r.e} isAvg />
 
             </span>
@@ -2858,7 +2857,7 @@ const ResultsTableRow = memo(function ResultsTableRow({
           <td key="best" className={`td-best${singleFirst ? ' is-rank-col' : ''}`}>
             <span className="record-num-cell">
               <ResultChangeChain oldValues={changeChainOldValues(chain, 'best')} eventId={r.e} kind="single" note={chain?.[chain.length - 1]?.note} />
-              {formatLive(effBest, r.e, false)}
+              <ResultMedia wcaId={wcaid} compId={compId} round={r.r} eventId={r.e} attempts={effAttempts} value={effBest}>{formatLive(effBest, r.e, false)}</ResultMedia>
               <ResultRecordBadge tag={r.sr} keatoned={r.sk} iso2={regionToIso2(u.region)} fallback={singleBadge} eventId={r.e} isAvg={false} />
 
             </span>
@@ -2913,8 +2912,7 @@ const ResultsTableRow = memo(function ResultsTableRow({
                 onAdd: loggedIn ? (url) =>
                   recordAttemptVideos({
                     target: { wcaId: wcaid, competitionId: compId ?? '', eventId: r.e, roundTypeId: r.r, resultId: r.i },
-                    currentAttempts: effAttempts,
-                    index: i, videoUrl: url, existingChain: chain, propose: !admin,
+                    index: i, videoUrl: url,
                   }).then(() => onRefresh?.()) : undefined,
               }}
               onEdit={(newValue, note) =>
@@ -3018,6 +3016,7 @@ function PodiumView({ groups, users, isZh, pbMap, compIso2, onClickCuber, change
 }
 
 interface CompRecordsViewProps {
+  compId: string;
   groups: CompRecordGroup[];
   users: Record<string, User>;
   isZh: boolean;
@@ -3025,7 +3024,7 @@ interface CompRecordsViewProps {
 }
 
 // 比赛纪录:逐项目列出本场产生的官方纪录 (单次 / 平均),复用成绩表的列结构与记录标志。
-function CompRecordsView({ groups, users, isZh, onClickCuber }: CompRecordsViewProps) {
+function CompRecordsView({ compId, groups, users, isZh, onClickCuber }: CompRecordsViewProps) {
   if (groups.length === 0) return null;
   return (
     <div className="comp-records">
@@ -3084,7 +3083,7 @@ function CompRecordsView({ groups, users, isZh, onClickCuber }: CompRecordsViewP
                         <td className="td-best">
                           {row.single && (
                             <span className="record-num-cell">
-                              {formatLive(row.single.value, g.ev.i, false)}
+                              <ResultMedia wcaId={u.wcaid} compId={compId} round={row.res.r} eventId={g.ev.i} attempts={atts} value={row.single.value}>{formatLive(row.single.value, g.ev.i, false)}</ResultMedia>
                               <RecordBadge record={row.single.tag} variant="inline" iso2={iso2} />
                             </span>
                           )}
@@ -3092,14 +3091,14 @@ function CompRecordsView({ groups, users, isZh, onClickCuber }: CompRecordsViewP
                         <td className="td-avg">
                           {row.average && (
                             <span className="record-num-cell">
-                              {formatLive(row.average.value, g.ev.i, true)}
+                              <ResultMedia wcaId={u.wcaid} compId={compId} round={row.res.r} eventId={g.ev.i} attempts={atts} value={row.average.value} kind="average">{formatLive(row.average.value, g.ev.i, true)}</ResultMedia>
                               <RecordBadge record={row.average.tag} variant="inline" iso2={iso2} />
                             </span>
                           )}
                         </td>
                         {Array.from({ length: attemptCount }).map((_, i) => (
                           <td key={i} className={`td-attempt ${isAo5Bracketed(atts, i, format) ? 'td-attempt-trimmed' : ''}`}>
-                            {formatLive(atts[i] ?? 0, g.ev.i, false)}
+                            <ResultMedia wcaId={u.wcaid} compId={compId} round={row.res.r} eventId={g.ev.i} attempts={atts} value={atts[i] ?? 0} attempt={i + 1}>{formatLive(atts[i] ?? 0, g.ev.i, false)}</ResultMedia>
                           </td>
                         ))}
                       </tr>
@@ -3216,7 +3215,7 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, search = '', isZh, pbMap, c
                 <td key="avg" className={`td-avg${!singleFirst ? ' is-rank-col' : ''}`}>
                   <span className="record-num-cell">
                     <ResultChangeChain oldValues={changeChainOldValues(chain, 'average')} eventId={ev.i} kind="average" note={chain[chain.length - 1]?.note} />
-                    {formatLive(effAvg, ev.i, true)}
+                    <ResultMedia wcaId={u.wcaid} compId={data.slug} round={sr.res.r} eventId={ev.i} attempts={atts} value={effAvg} kind="average">{formatLive(effAvg, ev.i, true)}</ResultMedia>
                     <ResultRecordBadge tag={String(sr.res.ar || '')} keatoned={sr.res.ak} iso2={regionToIso2(u.region)} fallback={averageBadge} eventId={ev.i} isAvg />
 
                   </span>
@@ -3226,7 +3225,7 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, search = '', isZh, pbMap, c
                 <td key="best" className={`td-best${singleFirst ? ' is-rank-col' : ''}`}>
                   <span className="record-num-cell">
                     <ResultChangeChain oldValues={changeChainOldValues(chain, 'best')} eventId={ev.i} kind="single" note={chain[chain.length - 1]?.note} />
-                    {formatLive(effBest, ev.i, false)}
+                    <ResultMedia wcaId={u.wcaid} compId={data.slug} round={sr.res.r} eventId={ev.i} attempts={atts} value={effBest}>{formatLive(effBest, ev.i, false)}</ResultMedia>
                     <ResultRecordBadge tag={sr.res.sr} keatoned={sr.res.sk} iso2={regionToIso2(u.region)} fallback={singleBadge} eventId={ev.i} isAvg={false} />
 
                   </span>
@@ -3254,7 +3253,7 @@ function CombinedDualRoundsTable({ data, ev, r1, r2, search = '', isZh, pbMap, c
                   {singleFirst ? [bestCell, avgCell] : [avgCell, bestCell]}
                   {Array.from({ length: attemptCount }).map((_, i) => (
                     <td key={i} className={`td-attempt ${isAo5Bracketed(atts, i, sr.rd.f) ? 'td-attempt-trimmed' : ''}`}>
-                      {formatLive(atts[i] ?? 0, ev.i, false)}
+                      <ResultMedia wcaId={u.wcaid} compId={data.slug} round={sr.res.r} eventId={ev.i} attempts={atts} value={atts[i] ?? 0} attempt={i + 1}>{formatLive(atts[i] ?? 0, ev.i, false)}</ResultMedia>
                     </td>
                   ))}
                 </tr>
@@ -3538,7 +3537,7 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
             <td key="avg" className={`td-avg${!singleRanked ? ' is-rank-col' : ''}`}>
               {row.average ? (
                 <span className="record-num-cell">
-                  {formatWcaResult(row.average, eventId, 'average')}
+                  <ResultMedia wcaId={row.u.wcaid} value={row.average} eventId={eventId} kind="average" />
                   <RecordBadge record={row.averageTag || 'PR'} variant="inline" iso2={regionToIso2(row.u.region)} />
                 </span>
               ) : '—'}
@@ -3548,7 +3547,7 @@ function PsychSheet({ data, isZh, eventIds, pbMap, onClickCuber }: PsychSheetPro
             <td key="single" className={`td-best${singleRanked ? ' is-rank-col' : ''}`}>
               {row.single ? (
                 <span className="record-num-cell">
-                  {formatWcaResult(row.single, eventId, 'single')}
+                  <ResultMedia wcaId={row.u.wcaid} value={row.single} eventId={eventId} kind="single" />
                   <RecordBadge record={row.singleTag || 'PR'} variant="inline" iso2={regionToIso2(row.u.region)} />
                 </span>
               ) : '—'}
@@ -3870,16 +3869,16 @@ export function CuberModal({ number, data, isZh, pbMap, changeMap, personal = fa
                           <td>{highlight(roundLabel(en.rd.i))}</td>
                           <td>{highlight(place)}</td>
                           <td>
-                            {highlight(best)}
+                            <ResultMedia wcaId={u?.wcaid} compId={data.slug} round={result.r} eventId={result.e} attempts={atts} value={result.b}>{highlight(best)}</ResultMedia>
                             <ResultRecordBadge tag={result.sr} keatoned={result.sk} iso2={regionToIso2(u?.region ?? '')} fallback={singleBadge} eventId={result.e} isAvg={false} />
                           </td>
                           <td>
-                            {highlight(average)}
+                            <ResultMedia wcaId={u?.wcaid} compId={data.slug} round={result.r} eventId={result.e} attempts={atts} value={effectiveAvg(result)} kind="average">{highlight(average)}</ResultMedia>
                             {showAvg && <ResultRecordBadge tag={String(result.ar || '')} keatoned={result.ak} iso2={regionToIso2(u?.region ?? '')} fallback={averageBadge} eventId={result.e} isAvg />}
                           </td>
                           {Array.from({ length: attemptCount }).map((_, i) => (
                             <td key={i} className={`td-attempt ${isAo5Bracketed(atts, i, en.rd.f) ? 'td-attempt-trimmed' : ''}`}>
-                              {highlight(formatLive(atts[i] ?? 0, result.e, false))}
+                              <ResultMedia wcaId={u?.wcaid} compId={data.slug} round={result.r} eventId={result.e} attempts={atts} value={atts[i] ?? 0} attempt={i + 1}>{highlight(formatLive(atts[i] ?? 0, result.e, false))}</ResultMedia>
                             </td>
                           ))}
                         </tr>
@@ -4220,12 +4219,14 @@ function RoundResultModal({ onQuote, number, eventId, roundId, data, newsComp, c
                       <span key={i}>
                         {i > 0 && ', '}
                         {bracketed && '('}
+                        <ResultMedia wcaId={u?.wcaid} compId={data.slug} round={result.r} eventId={result.e} attempts={attempts} attempt={i + 1} value={value}>
                         <SolveValue
                           value={value}
                           penalty={penalties[i]}
                           note={penaltyNote}
                           format={v => formatLive(v, result.e, false)}
                         />
+                        </ResultMedia>
                         {bracketed && ')'}
                       </span>
                     );
@@ -4241,17 +4242,17 @@ function RoundResultModal({ onQuote, number, eventId, roundId, data, newsComp, c
               {showAvgSection && effAvg !== 0 ? (
                 (!result.ar && !result.ak && averageBadge === 'PR') ? (
                   <span className="comp-pr-value">
-                    {formatLive(effAvg, result.e, true)}
+                    <ResultMedia wcaId={u?.wcaid} compId={data.slug} round={result.r} eventId={result.e} attempts={attempts} value={effAvg} kind="average">{formatLive(effAvg, result.e, true)}</ResultMedia>
                     {renderPrMark(avgRankInfo)}
                   </span>
                 ) : (result.ar || result.ak) ? (
                   <span className="comp-pr-value">
-                    {formatLive(effAvg, result.e, true)}
+                    <ResultMedia wcaId={u?.wcaid} compId={data.slug} round={result.r} eventId={result.e} attempts={attempts} value={effAvg} kind="average">{formatLive(effAvg, result.e, true)}</ResultMedia>
                     {renderRecordMark(String(result.ar || ''), avgRankInfo, result.ak, true)}
                   </span>
                 ) : (
                   <span className="record-num-cell">
-                    {formatLive(effAvg, result.e, true)}
+                    <ResultMedia wcaId={u?.wcaid} compId={data.slug} round={result.r} eventId={result.e} attempts={attempts} value={effAvg} kind="average">{formatLive(effAvg, result.e, true)}</ResultMedia>
                     {averageBadge ? <RecordBadge record={averageBadge} variant="inline" /> : null}
                   </span>
                 )
@@ -4266,17 +4267,17 @@ function RoundResultModal({ onQuote, number, eventId, roundId, data, newsComp, c
               {effBest !== 0 ? (
                 (!result.sr && !result.sk && singleBadge === 'PR') ? (
                   <span className="comp-pr-value">
-                    {formatLive(effBest, result.e, false)}
+                    <ResultMedia wcaId={u?.wcaid} compId={data.slug} round={result.r} eventId={result.e} attempts={attempts} value={effBest}>{formatLive(effBest, result.e, false)}</ResultMedia>
                     {renderPrMark(singleRankInfo)}
                   </span>
                 ) : (result.sr || result.sk) ? (
                   <span className="comp-pr-value">
-                    {formatLive(effBest, result.e, false)}
+                    <ResultMedia wcaId={u?.wcaid} compId={data.slug} round={result.r} eventId={result.e} attempts={attempts} value={effBest}>{formatLive(effBest, result.e, false)}</ResultMedia>
                     {renderRecordMark(String(result.sr || ''), singleRankInfo, result.sk, false)}
                   </span>
                 ) : (
                   <span className="record-num-cell">
-                    {formatLive(effBest, result.e, false)}
+                    <ResultMedia wcaId={u?.wcaid} compId={data.slug} round={result.r} eventId={result.e} attempts={attempts} value={effBest}>{formatLive(effBest, result.e, false)}</ResultMedia>
                     {singleBadge ? <RecordBadge record={singleBadge} variant="inline" /> : null}
                   </span>
                 )

@@ -21,7 +21,7 @@ import AppLink from '@/components/AppLink';
 import { apiUrl } from '@/lib/api-base';
 import { useIsAdmin } from '@/lib/auth-store';
 import { WCA_TEAM_BRANDS, wcaTeamBrand } from '@/lib/wca-team-brands';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { PAGE_META } from '@/lib/page-meta';
 import { tr } from '@/i18n/tr';
@@ -167,7 +167,7 @@ function TeamsDirectory() {
         <th>{tr({ zh: '三阶单次', en: '3×3 single' })}</th>
         <th>{tr({ zh: '三阶平均', en: '3×3 average' })}</th>
         <th>{tr({ zh: '参赛次数', en: 'Competitions' })}</th>
-        <th><Tooltip content={tr({ zh: '全部项目累计决赛冠军次数（含加入战队前）', en: 'Career event wins in finals, including before joining the team' })}>
+        <th><Tooltip content={tr({ zh: '全项目累计决赛冠军次数（含加入战队前）', en: 'Career event wins in finals, including before joining the team' })}>
           {tip => <span {...tip} tabIndex={0}>{tr({ zh: '夺冠次数', en: 'Titles' })}</span>}
         </Tooltip></th></tr></thead>
       <tbody>{!loading && !failed && data?.members.map(member => <tr key={member.wcaId ?? member.memberId}>
@@ -175,11 +175,11 @@ function TeamsDirectory() {
             ? <PersonLink wcaId={member.wcaId} name={member.name} isZh={isZh} showTeam={false} />
             : <span>{displayCuberName(member.name, isZh)}</span>}
         </WcaPersonIdentity></td>
-        <td>{member.bestSingle == null ? '—' : formatWcaResult(member.bestSingle, '333', 'single')}
+        <td>{member.bestSingle == null ? '—' : <ResultMedia wcaId={member.wcaId} eventId={'333'} value={member.bestSingle} kind="single" />}
           {member.bestSingle != null && member.singleWorldRank != null && member.singleWorldRank > 0 &&
             <span className="wca-team-world-rank">WR{member.singleWorldRank}</span>}
         </td>
-        <td className="wca-team-average">{member.bestAverage === null ? '—' : formatWcaResult(member.bestAverage, '333', 'average')}
+        <td className="wca-team-average">{member.bestAverage === null ? '—' : <ResultMedia wcaId={member.wcaId} eventId={'333'} value={member.bestAverage} kind="average" />}
           {member.bestAverage != null && member.averageWorldRank != null && member.averageWorldRank > 0 &&
             <span className="wca-team-world-rank">WR{member.averageWorldRank}</span>}
         </td>

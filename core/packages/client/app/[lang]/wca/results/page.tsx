@@ -36,7 +36,7 @@ import { SearchInput } from '@/components/SearchInput';
 import { trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
 import { AttemptHeaderCells, AttemptCells } from '@/components/wca-results/AttemptsGrid';
 import { isMbldEvent } from '@/lib/mbf-average';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import PersonLink from '@/components/PersonLink';
 import { RecordBadge } from '@/components/RecordBadge';
 import { apiUrl } from '@/lib/api-base';
@@ -871,13 +871,13 @@ function AllResultsPageInner() {
                         <WcaPersonRelationCells wcaId={r.wcaId} eventIds={teacherEventIds} teacherDirectory={teacherDirectory} teamDirectory={teamDirectory} isZh={isZh} />
                         <td className="wse-value-col">
                           <span className="record-num-cell">
-                            {formatWcaResult(r.value, singleEvent, effType)}
+                            <ResultMedia wcaId={r.wcaId} compId={r.compId} eventId={singleEvent} attempts={r.attempts} value={r.value} kind={effType} />
                             {r.record && <RecordBadge record={r.record} variant="inline" iso2={r.iso2} />}
                           </span>
                         </td>
                         <td className="wse-detail-cell">{r.compDate ?? ''}</td>
                         <td><Link {...compLinkProps(r.compId)}><CompCell compId={r.compId} compName={r.compName} isZh={isZh} date={r.compDate ?? null} /></Link></td>
-                        <AttemptCells attempts={r.attempts} eventId={singleEvent} count={singleAttemptCols} />
+                        <AttemptCells source={{ wcaId: r.wcaId, compId: r.compId }} attempts={r.attempts} eventId={singleEvent} count={singleAttemptCols} />
                       </tr>
                     ))}
                   </tbody>
@@ -910,10 +910,10 @@ function AllResultsPageInner() {
                             flag={<>{r.iso2 && <Flag iso2={r.iso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}{' '}</>} />
                         </td>
                         <WcaPersonRelationCells wcaId={r.wcaId} eventIds={teacherEventIds} teacherDirectory={teacherDirectory} teamDirectory={teamDirectory} isZh={isZh} />
-                        <td className="wse-value-col">{r.value != null ? formatWcaResult(r.value, singleEvent, effType) : '—'}</td>
+                        <td className="wse-value-col">{r.value != null ? <ResultMedia wcaId={r.wcaId} compId={r.compId} eventId={singleEvent} attempts={r.attempts} value={r.value} kind={effType} /> : '—'}</td>
                         <td className="wse-detail-cell">{r.compDate ?? ''}</td>
                         <td>{r.compId ? <Link {...compLinkProps(r.compId)}><CompCell compId={r.compId} compName={r.compName} isZh={isZh} date={r.compDate ?? null} /></Link> : ''}</td>
-                        <AttemptCells attempts={r.value != null ? r.attempts : []} eventId={singleEvent} count={singleAttemptCols} />
+                        <AttemptCells source={{ wcaId: r.wcaId, compId: r.compId }} attempts={r.value != null ? r.attempts : []} eventId={singleEvent} count={singleAttemptCols} />
                       </tr>
                     ))}
                   </tbody>

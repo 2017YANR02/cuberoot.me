@@ -10,6 +10,7 @@ import { Flag } from '@/components/Flag';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { countryName } from '@/lib/country-name';
 import { CompCell } from '@/components/CompCell/CompCell';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { useT } from "@/hooks/useT";
 export interface ApiResp { total?: number; rows?: Record<string, unknown>[]; year?: number; updatedAt?: string; years?: number[]; events?: string[]; penalties?: number[]; self?: Record<string, unknown> | null }
@@ -118,7 +119,7 @@ export function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
         { h: t('名次', 'Rank'), cell: r => r.rank },
         { h: t('选手', 'Cuber'), cell: personCell },
         { h: t('地区', 'Region'), cell: regionCell },
-        { h: t('个人最佳', 'Personal Record'), cell: r => formatWcaResult(r.value, event, kind), cls: 'fun-cell-strong' },
+        { h: t('个人最佳', 'Personal Record'), cell: r => <ResultMedia wcaId={r.wcaId} eventId={event} value={r.value} kind={kind} />, cls: 'fun-cell-strong' },
       ];
       break;
     case 'recordsPerson':
@@ -145,7 +146,7 @@ export function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
         { h: t('天数', 'Days'), cell: r => r.standingDays, cls: 'fun-cell-strong' },
         { h: t('项目', 'Event'), cell: r => <span className="fun-cell-evt"><EventIcon event={r.eventId} className="fun-evt-icon" /></span> },
         { h: t('类型', 'Type'), cell: r => r.type === 'average' ? t('平均', 'Average') : t('单次', 'Single') },
-        { h: t('成绩', 'Result'), cell: r => formatWcaResult(r.value, r.eventId, r.type) },
+        { h: t('成绩', 'Result'), cell: r => <ResultMedia wcaId={r.wcaId} compId={r.compId} eventId={r.eventId} value={r.value} kind={r.type} /> },
         { h: t('纪录', 'Record'), cell: r => <RecordBadge record={r.record} iso2={r.iso2} variant="inline" /> },
         { h: t('比赛', 'Competition'), cell: compCell },
       ];
@@ -183,7 +184,7 @@ export function FunStatTable({ stat, rows, resp, isZh, kind, event, sort }: {
         { h: t('名次', 'Rank'), cell: r => r.rank },
         { h: t('选手', 'Cuber'), cell: personCell },
         { h: t('占席数', 'Appearances'), cell: r => r.appearances, cls: 'fun-cell-strong' },
-        { h: t('最佳成绩', 'Best Result'), cell: r => formatWcaResult(r.bestValue, event, top100Kind) },
+        { h: t('最佳成绩', 'Best Result'), cell: r => <ResultMedia wcaId={r.wcaId} eventId={event} value={r.bestValue} kind={top100Kind} /> },
       ];
       break;
     }

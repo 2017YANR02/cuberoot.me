@@ -1,3 +1,4 @@
+import { ResultMediaProvider } from '@/components/wca-results/ResultMedia';
 import { pageMetadata } from '../../../lib/page-meta';
 
 // Server layout so this route's <title>/<description> reach the SERVER HTML —
@@ -6,5 +7,5 @@ import { pageMetadata } from '../../../lib/page-meta';
 export const generateMetadata = pageMetadata('wca');
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return children;
+  return <ResultMediaProvider>{children}</ResultMediaProvider>;
 }

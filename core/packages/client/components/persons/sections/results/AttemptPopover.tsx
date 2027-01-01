@@ -1,6 +1,5 @@
 'use client';
 
-import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 // 点击任意一把成绩 → 统一弹窗(替代旧的「有罚才弹 / 没罚直接跳」+ 铅笔编辑模式)。
 // 分区(自上而下):
 //   ① 复盘 + 动画演示:有复盘→直接内嵌 3D 播放器(ReconPlayerCanvas,画面内播放/暂停浮层)+ 解法文本(SolutionView,点字 scrub),
@@ -29,6 +28,8 @@ import { tr } from '@/i18n/tr';
 import { parseHumanResult, resultInputHint } from '@/lib/result-watch-api';
 import { maxPenaltySteps, canPenalizeAttempt, PENALTY_STEP_CS } from '@cuberoot/shared/result-penalty';
 import { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
+import { isWcaIdFormat } from '@cuberoot/shared/account';
+import { useAuthUser } from '@/lib/auth-store';
 import { getRecon } from '@/lib/recon-api';
 import type { ReconSolve } from '@cuberoot/shared';
 import { getReconScramble } from '@cuberoot/shared/recon-completion';
@@ -254,7 +255,6 @@ function AttemptPopoverBody({
     return true;
   }, [close]);
   const backdrop = useModalDismiss(requestClose);
-  const communityDisabled = useInstalledCommunityDisabled();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const playerRef = useRef<any>(null);
 
@@ -289,9 +289,10 @@ function AttemptPopoverBody({
   const reconVideos = reconSolve ? splitLines(reconSolve.videoUrl) : [];
   const approvedVideos = splitLines(video?.approved);
   const pendingVideos = splitLines(video?.pending);
-  const confirmedVideos = uniq([...reconVideos, ...approvedVideos, ...justAdded]);
-  const pendingOnlyVideos = uniq(pendingVideos).filter((u) => !confirmedVideos.includes(u));
-  const canAddVideo = !communityDisabled && !!canEdit && !!video?.onAdd;
+  const confirmedVideos = uniq([...reconVideos, ...approvedVideos, ...(isAdmin ? justAdded : [])]);
+  const pendingOnlyVideos = uniq([...pendingVideos, ...(isAdmin ? [] : justAdded)]).filter((u) => !confirmedVideos.includes(u));
+  const viewer = useAuthUser();
+  const canAddVideo = isWcaIdFormat(viewer?.wcaId ?? '') && !!video?.onAdd;
   const showVideoSection = confirmedVideos.length > 0 || pendingOnlyVideos.length > 0 || canAddVideo;
   // 无复盘时「去复盘」带上已知视频(已批准 + 本次刚加)→ /recon/submit 预填。
   const reconLinkHref = hasRecon ? reconHref : withVideoParam(reconHref, uniq([...approvedVideos, ...justAdded]).join('\n'));
@@ -312,7 +313,7 @@ function AttemptPopoverBody({
 
   const addVideo = async () => {
     const u = vidInput.trim();
-    if (vidBusy || !u || !video?.onAdd || installedCommunityDisabled()) return;
+    if (!canAddVideo || vidBusy || !u || !video?.onAdd) return;
     setVidBusy(true);
     try {
       await video.onAdd(u);
@@ -326,7 +327,7 @@ function AttemptPopoverBody({
   };
 
   const save = async () => {
-    if (busy || installedCommunityDisabled()) return;
+    if (busy) return;
     const n = note.trim() || undefined;
     let action: (() => Promise<void> | void) | null = null;
     if (invalidAttempt) return;
@@ -357,7 +358,6 @@ function AttemptPopoverBody({
         tabIndex={-1} onClick={e => e.stopPropagation()}>
         <header className="att-heading">
           <strong><SolveValue value={value} format={format} penalty={pn} note={reason} /></strong>
-          {reviewTarget && <span>{tr({ zh: `第 ${reviewTarget.attempt} 把`, en: `Attempt ${reviewTarget.attempt}` })}</span>}
           <button type="button" className="att-close touch-target" onClick={requestClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
             <X size={16} strokeWidth={2.4} />
           </button>
@@ -493,7 +493,7 @@ function AttemptPopoverBody({
             </div>
           )}
 
-          {canEdit && !communityDisabled && (
+          {canEdit && (
             <details name="attempt-actions" className="att-edit">
               <MoreToggle as="summary" className="att-action">
                 <SquarePen size={19} aria-hidden />
@@ -544,7 +544,7 @@ function AttemptPopoverBody({
               </form>
             </details>
           )}
-          {isAdmin && onEditRecord && !communityDisabled && (
+          {isAdmin && onEditRecord && (
             <button type="button" className="att-action" onClick={() => { onEditRecord(); onClose(); }}>
               <History size={19} aria-hidden />
               <span>{tr({ zh: '编辑变更记录', en: 'Edit change record' })}</span>

@@ -1,0 +1,27 @@
+.wca-score-link {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  color: var(--accent);
+}
+.wp-avg-cell > .wca-score-link { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+.wca-score-link.wca-score-empty { color: inherit; text-decoration: underline dotted var(--muted-foreground); text-underline-offset: .24em; }
+.wca-score-link:is(:hover, :focus-visible) { color: var(--accent); text-decoration: underline; }
+.wca-media-dialog { margin: auto; background: transparent; color: var(--foreground); padding: 0; border: none; width: min(26rem, 92vw); max-height: 86dvh; border-radius: 20px; }
+.wca-media-dialog::backdrop { background: color-mix(in srgb, var(--classic-dark-background) 40%, transparent); }
+.wca-media-dialog > div, .wca-media-dialog form { display: grid; gap: 6px; min-width: 0; }
+.wca-media-dialog > div { background: var(--popover); padding: 20px; grid-template-columns: minmax(0, 1fr); }
+.wca-media-dialog :is(header, footer, a, .wca-media-action) { display: flex; align-items: center; gap: 8px; }
+.wca-media-dialog :is(header, footer) { justify-content: space-between; }
+.wca-media-dialog :is(a, .wca-media-action) { appearance: none; background: transparent; border: 0; padding: 10px 0; cursor: pointer; color: inherit; font: inherit; text-decoration: none; }
+.wca-media-dialog :is(a, .wca-media-action):is(:hover, :focus-visible) { color: var(--accent); }
+.wca-media-dialog :is(a, .wca-media-action) svg:first-child { color: var(--accent); flex: none; }
+.wca-media-dialog .wca-media-trailing { margin-left: auto; }
+.wca-media-dialog .wca-media-action[aria-expanded=true] .wca-media-trailing { transform: rotate(180deg); }
+.wca-media-dialog form { gap: 12px; }
+.wca-media-dialog small { color: var(--muted-foreground); }
+.wca-media-dialog a small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wca-media-dialog :is(textarea, select) { box-sizing: border-box; font: inherit; color: inherit; background: var(--muted); width: 100%; min-width: 0; border: 0; border-radius: 10px; padding: 10px; }

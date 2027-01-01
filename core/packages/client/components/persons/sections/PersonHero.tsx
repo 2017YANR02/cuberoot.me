@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Mars, Venus } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 
-import { contestsHref } from '@/lib/contests-api';
+import { contestsHref, getContestsData, type ContestPersonDetail } from '@/lib/contests-api';
 import BoolToggle from '@/components/BoolToggle';
 import { CompactSelect } from '@/components/CompactSelect';
 import { Flag } from '@/components/Flag';
@@ -29,10 +29,8 @@ interface Props {
   comps: WcaCompetition[] | null;
   former?: WcaFormerIdentity[];
   isZh: boolean;
-  resultView: 'pr' | 'historical' | 'pb' | 'non_wca';
-  onResultViewChange: (view: 'pr' | 'historical' | 'pb' | 'non_wca') => void;
-  inclCancelled: boolean;
-  onInclCancelledChange: (value: boolean) => void;
+  resultView: 'pr' | 'pb' | 'non_wca';
+  onResultViewChange: (view: 'pr' | 'pb' | 'non_wca') => void;
   pbVisibilityControl: {
     value: boolean;
     disabled: boolean;
@@ -87,6 +85,34 @@ function MemberIntroDialog({ name, profile, closeLabel, onClose }: {
   );
 }
 
+function ContestResultsLink({ wcaId }: { wcaId: string }) {
+  const t = useT();
+  const [hasResults, setHasResults] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    // 只查 CC 档案首页即可判断是否有公开成绩。
+    void getContestsData<ContestPersonDetail>({ view: 'person', id: wcaId, offset: 0 }, controller.signal)
+      .then(({ results }) => {
+        if (!controller.signal.aborted) setHasResults(results.length > 0);
+      })
+      .catch(() => {
+        // 无公开档案或请求失败时保留 WCA 主页，隐藏入口。
+      });
+    return () => controller.abort();
+  }, [wcaId]);
+
+  if (!hasResults) return null;
+  return (
+    <>
+      <span aria-hidden="true">|</span>
+      <AppLink href={contestsHref({ view: 'person', id: wcaId })} prefetch={false} className="wp-hero-id-link">
+        {t('Cubing Contests', 'Cubing Contests results')}
+      </AppLink>
+    </>
+  );
+}
+
 export default function PersonHero({
   profile,
   femaleRecords,
@@ -96,8 +122,6 @@ export default function PersonHero({
   isZh,
   resultView,
   onResultViewChange,
-  inclCancelled,
-  onInclCancelledChange,
   pbVisibilityControl,
 }: Props) {
   const p = profile.person;
@@ -123,12 +147,11 @@ export default function PersonHero({
     return () => { cancelled = true; };
   }, [creatorProfileHref, p.wca_id]);
   const resultViewItems = [
-    { value: 'pr', label: 'PR' },
-    { value: 'historical', label: t('历史最佳排名', 'Historical Best') },
+    { value: 'pr', label: t('WCA比赛', 'WCA competitions') },
     { value: 'pb', label: 'PB' },
     { value: 'non_wca', label: t('非WCA比赛', 'Non-WCA competitions') },
   ] as const;
-  const resultViewLabel = resultViewItems.find((item) => item.value === resultView)?.label ?? 'PR';
+  const resultViewLabel = resultViewItems.find((item) => item.value === resultView)?.label ?? resultViewItems[0].label;
   const prCount = useMemo(
     () => results && comps ? countPersonalRecords(computePrRank(results.filter((r) => !r.live), comps).values()) : 0,
     [results, comps],
@@ -211,10 +234,7 @@ export default function PersonHero({
           </span>
           <div className="wp-hero-id">
             <a href={wcaUrl} target="_blank" rel="noopener noreferrer" className="wp-hero-id-link" title="WCA">{p.wca_id}</a>
-            <span aria-hidden="true">|</span>
-            <AppLink href={contestsHref({ view: 'person', id: p.wca_id })} prefetch={false} className="wp-hero-id-link">
-              {t('Cubing Contests 成绩', 'Cubing Contests results')}
-            </AppLink>
+            <ContestResultsLink key={p.wca_id} wcaId={p.wca_id} />
             {(creatorProfileHref || memberProfile) && (
               <>
                 <span aria-hidden="true">|</span>
@@ -260,13 +280,6 @@ export default function PersonHero({
           ariaLabel={t('成绩视图', 'Results view')}
           popupClassName="wp-result-view-popup"
         />
-        {(resultView === 'pr' || resultView === 'historical') && (
-          <BoolToggle
-            value={inclCancelled}
-            onChange={onInclCancelledChange}
-            label={t('废止项', 'Cancelled')}
-          />
-        )}
         {resultView === 'pb' && pbVisibilityControl && (
           <BoolToggle
             value={pbVisibilityControl.value}
@@ -277,7 +290,7 @@ export default function PersonHero({
         )}
       </div>
 
-      {(resultView === 'pr' || resultView === 'historical') && (
+      {resultView === 'pr' && (
         <div className="wp-hero-stats">
           {collections.length > 0 && (
             <div className="wp-hero-collections">

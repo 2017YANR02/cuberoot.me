@@ -10,7 +10,7 @@ import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { compLinkProps } from '@/lib/comp-link';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { eventDisplayName } from '@/lib/wca-events';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
@@ -42,7 +42,7 @@ function rowsForTier(results: WcaResultRow[], types: string[]): WcaResultRow[] {
   );
 }
 
-export default function RecordsTab({ results, comps, isZh }: Props) {
+export default function RecordsTab({ profile, results, comps, isZh }: Props) {
   const t = useT();
 
   const compById = useMemo(
@@ -93,7 +93,7 @@ export default function RecordsTab({ results, comps, isZh }: Props) {
         </thead>
         <tbody>
           {sections.map(({ tier, rows }) => (
-            <TierRows
+            <TierRows wcaId={profile.person.wca_id}
               key={tier.key}
               title={tier.title}
               types={tier.types}
@@ -111,8 +111,9 @@ export default function RecordsTab({ results, comps, isZh }: Props) {
 
 // 某一档：一行分组标题 + 该档成绩行。项目(WCA 顺序)→ 比赛日期倒序 → 决赛在上。
 function TierRows({
-  title, types, rows, prRanks, compById, isZh,
+  wcaId, title, types, rows, prRanks, compById, isZh,
 }: {
+  wcaId: string;
   title: string;
   types: string[] | null;
   rows: WcaResultRow[];
@@ -159,7 +160,7 @@ function TierRows({
             <td className="wp-cell-result">
               {singleHit && (
                 <span className="record-num-cell">
-                  {formatWcaResult(r.best, r.event_id, 'single')}
+                  <ResultMedia wcaId={wcaId} compId={r.competition_id} round={r.round_type_id} attempts={r.attempts} eventId={r.event_id} value={r.best} kind="single" />
                   <RecordBadge record={singleRecord} variant="inline" />
                 </span>
               )}
@@ -167,7 +168,7 @@ function TierRows({
             <td className="wp-cell-result">
               {averageHit && r.average > 0 && (
                 <span className="record-num-cell">
-                  {formatWcaResult(r.average, r.event_id, 'average')}
+                  <ResultMedia wcaId={wcaId} compId={r.competition_id} round={r.round_type_id} attempts={r.attempts} eventId={r.event_id} value={r.average} kind="average" />
                   <RecordBadge record={averageRecord} variant="inline" />
                 </span>
               )}
@@ -184,7 +185,7 @@ function TierRows({
               <span className={`wp-round-tag ${roundClass(r.round_type_id)}`}>{roundLabel(r.round_type_id)}</span>
             </td>
             <td className="wp-cell-attempts">
-              <AttemptsInline attempts={r.attempts} best={r.best} eventId={r.event_id} />
+              <AttemptsInline source={{ wcaId, compId: r.competition_id, round: r.round_type_id }} attempts={r.attempts} best={r.best} eventId={r.event_id} />
             </td>
           </tr>
         );

@@ -5,7 +5,7 @@ import { EventIcon } from '@/components/EventIcon';
 import { countryToIso2 } from '@/lib/country-flags';
 import { countryName } from '@/lib/country-name';
 import { displayCuberName } from '@/lib/cuber-name-display';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { LineChart, type Series } from './charts';
 import { formatVal, milestonePredictions, toDisplay, toDisplayAvg, type EventMeta } from './events';
 import { fitExpFloor, fitExp, fitPower, type DataPoint } from './models';
@@ -348,7 +348,7 @@ export default function EventSection({ event, data, isZh, chapterNum, chapterTot
                 return (
                   <tr key={w.date + w.value}>
                     <td>{w.date}</td>
-                    <td><strong>{formatWcaResult(w.value, event.id, 'single')}</strong></td>
+                    <td><strong><ResultMedia wcaId={w.person_id} eventId={event.id} value={w.value} /></strong></td>
                     <td>{displayCuberName(w.person_name, isZh)}</td>
                     <td>
                       <Flag iso2={w.country_id} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}

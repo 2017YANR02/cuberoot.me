@@ -11,7 +11,7 @@ import Paginator from '@/components/wca-stats/Paginator';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import { Flag } from '@/components/Flag';
 import { countryName } from '@/lib/country-name';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { userErrorMessage } from '@/lib/user-error';
 import { NO_AVERAGE } from '@cuberoot/shared/site-assistant';
 import { apiUrl } from '@/lib/api-base';
@@ -166,7 +166,7 @@ function CohortRanksPageInner() {
                     <td>
                       <PersonLink wcaId={r.wcaId} name={r.name} isZh={isZh} />
                     </td>
-                    <td className="wse-value-col">{formatWcaResult(r.value, event, type)}</td>
+                    <td className="wse-value-col">{<ResultMedia wcaId={r.wcaId} eventId={event} value={r.value} kind={type} />}</td>
                     {(!country || country.startsWith('_')) && (
                       <td>
                         {r.iso2 && <Flag iso2={r.iso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}{' '}

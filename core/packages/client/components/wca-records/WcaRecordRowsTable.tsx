@@ -19,7 +19,7 @@ import { eventDisplayName } from '@/lib/wca-events';
 import { trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
 import { personFlagIso2 } from '@/lib/country-flags';
 import { formatDateRangeIso } from '@/lib/wca-date';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 
 import type { WcaRecordRow } from '@cuberoot/shared/wca-records';
 export type WcaRecordRowsTableRow = WcaRecordRow & { historyRank?: number };
@@ -94,10 +94,10 @@ export function WcaRecordRowsTable({
                 </td>
               )}
               <td className="wse-value-col">
-                {row.t === 's' ? formatWcaResult(row.v, row.e, 'single') : ''}
+                {row.t === 's' ? <ResultMedia wcaId={row.p} compId={row.c} eventId={row.e} attempts={row.a} value={row.v} kind="single" /> : ''}
               </td>
               <td className="wse-value-col">
-                {row.t === 'a' ? formatWcaResult(row.v, row.e, 'average') : ''}
+                {row.t === 'a' ? <ResultMedia wcaId={row.p} compId={row.c} eventId={row.e} attempts={row.a} value={row.v} kind="average" /> : ''}
               </td>
               <td className="wse-name-col">
                 <ResultPerson id={row.p} name={row.pn} isZh={isZh} country={country}/>
@@ -117,7 +117,7 @@ export function WcaRecordRowsTable({
                 {compactDate && <small className="records-compact-date">{formatDateRangeIso(row.d, row.de ?? row.d)}</small>}
               </td>
               <td className="wse-detail-cell records-extra-column">{formatDateRangeIso(row.d, row.de ?? row.d)}</td>
-              <AttemptCells attempts={row.a} eventId={row.e} count={attemptCols} />
+              <AttemptCells source={{ wcaId: row.p, compId: row.c }} attempts={row.a} eventId={row.e} count={attemptCols} />
             </tr>
           );
         })}

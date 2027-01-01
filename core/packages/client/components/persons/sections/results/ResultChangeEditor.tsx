@@ -163,6 +163,8 @@ function fieldLabel(field: string): string {
     case 'pos': return tr({ zh: '名次', en: 'Place' });
     case 'attempts': return tr({ zh: '各次', en: 'Attempts' });
     case 'attempt_penalties': return tr({ zh: '尝试罚时', en: 'Attempt penalties' });
+    case 'average_video': return tr({ zh: '平均视频', en: 'Average video' });
+    case 'attempt_video_additions':
     case 'attempt_videos': return tr({ zh: '尝试视频', en: 'Attempt videos' });
     default: return field;
   }

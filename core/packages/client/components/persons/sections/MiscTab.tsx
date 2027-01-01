@@ -117,31 +117,24 @@ function PeerStatistics({ wcaId, isZh }: { wcaId: string; isZh: boolean }) {
         {!misc ? loading
           : (
             <div className="wp-streaks">
-              {([
-                { key: 'current', label: { zh: '当前', en: 'Current' }, rows: misc.recordStreak.current },
-                { key: 'longest', label: { zh: '最长', en: 'Longest' }, rows: misc.recordStreak.longest },
-              ] as const).map(group => (
-                <div key={group.key} className="wp-streak-group">
-                  <div className="wp-streak-heading">
-                    <strong>{tr(group.label)}</strong>
-                    <span>{group.rows.length}</span>
-                  </div>
-                  {group.rows.length === 0 ? (
-                    <div className="wp-empty">{tr({ zh: '暂无连续记录', en: 'No active streak' })}</div>
-                  ) : (
-                    <ol className="wp-streak-list">
-                      {group.rows.map(comp => (
-                        <li key={`${group.key}-${comp.compId}`}>
-                          <Link href={`/wca/comp/${encodeURIComponent(comp.compId)}`} prefetch={false}>
-                            <CompCell compId={comp.compId} compName={comp.name} isZh={isZh} date={comp.date} />
-                          </Link>
-                          {comp.date && <span className="wp-streak-date">{comp.date.slice(0, 10)}</span>}
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                </div>
-              ))}
+              <div className="wp-streak-heading">
+                <strong>{t('最长', 'Longest')}</strong>
+                <span>{misc.recordStreak.longest.length}</span>
+              </div>
+              {misc.recordStreak.longest.length === 0 ? (
+                <div className="wp-empty">{t('暂无数据', 'No data')}</div>
+              ) : (
+                <ol className="wp-streak-list">
+                  {misc.recordStreak.longest.map(comp => (
+                    <li key={comp.compId}>
+                      <Link href={`/wca/comp/${encodeURIComponent(comp.compId)}`} prefetch={false}>
+                        <CompCell compId={comp.compId} compName={comp.name} isZh={isZh} date={comp.date} />
+                      </Link>
+                      {comp.date && <span className="wp-streak-date">{comp.date.slice(0, 10)}</span>}
+                    </li>
+                  ))}
+                </ol>
+              )}
             </div>
           )}
       </section>

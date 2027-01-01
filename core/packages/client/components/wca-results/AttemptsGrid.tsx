@@ -1,8 +1,9 @@
 'use client';
 // 详细成绩「各次成绩」的只读网格展示 —— 与选手页 AttemptsList / recon 同场表同构(共用 attempts-grid.css):
-// 每把右对齐 + ao5 去尾括号 CSS 占位 + 跨行同列小数点对齐。纯展示无交互;
-// 需要「点跳复盘 / 管理员行内编辑」用 AttemptsList,这里只要样式一致的静态版本。
+// 每把右对齐 + ao5 去尾括号 CSS 占位 + 跨行同列小数点对齐。榜单有成绩来源时使用统一菜单。
 
+import { ResultMedia } from './ResultMedia';
+import type { Score } from '@/lib/wca-result-media';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { isAo5Bracketed, trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
 import './attempts-grid.css';
@@ -35,14 +36,16 @@ export function AttemptHeaderCells({ count = 5 }: { count?: number }) {
 }
 
 // 数据:每把一个 <td>(列内居中;ao5 去尾那把显括号,其余等宽透明括号占位)。放进 tbody 每行的 <tr>。
-export function AttemptCells({ attempts, eventId, count }: { attempts: number[] | null | undefined; eventId: string; count?: number }) {
+export function AttemptCells({ attempts, eventId, count, source }: { source?: Pick<Score, "wcaId" | "compId" | "round">; attempts: number[] | null | undefined; eventId: string; count?: number }) {
   const arr = trimEmptyAttempts(attempts ?? []);
   const n = Math.max(0, Math.min(5, count ?? arr.length));
   return <>{Array.from({ length: n }, (_, i) => {
     const a = arr[i] ?? 0;
     return (
       <td key={i} className={`wse-attempts-col wse-att-td${isAo5Bracketed(arr, i) ? ' is-trimmed' : ''}`}>
-        {a !== 0 ? formatWcaResult(a, eventId, 'single', { failure: 'dnf' }) : ''}
+        {a !== 0 && <ResultMedia {...source} eventId={eventId} attempts={arr} value={a} attempt={i + 1}>
+          {formatWcaResult(a, eventId, 'single', { failure: 'dnf' })}
+        </ResultMedia>}
       </td>
     );
   })}</>;

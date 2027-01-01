@@ -17,7 +17,7 @@ export interface BarRaceRow {
   iso2: string | null;
   country?: string | null;
   value: number;          // 真实值(决定条长)
-  valueLabel: string;     // 行尾显示文案
+  valueLabel: ReactNode;     // 行尾显示文案
   rankLabel: ReactNode;   // 名次显示(slot 由数组顺序定,这里只管文字)
   label?: ReactNode;      // 自定义身份展示,如奖牌榜复用选手徽标 + 国旗 + 姓名
   trailing?: ReactNode;   // 行尾附加件(wr_metric 的比赛链接;SOR 无)

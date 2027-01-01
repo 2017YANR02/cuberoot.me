@@ -22,7 +22,7 @@ import { Flag } from '@/components/Flag';
 import { useFlagData } from '@/hooks/useFlagData';
 import { compLinkProps } from '@/lib/comp-link';
 import { eventDisplayName } from '@/lib/wca-events';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { apiUrl } from '@/lib/api-base';
 import '../_wca_stats_extra.css';
 import { tr } from '@/i18n/tr';
@@ -110,7 +110,7 @@ function GrandSlamPageInner() {
             onSelect={v => setParam('event', v)}
             isZh={isZh}
             allowAll
-            allLabel={tr({ zh: '全部项目', en: 'All events' })}
+            allLabel={tr({ zh: '全项目', en: 'All events' })}
           />
         </div>
         <div className="wse-filter">
@@ -175,8 +175,8 @@ function GrandSlamPageInner() {
                       <PersonLink flag={<>{r.iso2 && <Flag iso2={r.iso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}{' '}</>} wcaId={r.wcaId} name={r.name} isZh={isZh} />
                     </td>
                     <td><EventIcon event={r.eventId} />{' '}{eventDisplayName(r.eventId, isZh)}</td>
-                    <td className="wse-value-col">{r.single != null ? formatWcaResult(r.single, r.eventId, 'single') : '—'}</td>
-                    <td className="wse-value-col">{r.average != null ? formatWcaResult(r.average, r.eventId, 'average') : '—'}</td>
+                    <td className="wse-value-col">{r.single != null ? <ResultMedia wcaId={r.wcaId} eventId={r.eventId} value={r.single} kind="single" /> : '—'}</td>
+                    <td className="wse-value-col">{r.average != null ? <ResultMedia wcaId={r.wcaId} eventId={r.eventId} value={r.average} kind="average" /> : '—'}</td>
                     <td>{r.hasWr ? <RecordBadge record="WR" /> : ''}</td>
                     <td className="wse-detail-cell">{champCell(r.worldChamp, isZh)}</td>
                     <td className="wse-detail-cell">{champCell(r.continentalChamp, isZh)}</td>

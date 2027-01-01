@@ -11,7 +11,7 @@ import { apiUrl } from '@/lib/api-base';
 import { countryName } from '@/lib/country-name';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { eventDisplayName } from '@/lib/wca-events';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import AppLink from '@/components/AppLink';
 import { EventIcon } from '@/components/EventIcon';
 import { Flag } from '@/components/Flag';
@@ -204,7 +204,7 @@ function KinchPageInner() {
                     <td className="wse-value-col">
                       {row.value == null
                         ? '—'
-                        : formatWcaResult(row.value, row.eventId, row.type)}
+                        : <ResultMedia wcaId={wcaId} eventId={row.eventId} value={row.value} kind={row.type} />}
                       {row.value != null && (
                         <span className="kinch-result-type">
                           {row.type === 'single'

@@ -20,7 +20,8 @@ import { compFlagIso2 } from '@/lib/country-flags';
 import { localizeCompName } from '@/lib/comp-localize';
 import { wcaPersonUrl } from '@/lib/recon-utils';
 import { compLinkProps } from '@/lib/comp-link';
-import { formatWcaResult, type ResultKind } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
+import type { ResultKind } from '@/lib/wca-format-result';
 import { axisFor, tickLabel, type Metric } from '@/lib/top10-axis';
 import { statsUrl } from '@/lib/stats-base';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
@@ -534,7 +535,7 @@ export default function Top10HistoryPage({
               iso2: person?.iso2 ?? null,
               country: person?.country,
               value: row.v,
-              valueLabel: formatWcaResult(row.v, eventId, fmtKind),
+              valueLabel: <ResultMedia wcaId={row.pid} compId={row.c} value={row.v} eventId={eventId} kind={fmtKind} />,
               rankLabel: top10.findIndex(item => item.v === row.v) + 1,
               trailing: (
                 <Link

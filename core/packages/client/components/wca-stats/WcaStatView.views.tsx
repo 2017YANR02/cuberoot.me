@@ -20,7 +20,9 @@ import { RECORD_BADGE_CONTINENT } from '@/components/ContinentIcon';
 import { RegionPicker } from '@/components/RegionPicker/RegionPicker';
 import { CompactSelect } from '@/components/CompactSelect';
 import { DailyActivityChart } from '@/components/DailyActivityChart';
-import { countryToIso2 } from '@/lib/country-flags';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
+import { parseHumanResult } from '@/lib/result-watch-api';
+import { countryToIso2, extractWcaId, extractCompId } from '@/lib/country-flags';
 import { Flag } from '@/components/Flag';
 import { EVENT_NAME_TO_ID } from '@/lib/event-constants';
 import dynamic from 'next/dynamic';
@@ -134,7 +136,7 @@ export function RecordSectionsView({ header, sections, query, onChange, isZh }: 
         clearable={false}
       />)}
     </div>
-    <StatsTable header={header} rows={section.rows} searchTerm="" isZh={isZh} />
+    <StatsTable sectionTitle={section.title} header={header} rows={section.rows} searchTerm="" isZh={isZh} />
   </>;
 }
 
@@ -143,7 +145,23 @@ export function RecordSectionsView({ header, sections, query, onChange, isZh }: 
 const INITIAL_ROWS = 24;
 const PAGE_SIZE = 300;
 
-export function StatsTable({ header, rows, searchTerm, isZh, searchColumnKey, hiddenColumnKeys = [] }: {
+// Only ordinary single/average columns identify a solve. Derived metrics (AoN, ratios,
+// improvements, etc.) can also look like times and must never inherit these links.
+function scoreCell(header: StatHeader[], row: unknown[], column: string, cell: unknown, content: React.ReactNode, section?: string) {
+  if (!['single', 'average', 'result'].includes(column)) return content;
+  const field = (key: string) => String(row[header.findIndex(h => h.key === key)] ?? '');
+  const kind = column === 'result' ? (field('type') || section?.split(' - ').at(-1))?.toLowerCase() : column;
+  if (kind !== 'single' && kind !== 'average') return content;
+  const eventId = EVENT_NAME_TO_ID[field('event')] || eventIdFromSectionTitle(section ?? '');
+  const wcaId = extractWcaId(field('person') || field('name'));
+  if (!eventId || !wcaId) return content;
+  const compId = extractCompId(field('competition') || field('podium'));
+  const value = parseHumanResult(String(cell).replaceAll('**', ''), eventId, kind);
+  return value && value > 0 ? <ResultMedia wcaId={wcaId} compId={compId} eventId={eventId} kind={kind} value={value}>{content}</ResultMedia> : content;
+}
+
+export function StatsTable({ header, rows, searchTerm, isZh, searchColumnKey, hiddenColumnKeys = [], sectionTitle }: {
+  sectionTitle?: string;
   header: StatHeader[];
   rows: unknown[][];
   searchTerm: string;
@@ -195,7 +213,7 @@ export function StatsTable({ header, rows, searchTerm, isZh, searchColumnKey, hi
                 return (
                   <td key={j} style={{ textAlign: header[j]?.align }}>
                     {flagIso2 && <Flag iso2={flagIso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}
-                    {renderCell(cell, colKey, isZh, rowPersonCountry(row, header, colKey))}
+                    {scoreCell(header, row, colKey, cell, renderCell(cell, colKey, isZh, rowPersonCountry(row, header, colKey)), sectionTitle)}
                   </td>
                 );
               })}
@@ -395,7 +413,7 @@ export function SectionsView({ leadingControls, header, sections, searchTerm, is
               </MoreToggle></h3>
             )}
             {(!isCollapsed || hideTitle) && (
-              <StatsTable header={header} rows={section.rows} searchTerm={searchTerm} isZh={isZh} />
+              <StatsTable sectionTitle={section.title} header={header} rows={section.rows} searchTerm={searchTerm} isZh={isZh} />
             )}
           </div>
         );

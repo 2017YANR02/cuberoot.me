@@ -23,7 +23,7 @@ import { countryToIso2 } from '@/lib/country-flags';
 import { countryName } from '@/lib/country-name';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { eventDisplayName } from '@/lib/wca-events';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { statsUrl } from '@/lib/stats-base';
 import { Menu, X as XIcon, HelpCircle } from '@app-foundation/icons/lucide';
 import { LineChart, type Series } from './_components/charts';
@@ -866,7 +866,7 @@ function RegionalSection({ eventSummaries, isZh }: { eventSummaries: any[]; isZh
                   return (
                     <tr key={i}>
                       <td>{w.date}</td>
-                      <td className="pred-num"><strong>{formatWcaResult(w.value, '333', 'single')}</strong></td>
+                      <td className="pred-num"><strong><ResultMedia wcaId={w.person_id} eventId={'333'} value={w.value} /></strong></td>
                       <td>{displayCuberName(w.person_name, isZh)}</td>
                       <td>
                         <Flag iso2={w.country_id} spanClassName="country-flag" imgClassName="country-flag-ct" />{' '}

@@ -4,6 +4,7 @@
 //   无官方平均(effAvg===0,如 head-to-head 决赛、Bo-N 等 WCA 不记平均的轮次)且有效解数≥5
 //     → 显示 cstimer 式非官方 AoN,右上角标「非官方」。FMC / MBLD 编码特殊,不参与。
 
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { unofficialAoN } from '@/lib/unofficial-average';
@@ -13,8 +14,9 @@ import { AvgDec } from '@/components/wca-results/AvgDec';
 import type { KeatonedInfo } from '@/lib/record-tag';
 
 export function AverageValueCell({
-  effAvg, attempts, eventId, averageRecord, averageRank, oldValues, note, decimalAlign, averageKeatoned, personCountry,
+  wcaId, compId, round, effAvg, attempts, eventId, averageRecord, averageRank, oldValues, note, decimalAlign, averageKeatoned, personCountry,
 }: {
+  wcaId: string; compId: string; round: string;
   effAvg: number;
   attempts: number[];
   eventId: string;
@@ -42,7 +44,9 @@ export function AverageValueCell({
   // 满 5 把复盘轮才会带小数点对齐(平均值为普通计时值,非 unofficial / MBLD)。变更链(旧值划线)
   // 极罕见于此类轮 → 该模式下略过 ResultChangeChain,保 .wp-avg-cell 两列网格结构不破。
   if (decimalAlign && !unof) {
-    return <AvgDec text={formatWcaResult(effAvg, eventId, 'average')} badge={badge} variant="main" />;
+    return <ResultMedia wcaId={wcaId} compId={compId} round={round} attempts={attempts} value={effAvg} eventId={eventId} kind="average">
+      <AvgDec text={formatWcaResult(effAvg, eventId, 'average')} badge={badge} variant="main" />
+    </ResultMedia>;
   }
 
   if (unof) {
@@ -65,7 +69,7 @@ export function AverageValueCell({
   return (
     <span className="record-num-cell">
       <ResultChangeChain oldValues={oldValues} eventId={eventId} kind="average" note={note} />
-      {formatWcaResult(effAvg, eventId, 'average')}
+      <ResultMedia wcaId={wcaId} compId={compId} round={round} attempts={attempts} value={effAvg} eventId={eventId} kind="average" />
       {badge}
     </span>
   );

@@ -31,7 +31,8 @@ import {
   type WcaTeacher,
 } from '@/lib/wca-teachers-api';
 import { eventDisplayName } from '@/lib/wca-events';
-import { formatWcaResult, type ResultKind } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
+import type { ResultKind } from '@/lib/wca-format-result';
 
 const TeacherSignatureEditor = dynamic(() => import('@/components/account/TeacherSignatureEditor'));
 
@@ -419,12 +420,12 @@ export default function PersonStudents({ teacherWcaId, teacherCountryIso2, isZh,
                   <>
                     <td className="wp-cell-student-result">
                       {student.singleValue !== null && student.singleValue > 0
-                        ? formatWcaResult(student.singleValue, selectedEventId, 'single')
+                        ? <ResultMedia wcaId={student.wcaId} eventId={selectedEventId} value={student.singleValue} kind="single" />
                         : '—'}
                     </td>
                     <td className="wp-cell-student-result">
                       {student.averageValue !== null && student.averageValue > 0
-                        ? formatWcaResult(student.averageValue, selectedEventId, 'average')
+                        ? <ResultMedia wcaId={student.wcaId} eventId={selectedEventId} value={student.averageValue} kind="average" />
                         : '—'}
                     </td>
                   </>

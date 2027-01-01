@@ -16,6 +16,7 @@ const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
 // 「动态分布」可视化 —— 重引擎(canvas + zustand),只在该子 tab 激活时按需加载。
 const DistributionViz = dynamic(() => import('@/components/distribution-viz/DistributionViz'), { ssr: false });
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { localizeCompName } from '@/lib/comp-localize';
 import { formatDateRangeIso } from '@/lib/wca-date';
@@ -523,7 +524,7 @@ const EventRoundsList = memo(function EventRoundsList({
           {mbld || singleMetricMode === 'singles' ? (
             <span className="record-num-cell">
               <ResultChangeChain oldValues={oldBest} eventId={eventId} kind="single" note={chain?.[chain.length - 1]?.note} />
-              {formatWcaResult(effBest, eventId, 'single')}
+              <ResultMedia wcaId={wcaId} compId={r.competition_id} round={r.round_type_id} eventId={eventId} attempts={effAttempts} value={effBest} />
               {singleKeatoned
                 ? <RecordBadge record={singleRecord} iso2={personCountry} keatoned={singleKeatoned} keatonedEventId={eventId} variant="inline" />
                 : singleRecord
@@ -546,7 +547,7 @@ const EventRoundsList = memo(function EventRoundsList({
             formatMetricValue(metricValues.average.get(rowKey), eventId, averageMetricMode)
           ) : roundAvg ? (
             <span className="wp-avg-cell">
-              <AverageValueCell
+              <AverageValueCell wcaId={wcaId} compId={r.competition_id} round={r.round_type_id}
                 effAvg={effAvg}
                 attempts={effAttempts}
                 eventId={eventId}
@@ -562,7 +563,7 @@ const EventRoundsList = memo(function EventRoundsList({
               <AvgDec text={roundAvg.tps.toFixed(2)} variant="sub" />
             </span>
           ) : (
-            <AverageValueCell
+            <AverageValueCell wcaId={wcaId} compId={r.competition_id} round={r.round_type_id}
               effAvg={effAvg}
               attempts={effAttempts}
               eventId={eventId}
@@ -615,8 +616,7 @@ const EventRoundsList = memo(function EventRoundsList({
             onAddVideo={(index, url) =>
               recordAttemptVideos({
                 target: { wcaId, competitionId: r.competition_id, eventId, roundTypeId: r.round_type_id, resultId: r.id ?? null },
-                currentAttempts: effAttempts,
-                index, videoUrl: url, existingChain: chain, propose: !admin,
+                index, videoUrl: url,
               }).then(refreshChanges)
             }
             attemptRanks={showAttemptRanks ? (rank?.attemptRanks ?? null) : null}
