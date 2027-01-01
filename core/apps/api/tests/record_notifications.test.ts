@@ -76,7 +76,7 @@ describe('record notification ledger', () => {
   it('writes the entire first snapshot as already delivered, and later achievements as pending', async () => {
     mocks.tx.mockResolvedValueOnce([{ comp_id: record.compId }]);
     await observeRecordNotifications(record.compId, [record]);
-    expect(mocks.tx.mock.calls[2][1]).toEqual([recordNotificationKey(record), record.compId, record, true]);
+    expect(mocks.tx.mock.calls[2][1].slice(0, 4)).toEqual([recordNotificationKey(record), record.compId, record, true]);
     expect(mocks.notify).not.toHaveBeenCalled();
     mocks.tx.mockClear();
     await observeRecordNotifications(record.compId, [record]);

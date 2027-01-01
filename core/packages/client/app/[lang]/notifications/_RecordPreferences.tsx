@@ -1,6 +1,6 @@
 'use client';
 
-import { RECORD_NOTIFICATION_EVENTS, RECORD_NOTIFICATION_LEVELS, type RecordNotificationPreferences } from '@cuberoot/shared/record-notifications';
+import { RECORD_SUBSCRIPTION_EVENTS, RECORD_NOTIFICATION_LEVELS, type RecordNotificationPreferences } from '@cuberoot/shared/record-notifications';
 import AppLink from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
 import WcaEventMultiSelector from '@/components/WcaEventMultiSelector';
@@ -12,7 +12,7 @@ import { fetchRecordNotifySettings, saveRecordNotifySettings, type RecordNotifyS
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { useNotificationPreferences } from './_useNotificationPreferences';
 
-const EVENTS = new Set(RECORD_NOTIFICATION_EVENTS);
+const EVENTS = new Set(RECORD_SUBSCRIPTION_EVENTS);
 
 export default function RecordPreferences() {
   const t = useT();

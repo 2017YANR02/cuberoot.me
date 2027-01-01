@@ -5,15 +5,16 @@ import { ClearButton } from '@/components/ClearButton';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import { tr } from '@/i18n/tr';
 import { ALL_EVENT_IDS, CANCELLED_EVENT_IDS } from '@/lib/event-constants';
+import { TWIZZLE_NONWCA_APPEND } from '@/lib/non-wca-events';
 import './WcaEventMultiSelector.css';
 
 const EVENT_CATEGORIES = [
-  { key: 'speed', zh: '速拧', en: 'Speed', events: ['333', '222', '444', '555', '666', '777', '333oh', 'clock', 'minx', 'pyram', 'skewb', 'sq1'] },
+  { key: 'speed', zh: '速拧', en: 'Speed', events: ['333', '222', '444', '555', '666', '777', '333oh', 'clock', 'minx', 'pyram', 'skewb', 'sq1', 'fto'] },
   { key: 'cubic', zh: '正阶', en: 'Cubic', events: ['333', '222', '444', '555', '666', '777', '333oh'] },
   { key: 'sub25', zh: '二至五阶', en: '2-5', events: ['222', '333', '444', '555'] },
   { key: 'quiet', zh: '安静', en: 'Quiet', events: ['333bf', '333fm', '444bf', '555bf', '333mbf'] },
   { key: 'blind', zh: '盲拧', en: 'Blind', events: ['333bf', '444bf', '555bf', '333mbf'] },
-  { key: 'shape', zh: '异形', en: 'Other', events: ['clock', 'minx', 'pyram', 'skewb', 'sq1'] },
+  { key: 'shape', zh: '异形', en: 'Other', events: ['clock', 'minx', 'pyram', 'skewb', 'sq1', 'fto'] },
 ] as const;
 
 interface WcaEventMultiSelectorProps {
@@ -31,9 +32,10 @@ export default function WcaEventMultiSelector({
   onChange,
   isZh,
 }: WcaEventMultiSelectorProps) {
+  const appended = TWIZZLE_NONWCA_APPEND.filter(({ id }) => id === 'fto' && availableEvents.has(id) && !ALL_EVENT_IDS.includes(id));
   const activeEvents = ALL_EVENT_IDS.filter(
     (eventId) => availableEvents.has(eventId) && !CANCELLED_EVENT_IDS.has(eventId),
-  );
+  ).concat(appended.map(event => event.id));
   const cancelledEvents = ALL_EVENT_IDS.filter(
     (eventId) => availableEvents.has(eventId) && CANCELLED_EVENT_IDS.has(eventId),
   );
@@ -112,6 +114,7 @@ export default function WcaEventMultiSelector({
       <WcaEventSelector
         presentation={presentation}
         availableEvents={renderedEvents}
+        appendEvents={appended}
         selectedEvents={selectedEvents}
         onToggle={toggleEvent}
         isZh={isZh}

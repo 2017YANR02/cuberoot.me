@@ -5,6 +5,8 @@ export type RecordNotificationLevel = typeof RECORD_NOTIFICATION_LEVELS[number];
 export const RECORD_NOTIFICATION_EVENTS = WCA_EVENT_ORDER.filter(
   id => !['333ft', '333mbo', 'magic', 'mmagic'].includes(id),
 );
+// Live can publish records before the historical rankings include a new event.
+export const RECORD_SUBSCRIPTION_EVENTS = [...new Set([...RECORD_NOTIFICATION_EVENTS, 'fto'])];
 export interface RecordNotificationPreferences {
   worldTop10?: boolean;
   homeRecords?: boolean;
@@ -15,7 +17,7 @@ export interface RecordNotificationPreferences {
   regions: string[];
 }
 export function defaultRecordNotificationPreferences(): RecordNotificationPreferences {
-  return { worldTop10: false, homeRecords: false, levels: [], events: [...RECORD_NOTIFICATION_EVENTS], types: ['single', 'average'], regions: [] };
+  return { worldTop10: false, homeRecords: false, levels: [], events: [...RECORD_SUBSCRIPTION_EVENTS], types: ['single', 'average'], regions: [] };
 }
 
 /** Reject invalid settings rather than silently broadening a subscription. */
@@ -29,7 +31,7 @@ export function parseRecordNotificationPreferences(value: unknown): RecordNotifi
   const strings = (v: unknown, max: number): v is string[] => Array.isArray(v)
     && v.length <= max && v.every(item => typeof item === 'string') && new Set(v).size === v.length;
   if (!strings(input.levels, 4) || !input.levels.every(v => (RECORD_NOTIFICATION_LEVELS as readonly string[]).includes(v))
-    || !strings(input.events, 17) || !input.events.every(v => (RECORD_NOTIFICATION_EVENTS as readonly string[]).includes(v))
+    || !strings(input.events, RECORD_SUBSCRIPTION_EVENTS.length) || !input.events.every(v => RECORD_SUBSCRIPTION_EVENTS.includes(v))
     || !strings(input.types, 2) || !input.types.every(v => v === 'single' || v === 'average')
     || !strings(input.regions, 256) || !input.regions.every(v => /^[a-z]{2}$/.test(v) || ['AF', 'AS', 'EU', 'NA', 'OC', 'SA'].includes(v))) return null;
   return { worldTop10: input.worldTop10 === true, homeRecords: input.homeRecords === true,

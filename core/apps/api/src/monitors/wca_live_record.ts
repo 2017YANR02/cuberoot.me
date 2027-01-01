@@ -192,18 +192,18 @@ export async function pushFemaleRecords(firstRun: boolean): Promise<void> {
   }
 }
 
-async function runOnce(): Promise<void> {
+export async function pollLiveRecords(): Promise<void> {
   const firstRun = (await countPushed(MONITOR)) === 0;
   try { await pushFemaleRecords(firstRun); }
   catch (e) { console.warn('[wca-live-record] FWR/NWR push failed, will retry:', (e as Error).message); }
   const [legacy, website] = await Promise.all([queryRecentRecords(), websiteRecords().catch(() => null)]);
   if (!legacy && !website) return;
-  const records: RecentRecord[] = [...legacy ?? [], ...website ?? []];
-  // A one-time baseline for this new provider. A restart must not swallow new records.
-  const marker = 'website-live-v1';
-  if (website && !(await getPushedSet(MONITOR, [marker])).has(marker)) {
-    await markPushed(MONITOR, [marker, ...website.map(r => r.id)]);
-  }
+  // Legacy has no entry time. Only it needs a quiet first snapshot. For the
+  // website, retry missing round details without recording a fictitious send.
+  if (firstRun && legacy) await markPushed(MONITOR, legacy.map(r => r.id));
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  const recent = website?.filter(r => Date.parse(r.result.enteredAt ?? '') > cutoff) ?? [];
+  const records: RecentRecord[] = [...(firstRun ? [] : legacy ?? []), ...recent];
 
   // 过滤:tag 在 RECORD_TAGS 内;NR 且白名单非空时,只留白名单国家。
   const filtered = records.filter((r) => {
@@ -215,13 +215,6 @@ async function runOnce(): Promise<void> {
   });
 
   const ids = filtered.map((r) => r.id);
-
-  // 首跑静默吸收当前快照(对齐 Python is_first_run),不推送。
-  if (firstRun) {
-    await markPushed(MONITOR, ids);
-    console.log(`[wca-live-record] first run, silently absorbed ${ids.length} records`);
-    return;
-  }
 
   const pushed = await getPushedSet(MONITOR, ids);
   const fresh = filtered.filter((r) => !pushed.has(r.id));
@@ -270,5 +263,5 @@ async function runOnce(): Promise<void> {
 }
 
 export function startWcaLiveRecordMonitor(): void {
-  startPoller('wca-live-record', runOnce, POLL_INTERVAL_MS.wcaLiveRecord);
+  startPoller('wca-live-record', pollLiveRecords, POLL_INTERVAL_MS.wcaLiveRecord);
 }

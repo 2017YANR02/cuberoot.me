@@ -18,12 +18,26 @@ interface Subscriber {
   created_at: string; updated_at: string | null;
 }
 
-/** Source/tag changes must not turn the same achieved result into another notification. */
+/** The same result keeps one ledger row across sources and adjudications. */
 export function recordNotificationKey(record: Pick<InferredRecord, 'compId' | 'eventId' | 'roundId' | 'personWcaId' | 'personName' | 'type' | 'attemptResult'>): string {
   return createHash('sha256').update(JSON.stringify([
     record.compId, record.eventId, record.roundId, record.personWcaId || record.personName,
     record.type, record.attemptResult,
   ])).digest('hex');
+}
+
+// A WR merits its own alert even if this recipient already saw the provisional
+// result. Both the live monitor and the competition poller use the same key.
+function inboxKey(key: string, tag: string) {
+  return tag === 'WR' ? 'WR:' + key : key;
+}
+
+const continental = ['CR', ...Object.keys(CONTINENT_BY_RECORD)];
+function supersededTags(tag: string): string[] {
+  if (tag === 'WR') return ['PR', 'NR', 'FWR', 'NWR', ...continental];
+  if (continental.includes(tag)) return ['PR', 'NR'];
+  if (tag === 'NR' || tag === 'FWR' || tag === 'NWR') return ['PR'];
+  return [];
 }
 
 /** Reuses the competition prewarmer and its adjudicated records; never scrapes another feed. */
@@ -44,10 +58,16 @@ export async function observeRecordNotifications(compId: string, records: Inferr
       // The inbox still deduplicates both observations by the achievement key.
       const observationKey = performance ? createHash('sha256').update('top10:' + key).digest('hex') : key;
       const baseline = first.some(row => row.comp_id === compId || (performance && row.comp_id === performanceScope));
+      const lower = supersededTags(record.tag);
+      // Preserve the original observation time so an upgrade cannot reopen
+      // historical competitions or notify subscribers who joined afterwards.
+      const conflict = lower.length ? `DO UPDATE SET payload = EXCLUDED.payload, delivered = FALSE
+         WHERE record_notification_events.observed_at > NOW() - INTERVAL '24 hours'
+           AND record_notification_events.payload->>'tag' IN (${lower.map(() => '?').join(',')})` : 'DO NOTHING';
       await tx(
         `INSERT INTO record_notification_events (event_key, comp_id, payload, delivered)
-         VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-        [observationKey, compId, record, baseline],
+         VALUES (?, ?, ?, ?) ON CONFLICT (event_key) ${conflict}`,
+        [observationKey, compId, record, baseline, ...lower],
       );
     }
   });
@@ -94,7 +114,7 @@ export async function notifyLiveRecord(event: RecordEvent, personWcaId: string, 
   for (const user of await recordRecipients(await recordSubscribers(), record, new Date().toISOString())) {
     await notify({ recipients: [user.wca_id || `u${user.id}`], kind: 'wca_record', actorKey: '', actorName: '',
       title: event.comp_name_en || event.comp_name, excerpt: user.lang === 'zh' ? text.cn : user.lang === 'en' ? text.en : text.cn + '\n' + text.en,
-      dedupeKey: key, link: link.pathname + link.search });
+      dedupeKey: inboxKey(key, record.tag), link: link.pathname + link.search });
   }
 }
 
@@ -121,12 +141,14 @@ export async function deliverRecordNotifications(compId: string): Promise<void> 
         const excerpt = user.lang === 'zh' ? formatted.cn : user.lang === 'en' ? formatted.en : `${formatted.cn}\n${formatted.en}`;
         await notify({
           recipients: [user.wca_id || `u${user.id}`], kind: 'wca_record', actorKey: '', actorName: '',
-          title: record.compNameEn, excerpt, dedupeKey: record.tag === 'TOP10' ? recordNotificationKey(record) : item.event_key,
+          title: record.compNameEn, excerpt, dedupeKey: inboxKey(record.tag === 'TOP10' ? recordNotificationKey(record) : item.event_key, record.tag),
           link: destination.href,
         });
       }
     }
-    await query('UPDATE record_notification_events SET delivered = TRUE WHERE event_key = ?', [item.event_key]);
+    // A slower worker finishing a PR must not acknowledge a concurrent WR.
+    await query(`UPDATE record_notification_events SET delivered = TRUE WHERE event_key = ? AND payload->>'tag' = ?`,
+      [item.event_key, record.tag]);
   }
 }
 
