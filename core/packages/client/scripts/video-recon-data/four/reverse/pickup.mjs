@@ -3,13 +3,13 @@
  * exact order and timing back to the moving images. The search is blind. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile as execFileCallback } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
-const run = promisify(execFile);
+const execFile = promisify(execFileCallback);
 const read = f => fs.readFileSync(f, 'utf8').trim().split('\n');
 const digest = f => createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const save = (f, data) => fs.writeFileSync(f, data, { flag: 'wx' });
@@ -78,7 +78,7 @@ export async function fitPickup({ prefix, exe, shape, guide, field, rate, four, 
     const file = path.join(dir, 'tier' + tier);
     pool = pool.slice(0, 4096);
     save(file + '.in', pool.map(p => p.s).join('\n') + '\n');
-    await run(exe, ['table', shape, field, guide, file + '.in', file + '.out', String(hold)], { env });
+    await execFile(exe, ['table', shape, field, guide, file + '.in', file + '.out', String(hold)], { env });
     const scores = read(file + '.out');
     assert.equal(pool.length, scores.length);
     pool = scores.map((line, j) => {
@@ -99,7 +99,7 @@ export async function fitPickup({ prefix, exe, shape, guide, field, rate, four, 
   save(file, candidates.map((q, j) => [
     j, JSON.stringify(q.file), q.i, q.s, q.turns.length, ...q.turns,
   ].join(' ')).join('\n') + '\n');
-  const { stdout } = await run(exe, ['align', shape, field, guide, file, dir, String(hold)], { env });
+  const { stdout } = await execFile(exe, ['align', shape, field, guide, file, dir, String(hold)], { env });
   if (!stdout.trim()) return evidence;
   const ranking = stdout.trim().split('\n').map(line => {
     const [j, frames, table, mean, mass, fit] = line.split(' ').map(Number);

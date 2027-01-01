@@ -1,4 +1,4 @@
-import { CUBE_GATT_SERVICES, discoverCube } from './discovery';
+import { CUBE_GATT_SERVICES, discoverCube, SMART_CUBE_NAME_PREFIXES } from './discovery';
 import { LegacyCubeConnection, type LegacyCubeStatus } from './legacy-cube';
 import { GAN_V4_SERVICE_UUID } from '@cuberoot/shared/smart-cube/gan-v4';
 import { normalizeMac } from '@cuberoot/shared/timer/external/mac';
@@ -21,11 +21,6 @@ import type { BleDeviceRef, BleRequestOptions, BleTransport } from './transport'
 
 import { modelForDeviceName, type InstalledCubeModel } from './models';
 
-const SMART_CUBE_NAME_PREFIXES = [
-  'GAN', 'MG', 'AiCube', 'Gi',
-  'WCU_MY3', 'QY-QYSC', 'XMD-TornadoV4-i',
-  'Mi Smart Magic Cube', 'Hi-', 'GoCube', 'Rubik', 'MHC', 'MoYu', 'MY-',
-] as const;
 const SMART_CUBE_SCAN_TIMEOUT_MS = 8_000;
 const occupiedCubeIds = new Set<string>();
 

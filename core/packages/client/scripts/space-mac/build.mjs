@@ -29,8 +29,8 @@ const adapters = {
 const workers = {
   glass: join(game, 'space-shanghai-glass.worker.ts'),
   districts: join(game, 'space-shanghai-detail.worker.ts'),
-  puzzle: join(root, '../puzzle-render-core/src/engine/nxn/setup.worker.ts'),
-  background: join(root, '../app-ui/src/scenes/home-scene.worker.ts'),
+  puzzle: fileURLToPath(import.meta.resolve('@cuberoot/puzzle-render-core/engine/nxn/setup.worker')),
+  background: fileURLToPath(import.meta.resolve('@cuberoot/app-ui/home-scene.worker')),
 };
 const plugins = [
   {

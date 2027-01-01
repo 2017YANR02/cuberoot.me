@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ALG_CATALOG, type AlgCase } from '@cuberoot/shared';
+import { ALG_CATALOG } from '@cuberoot/shared/alg-catalog';
+import type { AlgCase } from '@cuberoot/shared/alg-types';
 import {
   casesForTimeAttackScope,
   newerTimeAttackOrder,

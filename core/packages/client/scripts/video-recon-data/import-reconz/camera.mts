@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {strict as assert} from 'node:assert';
 import {createHash} from 'node:crypto';
 import {checkReconCompletion, normalizeReconSolution} from '@cuberoot/shared/recon-completion';
-import type {ReconSolve} from '@cuberoot/shared';
+import type {ReconSolve} from '@cuberoot/shared/types';
 import {computeAllStats} from '../../../lib/recon-stats.ts';
 
 const root=process.argv[2];

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { findPackageJSON } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import {
   classifySmartCubeDriver,
@@ -11,7 +12,9 @@ import type {
 
 describe('classifySmartCubeDriver', () => {
   it('routes all shared GAN generations through the relay and tracks new shared protocols', () => {
-    const shared = JSON.parse(readFileSync(new URL('../../../packages/shared/package.json', import.meta.url), 'utf8'));
+    const manifest = findPackageJSON('@cuberoot/shared', import.meta.url);
+    if (!manifest) throw new Error('Missing shared package manifest');
+    const shared = JSON.parse(readFileSync(manifest, 'utf8'));
     const generations = Object.keys(shared.exports).filter(key => /^\.\/smart-cube\/gan-v\d+$/.test(key)).sort();
     const devices = new Map([
       ['./smart-cube/gan-v1', 'GAN356i_1234'],

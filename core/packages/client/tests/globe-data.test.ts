@@ -8,7 +8,8 @@ const api = vi.hoisted(() => ({
   fetchAllPastCompsJson: vi.fn(), fetchCompetitions: vi.fn(),
   fetchCompetitionDetail: vi.fn(), fetchPersonByWcaId: vi.fn(),
 }));
-vi.mock('@cuberoot/shared', () => api);
+vi.mock('@cuberoot/shared/wca-search', () => api);
+vi.mock('@cuberoot/shared/wca-competition-data', () => api);
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 const comp = (id: string) => ({ id, name: id, start_date: '2026-10-01', latitude_degrees: 35, longitude_degrees: 122 });

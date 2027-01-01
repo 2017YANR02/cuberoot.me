@@ -21,6 +21,436 @@
   },
   "manualContracts": [
     {
+      "id": "round-hands-cli",
+      "from": "packages/client/scripts/round-hands",
+      "to": "ffmpeg, ffprobe",
+      "phase": "subprocess-native",
+      "mechanism": "Local CLI subprocesses with argument arrays, scoped by script, invocation method and count.",
+      "owner": "client tooling",
+      "rationale": "Render hand animation frames and mux the exported film.",
+      "replacement": "Keep these tools outside the browser bundle and server request path. Remove their contracts when the scripts retire.",
+      "subprocessCalls": [
+        {
+          "file": "packages/client/scripts/round-hands/render.mjs",
+          "mechanism": "execFileSync",
+          "target": "ffmpeg",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/round-hands/render.mjs",
+          "mechanism": "execFileSync",
+          "target": "ffprobe",
+          "count": 1
+        }
+      ],
+      "evidence": [
+        {
+          "file": "core/packages/client/scripts/round-hands/render.mjs",
+          "contains": "execFileSync"
+        }
+      ]
+    },
+    {
+      "id": "space-mac-cli",
+      "from": "packages/client/scripts/space-mac",
+      "to": "python3",
+      "phase": "subprocess-native",
+      "mechanism": "Local CLI subprocesses with argument arrays, scoped by script, invocation method and count.",
+      "owner": "client tooling",
+      "rationale": "Prepare the local world assets for the macOS space viewer.",
+      "replacement": "Keep these tools outside the browser bundle and server request path. Remove their contracts when the scripts retire.",
+      "subprocessCalls": [
+        {
+          "file": "packages/client/scripts/space-mac/world.mjs",
+          "mechanism": "execFileSync",
+          "target": "python3",
+          "count": 1
+        }
+      ],
+      "evidence": [
+        {
+          "file": "core/packages/client/scripts/space-mac/world.mjs",
+          "contains": "execFileSync"
+        }
+      ]
+    },
+    {
+      "id": "video-review-import-cli",
+      "from": "packages/client/scripts/video-recon-data",
+      "to": "mysql",
+      "phase": "subprocess-native",
+      "mechanism": "Local CLI subprocesses with argument arrays, scoped by script, invocation method and count.",
+      "owner": "client tooling",
+      "rationale": "Match local reconstructions against published solve metadata using the MySQL CLI.",
+      "replacement": "Keep these tools outside the browser bundle and server request path. Remove their contracts when the scripts retire.",
+      "subprocessCalls": [
+        {
+          "file": "packages/client/scripts/video-recon-data/import-reconz/match.mts",
+          "mechanism": "execFileSync",
+          "target": "mysql",
+          "count": 1
+        }
+      ],
+      "evidence": [
+        {
+          "file": "core/packages/client/scripts/video-recon-data/import-reconz/match.mts",
+          "contains": "execFileSync"
+        }
+      ]
+    },
+    {
+      "id": "video-review-build-cli",
+      "from": "packages/client/scripts/video-recon-data",
+      "to": "./configure, cargo, curl, emcc, make, rustc, tar, zip",
+      "phase": "subprocess-native",
+      "mechanism": "Local CLI subprocesses with argument arrays, scoped by script, invocation method and count.",
+      "owner": "client tooling",
+      "rationale": "Build the native and WebAssembly readers and package their codec dependencies with Rust and Emscripten.",
+      "replacement": "Keep these tools outside the browser bundle and server request path. Remove their contracts when the scripts retire.",
+      "subprocessCalls": [
+        {
+          "file": "packages/client/scripts/video-recon-data/build-native.mjs",
+          "mechanism": "execFileSync",
+          "target": "cargo",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/four/build-sparse.mjs",
+          "mechanism": "execFileSync",
+          "target": "rustc",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/locator-simd-build.mts",
+          "mechanism": "execFileSync",
+          "target": "rustc",
+          "count": 2
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/nxn/build-web.mjs",
+          "mechanism": "execFileSync",
+          "target": "curl",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/nxn/dis/build.mjs",
+          "mechanism": "execFileSync",
+          "target": "<dynamic>",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/nxn/dis/build.mjs",
+          "mechanism": "execFileSync",
+          "target": "emcc",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/nxn/jpeg/build.mjs",
+          "mechanism": "execFileSync",
+          "target": "<dynamic>",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/nxn/jpeg/build.mjs",
+          "mechanism": "execFileSync",
+          "target": "emcc",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
+          "mechanism": "execFileSync",
+          "target": "./configure",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
+          "mechanism": "execFileSync",
+          "target": "curl",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
+          "mechanism": "execFileSync",
+          "target": "emcc",
+          "count": 2
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
+          "mechanism": "execFileSync",
+          "target": "make",
+          "count": 2
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
+          "mechanism": "execFileSync",
+          "target": "tar",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
+          "mechanism": "execFileSync",
+          "target": "zip",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/wasm-build.mjs",
+          "mechanism": "execFileSync",
+          "target": "cargo",
+          "count": 1
+        }
+      ],
+      "evidence": [
+        {
+          "file": "core/packages/client/scripts/video-recon-data/build-native.mjs",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/four/build-sparse.mjs",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/locator-simd-build.mts",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/nxn/build-web.mjs",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/nxn/dis/build.mjs",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/nxn/jpeg/build.mjs",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/wasm-build.mjs",
+          "contains": "execFileSync"
+        }
+      ]
+    },
+    {
+      "id": "video-review-workers-cli",
+      "from": "packages/client/scripts/video-recon-data",
+      "to": "Local benchmark and review worker executables",
+      "phase": "subprocess-native",
+      "mechanism": "Local CLI subprocesses with argument arrays, scoped by script, invocation method and count.",
+      "owner": "client tooling",
+      "rationale": "Run the benchmark worker, tool version probes and the local parallel review queue.",
+      "replacement": "Keep these tools outside the browser bundle and server request path. Remove their contracts when the scripts retire.",
+      "subprocessCalls": [
+        {
+          "file": "packages/client/scripts/video-recon-data/benchmark-multi.mts",
+          "mechanism": "execFileSync",
+          "target": "<dynamic>",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/benchmark-multi.mts",
+          "mechanism": "fork",
+          "target": "<dynamic>",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/four/reverse/pickup.mjs",
+          "mechanism": "execFile",
+          "target": "<dynamic>",
+          "count": 2
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/nxn/parallel.mts",
+          "mechanism": "spawn",
+          "target": "<dynamic>",
+          "count": 1
+        }
+      ],
+      "evidence": [
+        {
+          "file": "core/packages/client/scripts/video-recon-data/benchmark-multi.mts",
+          "contains": "fork"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/four/reverse/pickup.mjs",
+          "contains": "promisify(execFileCallback)"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/nxn/parallel.mts",
+          "contains": "spawn"
+        }
+      ]
+    },
+    {
+      "id": "video-review-frames-cli",
+      "from": "packages/client/scripts/video-recon-data",
+      "to": "ffmpeg, ffprobe",
+      "phase": "subprocess-native",
+      "mechanism": "Local CLI subprocesses with argument arrays, scoped by script, invocation method and count.",
+      "owner": "client tooling",
+      "rationale": "Read video timestamps and decode or encode frames for review, calibration and evaluation.",
+      "replacement": "Keep these tools outside the browser bundle and server request path. Remove their contracts when the scripts retire.",
+      "subprocessCalls": [
+        {
+          "file": "packages/client/scripts/video-recon-data/benchmark-multi-pixels.mts",
+          "mechanism": "execFileSync",
+          "target": "ffprobe",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/benchmark-multi-pixels.mts",
+          "mechanism": "spawn",
+          "target": "ffmpeg",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/benchmark-multi-test.mts",
+          "mechanism": "execFileSync",
+          "target": "ffmpeg",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/color-fit.mts",
+          "mechanism": "execFileSync",
+          "target": "ffmpeg",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/color-fit.mts",
+          "mechanism": "spawn",
+          "target": "ffmpeg",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/fast-render.mts",
+          "mechanism": "execFileSync",
+          "target": "<dynamic>",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/fast-render.mts",
+          "mechanism": "execFileSync",
+          "target": "ffprobe",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/fast-render.mts",
+          "mechanism": "spawn",
+          "target": "ffmpeg",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/four/observe.mjs",
+          "mechanism": "execFileSync",
+          "target": "ffmpeg",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/four/observe.mjs",
+          "mechanism": "execFileSync",
+          "target": "ffprobe",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/four/reader.mjs",
+          "mechanism": "execFileSync",
+          "target": "ffmpeg",
+          "count": 2
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/four/reader.mjs",
+          "mechanism": "execFileSync",
+          "target": "ffprobe",
+          "count": 3
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/fto-pose-evaluate.mts",
+          "mechanism": "execFileSync",
+          "target": "ffmpeg",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/fto-pose-evaluate.mts",
+          "mechanism": "execFileSync",
+          "target": "ffprobe",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/fto-tracker-evaluate.mts",
+          "mechanism": "execFileSync",
+          "target": "ffprobe",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/locator-sweep.mts",
+          "mechanism": "execFileSync",
+          "target": "ffmpeg",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/locator-trajectory-evaluate.mts",
+          "mechanism": "execFileSync",
+          "target": "ffprobe",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/locator-views.mts",
+          "mechanism": "execFileSync",
+          "target": "ffmpeg",
+          "count": 1
+        }
+      ],
+      "evidence": [
+        {
+          "file": "core/packages/client/scripts/video-recon-data/benchmark-multi-pixels.mts",
+          "contains": "spawn"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/benchmark-multi-test.mts",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/color-fit.mts",
+          "contains": "spawn"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/fast-render.mts",
+          "contains": "spawn"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/four/observe.mjs",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/four/reader.mjs",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/fto-pose-evaluate.mts",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/fto-tracker-evaluate.mts",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/locator-sweep.mts",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/locator-trajectory-evaluate.mts",
+          "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/locator-views.mts",
+          "contains": "execFileSync"
+        }
+      ]
+    },
+    {
       "id": "fto-source-pdf",
       "from": "packages/client/scripts/fto-sources/pdf.ts",
       "to": "pdftotext, pdftoppm",
@@ -1593,15 +2023,6 @@
       "target": "shared"
     },
     {
-      "file": "packages/client/app/[lang]/recon/[id]/alt/[altIdx]/ReconAltViewClient.tsx",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
       "file": "packages/client/app/[lang]/recon/[id]/alt/AltSubmitForm.tsx",
       "importKind": "type-only",
       "mechanism": "static-import",
@@ -1954,15 +2375,6 @@
     },
     {
       "file": "packages/client/lib/recon-attempt-lookup.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/recon-cache.ts",
       "importKind": "type-only",
       "mechanism": "static-import",
       "sourceKind": "runtime",
@@ -2334,15 +2746,6 @@
     },
     {
       "file": "packages/client/tests/alg-thumb-render-plan.test.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "test",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/tests/alg-time-attack-order.test.ts",
       "importKind": "type-only",
       "mechanism": "static-import",
       "sourceKind": "test",

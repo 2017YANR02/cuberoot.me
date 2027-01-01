@@ -1,4 +1,4 @@
-import type { ReconSolve } from '@cuberoot/shared';
+import type { ReconSolve } from '@cuberoot/shared/types';
 import { getReconScramble } from '@cuberoot/shared/recon-completion';
 import { localizeCompName } from '@/lib/comp-localize';
 import { displayCuberName } from '@/lib/cuber-name-display';

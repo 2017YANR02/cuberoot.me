@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  fetchAllPastCompsJson, fetchCompetitionDetail, fetchCompetitions, fetchPersonByWcaId,
-  type WcaPerson, type PastCompRecord, type WcaCompDetail,
-} from '@cuberoot/shared';
+  fetchCompetitionDetail, fetchCompetitions, fetchPersonByWcaId,
+  type WcaCompDetail,
+} from '@cuberoot/shared/wca-search';
+import { fetchAllPastCompsJson, type PastCompRecord } from '@cuberoot/shared/wca-competition-data';
+import type { WcaPerson } from '@cuberoot/shared/types';
 
 async function mapWithConcurrency<T, R>(
   items: T[],

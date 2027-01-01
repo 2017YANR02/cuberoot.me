@@ -23,6 +23,7 @@ import { execFileSync, fork } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build, version as esbuildVersion } from 'esbuild';
 import { videoPuzzle } from '../../lib/video-recon/multi/types';
@@ -108,8 +109,8 @@ function harnessHashes() {
     ...['geometry.ts', 'cube-geometry.ts', 'poly-geometry.ts', 'poly-geometry.generated.json',
       'sq1-geometry.ts', 'sq1-geometry-caps.generated.json', 'review-sampling.ts', 'puzzles.ts', 'types.ts'].map(s => join(recon, 'multi', s)),
     join(recon, 'engine/frame-stream.ts'), join(recon, 'engine/source-crop.ts'),
-    join(root, 'core/packages/shared/src/recon_completion.ts'),
-    join(root, 'core/packages/shared/src/kilominx-notation.ts'),
+    fileURLToPath(import.meta.resolve('@cuberoot/shared/recon-completion')),
+    fileURLToPath(import.meta.resolve('@cuberoot/shared/kilominx-notation')),
   ];
   return Object.fromEntries(paths.map(p => [relative(root, p), digest(p)]));
 }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { parseAsBoolean, parseAsStringEnum, useQueryState } from 'nuqs';
 import { Check, CircleDashed, Clock3, RefreshCw, VideoOff, X, TriangleAlert, ListFilter } from '@app-foundation/icons/lucide';
-import type { ReconSolve } from '@cuberoot/shared';
+import type { ReconSolve } from '@cuberoot/shared/types';
 import { hasVideoDifference, summarizeVideoRun, videoRunState, videoScramble,
   type VideoRunState, type VideoRunSummary } from '@cuberoot/shared/recon-video-run';
 import { CompactSelect } from '@/components/CompactSelect';

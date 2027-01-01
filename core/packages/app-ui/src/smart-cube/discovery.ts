@@ -11,6 +11,12 @@ import { ganProtocolForServices } from './gan-cube';
 import type { InstalledCubeModel } from './models';
 import type { BleTransport, BleServiceRef } from './transport';
 
+export const SMART_CUBE_NAME_PREFIXES = [
+  'GAN', 'MG', 'AiCube', 'Gi',
+  'WCU_MY3', 'QY-QYSC', 'XMD-TornadoV4-i',
+  'Mi Smart Magic Cube', 'Hi-', 'GoCube', 'Rubik', 'MHC', 'MoYu', 'MY-',
+] as const;
+
 // FFF0 is shared by GAN Gen1 and QiYi. 180A alone is generic Device Information,
 // so only request access to it during GATT discovery, never scan for it alone.
 export const DISCOVERABLE_CUBE_SERVICES = [...new Set([

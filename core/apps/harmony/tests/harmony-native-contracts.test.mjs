@@ -31,9 +31,9 @@ test('page readiness wakes the notification inbox after an early tap', () => {
 });
 
 test('Harmony BLE allowlists match shared cube and timer discovery exactly', async () => {
-  const cube = '../../../packages/app-ui/src/smart-cube/';
-  const { CUBE_GATT_SERVICES, DISCOVERABLE_CUBE_SERVICES } = await tsImport(cube + 'discovery.ts', import.meta.url);
-  const { createNativeTimerSource } = await tsImport(cube + 'timer-source.ts', import.meta.url);
+  const { CUBE_GATT_SERVICES, DISCOVERABLE_CUBE_SERVICES, SMART_CUBE_NAME_PREFIXES } =
+    await tsImport('@cuberoot/app-ui/smart-cube/discovery', import.meta.url);
+  const { createNativeTimerSource } = await tsImport('@cuberoot/app-ui/smart-cube/timer-source', import.meta.url);
   // Capture the real picker request so new timer protocols join both comparisons.
   let timer;
   await createNativeTimerSource({
@@ -47,10 +47,9 @@ test('Harmony BLE allowlists match shared cube and timer discovery exactly', asy
     assert.ok(literal, String(pattern));
     return runInNewContext(literal, {});
   };
-  const cubePrefixes = entries(read(cube + 'use-smart-cube.ts'), /const SMART_CUBE_NAME_PREFIXES\s*=\s*(\[[^\]]+\])/);
   const nativePrefixes = entries(bridgeSource, /private decodePrefixes\([\s\S]*?const allowed:\s*string\[\]\s*=\s*(\[[^\]]+\])/);
   const nativeServices = entries(bleSource, /const SUPPORTED_SERVICES:\s*string\[\]\s*=\s*(\[[^\]]+\])/);
-  assert.deepEqual(new Set(nativePrefixes), new Set([...cubePrefixes, ...timer.namePrefixes]));
+  assert.deepEqual(new Set(nativePrefixes), new Set([...SMART_CUBE_NAME_PREFIXES, ...timer.namePrefixes]));
   assert.deepEqual(new Set(nativeServices), new Set([
     ...DISCOVERABLE_CUBE_SERVICES, ...CUBE_GATT_SERVICES, ...timer.optionalServices, ...(timer.services ?? []),
   ]));

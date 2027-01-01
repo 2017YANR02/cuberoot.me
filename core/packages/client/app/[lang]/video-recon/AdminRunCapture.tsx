@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { parseAsInteger, useQueryState } from 'nuqs';
-import type { ReconSolve } from '@cuberoot/shared';
+import type { ReconSolve } from '@cuberoot/shared/types';
 import { videoScramble } from '@cuberoot/shared/recon-video-run';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';

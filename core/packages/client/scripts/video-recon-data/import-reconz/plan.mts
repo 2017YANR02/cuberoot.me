@@ -9,7 +9,7 @@ import {
   checkReconCompletion, normalizeReconSolution, normalizeReconScrambleSpacing,
 } from '@cuberoot/shared/recon-completion';
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
-import type { ReconSolve } from '@cuberoot/shared';
+import type { ReconSolve } from '@cuberoot/shared/types';
 import { computeAllStats } from '../../../lib/recon-stats';
 import { normalizeReconVideoUrls } from '../../../lib/recon-video-url';
 

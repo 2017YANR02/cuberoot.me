@@ -1,6 +1,8 @@
 /** Generic last-layer algorithms from the shipped training sets. No reconstructions. */
 import fs from 'node:fs'
 import path from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {resolveWorkspacePath} from '../../../../../scripts/resolve-workspace-path.mjs'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {advance,cube,turns,inverse,G} from './turns.mjs'
@@ -16,8 +18,8 @@ function source(name,sha){
 const base='packages/client/public/data/double-zbll/'
 const manifest=source(base+'manifest.json')
 const pll=source(base+manifest.casesFile,manifest.casesSha256).cases.filter(c=>c.subgroup.startsWith('PLL/'))
-const oll=source('packages/shared/data/oll.json')
-const parity=source('jobs/alg-build/fixtures/4x4-pll-parity-baseline.json')
+const oll=source(path.relative(root,fileURLToPath(import.meta.resolve('@cuberoot/shared/data/oll.json'))).replaceAll('\\','/'))
+const parity=source(resolveWorkspacePath('@cuberoot/alg-build')+'/fixtures/4x4-pll-parity-baseline.json')
 const existing=source('packages/client/lib/video-recon/multi/last-layer-catalog.generated.json')
 const signature=a=>Buffer.from(a).toString('latin1')
 const list=cube.turns.filter(t=>!t.rotation&&!t.setupOnly)

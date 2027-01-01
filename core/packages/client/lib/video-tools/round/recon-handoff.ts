@@ -1,4 +1,4 @@
-import type { ReconSolve } from '@cuberoot/shared';
+import type { ReconSolve } from '@cuberoot/shared/types';
 import { getReconScramble } from '@cuberoot/shared/recon-completion';
 
 // Entering the isolated video tool reloads the document. Carry just the
