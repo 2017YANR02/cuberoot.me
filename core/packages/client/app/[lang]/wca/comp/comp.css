@@ -326,10 +326,6 @@
   color: var(--foreground);
 }
 .comp-detail-meta {
-  display: flex;
-  align-items: center;
-  gap: 10px 12px;
-  flex-wrap: wrap;
   margin-top: 8px;
   font-size: 0.85rem;
   color: var(--muted-foreground);
@@ -505,80 +501,6 @@
   .comp-info-panel .comp-info-row--compact { display: flex; flex-basis: auto; }
   .comp-info-panel--zh .comp-info-label { white-space: nowrap; }
 }
-
-.comp-source-toggle {
-  display: inline-flex;
-  border: 1px solid var(--border-default);
-  border-radius: 5px;
-  overflow: hidden;
-}
-.comp-source-btn {
-  background: transparent;
-  border: none;
-  padding: 3px 9px;
-  font-size: 0.78rem;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-.comp-source-btn:hover { color: var(--foreground); }
-.comp-source-btn.is-active {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-.comp-refresh-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  background: transparent;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-.comp-live-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  border: 1px solid var(--border-default);
-  background: color-mix(in srgb, var(--muted) 60%, transparent);
-  color: var(--muted-foreground);
-}
-.comp-live-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.comp-live-indicator.status-open {
-  color: var(--signal-success, #10a060);
-  border-color: color-mix(in srgb, var(--signal-success, #10a060) 35%, transparent);
-  background: color-mix(in srgb, var(--signal-success, #10a060) 8%, transparent);
-}
-.comp-live-indicator.status-open .comp-live-dot {
-  animation: comp-pulse 1.5s ease-in-out infinite;
-}
-.comp-live-indicator.status-connecting,
-.comp-live-indicator.status-error {
-  color: var(--signal-warning, #c98a16);
-}
-@keyframes comp-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%      { opacity: 0.4; transform: scale(0.7); }
-}
-.comp-refresh-btn:hover {
-  background: color-mix(in srgb, var(--foreground) 5%, transparent);
-  color: var(--foreground);
-}
-.comp-refresh-btn:disabled { opacity: 0.5; cursor: wait; }
-.is-spinning { animation: comp-spin 0.9s linear infinite; }
-@keyframes comp-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
 
 /* Keep the header and view switcher anchored regardless of table or calendar width. */
 .comp-table-section {

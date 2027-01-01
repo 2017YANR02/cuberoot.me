@@ -70,7 +70,6 @@ interface Props {
   clearTarget: () => void;
   round: string;
   data: ChatCompetition;
-  official: boolean;
   draftQuote: DraftQuote | null;
   clearQuote: () => void;
   modalOpen: boolean;
@@ -104,7 +103,7 @@ export function CompetitionChat(props: Props) {
   const [page, setPage] = useState<Page>();
   const [cursor, setCursor] = useState<ChatMessage>();
   const before = cursor?.id;
-  const { data, onShowResult, official, onUnread } = props;
+  const { data, onShowResult, onUnread } = props;
   const session = 'comp-chat:' + slug + ':' + (preview ? 'demo' : user?.uid ?? user?.wcaId ?? 'guest');
   const draftKey = session + ':draft';
   const [initial] = useState(() => readDraft(draftKey));
@@ -670,7 +669,6 @@ export function CompetitionChat(props: Props) {
                 <RecordBadge record={r.tag} iso2={countryToIso2(r.user.region || '')} />
               </span>
               {resultContent(r, eventDisplayName(r.target.eventId, props.isZh))}
-              {!official && <small>{t('待官方确认', 'Provisional')}</small>}
             </>, () => onShowResult(r.target));
           }
           const m = item.message;

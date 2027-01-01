@@ -27,7 +27,7 @@ import { usePathname } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
 import { useTranslation } from 'react-i18next';
-import { X as XIcon, RefreshCw, Info, Copy, Languages, Quote, Radio, ArrowUp, ArrowDown, Ban, Download, Calculator, TrainFront, BedDouble, Ellipsis } from '@app-foundation/icons/lucide';
+import { X as XIcon, Info, Copy, Languages, Quote, Radio, ArrowUp, ArrowDown, Ban, Download, Calculator, TrainFront, BedDouble, Ellipsis } from '@app-foundation/icons/lucide';
 import { Flag } from '@/components/Flag';
 import { RecordBadge } from '@/components/RecordBadge';
 import { RecentRecordsList } from '@/components/RecentRecords';
@@ -106,7 +106,7 @@ import {
 } from './comp-ranking';
 import { buildPsychRoster, sumPsychRanks } from './psych-roster';
 import { UnofficialMark } from '@/components/UnofficialMark';
-import { useLiveStream, applyResultPatch, mergeLiveRoundRows, type LivePatch, type WsStatus } from '@/hooks/useLiveStream';
+import { useLiveStream, applyResultPatch, mergeLiveRoundRows, type LivePatch } from '@/hooks/useLiveStream';
 import { useWcaLiveStream, normalizeLiveRound, type WcaLiveRoundUpdate } from '@/hooks/useWcaLiveStream';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import LangToggle from '@/components/LangToggle';
@@ -501,7 +501,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     'layout',
     parseAsStringEnum<'calendar' | 'table' | 'poster'>(['calendar', 'table', 'poster']).withOptions({ history: 'replace', scroll: false }),
   );
-  const [sourceParam, setSourceParam] = useQueryState(
+  const [sourceParam] = useQueryState(
     'source',
     parseAsString.withOptions({ history: 'replace', scroll: false }),
   );
@@ -1661,19 +1661,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     { value: 'newcomers', labelZh: '新人组', labelEn: 'Newcomers' },
   ];
 
-  const showSourceToggle = isAdmin && data.availableSources && data.availableSources.length > 1;
   const showAlertMeta = Boolean(error || blocked || wsStatus === 'blocked' || data.stale || (data.partial && partialFailed));
-  const showAdminLiveMeta = isAdmin && !isWca;
-  const showRefreshBtn = !isWca || data.stale || Boolean(error) || blocked || waitingForResults || (data.partial && partialFailed);
-  const hasDetailMetaRow = Boolean(showSourceToggle || showAlertMeta || showAdminLiveMeta);
-  const refreshLabel = tr({ zh: '刷新', en: 'Refresh' });
-  const refreshButton = showRefreshBtn ? (
-    <button type="button" className="comp-refresh-btn" onClick={refresh} disabled={refreshing}
-      title={refreshLabel} aria-label={refreshLabel}>
-      <RefreshCw size={14} className={refreshing ? 'is-spinning' : ''} />
-    </button>
-  ) : null;
-
   const quoteResult = (quote: DraftQuote) => {
     setDraftQuote(quote);
     setChatVisible(true);
@@ -1765,43 +1753,13 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
               );
             })()}
           </PageHeading>
-          {hasDetailMetaRow && (
-            <div className="comp-detail-meta">
-              {showSourceToggle && (
-                <div className="comp-source-toggle" role="group" aria-label={tr({ zh: '数据源', en: 'Data source'
-              })}>
-                  {data.availableSources!.map(s => {
-                    const label = s === 'wca' || s === 'wca_db' ? 'WCA' : s === 'wca_live' ? 'WCA Live' : 'cubing.com';
-                    return (
-                      <button
-                        key={s}
-                        type="button"
-                        className={`comp-source-btn${data.source === s ? ' is-active' : ''}`}
-                        onClick={() => { setSourceParam(s); }}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              {showAlertMeta && (
-                <span role="status" className="comp-detail-fetched">
-                  {error || (blocked || wsStatus === 'blocked'
-                    ? tr({ zh: '自动更新已暂停', en: 'Automatic updates paused' })
-                    : data.partial && partialFailed ? tr({ zh: '仅显示部分成绩', en: 'Showing partial results' })
-                      : tr({ zh: '上次更新', en: 'Last update' }))}
-                  {' '}{formatCompDateTime(data.stale ? data.fetchedAt : data.latestRoundAt ?? data.fetchedAt, zone)}
-                </span>
-              )}
-              {showAdminLiveMeta && !showAlertMeta && (
-                <span className="comp-detail-fetched">
-                  {tr({ zh: '更新于', en: 'Updated'
-                  })} {formatCompDateTime(data.latestRoundAt ?? data.fetchedAt, zone)}
-                </span>
-              )}
-              {showAdminLiveMeta && <LiveIndicator status={wsStatus} isZh={isZh} source={isWcaLive ? 'wca_live' : 'cubing'} />}
-              {refreshButton}
+          {showAlertMeta && (
+            <div role="status" className="comp-detail-meta">
+              {error || (blocked || wsStatus === 'blocked'
+                ? tr({ zh: '自动更新已暂停', en: 'Automatic updates paused' })
+                : data.partial && partialFailed ? tr({ zh: '仅显示部分成绩', en: 'Showing partial results' })
+                  : tr({ zh: '上次更新', en: 'Last update' }))}
+              {' '}{formatCompDateTime(data.stale ? data.fetchedAt : data.latestRoundAt ?? data.fetchedAt, zone)}
             </div>
           )}
         </header>
@@ -2083,7 +2041,7 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
           onUnread={setChatUnread} autoOpen={chatVisible === null} onOpen={() => setChatVisible(true)} onClose={toggleChat}
           target={chatTarget} showMessage={id => void setChatTarget(id)}
           clearTarget={() => { setChatVisible(true); void setChatTarget(null); }}
-          round={roundKey(currentRound.ev.i, currentRound.rd.i)} data={data} official={isWca}
+          round={roundKey(currentRound.ev.i, currentRound.rd.i)} data={data}
           draftQuote={draftQuote} clearQuote={() => setDraftQuote(null)}
           modalOpen={!!modal} onRound={key => {
             if (key !== roundKey(currentRound.ev.i, currentRound.rd.i)) onChangeRound(key);
@@ -4361,35 +4319,5 @@ function RoundResultModal({ onQuote, number, eventId, roundId, data, newsComp, c
         </footer>
       </div>
     </div>
-  );
-}
-
-// tooltip 必须跟着实际生效的源走:指示灯的 status 是 isWcaLive ? wcaLiveStatus : cubingWsStatus,
-// 以前这里写死 cubing.com,于是国外比赛(走 WCA Live)出问题时 tooltip 指着一个好着的源。
-function LiveIndicator({ status, source }: { status: WsStatus; isZh: boolean; source: 'cubing' | 'wca_live' }) {
-  const label = (() => {
-    switch (status) {
-      case 'open':       return tr({ zh: '实时', en: 'Live'
-    });
-      case 'connecting': return tr({ zh: '连接中', en: 'Connecting'
-    });
-      case 'closed':     return tr({ zh: '已断开', en: 'Disconnected'
-    });
-      case 'error':      return tr({ zh: '连接失败', en: 'Error'
-    });
-      default:           return '';
-    }
-  })();
-  if (!label) return null;
-  return (
-    <span
-      className={`comp-live-indicator status-${status}`}
-      title={source === 'wca_live'
-        ? tr({ zh: 'WCA Live 轮次成绩(每 15 秒拉取)', en: 'WCA Live round results (polled every 15s)' })
-        : tr({ zh: '粗饼成绩实时更新，断线自动重试', en: 'Cubing China live results with automatic reconnection' })}
-    >
-      <span className="comp-live-dot" />
-      {label}
-    </span>
   );
 }

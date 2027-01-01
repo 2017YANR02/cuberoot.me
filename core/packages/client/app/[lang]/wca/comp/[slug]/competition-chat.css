@@ -296,7 +296,6 @@
   text-align: start;
 }
 .comp-chat-badge { flex: none; min-width: 32px; display: grid; place-items: center; }
-.comp-chat-record small { font-size: 12px; white-space: nowrap; }
 .comp-chat button.comp-chat-record:is(:hover, :focus-visible) {
   background: var(--accent-soft);
 }
