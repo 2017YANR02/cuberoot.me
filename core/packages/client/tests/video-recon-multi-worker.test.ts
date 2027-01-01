@@ -100,3 +100,29 @@ it('discards already queued progress and stops the worker when a take is cancell
   expect(progress).not.toHaveBeenCalled();
   expect(terminate).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ['444', 120_000], ['555', 240_000], ['666', 360_000], ['777', 480_000],
+] as const)('stops %s on the original deadline even after progress', async (event, limit) => {
+  vi.useFakeTimers();
+  try {
+    const terminate = vi.fn();
+    let send!: (packet: { data: MultiPacket }) => void;
+    vi.stubGlobal('Worker', class {
+      onmessage!: typeof send;
+      postMessage() { send = this.onmessage; }
+      terminate = terminate;
+    });
+    const pending = reviewMultiVideo({ ...request, event, scramble: 'R U' }, vi.fn(), new AbortController().signal);
+    vi.advanceTimersByTime(limit - 1);
+    expect(terminate).not.toHaveBeenCalled();
+    send({ data: { type: 'progress', progress: { phase: 'tracking', fraction: .4, frames: 16 } } });
+    vi.advanceTimersByTime(1);
+    await expect(pending).resolves.toMatchObject({
+      status: 'failed', issue: 'timeout', failure: { stage: 'tracking' }, frames: 16,
+    });
+    expect(terminate).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});

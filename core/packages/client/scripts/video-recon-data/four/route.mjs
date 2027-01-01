@@ -3,9 +3,7 @@ import { staged } from './staged.mjs';
 import { twoCentres as openPair } from './two-centres.mjs';
 import { makeOLL, bottomLayerComplete } from './oll-set.mjs';
 import { locations } from './locations.mjs';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
+import { assert, fs, path } from './reader-host.mjs';
 import { advance, cube, G } from './turns.mjs';
 
 // Three landmarks can be read directly from a legal 4x4 state. Clock time,
@@ -196,6 +194,7 @@ export async function route({
   twoCentres,
   occlusion,
   steady,
+  sustained = false,
 }) {
   const loc = steady
     ? locations(steady.root, 'follow', steady.follow, path.join(dir, 'steady.loc'))
@@ -269,7 +268,7 @@ export async function route({
       if (!current) return;
       const stage = findStage(current.lines, initial, target, main);
       if (!stage) {
-        const resumed = await continueTail(current, `missing-${target}`);
+        const resumed = sustained ? undefined : await continueTail(current, `missing-${target}`);
         if (resumed?.solved) return resumed;
         if (resumed?.lines?.length > current.lines.length) current = resumed;
         note('missing', { target, after: current.key });
@@ -407,9 +406,13 @@ export async function forward({
   video,
   nearOnly,
 }) {
-  const args = { root, dir, initial, images, track, note, catalog };
+  const { profile } = images;
+  const motion = profile === 'motion';
+  const args = { root, dir, initial, images, track, note, catalog, sustained: motion || profile === 'steady' };
   const closeUp = () =>
     steadyForward({ ...args, python, video }, (steady) => route({ ...args, profile: 'steady', steady }));
+  if (profile === 'steady') return closeUp();
+  if (motion && nearOnly) return;
   // A square overview can still be useful even when the cube occupies a
   // small fraction of it. The previous size-ratio gate skipped every static
   // route in that case and sent the clip straight into the close-up first-
@@ -417,7 +420,7 @@ export async function forward({
   // view to contribute staged and profile candidates first.
   const measured = JSON.parse(fs.readFileSync(path.join(root, 'boxes.json'))).measured;
   assert.equal(measured.length, images.context.frames);
-  const occlusion = findOcclusion(measured);
+  const occlusion = !motion && findOcclusion(measured);
   if (occlusion) {
     note('occlusion', occlusion);
     const prefix = await route({ ...args, profile: 'interrupted', occlusion });
@@ -449,5 +452,5 @@ export async function forward({
     if (result?.solved) return result;
     if (!best || result?.lines?.length > best.lines.length) best = result;
   }
-  return (await closeUp()) ?? best;
+  return motion ? best : (await closeUp()) ?? best;
 }

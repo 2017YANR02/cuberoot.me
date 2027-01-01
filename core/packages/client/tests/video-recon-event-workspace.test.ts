@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createVideoWorkspace } from '@/lib/video-recon/workspace';
 import { openVideoFile } from '@/lib/video-recon/engine/frame-stream';
+import { exclusionPixels } from '@/lib/video-recon/engine/source-crop';
 import { reviewMultiVideo } from '@/lib/video-recon/multi/client';
 import { videoPuzzle, type MultiResult, type VideoEvent } from '@/lib/video-recon/multi/types';
 
@@ -34,6 +35,20 @@ function result(event: VideoEvent): MultiResult {
 const movie = new File(['local video'], 'solve.mp4', { type: 'video/mp4' });
 
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
+
+it('covers touched pixels and only clips an exclusion at the original image boundaries', () => {
+  expect(exclusionPixels([
+    { x: .1, y: .4, width: .2, height: .6 },
+    { x: -.03, y: .703, width: .114, height: .32 },
+    { x: 0, y: 0, width: 1, height: 1 },
+    { x: 1, y: .4, width: .2, height: .6 },
+    { x: NaN, y: 0, width: 1, height: 1 },
+  ], 100, 50)).toEqual([
+    { x: 10, y: 20, width: 20, height: 30 },
+    { x: 0, y: 35, width: 9, height: 15 },
+    { x: 0, y: 0, width: 100, height: 50 },
+  ]);
+});
 
 it('discards a pending 3×3 first frame if a different event is selected during decoding', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({
@@ -102,18 +117,22 @@ it('cancels stale evidence on an event change and preserves the selected pixels 
   vi.mocked(reviewMultiVideo).mockReturnValueOnce(pending.promise).mockResolvedValueOnce(result('fto'));
   vi.mocked(openVideoFile).mockImplementation(async () => decoder(6));
   const crop = { x: .15, y: .07, width: .45, height: .72 };
+  const exclusions = [{ x: .18, y: .66, width: .12, height: .08 }];
   const transform = { rotation: 90, flipH: true, flipV: false } as const;
   const range = { start: 1.2, end: 4.8 };
   try {
     // File first: the default 3x3 session must remain usable before changing events.
-    await workspace.openFile(movie, crop, range, true, performance.now(), transform);
+    await workspace.openLocalReview({ file: movie, scramble: '', crop, range, transform, exclusions });
     workspace.setVideoEvent('444');
     workspace.setScramble(" Rw U' ");
     workspace.setVideoEvent('444bf');
     const running = workspace.beginReconstruction();
     await vi.waitFor(() => expect(reviewMultiVideo).toHaveBeenCalledOnce());
     const [request, progress, signal] = vi.mocked(reviewMultiVideo).mock.calls[0];
-    expect(request).toEqual({ file: movie, event: '444bf', scramble: "Rw U'", crop, transform, ...range });
+    expect(request).toEqual({
+      file: movie, event: '444bf', scramble: "Rw U'", crop, transform, exclusions, ...range,
+      sourceSize: { width: 1280, height: 720 },
+    });
     workspace.setVideoEvent('fto');
     expect(signal.aborted).toBe(true);
     progress({ phase: 'verifying', fraction: .99, frames: 3 });
@@ -128,6 +147,9 @@ it('cancels stale evidence on an event change and preserves the selected pixels 
     expect(workspace.getSnapshot()).toMatchObject({ multiResult: result('fto'), searchResult: undefined, cubeSolved: false });
     await workspace.editSolveRange();
     expect(workspace.getSnapshot()).toMatchObject({ trimming: true, multiResult: undefined, reviewLength: 0 });
+    await workspace.openFile(new File(['another video'], 'new.mp4', { type: 'video/mp4' }));
+    await workspace.beginReconstruction();
+    expect(vi.mocked(reviewMultiVideo).mock.calls[2][0]).not.toHaveProperty('exclusions');
   } finally { workspace.cleanup(); }
 });
 

@@ -1,10 +1,5 @@
+import { assert, fs, path, run, signature as bytesKey } from './reader-host.mjs';
 import { advance, cube, G, turns, atomic, inverse, uniformCenters } from './turns.mjs';
-import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import fs from 'node:fs';
-import path from 'node:path';
-const run = promisify(execFile);
 // Use a distinct label on all 96 stickers. A colour match alone would
 // silently accept swapped centres or wings.
 const labels = Uint8Array.from(cube.solved.keys());
@@ -12,7 +7,7 @@ const axis = (t) => turns.get(atomic(t))?.spins[0].axis.findIndex((n) => n !== 0
 const plain = (t) => /^[URFDLB]'?$/.test(t);
 const half = (t) => /^[URFDLB]2'?$/.test(t);
 const wide = (t) => /^[URFDLB]w'?$/.test(t);
-const fingerprint = (x) => Buffer.from(x).toString('base64');
+const fingerprint = (x) => bytesKey(x);
 const simple = new Map();
 for (const g of G)
   for (const move of turns.values()) {

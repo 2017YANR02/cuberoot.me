@@ -1,3 +1,4 @@
+import { meetFrontiers } from './cube-frontier';
 import { applyTurn, type PuzzleGeometry, type Turn } from './geometry';
 import { evidenceOf, holdScore, spanEvidence, turnGain, type samplingCaps, type SpanEvidence, type Transition } from './evidence';
 import type { Interval, Track } from './motion';
@@ -186,6 +187,7 @@ export interface SearchResult {
 export function searchTurns(
   puzzle: PuzzleGeometry, opening: Uint8Array | undefined, count: number,
   getSpan: (index: number) => SpanEvidence, progress: (value: number) => void,
+  observe?: (index: number, state: Uint8Array, reverse: boolean) => void,
 ): SearchResult {
   const width = count > 200 ? 10 : count > 60 ? 20 : count > 18 ? 36 : 64;
   const budget = opening ? .58 : 1;
@@ -195,6 +197,7 @@ export function searchTurns(
   for (let i = count - 1; i >= 0; i--) {
     if (opening) frontiers[i + 1] = reverse;
     reverse = advance(reverse, getSpan(i), true, width, counter);
+    observe?.(i, reverse[0].state, true);
     if ((i & 3) === 0) progress((1 - i / count) * budget);
   }
   const top = reverse[0];
@@ -219,13 +222,10 @@ export function searchTurns(
   }
   for (let i = 0; i < count; i++) {
     forward = advance(forward, getSpan(i), false, width, counter);
-    const rights = new Map(frontiers[i + 1].map(row => [keyOf(row.state), row]));
-    for (const left of forward) {
-      const right = rights.get(keyOf(left.state));
-      if (right && (!join || left.score + right.score > join.score)) {
-        join = { left, right, score: left.score + right.score };
-      }
-    }
+    observe?.(i, forward[0].state, false);
+    const hit = meetFrontiers(forward, frontiers[i + 1], row => keyOf(row.state),
+      (left, right) => left.score + right.score).best;
+    if (hit && (!join || hit.score > join.score)) join = { left: hit.f, right: hit.b, score: hit.score };
     if ((i & 3) === 0) progress(budget + (i + 1) / count * (1 - budget));
   }
   if (!join) return { ...best, candidates: counter.total };

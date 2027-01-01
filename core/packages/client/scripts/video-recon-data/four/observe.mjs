@@ -8,24 +8,20 @@ import { Worker } from 'node:worker_threads';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { serialize, deserialize } from 'node:v8';
+import { serialize } from 'node:v8';
 import assert from 'node:assert/strict';
 import { buildSync } from 'esbuild';
 import { chromium } from '@playwright/test';
 import { cropPixels } from '../../../lib/video-recon/engine/source-crop.ts';
 import { gridFrame, locateGrid } from '../../../lib/video-recon/multi/grid-observation.ts';
 import { fitGrid } from '../../../lib/video-recon/multi/grid-fit.ts';
-import { locateFinishedCubes } from '../../../lib/video-recon/multi/locator-finish.ts';
-import { cube, G } from './turns.mjs';
+import { read, write, sha } from './reader-host.mjs';
+import { cameraProfile, sustained } from './camera-profile.mjs';
+import { geometry, encodeViews, inspectionWindow } from './features.mjs';
+export { read, write, sha, opening } from './reader-host.mjs';
+export { geometry } from './features.mjs';
 
 const source = import.meta.dirname;
-export const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
-export const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
-export function write(file, data) {
-  const tmp = file + '.part';
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
-  fs.renameSync(tmp, file);
-}
 export async function survey(video, start, end) {
   const code = buildSync({
     entryPoints: [path.join(source, 'pilot.ts')],
@@ -81,25 +77,6 @@ export async function survey(video, start, end) {
     await browser.close();
   }
 }
-export function geometry() {
-  const body = [];
-  for (const s of cube.slots) body.push([...s.center, ...s.normal].join(' '));
-  body.push(String(G.length));
-  for (const g of G) body.push(Array.from(g.to).join(' '));
-  const actions = cube.turns.filter((t) => !t.rotation && !t.setupOnly);
-  body.push(String(actions.length));
-  for (const t of actions) {
-    const { axis, radians, slots } = t.spins[0],
-      k = axis.findIndex((x) => x !== 0);
-    const layers = slots.map((j) => Math.max(0, Math.min(3, Math.floor(2 + (4 / 3) * cube.slots[j].center[k]))));
-    body.push(
-      [t.token, k, Math.min(...layers), Math.max(...layers), Math.round(radians / (Math.PI / 2)), ...t.to].join(
-        ' ',
-      ),
-    );
-  }
-  return body.join('\n') + '\n';
-}
 // Only the near view runs after the Python detector has released its lanes.
 // Localization stays global. Fit individual frames on disjoint ranges, then
 // concatenate them in presentation order before emitting the ordinary cache.
@@ -143,9 +120,6 @@ async function gridBatch(frames, loc, threads) {
 }
 
 export function pack(frames, pixels, root, name, loc = locateGrid(frames), fitted, refineInk) {
-  const w = frames[0].width,
-    h = frames[0].height;
-  assert(loc.typical > 15 && Number.isFinite(loc.typical), 'Cube too small to fit the 4x4 grid');
   const base = path.join(root, name),
     hash = createHash('sha256');
   const fd = fs.openSync(base + '.part', 'w');
@@ -153,62 +127,18 @@ export function pack(frames, pixels, root, name, loc = locateGrid(frames), fitte
     fs.writeFileSync(fd, bytes);
     hash.update(bytes);
   };
-  const emit = (...values) => {
-    assert(values.every(Number.isFinite));
-    push(Buffer.from(Float32Array.from(values).buffer));
-  };
+  let info;
   try {
-    emit(frames.length, w, h, loc.typical);
-    for (const [i, f] of frames.entries()) {
-      assert(f.width === w && f.height === h && f.ink.length === w * h && f.light.length === w * h);
-      const seed = loc.seeds[i],
-        spot = loc.spots[i];
-      const poses = [
-        ...(fitted?.[i] ?? fitGrid(f, 4, spot, seed, loc.typical)),
-        seed?.pose,
-        seed?.refined,
-        ...f.candidates.flatMap((c) => [c.pose, c.refined]),
-        ...(i >= frames.length - 38 ? locateFinishedCubes(f, 4, loc.typical).map((c) => c.pose) : []),
-      ].filter((s) => s && (s.scale * 3) / loc.typical > 0.54 && (s.scale * 3) / loc.typical < 1.88);
-      emit(
-        f.time,
-        spot.x,
-        spot.y,
-        spot.size,
-        seed?.x ?? spot.x,
-        seed?.y ?? spot.y,
-        seed?.size ?? spot.size,
-        poses.length,
-      );
-      for (const p of poses) emit(p.x, p.y, p.scale, p.perspective, ...p.right, ...p.up, ...p.toward);
-      // Refine sticker probabilities only after estimating pose, so a new
-      // color model cannot change the geometry it is being evaluated on.
-      if (refineInk) refineInk(f.ink, i);
-      push(Buffer.from(f.ink));
-      push(Buffer.from(f.light));
-    }
+    info = encodeViews(frames, name, loc, fitted, refineInk, push);
   } finally {
     fs.closeSync(fd);
   }
   fs.renameSync(base + '.part', base + '.bin');
   const head = serialize(frames.slice(0, 126));
   fs.writeFileSync(base + '.head', head);
-  const result = {
-    pixels,
-    frames: frames.length,
-    w,
-    h,
-    typical: loc.typical,
-    hash: hash.digest('hex'),
-    head: sha(head),
-  };
+  const result = { pixels, ...info, hash: hash.digest('hex'), head: sha(head) };
   write(base + '.json', result);
   return result;
-}
-export function opening(root, name, info) {
-  const bytes = fs.readFileSync(path.join(root, name + '.head'));
-  assert.equal(sha(bytes), info.head);
-  return deserialize(bytes);
 }
 function previous(root, name) {
   const base = path.join(root, name);
@@ -365,7 +295,7 @@ export async function detail(root, threads = 1, refineInk) {
   fs.unlinkSync(name);
   return result;
 }
-export async function observe({ video, start, end, frameTimes, root, python, log, threads = 3 }) {
+export async function observe({ video, start, end, frameTimes, offset = 0, root, python, log, threads = 3, guided = false }) {
   const file = path.join(root, 'selection.json');
   if (!fs.existsSync(file)) {
     log('survey');
@@ -375,7 +305,8 @@ export async function observe({ video, start, end, frameTimes, root, python, log
       info.last - info.first === pilot.frames && pilot.frames >= 75 && pilot.frames <= 2400,
       'Expected 75–2400 normalized frames with matching timestamps',
     );
-    write(file, { ...pilot, start, end, ...info });
+    const clock = process.env.CUBEROOT_TRACKING_PREVIEW ? { offset, frameTimes } : {};
+    write(file, { ...pilot, start, end, ...info, ...clock });
   }
   const selection = read(file);
   fs.writeFileSync(path.join(root, 'shape.txt'), geometry());
@@ -392,24 +323,37 @@ export async function observe({ video, start, end, frameTimes, root, python, log
   ]);
   for (const task of tasks) if (task.status === 'rejected') throw task.reason;
   const context = tasks[0].value;
+  const profile = guided && selection.crop ? cameraProfile(frameTimes, context) : undefined;
+  const moving = sustained(profile);
   if (!follow) {
     log('track');
-    await pythonTask('follow');
-    log('close-up');
-    follow = await detail(root, threads);
+    await pythonTask(moving ? 'motion' : 'follow');
+    // The focused filter checks the raw crop digest. Keep the digest, and
+    // recover the close-up only if the context route hasn't closed.
+    if (moving) fs.unlinkSync(path.join(root, 'follow.rgba'));
   }
-  assert.equal(context.frames, follow.frames);
-  return { selection, context, follow, boxes: read(path.join(root, 'boxes.json')).boxes };
+  const tracked = read(path.join(root, 'boxes.json'));
+  assert.equal(!!tracked.independentMotion, moving, 'Different tracking mode in existing observation cache');
+  const images = { selection, context, follow, boxes: tracked.boxes, profile };
+  images.loadFollow = async () => {
+    if (!images.follow) {
+      log('close-up');
+      if (moving) await pythonTask('recrop');
+      images.follow = await detail(root, threads);
+    }
+    assert.equal(context.frames, images.follow.frames);
+  };
+  if (!moving) await images.loadFollow();
+  return images;
 }
 
 // The interval selected for the timer often starts with an almost completely
 // occluded puzzle. Sample the preceding inspection from the same recording,
 // without letting the inspection itself contribute any solve turns.
 export function observeInspection(video, root, start, [w, h]) {
-  const rate = 12;
-  const n = Math.min(96, Math.floor((start - .12) * rate));
-  if (n < 38) return;
-  const from = start - .12 - n / rate;
+  const window = inspectionWindow(start);
+  if (!window) return;
+  const { rate, n, from } = window;
   const scale = Math.min(1, 384 / Math.max(w, h));
   const width = Math.round(w * scale), height = Math.round(h * scale);
   const stride = width * height * 4;

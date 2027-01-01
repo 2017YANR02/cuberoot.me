@@ -1,13 +1,8 @@
 // Reassess turns only after the normalized tracker clock has been converted
 // to displayed source timestamps. Keep the unedited transcription for audit.
-import fs from 'node:fs';
-import path from 'node:path';
-import assert from 'node:assert/strict';
-import { promisify } from 'node:util';
-import { execFile } from 'node:child_process';
+import { assert, fs, path, run } from './reader-host.mjs';
 import { advance, cube, turns, atomic, inverse } from './turns.mjs';
 import { reduced, loadTracks, scanHalves, halfFor } from './notation.mjs';
-const run = promisify(execFile);
 const labels = Uint8Array.from(cube.solved.keys());
 const axis = (token) => turns.get(atomic(token))?.spins[0].axis.findIndex(Boolean);
 const quality = (p) => p.mass >= 10 && p.fit >= 0.8;

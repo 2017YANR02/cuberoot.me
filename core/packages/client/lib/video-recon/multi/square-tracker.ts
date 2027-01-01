@@ -201,7 +201,16 @@ export function createSquareTracker(duration: number) {
       const merged = denseSquareMotion(observed, patches, extra, extraPatches, turned);
       if (merged) {
         progress(.71);
-        const candidate = decode(merged.motion, merged.schedule, state, scramble);
+        let candidate = decode(merged.motion, merged.schedule, state, scramble);
+        // Retry only a rejected path, never a visible final offset. A
+        // competing cadence must independently recover the user's setup
+        // from the video and pass the same visual and full replay checks.
+        if (!candidate && state && merged.alternative) {
+          progress(.85);
+          const { cuts } = merged.alternative;
+          const second = decode({ ...merged.motion, likely: cuts, possible: cuts }, merged.alternative, state, scramble);
+          if (second?.status === 'matched') candidate = second;
+        }
         if (candidate && (!result || candidate.moves.some(m => !m.uncertain) ||
           (candidate.diagnostics?.matchFraction ?? 0) > (result.diagnostics?.matchFraction ?? 0))) {
           result = candidate;

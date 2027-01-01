@@ -1,6 +1,4 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
+import { assert, fs, path } from './reader-host.mjs';
 import { advance, cube, G } from './turns.mjs';
 
 // Three landmarks can be read directly from a legal 4x4 state. Clock time,

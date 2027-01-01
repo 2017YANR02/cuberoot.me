@@ -43,7 +43,7 @@ if (!args.video || !args.out || args.help) {
   const monitored =
     process.platform === 'darwin' &&
     process.env.FOUR_REVIEW_MONITOR === String(process.ppid) &&
-    fs.readFileSync(path.join(job, 'train.lock'), 'utf8') === String(process.ppid);
+    fs.readFileSync(process.env.CUBEROOT_WEB_REVIEW_LOCK ?? path.join(job, 'train.lock'), 'utf8') === String(process.ppid);
   if (process.platform === 'darwin' && !monitored) {
     const here = process.cwd();
     const argv = [
@@ -67,6 +67,7 @@ if (!args.video || !args.out || args.help) {
     await runLocal(job, run, [
       {
         name: 'read',
+        reviewOrder: 4,
         binary: process.execPath,
         args: ['--import', loader, ...argv],
         expected,

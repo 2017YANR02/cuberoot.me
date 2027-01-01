@@ -1,3 +1,5 @@
+import type { ObserveCube } from './cube-preview';
+import type { CameraPose } from './projection';
 import { releaseEnd, recoverLocation } from './corner-release';
 import { playTurns } from './geometry';
 import { viewpoint } from './camera-fit';
@@ -114,7 +116,7 @@ function contentFrame(frame: PixelFrame, rect: ReturnType<typeof pictureBounds>)
  * RGBA pixels, presentation timestamps and an optional user setup. Keep
  * two quantised channels and release the decoder's frame synchronously.
  * Returning undefined allows the general reconstruction to take over. */
-export function createCornerTracker(duration: number) {
+export function createCornerTracker(duration: number, observe?: ObserveCube) {
   const started = performance.now();
   const frames: Observation[] = [];
   const recent: number[] = [];
@@ -264,6 +266,12 @@ export function createCornerTracker(duration: number) {
     // Reuse one extra channel. The pose extractor consumes these pixels
     // synchronously and retains only a few candidate projections per view.
     const channel = background ? new Uint8Array(background.length) : undefined;
+    const show = (i: number, pose: CameraPose, state?: Uint8Array, reverse?: boolean) => {
+      const sample = samples[i];
+      observe?.(sample.time, rect ? rect.sourceWidth * rect.scale : sample.width, rect
+        ? { ...pose, x: pose.x + rect.x * rect.scale, y: pose.y + rect.y * rect.scale }
+        : pose, state, reverse);
+    };
     const input = samples.map((obs, i) => {
       if ((i & 3) === 0) portion(0.04 + (0.77 * i) / samples.length);
       if (background && channel) {
@@ -274,7 +282,9 @@ export function createCornerTracker(duration: number) {
         }
         obs = { ...obs, ink: channel };
       }
-      return { time: obs.time, movement: changes[i], poses: proposals(cornerMap(obs, spots[i], side)) };
+      const poses = proposals(cornerMap(obs, spots[i], side));
+      if (observe && poses.length) show(i, poses[0]);
+      return { time: obs.time, movement: changes[i], poses };
     });
     portion(0.82);
     const times = samples.map((f) => f.time);
@@ -288,7 +298,7 @@ export function createCornerTracker(duration: number) {
     }
     for (const [i, count] of counts.entries()) {
       if (i) portion(0.94);
-      const trajectory = cornerSearch(input.slice(0, count), opening, recover);
+      const trajectory = cornerSearch(input.slice(0, count), opening, recover, observe && show);
       if (!trajectory) continue;
       const result = verify(trajectory, times, changes, opening, scramble, dense);
       if (!result) continue;

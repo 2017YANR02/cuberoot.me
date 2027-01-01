@@ -1,11 +1,13 @@
+import { gridOptions } from './grid-options';
 import { applyTurn, type Vec3 } from './geometry';
-import { fixedReadout, samplingCaps } from './evidence';
+import { evidenceOf, fixedReadout, samplingCaps } from './evidence';
 import { angleLoss } from './grid-fit';
 import type { GridFrame } from './grid-observation';
 import { openTrack, type OpenAnchor } from './grid-open-locate';
 import { openField, refineOpeningPose, type OpenAction, type OpeningModel } from './grid-open-votes';
-import { nearestCubePose } from './locator-orientation';
+import { cubePoseVariants, nearestCubePose } from './locator-orientation';
 import { cross, normalize, type CameraPose } from './projection';
+import { stoppedShort } from './grid-catch';
 
 export interface OpenPath {
   index: number;
@@ -77,7 +79,120 @@ function sameLayer(a: OpenAction, b: OpenAction) {
 }
 
 function cost(a: OpenAction, n: number) {
-  return (a.interior ? 4 : .22 * (Math.min(a.width, n - a.width) - 1)) + (a.half ? .7 : 0);
+  // A single inner slice is visually weaker on high-order cubes because both
+  // hands cover its two boundaries.  The old fixed penalty of 4 made the
+  // search systematically replace a real inner turn with a nearby 3- or
+  // 4-layer wide turn.  That is especially common when a turn stalls halfway
+  // and the intermediate stickers are blurred.  Keep the penalty for the
+  // small cubes, where it prevents false slice moves, and lower it only where
+  // the inner layer is a normal competition move.
+  const interiorPenalty = n >= 6 ? 1.6 : 4;
+  return (a.interior ? interiorPenalty : .22 * (Math.min(a.width, n - a.width) - 1))
+    + (a.half ? .7 : 0);
+}
+
+function sameReducedTurn(order: number, a: OpenAction, b: OpenAction) {
+  if (a.turn.rotation || b.turn.rotation || a.turn.setupOnly || b.turn.setupOnly) return false;
+  if (a.turn.cube?.axis !== b.turn.cube?.axis || a.turn.cube?.quarters !== b.turn.cube?.quarters) return false;
+  // A reduced wide move can itself be the wrong hypothesis after a hand
+  // stalls.  In that case its boundary permutation is no longer a safe gate
+  // for choosing the full layer mask. Keep the axis and signed quarter-turn,
+  // then let the complete sticker read select the mask.
+  void order;
+  return true;
+}
+
+function actionFromTurn(turn: OpenAction['turn'], n: number): OpenAction {
+  const { axis, radians } = turn.spins[0];
+  const k = axis.findIndex(v => v !== 0), mask = turn.cube?.mask ?? 0;
+  const layers = [...Array(n).keys()].filter(layer => mask & (1 << layer));
+  const low = Math.min(...layers), high = Math.max(...layers), width = high - low + 1;
+  const d = (Math.round(radians * 2 / Math.PI) + 4) % 4 - 1;
+  return { turn, axis: k, low, high, width, interior: low !== 0 && high !== n - 1,
+    first: (k * 3 + d) * n + low, last: (k * 3 + d) * n + high, half: d === 1 };
+}
+
+function readScore(read: { values: Float32Array; counts: Float32Array }, state: Uint8Array) {
+  let hit = 0, mass = 0;
+  for (let i = 0; i < state.length; i++) {
+    const count = read.counts[i];
+    if (!(count > 0)) continue;
+    mass += count;
+    hit += Math.max(0, read.values[6 * i + state[i]] + .62 * count);
+  }
+  return hit / Math.max(.01, mass);
+}
+
+/** The reduced grid cannot tell a single inner layer from a contiguous wide
+ * turn when the hands cover that layer. Re-score each proposed turn against
+ * the uncollapsed sticker read at the same frame and only replace it with a
+ * clear full-grid winner. This is also the place where a stalled turn is
+ * kept as an uncertain state transition instead of being forced wide. */
+export function refineLayerAliases(model: OpeningModel, result: OpenSearch) {
+  if (model.n < 4 || !result.path.length) return 0;
+  let changed = 0;
+  for (let k = 1; k < result.path.length; k++) {
+    const row = result.path[k], action = row.action;
+    if (!action || !result.reads[k]) continue;
+    const choices = model.puzzle.turns
+      .filter(turn => sameReducedTurn(model.n, action, { ...action, turn }))
+      .map(turn => actionFromTurn(turn, model.n));
+    if (choices.length < 2) continue;
+    const before = result.path[k - 1].state;
+    const ranked = choices.map(candidate => {
+      const state = applyTurn(before, candidate.turn);
+      return { candidate, state, score: readScore(result.reads[k], state) };
+    }).sort((a, b) => b.score - a.score);
+    const best = ranked[0], current = ranked.find(x => x.candidate.turn.token === action.turn.token) ?? ranked.at(-1)!;
+    if (gridOptions.debug && k < 24) console.error('ALIAS_SCORE', JSON.stringify({ k, token: action.turn.token, choices: ranked.length, current: current.score, best: best.score, bestToken: best.candidate.turn.token }));
+    if (best.candidate.turn.token !== action.turn.token && best.score >= .58 && best.score - current.score >= .045) {
+      result.path[k] = { ...row, action: best.candidate, state: best.state };
+      changed++;
+    } else {
+      // Keep the state chain coherent even when the original action wins.
+      result.path[k] = { ...row, state: current.state };
+    }
+    for (let j = k + 1; j < result.path.length && !result.path[j].action; j++) {
+      result.path[j] = { ...result.path[j], state: result.path[k].state };
+    }
+  }
+  return changed;
+}
+
+/** Remove only a physically measured catch-and-return. A stalled turn can
+ * otherwise appear as a legal move followed by its inverse in the reduced
+ * path. The detector checks the full pixel arc and the unchanged endpoint,
+ * so ordinary fast reversals remain untouched. */
+export function suppressStalledReversals(frames: GridFrame[], model: OpeningModel, result: OpenSearch) {
+  if (result.path.length < 4) return 0;
+  const agreement = result.path.map((row, i) => evidenceOf(row.state, result.reads[i]).agreement);
+  let changed = 0;
+  for (let k = 1; k + 2 < result.path.length; k++) {
+    const first = result.path[k], second = result.path[k + 1];
+    if (!first.action || !second.action) continue;
+    const before = result.path[k - 1], after = result.path[k + 1];
+    const asPoint = (row: OpenPath, action: OpenAction | undefined, state: Uint8Array) => ({
+      index: row.index, pose: row.pose, state, action: action?.turn, to: row.index,
+      gain: row.gain, agreement: agreement[result.path.indexOf(row)], coverage: 1, mass: 1, shift: 0,
+    });
+    const a = asPoint(before, first.action, before.state);
+    const b = asPoint(first, second.action, first.state);
+    const c = asPoint(after, undefined, after.state);
+    a.to = b.index;
+    b.to = c.index;
+    if (!stoppedShort(model.puzzle, frames, a, b, c)) continue;
+    const held = before.state;
+    result.path[k] = { ...first, action: undefined, state: held };
+    result.path[k + 1] = { ...second, action: undefined, state: held };
+    changed++;
+    if (gridOptions.debug) console.error('STALLED_REVERSAL', JSON.stringify({
+      firstFrame: before.index, middleFrame: first.index, returnFrame: second.index,
+      start: frames[before.index]?.time, middle: frames[first.index]?.time, end: frames[second.index]?.time,
+      token: first.action.turn.token, inverse: second.action.turn.token,
+    }));
+    k++;
+  }
+  return changed;
 }
 
 interface CameraOptions {
@@ -138,6 +253,15 @@ function cameraBranch(
     return base + gain - regular(p);
   }
   const candidates = seeds(anchor, parent, i);
+  // `nearestCubePose` deliberately preserves the previous basis. During a
+  // whole-cube regrip that basis can be more than a quarter turn away, so the
+  // nearest variant is the wrong one. Keep all rigid variants for 6x6/7x7
+  // and let the colour read choose the one that actually projects the grid.
+  if (n >= 6 && raw.pose) {
+    for (const variant of cubePoseVariants({ ...raw.pose, perspective: .014 })) {
+      candidates.push({ ...variant, x: raw.x, y: raw.y, scale: pose.scale });
+    }
+  }
   if (alternatives?.[i]) candidates.push(nearestCubePose(alternatives[i], pose));
   const starts = candidates.map(p => ({ pose: p, score: score(p) }));
   const chosen: CameraPose[] = [];
@@ -197,13 +321,21 @@ export function layerSearch(
     const proposals: Proposal[] = [];
     for (const parent of frontier) {
       const base = observe(parent.state, deltas);
+      // A stalled turn or a hand over the grid produces a low-confidence
+      // intermediate read.  Do not turn that blurred frame into a new wide
+      // layer just because one colour bin happens to gain.  Keep the hold
+      // proposal and wait for the first clear post-turn frame instead.
+      const parentFit = readScore(reads[k], parent.state);
+      const obscured = parentFit < .50;
       const last = parent.last, dt = last ? frames[index].time - frames[last.index].time : Infinity;
       proposals.push({ index, pose, gain: 0, parent, score: parent.score + Math.max(0, base) });
       for (let j = 0; j < actions.length; j++) {
         const gain = deltas[j];
         if (gain < -1.25 * scale) continue;
+        if (obscured && gain < 2.4 * scale) continue;
         const action = actions[j];
         let charge = price[j] + (dt < .047 ? 5 : 0);
+        if (obscured) charge += 2.2;
         if (last?.action && index - last.index < 6 && last.action.axis === action.axis) {
           charge += (sameLayer(last.action, action) ? 8 : 1.6) / (1 + .3 * (index - last.index - 1));
         }

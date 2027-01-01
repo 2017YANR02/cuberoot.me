@@ -77,17 +77,18 @@ def decode(video, first, count, display):
         stream.release()
 
 
-def stabilize(positions, images, unit, trusted):
+def stabilize(positions, unit, trusted):
+    """Request only the frames needed to bridge detection gaps."""
     index = np.arange(len(positions))
     path = np.stack([np.interp(index, trusted, positions[trusted, j]) for j in (0, 1)], axis=1)
     gaps = iter((a, b) for a, b in zip(trusted, trusted[1:]) if 1 < b - a <= 40)
     gap = next(gaps, None)
     accepted, gray = 0, {}
     if gap is not None:
-        for k, image in enumerate(images):
+        for k in range(gap[0], len(positions)):
             if k < gap[0]:
                 continue
-            gray[k] = cv.cvtColor(image, cv.COLOR_BGR2GRAY)
+            gray[k] = cv.cvtColor((yield k), cv.COLOR_BGR2GRAY)
             if k != gap[1]:
                 continue
             accepted += bridge(gray, path, *gap, unit)
@@ -117,11 +118,7 @@ def closeups(out, images, boxes):
     return pixels.hexdigest()
 
 
-def run(video, selection, boxes, out):
-    start = time.monotonic()
-    require(all(p.is_file() for p in (video, selection, boxes)), "Expected regular input files")
-    require(out.is_dir() and not any(out.iterdir()), "Expected an empty working directory")
-    cfg, raw = (json.loads(p.read_bytes()) for p in (selection, boxes))
+def track(cfg, raw):
     first, count = cfg["first"], cfg["last"] - cfg["first"]
     display = np.array(cfg["display"])
     rows = np.asarray(raw["measured"], float)
@@ -136,24 +133,46 @@ def run(video, selection, boxes, out):
         return dict(skipped="insufficient detector support", frames=count, trusted=len(trusted))
     unit = float(np.median(rows[good, 2]))
     side = max(8, min(int(display.min()), 2 * round(1.8 * unit / 2)))
-    images = decode(video, first, count, display)
-    try:
-        path, accepted = stabilize(rows[:, :2], images, unit, trusted)
-    finally:
-        images.close()
+    path, accepted = yield from stabilize(rows[:, :2], unit, trusted)
     xy = np.rint(np.clip(path - side / 2, 0, display - side)).astype(int)
     crops = np.c_[xy, np.full(count, side)]
     corrected = rows.copy()
     corrected[:, :2] = path
     corrected[~good, 2] = np.interp(np.flatnonzero(~good), trusted, rows[good, 2])
+    report = dict(frames=count, trusted=len(trusted), blended=accepted, side=side, model=MODEL_SHA256)
+    result = {**raw, "size": 256, "boxes": crops.tolist(), "measured": np.round(corrected, 4).tolist()}
+    return dict(report=report, clip=result)
+
+
+def run(video, selection, boxes, out):
+    start = time.monotonic()
+    require(all(p.is_file() for p in (video, selection, boxes)), "Expected regular input files")
+    require(out.is_dir() and not any(out.iterdir()), "Expected an empty working directory")
+    cfg, raw = (json.loads(p.read_bytes()) for p in (selection, boxes))
+    pending = track(cfg, raw)
+    first, count = cfg["first"], cfg["last"] - cfg["first"]
+    display = np.array(cfg["display"])
+    images = decode(video, first, count, display)
+    try:
+        wanted = next(pending)
+        for k, image in enumerate(images):
+            if k == wanted:
+                wanted = pending.send(image)
+        raise ValueError("Missing flow images")
+    except StopIteration as done:
+        tracked = done.value
+    finally:
+        images.close()
+    if "skipped" in tracked:
+        return tracked
+    result = tracked["clip"]
+    crops = result["boxes"]
     digest = closeups(out, decode(video, first, count, display), crops)
-    result = {**raw, "size": 256, "boxes": crops.tolist(), "measured": np.round(corrected, 4).tolist(),
-              "sha256": digest}
+    result["sha256"] = digest
     for name, value in (("boxes", result), ("selection", cfg)):
         with (out / (name + ".json")).open("x") as stream:
             json.dump(value, stream, allow_nan=False)
-    return dict(frames=count, trusted=len(trusted), blended=accepted, side=side, pixels=digest,
-                model=MODEL_SHA256, seconds=round(time.monotonic() - start, 3))
+    return dict(**tracked["report"], pixels=digest, seconds=round(time.monotonic() - start, 3))
 
 
 if __name__ == "__main__":

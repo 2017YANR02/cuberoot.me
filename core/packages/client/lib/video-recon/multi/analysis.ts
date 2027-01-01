@@ -1,3 +1,5 @@
+import type { InputCrop } from '../engine/source-crop';
+import type { ObserveCube } from './cube-preview';
 import { createColorModel } from './color-model';
 import { createVideoColorModel } from './color-balance';
 import { createCornerTracker } from './corner-tracker';
@@ -80,18 +82,70 @@ function lowLight(frame: PixelFrame) {
 interface Tracker {
   name: string;
   first?: boolean;
+  retryCrop?: () => InputCrop | undefined;
   add: (frame: PixelFrame, hint?: PuzzleLocation, estimate?: CubePoseEstimate) => void;
   addDense?: (frame: PixelFrame & { extra?: true }) => void;
   finish: (scramble: string, progress: (fraction: number) => void) => MultiResult | undefined;
 }
 
-function trackerFor(event: VideoEvent, puzzle: PuzzleGeometry, duration: number, scramble: string, opening?: Uint8Array): Tracker | undefined {
+/** A second pass can replace the primary result only with a complete,
+ * unambiguous reconstruction of the supplied setup. */
+export function verifiedRetry(result?: MultiResult): result is MultiResult & {
+  diagnostics: NonNullable<MultiResult['diagnostics']>;
+} {
+  return result?.status === 'matched' && !!result.diagnostics && !result.issue && !result.segment &&
+    !result.referenceOnly && result.moves.length > 0 && result.moves.every(move => !move.uncertain);
+}
+
+/** A fast tip or diagonal turn can fall between 30 Hz samples. Keep the
+ * standard track intact and retry with the same recognizer on the full
+ * clock only if there was extra evidence and a setup to verify it against.
+ * Each tracker owns its bounded masks (some use them as mutable scratch).
+ * No video frames or previously recognized moves are retained for retry. */
+function withDenseRetry(
+  event: 'pyram' | 'skewb', name: string, duration: number, opening: Uint8Array | undefined,
+  create: (duration: number, fps: 30 | 60) => Pick<Tracker, 'add' | 'finish' | 'retryCrop'>,
+): Tracker {
+  const primary = create(duration, 30);
+  if (!supportsExtraFrames(event, duration)) return { name, ...primary };
+  const dense = opening && create(duration, 60);
+  let extra = false;
+  return {
+    name,
+    retryCrop: primary.retryCrop,
+    add(frame) {
+      primary.add(frame);
+      dense?.add(frame);
+    },
+    addDense(frame) {
+      extra = true;
+      dense?.add(frame);
+    },
+    finish(scramble, progress) {
+      if (!dense || !extra) return primary.finish(scramble, progress);
+      const regular = primary.finish(scramble, f => progress(f / 2));
+      if (regular?.status === 'matched') {
+        progress(1);
+        return regular;
+      }
+      const retry = dense.finish(scramble, f => progress((1 + f) / 2));
+      if (!verifiedRetry(retry)) return regular;
+      retry.diagnostics.version = event + '-dense-1';
+      return retry;
+    },
+  };
+}
+
+function trackerFor(event: VideoEvent, puzzle: PuzzleGeometry, duration: number, scramble: string, opening?: Uint8Array, observe?: ObserveCube): Tracker | undefined {
   switch (event) {
-    case '222': return { name: 'corner-grid', ...createCornerTracker(duration) };
+    case '222': return { name: 'corner-grid', ...createCornerTracker(duration, observe) };
     case '444': case '555': case '666': case '777': case '444bf': case '555bf':
-      return { name: 'nxn-grid', ...createGridTracker(puzzle, event, duration, scramble) };
-    case 'pyram': return { name: 'pyram', ...createPyramTracker(duration) };
-    case 'skewb': return { name: 'skewb-diagonal', ...createSkewbTracker(duration) };
+      // A supplied scramble gives the grid tracker an exact starting state.
+      // Prefer that verified path before the generic projection tracker. The
+      // latter can emit a longer but unanchored draft when the camera moves.
+      return { name: 'nxn-grid', first: !!scramble.trim(), ...createGridTracker(puzzle, event, duration, scramble, observe) };
+    case 'pyram': return withDenseRetry(event, 'pyram', duration, opening, createPyramTracker);
+    case 'skewb': return withDenseRetry(event, 'skewb-diagonal', duration, opening, createSkewbTracker);
     case 'fto': return { name: 'fto-grid', first: true, ...createFtoTracker(duration) };
     case 'minx': return { name: 'minx-caps', first: duration > 10, ...createMinxTracker(duration, !!opening) };
     case 'sq1': {
@@ -118,6 +172,7 @@ export function preferGridSegment(current: MultiResult, candidate: MultiResult):
  * and ground-truth annotations stay out of this interface. */
 export function createAnalyzer(
   event: VideoEvent, text: string, onProgress: (progress: MultiProgress) => void, duration: number,
+  observe?: ObserveCube,
 ) {
   const started = performance.now();
   if (!VIDEO_EVENTS.includes(event)) stop('engine');
@@ -127,7 +182,7 @@ export function createAnalyzer(
   const opening = readSetup(puzzle, scramble);
   const colors = createColorModel(puzzle.palette);
   const balance = createVideoColorModel(colors);
-  const specialist = trackerFor(event, puzzle, duration, scramble, opening);
+  const specialist = trackerFor(event, puzzle, duration, scramble, opening, observe);
   const frames: Observation[] = [];
   let edge: number | undefined;
   let pixels = 0;
@@ -175,6 +230,7 @@ export function createAnalyzer(
     if (pixels > PIXEL_BUDGET) stop('limit');
     specialist?.add(frame, hint, pose);
     frames.push(observation);
+    return pose;
   }
 
   function run(mode: TrackingMode | 'joint' | 'flip' | 'flow-joint' | 'square-fixed', start: number, share: number,
@@ -243,15 +299,19 @@ export function createAnalyzer(
       if (opening && bytes < 36 * 1024 * 1024) cache.set(i, span);
       return span;
     };
+    const show = observe && ((i: number, state: Uint8Array, reverse: boolean) => {
+      const { frame, pose } = track[reverse ? intervals[i].from : intervals[i].to];
+      observe(frame.time, frame.width, pose, state, reverse);
+    });
     progress('searching', start + share * .61);
-    let found = searchTurns(model, opening, intervals.length, getSpan, f => progress('searching', start + share * (.61 + .29 * f)));
+    let found = searchTurns(model, opening, intervals.length, getSpan, f => progress('searching', start + share * (.61 + .29 * f)), show);
     cache.clear();
     const reduced = coalesceSweeps(track, intervals, found.decisions, actions);
     let additional = 0;
     if (reduced.length < intervals.length) {
       additional = found.candidates;
       intervals = reduced;
-      found = searchTurns(model, opening, intervals.length, getSpan, f => progress('searching', start + share * (.9 + .09 * f)));
+      found = searchTurns(model, opening, intervals.length, getSpan, f => progress('searching', start + share * (.9 + .09 * f)), show);
       cache.clear();
     }
     progress('verifying', start + share);
@@ -341,9 +401,9 @@ export function createAnalyzer(
         && ((chosen.diagnostics.matchFraction ?? 0) < .55 || chosen.coverage < .32)) {
         chosen = { ...chosen, status: 'failed', moves: [], initialGrip: undefined, scramble };
       }
-      progress('verifying', 1);
-      const frameTimes = /^(corner|square)-dense-/.test(chosen.diagnostics?.version ?? '') && denseTimes.length
+      const frameTimes = /^(corner|square|pyram|skewb)-dense-/.test(chosen.diagnostics?.version ?? '') && denseTimes.length
         ? denseTimes : frames.map(f => f.time);
+      onProgress({ phase: 'verifying', fraction: 1, frames: frameTimes.length });
       return { ...orientGridResult(puzzle, chosen), frames: frameTimes.length, frameTimes, elapsedMs: performance.now() - started };
     }
     try {
@@ -435,5 +495,5 @@ export function createAnalyzer(
       frames.length = 0;
     }
   }
-  return { add, addDense, finish };
+  return { add, addDense, finish, puzzle, retryCrop: specialist?.retryCrop };
 }

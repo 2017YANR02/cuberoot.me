@@ -116,7 +116,7 @@ def sources(mode, video, config, filters, count):
                     "Expected the original working video")
             if config['first']:
                 require(cap.set(cv.CAP_PROP_POS_FRAMES, config['first']), "Failed to seek video")
-        yield child, cap
+        yield child.stdout if child is not None else None, cap
         if child is not None:
             require(not child.stdout.read(1) and child.wait() == 0, "RGB decode failed")
     finally:
@@ -142,7 +142,8 @@ def moving_crops(cap, index, config, boxes, digest):
     return frames
 
 
-def stream(mode, video, cfg, box_info, source, filtered, target, expected):
+def stream(mode, video, cfg, box_info, source, filtered, target, expected, *,
+           frames=sources, closeups=moving_crops):
     first, last, tick = cfg['first'], cfg['last'], cfg['tick']
     count = last - first
     require(type(first) is int and type(last) is int and 0 <= first < last
@@ -174,14 +175,14 @@ def stream(mode, video, cfg, box_info, source, filtered, target, expected):
     decoded, close = hashlib.sha256(), hashlib.sha256()
     changed = 0
     area = h * w
-    with sources(mode, video, cfg, filters, count) as (child, cap):
+    with frames(mode, video, cfg, filters, count) as (pixels, cap):
         for block in range(0, count, 16):
             batch = min(count - block, 16)
             batch_boxes = boxes[block:block + batch]
-            if child is not None:
-                raw = read_exact(child.stdout, batch * area * 4)
+            if pixels is not None:
+                raw = read_exact(pixels, batch * area * 4)
                 images = np.frombuffer(raw, np.uint8).reshape(batch, h, w, 4)
-                inputs = moving_crops(cap, block, cfg, batch_boxes, close) if cap is not None else images
+                inputs = closeups(cap, block, cfg, batch_boxes, close) if cap is not None else images
                 scores = net.scores(inputs)
             for j, box in enumerate(batch_boxes):
                 i = block + j
@@ -196,7 +197,7 @@ def stream(mode, video, cfg, box_info, source, filtered, target, expected):
                     digest.update(item)
                     digest.update(light)
                 result = ink if mode == 'warm' else background(ink, light)
-                if child is not None:
+                if pixels is not None:
                     decoded.update(struct.pack('<d', clocks[i]))
                     decoded.update(images[j])
                 if mode == 'focused':

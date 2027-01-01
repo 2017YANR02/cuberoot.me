@@ -43,14 +43,14 @@ const actions = ['B', "R'", 'U', "U'", 'L', "U'"];
 const states = [playTurns(puzzle, puzzle.parse(opening))];
 for (const token of actions) states.push(playTurns(puzzle, [token], states.at(-1)!));
 const frames = states.map((s) => picture(s));
-function run(setup: string, input = frames) {
-  const tracker = createSkewbTracker((input.length * repeat) / 30);
+function run(setup: string, input = frames, fps: 30 | 60 = 30) {
+  const tracker = createSkewbTracker((input.length * repeat) / fps, fps);
   const data = new Uint8ClampedArray(size * size * 4);
   let frame = 0;
   for (const image of input)
     for (let j = 0; j < repeat; j++) {
       data.set(image);
-      tracker.add({ width: size, height: size, time: 4 + frame++ / 30, data });
+      tracker.add({ width: size, height: size, time: 4 + frame++ / fps, data });
       data.fill(0);
     }
   return tracker.finish(setup);
@@ -76,6 +76,14 @@ it.each([opening, '', opening + ' x y2'])(
     }
   },
 );
+it('retains the solved view and source timestamps beyond the Skewb observation budget at 60 Hz', () => {
+  const input = frames.flatMap((image) => [image, image, image]);
+  const result = run(opening, input, 60);
+  expect(result?.status).toBe('matched');
+  expect(result?.moves.map((move) => move.token)).toEqual(actions);
+  expect(result?.frameTimes).toEqual(Array.from({ length: input.length * repeat }, (_, i) => 4 + i / 60));
+});
+
 it('keeps orange and yellow distinct when the decoder brightens midtones', () => {
   const brightened = frames.map((image) => image.map((value) => 255 * (value / 255) ** 0.8));
   expect(run('', brightened)?.moves.map((move) => move.token)).toEqual(actions);

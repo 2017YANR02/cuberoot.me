@@ -10,6 +10,10 @@ export interface ReviewSampling {
 export function supportsExtraFrames(event: VideoEvent, duration: number, fps: ReviewSampling['denseFps'] = 60) {
   if (!(duration > 0)) return false;
   if (event === 'sq1') return fps === 60 && duration <= 12;
+  // The tetrahedron tracker keeps up to 216 samples. Leave room for
+  // presentation timestamp jitter without dropping any intermediate turn.
+  if (event === 'pyram') return fps === 60 && duration <= 3.5;
+  if (event === 'skewb') return fps === 60 && duration <= 6;
   return event === '222' && duration <= 6;
 }
 

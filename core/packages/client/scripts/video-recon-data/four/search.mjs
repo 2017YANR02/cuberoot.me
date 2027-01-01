@@ -1,8 +1,8 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { promisify } from 'node:util';
-import { execFile } from 'node:child_process';
+import { sparseRate } from '../../../lib/video-recon/multi/native/reader-order.mjs';
+import { sustained } from './camera-profile.mjs';
+import { guidedForward } from './guided-forward.mjs';
+import { wideOpening } from './wide-opening.mjs';
+import { assert, fs, path, run, sha, read, write, opening, catalog } from './reader-host.mjs';
 import { openingModel } from '../../../lib/video-recon/multi/grid-open-votes.ts';
 import { openAnchor } from '../../../lib/video-recon/multi/grid-open-locate.ts';
 import { openPickup, reprojectPickup, refinePickup } from './open.mjs';
@@ -10,11 +10,8 @@ import { applyTurn } from '../../../lib/video-recon/multi/geometry.ts';
 import { advance, turns, cube, G } from './turns.mjs';
 import { fuse } from './fuse.mjs';
 import { phase } from './phase.mjs';
-import { guidedForward } from './guided-forward.mjs';
 import { recoverOpening } from './recover.mjs';
-import { sha, read, write, opening } from './observe.mjs';
 
-const run = promisify(execFile);
 const full = 2401;
 const model = openingModel(cube);
 const solvedViews = new Set(G.map((g) => applyTurn(cube.solved, g).join('')));
@@ -194,10 +191,12 @@ export async function reconstruct({
   const views = [...new Set(['follow', 'context'].map(select))];
   const dir = path.join(root, (scramble ? 'given' : 'unknown') + '-' + viewMode);
   fs.mkdirSync(dir, { recursive: true });
+  const moving = sustained(images.profile);
   const id = {
     scramble,
     exe: sha(fs.readFileSync(executable)),
-    views: views.map((v) => images[v].hash),
+    views: moving ? [images.context.hash] : views.map((v) => images[v].hash),
+    ...(images.profile ? { profile: images.profile, boxes: sha(JSON.stringify(images.boxes)) } : {}),
     selection: images.selection,
     ...(images.inspection ? {inspection:images.inspection.hash} : {}),
   };
@@ -219,7 +218,7 @@ export async function reconstruct({
     note('failed', { reason });
     return { status: 'failed', reason, scramble, viewMode, mode: scramble ? 'given' : 'unknown' };
   };
-  for (const v of views) {
+  async function cameraFinish(v) {
     const file = path.join(dir, 'finish-' + v + '.txt');
     try {
       const { stdout } = await run(executable, ['finish-motion', shape, base(v), file]);
@@ -230,6 +229,7 @@ export async function reconstruct({
       note('no-finish-' + v, {});
     }
   }
+  for (const v of moving ? ['context'] : views) await cameraFinish(v);
   const canGuide = viewMode === 'both' && video && python;
   if (!Object.keys(finish).length && !(canGuide && scramble)) return fail('no-finish');
   // A clip that already starts with a legible, stationary cube can
@@ -274,7 +274,7 @@ export async function reconstruct({
       ...penalties,
       anchor,
       ...costs.slice(8),
-      ...(mode === 'perm' ? [path.join(import.meta.dirname,'catalog.txt')] : []),
+      ...(mode === 'perm' ? [catalog] : []),
     ].map(String);
     const configId = sha(JSON.stringify([args, sha(fs.readFileSync(anchor)), restart?.prefix?.at(-1)]));
     const file = output + '.dat',
@@ -416,11 +416,61 @@ export async function reconstruct({
     if (!start) return fail('ambiguous-initial-state');
   }
   const heads = {}, anchors = {}, direct = {};
-  for (const v of views) {
-    heads[v] = opening(root, v, images[v]);
+  function saveOpening(v, anchor, name, cue) {
+    const { index, pose: q, weight, agreement } = anchor;
+    const file = path.join(dir, name + '.txt');
+    fs.writeFileSync(
+      file,
+      [index, q.x, q.y, q.scale, q.perspective, ...q.right, ...q.up, ...q.toward, start.join('')].join(' ') +
+        '\n',
+    );
+    note(name, {
+      index, time: heads[v][index].time, cue, weight, agreement,
+      pickup: !direct[v], projectedFrom: anchor.projectedFrom,
+    });
+    return file;
+  }
+  const guide = () => canGuide && !recovered?.track
+    ? guidedForward({ root, dir, video, python, frameTimes, images, initial: start,
+        seed: starts.context, executable, shape, note })
+    : undefined;
+  const tracks = [];
+  let guided, combined = {};
+  if (moving) {
+    // Motion uses the sustained pickup in the fixed crop. Steady fits its
+    // own magnified pickup. Neither needs the ordinary close-up grid.
+    if (images.profile === 'motion') {
+      const frames = heads.context = opening(root, 'context', images.context);
+      const hit = direct.context = openAnchor(frames, model, start, 'sustained-motion');
+      if (hit) starts.context = saveOpening('context', hit, 'motion-open-context', 'sustained-motion');
+    }
+    if (starts.context || images.profile === 'steady') guided = await guide();
+    if (guided?.solved) {
+      tracks.push(guided);
+      combined = fuse(start, tracks);
+      if (guided.steady) {
+        if (combined.best) {
+          assert(combined.best.example.f === guided.key && !combined.best.example.r);
+          images.evidence = { root: guided.evidenceRoot, steady: guided.steady };
+        } else {
+          tracks.pop();
+          fs.rmSync(path.join(guided.evidenceRoot, 'follow.bin'), { force: true });
+        }
+      }
+    }
+    if (!combined.best) {
+      await images.loadFollow();
+      await cameraFinish('follow');
+      Object.assign(motionFinish, finish);
+      delete starts.context;
+    }
+  }
+  const ordinary = combined.best ? [] : views;
+  for (const v of ordinary) {
+    heads[v] ??= opening(root, v, images[v]);
     direct[v] = openAnchor(heads[v], model, start);
   }
-  for (const v of views) {
+  for (const v of ordinary) {
     const frames = heads[v];
     const other = v === 'follow' ? 'context' : 'follow';
     const anchor = direct[v] ?? reprojectPickup(frames, model, start, images, other, direct[other])
@@ -431,34 +481,48 @@ export async function reconstruct({
       continue;
     }
     anchors[v] = anchor;
-    const { index, pose: q, weight, agreement } = anchor;
-    const file = path.join(dir, 'open-' + v + '.txt');
-    fs.writeFileSync(
-      file,
-      [index, q.x, q.y, q.scale, q.perspective, ...q.right, ...q.up, ...q.toward, start.join('')].join(' ') +
-        '\n',
-    );
-    starts[v] = file;
-    note('open-' + v, {
-      index, time: frames[index].time, weight, agreement,
-      pickup: !direct[v], projectedFrom: anchor.projectedFrom,
-    });
+    starts[v] = saveOpening(v, anchor, 'open-' + v, direct[v] ? 'after-hold' : 'pickup');
   }
-  const guided = canGuide && !recovered?.track
-    ? await guidedForward({ root, dir, video, python, frameTimes, images, initial: start,
-        seed: starts.context, executable, shape, note })
-    : undefined;
-  const tracks = [guided, guided?.inverse].filter(Boolean);
-  const closed = guided?.solved || guided?.inverse;
-  let combined = closed ? fuse(start, tracks) : { best: undefined };
-  if (!combined.best) {
+  // With few samples per move, following every turn from the opening can
+  // exhaust the deadline before the independent finish is even considered.
+  // Both supplied and visually inferred starts can use these anchors.
+  // Keep the guided attempt if either anchor is missing or fusion fails.
+  const bidirectionalFirst = canGuide && frameTimes?.length > 1 &&
+    sparseRate((frameTimes.length - 1) / (frameTimes.at(-1) - frameTimes[0])) &&
+    Object.keys(finish).length > 0 && Object.keys(starts).length > 0;
+  async function expanded() {
+    try {
+      return await wideOpening({ root, dir, images, video, python, start, tracks, anchors, starts, note });
+    } catch (error) {
+      if (!error.stderr?.includes('No stable solved anchor')) throw error;
+      note('no-finish-expanded', {});
+    }
+  }
+  const expandedFirst = images.profile === 'expanded';
+  if (expandedFirst) combined = await expanded() ?? {};
+  const expandedClosed = expandedFirst && combined.best;
+  if (!combined.best && !moving && !bidirectionalFirst) {
+    guided = await guide();
+    if (guided) tracks.push(...[guided, guided.inverse].filter(Boolean));
+    if (guided?.solved || guided?.inverse) combined = fuse(start, tracks);
+  }
+  const closed = combined.best || guided?.solved || guided?.inverse;
+  // A single guided track can close despite an unobserved slice or an
+  // extra inverse pair. Keep it eligible, but also look for independent
+  // support from the close view, the context view and the solved end.
+  const first = combined.best;
+  const confirm = !moving && !expandedClosed && first?.across === 1 && !guided?.occlusion &&
+    (first.stats.slices > 0 || first.stats.bad > 0 || first.selection.unpaired.length > 0) &&
+    views.every(v => starts[v] && finish[v]);
+  if (confirm) note('confirm-guided', { source: first.example.f, count: first.count, stats: first.stats });
+  if (!combined.best || confirm) {
     if (!Object.keys(finish).length) return fail('no-finish');
     if (!Object.keys(starts).length) return fail('no-opening');
     if (views.every(v=>direct[v])) await useStaticFinish();
     tracks.push(...await mapBounded([...forward, ...backward], (c) => track(c, backward.includes(c)), threads));
     combined = fuse(start, tracks);
   }
-  if (!combined.best || (!closed && views.some(v=>!direct[v]))) {
+  if (!combined.best || confirm || (!closed && views.some(v=>!direct[v]))) {
     const extra = [];
     const view = select('follow');
     if (anchors[view] && !combined.best) {
@@ -498,8 +562,39 @@ export async function reconstruct({
     tracks.push(recovered.track);
     combined = fuse(start, tracks);
   }
+  // Keep the first complete reconstruction. If the end did not connect,
+  // register the original scramble at a second, independently detected
+  // pickup and run only the changed forward views against the same end.
+  if (!combined.best && scramble) {
+    const alternatives = {};
+    for (const v of views) {
+      const anchor = openAnchor(heads[v], model, start, 'sustained-motion');
+      if (!anchor || (direct[v] && anchor.index === direct[v].index)) continue;
+      alternatives[v] = saveOpening(v, anchor, 'motion-open-' + v, 'sustained-motion');
+    }
+    const configs = forward.filter(([, view]) => alternatives[select(view)]);
+    if (configs.length) {
+      const resumed = await mapBounded(configs, ([name, view, ...params]) =>
+        track(['motion-' + name, view, ...params], false, { file: alternatives[select(view)] }), threads);
+      tracks.push(...resumed);
+      combined = fuse(start, tracks);
+    }
+  }
+  // Only expand the moving crop after the existing paths have failed.
+  // A successful earlier result must not be re-ranked by this recovery.
+  if (!combined.best && bidirectionalFirst) {
+    guided = await guide();
+    if (guided) {
+      tracks.push(guided);
+      if (guided.inverse) tracks.push(guided.inverse);
+      combined = fuse(start, tracks);
+    }
+  }
+  if (!combined.best && !expandedFirst && scramble && canGuide && frameTimes?.length === images.selection.frames) {
+    combined = await expanded() ?? combined;
+  }
   const { best, combinations, ratings, diagnostics: fusionDiagnostics } = combined;
-  const phaseChanges = await phase({ best, tracks, root, dir, executable, shape });
+  const phaseChanges = await phase({ best, tracks, root: images.evidence?.root ?? root, dir, executable, shape });
   if (phaseChanges.length) {
     const row = ratings.find((r) => r.key === best.key);
     if (row) Object.assign(row, { rawCount: row.count, count: best.count });

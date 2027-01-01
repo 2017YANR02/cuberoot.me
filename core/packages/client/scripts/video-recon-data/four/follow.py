@@ -13,6 +13,7 @@ import math
 import os
 import struct
 import sys
+import time
 from pathlib import Path
 
 import cv2 as cv
@@ -20,6 +21,59 @@ import numpy as np
 
 cv.setNumThreads(1)
 NET = 256
+_preview = os.environ.get("CUBEROOT_TRACKING_PREVIEW")
+_next_preview = 0.0
+
+
+def preview_due():
+    """Throttle before decoding a survey JPEG. CLI jobs don't make previews."""
+    global _next_preview
+    if not _preview or time.monotonic() < _next_preview:
+        return False
+    _next_preview = time.monotonic() + .15
+    return True
+
+
+def preview_packet(image, index, timestamp, detection=None):
+    try:
+        # The survey provides a measured box. Pass its size through to the
+        # shared pose estimator. A final tracked crop needs no further slicing.
+        size = 0
+        if detection is not None:
+            x, y, w, h, confidence = detection
+            if confidence < .06 or min(w, h) < 8:
+                return
+            if image.ndim != 3:
+                image = cv.imdecode(image, cv.IMREAD_COLOR)
+            if image is None or not (0 <= x < image.shape[1] and 0 <= y < image.shape[0]):
+                return
+            side = min(max(image.shape[:2]), round(1.6 * max(w, h)))
+            image = cv.getRectSubPix(image, (side, side), (float(x), float(y)))
+            size = 160 * max(w, h) / side
+        small = cv.resize(image, (160, 160), interpolation=cv.INTER_AREA)
+        header = struct.pack("<Idf", int(index), float(timestamp), float(size))
+        return header + cv.cvtColor(small, cv.COLOR_BGR2RGBA).tobytes()
+    except (cv.error, ValueError, OverflowError, struct.error):
+        return
+
+
+def publish_preview(image, index, timestamp, detection=None):
+    """Publish one complete crop with its source clock, never the full recording."""
+    if not _preview:
+        return
+    try:
+        data = preview_packet(image, index, timestamp, detection)
+        if not data:
+            return
+        file = Path(_preview)
+        tmp = file.with_suffix(".part")
+        tmp.write_bytes(data)
+        tmp.replace(file)
+    except (OSError, cv.error, ValueError, OverflowError, struct.error):
+        # A missing preview must never stop the detector.
+        return
+
+
 models = Path(__file__).resolve().parents[3] / "public/vendor/video-recon/models"
 bbox = json.loads((models / "detector.json").read_bytes())["bbox"]
 model = models / bbox["file"]
@@ -56,21 +110,42 @@ class CpuDetector:
         return self.session.run(None, {self.name: image})[0][0]
 
 
+def detector_tensor(image):
+    return cv.dnn.blobFromImage(image, 1 / 255, swapRB=True)
+
+
 def predict(image):
     if not hasattr(worker, "net"):
         worker.net = (
             CpuDetector() if engine == "ort" else cv.dnn.readNetFromONNX(str(model))
         )
-    blob = cv.dnn.blobFromImage(image, 1 / 255, swapRB=True)
+    blob = detector_tensor(image)
     if engine == "ort":
         return worker.net(blob)
     worker.net.setInput(blob)
     return worker.net.forward()[0]
 
 
-def ordered(pool, fn, lanes):
+def preview_four(image, index, detection=None):
+    # The 25 fps working copy can preserve the original pictures at a
+    # different rate. Always use the original video clock in the preview.
+    times = config.get("frameTimes")
+    if times and not 0 <= index - a0 < len(times):
+        return
+    timestamp = times[index - a0] if times else config.get("offset", 0) + index / 25
+    publish_preview(image, index, timestamp, detection)
+
+
+def ordered(pool, fn, lanes, area=None):
     pending = deque()
-    for frame in stream(a0, z0):
+    for i, frame in enumerate(stream(a0, z0), a0):
+        if area and preview_due():
+            # The second pass already has an active region. Preview only a
+            # measured box near that region, not the largest object on the mat.
+            x, y, w, h, p = area["prior"][i - a0]
+            center = area["center"]
+            if math.hypot(x - center["x"], y - center["y"]) < area["medianWidth"] * 1.5:
+                preview_four(frame, i, (x, y, w, h, p))
         pending.append(pool.submit(fn, frame))
         if len(pending) >= lanes + 2:
             yield pending.popleft().result()
@@ -99,7 +174,7 @@ def stream(a, b):
         cap.release()
 
 
-def whole(im):
+def whole_input(im):
     # Letterbox with a short side aligned to the detector stride.
     factor = 640 / max(W, H)
     w, h = round(W * factor), round(H * factor)
@@ -115,7 +190,16 @@ def whole(im):
         cv.BORDER_CONSTANT,
         value=(114, 114, 114),
     )
-    result = predict(padded)
+    return padded, (dx, dy)
+
+
+def whole(im):
+    padded, padding = whole_input(im)
+    return whole_box(predict(padded), padding)
+
+
+def whole_box(result, padding):
+    dx, dy = padding
     x, y, w, h, p = map(float, result[:, np.argmax(result[4])])
     scale = max(W, H) / 640
     return [(x - dx // 2) * scale, (y - dy // 2) * scale, w * scale, h * scale, p]
@@ -190,7 +274,7 @@ def active_region(original, survey, width, height):
     }
 
 
-def detect(im, area):
+def detector_input(im, area, resize=cv.resize):
     x, y, w, h = area
     fac = 640 / max(w, h)
     fw, fh = round(w * fac), round(h * fac)
@@ -198,7 +282,7 @@ def detect(im, area):
     nh = (fh + 31) // 32 * 32
     dx = (nw - fw) // 2
     dy = (nh - fh) // 2
-    small = cv.resize(
+    small = resize(
         im[y : y + h, x : x + w],
         (fw, fh),
         interpolation=cv.INTER_AREA if fac < 1 else cv.INTER_LINEAR,
@@ -212,7 +296,16 @@ def detect(im, area):
         cv.BORDER_CONSTANT,
         value=(114, 114, 114),
     )
-    raw = predict(framed)
+    return framed, (x, y, dx, dy, fac)
+
+
+def detect(im, area):
+    framed, transform = detector_input(im, area)
+    return detector_boxes(predict(framed), transform)
+
+
+def detector_boxes(raw, transform):
+    x, y, dx, dy, fac = transform
     assert raw.shape[0] == 5
     ids = np.argsort(-raw[4])
     found = []
@@ -235,9 +328,10 @@ def detect(im, area):
     return found
 
 
-def additional(sel):
-    src = root / "context.bin"
-    with src.open("rb") as f:
+def additional(sel, poses_only=None):
+    # The browser can pass only the pose records. Neither path needs the
+    # two image planes when recovering the camera's original field of view.
+    with (root / "context.bin").open("rb") if poses_only is None else poses_only as f:
         m, w, h, L = map(int, struct.unpack("4f", f.read(16)))
         q = np.array([sel["width"] * W / w, sel["height"] * H / h])
         off = np.array([sel["x"] * W, sel["y"] * H])
@@ -245,7 +339,8 @@ def additional(sel):
             meta = struct.unpack("8f", f.read(32))
             k = int(meta[-1])
             poses = np.frombuffer(f.read(52 * k), dtype="f").reshape((-1, 13))
-            f.seek(w * h * 2, 1)
+            if poses_only is None:
+                f.seek(w * h * 2, 1)
             group = [
                 [*((np.array(meta[1:3])) * q + off), L * q.mean() * 1.4, 0.11, 2],
                 [*((np.array(meta[4:6])) * q + off), L * q.mean() * 1.4, 0.26, 2],
@@ -427,73 +522,79 @@ def bridge_missing(track, unit):
             gap[:] = np.linspace(left, right, b - a + 1)[1:-1]
 
 
-def choose(sel, old, found):
-    area = sel["area"]
-    loc = additional(config["crop"])
-    rows = []
-    samples = []
-    unit = sel["medianWidth"]
-    for j, (image, group, aux) in enumerate(zip(stream(a0, z0), found, loc)):
-        samples.append(sticker_patches(image, group, unit))
-        quality, peaks = mask(image, area, unit)
-        options = []
-        for tid, items in enumerate([group, [old[j]]]):
-            for cx, cy, w, h, v in items:
-                a = max(w, h)
-                if not (
-                    0.5 * unit < a < 1.93 * unit
-                    and area[0] < cx < area[0] + area[2]
-                    and area[1] < cy < area[1] + area[3]
-                ):
-                    continue
-                options.append([cx, cy, a, v, tid])
-        options += aux + peaks
-        useful = []
-        for cx, cy, a, v, source in options:
-            if not (0 <= cx < W and 0 <= cy < H and 0.47 * unit < a < 2.05 * unit):
+def choose(sel, old, found, *, frames=None, context=None, lock=True):
+    loc = additional(config["crop"]) if context is None else context
+    frames = stream(a0, z0) if frames is None else frames
+    rows, samples = [], []
+    for image, group, aux in zip(frames, found, loc):
+        measure_frame(sel, old, rows, samples, image, group, aux, lock=lock)
+    return choose_track(sel, rows, samples)
+
+
+def measure_frame(sel, old, rows, samples, image, group, aux, *, lock=True):
+    """Consume the detector and camera data for one picture, in source order."""
+    j = len(rows)
+    area, unit = sel["area"], sel["medianWidth"]
+    samples.append(sticker_patches(image, group, unit))
+    quality, peaks = mask(image, area, unit)
+    options = []
+    for tid, items in enumerate([group, [old[j]]]):
+        for cx, cy, w, h, v in items:
+            a = max(w, h)
+            if not (
+                0.5 * unit < a < 1.93 * unit
+                and area[0] < cx < area[0] + area[2]
+                and area[1] < cy < area[1] + area[3]
+            ):
                 continue
-            m = quality(cx, cy)
-            prior = (
-                # A high-confidence detector cube is a stronger identity
-                # signal than a colourful timer or hand. Without this small
-                # margin, a static colour peak can win every frame and make
-                # the follow crop leave the cube before grid fitting starts.
-                2.15 * v + (0.72 if v >= 0.55 else 0.0)
-                if source == 0
-                else 1.72 * v
-                if source == 1
-                else 0.3
-                if source == 2
-                else 0.04
-            )
-            s = (
-                9.4 * m
-                + prior
-                - 1.41 * math.log(a / unit) ** 2
-                - 0.035 * ((cx - sel["center"]["x"]) / unit) ** 2
-            )
-            useful.append([cx, cy, a, v, source, m, s])
-        if not useful:
-            if j == 0:
-                raise ValueError("No initial position")
-            # A bad frame may be fully occluded. Carry the previous location at zero confidence.
-            top = rows[-1][np.argmax(rows[-1][:, 6])]
-            useful = [[float(top[0]), float(top[1]), unit, 0, 4, 0, -1]]
-        # A detector cube with sustained confidence is an identity lock. Do
-        # not let a yellow mat, timer, shirt or hand colour peak replace it
-        # while the detector still sees the same cube. Lower-confidence frames
-        # keep all proposals so normal occlusion recovery remains available.
-        locked = [item for item in useful if item[4] == 0 and item[3] >= 0.55]
-        if locked:
-            useful = [
-                item for item in useful
-                if item[4] == 0
-                or (item[4] == 1 and min(
-                    math.hypot(item[0] - target[0], item[1] - target[1])
-                    for target in locked
-                ) <= 0.85 * unit)
-            ]
-        rows.append(np.asarray(useful))
+            options.append([cx, cy, a, v, tid])
+    options += aux + peaks
+    useful = []
+    for cx, cy, a, v, source in options:
+        if not (0 <= cx < W and 0 <= cy < H and 0.47 * unit < a < 2.05 * unit):
+            continue
+        m = quality(cx, cy)
+        prior = (
+            2.15 * v
+            if source == 0
+            else 1.72 * v
+            if source == 1
+            else 0.3
+            if source == 2
+            else 0.04
+        )
+        s = (
+            9.4 * m
+            + prior
+            - 1.41 * math.log(a / unit) ** 2
+            - 0.035 * ((cx - sel["center"]["x"]) / unit) ** 2
+        )
+        useful.append([cx, cy, a, v, source, m, s])
+    if not useful:
+        if j == 0:
+            raise ValueError("No initial position")
+        # A bad frame may be fully occluded. Carry the previous location at zero confidence.
+        top = rows[-1][np.argmax(rows[-1][:, 6])]
+        useful = [[float(top[0]), float(top[1]), unit, 0, 4, 0, -1]]
+    # Use confidence to disambiguate *objects*. Within the same cube
+    # keep the colour and motion centres for the temporal fit. Forcing
+    # the detector box on individual frames produces a jerk whenever
+    # fingers move across its edge, even for a stationary cube.
+    locked = [item for item in useful if item[4] == 0 and item[3] >= 0.55]
+    if lock and locked:
+        useful = [
+            item for item in useful
+            if item[4] == 0
+            or min(
+                math.hypot(item[0] - target[0], item[1] - target[1])
+                for target in locked
+            ) <= 0.85 * unit
+        ]
+    rows.append(np.asarray(useful))
+
+
+def choose_track(sel, rows, samples):
+    unit = sel["medianWidth"]
     if len(rows) != z0 - a0:
         raise ValueError("Measurements and frames do not match")
 
@@ -567,29 +668,36 @@ def choose(sel, old, found):
 def save_frames(result):
     digest = hashlib.sha256()
     with (root / "follow.rgba").open("wb") as fp:
-        for im, (x, y, a) in zip(stream(a0, z0), result["boxes"]):
+        for i, (im, (x, y, a)) in enumerate(zip(stream(a0, z0), result["boxes"]), a0):
             frame = cv.resize(
                 im[y : y + a, x : x + a], (NET, NET), interpolation=cv.INTER_LINEAR
             )
             raw = cv.cvtColor(frame, cv.COLOR_BGR2RGBA).tobytes()
+            if preview_due():
+                preview_four(frame, i)
             fp.write(raw)
             digest.update(raw)
     result["sha256"] = digest.hexdigest()
 
 
+def choose_region(prior):
+    try:
+        area = region(prior)
+    except ValueError:
+        area = active_region(None, config, W, H)
+        if area is None:
+            raise
+    else:
+        area = active_region(area, config, W, H)
+    return area
+
+
 def locate(lanes):
     with ThreadPoolExecutor(max_workers=lanes) as pool:
         prior = np.asarray(list(ordered(pool, whole, lanes)))
-        try:
-            area = region(prior)
-        except ValueError:
-            area = active_region(None, config, W, H)
-            if area is None:
-                raise
-        else:
-            area = active_region(area, config, W, H)
+        area = choose_region(prior)
         found = []
-        for options in ordered(pool, lambda im: detect(im, area["area"]), lanes):
+        for options in ordered(pool, lambda im: detect(im, area["area"]), lanes, {**area, "prior": prior}):
             found.append([[round(x, 5) for x in row] for row in options])
     data = {"area": area, "prior": prior.tolist(), "found": found}
     if engine == "ort":
@@ -601,9 +709,11 @@ def locate(lanes):
     tmp.replace(root / "positions.json")
 
 
-def follow():
+def follow(*, lock=True):
     positions = json.loads((root / "positions.json").read_bytes())
-    result = choose(positions["area"], positions["prior"], positions["found"])
+    result = choose(positions["area"], positions["prior"], positions["found"], lock=lock)
+    if not lock:
+        result["independentMotion"] = True
     save_frames(result)
     (root / "boxes.json").write_text(json.dumps(result, separators=(",", ":")) + "\n")
 
@@ -618,5 +728,16 @@ if __name__ == "__main__":
         raise ValueError("Unsupported clip dimensions or duration")
     if sys.argv[3] == "locate":
         locate(max(1, min(4, int(sys.argv[4]))))
+    elif sys.argv[3] == "recrop":
+        # Reuse the exact source clock and decoder for a different field of view.
+        file = root / "boxes.json"
+        result = json.loads(file.read_bytes())
+        if (result["size"] != NET or result["a"] != a0 or result["z"] != z0
+                or len(result["boxes"]) != z0 - a0
+                or any(x < 0 or y < 0 or a < 4 or x+a > W or y+a > H
+                       for x, y, a in result["boxes"])):
+            raise ValueError("Unaligned follow crop")
+        save_frames(result)
+        file.write_text(json.dumps(result, separators=(",", ":")) + "\n")
     else:
-        follow()
+        follow(lock=sys.argv[3] != "motion")

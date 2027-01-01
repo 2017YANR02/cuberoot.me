@@ -1,7 +1,9 @@
+import { previewSamples, trackingPreview } from '../multi/cube-preview';
 import { createAnalyzer } from '../multi/analysis';
 import type { MultiPacket } from '../multi/client';
 import { reviewFrames } from '../multi/decode';
-import { MULTI_ISSUES, type MultiIssue, type MultiProgress, type MultiReviewRequest } from '../multi/types';
+import { skewbRetry } from '../multi/skewb-retry';
+import { hasCubePreview, reviewCubeEvent, MULTI_ISSUES, type MultiIssue, type MultiProgress, type MultiReviewRequest } from '../multi/types';
 
 const send = (packet: MultiPacket) => self.postMessage(packet);
 
@@ -10,6 +12,7 @@ self.onmessage = async ({ data }: MessageEvent<MultiReviewRequest>) => {
   self.onmessage = null;
   const frameTimes: number[] = [];
   let previous: MultiProgress | undefined;
+  let preview: MultiProgress['preview'];
   let lastUpdate = -Infinity;
   const progress = (next: MultiProgress) => {
     const now = performance.now();
@@ -18,20 +21,45 @@ self.onmessage = async ({ data }: MessageEvent<MultiReviewRequest>) => {
         (next.phase === previous.phase && now - lastUpdate < 50 && !boundary))) return;
     previous = next;
     lastUpdate = now;
-    send({ type: 'progress', progress: next });
+    send({ type: 'progress', progress: preview ? { ...next, preview } : next });
   };
   let fallback: MultiIssue = 'engine';
   try {
     const { event, scramble, start, end } = data;
-    const analyzer = createAnalyzer(event, scramble, progress, end - start);
+    if (reviewCubeEvent(event) && (scramble.trim() || (event === '444' && !data.crop))) {
+      const { reviewNative } = await import('../multi/native/review');
+      const result = await reviewNative(data, progress);
+      if (result) return send({ type: 'result', result });
+    }
+    const showGrid = !!scramble.trim() && hasCubePreview(event);
+    let sampledAt = -Infinity;
+    let samples: ReturnType<typeof previewSamples> | undefined;
+    const retry = skewbRetry(data, progress);
+    const analyzer = createAnalyzer(event, scramble, retry.progress, end - start, showGrid
+      ? (...args) => samples?.observe(...args) : undefined);
+    if (showGrid) samples = previewSamples(end - start, analyzer.puzzle, sample => {
+      preview = sample;
+      if (previous) progress({ ...previous, phase: sample.candidate ? 'searching' : 'tracking' });
+    });
     progress({ phase: 'decoding', fraction: 0, frames: 0 });
     fallback = 'decode';
-    const sampling = analyzer.addDense ? { denseFps: 60 as const } : undefined;
+    // Only request the full-rate retry when it can be verified. The
+    // existing corner and square trackers can also use it without a setup.
+    const needsSetup = event === 'pyram' || event === 'skewb';
+    const sampling = analyzer.addDense && (!needsSetup || scramble.trim()) ? { denseFps: 60 as const } : undefined;
     for await (const frame of reviewFrames(data, sampling)) {
       fallback = 'engine';
       analyzer.addDense?.(frame);
       if (!frame.extra) {
-        analyzer.add(frame);
+        const pose = analyzer.add(frame);
+        samples?.add(frame);
+        if (showGrid && pose && performance.now() - sampledAt >= 120) {
+          const sample = trackingPreview(frame, pose, analyzer.puzzle);
+          if (sample) {
+            sampledAt = performance.now();
+            preview = sample;
+          }
+        }
         frameTimes.push(frame.time);
       }
       progress({ phase: 'decoding', fraction: .65 * (frame.time - start) / (end - start), frames: frameTimes.length });
@@ -40,7 +68,7 @@ self.onmessage = async ({ data }: MessageEvent<MultiReviewRequest>) => {
     if (!frameTimes.length) return send({ type: 'failure', issue: 'insufficient', frameTimes });
     fallback = 'engine';
     progress({ phase: 'decoding', fraction: .65, frames: frameTimes.length });
-    send({ type: 'result', result: analyzer.finish() });
+    send({ type: 'result', result: await retry.finish(analyzer, sampling) });
   } catch (error) {
     // Never surface arbitrary decoder exceptions, local filenames or media.
     const issue = error instanceof Error && 'issue' in error ? error.issue : undefined;

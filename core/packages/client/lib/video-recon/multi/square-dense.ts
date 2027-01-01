@@ -79,7 +79,9 @@ export function denseSquareMotion(
     sample, index, emission: m.rows[i], peak: index ? m.peaks[i] : peaks[i], flow: m.movement[i],
   }))).sort((x, y) => x.sample.time - y.sample.time);
   const map = merged.flatMap(({ index }, i) => index ? [] : [i]);
-  const likely = schedule.cuts.map(i => map[i]);
+  const remap = (cuts: number[]) => cuts.map(i => map[i]);
+  const likely = remap(schedule.cuts);
+  const alternative = schedule.alternative && { ...schedule.alternative, cuts: remap(schedule.alternative.cuts) };
   const samples = merged.map(r => r.sample);
   const threshold = whitePoint(samples);
   // This is the final approach on these crops. Reuse their byte arrays
@@ -94,5 +96,5 @@ export function denseSquareMotion(
     rows: merged.map(r => r.emission), movement: merged.map(r => r.flow), peaks: merged.map(r => r.peak),
     prefix: Array(samples.length + 1).fill(0),
   };
-  return { motion, schedule: { ...schedule, cuts: likely } };
+  return { motion, schedule: { ...schedule, cuts: likely }, alternative };
 }

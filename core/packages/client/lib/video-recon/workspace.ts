@@ -56,11 +56,11 @@ import {TimerReplayStore,replayReconstruction,recordedFileReplay,type TimerRepla
 import {LocalReplayStorage,TimerReplayCache} from './engine/timer-replay-cache';
 import {TimerCaptureGate} from './engine/timer-capture';
 import {hasWebGpuAdapter} from './engine/runtime-config';
-import {cropPixels, detectVideoBars} from './engine/source-crop';
+import {cropPixels, detectVideoBars, exclusionPixels, fillExclusions} from './engine/source-crop';
 import type {SourceCrop, PixelCrop} from './engine/source-crop';
 import { createVideoWorker, VIDEO_RECON_ASSETS } from './engine/worker-assets';
 import type { RunMetadata } from './engine/run-provenance';
-import { videoPuzzle, type MultiProgress, type MultiResult, type VideoEvent } from './multi/types';
+import { reviewCubeEvent, usesCubeReplay, videoPuzzle, type MultiProgress, type MultiResult, type VideoEvent } from './multi/types';
 
 export type WorkspaceTab = 'detector' | 'timer' | 'record';
 type FtoNotation = Parameters<typeof translateFtoFaceConvention>[1];
@@ -97,6 +97,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   onReviewFile?: (file: File, scramble: string, live?: TimerReconstructionResult) => void,
   onRecordedClip?: () => void | Promise<unknown>,
   recoverHiddenFrames = !!onReviewFile,
+  recordOnly = false,
 ) {
   let fileIdentity: string | undefined;
   let pendingReviewSettings: string | undefined;
@@ -110,6 +111,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   let publishPending = false;
   let fileReviewSequence = 0;
   let multiController: AbortController | undefined;
+  // The published time belongs to one film and selection. It never goes to
+  // the recognizer and must not follow a different clip after re-trimming.
+  const singles = new WeakMap<File, { start: number; end: number; seconds: number }>();
   let multiTimeline: { timestamp: number }[] = [];
   const state = new Proxy({
     activeTab: initialTab,
@@ -137,7 +141,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     replayStorageError: '',
     timerCapturePhase: 'idle' as 'idle'|'capturing'|'draining',
     manifest: undefined as ModelManifest | undefined,
-    status: "loading" as "loading" | "ready" | "error",
+    status: (recordOnly ? "ready" : "loading") as "loading" | "ready" | "error",
     modelDownload: undefined as { receivedBytes: number; totalBytes: number } | undefined,
     error: "",
     mediaError: "",
@@ -176,6 +180,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     solveEnd: 0,
     uploadedFile: undefined as File | undefined,
     sourceCrop: undefined as SourceCrop | undefined,
+    sourceExclusions: undefined as SourceCrop[] | undefined,
     sourceTransform: { ...INITIAL_VIDEO_TRANSFORM } as VideoImageTransform,
     videoSize: undefined as {width: number; height: number} | undefined,
     cropLocked: false,
@@ -258,7 +263,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     state.status === 'ready' && state.cameraClockOriginMs !== undefined;
   const isMulti = () => videoPuzzle(state.videoEvent) !== '333';
   // A multi-blind recording contains independent solves with different scrambles.
-  const reviewAfterCapture = () => !!onRecordedClip && (isMulti() || state.videoEvent === '333mbf' || state.videoEvent === '333bf');
+  const reviewAfterCapture = () => recordOnly || (!!onRecordedClip && (isMulti() || state.videoEvent === '333mbf' || state.videoEvent === '333bf'));
   let timerPreviewStart = 0;
   function recordingPhase(): 'idle' | 'recording' | 'finalizing' | 'complete' | 'error' {
     const attempt = state.cameraRecording;
@@ -662,7 +667,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       state.status = 'ready';
       state.modelDownload = undefined;
       state.error = '';
-    } else if (!isMulti() && previous !== '333') {
+    } else if (!recordOnly && !isMulti() && previous !== '333') {
       void loadModel();
     }
     if (state.activeTab === 'record' && state.cameraRecording?.file && onRecordedClip) {
@@ -677,7 +682,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       // A 3×3 session can still be trimming while awaiting its first decoded
       // frame. Invalidate that session too, retaining the user's selection.
       void openFile(state.uploadedFile, state.sourceCrop, { start: state.solveStart, end: state.solveEnd },
-        true, state.fileSelectedAt, state.sourceTransform);
+        true, state.fileSelectedAt, state.sourceTransform, state.sourceExclusions);
     }
   }
 
@@ -922,19 +927,26 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   function activeTransform(): VideoImageTransform | undefined {
     return state.sourceKind === 'camera' || isIdentityVideoTransform(state.sourceTransform) ? undefined : state.sourceTransform;
   }
-  function transformToBitmap(source: HTMLImageElement | ImageBitmap | OffscreenCanvas, crop: PixelCrop | undefined, transform: VideoImageTransform) {
-    const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
-    const srcH = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+  // Only the detector's copy is masked. A redispatched display snapshot has
+  // its crop and orientation baked in, but still needs the same exclusions.
+  function transformToBitmap(source: ImageBitmap | OffscreenCanvas, crop?: PixelCrop, fromSnapshot = false) {
+    const transform = state.sourceTransform;
+    const {width: srcW, height: srcH} = fromSnapshot && state.videoSize ? state.videoSize : source;
+    if (fromSnapshot) crop = cropPixels(state.sourceCrop, srcW, srcH);
     const sx = crop?.x ?? 0, sy = crop?.y ?? 0;
     const sw = crop?.width ?? srcW, sh = crop?.height ?? srcH;
     const quarter = transform.rotation % 180 !== 0;
     const width = quarter ? sh : sw, height = quarter ? sw : sh;
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d')!;
+    if (fromSnapshot) ctx.drawImage(source, 0, 0);
     ctx.translate(width / 2, height / 2);
     if (transform.rotation) ctx.rotate(transform.rotation * Math.PI / 180);
     if (transform.flipH || transform.flipV) ctx.scale(transform.flipH ? -1 : 1, transform.flipV ? -1 : 1);
-    ctx.drawImage(source, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
+    if (!fromSnapshot) ctx.drawImage(source, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
+    if (state.sourceExclusions) {
+      fillExclusions(ctx, exclusionPixels(state.sourceExclusions, srcW, srcH), -sx - sw / 2, -sy - sh / 2);
+    }
     return canvas.transferToImageBitmap();
   }
   function setTransform(next: VideoImageTransform) {
@@ -1005,7 +1017,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     closeCrop();
     // Reopen as a new input generation: discard tracking, fitting and cached
     // results from the old crop before any new cropped frame can be admitted.
-    await openFile(file, crop, range, true, state.fileSelectedAt, transform);
+    await openFile(file, crop, range, true, state.fileSelectedAt, transform, state.sourceExclusions);
   }
   let pendingPreview: { timestamp: number; direction?: -1 | 1 } | undefined;
   let previewing = false;
@@ -1085,7 +1097,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   function applyFourFraming(timestamp: number) {
     const crops = state.multiResult?.diagnostics?.followCrops;
-    if (state.multiResult?.event !== '444' || !crops?.length) return;
+    if (!usesCubeReplay(state.multiResult) || !crops?.length) return;
     presenter.displayCropOverride = state.followFour ? crops[reviewIndex(multiTimeline, timestamp)] : null;
   }
 
@@ -1109,9 +1121,14 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     const input = state.initialScramble.trim();
     state.detectorScramble = state.videoEvent === 'fto' && state.ftoNotation === 'lowcubes'
       ? translateFtoFaceConvention(input, 'simulator') : input;
+    const single = singles.get(file);
+    const officialSeconds = single && state.solveStart === single.start && state.solveEnd === single.end
+      ? single.seconds : undefined;
     const request = {
       file, event: state.videoEvent, scramble: state.detectorScramble,
-      start: state.solveStart, end: state.solveEnd, crop: state.sourceCrop, transform: state.sourceTransform,
+      officialSeconds,
+      start: state.solveStart, end: state.solveEnd, crop: state.sourceCrop, sourceSize: state.videoSize, transform: state.sourceTransform,
+      ...(state.sourceExclusions && { exclusions: state.sourceExclusions }),
     };
     multiController = new AbortController();
     const { signal } = multiController;
@@ -1126,11 +1143,15 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       const { reviewMultiVideo } = await import('./multi/client');
       if (signal.aborted) return;
       const result = await reviewMultiVideo(request, progress => {
-        if (!signal.aborted) state.multiProgress = progress;
+        if (signal.aborted) return;
+        // Progress ticks between samples carry no image. Keep the last complete
+        // image + pose pair from this run until the next observation arrives.
+        const preview = progress.preview ?? state.multiProgress?.preview;
+        state.multiProgress = preview ? { ...progress, preview } : progress;
       }, signal);
       if (signal.aborted) return;
       multiTimeline = result.frameTimes?.map(timestamp => ({ timestamp })) ?? [];
-      state.multiResult = result;
+      state.multiResult = officialSeconds ? { ...result, officialSeconds } : result;
     } catch {
       if (signal.aborted) return;
       state.multiResult = {
@@ -1145,20 +1166,24 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   // Reopen an already analysed movie in exactly the same review pipeline.
   // An imported result is never supplied to the detector on a new analysis.
-  async function openSavedFourReview(file: File, range: { start: number; end: number }, result: MultiResult) {
-    if (disposed || state.videoEvent !== '444' || state.activeTab !== 'detector' || recordingBusy()) return;
+  async function openSavedCubeReview(file: File, range: { start: number; end: number }, result: MultiResult) {
+    const event = state.videoEvent;
+    if (disposed || !reviewCubeEvent(event) || state.activeTab !== 'detector' || recordingBusy()) return;
     const times = result.frameTimes;
-    if (result.event !== '444' || result.puzzle !== '444' || !times?.length || times.length !== result.frames ||
+    if (result.event !== event || result.puzzle !== event || !times?.length || times.length !== result.frames ||
       times.some((time, i) => !Number.isFinite(time) || time < range.start - .001 || time > range.end + .001 ||
-        i > 0 && time <= times[i - 1])) throw new Error('Invalid four-layer replay');
+        i > 0 && time <= times[i - 1])) throw new Error('Invalid cube replay');
     const input = result.status === 'matched' ? result.scramble : '';
     state.initialScramble = input;
     const opening = openFile(file, undefined, range, false);
     const token = generation;
     await opening;
-    if (disposed || token !== generation || file !== state.uploadedFile || state.videoEvent !== '444') return;
+    if (disposed || token !== generation || file !== state.uploadedFile || state.videoEvent !== event) return;
     if (!fileSource || state.mediaError || !state.trimming || Math.abs(range.end - state.solveEnd) > .01)
       throw new Error('Replay movie does not cover this solve');
+    if (result.officialSeconds && Number.isFinite(result.officialSeconds) && result.officialSeconds > 0)
+      singles.set(file, { start: state.solveStart, end: state.solveEnd, seconds: result.officialSeconds });
+    else singles.delete(file);
     state.fileReviewId = ++fileReviewSequence;
     state.reviewStartedAt = performance.now();
     releaseReviewFrame();
@@ -1171,7 +1196,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     state.multiResult = { ...result, savedReview: true };
     state.videoInputComplete = true;
     state.reviewInitialized = true;
-    await (seekMove(0) ?? requestReview(times[0]));
+    await (seekMove(event === '444' ? 0 : -1) ?? requestReview(times[0]));
   }
 
   async function beginReconstruction() {
@@ -1209,7 +1234,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       if (onReviewFile && state.searchEnabled && detectorIdentity && state.solveEnd - state.solveStart <= AUTO_RECON_MAX_SECONDS) {
         pendingReviewSettings = JSON.stringify([poseManifest, detectorIdentity, detectorPreprocessing, poseExecutionProvider, size, backend, settings(),
           state.solveStart, state.solveEnd, state.sourceCrop, state.sourceTransform, state.initialScramble.trim(), state.openingHoldSeconds,
-          state.searchBidirectional, state.searchCleanup, state.searchCleanupTolerance, state.skipFailedSpans, state.videoEvent]);
+          state.searchBidirectional, state.searchCleanup, state.searchCleanupTolerance, state.skipFailedSpans, state.videoEvent,
+          ...(state.sourceExclusions ? [state.sourceExclusions] : [])]);
         cachedReview = fileIdentity ? readTimerFileReview(fileIdentity + pendingReviewSettings) : undefined;
         if (cachedReview) {
           pendingReviewSettings = undefined;
@@ -1521,7 +1547,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
             }
             // An uncaught worker crash cannot transfer its bitmap back. Use
             // the already cropped display snapshot when one is available.
-            const bitmap = failed.snapshot && await createImageBitmap(failed.snapshot).catch(() => undefined);
+            const bitmap = failed.snapshot && (state.sourceExclusions
+              ? transformToBitmap(failed.snapshot, undefined, true)
+              : await createImageBitmap(failed.snapshot).catch(() => undefined));
             if (currentWorker !== worker || failed !== currentFrame) { bitmap?.close(); return; }
             if (bitmap) {
               send({ type: 'frame', bitmap, settings: failed.recording.settings, resetTracking: true,
@@ -1619,7 +1647,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     if (recordingBusy()) clearCameraRecording();
     else releaseMovieInput();
     state.cameraConnecting = false;
-    closeCrop(); state.uploadedFile = undefined; state.sourceCrop = undefined; state.sourceTransform = { ...INITIAL_VIDEO_TRANSFORM }; state.cropLocked = false; state.cropLoading = false;
+    closeCrop(); state.uploadedFile = undefined; state.sourceCrop = undefined; state.sourceExclusions = undefined;
+    state.sourceTransform = { ...INITIAL_VIDEO_TRANSFORM }; state.cropLocked = false; state.cropLoading = false;
     closeTimerInput('Camera disconnected before the complete solve window was processed');
     state.timerCapturePhase='idle';
     state.captureFps=0;
@@ -1784,6 +1813,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         recordingSounds ??= createRecordingSounds();
       }
       state.sourceFps = acquired.getVideoTracks()[0].getSettings().frameRate || 30;
+      // The submission form selects the interval and crop before any recognition.
+      if (recordOnly && state.activeTab === 'record') {
+        state.sourceKind = 'camera';
+        state.sourceName = 'Camera';
+        return;
+      }
       const activeCapture = await startCameraCapture(
         acquired.getVideoTracks()[0],
         (frame) => {
@@ -1837,24 +1872,26 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     }
   }
 
-  function openLocalReview({ file, scramble, autoStart = false, range, transform }: {
-    file: File; scramble: string; autoStart?: boolean; transform?: VideoImageTransform; range?: { start: number; end: number };
+  function openLocalReview({ file, scramble, autoStart = false, range, crop, transform, exclusions }: {
+    file: File; scramble: string; autoStart?: boolean; crop?: SourceCrop; transform?: VideoImageTransform; range?: { start: number; end: number }; exclusions?: SourceCrop[];
   }) {
     // A stopped take may still be reported as busy by the last React snapshot.
     // Switch ownership synchronously: a later selectTab('detector') must not
     // stop the file while its decoder is opening.
     state.activeTab = 'detector';
     state.initialScramble = scramble;
-    const opening = openFile(file, undefined, range, !autoStart, performance.now(), transform);
+    const opening = openFile(file, crop, range, !autoStart, performance.now(), transform, exclusions);
     if (autoStart) autoReviewFile = file;
     return opening;
   }
 
-  async function openFile(file?: File, crop?: SourceCrop, range?: {start: number; end: number; position?: number}, thumbnails = true, selectedAt = performance.now(), transform: VideoImageTransform = INITIAL_VIDEO_TRANSFORM) {
+  async function openFile(file?: File, crop?: SourceCrop, range?: {start: number; end: number; position?: number}, thumbnails = true,
+    selectedAt = performance.now(), transform: VideoImageTransform = INITIAL_VIDEO_TRANSFORM, exclusions?: SourceCrop[]) {
     if (!file || disposed) return;
     stopSource();
     prepareNextReviewInput();
     state.uploadedFile = file; state.sourceCrop = crop;
+    state.sourceExclusions = exclusions?.length ? exclusions.map(rect => ({ ...rect })) : undefined;
     state.sourceTransform = { rotation: transform.rotation, flipH: transform.flipH, flipV: transform.flipV };
     state.fileSelectedAt = selectedAt;
     state.mediaError = "";
@@ -1981,7 +2018,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         counted && previousFrameStart ? lastStarted - previousFrameStart : 0,
     };
     let recordingCache: RecordingCacheRequest | undefined;
-    if (counted && !crop && !transform) {
+    if (counted && !crop && !transform && !state.sourceExclusions) {
       if (currentFrame.camera && liveObservations) {
         recordingCache = { mode: 'capture', takeId: liveObservations.takeId, timestamp: timestamp - liveObservations.origin, movieClock: liveObservations.movieClock };
       } else if (state.sourceKind === 'video' && state.uploadedFile) {
@@ -1991,8 +2028,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     }
     let frameBitmap = bitmap;
     let frameCrop = crop;
-    if (transform) {
-      frameBitmap = transformToBitmap(bitmap, crop, transform);
+    if (transform || state.sourceExclusions) {
+      frameBitmap = transformToBitmap(bitmap, crop, alreadyTransformed);
       bitmap.close();
       frameCrop = undefined;
     }
@@ -2448,8 +2485,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     const result = activeMultiResult();
     // A grip rotation may end on the very first picture. Keep the zero
     // position distinct from seeking that picture after the rotation.
-    if (index === -1 && result?.puzzle === '444' && result.moves.length) {
-      return positionReview(result.frameTimes?.[0] ?? result.moves[0].start, -1);
+    if (index === -1 && result && usesCubeReplay(result) && result.moves.length) {
+      const first = result.frameTimes?.[0] ?? result.moves[0].start;
+      return positionReview(result.event === '444' ? first : Math.max(first, result.moves[0].start - .1), -1);
     }
     const move = result?.moves[index];
     if (move && Number.isFinite(move.start) && Number.isFinite(move.end) && move.end >= move.start)
@@ -2575,7 +2613,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   function changePlaybackSpeed(speed: number) {
     if(!PLAYBACK_SPEEDS.includes(speed as PlaybackSpeed))return;
     // Selecting a speed while paused must not skip turns on the same frame.
-    if (state.running || state.videoEvent !== '444') state.replayMoveIndex = undefined;
+    if (state.running || !usesCubeReplay(state.multiResult)) state.replayMoveIndex = undefined;
     const now = performance.now();
     const time = readReviewPlaybackTime(now);
     state.playbackSpeed = speed as PlaybackSpeed;
@@ -2850,7 +2888,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   return {
     setVideoEvent,
-    openSavedFourReview,
+    openSavedCubeReview,
     setFtoNotation(notation: FtoNotation) {
       if (disposed || state.videoEvent !== 'fto' || state.fileReviewId !== undefined ||
         state.timerBusy || recordingBusy() || state.recordingReview) return;
@@ -2869,7 +2907,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       redrawOverlay();
     },
     setFourFollow(enabled: boolean) {
-      if (disposed || state.multiResult?.event !== '444' || !state.multiResult.diagnostics?.followCrops?.length) return;
+      if (disposed || !usesCubeReplay(state.multiResult) || !state.multiResult?.diagnostics?.followCrops?.length) return;
       state.followFour = enabled;
       applyFourFraming(state.presentedTimestamp);
       redrawOverlay();
@@ -2890,7 +2928,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     recordCamera, reviewCameraRecording, cancelRecordingReview: () => stopSource(), finishCameraRecording: (shutterSettled?: Promise<void>) => finishCameraRecording(undefined, shutterSettled),
     reviewRecordedFile, editRecordedFile,
     setScramble: (value: string) => { state.initialScramble = value; },
-    setSkipFailedSpans: (enabled: boolean) => { if (state.trimming) state.skipFailedSpans = enabled; },
+    setSkipFailedSpans: (enabled: boolean) => {
+      if (state.trimming || (state.activeTab === 'detector' && state.sourceKind === 'none')) state.skipFailedSpans = enabled;
+    },
     setTimerBusy: (value: boolean) => { state.timerBusy = value; },
     selectTimerReplay: (id?: string) => { timerReplayCache.select(id); },
   };

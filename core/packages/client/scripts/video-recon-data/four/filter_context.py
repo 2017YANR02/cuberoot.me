@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import math
@@ -72,6 +73,19 @@ def decode(path, first, count, filters):
     ], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
 
 
+@contextmanager
+def pixels(video, first, count, filters):
+    child = decode(video, first, count, filters)
+    try:
+        yield child.stdout
+        require(not child.stdout.read(1) and child.wait() == 0, "Video decoder failed")
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+        child.stdout.close()
+
+
 def filter_batch(net, pixels, inks):
     # The locator's square can round to an adjacent integer. For rectangular
     # full views center the visible image in a square, then undo the padding.
@@ -88,7 +102,7 @@ def filter_batch(net, pixels, inks):
     return np.stack(net.batch(padded, grades))[valid]
 
 
-def stream(video, config, source, target, expected):
+def stream(video, config, source, target, expected, *, frames=pixels):
     first, last, tick = config["first"], config["last"], config["tick"]
     require(type(first) is int and type(last) is int and 0 <= first < last,
             "Invalid frame interval")
@@ -109,11 +123,10 @@ def stream(video, config, source, target, expected):
     after.update(head)
     target.write(head)
     changed = 0
-    child = decode(video, first, count, filters)
-    try:
+    with frames(video, first, count, filters) as images:
         for start in range(0, count, 16):
             batch = min(16, count - start)
-            raw = read_exact(child.stdout, batch * stride * 4)
+            raw = read_exact(images, batch * stride * 4)
             rgba = np.frombuffer(raw, np.uint8).reshape(batch, h, w, 4)
             items, inks = [], []
             for j in range(batch):
@@ -144,13 +157,7 @@ def stream(video, config, source, target, expected):
                 for part in (prefix, updated.tobytes(), light):
                     target.write(part)
                     after.update(part)
-        require(not source.read(1) and not child.stdout.read(1), "Unexpected trailing data")
-        require(child.wait() == 0, "Video decoder failed")
-    finally:
-        if child.poll() is None:
-            child.kill()
-            child.wait()
-        child.stdout.close()
+        require(not source.read(1), "Unexpected trailing data")
     if expected is not None:
         require(expected["hash"] == before.hexdigest(), "Input context SHA256 mismatch")
         require(expected["pixels"] == decoded.hexdigest(), "Timed RGBA SHA256 mismatch")

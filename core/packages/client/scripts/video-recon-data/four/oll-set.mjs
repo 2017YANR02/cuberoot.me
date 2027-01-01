@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { fs } from './reader-host.mjs';
 import { cube, G, turns } from './turns.mjs';
 const move = [null, ...cube.turns.filter((t) => !t.rotation && !t.setupOnly)];
 const ids = new Map(move.slice(1).map((t, j) => [t.token, j + 1]));
@@ -60,7 +60,7 @@ export function makeOLL(initial, catalog, path) {
   const start = Uint8Array.from(initial, Number),
     face = bottomLayerComplete(start);
   if (face < 0) throw Error('Missing F2L');
-  const rows = readFileSync(catalog, 'utf8')
+  const rows = fs.readFileSync(catalog, 'utf8')
     .trim()
     .split('\n')
     .map((l) => l.split(' '))
@@ -101,7 +101,7 @@ export function makeOLL(initial, catalog, path) {
         applyOLL(s, seq);
       }
     }
-  writeFileSync(path, [...options.keys()].join('\n') + '\n');
-  writeFileSync(path + '.tokens', [...options.values()].join('\n') + '\n');
+  fs.writeFileSync(path, [...options.keys()].join('\n') + '\n');
+  fs.writeFileSync(path + '.tokens', [...options.values()].join('\n') + '\n');
   return options.size;
 }

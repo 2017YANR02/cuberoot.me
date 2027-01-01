@@ -1,7 +1,7 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { fs } from './reader-host.mjs';
 export function locations(src, view, meta, dest) {
-  const { display, crop } = JSON.parse(readFileSync(src + '/selection.json'));
-  const base = JSON.parse(readFileSync(src + '/boxes.json'));
+  const { display, crop } = JSON.parse(fs.readFileSync(src + '/selection.json'));
+  const base = JSON.parse(fs.readFileSync(src + '/boxes.json'));
   if (base.boxes.length !== meta.frames) throw Error('Frame alignment');
   const rows = base.boxes.map(([x, y, a], i) => {
     const [mx, my, d] = base.measured[i];
@@ -12,6 +12,6 @@ export function locations(src, view, meta, dest) {
     const y0 = view === 'context' ? display[1] * crop.y : y;
     return [(cx - x0) * w, (cy - y0) * w, d * w].join(' ');
   });
-  writeFileSync(dest, rows.join('\n') + '\n');
+  fs.writeFileSync(dest, rows.join('\n') + '\n');
   return dest;
 }

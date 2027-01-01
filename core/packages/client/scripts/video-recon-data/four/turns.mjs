@@ -1,8 +1,8 @@
 // Interpret Yau edge-pairing gestures without consulting any recorded solve.
 // Preserve the original annotation and enforce identity on 96 distinct stickers.
+import { assert, signature as bytesKey } from './reader-host.mjs';
 import { cubeGeometry, rigidOrientations } from '../../../lib/video-recon/multi/cube-geometry.ts';
 import { applyTurn, playTurns } from '../../../lib/video-recon/multi/geometry.ts';
-import assert from 'node:assert/strict';
 export const cube = cubeGeometry(4),
   G = rigidOrientations(cube),
   turns = new Map(cube.turns.map((t) => [t.token, t]));
@@ -48,7 +48,7 @@ export function atomic(seq) {
 }
 
 const id = Uint8Array.from(cube.solved.keys());
-const eq = (a, b) => Buffer.from(a).equals(Buffer.from(b));
+const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const rotated = G.map((g) => [g.token, applyTurn(id, g)]);
 const axis = (tok) => turns.get(atomic(tok))?.spins[0].axis.findIndex((x) => x !== 0) ?? -1;
 const simple = (s) => /^[UDRLFB]'?$/.test(s);
@@ -451,7 +451,7 @@ for (const t of p.turns) {
 }
 const labels = Uint8Array.from(p.solved.keys());
 const group = rigidOrientations(p);
-const fingerprint = (v) => Buffer.from(v).toString('hex');
+const fingerprint = (v) => bytesKey(v, 'hex');
 const ordinary = new Map(
   p.turns.filter((t) => !t.rotation && !t.setupOnly).map((t) => [fingerprint(applyTurn(labels, t)), t.token]),
 );

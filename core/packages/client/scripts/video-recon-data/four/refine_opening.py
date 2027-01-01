@@ -9,7 +9,7 @@ import struct
 import sys
 from itertools import islice
 
-from filter_context import decode, positive_round, read_exact, require, source_filter
+from filter_context import pixels, positive_round, read_exact, require, source_filter
 import cv2 as cv
 import numpy as np
 
@@ -119,8 +119,11 @@ def refine(video, selection, geometry, context, anchor):
     config = json.loads(selection.read_bytes())
     with geometry.open() as f:
         mesh = np.array([[float(a) for a in line.split()] for line in islice(f, 96)])
+    return refine_views(video.resolve(strict=True), config, mesh, context, anchor.read_text().split())
+
+
+def refine_views(video, config, mesh, context, fields, *, frames=pixels):
     require(mesh.shape == (96, 6) and np.isfinite(mesh).all(), "Invalid 4x4 geometry")
-    fields = anchor.read_text().split()
     require(len(fields) == 15, "Invalid opening pose")
     start = int(fields[0])
     pose = np.array(fields[1:14], float)
@@ -139,8 +142,7 @@ def refine(video, selection, geometry, context, anchor):
         require((w, h) == (fw, fh) and 16 <= min(w, h) <= max(w, h) <= 384,
                 "Invalid camera image dimensions")
         filters = source_filter(config, w, h)
-        child = decode(video.resolve(strict=True), first + lo, start - lo + 1, filters)
-        try:
+        with frames(video, first + lo, start - lo + 1, filters) as images:
             for i in range(start + 1):
                 frame = struct.unpack('<8f', read_exact(source, 32))
                 expected = positive_round((first + i) / 25 / tick) * tick
@@ -150,19 +152,13 @@ def refine(video, selection, geometry, context, anchor):
                 if i < lo:
                     source.seek(2 * w * h, 1)
                     continue
-                raw = read_exact(child.stdout, w * h * 4)
+                raw = read_exact(images, w * h * 4)
                 rgb = np.frombuffer(raw, np.uint8).reshape(h, w, 4)[:, :, :3].copy()
                 ink = np.frombuffer(read_exact(source, w * h), np.uint8).reshape(h, w)
                 r, g, b = rgb.astype(np.uint16).transpose(2, 0, 1)
                 light = ((77 * r + 150 * g + 29 * b) >> 8).astype(np.uint8)
                 require(light.tobytes() == read_exact(source, w * h), "Video and context disagree")
                 trials.append(refine_image(rgb, ink, mesh, pose, i, state))
-            require(not child.stdout.read(1) and child.wait() == 0, "RGB decode failed")
-        finally:
-            if child.poll() is None:
-                child.kill()
-                child.wait()
-            child.stdout.close()
     best = max(trials, key=lambda item: item['score'])
     require(math.isfinite(best['score']), "Invalid opening fit")
     # The initial state is invariant. The caller must independently verify

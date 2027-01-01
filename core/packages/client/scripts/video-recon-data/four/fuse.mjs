@@ -1,6 +1,6 @@
 // Join complete and complementary optical tracks in source frame order.
 // Scoring sees only recovered state, turn evidence and timing.
-import assert from 'node:assert/strict';
+import { assert, signature as bytesKey } from './reader-host.mjs';
 import { applyTurn } from '../../../lib/video-recon/multi/geometry.ts';
 import { cube, G, advance, turns, inverse, atomic, parseTrack, resolveWideSlices } from './turns.mjs';
 
@@ -8,7 +8,7 @@ const identity = Uint8Array.from(cube.solved.keys());
 const signature = (s) => {
   const place = s.indexOf(0),
     g = G.find((r) => r.to[place] === 0);
-  return Buffer.from(applyTurn(s, g)).toString('base64');
+  return bytesKey(applyTurn(s, g));
 };
 const canonical = (a) => {
   let labels = identity;

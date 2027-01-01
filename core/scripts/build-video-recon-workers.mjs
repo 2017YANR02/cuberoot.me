@@ -1,6 +1,11 @@
+import { checkScale, scaleFiles } from '../packages/client/scripts/video-recon-data/nxn/pixels/build.mjs';
+import { checkDis, disFiles } from '../packages/client/scripts/video-recon-data/nxn/dis/build.mjs';
+import { checkJpeg, jpegFiles } from '../packages/client/scripts/video-recon-data/nxn/jpeg/build.mjs';
+import { buildSparse, sparseFiles } from '../packages/client/scripts/video-recon-data/four/build-sparse.mjs';
+import { checkRuntimeFiles, pythonFiles, readerFiles, checkGridReader } from '../packages/client/scripts/video-recon-data/nxn/build-web.mjs';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -14,13 +19,41 @@ const ortFiles = ['ort-wasm-simd-threaded', 'ort-wasm-simd-threaded.asyncify']
   .flatMap(name => [`${name}.mjs`, `${name}.wasm`]);
 const workers = ['inference', 'capture', 'pose', 'move-search', 'move-search-side', 'multi'];
 
+const nxn = path.join(assets, 'nxn');
+// New readers must be usable from both Cargo targets. Keep the pinned
+// upstream pose fitter outside these project-owned source directories.
+for (const dir of [path.join(client, 'scripts/video-recon-data'), source]) {
+  const legacy = (await readdir(dir, { recursive: true }))
+    .map(file => file.split(path.sep).join('/'))
+    .filter(file => dir !== source || (!file.startsWith('pose-fitter/vendor/opencv/') &&
+      file !== 'pose-fitter/tools/opencv-pnp.cpp'))
+    .find(file => /\.(?:cpp|cc|cxx|hpp|hh|hxx)$/i.test(file));
+  if (legacy) throw Error('Use the shared Rust video reader for ' + legacy);
+}
+checkGridReader();
+checkScale();
+checkJpeg();
+checkDis();
+checkRuntimeFiles();
+await buildSparse();
+const python = ['four/follow.py', 'four/sparse_adapter.py',
+  ...['cadence', 'opening', 'release', 'track_hold'].map(name => 'nxn/pickup/' + name + '.py'),
+  ...['browser', 'track', 'motion', 'camera_colors', 'reader_plan', 'gap_fusion'].map(name => 'nxn/' + name + '.py')];
+await writeFile(path.join(nxn, 'sources.json'), JSON.stringify(Object.fromEntries(await Promise.all(
+  python.map(async file => [file, await readFile(path.join(client, 'scripts/video-recon-data', file), 'utf8')]),
+))));
+
 const { metafile } = await build({
   absWorkingDir: client,
   bundle: true,
   splitting: true,
   minify: true,
   metafile: true,
-  entryPoints: Object.fromEntries(workers.map(name => [name, path.join(source, 'engine', `${name}.worker.ts`)])),
+  entryPoints: {
+    ...Object.fromEntries(workers.map(name => [name, path.join(source, 'engine', `${name}.worker.ts`)])),
+    'nxn-flow': path.join(source, 'multi/native/flow.worker.ts'),
+    'nxn-side': path.join(source, 'multi/native/side.worker.ts'),
+  },
   format: 'esm',
   platform: 'browser',
   target: 'es2022',
@@ -71,6 +104,7 @@ await Promise.all(ortFiles.map(async file => {
 const pose = JSON.parse(await readFile(path.join(assets, 'pose/pipeline.json'), 'utf8'));
 const runtimeFiles = [
   'models/detector.json', 'pose/pipeline.json',
+  ...[...sparseFiles, ...pythonFiles, ...scaleFiles, ...jpegFiles, ...disFiles, 'sources.json', ...readerFiles].map(file => 'nxn/' + file),
   ...[pose.rust, pose.opencvModule, pose.opencvWasm, pose.geometry].map(file => `pose/${file}`),
   ...ortFiles.map(file => `runtime/${runtimeAsset(file)}`),
   ...Object.keys(metafile.outputs).map(file => `workers/${path.basename(file)}`),

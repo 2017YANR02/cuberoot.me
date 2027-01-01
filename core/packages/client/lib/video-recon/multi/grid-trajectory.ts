@@ -1,3 +1,4 @@
+import type { ObserveCube } from './cube-preview';
 import type { Vec3 } from './geometry';
 import { angleLoss, fitGrid, type GridPose } from './grid-fit';
 import { locateGrid, type GridFrame } from './grid-observation';
@@ -95,7 +96,7 @@ function movingBorder(frames: GridFrame[], i: number, p: GridPose, n: number) {
 export interface GridTrack extends Candidate { frame: GridFrame }
 export function gridTrajectory(
   frames: GridFrame[], order: number, progress: (fraction: number) => void,
-  location = locateGrid(frames),
+  location = locateGrid(frames), observe?: ObserveCube,
 ) {
   const { typical, spots, seeds } = location;
   if (typical < 20 || seeds.filter(Boolean).length < frames.length * .32) return;
@@ -140,6 +141,7 @@ export function gridTrajectory(
       next.push({ ...current, score: score + current.centerScore + .85 * p.score, previous });
     }
     paths = next.sort((a, b) => b.score - a.score).slice(0, 48);
+    if (paths.length) observe?.(frames[i].time, frames[i].width, paths[0].pose);
     if (!(i & 3)) progress((i + 1) / frames.length);
   }
   const track: GridTrack[] = [];

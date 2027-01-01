@@ -62,7 +62,9 @@ function multipleStages(motion: SquareMotion, cuts: number[], dense: boolean): S
  * observation of the same waist is evidence against an extra slice.
  * This pass does not inspect any initial-state stickers or solve records.
  */
-export function squareCadence(motion: SquareMotion, dense = false, even = false) {
+export function squareCadence(
+  motion: SquareMotion, dense = false, even = false,
+): (Schedule & { alternative?: Schedule }) | undefined {
   const { samples, start, end, peaks, movement, likely } = motion;
   const n = samples.length;
   const multiple = dense || likely.length >= 15;
@@ -89,6 +91,7 @@ export function squareCadence(motion: SquareMotion, dense = false, even = false)
   if (positions.length < 4 || positions.length > 240) return;
   let best: Schedule | undefined;
   let longest: { score: number; cuts: number[] } | undefined;
+  let runnerUp: typeof longest;
   for (const initial of even ? [1] : [1, -1]) {
     const stride = limit + 1;
     const scores = new Float64Array(n * stride).fill(-Infinity);
@@ -127,7 +130,10 @@ export function squareCadence(motion: SquareMotion, dense = false, even = false)
         last = prev[last * stride + k];
       }
       if (multiple) {
-        if (!longest || peak > longest.score) longest = { score: peak, cuts };
+        if (!longest || peak > longest.score) {
+          runnerUp = longest;
+          longest = { score: peak, cuts };
+        } else if (!runnerUp || peak > runnerUp.score) runnerUp = { score: peak, cuts };
         continue;
       }
       const pause = (index: number) => {
@@ -147,5 +153,14 @@ export function squareCadence(motion: SquareMotion, dense = false, even = false)
       }
     }
   }
-  return longest ? multipleStages(motion, longest.cuts, dense) : best;
+  if (!longest) return best;
+  const schedule = multipleStages(motion, longest.cuts, dense);
+  // A rapid triple slice and one broad peak have the same slab parity.
+  // Keep at most one competing timing when the gap is less than a tenth
+  // of one slice penalty. No opening state is used to select either path.
+  if (schedule && dense && runnerUp && Math.abs(longest.cuts.length - runnerUp.cuts.length) === 2 &&
+      longest.score - runnerUp.score < penalty / 10) {
+    return { ...schedule, alternative: multipleStages(motion, runnerUp.cuts, dense) };
+  }
+  return schedule;
 }

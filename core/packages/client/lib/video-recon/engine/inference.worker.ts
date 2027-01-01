@@ -20,12 +20,14 @@ import type {
   ModelVariant,
   Transform,
   WorkerRequest,
+  DetectorInput,
+  InferenceBackend,
   WorkerResponse,
 } from "./detector";
 
 const scope = self as unknown as {
-  onmessage: (event: MessageEvent<WorkerRequest>) => void;
-  postMessage: (message: WorkerResponse, transfer?: Transferable[]) => void;
+  onmessage: (event: MessageEvent<WorkerRequest | DetectorInput>) => void;
+  postMessage: (message: WorkerResponse | Float32Array, transfer?: Transferable[]) => void;
 };
 interface StageSurface {
   identity:{file:string;size:number;bytes:number;sha256:string};
@@ -60,21 +62,36 @@ const tracker = new RoiTracker();
 const observations = new RecordedFrameObservations();
 const send = (message: WorkerResponse) => scope.postMessage(message);
 
+async function loadBackend(baseUrl: string, provider: InferenceBackend, threads?: number) {
+  backend = provider;
+  ort = backend === 'wasm' ? await import('onnxruntime-web/wasm') : await import('onnxruntime-web/webgpu');
+  const runtime = new URL('runtime/', baseUrl);
+  const loader = backend === 'webgpu' ? 'ort-wasm-simd-threaded.asyncify' : 'ort-wasm-simd-threaded';
+  ort.env.wasm.wasmPaths = {
+    mjs: new URL(`${loader}.512m.mjs`, runtime).href,
+    wasm: new URL(`${loader}.wasm`, runtime).href,
+  };
+  ort.env.wasm.numThreads = threads ?? wasmThreadCount(backend, self.crossOriginIsolated, navigator.hardwareConcurrency);
+}
+
 async function loadSession(baseUrl: string, variant: ModelVariant, reportBytes: (bytes: number) => void, capture: boolean) {
   const { bytes, sha256 } = await loadModelBytes(baseUrl, variant, reportBytes);
   const identity = { file: variant.file, size: variant.size, bytes: bytes.byteLength, sha256 };
   reportBytes(identity.bytes);
+  return { session: await createSession(bytes, capture), identity };
+}
+
+async function createSession(bytes: Uint8Array, capture = false) {
   try {
-    const session = await ort.InferenceSession.create(bytes, {
+    return await ort.InferenceSession.create(bytes, {
       executionProviders: [backend],
-      graphOptimizationLevel: "all",
+      graphOptimizationLevel: 'all',
       ...(capture && { enableGraphCapture: true }),
     });
-    return { session, identity };
   } finally {
     // ORT copies the external model into its own WASM heap during create().
     // Release the download before warmup allocates activations and GPU inputs.
-    if (bytes.byteLength) bytes.buffer.transfer?.(0);
+    if (bytes.byteLength && bytes.buffer instanceof ArrayBuffer) bytes.buffer.transfer?.(0);
   }
 }
 
@@ -346,7 +363,37 @@ function fail(message: string) {
   scope.postMessage({ type: 'error', message, retry }, retry ? [retry.bitmap] : []);
 }
 
+// A worker owns exactly one inference session configuration. The grid
+// survey parallelizes across frames, so each of its sessions uses one thread.
+let detector: Promise<Ort.InferenceSession | undefined> | undefined;
+async function detectBox(data: DetectorInput) {
+  if (data.type === 'init-bbox') {
+    detector = loadBackend(data.baseUrl, data.backend, 1)
+      .then(() => createSession(data.model)).catch(() => undefined);
+    return;
+  }
+  try {
+    const session = await detector;
+    if (!session) throw Error('Missing detector');
+    const input = new ort.Tensor('float32', data.values, data.shape);
+    let outputs: Ort.InferenceSession.ReturnType | undefined;
+    try {
+      outputs = await session.run({ [session.inputNames[0]]: input });
+      const output = outputs[session.outputNames[0]];
+      if (output.dims[1] !== 5 || !(output.data instanceof Float32Array)) throw Error('Invalid detection');
+      const values = output.data.slice();
+      scope.postMessage(values, [values.buffer]);
+    } finally {
+      input.dispose();
+      if (outputs) Object.values(outputs).forEach(tensor => tensor.dispose());
+    }
+  } catch {
+    scope.postMessage(new Float32Array());
+  }
+}
+
 scope.onmessage = async ({ data }) => {
+  if (data.type === 'init-bbox' || data.type === 'bbox') return detectBox(data);
   let cropped: ImageBitmap | undefined;
   try {
     if (data.type === 'native-pose-result') {
@@ -360,26 +407,10 @@ scope.onmessage = async ({ data }) => {
         data.preprocessing ?? (backend === "webgpu" ? "gpu" : "cpu");
       if (backend !== "webgpu" && preprocessing === "gpu")
         throw new Error("GPU preprocessing requires the WebGPU backend.");
-      // Load only one runtime per worker. The CPU-only build avoids the WebGPU
-      // Asyncify runtime and uses the dedicated SIMD/pthread WASM binary.
-      ort =
-        backend === "wasm"
-          ? await import("onnxruntime-web/wasm")
-          : await import("onnxruntime-web/webgpu");
       const variant = manifest.variants.find((item) => item.size === data.size);
       if (!variant)
         throw new Error("This pose input size has not been exported.");
-      const runtime = new URL("runtime/", data.baseUrl);
-      const loader = backend === 'webgpu' ? 'ort-wasm-simd-threaded.asyncify' : 'ort-wasm-simd-threaded';
-      ort.env.wasm.wasmPaths = {
-        mjs: new URL(`${loader}.512m.mjs`, runtime).href,
-        wasm: new URL(`${loader}.wasm`, runtime).href,
-      };
-      ort.env.wasm.numThreads = wasmThreadCount(
-        backend,
-        self.crossOriginIsolated,
-        navigator.hardwareConcurrency,
-      );
+      await loadBackend(data.baseUrl, data.backend);
       const bboxBytes = manifest.bbox.bytes;
       const totalBytes = bboxBytes + variant.bytes;
       const report = (receivedBytes: number) => send({ type: "progress", receivedBytes, totalBytes });

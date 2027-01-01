@@ -1,4 +1,7 @@
+import type { InputCrop } from '../engine/source-crop';
+import { clamp, type Spot } from './corner-observation';
 import { playTurns } from './geometry';
+import { percentile } from './motion';
 import type { Observation } from './pixels';
 import type { MultiResult, PixelFrame } from './types';
 import { activeFrames, skewbColors, skewbMotion, skewbSpots } from './skewb-observation';
@@ -9,6 +12,21 @@ import { readSkewb } from './skewb-readout';
 
 const SAMPLES = 161;
 const BUDGET = 32 * 1024 * 1024;
+
+// Use the complete track to include both the mat and the lifted puzzle.
+// Isolated detections of a logo must not pull the window across the frame.
+function focusWindow({ width, height }: Observation, spots: Spot[], side: number): InputCrop | undefined {
+  const xs = spots.map((s) => s.x), ys = spots.map((s) => s.y);
+  const left = percentile(xs, 0.05), top = percentile(ys, 0.05);
+  const right = percentile(xs, 0.95), bottom = percentile(ys, 0.95);
+  const edge = Math.ceil(Math.max(right - left, bottom - top, side) + 1.8 * side);
+  if (edge > Math.min(width, height) || edge > 0.65 * Math.max(width, height)) return;
+  return {
+    x: clamp(Math.round((left + right - edge) / 2), 0, width - edge),
+    y: clamp(Math.round((top + bottom - edge) / 2), 0, height - edge),
+    width: edge, height: edge, sourceWidth: width, sourceHeight: height,
+  };
+}
 
 function recognize(
   raw: SkewbFrame[],
@@ -49,12 +67,15 @@ function recognize(
 /** A fallback for hand-held Skewb solves. Consume RGBA synchronously
  * while the decoder owns the surface. Retain a luminance and a palette
  * byte per sampled pixel, plus the original presentation clock. */
-export function createSkewbTracker(duration: number) {
+export function createSkewbTracker(duration: number, fps: 30 | 60 = 30) {
   const start = performance.now();
+  let retry: InputCrop | undefined;
   const frames: Observation[] = [],
     indices: number[] = [],
     times: number[] = [];
-  const period = duration * 30 > SAMPLES ? duration / SAMPLES : 0;
+  // Bound retained observations on either clock. A short high-rate
+  // solve can otherwise fill the buffer before the final solved view.
+  const period = duration * fps > SAMPLES ? duration / SAMPLES : 0;
   let disabled = !(duration > 0 && duration <= 45);
   let bytes = 0,
     next = 0;
@@ -103,7 +124,10 @@ export function createSkewbTracker(duration: number) {
       }
     }
     const { side, spots, small } = skewbSpots(frames);
-    if (side < 14 || spots.filter((s) => s.score > 0.08).length < 0.42 * frames.length) return;
+    const visible = spots.filter((s) => s.score > 0.08);
+    if (visible.length < 0.42 * frames.length) return;
+    if (small && opening) retry = focusWindow(frames[0], visible, side);
+    if (side < 14) return;
     const movement = skewbMotion(frames, spots, side);
     if (!movement.some((m) => m > 0.08)) return;
     const active = activeFrames(
@@ -217,5 +241,5 @@ export function createSkewbTracker(duration: number) {
       frames.length = 0;
     }
   }
-  return { add, finish };
+  return { add, finish, retryCrop: () => retry };
 }

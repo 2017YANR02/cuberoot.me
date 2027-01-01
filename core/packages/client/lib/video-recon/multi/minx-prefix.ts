@@ -4,12 +4,12 @@ import { playTurns } from './geometry';
 import { viewpoint, type Viewpoint } from './camera-fit';
 import { area } from './minx-observation';
 import { diameter, imageAt, locateState, puzzle } from './minx-camera';
-import { agreement, pairMargins, readCaps, spans } from './minx-evidence';
+import { agreement, pairMargins, readCaps, spans, type CapRead } from './minx-evidence';
 import { alignCenters, groupFifths } from './minx-notation';
 import { rotate } from './projection';
 import { rough, sequence } from './minx-sequence';
-import { path } from './minx-track';
-import { continuation } from './minx-continuation';
+import { path, type Node } from './minx-track';
+import { continuation, realign } from './minx-continuation';
 
 const maxBytes = 16 * 1024 * 1024;
 type Window = {
@@ -127,17 +127,25 @@ function anchors(input: Input, state: Uint8Array) {
 }
 type Anchor = NonNullable<ReturnType<typeof initial>>;
 
+function lostView(stats: ReturnType<typeof agreement>) {
+  return stats.fraction < 0.48 || stats.visible < 10;
+}
+
 function candidate(input: Input, state: Uint8Array, anchor: Anchor, alternative: boolean) {
   const last = Math.min(input.rows.length - 1, anchor.k + 205);
   let lost = 0;
   const paths = rough(input.read, anchor, last, alternative ? 0.95 : 1, state, (best, obs) => {
     const stats = agreement(best.state, readCaps(best.pose, obs));
-    lost = stats.fraction < 0.48 || stats.visible < 10 ? lost + 1 : Math.max(0, lost - 1);
+    lost = lostView(stats) ? lost + 1 : Math.max(0, lost - 1);
     return lost >= 13;
   });
   const full = path(paths[0]);
   const nodes = lost >= 13 ? full.slice(0, -(lost - 3)) : full;
   const reads = nodes.map((n) => readCaps(n.pose, input.read(n.k), alternative));
+  return decodeOpening(input, nodes, reads, alternative);
+}
+
+function decodeOpening(input: Input, nodes: Node[], reads: CapRead[], alternative: boolean) {
   const found = sequence(nodes, reads, { cost: alternative ? 2.4 : 1.75, beam: 260, look: 0.6 });
   // At the start, sticker colours are known on the entire puzzle. An
   // edge hidden at the back can be re-identified after a change of grip.
@@ -146,6 +154,22 @@ function candidate(input: Input, state: Uint8Array, anchor: Anchor, alternative:
 }
 type Trial = ReturnType<typeof candidate>;
 type TurnEvidence = Trial['evidence']['moves'][number];
+
+// A missed reorientation can leave the next detected turn far away.
+// Its intervening untracked frames must not vote against the preceding
+// turn. Decode again up to the first sustained loss, removing those
+// frames from the beam's lookahead and all subsequent sticker votes.
+function beforeLoss(trial: Trial) {
+  const { metrics, moves } = trial.evidence;
+  const end = metrics.findIndex((stats, i) =>
+    i + 2 < metrics.length && lostView(stats) && lostView(metrics[i + 1]) && lostView(metrics[i + 2]),
+  );
+  if (end <= 0 || !moves[2] || moves[2].i >= end) return;
+  const { input, nodes, reads, alternative } = trial;
+  const shorter = decodeOpening(input, nodes.slice(0, end), reads.slice(0, end), alternative);
+  shorter.probes += trial.probes;
+  return shorter;
+}
 
 function strong(m: TurnEvidence) {
   return (
@@ -160,14 +184,17 @@ function strong(m: TurnEvidence) {
  * before completing a turn. Demand motion in the predicted direction
  * as well as the later reappearance of the affected stickers. Rotate
  * the camera basis for just the moving slots to sample a partial turn. */
-function movingStrip(trial: Trial, move: TurnEvidence) {
+function movingStrip(trial: Trial, move: TurnEvidence, refine = false): boolean {
   if (move.margin < 4 || move.historyGain < 6 || move.fit < 0.65) return false;
   const { axis, radians, slots } = move.turn.spins[0];
   const fifth = Math.sign(radians) * Math.PI * 0.4;
   const state = trial.nodes[move.i - 1].state;
   for (let j = Math.max(1, move.i - 1); j <= Math.min(trial.nodes.length - 1, move.i + 1); j++) {
-    const { k, pose } = trial.nodes[j];
-    const image = trial.input.read(k);
+    const node = trial.nodes[j];
+    const image = trial.input.read(node.k);
+    const fitted = refine ? realign(node, image, node.pose.scale * diameter) : node;
+    if (refine && fitted === node) continue;
+    const { pose } = fitted;
     let predicted = 0,
       other = 0;
     for (const fraction of [0, -0.2, -0.3, -0.4, -0.5, -0.6, -0.8, -1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1]) {
@@ -186,7 +213,9 @@ function movingStrip(trial: Trial, move: TurnEvidence) {
     }
     if (predicted > other + 0.18) return true;
   }
-  return false;
+  // Near the silhouette, a sub-sticker projection error can hide the
+  // moving strip. Refit the seams once, keeping the direction test intact.
+  return !refine && movingStrip(trial, move, true);
 }
 
 /** The setup fixes the starting sticker state only. Stop before the
@@ -252,11 +281,19 @@ export function reviewPrefix(
   if (!pair) return;
   progress(0.15);
   let a = candidate(input, state, pair[0], false);
-  if (a.evidence.moves.length < 3 || !a.evidence.moves.slice(0, 3).every(strong)) return;
+  if (a.evidence.moves.length < 3) return;
   progress(0.52);
   let b = candidate(input, state, pair[1], true);
   let match = corroborate(rows, a, b);
-  if (!match) return;
+  if (!match) {
+    const first = beforeLoss(a);
+    const second = first && beforeLoss(b);
+    if (!first || !second) return;
+    match = corroborate(rows, first, second);
+    if (!match) return;
+    a = first;
+    b = second;
+  }
   // A long, independently supported opening can provide a new reference
   // after camera drift. Keep the shorter result unless both continuations
   // reach the same completed base with a fully corroborated move history.

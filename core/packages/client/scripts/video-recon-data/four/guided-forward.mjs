@@ -1,72 +1,12 @@
 // This pass only receives pixels, tracking boxes, the computed starting
 // state and its camera anchor. The caller independently replays the result.
-import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { promisify } from 'node:util';
+import { assert, catalog, fs, path, run, sha } from './reader-host.mjs';
+import { context } from './capture-host.mjs';
 import { fromFinish } from './cover.mjs';
 import { fuse } from './fuse.mjs';
 import { forward } from './route.mjs';
-import { advance, cube, G } from './turns.mjs';
-
-const run = promisify(execFile);
-const solved = new Set(G.map((g) => advance(cube.solved, g.token).join('')));
-const sha = (value) => createHash('sha256').update(value).digest('hex');
-
-export function verifyPath(lines, initial, frames, reverse = false) {
-  let state = initial;
-  let turns = 0,
-    previous = -1,
-    hold = 0,
-    seen = 0,
-    visible = 0;
-  let fit = 0,
-    mass = 0,
-    n = 0;
-  for (const line of lines) {
-    const row = line.trim().split(/\s+/);
-    assert.equal(row.length, 23);
-    const i = Number(row[0]);
-    assert(Number.isInteger(i) && i >= 0 && i < frames);
-    if (previous >= 0) assert.equal(i, previous + (reverse ? -1 : 1));
-    else assert.equal(row[2], '-');
-    previous = i;
-    if (row[2] !== '-') {
-      state = advance(state, row[2]);
-      turns++;
-    }
-    assert.equal(+row[7], turns);
-    assert.equal(state.join(''), row[22]);
-    const [quality, support] = row.slice(3, 5).map(Number);
-    assert(Number.isFinite(quality) && Number.isFinite(support));
-    if (support > 0) {
-      fit += quality;
-      mass += support;
-      n++;
-    }
-    if (!solved.has(row[22])) {
-      hold = visible = seen = 0;
-    } else {
-      hold++;
-      visible = quality >= 0.75 && support >= 8 ? visible + 1 : 0;
-      seen = Math.max(seen, visible);
-    }
-  }
-  // An isolated solved frame or a solved patch on the desk must not
-  // terminate an otherwise invalid track.
-  return {
-    turns,
-    frames: lines.length,
-    last: previous,
-    hold,
-    seen,
-    fit: n ? fit / n : 0,
-    mass: n ? mass / n : 0,
-    solved: previous === frames - 1 && turns > 0 && hold >= 6 && seen >= 6,
-  };
-}
+import { verifyPath } from './path-proof.mjs';
+export { verifyPath } from './path-proof.mjs';
 
 export async function guidedForward({
   root,
@@ -87,7 +27,6 @@ export async function guidedForward({
   const work = fs.mkdtempSync(path.join(dir, 'guided-'));
   const cache = new Map();
   const shared = path.join(root, 'context.bin');
-  const here = import.meta.dirname;
   const selection = path.join(root, 'selection.json');
   const boxes = path.join(root, 'boxes.json');
   const anchor = path.join(work, 'start.anchor');
@@ -104,21 +43,8 @@ export async function guidedForward({
     if (cache.has(view)) return cache.get(view);
     assert(['conservative', 'components', 'tint', 'focused', 'warm'].includes(view));
     const file = path.join(work, view + '.bin');
-    const args =
-      view === 'conservative'
-        ? [path.join(here, 'filter_context.py'), video, selection, shared, file]
-        : [
-            path.join(here, 'focus_context.py'),
-            view,
-            video,
-            selection,
-            boxes,
-            shared,
-            await prepare('conservative'),
-            file,
-          ];
-    const { stdout } = await run(python, ['-B', ...args]);
-    const result = JSON.parse(stdout);
+    const result = await context({ video, python, view, selection, shared, boxes, file,
+      filtered: view === 'conservative' ? undefined : await prepare('conservative') });
     assert.equal(result.frames, frames);
     assert.equal(result.w, w);
     assert.equal(result.h, h);
@@ -192,7 +118,7 @@ export async function guidedForward({
       initial,
       track,
       note: log,
-      catalog: path.join(here, 'catalog.txt'),
+      catalog,
       prepare,
       python,
       video,
@@ -203,6 +129,14 @@ export async function guidedForward({
     if (proposal.steadyBoxes)
       fs.writeFileSync(path.join(dir, key + '-boxes.json'), JSON.stringify(proposal.steadyBoxes));
     const result = { key, view: 'context', reverse: false, lines, solved, occlusion };
+    if (proposal.steady) {
+      const { work, clip, follow } = proposal.steady;
+      const boxes = JSON.stringify(clip);
+      result.view = 'follow';
+      result.steady = { key, hash: follow.hash, boxes: sha(boxes) };
+      result.evidenceRoot = work;
+      fs.writeFileSync(path.join(dir, key + '-boxes.json'), boxes);
+    }
     if (occlusion && !solved) {
       result.inverse = await fromFinish({
         root,
@@ -237,19 +171,20 @@ export async function guidedForward({
       fs.writeFileSync(path.join(dir, key + '.dat'), raw);
       fs.writeFileSync(
         path.join(dir, key + '.json'),
-        JSON.stringify({ key, view, reverse, finish, digest: sha(raw) }, null, 2),
+        JSON.stringify({ key, view, reverse, finish, digest: sha(raw), steady: candidate.steady }, null, 2),
       );
     }
     log('result', { key, solved, inverse: result.inverse?.key, occlusion });
     return result;
   } catch (error) {
+    const reason = error.stderr ?? error.message ?? '';
     if (
       !/No module named '(?:cv2|numpy)'|Expected a square crop|Invalid clip geometry|Expected regular input files/.test(
-        error.stderr ?? '',
+        reason,
       )
     )
       throw error;
-    log('unavailable', { reason: error.stderr.trim().split('\n').at(-1) });
+    log('unavailable', { reason: reason.trim().split('\n').at(-1) });
     return;
   } finally {
     // These are disposable derivatives of immutable inputs. Keep all

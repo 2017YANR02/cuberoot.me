@@ -1,4 +1,4 @@
-import path from 'node:path';
+import { path } from './reader-host.mjs';
 import { cube } from './turns.mjs';
 
 // Start with the source picture clock. Metadata rounded to individual

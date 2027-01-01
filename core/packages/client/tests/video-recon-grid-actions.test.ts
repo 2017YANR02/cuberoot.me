@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
-import { cubeGeometry } from '@/lib/video-recon/multi/cube-geometry';
-import { playTurns } from '@/lib/video-recon/multi/geometry';
+import { meetFrontiers, orientedBoardKey } from '@/lib/video-recon/multi/cube-frontier';
+import { joinSweeps } from '@/lib/video-recon/multi/grid-sweep-verify';
+import type { SweepPoint } from '@/lib/video-recon/multi/grid-sweep';
+import { cubeGeometry, rigidOrientations } from '@/lib/video-recon/multi/cube-geometry';
+import { applyTurn, playTurns } from '@/lib/video-recon/multi/geometry';
 import { gridHalf, gridInverse, halfTurnLabel } from '@/lib/video-recon/multi/grid-actions';
 import { outerActionsFor, reduced, type GridEvidence } from '@/lib/video-recon/multi/grid-readout';
 import { gridSearch } from '@/lib/video-recon/multi/grid-search';
@@ -78,4 +81,36 @@ it('uses the physical half turn for either sweep direction and leaves depth numb
       expect(playTurns(puzzle, [turn.token, gridInverse(turn)])).toEqual(puzzle.solved);
     }
   }
+});
+
+it.each([2, 4, 5, 6, 7])('matches other grips but rejects a hidden sticker mismatch on order %i', order => {
+  const puzzle = cubeGeometry(order);
+  const rotations = rigidOrientations(puzzle);
+  const key = orientedBoardKey(rotations, order);
+  const start = { state: playTurns(puzzle, puzzle.parse("R U2 F'")) };
+  const other = rotations.map(turn => ({ state: applyTurn(start.state, turn) }));
+  expect(meetFrontiers([start], other, key, () => 1, rotations).matches).toBe(24);
+  const bad = { state: start.state.slice() };
+  bad.state[bad.state.length - 1] = (bad.state.at(-1)! + 1) % 6;
+  // Deliberately collide the lookup keys. The full state must still be checked.
+  expect(meetFrontiers([start], [bad], () => 0, () => 1, rotations).matches).toBe(0);
+});
+
+it('keeps the actual frame boundaries and direction when only lower-ranked camera paths join', () => {
+  const cube = cubeGeometry(5);
+  const frames = () => Array.from({ length: 8 }, (): SweepPoint[] => []);
+  const front = frames(), back = frames();
+  const state = (alg: string) => playTurns(cube, cube.parse(alg));
+  const turn = (token: string) => cube.turns.find(t => t.token === token)!;
+  const start = { index: 7, state: state('R U'), score: 0, gain: 0 };
+  const finish = { index: 7, state: cube.solved, score: 0, gain: 0 };
+  // Original frame 2 is frame 5 in the input read in reverse.
+  front[5] = [{ ...start, index: 5, score: 9 },
+    { index: 5, state: state('R'), next: start, score: 1, gain: 1, action: turn('U') }];
+  back[2] = [{ ...finish, index: 2, score: 9 },
+    { index: 2, state: state('R'), next: finish, score: 1, gain: 1, action: turn("R'") }];
+  expect(joinSweeps(front, back)?.map(row => [row.index, row.token]))
+    .toEqual([[0, "U'"], [2, "R'"], [7, undefined]]);
+  back[2].pop();
+  expect(joinSweeps(front, back)).toBeUndefined();
 });

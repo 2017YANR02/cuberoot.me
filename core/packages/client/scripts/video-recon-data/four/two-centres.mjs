@@ -1,9 +1,6 @@
 /** Refit the pickup before fingers hide a face, then follow the two opposite centres. */
-import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
-import { promisify } from 'node:util';
+import { assert, fs, path } from './reader-host.mjs';
+import { refine } from './capture-host.mjs';
 import { locations } from './locations.mjs';
 
 function stableColour(lines, duration = 16) {
@@ -33,18 +30,9 @@ export async function twoCentres({
   anchor = path.join(dir, 'start.anchor'),
   video = path.join(root, 'camera.mp4'),
   conservative = path.join(root, 'conservative.bin'),
-  python = process.env.PYTHON || 'python3',
+  python,
 }) {
-  const { stdout } = await promisify(execFile)(python, [
-    '-B',
-    path.join(import.meta.dirname, 'refine_opening.py'),
-    video,
-    path.join(root, 'selection.json'),
-    path.join(dir, 'shape.txt'),
-    conservative,
-    anchor,
-  ]);
-  const { anchor: refined, best } = JSON.parse(stdout);
+  const { anchor: refined, best } = await refine(video, python, root, dir, conservative, anchor);
   assert.equal(refined.split(' ').at(-1), initial.join(''));
   note('project-opening', { i: best.frame, score: best.score, mass: best.mass });
   if (best.mass < 7 || !(best.signal > 0)) return;

@@ -38,7 +38,9 @@ function texture(f: GridFrame, x: number, y: number, width: number) {
   return value + .63 * border / 144;
 }
 
-function locateOpening(frames: GridFrame[]) {
+type OpeningCue = 'after-hold' | 'sustained-motion';
+
+function locateOpening(frames: GridFrame[], cue: OpeningCue) {
   const loc = locateGrid(frames);
   const regions: GridRegion[] = frames.map((f, i) => {
     let best = loc.seeds[i], value = -1;
@@ -51,13 +53,38 @@ function locateOpening(frames: GridFrame[]) {
     }
     return best ?? { ...loc.spots[i], confidence: 0 };
   });
-  let last = 0;
-  for (let i = 1; i < Math.min(frames.length, 62); i++) {
+  // Competition captures often include the scramble before the solve. The
+  // first visible movement is therefore not necessarily the first solve
+  // turn. Keep candidate starts after a real stationary hold so the supplied
+  // scramble is matched at the solve opening instead of at the scramble.
+  const starts: number[] = [];
+  let quiet = 0, moving = false;
+  const limit = cue === 'sustained-motion' ? Math.min(frames.length, 62) : frames.length;
+  for (let i = 1; i < limit; i++) {
     const r = regions[i - 1];
     const change = imageChange(frames[i - 1], frames[i], { ...r, size: .8 * side(r) });
-    if (change > .2 && last > .2) return { loc, regions, index: Math.max(0, i - 4) };
-    last = change;
+    if (cue === 'sustained-motion') {
+      // A pickup can start with a finger crossing the crop. A second
+      // observation separates sustained movement from a one-frame spike.
+      if (moving && change > .2) {
+        starts.push(Math.max(0, i - 4));
+        break;
+      }
+      moving = change > .2;
+      continue;
+    }
+    if (change < .12) {
+      quiet++;
+      continue;
+    }
+    if (change > .2 && quiet >= 8) starts.push(Math.max(0, i - 4));
+    quiet = 0;
   }
+  // Keep every stationary-to-moving candidate. A solve can contain many
+  // brief pauses, and trimming to the latest candidates can discard the
+  // actual opening before state evidence has a chance to score it.
+  if (!starts.length && cue === 'sustained-motion') return;
+  return { loc, regions, index: starts[0] ?? 0, indices: starts };
 }
 
 /** Prefer a moving, colourful patch near the previous detection over a
@@ -139,15 +166,16 @@ export interface OpenAnchor {
   state: Uint8Array;
 }
 
-export function openAnchor(frames: GridFrame[], model: OpeningModel, state: Uint8Array) {
-  const opening = locateOpening(frames);
+export function openAnchor(frames: GridFrame[], model: OpeningModel, state: Uint8Array, cue: OpeningCue = 'after-hold') {
+  const opening = locateOpening(frames, cue);
   if (!opening) return;
-  const { index, loc, regions } = opening;
+  const { loc, regions } = opening;
   const { n, puzzle } = model;
   const caps = samplingCaps(puzzle), pattern = model.pattern(state);
   let best: OpenAnchor | undefined;
-  for (const d of [0, 4, 8, 1, 12, 18, 26]) {
-    const i = Math.max(0, index - d), r = regions[i], frame = frames[i];
+  const indices = opening.indices?.length ? opening.indices : [opening.index];
+  for (const candidate of indices) for (const d of [0, 4, 8, 1, 12, 18, 26]) {
+    const i = Math.max(0, candidate - d), r = regions[i], frame = frames[i];
     if (!r.pose || side(r) < n * 3.3 || !(loc.typical > 0)) continue;
     const field = openField(frame, r, Math.max(r.size, side(r)));
     const score = model.register(field, pattern, .34);
@@ -166,7 +194,7 @@ export function openAnchor(frames: GridFrame[], model: OpeningModel, state: Uint
       if (Math.max(...gains) > .095 * n * n) continue;
       best = { index: i, pose, state, regions, weight, typical: pose.scale * 2.7, agreement: evidence.agreement };
     }
-    if ((best?.weight ?? 0) > .52 || i === 0) break;
+    if ((best?.weight ?? 0) > .52) break;
   }
   if (!best || best.index + 8 >= frames.length) return;
   follow(frames, regions, best.index, best.pose.scale * 3);

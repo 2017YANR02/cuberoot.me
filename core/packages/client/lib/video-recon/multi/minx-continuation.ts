@@ -100,8 +100,8 @@ interface Trial {
 }
 /** Re-seed with the last confirmed state. The fitted cap interior can
  * underestimate the outer diameter, so test two slightly larger scales.
- * Keep the existing prefix fixed and demand the same turns before and
- * after realignment. */
+ * Keep the confirmed prefix fixed. Two consecutive fits must agree
+ * through the completed base, including the timing of each turn. */
 export function continuation<T extends Trial>(trial: T, count: number) {
   const { input, nodes, alternative: outer } = trial;
   const offset = trial.evidence.moves[count - 1].i;
@@ -110,7 +110,8 @@ export function continuation<T extends Trial>(trial: T, count: number) {
   if (last - start.k < 10 || completedBase(start.state) >= 0) return;
   const scale = outer ? 1.07 : 1.04;
   const size = start.pose.scale * diameter * scale;
-  const tail = path(rough(input.read, start, last, scale, start.state)[0]);
+  const seed = realign(start, input.read(start.k), size);
+  const tail = path(rough(input.read, seed, last, scale, start.state)[0]);
   const fit = (rows: Node[]) =>
     sequence(
       rows,
@@ -121,34 +122,32 @@ export function continuation<T extends Trial>(trial: T, count: number) {
         look: 0.6,
       },
     );
-  const first = fit(tail);
-  if (!first.nodes.some((n) => n.action.token && completedBase(n.state) >= 0)) return;
-  const second = fit(first.nodes.map((n, i) => (i ? realign(n, input.read(n.k), size) : n)));
-  const original = first.nodes.filter((n) => n.action.token);
-  const refined = second.nodes.filter((n) => n.action.token);
-  const base = refined.findIndex((n) => completedBase(n.state) >= 0);
-  if (
-    base < 0 ||
-    !refined
-      .slice(0, base + 1)
-      .every(
-        (n, i) =>
-          n.action === original[i]?.action &&
-          Math.abs(input.rows[n.k].time - input.rows[original[i].k].time) < 0.13,
-      )
-  )
-    return;
-  const joined = nodes.slice(0, offset + 1).concat(second.nodes.slice(1));
-  const reads = trial.reads
-    .slice(0, offset + 1)
-    .concat(second.nodes.slice(1).map((n) => readCaps(n.pose, input.read(n.k), outer)));
-  const evidence = spans(joined, reads, { window: 100, decay: 38 });
-  return {
-    ...trial,
-    nodes: joined,
-    reads,
-    evidence,
-    baseCount: count + base + 1,
-    probes: trial.probes + first.probes + second.probes,
-  };
+  let prior = fit(tail);
+  let probes = trial.probes + prior.probes;
+  // A small drift can introduce a spurious pair of opposite turns on
+  // the far side. Allow one more refinement if the first two disagree.
+  for (let pass = 0; pass < 2; pass++) {
+    const before = prior.nodes.filter((n) => n.action.token);
+    if (!before.some((n) => completedBase(n.state) >= 0)) return;
+    const next = fit(prior.nodes.map((n, i) => (i ? realign(n, input.read(n.k), size) : n)));
+    probes += next.probes;
+    const after = next.nodes.filter((n) => n.action.token);
+    const base = after.findIndex((n) => completedBase(n.state) >= 0);
+    if (base < 0) return;
+    const stable = after.slice(0, base + 1).every(
+      (n, i) =>
+        n.action === before[i]?.action &&
+        Math.abs(input.rows[n.k].time - input.rows[before[i].k].time) < 0.13,
+    );
+    if (stable) {
+      const added = next.nodes.slice(1);
+      const joined = nodes.slice(0, offset + 1).concat(added);
+      const reads = trial.reads
+        .slice(0, offset + 1)
+        .concat(added.map((n) => readCaps(n.pose, input.read(n.k), outer)));
+      const evidence = spans(joined, reads, { window: 100, decay: 38 });
+      return { ...trial, nodes: joined, reads, evidence, baseCount: count + base + 1, probes };
+    }
+    prior = next;
+  }
 }

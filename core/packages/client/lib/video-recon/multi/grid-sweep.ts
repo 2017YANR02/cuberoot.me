@@ -1,3 +1,4 @@
+import type { ObserveCube } from './cube-preview';
 import { fixedReadout, samplingCaps } from './evidence';
 import type { PuzzleGeometry, Spin, Turn, Vec3 } from './geometry';
 import type { GridFrame } from './grid-observation';
@@ -51,9 +52,9 @@ function actionsFor(puzzle: PuzzleGeometry, inner: boolean) {
   const n = Number(puzzle.id[0]);
   const actions: Action[] = [];
   for (const turn of puzzle.turns) {
-    if (turn.rotation || (turn.setupOnly && !turn.token.endsWith("2'"))) continue;
+    if (turn.setupOnly && !turn.token.endsWith("2'")) continue;
     const wide = /^(?:[URFDLB]|\d+[URFDLB]w)/.test(turn.token);
-    if (!wide && !inner) continue;
+    if (!turn.rotation && !wide && !inner) continue;
     const { radians, slots } = turn.spins[0];
     const depth = (slots.length - n * n) / (4 * n);
     const half = Math.abs(radians) > 2;
@@ -112,17 +113,24 @@ function bestPaths(proposals: Proposal[], index: number, width: number) {
  * samples against holding still. Only changed cells need to be rescored.
  * Keep signed half turns separate until after scoring the moving caps. */
 export function sweepGrid(
-  puzzle: PuzzleGeometry, frames: GridFrame[], poses: CameraPose[], terminal: Uint8Array,
+  puzzle: PuzzleGeometry, frames: GridFrame[], poses: CameraPose[], terminal: Uint8Array | readonly Uint8Array[],
   progress: (fraction: number) => void, width = 40, inner = false,
+  start?: Uint8Array | readonly Uint8Array[],
+  options?: { observe?: ObserveCube; fromStart?: boolean; deadline?: number },
 ) {
   const caps = samplingCaps(puzzle);
   const actions = actionsFor(puzzle, inner);
   const end = poses.length - 1;
   const layers: SweepPoint[][] = [];
   const reads: ReturnType<typeof observe>[] = [];
-  layers[end] = [{ state: terminal, score: 0, gain: 0, index: end }];
+  const terminals = Array.isArray(terminal) ? terminal : [terminal];
+  layers[end] = terminals.map(state => ({ state, score: 0, gain: 0, index: end }));
   let candidates = 0;
   for (let i = end - 1; i >= 0; i--) {
+    if (options?.deadline != null && performance.now() >= options.deadline) {
+      // Discard the interrupted sweep. Never join a truncated half.
+      return { path: [], candidates, layers: [] };
+    }
     const row = reads[i % WINDOW] = observe(frames[i], poses[i], puzzle, caps);
     const proposals: Proposal[] = [];
     const base = row.fixed.slice();
@@ -168,9 +176,13 @@ export function sweepGrid(
     }
     candidates += proposals.length;
     layers[i] = bestPaths(proposals, i, width);
+    options?.observe?.(frames[i].time, frames[i].width, poses[i], layers[i][0].state, !options.fromStart);
     if (!(i & 7)) progress(1 - i / end);
   }
   const path: SweepPoint[] = [];
-  for (let p: SweepPoint | undefined = layers[0][0]; p; p = p.next) path.push(p);
-  return { path, candidates };
+  const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((value, i) => value === b[i]);
+  const starts = !start ? [] : Array.isArray(start) ? start : [start];
+  const root = starts.length ? layers[0].find(row => starts.some(state => same(row.state, state))) || layers[0][0] : layers[0][0];
+  for (let p: SweepPoint | undefined = root; p; p = p.next) path.push(p);
+  return { path, candidates, layers };
 }

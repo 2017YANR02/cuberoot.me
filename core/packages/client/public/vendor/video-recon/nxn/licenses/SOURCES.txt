@@ -1,0 +1,65 @@
+CubeRoot video reconstruction | Browser runtime sources and notices
+
+CubeRoot redistributes the following Pyodide 0.29.3 files unchanged from
+https://cdn.jsdelivr.net/pyodide/v0.29.3/full/
+
+  pyodide.mjs, pyodide.asm.js, pyodide.asm.wasm, pyodide-lock.json
+  python_stdlib.zip
+  numpy-2.2.5-cp313-cp313-pyodide_2025_0_wasm32.whl
+  opencv_python-4.11.0.86-cp313-cp313-pyodide_2025_0_wasm32.whl
+
+Supplemental licenses, copyright notices and original source links
+https://cuberoot.me/vendor/video-recon/nxn/licenses/LICENSES.txt
+
+Pyodide 0.29.3 | Pyodide contributors and Mozilla | MPL-2.0
+The corresponding source code, including the Python bridge, CPython patches
+and build configuration, is available under the Mozilla Public License 2.0.
+https://github.com/pyodide/pyodide/tree/0.29.3
+https://github.com/pyodide/pyodide/archive/refs/tags/0.29.3.tar.gz
+https://github.com/pyodide/hiwire/tree/6a1e67280a15d929ebeceee54a6358c9c8d5f697
+
+CPython 3.13.2 | Python Software Foundation | PSF License Version 2
+Copyright (c) 2001-2024 Python Software Foundation. All Rights Reserved.
+Pyodide ports the interpreter to WebAssembly and packages a subset of the
+standard library with its Python bridge in python_stdlib.zip.
+https://github.com/python/cpython/tree/v3.13.2
+https://github.com/pyodide/pyodide/tree/0.29.3/cpython
+
+NumPy 2.2.5 | NumPy Developers | BSD-3-Clause
+Copyright (c) 2005-2024, NumPy Developers. All rights reserved.
+https://github.com/numpy/numpy/tree/v2.2.5
+https://github.com/pyodide/pyodide-recipes/tree/0.29-20260116/packages/numpy
+The wheel contains numpy-2.2.5.dist-info/LICENSE.txt, numpy/ma/LICENSE,
+numpy/random/LICENSE.md and numpy/_core/include/numpy/random/LICENSE.txt.
+LICENSES.txt supplements these with LAPACK, libdivide and Dragon4 notices.
+
+OpenCV 4.11.0 | OpenCV contributors | Apache-2.0
+opencv-python 4.11.0.86 | Olli-Pekka Heinisuo and the OpenCV Team | MIT wrapper
+https://github.com/opencv/opencv/tree/4.11.0
+https://pypi.org/project/opencv-python/4.11.0.86/#files
+https://github.com/pyodide/pyodide-recipes/tree/0.29-20260116/packages/opencv-python
+The wheel includes cv2/LICENSE.txt and cv2/LICENSE-3RD-PARTY.txt with the
+wrapper, library and dependency notices. This software is based in part on
+the work of the Independent JPEG Group.
+
+FFmpeg 4.4.1 | FFmpeg developers | LGPL-2.1-or-later
+Pyodide's opencv-python wheel links FFmpeg statically. The LGPL text is
+included in cv2/LICENSE-3RD-PARTY.txt. The library source, build flags and
+OpenCV build recipe above are available for rebuilding with a modified library.
+https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n4.4.1.tar.gz
+https://github.com/pyodide/pyodide-recipes/tree/0.29-20260116/packages/libffmpeg
+
+Emscripten | Emscripten authors | MIT or University of Illinois/NCSA
+Pyodide uses 4.0.9. CubeRoot's C++ search modules use 4.0.20.
+https://github.com/emscripten-core/emscripten/tree/4.0.9
+https://github.com/emscripten-core/emscripten/tree/4.0.20
+
+Reproducing the runtime assets
+
+From core/packages/client, run
+  node scripts/video-recon-data/nxn/build-web.mjs --runtime-only
+to fetch missing runtime files and supplemental notices without compiling.
+PYODIDE_DIST may point to a local copy of the seven Pyodide files.
+The script pins the SHA-256 of each asset and the combined license text.
+To check the local files without writing or downloading anything, run
+  node scripts/video-recon-data/nxn/build-web.mjs --check-runtime

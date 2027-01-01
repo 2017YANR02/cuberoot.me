@@ -1,12 +1,7 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { assert, fs, path, run } from './reader-host.mjs';
 import { readPickup } from './pickup.mjs';
 import { advance, cube, G } from './turns.mjs';
 
-const run = promisify(execFile);
 const fields = (row) => row.split(/\s+/);
 const median = (xs) => [...xs].sort((a,b)=>a-b)[xs.length>>1];
 const rotations = G.map(g=>Array.from(g.to));

@@ -59,6 +59,11 @@ export interface FrameResult {
   profile: FrameProfile;
 }
 export type InferenceBackend = "webgpu" | "wasm";
+/** The grid reader already letterboxes in source coordinates. It uses the
+ * same bounding-box model without allocating the fixed 3x3 pose network. */
+export type DetectorInput =
+  | { type: 'init-bbox'; baseUrl: string; backend: InferenceBackend; model: Uint8Array }
+  | { type: 'bbox'; values: Float32Array; shape: number[] };
 export type WorkerRequest =
   | {
       type: "init";

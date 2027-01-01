@@ -1,6 +1,6 @@
 # 4x4 逆向视频候选
 
-本模块从原始视频色场和检测框生成逆向候选。调用方负责资源保护、原片 PTS 映射、候选核验及独立评分。现有 four 的主程序和本模块可以并存。共享 projection.hpp、look.hpp、catalog.txt 和 source-crop.ts。
+本模块从原始视频色场和检测框生成逆向候选。调用方负责资源保护、原片 PTS 映射、候选核验及独立评分。现有 four 的主程序和本模块可以并存。两个入口共用 [Rust 投影](../../reader/src/projection.rs)、[色块采样](../../reader/src/four/look.rs)、catalog.txt 和 source-crop.ts。
 
 ## 编译与读法
 

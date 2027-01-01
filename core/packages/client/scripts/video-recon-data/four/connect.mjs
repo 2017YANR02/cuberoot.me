@@ -1,6 +1,6 @@
 // In-process adapter for one opt-in Chromium development window. We never
 // expose an HTTP route, accept a path from the page, or read the movie library.
-import { spawn } from 'node:child_process';
+import { analyzeLocalFour } from './local-analysis.mjs';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -62,52 +62,6 @@ async function transfer(page, request, movie, signal) {
   }
   return hash.digest('hex');
 }
-function processClip(movie, out, request, options, signal) {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    const argv = [
-      '--import',
-      'tsx',
-      path.join(import.meta.dirname, 'run.mts'),
-      '--video',
-      movie,
-      '--out',
-      out,
-      '--start',
-      String(request.start),
-      '--end',
-      String(request.end),
-      '--threads',
-      String(options.threads ?? 3),
-      '--python',
-      options.python ?? 'python3',
-    ];
-    if (request.scramble) argv.push('--scramble', request.scramble);
-    const child = spawn(process.execPath, argv, { cwd: path.join(root, 'core'), stdio: 'inherit' });
-    const abort = () => {
-      if (child.exitCode === null) child.kill('SIGTERM');
-    };
-    signal.addEventListener('abort', abort, { once: true });
-    child.once('error', reject);
-    child.once('close', (code) => {
-      signal.removeEventListener('abort', abort);
-      if (signal.aborted || (code !== 0 && code !== 1)) reject(Error('Local review stopped'));
-      else resolve(code);
-    });
-  });
-}
-function status(out, dir, mode) {
-  const exists = (name) => fs.existsSync(path.join(out, name));
-  if (!exists('selection.json')) return { phase: 'decoding', fraction: 0.03, frames: 0 };
-  const frames = JSON.parse(fs.readFileSync(path.join(out, 'selection.json'), 'utf8')).frames;
-  if (!exists('boxes.json'))
-    return { phase: 'tracking', fraction: exists('positions.json') ? 0.36 : 0.12, frames };
-  if (!exists('follow.json')) return { phase: 'tracking', fraction: 0.53, frames };
-  const count = fs.existsSync(dir) ? fs.readdirSync(dir).filter((file) => file.endsWith('.dat')).length : 0;
-  const total = mode === 'given' ? 8 : 19;
-  return { phase: 'searching', fraction: 0.65 + 0.3 * Math.min(1, count / total), frames };
-}
-
 // Hold one verified observation set only in this local window. Search output,
 // inferred moves, the original recording and inspection images never survive
 // a request. Re-upload and hash the source before attempting any reuse.
@@ -225,14 +179,12 @@ export async function attachLocalFour(page, options = {}) {
     const control = new AbortController();
     const { signal } = control;
     current = { id, control };
-    let timer, dir;
+    let dir;
     try {
       fs.mkdirSync(scratch, { recursive: true });
       dir = fs.mkdtempSync(path.join(scratch, 'four-window-'));
       const movie = path.join(dir, 'source.mp4'),
         out = path.join(dir, 'observations');
-      const mode = scramble.trim() ? 'given' : 'unknown';
-      const view = path.join(out, mode + '-both');
       const report = (row) =>
         page.evaluate(([id, row]) => window.fourReviewProgress(id, row), [id, row]).catch(stop);
       const available = fs.statfsSync(dir);
@@ -241,29 +193,15 @@ export async function attachLocalFour(page, options = {}) {
       const source = await transfer(page, request, movie, signal);
       const key = JSON.stringify([source, start, end]);
       cache.take(out, key);
-      timer = setInterval(() => {
-        if (!signal.aborted) void report(status(out, view, mode));
-      }, 700);
-      const code = await processClip(movie, out, request, options, signal);
-      clearInterval(timer);
-      signal.throwIfAborted();
-      const read = (name) => JSON.parse(fs.readFileSync(path.join(view, name), 'utf8'));
-      const raw = read('result.json'),
-        replay = read('playback.json');
-      assert.equal(raw.metadata.source, source);
-      assert.equal(raw.metadata.start, start);
-      assert.equal(raw.metadata.end, end);
-      assert.equal(raw.scramble, scramble.trim());
-      assert.equal(replay.status === 'failed', code === 1);
-      await report({ phase: 'verifying', fraction: 1, frames: replay.frames });
-      signal.throwIfAborted();
+      const replay = await analyzeLocalFour({
+        core: path.join(root, 'core'), movie, out, source, request, options, signal, report,
+      });
       if (replay.status !== 'failed' && cache.keep(dir, out, key)) dir = undefined;
       return replay;
     } catch (error) {
       if (!signal.aborted) console.error('Local 4x4 review failed', error);
       return failure('engine');
     } finally {
-      clearInterval(timer);
       current = undefined;
       if (dir) fs.rmSync(dir, { recursive: true, force: true });
     }

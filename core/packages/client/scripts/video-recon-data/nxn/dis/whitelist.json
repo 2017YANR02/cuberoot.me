@@ -1,0 +1,10 @@
+{
+  "video": {
+    "whitelist": {
+      "": ["remap"],
+      "Algorithm": [],
+      "DenseOpticalFlow": ["calc"],
+      "DISOpticalFlow": ["create", "setFinestScale", "setPatchSize", "setPatchStride", "setVariationalRefinementIterations", "setGradientDescentIterations"]
+    }
+  }
+}

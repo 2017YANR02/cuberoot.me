@@ -2,53 +2,10 @@
  * Inputs never include a scramble, move list or stage positions. Frame indices
  * use the extracted fields. The caller maps them back to the original PTS.
  */
-import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { promisify } from 'node:util';
-import { pathToFileURL } from 'node:url';
-
-const run = promisify(execFile);
-const here = import.meta.dirname;
-const parent = path.resolve(here, '..');
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const digest = async filename => {
-  const h = createHash('sha256');
-  for await (const chunk of fs.createReadStream(filename)) h.update(chunk);
-  return h.digest('hex');
-};
+import { assert, fs, path, run, parent, digest, hash, compileReverse, cropFor, searchPath, pickupPath } from './host.mjs';
+export { compileReverse } from './host.mjs';
 const json = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const solved = Array.from({ length: 6 }, (_, i) => String(i).repeat(16)).join('');
-
-/** The destination is a directory. Reuse the shared 4x4 projection and
- * inspection code without adding any option to the main tracker. */
-export async function compileReverse({ destination, compiler = process.env.CXX || 'clang++', four = parent }) {
-  assert(destination);
-  const dir = path.resolve(destination);
-  fs.mkdirSync(dir, { recursive: true });
-  const files = [
-    ...['tracker.cpp', 'lattice.hpp', 'finish.hpp', 'shape.hpp', 'reverse.hpp', 'drop.hpp', 'yau.hpp', 'opening.hpp', 'pickup-fit.hpp']
-      .map(file => path.join(here, file)),
-    ...['projection.hpp', 'look.hpp'].map(file => path.resolve(four, file)),
-  ];
-  const options = ['-std=c++20', '-O3', '-march=native', '-Wall', '-Wextra'];
-  const key = hash(JSON.stringify([process.platform, process.arch, compiler, options,
-    ...files.map(f => hash(fs.readFileSync(f)))]));
-  const exe = path.join(dir, 'reverse-' + key.slice(0, 20));
-  if (fs.existsSync(exe)) return exe;
-  const temp = exe + '.' + randomUUID() + '.part';
-  try {
-    const { stderr } = await run(compiler, [...options, '-I', path.resolve(four), files[0], '-o', temp],
-      { env: { ...process.env, TMPDIR: dir } });
-    if (stderr.trim()) process.stderr.write(stderr);
-    fs.renameSync(temp, exe);
-  } finally {
-    fs.rmSync(temp, { force: true });
-  }
-  return exe;
-}
 
 function geometry(root) {
   const { frames, display: [W, H], crop } = json(path.join(root, 'selection.json'));
@@ -61,9 +18,7 @@ function geometry(root) {
 async function calibration(root, four, view, geometryFile) {
   const geom = geometry(root);
   const { W, H, crop } = geom;
-  const cropModule = path.resolve(four, '../../../lib/video-recon/engine/source-crop.ts');
-  const { cropPixels } = await import(pathToFileURL(cropModule).href);
-  const region = cropPixels(crop, W, H) || { x: 0, y: 0, width: W, height: H };
+  const region = await cropFor(four, crop, W, H) || { x: 0, y: 0, width: W, height: H };
   const { w, h } = json(geometryFile || path.join(root, view + '.json'));
   return { ...geom, region, ax: w / region.width, ay: h / region.height };
 }
@@ -139,7 +94,7 @@ export async function inferReverse({
   assert(Number.isFinite(rate) && rate > 0);
   const exe = tracker || await compileReverse({ destination: path.join(location, 'bin'), four });
   if (!guide) guide = await reverseGuide({ root, view, file: prefix + '.guide', four, geometryFile });
-  const base = { PATH: process.env.PATH, OMP_NUM_THREADS: '1', GUIDE: guide };
+  const base = { PATH: searchPath, OMP_NUM_THREADS: '1', GUIDE: guide };
   const params = { ...base, ...defaults, RATE: exactRate ? String(rate) : rate.toFixed(5), PHASES: phases };
   for (const [k, v] of Object.entries(env)) {
     assert(numeric.has(k) && Number.isFinite(Number(v)), 'Unsupported reverse option ' + k);
@@ -177,8 +132,7 @@ export async function inferReverse({
   const { stderr } = await run(exe, args, { env: params });
   let opening;
   if (pickup) {
-    const { fitPickup } = await import('./pickup.mjs');
-    opening = await fitPickup({ prefix, exe, shape, guide, field: mask, rate, four, log, branches: params.BRANCHES });
+    opening = await pickupPath({ prefix, exe, shape, guide, field: mask, rate, four, log, branches: params.BRANCHES });
   }
   const data = fs.readFileSync(file, 'utf8');
   const lines = data.trim().split('\n');

@@ -5,44 +5,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { observe, observeInspection, read, write, sha } from './observe.mjs';
+import { buildNative } from '../build-native.mjs';
+import { observe, observeInspection, read, write } from './observe.mjs';
 import { reconstruct } from './search.mjs';
 import { referenceReplay } from './reference.mjs';
-import { alternateNotation } from './notation.mjs';
-import { resolveTiming } from './timing.mjs';
+import { finalize } from './finalize.mjs';
 import { advance, cube } from './turns.mjs';
 
-const here = import.meta.dirname;
 export async function hashFile(file) {
   const hash = createHash('sha256');
   for await (const part of fs.createReadStream(file)) hash.update(part);
   return hash.digest('hex');
 }
 export function compile(cache) {
-  fs.mkdirSync(cache, { recursive: true });
-  const options = ['-std=c++20', '-O3', '-march=native', '-Wall', '-Wextra'];
-  const key = sha(
-    JSON.stringify([
-      process.platform,
-      process.arch,
-      options,
-      ...['tracker.cpp', 'projection.hpp', 'finish.hpp', 'lattice.hpp', 'rerank.hpp', 'look.hpp', 'phase.hpp', 'layers.hpp', 'two-centres.hpp', 'yau.hpp', 'final.hpp', 'catalog.txt'].map(
-        (f) => sha(fs.readFileSync(path.join(here, f))),
-      ),
-    ]),
-  );
-  const exe = path.join(cache, 'tracker-' + key.slice(0, 16));
-  if (!fs.existsSync(exe)) {
-    execFileSync(
-      process.env.CXX || 'clang++',
-      [...options, path.join(here, 'tracker.cpp'), '-o', exe + '.part'],
-      {
-        stdio: 'inherit',
-      },
-    );
-    fs.renameSync(exe + '.part', exe);
-  }
-  return exe;
+  return buildNative('four-tracker', cache);
 }
 function movieInfo(file) {
   const probe = JSON.parse(
@@ -321,7 +297,7 @@ export async function readSolve({
   let media = timebase(video, root, start, end, info, log);
   let images;
   try {
-    images = await observe({ ...media, root, python, log, threads });
+    images = await observe({ ...media, root, python, log, threads, guided: !!scramble && viewMode === 'both' });
   } catch (error) {
     // Some decoders reject edit lists even with exact PTS and payloads.
     // Retry once with the legacy encoder, only before the first cache write.
@@ -329,7 +305,7 @@ export async function readSolve({
     log('retime-decoder-fallback');
     fs.unlinkSync(media.video);
     media = timebase(video, root, start, end, info, log, true);
-    images = await observe({ ...media, root, python, log, threads });
+    images = await observe({ ...media, root, python, log, threads, guided: !!scramble && viewMode === 'both' });
   }
   if (!scramble && useInspection && start >= 3.3) {
     log('inspection-frames');
@@ -366,30 +342,9 @@ export async function readSolve({
     })
     : undefined;
   const selectedProposal = recovered ?? proposal;
-  const offset = media.offset;
-  const time = (t, i) => media.frameTimes?.[i] ?? +(t + offset).toFixed(6);
-  if (media.frameTimes) assert.equal(media.frameTimes.length, images.context.frames);
-  // Store public timestamps in the original movie's time base. The frame
-  // caches and raw paths retain the normalized local time for diagnostics.
-  if ((offset || media.frameTimes) && selectedProposal.items) {
-    for (const entry of selectedProposal.items) {
-      entry.at = time(entry.at, entry.i);
-      if (entry.from != null) entry.from = time(entry.from, entry.fromIndex);
-    }
-    if (selectedProposal.example) selectedProposal.example.at = time(selectedProposal.example.at, selectedProposal.example.i);
-  }
-  if (selectedProposal.status === 'candidate') {
-    const dir = path.join(root, selectedProposal.mode + '-' + viewMode);
-    const shape = path.join(root, 'shape.txt');
-    const options = { best: selectedProposal, root, dir, executable, shape, frameTimes: media.frameTimes };
-    const timing = await resolveTiming(options);
-    if (timing) Object.assign(selectedProposal, timing);
-    const compact = await alternateNotation(options);
-    if (compact) selectedProposal.compact = compact;
-  }
   const metadata = {
     ...identity,
-    offset,
+    offset: media.offset,
     viewMode,
     frames: images.context.frames,
     sourceFps: info.avg_frame_rate,
@@ -397,14 +352,10 @@ export async function readSolve({
     frameTimes: media.frameTimes,
     timing: media.frameTimes ? 'picture-order' : media.video === video ? 'original' : 'resampled',
     context: images.context.hash,
-    follow: images.follow.hash,
+    follow: images.follow?.hash,
     inspection: images.inspection,
-    elapsedMs: performance.now() - tic,
     preparationMs: observed,
     events,
   };
-  const result = { ...selectedProposal, metadata };
-  const output = path.join(root, selectedProposal.mode + '-' + viewMode, 'result.json');
-  write(output, result);
-  return { result, output };
+  return finalize(selectedProposal, { root, viewMode, executable, media, images, metadata, tic });
 }

@@ -1,9 +1,10 @@
+import { gridOptions } from './grid-options';
 import { viewpoint, type Viewpoint } from './camera-fit';
 import { rigidOrientations } from './cube-geometry';
 import { applyTurn, playTurns, type PuzzleGeometry } from './geometry';
 import type { GridFrame } from './grid-observation';
 import { openAnchor } from './grid-open-locate';
-import { cameraSearch, layerSearch, type OpenSearch } from './grid-open-search';
+import { cameraSearch, layerSearch, refineLayerAliases, suppressStalledReversals, type OpenSearch } from './grid-open-search';
 import { verifyOpening } from './grid-open-verify';
 import { openingModel } from './grid-open-votes';
 import { imageChange } from './pixels';
@@ -58,6 +59,10 @@ export function openingWindow(
     const camera = cameraSearch(frames, model, anchor, wide, f => progress(start + f * span * .83));
     const result = layerSearch(frames, model, camera.path,
       f => progress(start + (.83 + f * .17) * span), wide ? 84 : 56);
+    const aliasChanges = refineLayerAliases(model, result);
+    if (aliasChanges && gridOptions.debug) console.error('OPEN_ALIAS_REFINEMENT', JSON.stringify({ aliasChanges }));
+    const stalledReversals = suppressStalledReversals(frames, model, result);
+    if (stalledReversals && gridOptions.debug) console.error('OPEN_STALLED_REVERSALS', JSON.stringify({ stalledReversals }));
     candidates += camera.candidates + result.candidates;
     const verified = verifyOpening(frames, model, result);
     if (verified) return { result, verified };

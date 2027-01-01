@@ -328,6 +328,7 @@ export const config = {
     '/v1/competition-info/:path*',
     '/v1/cubing-live/:path*',
     '/v1/cubing-live-stream/:path*',
-    '/((?!_origin/_next/static|_next/static|_next/image|favicon\\.ico|icons/|fonts/|cubing-chunks/|v1/).*)',
+    // The local 4x4 reader streams its own body. Proxy would truncate it at 10 MiB.
+    '/((?!api/local/video-recon/four(?:/|$)|_origin/_next/static|_next/static|_next/image|favicon\\.ico|icons/|fonts/|cubing-chunks/|v1/).*)',
   ],
 };

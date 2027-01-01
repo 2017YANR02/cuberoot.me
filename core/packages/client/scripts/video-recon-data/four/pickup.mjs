@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import { assert } from './reader-host.mjs';
 
 // Return ranked start candidates and a lazy, exact path builder. The pose
 // coordinates refer to the same image as the .bin passed to pickup.

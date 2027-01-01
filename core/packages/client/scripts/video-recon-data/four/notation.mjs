@@ -1,14 +1,8 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { read, sha } from './observe.mjs';
-import path from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { assert, fs, path, run, read, sha, signature as bytesKey } from './reader-host.mjs';
 import { advance, cube, G, inverse, turns } from './turns.mjs';
 
-const run = promisify(execFile);
 const labels = Uint8Array.from(cube.solved.keys());
-const signature = (word) => Buffer.from(advance(labels, word)).toString('base64');
+const signature = (word) => bytesKey(advance(labels, word));
 const quarter = /^(?:[URFDLB]w?|2[URFDLB]|3[URFDLB]w)'?$/;
 const wide = /^[URFDLB]w'?$/;
 const halves = new Map();

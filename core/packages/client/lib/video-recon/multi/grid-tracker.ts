@@ -1,17 +1,20 @@
+import type { ObserveCube } from './cube-preview';
+import { gridOptions } from './grid-options';
 import { rigidOrientations } from './cube-geometry';
 import { readEven } from './even-tracker';
 import { applyTurn, playTurns, type PuzzleGeometry } from './geometry';
 import { createGridHistory, gridSearchIndices, restoreGridFrames } from './grid-film';
 import { gridFrame, locateGrid, type GridFrame } from './grid-observation';
-import { outerActionsFor } from './grid-readout';
+import { observeGrid, outerActionsFor } from './grid-readout';
 import { createGridOpening } from './grid-open-stream';
-import { observeGrid } from './grid-readout';
 import { inverseSetup, rewindGrid } from './grid-rewind';
+import { verifySweeps } from './grid-sweep-verify';
 import { gridSearch } from './grid-search';
 import { gridTrajectory } from './grid-trajectory';
 import { disambiguateGridAliases, gridSupport, gridTerminal, reliableGridRange } from './grid-verify';
 import { readLastLayerRows } from './last-layer';
 import { sameState } from './search';
+import { reviewTimeLimitMs } from './time-budget';
 import type { MultiResult, PixelFrame, VideoEvent } from './types';
 
 type Progress = (fraction: number) => void;
@@ -19,7 +22,8 @@ type Progress = (fraction: number) => void;
 function solveOuterLayers(
   frames: GridFrame[], puzzle: PuzzleGeometry, text: string,
   clipped: boolean, progress: Progress,
-  history: GridFrame[], total: number, prefix?: MultiResult,
+  history: GridFrame[], total: number, prefix?: MultiResult, observe?: ObserveCube,
+  defer?: (check: () => MultiResult | undefined) => void,
 ): MultiResult | undefined {
   const begin = performance.now();
   const film = history.concat(frames);
@@ -28,8 +32,19 @@ function solveOuterLayers(
     typical: location.typical, seeds: location.seeds.slice(history.length), spots: location.spots.slice(history.length),
   };
   const portion = location ? .31 : 1;
-  const track = gridTrajectory(frames, Number(puzzle.id[0]), f => progress(portion * f * .64), tail);
+  const track = gridTrajectory(frames, Number(puzzle.id[0]), f => progress(portion * f * .64), tail, observe);
   if (!track || track.length !== frames.length) return;
+
+  // Only compare sweeps on the same complete, uninterrupted recording.
+  if (text && frames.length === total && frames.length > 40) {
+    const check = () => verifySweeps(puzzle, text, frames, track,
+      f => progress(portion * (.64 + f * .18)), begin, observe,
+      gridOptions.globalSweep ? undefined : performance.now() + 4000);
+    if (gridOptions.globalSweep) {
+      const whole = check();
+      if (whole) return whole;
+    } else defer?.(check);
+  }
   const rows = observeGrid(puzzle, track);
   const terminal = gridTerminal(rows);
   if (!terminal) return readLastLayerRows(rows, puzzle, text, f => progress(.64 * portion + (1 - .64 * portion) * f), clipped);
@@ -102,22 +117,37 @@ const TAIL = 4.2;
 /** Preserve the small far-side stickers. The front and end searches
  * each hold only a bounded window. Retain compressed colour evidence
  * for the last minute, subject to the archive byte limit. */
-export function createGridTracker(puzzle: PuzzleGeometry, event: VideoEvent, duration: number, setup = '') {
+export function createGridTracker(puzzle: PuzzleGeometry, event: VideoEvent, duration: number, setup = '', observe?: ObserveCube) {
   const order = Number(puzzle.id[0]);
+  const budgetEnd = performance.now() + reviewTimeLimitMs(order);
   const short = duration <= 10;
   const count = Math.ceil((short ? duration : TAIL) * 30) + 3;
   const edge = Math.min(384, Math.floor(Math.sqrt(SAMPLE_BYTES / (2 * count))));
   const frames: GridFrame[] = [];
-  const archive = createGridHistory();
-  const opening = !short && setup ? createGridOpening(puzzle, setup, 300) : undefined;
+  // The 64 MiB default is enough for a short tail, but it dropped the first
+  // ~15 seconds of this 88.77s 7x7 take before the full-state pass ran. Size
+  // the rewind archive for the whole decoded duration, with a bounded cap,
+  // so a known-scramble full take can actually reach the global verifier.
+  const archive = createGridHistory(Math.min(
+    192 * 1024 * 1024,
+    Math.max(64 * 1024 * 1024, Math.ceil(duration * 30 * 48 * 1024)),
+  ));
+  // A competition video may spend most of its duration in inspection before
+  // the first turn. Limiting the known-setup opening to the first ten seconds
+  // skips the actual solve on those recordings and silently falls back to a
+  // short tail. Read the full time span so the opening search can reach the
+  // first turn. createGridOpening still applies its byte budget and refuses
+  // oversized inputs, so this does not allocate an unbounded second film.
+  const opening = !short && setup ? createGridOpening(puzzle, setup, Math.ceil(duration * 30) + 3) : undefined;
 
   let origin: number | undefined, truncated = false, bytes = 0, total = 0;
+  const rewindSeconds = Math.max(REWIND_SECONDS, duration);
   function add(frame: PixelFrame) {
     total++;
     origin ??= frame.time;
     const early = !short && frame.time - origin < duration - TAIL - .002;
     if (early) truncated = true;
-    const rewind = frame.time - origin >= duration - REWIND_SECONDS;
+    const rewind = frame.time - origin >= duration - rewindSeconds;
     if (early && !opening?.active && !rewind) return;
     const sample = gridFrame(frame, edge, undefined, order);
     if (opening?.active) opening.add(sample);
@@ -144,10 +174,34 @@ export function createGridTracker(puzzle: PuzzleGeometry, event: VideoEvent, dur
         history.length > 0 && history.length + frames.length === total ? start.segment : undefined;
       const firstPass = retry ? .7 : 1;
       const report = (f: number) => progress(head + f * firstPass * (1 - head));
-      const end = frames.length >= 10
-        ? readEven(frames, puzzle, text, f => report(f * parity), truncated)
-          ?? solveOuterLayers(frames, puzzle, text, truncated, f => report(parity + (1 - parity) * f), history, total, start)
+      // The compressed archive is a contiguous colour-history stream. When
+      // it covers the whole take, run the normal outer-layer search over that
+      // stream instead of restricting the primary pass to the final 126
+      // frames and reserving the rest for a fragile reverse-only recovery.
+      const full = history.length ? history.concat(frames) : frames;
+      const exactFullTake = !!text && full.length === total;
+      if (gridOptions.debug) console.error('FULL_PASS', JSON.stringify({
+        history: history.length, frames: frames.length, full: full.length, total, exactFullTake, truncated,
+      }));
+      let checkWhole: (() => MultiResult | undefined) | undefined;
+      const global = exactFullTake && full.length >= 10
+        ? solveOuterLayers(full, puzzle, text, truncated, f => report(parity + (1 - parity) * f), [],
+          total, start, observe, check => { checkWhole = check; })
         : undefined;
+      const even = full.length >= 10
+        ? readEven(full, puzzle, text, f => report(f * parity), truncated)
+        : undefined;
+      const tailEven = exactFullTake && frames.length >= 10
+        ? readEven(frames, puzzle, text, f => report(f * parity), true)
+        : undefined;
+      const fallback = [even, tailEven].filter((value): value is MultiResult => !!value)
+        .sort((a, b) => b.moves.length - a.moves.length)[0];
+      const end = global && (global.status === 'matched' || global.status === 'inferred')
+        ? global
+        : fallback ?? global
+          ?? (full.length >= 10
+            ? solveOuterLayers(full, puzzle, text, truncated, f => report(parity + (1 - parity) * f), [], total, start, observe)
+            : undefined);
       if (end && !end.segment) return { ...end, event };
       // A short gap between two independently observed ends can be a
       // cadence issue. Retry the reverse sweep once, retaining the original
@@ -162,11 +216,18 @@ export function createGridTracker(puzzle: PuzzleGeometry, event: VideoEvent, dur
             const samples = indices.map(i => source[i]);
             const joined = solveOuterLayers(samples.slice(split), puzzle, text, true,
               f => progress(head + (firstPass + f * (1 - firstPass)) * (1 - head)),
-              samples.slice(0, split), samples.length, start);
+              samples.slice(0, split), samples.length, start, observe);
             const complete = restoreGridFrames(joined, source, indices);
             if (complete) return { ...complete, event };
           }
         }
+      }
+      // Preserve successful reads and all existing retries. Spend a bounded
+      // extra pass only if a partial result would otherwise be returned.
+      if (checkWhole && (end?.segment || start?.segment) && start?.status !== 'matched' &&
+          budgetEnd - performance.now() > 5000) {
+        const whole = checkWhole();
+        if (whole) return { ...whole, event };
       }
       // The verified entry states belong to different instants. Keep each
       // paired with its own turns, even when one endpoint has a longer path.

@@ -1,7 +1,7 @@
 import { ALL_FORMATS, BlobSource, Input, VideoSampleSink, type VideoSample } from 'mediabunny';
 import { decodeWindows, readVideoTimeline } from '../../video-tools/video-timeline';
 import { fileDecoderOptions } from '../engine/frame-stream';
-import { cropPixels } from '../engine/source-crop';
+import { cropPixels, exclusionPixels, fillExclusions } from '../engine/source-crop';
 import { createReviewSampler, type ReviewSampling } from './review-sampling';
 import type { MultiReviewRequest, PixelFrame } from './types';
 
@@ -10,7 +10,7 @@ export type ReviewFrame = PixelFrame & { extra?: true };
 
 /** VideoSample.draw applies the movie's own rotation and flip. The preview's
  * crop is in that display space, before the user's flips and quarter turns. */
-function rasterizer({ crop, transform }: MultiReviewRequest) {
+function rasterizer({ crop, transform, exclusions }: MultiReviewRequest) {
   let context: OffscreenCanvasRenderingContext2D | undefined;
   const { rotation = 0, flipH, flipV } = transform ?? {};
   return (sample: VideoSample, time: number): PixelFrame => {
@@ -36,6 +36,14 @@ function rasterizer({ crop, transform }: MultiReviewRequest) {
     const dx = -w / 2 - (area?.x ?? 0) * w / sw;
     const dy = -h / 2 - (area?.y ?? 0) * h / sh;
     sample.draw(context, dx, dy, sample.displayWidth * w / sw, sample.displayHeight * h / sh);
+    if (exclusions?.length) {
+      // Retain the same crop, flips and quarter turns used by sample.draw.
+      context.save();
+      context.translate(dx, dy);
+      context.scale(w / sw, h / sh);
+      fillExclusions(context, exclusionPixels(exclusions, sample.displayWidth, sample.displayHeight));
+      context.restore();
+    }
     return { time, width, height, data: context.getImageData(0, 0, width, height).data };
   };
 }

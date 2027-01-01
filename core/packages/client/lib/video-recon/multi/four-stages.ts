@@ -57,7 +57,13 @@ function cfop(row: Snapshot, bottom: number, { down }: ReturnType<typeof buildMo
   if (!isCross(reduced)) return;
   const slots = (['FR', 'FL', 'BL', 'BR'] as const).filter(id => isSlotSolved(reduced, id));
   const oriented = [1, 3, 5, 7].filter(i => reduced.U[i] === reduced.U[4]).length;
-  return { pairs: slots.length, oriented, oll: slots.length === 4 && isOll(reduced) };
+  const oll = slots.length === 4 && isOll(reduced);
+  // After a normal PLL, a pair of exchanged edge groups can remain.
+  // Allow any AUF by using the two corners on each side as the baseline.
+  const sides = [reduced.F, reduced.R, reduced.B, reduced.L];
+  const twoEdges = oll && sides.every(side => side[0] === side[2]) &&
+    sides.filter(side => side[1] !== side[0]).length === 2;
+  return { pairs: slots.length, oriented, oll, twoEdges };
 }
 
 const pairNames = ['1st pair', '2nd pair', '3rd pair', '4th pair'];
@@ -121,7 +127,11 @@ function stages(states: Snapshot[], geometry: ReturnType<typeof buildModel>) {
   // A final AUF belongs with the preceding last-layer algorithm.
   if (pll && oll > f2l && !labels.has(first + oll)) mark(first + oll, 'OLL');
   if (first + f2l < end && !labels.has(end)) {
-    mark(end, pll ? 'PLL' : last.oriented === 4 ? 'ZBLL' : 'LL');
+    const swap = rows.findIndex(row => row?.twoEdges);
+    if (swap >= 0 && states.slice(first + swap + 1).some(row => !row.reduced)) {
+      if (swap > oll && !labels.has(first + swap)) mark(first + swap, 'PLL');
+      mark(end, 'PLL parity');
+    } else mark(end, pll ? 'PLL' : last.oriented === 4 ? 'ZBLL' : 'LL');
   }
   return labels;
 }
@@ -143,7 +153,9 @@ export function fourStageText(result: MultiResult): string {
   const lines = initialGrip ? [initialGrip + ' // inspection'] : [];
   let words: string[] = [];
   for (const [index, move] of moves.entries()) {
-    words.push(move.token.replace(/^(\d*)([URFDLB])w/, (_, n, face) => n + face.toLowerCase()));
+    // Preserve the explicit width of back turns, including legacy aliases.
+    words.push(move.token.replace(/^(\d*)b(?=2?'?$)/, '$1Bw')
+      .replace(/^(\d*)([URFDL])w/, (_, n, face) => n + face.toLowerCase()));
     const tags = labels.get(index + 1);
     if (tags || index === moves.length - 1) {
       lines.push(words.join(' ') + (tags ? ' // ' + tags.join('/') : ''));

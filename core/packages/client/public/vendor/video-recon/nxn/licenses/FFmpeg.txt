@@ -1,0 +1,36 @@
+CubeRoot video reconstruction | FFmpeg 9.0.2
+
+CubeRoot uses FFmpeg libraries under the GNU Lesser General Public License
+version 2.1 or later (LGPL-2.1-or-later). Copyright the FFmpeg developers
+and individual authors identified in the source files and CREDITS.
+
+License
+https://cuberoot.me/vendor/video-recon/nxn/licenses/FFmpeg-LGPL-2.1.txt
+https://ffmpeg.org/legal.html
+
+Corresponding source and build instructions
+https://cuberoot.me/vendor/video-recon/nxn/licenses/FFmpeg-source.zip
+
+The separate, replaceable scale.mjs and scale.wasm module contains libswscale,
+libavutil and the LGPL-licensed CubeRoot scale.c bridge. It converts decoded
+video frames to RGBA and resizes them for tracking. No FFmpeg codecs, programs,
+network protocols, GPL, version 3 or nonfree options are enabled. The upstream
+sources are unchanged. The archive includes the sources and headers used,
+configuration, original notices, bridge and commands to rebuild the module.
+
+To rebuild offline with Emscripten 4.0.20 installed, activate emsdk_env.sh,
+unzip FFmpeg-source.zip into an empty directory and run sh build.sh there.
+You may modify and relink this module, replace scale.mjs and scale.wasm in
+/vendor/video-recon/nxn/ on a local copy of the site, and debug modifications
+to these libraries, including by reverse engineering for that purpose.
+
+Original FFmpeg distribution and SHA-256
+https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
+8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
+The attached build.mjs records the configuration and complete upstream build.
+
+Emscripten 4.0.20 and musl notices are included in the shared LICENSES.txt.
+https://cuberoot.me/vendor/video-recon/nxn/licenses/LICENSES.txt
+https://github.com/emscripten-core/emscripten/tree/4.0.20
+
+This software is provided without warranty. See the licenses for details.

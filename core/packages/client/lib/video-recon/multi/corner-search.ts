@@ -1,3 +1,4 @@
+import { meetFrontiers } from './cube-frontier';
 import { rigidOrientations } from './cube-geometry';
 import { applyTurn } from './geometry';
 import type { CameraPose } from './projection';
@@ -304,6 +305,7 @@ export function cornerSearch(
   raw: FrameProposals[],
   opening?: Uint8Array,
   recovering = false,
+  observe?: (index: number, pose: CameraPose, state: Uint8Array, reverse: boolean) => void,
 ): Trajectory | undefined {
   if (!raw.length || raw.some((f) => !f.poses.length)) return;
   const settings = recovering ? { ...defaults, width: 320 } : defaults;
@@ -320,6 +322,7 @@ export function cornerSearch(
     if (!backward.length) return;
     candidates += backward.length;
     if (opening) cuts[i] = backward;
+    observe?.(i, frames[i][backward[0].pose].pose, backward[0].state, true);
   }
   const direct = chain(backward[0]);
   let forward = root(frames[0], opening ?? backward[0].state, 0);
@@ -330,19 +333,12 @@ export function cornerSearch(
     if (!forward.length) return;
     candidates += forward.length;
     if (!opening) continue;
-    const index = new Map(cuts[i].map((node) => [node.key, node]));
-    for (const f of forward) {
-      const b = index.get(f.key);
-      if (!b) continue;
-      matches++;
-      const score =
-        f.score +
-        b.score -
-        f.quality -
-        frames[i][f.pose].score -
-        consecutive(f.action, b.action, rotations.indexOf(id), true);
-      if (!meeting || score > meeting.score) meeting = { f, b, score };
-    }
+    observe?.(i, frames[i][forward[0].pose].pose, forward[0].state, false);
+    const hit = meetFrontiers(forward, cuts[i], node => node.key, (f, b) =>
+      f.score + b.score - f.quality - frames[i][f.pose].score -
+      consecutive(f.action, b.action, rotations.indexOf(id), true));
+    matches += hit.matches;
+    if (hit.best && (!meeting || hit.best.score > meeting.score)) meeting = hit.best;
   }
   if (opening && !meeting) return;
   const path = meeting ? chain(meeting.f).reverse().concat(chain(meeting.b).slice(1)) : direct;

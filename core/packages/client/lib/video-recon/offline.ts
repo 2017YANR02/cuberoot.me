@@ -22,7 +22,8 @@ async function prepare(scope: string) {
   // need a controller at the worker URL even when the page is already cached.
   const [registration] = await Promise.all([
     navigator.serviceWorker.register(script, { scope }),
-    navigator.serviceWorker.register(script, { scope: `${VIDEO_RECON_ASSETS}workers/` }).catch(() => undefined),
+    ...['workers', 'nxn'].map(folder =>
+      navigator.serviceWorker.register(script, { scope: `${VIDEO_RECON_ASSETS}${folder}/` }).catch(() => undefined)),
   ]);
   // The first visit's model requests should already be under the new cache.
   if (navigator.serviceWorker.controller?.scriptURL !== script.href) {
