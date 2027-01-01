@@ -51,7 +51,9 @@ export function ResultMedia({ children, ...score }: Score & { children?: ReactNo
     <button type="button" className={hits.length ? 'wca-score-link' : 'wca-score-link wca-score-empty'}
       title={hits.length ? t('复盘与视频', 'Reconstructions and videos') : t('添加视频', 'Add video')}
       aria-haspopup="dialog" aria-expanded={open} onClick={e => { e.stopPropagation(); setOpened(key); }}>{label}</button>
-    {open && createPortal(<ResultDialog score={score} hits={hits} onClose={() => setOpened(undefined)} />, document.body)}
+    {open && createPortal(<div style={{ display: 'contents' }} onClick={e => e.stopPropagation()}>
+      <ResultDialog score={score} hits={hits} onClose={() => setOpened(undefined)} />
+    </div>, document.body)}
   </>;
 }
 
@@ -125,7 +127,6 @@ function ResultDialog({ score, hits, onClose }: { score: Score; hits: Media[]; o
     finally { setBusy(false); }
   };
   return <dialog ref={dialog} className="wca-media-dialog" {...backdrop} aria-labelledby="wca-media-title"
-    onClick={e => { e.stopPropagation(); backdrop.onClick(e); }}
     onCancel={e => { e.preventDefault(); if (!busy) close(); }}>
     <div ref={motionRef} data-site-surface="dialog">
       <header><strong id="wca-media-title">{formatWcaResult(score.value, score.eventId, score.kind ?? 'single')} {score.kind === 'average' ? t('平均', 'Average') : t('单次', 'Single')}</strong>

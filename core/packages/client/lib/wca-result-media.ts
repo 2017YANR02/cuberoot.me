@@ -1,5 +1,5 @@
 import { uniqueRecons } from '@cuberoot/shared/recon-identity';
-import type { ReconSolve } from '@cuberoot/shared';
+import type { ReconSolve } from '@cuberoot/shared/types';
 import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
 import { toWcaEventId } from '@cuberoot/shared/wca-events';
 import { isReconVideoUrl } from '@cuberoot/shared/recon-completion';
