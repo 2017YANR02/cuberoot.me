@@ -12,7 +12,6 @@ vi.mock('@cuberoot/puzzle-render-core/sim/mountSimWorld', () => ({
 }));
 vi.mock('@cuberoot/timer-ui/recon/orbitTapGesture', () => ({ attachOrbitTap: () => () => {} }));
 vi.mock('@cuberoot/puzzle-render-core/support/three', () => ({}));
-vi.mock('@cuberoot/puzzle-render-core/engine/define', () => ({ SIZE: 1 }));
 vi.mock('@cuberoot/puzzle-render-core/engine/backView', () => ({}));
 it.each([false, true])('keeps text seeks paused until explicit Play (overlay=%s)', async hideControls => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
