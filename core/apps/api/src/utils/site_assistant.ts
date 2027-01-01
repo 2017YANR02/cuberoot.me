@@ -229,7 +229,7 @@ function transientModelError(error:unknown):error is AssistantFailure {
 async function fetchRulesPage(fetcher: typeof fetch, url: string, caller?: AbortSignal, previous?: {etag: string; html: string}) {
   const deadline = AbortSignal.timeout(4000);
   const signal = caller ? AbortSignal.any([caller, deadline]) : deadline;
-  const headers = new Headers({Accept:'text/html'});
+  const headers = new Headers({Accept:'text/html', ...(url === WCA_REGULATIONS_MIRROR_URL ? SITE_READER_HEADERS : {})});
   if (previous) headers.set('If-None-Match',previous.etag);
   const response = await fetcher(url,{signal,redirect:'error',headers});
   if (response.status === 304 && previous) return previous;

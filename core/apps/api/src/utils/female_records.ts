@@ -1,5 +1,5 @@
 import { query } from '../db/connection.js';
-import { SITE_READER_HEADERS } from './site_reader.js';
+import { automationFetch } from '@cuberoot/shared/site-automation';
 
 interface FemaleRecordRow { e: string; t: 's' | 'a'; v: number; d: string }
 interface GenderUser { wcaid?: string; gender?: string }
@@ -14,8 +14,7 @@ async function getHistory(): Promise<FemaleRecordRow[]> {
   if (Date.now() < expiresAt) return history;
   if (!inflight) inflight = (async () => {
     try {
-      const res = await fetch('https://static.cuberoot.me/stats/records/history/gender/f/world.json', {
-        headers: SITE_READER_HEADERS,
+      const res = await automationFetch('stats-refresh', 'https://static.cuberoot.me/stats/records/history/gender/f/world.json', {
         signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) throw new Error(`female records HTTP ${res.status}`);

@@ -120,6 +120,9 @@ it('uses the versioned English full-text mirror after an official transport fail
   });
   const result=await answerSiteQuestion('According to the puzzle defects rules, what happens with a detached center cap?','en',config,AbortSignal.timeout(5000),fetcher);
   expect(result.sources[0].href).toBe(WCA_REGULATIONS_MIRROR_URL+'#5b');
+  const agentFor = (url: string) => new Headers(fetcher.mock.calls.find(([target]) => String(target) === url)?.[1]?.headers).get('User-Agent');
+  expect(agentFor(WCA_REGULATIONS_MIRROR_URL)).toMatch(/^CubeRoot\/1\.0\b/);
+  expect(agentFor(WCA_REGULATIONS_URL)).toBeNull();
   expect(savedRegulationChapter({sources:result.sources} as any,'wca:regulations:5')).toBe('/regulation/defects');
   expect(officialRegulationPassages(rules,[{href:'/regulation/defects',content:'5b5'}],'',WCA_REGULATIONS_MIRROR_URL)).toEqual([]);
 });

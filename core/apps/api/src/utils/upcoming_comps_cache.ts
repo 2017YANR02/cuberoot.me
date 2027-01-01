@@ -12,7 +12,7 @@
  * statsUrl() 服务端口径一致)。
  */
 
-import { SITE_READER_HEADERS } from './site_reader.js';
+import { automationFetch } from '@cuberoot/shared/site-automation';
 
 const SOURCE_URL = 'https://static.cuberoot.me/stats/all_upcoming_comps.json';
 const TTL_MS = 60 * 60 * 1000; // 1h
@@ -41,9 +41,8 @@ let inflight: Promise<UpcomingComp[]> | null = null;
 function fetchWithTimeout(url: string, ms: number): Promise<Response> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
-  return fetch(url, {
+  return automationFetch('stats-refresh', url, {
     signal: ctrl.signal,
-    headers: SITE_READER_HEADERS,
   }).finally(() => clearTimeout(t));
 }
 
@@ -59,8 +58,7 @@ async function load(): Promise<UpcomingComp[]> {
 // Read it in the background only. Retain a small window, never the full archive.
 let recent: { byId: Map<string, UpcomingComp>; expiresAt: number } | undefined;
 export async function primeRecentCompetitions(): Promise<void> {
-  const res = await fetch('https://static.cuberoot.me/stats/all_past_comps.json', {
-    headers: SITE_READER_HEADERS,
+  const res = await automationFetch('stats-refresh', 'https://static.cuberoot.me/stats/all_past_comps.json', {
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error('all_past_comps.json HTTP ' + res.status);

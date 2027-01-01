@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getUpcomingComps, type UpcomingComp } from '../utils/upcoming_comps_cache.js';
-import { SITE_READER_HEADERS } from '../utils/site_reader.js';
+import { automationFetch } from '@cuberoot/shared/site-automation';
 
 export const publicDataRoutes = new Hono();
 
@@ -30,10 +30,8 @@ async function fetchTextWithFallback(
 ): Promise<string> {
   const local = await readFirstLocal(localCandidates);
   if (local !== null) return local;
-  const res = await fetch(remoteUrl, {
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    headers: SITE_READER_HEADERS,
-  });
+  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  const res = await automationFetch('stats-refresh', remoteUrl, { signal });
   if (!res.ok) throw new Error(`${remoteUrl} HTTP ${res.status}`);
   return await res.text();
 }
@@ -231,7 +229,7 @@ async function loadRegulations(): Promise<RegulationDataset> {
     const candidates = process.env.WCA_REGULATIONS_FILE ? [process.env.WCA_REGULATIONS_FILE] : [];
     const md = await fetchTextWithFallback(
       candidates,
-      'https://www.cuberoot.me/regulation/wca-regulations-bilingual.md',
+      'https://cuberoot.me/regulation/wca-regulations-bilingual.md',
     );
     const data = parseBilingualRegulationsMarkdown(md);
     regCache = { data, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
