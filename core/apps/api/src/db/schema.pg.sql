@@ -102,7 +102,7 @@ CREATE TABLE recons (
     record_type <> 'timing' OR COALESCE(BTRIM(solution), '') = ''
   ),
   alternatives    TEXT,
-  -- 同选手+同打乱重复提交时,用户必须二选一说明原因:'repeat_scramble'(重复打乱)/ 'different_comp'(不同比赛)。见 migrations/0063。
+  -- Historical only. A reason can no longer override attempt uniqueness.
   dup_reason      VARCHAR(20),
   -- 打乱 + 解法未完整复原时的提交者说明；已复原记录保持 NULL。见 migrations/0112。
   unsolved_reason TEXT,
@@ -115,6 +115,16 @@ CREATE INDEX idx_comp ON recons(comp);
 CREATE INDEX idx_person_id ON recons(person_id);
 CREATE INDEX idx_person ON recons(person);
 CREATE INDEX idx_added_by_id ON recons(added_by_id);
+-- Backstop for direct imports and repeat submissions. Some historical rows
+-- reuse incorrect round/attempt coordinates for different official results.
+-- Keep those intact. The API locks and checks the attempt even if the
+-- submitted result changes, including WCA round/event aliases.
+CREATE UNIQUE INDEX recons_public_wca_result_unique ON recons (
+  upper(btrim(person_id)), upper(btrim(comp_wca_id)), lower(btrim(event)),
+  lower(btrim(round)), solve_num, COALESCE(NULLIF(btrim(value), ''), raw_time::text, '')
+) WHERE official = 'wca' AND visibility = 'public' AND record_type = 'reconstruction'
+    AND btrim(person_id) <> '' AND btrim(comp_wca_id) <> ''
+    AND btrim(event) <> '' AND btrim(round) <> '' AND solve_num > 0;
 
 -- 管理员精选复盘；管理状态与复盘内容写入权限隔离。
 CREATE TABLE recon_featured_solves (

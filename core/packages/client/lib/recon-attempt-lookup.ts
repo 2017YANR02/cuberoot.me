@@ -1,6 +1,7 @@
 // (compId, wcaEventId, wcaRoundTypeId, attemptNum) → reconId lookup.
 // Used by /recon (same-comp list) and /wca/persons (per-row attempt cell) navigation.
 
+import { uniqueRecons } from '@cuberoot/shared/recon-identity';
 import type { ReconSolve } from '@cuberoot/shared';
 import { matchRoundType } from './wca-results-api';
 import { toWcaEventId, wcaToReconEvent } from './wca-events';
@@ -17,7 +18,7 @@ export interface ReconAttemptInfo {
 
 export function buildReconAttemptMap(recons: ReconSolve[]): Map<string, ReconAttemptInfo> {
   const m = new Map<string, ReconAttemptInfo>();
-  for (const r of recons) {
+  for (const r of uniqueRecons(recons)) {
     if (r.official !== 'wca' || !r.compWcaId || !r.event || !r.round || r.solveNum == null) continue;
     const wcaEid = toWcaEventId(r.event);
     const key = `${r.compWcaId}|${wcaEid}|${r.round}|${r.solveNum}`;
@@ -111,7 +112,7 @@ export function computeReconRoundAvg(
 // (already scoped to one person) but WRONG for a whole-comp table.
 export function buildReconPersonAttemptMap(recons: ReconSolve[]): Map<string, number> {
   const m = new Map<string, number>();
-  for (const r of recons) {
+  for (const r of uniqueRecons(recons)) {
     if (r.official !== 'wca' || !r.compWcaId || !r.personId || !r.event || !r.round || r.solveNum == null) continue;
     const wcaEid = toWcaEventId(r.event);
     m.set(`${r.compWcaId}|${r.personId}|${wcaEid}|${r.round}|${r.solveNum}`, r.id);

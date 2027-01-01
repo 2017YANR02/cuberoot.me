@@ -1,8 +1,8 @@
 // 守卫:recon 判重口径 = 同选手 + 同真打乱(buildDuplicateQuery)。
-// 这是 POST/PUT「重复需说明原因」+ check-duplicate 预警的同一份逻辑,口径一变两端齐变。
+// 这是 POST/PUT 拒绝重复+ check-duplicate 预警的同一份逻辑,口径一变两端齐变。
 // 占位打乱('?' 等)必须豁免:同一选手可合法有多条「打乱未知」的复盘(各为不同把)。
 import { describe, it, expect } from 'vitest';
-import { buildDuplicateQuery, isRealScramble, validateRow } from '../src/utils/recon_helpers';
+import { buildDuplicateQuery, isRealScramble, jsonToRow, validateRow } from '../src/utils/recon_helpers';
 
 const SCR = "R U R' U' F2 L2 B";      // 真打乱(够长)
 const SCR2 = "L U L' U' D2 R F";      // 另一条真打乱
@@ -84,7 +84,7 @@ describe('buildDuplicateQuery (same player + same scramble)', () => {
   it('uses the authenticated owner, never a supplied owner or elevated visibility', () => {
     const viewer = { wcaId: 'u7', isAdmin: true };
     const dup = buildDuplicateQuery({ person: 'Solver', scramble: SCR, added_by_id: 'u8' }, { viewer, excludeId: 7 });
-    expect(dup!.sql).toContain("AND (visibility = 'public' OR added_by_id = ?) AND id != ? LIMIT 1");
+    expect(dup!.sql).toContain("AND (visibility = 'public' OR added_by_id = ?) AND id != ? ORDER BY id ASC");
     expect(dup!.params).toEqual(['Solver', SCR, 'u7', 7]);
   });
 
@@ -101,16 +101,8 @@ describe('buildDuplicateQuery (same player + same scramble)', () => {
   });
 });
 
-describe('validateRow dup_reason', () => {
-  it('accepts the two valid reasons and null/absent', () => {
-    expect(validateRow({ dup_reason: 'repeat_scramble' })).toEqual([]);
-    expect(validateRow({ dup_reason: 'different_comp' })).toEqual([]);
-    expect(validateRow({ dup_reason: null })).toEqual([]);
-    expect(validateRow({})).toEqual([]);
-  });
-  it('rejects an unknown reason', () => {
-    expect(validateRow({ dup_reason: 'because' }).length).toBeGreaterThan(0);
-  });
+it('ignores legacy override reasons in both input formats', () => {
+  expect(jsonToRow({ dupReason: 'repeat_scramble', dup_reason: 'different_comp' })).toEqual({});
 });
 
 describe('validateRow generic scramble', () => {

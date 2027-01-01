@@ -30,10 +30,11 @@ import { tr } from '@/i18n/tr';
 
 interface Props {
   parentId: string;
+  sourceParentId?: number;
   editIdx?: number;
 }
 
-export default function AltSubmitForm({ parentId, editIdx }: Props) {
+export default function AltSubmitForm({ parentId, editIdx, sourceParentId }: Props) {
   const isEditing = editIdx != null;
   const { t, i18n } = useTranslation();
   const detailHref = `${i18n.language === 'zh' ? '/zh' : ''}/recon/${parentId}`;
@@ -60,14 +61,15 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
 
   // Only mount an editor for the signed-in viewer. A late guest response
   // during hydration must never overwrite a draft or a private solve.
-  return <AlternativeEditor key={`${user.uid ?? user.wcaId}:${parentId}:${editIdx ?? 'new'}`}
-    parentId={parentId} editIdx={editIdx} title={title} detailHref={detailHref} />;
+  return <AlternativeEditor key={`${user.uid ?? user.wcaId}:${parentId}:${sourceParentId ?? parentId}:${editIdx ?? 'new'}`}
+    parentId={parentId} sourceParentId={sourceParentId} editIdx={editIdx} title={title} detailHref={detailHref} />;
 }
 
-function AlternativeEditor({ parentId, editIdx, title, detailHref }: Props & { title: string; detailHref: string }) {
+function AlternativeEditor({ parentId, editIdx: requestedIdx, sourceParentId, title, detailHref }: Props & { title: string; detailHref: string }) {
   const { t } = useTranslation();
+  const [editIdx, setEditIdx] = useState(requestedIdx);
   const isMobile = useIsMobile();
-  const isEditing = editIdx != null;
+  const isEditing = requestedIdx != null;
   const router = useRouter();
   const [parent, setParent] = useState<ReconSolve | null>(null);
   const [loading, setLoading] = useState(true);
@@ -75,6 +77,7 @@ function AlternativeEditor({ parentId, editIdx, title, detailHref }: Props & { t
   const [saveError, setSaveError] = useState<string | null>(null);
   const [solution, setSolution] = useState('');
   const [solutionHtml, setSolutionHtml] = useState('');
+  const pending = useRef(false);
   const [submitting, setSubmitting] = useState(false);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -87,18 +90,28 @@ function AlternativeEditor({ parentId, editIdx, title, detailHref }: Props & { t
       .then(p => {
         if (cancelled) return;
         setParent(p);
-        if (isEditing && editIdx != null) {
-          const alt = p.alternatives?.[editIdx];
-          if (alt) { setSolution(alt.solution); setSolutionHtml(alt.solutionHtml ?? ''); }
-          else setError(tr({ zh: '未找到另解。', en: 'Alternative not found.' }));
+        if (requestedIdx != null) {
+          const options = p.alternatives ?? [];
+          const alt = sourceParentId == null ? options[requestedIdx]
+            : options.filter(item => item.sourceParentId === sourceParentId)[requestedIdx];
+          if (alt) {
+            setEditIdx(options.indexOf(alt));
+            setSolution(alt.solution);
+            setSolutionHtml(alt.solutionHtml ?? '');
+          } else setError(tr({ zh: '未找到另解。', en: 'Alternative not found.' }));
         }
         setLoading(false);
       })
       .catch((e: unknown) => { if (!cancelled) { setError(userErrorMessage(e, { zh: '复盘加载失败，请重试。', en: 'Could not load reconstruction.' })); setLoading(false); } });
     return () => { cancelled = true; };
-  }, [parentId, isEditing, editIdx]);
+  }, [parentId, requestedIdx, sourceParentId]);
 
-  const scramble = parent ? getReconScramble(parent) : '';
+  const redirectId = !isEditing && parent?.canonicalId !== parent?.id ? parent?.canonicalId : null;
+  useEffect(() => {
+    if (redirectId) router.replace(`${detailHref.startsWith('/zh/') ? '/zh' : ''}/recon/${redirectId}/alt`);
+  }, [redirectId, detailHref, router]);
+
+  const scramble = parent ? (editIdx != null && parent.alternatives?.[editIdx]?.scramble) || getReconScramble(parent) : '';
   const displayScramble = parent?.event === 'sq1' ? formatScrambleForEvent('sq1', scramble) : scramble;
 
   const stats = useMemo(
@@ -108,7 +121,8 @@ function AlternativeEditor({ parentId, editIdx, title, detailHref }: Props & { t
 
   const handleSubmit = async () => {
     const trimmed = normalizeReconSolution(solution).trim();
-    if (!trimmed || !parentId || submitting) return;
+    if (!trimmed || !parentId || pending.current || redirectId) return;
+    pending.current = true;
     setSaveError(null);
     setSubmitting(true);
     try {
@@ -123,6 +137,7 @@ function AlternativeEditor({ parentId, editIdx, title, detailHref }: Props & { t
       setSaveError((e as { status?: number } | null)?.status === 409
         ? tr({ zh: '另解已变更。请先复制你的内容，再刷新页面核对。', en: 'This alternative has changed. Copy your draft before refreshing to review it.' })
         : userErrorMessage(e, { zh: '另解保存失败，请重试。', en: 'Could not save the alternative. Please try again.' }));
+      pending.current = false;
       setSubmitting(false);
       return;
     }
@@ -132,7 +147,7 @@ function AlternativeEditor({ parentId, editIdx, title, detailHref }: Props & { t
     router.refresh();
   };
 
-  if (loading) {
+  if (loading || redirectId) {
     return <ClientLoadStatus />;
   }
   if (error || !parent) {

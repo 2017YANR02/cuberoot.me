@@ -119,7 +119,7 @@ describe('ReconSubmitForm editing', () => {
   const solve = {
     id: 7, event: '3bld', official: 'non_wca', person: 'Default Solver', addedById: '2025TEST01',
     solution: "R'", wcaScramble: 'R', rawTime: 10.02, average: 18.03, execTime: 7.01,
-    memoTime: 3.01, solveNum: 2, dupReason: 'repeat_scramble', tps: 4,
+    memoTime: 3.01, solveNum: 2, tps: 4,
   } as Awaited<ReturnType<typeof getRecon>>;
 
   it('offers one removal action per video and keeps a blank field after the last clear', async () => {
@@ -164,6 +164,21 @@ describe('ReconSubmitForm editing', () => {
     }
   });
 
+  it('routes an existing attempt to the original page and its alternative form without an override', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(getRecon).mockResolvedValueOnce(solve);
+      vi.mocked(checkDuplicate).mockResolvedValueOnce({ exists: true, id: 2914, sameAttempt: true });
+      await render('7');
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      expect(host.querySelector('.submit-existing-recon a[href$="/recon/2914"]')).toBeTruthy();
+      expect(host.querySelector('.submit-actions a[href$="/recon/2914/alt"]')).toBeTruthy();
+      expect(host.querySelector('.submit-actions button.submit-btn-primary')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('drops the previous duplicate immediately, ignores late matches and permits a save during debounce', async () => {
     vi.useFakeTimers();
     try {
@@ -172,24 +187,24 @@ describe('ReconSubmitForm editing', () => {
         .mockResolvedValueOnce({ exists: true, id: 11 })
         .mockReturnValueOnce(late.promise)
         .mockResolvedValueOnce({ exists: false });
-      vi.mocked(getRecon).mockResolvedValueOnce({ ...solve, dupReason: undefined });
+      vi.mocked(getRecon).mockResolvedValueOnce({ ...solve });
       await render('7');
       const change = (value: string) => act(async () =>
         setNativeValue(host.querySelector<HTMLTextAreaElement>('.submit-scramble-textarea')!, value));
       const waitForCheck = () => act(async () => { await vi.advanceTimersByTimeAsync(500); });
       await waitForCheck();
-      expect(host.querySelector('.submit-dup-reason')?.textContent).toContain('#11');
+      expect(host.querySelector('.submit-existing-recon a[href$="/recon/11"]')).toBeTruthy();
       await change('U');
-      expect(host.querySelector('.submit-dup-reason')).toBeNull();
+      expect(host.querySelector('.submit-existing-recon')).toBeNull();
       await waitForCheck();
       await change('F');
       expect(vi.mocked(checkDuplicate).mock.calls[1][1]?.aborted).toBe(true);
       await waitForCheck();
       await act(async () => late.resolve({ exists: true, id: 12 }));
-      expect(host.querySelector('.submit-dup-reason')).toBeNull();
+      expect(host.querySelector('.submit-existing-recon')).toBeNull();
       await change('D');
       await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
-      expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({ wcaScramble: 'D', dupReason: null }));
+      expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({ wcaScramble: 'D' }));
     } finally {
       vi.useRealTimers();
     }
@@ -208,7 +223,7 @@ describe('ReconSubmitForm editing', () => {
     }));
   });
 
-  it('submits explicit clears for the result, blind times, solve number, obsolete duplicate reason and TPS', async () => {
+  it('submits explicit clears for the result, blind times, solve number, and TPS', async () => {
     vi.mocked(getRecon).mockResolvedValueOnce(solve);
     await render('7');
     const inputs = [...host.querySelectorAll('input')];
@@ -219,7 +234,7 @@ describe('ReconSubmitForm editing', () => {
     }
     await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
     expect(updateRecon).toHaveBeenCalledWith(7, expect.objectContaining({
-      rawTime: null, value: '', average: null, execTime: null, memoTime: null, solveNum: null, dupReason: null, tps: null,
+      rawTime: null, value: '', average: null, execTime: null, memoTime: null, solveNum: null, tps: null,
     }));
   });
 });
@@ -347,6 +362,16 @@ describe('reconstruction draft protection', () => {
     await renderEditor();
     expect(getRecon).toHaveBeenCalledOnce();
     expect(host.querySelector<HTMLTextAreaElement>('[data-editor]')?.value).toBe('R');
+  });
+
+  it('submits one alternative when two clicks arrive before React re-renders', async () => {
+    vi.mocked(getRecon).mockResolvedValueOnce(solve);
+    vi.mocked(addAlternative).mockClear().mockResolvedValueOnce([]);
+    await act(async () => root.render(createElement(AltSubmitForm, { parentId: '42' })));
+    await act(async () => fixture.changeSolution!('R U'));
+    const save = host.querySelector<HTMLButtonElement>('.submit-actions .recon-btn-edit')!;
+    await act(async () => { save.click(); save.click(); });
+    expect(addAlternative).toHaveBeenCalledTimes(1);
   });
 
   it.each(['add', 'edit'])('keeps the %s form and input mounted on save failure', async mode => {

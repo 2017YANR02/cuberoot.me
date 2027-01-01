@@ -151,6 +151,7 @@
       "./recon-ground-truth": "runtime-neutral",
       "./recon-video-run": "runtime-neutral",
       "./recon-capture": "runtime-neutral",
+      "./recon-identity": "runtime-neutral",
       "./recon-completion": "runtime-neutral",
       "./fto-notation": "runtime-neutral",
       "./recon-slice": "runtime-neutral",
@@ -846,6 +847,10 @@
     "./recon-capture": {
       "node": "./dist/recon_capture.js",
       "default": "./src/recon_capture.ts"
+    },
+    "./recon-identity": {
+      "node": "./dist/recon_identity.js",
+      "default": "./src/recon_identity.ts"
     },
     "./recon-completion": {
       "node": "./dist/recon_completion.js",

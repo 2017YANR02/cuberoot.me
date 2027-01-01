@@ -55,6 +55,9 @@ export type ReconVisibility = 'public' | 'unlisted' | 'private';
 
 export interface ReconSolve {
   id: number;
+  /** Read-only references for historical duplicates, never written back by the editor. */
+  canonicalId?: number;
+  additionalVideoUrl?: string;
   recordType?: 'reconstruction' | 'timing';
   /** User-entered pickup and putdown durations in seconds. */
   pickupTime?: number | null;
@@ -121,8 +124,6 @@ export interface ReconSolve {
   caption?: string;
   /** 备注 */
   note?: string;
-  /** 同选手+同打乱重复提交时的原因(必选其一):'repeat_scramble' 重复打乱 / 'different_comp' 不同比赛。非重复=空 */
-  dupReason?: 'repeat_scramble' | 'different_comp';
   /** 打乱 + 解法未完整复原时的提交者说明；完整复原时为空。 */
   unsolvedReason?: string | null;
   completionStatus?: 'solved' | 'unsolved' | 'invalid' | 'unchecked';
@@ -198,6 +199,10 @@ export interface ReconCuber {
 
 /** 另解条目——挂在某个 solve 下的子还原(同打乱、不同解法) */
 export interface ReconAlternative {
+  /** Imported alternatives may use a different equivalent scramble. */
+  scramble?: string;
+  sourceReconId?: number;
+  sourceParentId?: number;
   solution: string;
   solutionHtml?: string;
   addedById: string;

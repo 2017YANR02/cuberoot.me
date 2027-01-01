@@ -1,3 +1,4 @@
+import { uniqueRecons } from '@cuberoot/shared/recon-identity';
 import type { ReconSolve } from '@cuberoot/shared';
 import { apiUrl, SITE_READER_HEADERS } from '@/lib/api-base';
 import { reconCanonical, reconPathSeg } from '@/lib/recon-seo';
@@ -56,7 +57,7 @@ export async function GET(): Promise<Response> {
     if (!res.ok) throw new Error(`recon/list ${res.status}`);
     const data = (await res.json()) as unknown;
     if (!Array.isArray(data)) throw new Error('recon/list not an array');
-    list = data as ReconSolve[];
+    list = uniqueRecons(data as ReconSolve[]);
   } catch {
     return xml(urlset(''), CACHE_ERR);
   }

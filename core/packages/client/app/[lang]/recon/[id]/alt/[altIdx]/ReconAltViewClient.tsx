@@ -23,6 +23,7 @@ import { UserContactLink } from '@/components/UserIdLabel';
 import { computeAllStats } from '@/lib/recon-stats';
 import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { originalReconId } from '@cuberoot/shared/recon-identity';
 import { parseReconId } from '@/lib/recon-seo';
 import '../../../recon.css';
 import '../../../submit/recon_submit.css';
@@ -32,7 +33,8 @@ import { ContentSkeleton } from '@/components/ContentSkeleton';
 export default function ReconAltViewClient() {
   const params = useParams<{ id: string; altIdx: string }>();
   const rawSeg = (Array.isArray(params?.id) ? params.id[0] : params?.id) ?? '';
-  const parentId = parseReconId(rawSeg); // strip cosmetic slug suffix → numeric id
+  const sourceId = Number(parseReconId(rawSeg));
+  const parentId = String(originalReconId(sourceId));
   const altIdxStr = (Array.isArray(params?.altIdx) ? params.altIdx[0] : params?.altIdx) ?? '';
   const { t, i18n } = useTranslation();
   const isZh = i18n.language === 'zh';
@@ -45,8 +47,9 @@ export default function ReconAltViewClient() {
   const playerRef = useRef<any>(null);
 
   const idx = altIdxStr ? Number(altIdxStr) : -1;
-  const alt = parent?.alternatives?.[idx];
-  const scramble = parent ? getReconScramble(parent) : '';
+  const alt = Number(parentId) === sourceId ? parent?.alternatives?.[idx]
+    : parent?.alternatives?.filter(item => item.sourceParentId === sourceId)[idx];
+  const scramble = alt?.scramble || (parent ? getReconScramble(parent) : '');
   const displayScramble = parent?.event === 'sq1' ? formatScrambleForEvent('sq1', scramble) : scramble;
   const stats = useMemo(
     () => alt ? computeAllStats(alt.solution, parent?.rawTime ?? 0, parent?.event) : null,

@@ -115,7 +115,8 @@ export async function fetchReconForSeo(id: string): Promise<ReconSolve | 'privat
 
 // Only the fields used to render a link belong in the cached HTML/RSC payload.
 export type SameScrambleLink = Pick<ReconSolve,
-  'id' | 'official' | 'person' | 'personId' | 'event' | 'comp' | 'compWcaId' | 'round' | 'rawTime' | 'execTime'>;
+  'id' | 'official' | 'person' | 'personId' | 'event' | 'comp' | 'compWcaId' | 'round' | 'rawTime' | 'execTime' |
+  'solveNum' | 'recordType' | 'value' | 'videoUrl'>;
 
 /** Server-side fetch of the "same scramble" matches for a recon, so the detail
  *  page can SSR them into the initial HTML (instant paint, no post-mount full
@@ -129,8 +130,8 @@ export async function fetchSameScrambleForSeo(id: string): Promise<SameScrambleL
     if (!res.ok) return [];
     const data = (await res.json()) as ReconSolve[];
     if (!Array.isArray(data)) return [];
-    return data.map(({ id, official, person, personId, event, comp, compWcaId, round, rawTime, execTime }) =>
-      ({ id, official, person, personId, event, comp, compWcaId, round, rawTime, execTime }));
+    return data.map(({ id, official, person, personId, event, comp, compWcaId, round, rawTime, execTime, solveNum, recordType, value, videoUrl }) =>
+      ({ id, official, person, personId, event, comp, compWcaId, round, rawTime, execTime, solveNum, recordType, value, videoUrl }));
   } catch {
     return [];
   }

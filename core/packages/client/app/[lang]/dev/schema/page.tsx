@@ -708,6 +708,7 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 449, slug: 'recon_public_wca_result_unique', desc: { zh: '防止同一选手的同一把 WCA 成绩重复生成公开复盘。', en: 'Prevent duplicate public reconstructions of the same WCA result.' } },
   { n: 447, slug: 'live_record_notifications', desc: { zh: '重新检查新版 Live 首次同步时跳过的近期纪录，并为原全选订阅补上 FTO。', en: 'Recheck recent records skipped on the first Live sync and include FTO in existing all-event subscriptions.' } },
   { n: 446, slug: 'recon_solution_only', desc: { zh: '复盘解法统一存入 solution，打乱和统计单独保存。', en: 'Store moves and annotations in solution and keep scrambles and statistics separate.' } },
   { n: 445, slug: 'recon_video_runs', desc: { zh: '保留每次视频复盘的校验结果，删除源复盘时清除历史。', en: 'Keep verified video results until the source reconstruction is deleted.' } },

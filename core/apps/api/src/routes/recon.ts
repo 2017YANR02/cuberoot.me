@@ -5,6 +5,8 @@
  *       list-persons
  * NOTE: 迁移自 PHP recon/api/index.php → Hono
  */
+import { reconAttemptKey, uniqueRecons } from '@cuberoot/shared/recon-identity';
+import { pageReferences, reconConflict } from '../utils/recon_attempt.js';
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { promises as fs } from 'node:fs';
@@ -15,7 +17,7 @@ import {
   rowToJson, jsonToRow, reconOverlayKeys, validateRow, assertReconWriteText, normalizeReconCompetitionCountry,
   requireAuth, requireAdmin, optionalAuth, checkRateLimit, type WcaUser,
   visibilityDiscoverFilter, visibilityOwnerFilter,
-  buildInsert, buildUpdate, buildDuplicateQuery, buildSameScrambleQuery, DUP_REASONS,
+  buildInsert, buildUpdate, buildSameScrambleQuery,
 } from '../utils/recon_helpers.js';
 import {
   checkReconRowCompletion,
@@ -73,7 +75,7 @@ async function reconRowsToJson(rows: Record<string, unknown>[]): Promise<Record<
       });
     }
   }
-  return results;
+  return uniqueRecons(results);
 }
 
 interface ReconVideoRow {
@@ -422,10 +424,14 @@ reconRoutes.get('/recon/today', async (c) => {
 reconRoutes.get('/recon/check-duplicate', async (c) => {
   c.header('Cache-Control', 'private, no-store');
   const viewer = await optionalAuth(c);
-  // 判重口径 = 同选手 + 同打乱(见 buildDuplicateQuery);与 POST/PUT 的拒绝逻辑同源,
-  // 保证前端「已存在」提示和后端实际拒绝完全一致。
   const excludeId = c.req.query('excludeId');
   const row = {
+    official: c.req.query('official'),
+    visibility: c.req.query('visibility'),
+    record_type: c.req.query('recordType'),
+    comp_wca_id: c.req.query('compWcaId'),
+    round: c.req.query('round'),
+    solve_num: c.req.query('solveNum'),
     event: c.req.query('event'),
     person_id: c.req.query('personId'),
     person: c.req.query('person'),
@@ -434,15 +440,9 @@ reconRoutes.get('/recon/check-duplicate', async (c) => {
     scramble: c.req.query('scramble'),
   };
   normalizeReconScrambleRow(row);
-  const dup = buildDuplicateQuery(row, { viewer, excludeId: excludeId ? Number(excludeId) : undefined });
-
-  if (!dup) return c.json({ exists: false });
-
-  const rows = await query<{ id: number }>(dup.sql, dup.params);
-  if (rows.length > 0) {
-    return c.json({ exists: true, id: Number(rows[0].id) });
-  }
-  return c.json({ exists: false });
+  const conflict = await reconConflict(query, row, { viewer, excludeId: excludeId ? Number(excludeId) : undefined });
+  const checked = reconAttemptKey(rowToJson(row)) ? { sameAttempt: !!conflict } : {};
+  return c.json(conflict ? { exists: true, id: conflict.existingId, ...checked } : { exists: false, ...checked });
 });
 
 // ==================== GET /v1/recon/search-solvers ====================
@@ -783,6 +783,8 @@ reconRoutes.post('/recon/save-edit', async (c) => {
   normalizeReconSolutionRow(normalizedFields, current[0]);
   if ('solution_html' in normalizedFields) { normalizedFields.solutionHtml = normalizedFields.solution_html; delete normalizedFields.solution_html; }
   delete normalizedFields.id;
+  delete normalizedFields.dupReason;
+  delete normalizedFields.dup_reason;
   if ('video_url' in normalizedFields) {
     normalizedFields.videoUrl = normalizedFields.video_url;
     delete normalizedFields.video_url;
@@ -796,9 +798,11 @@ reconRoutes.post('/recon/save-edit', async (c) => {
 
   // All writers lock the reconstruction before touching the legacy overlay.
   // A concurrent delete must not leave an orphaned edit.
-  await withTransaction(async run => {
-    const [parent] = await run<{ id: number }>('SELECT id FROM recons WHERE id = ? FOR UPDATE', [solveId]);
+  const conflict = await withTransaction(async run => {
+    const [parent] = await run<Record<string, unknown>>('SELECT * FROM recons WHERE id = ? FOR UPDATE', [solveId]);
     if (!parent) throw new HTTPException(404, { message: 'Not found' });
+    const duplicate = await reconConflict(run, competitionRow, { current: parent, write: true });
+    if (duplicate) return duplicate;
     if (Object.keys(competitionRow).length) {
       const { sql, values } = buildUpdate('recons', competitionRow, 'id', parent.id);
       await run(sql, values);
@@ -812,6 +816,7 @@ reconRoutes.post('/recon/save-edit', async (c) => {
     );
   });
 
+  if (conflict) return c.json(conflict, 409);
   await refreshReconAndLinks(solveId, competitionRow);
   return c.json({ ok: true });
 });
@@ -1301,7 +1306,7 @@ reconRoutes.get('/recon/:id', async (c) => {
     result._edited = true;
   }
 
-  return c.json(result);
+  return c.json({ ...result, ...await pageReferences(query, raw) });
 });
 
 // POST /v1/recon — 新增复盘
@@ -1339,28 +1344,19 @@ reconRoutes.post('/recon', async (c) => {
   if (completion.status === 'solved') row.unsolved_reason = null;
   row.completion_status = completion.status;
 
-  // 同选手 + 同打乱:允许提交,但必须带合法 dup_reason 说明原因(重复打乱 / 不同比赛),
-  // 否则拒收(前端 check-duplicate 同口径预警 + 弹出二选一选择器)。占位打乱已在 buildDuplicateQuery 豁免。
-  const dup = buildDuplicateQuery(row, { viewer: authUser });
-  if (dup) {
-    const existing = await query<{ id: number }>(dup.sql, dup.params);
-    if (existing.length > 0 && !(DUP_REASONS as readonly string[]).includes(String(row.dup_reason ?? ''))) {
-      const dupId = Number(existing[0].id);
-      return c.json({
-        error: `Duplicate: same player + scramble as reconstruction #${dupId}. Pick a reason to confirm.`,
-        existingId: dupId,
-        needsReason: true,
-      }, 409);
-    }
-  }
-
   await normalizeReconCompetitionCountry(row);
   if ('country' in row) body.country = row.country;
   if ('solution' in row) body.solution = row.solution;
   if ('solution_html' in row) body.solutionHtml = row.solution_html;
   const { sql, values } = buildInsert('recons', row);
-  const inserted = await query<{ id: number }>(sql + ' RETURNING id', values);
-  body.id = Number(inserted[0].id);
+  const inserted = await withTransaction(async run => {
+    const conflict = await reconConflict(run, row, { viewer: authUser, write: true });
+    if (conflict) return conflict;
+    const [created] = await run<{ id: number }>(sql + ' RETURNING id', values);
+    return created;
+  });
+  if ('existingId' in inserted) return c.json(inserted, 409);
+  body.id = Number(inserted.id);
   await refreshReconAndLinks(body.id as number);
   return c.json(body);
 });
@@ -1421,24 +1417,13 @@ reconRoutes.put('/recon/:id', async (c) => {
   if (completion.status === 'solved') row.unsolved_reason = null;
   row.completion_status = completion.status;
 
-  // 编辑成与别的复盘同选手 + 同打乱:同样允许,但需合法 dup_reason;排除自身。
-  // NOTE: 仅当本次 PUT 带了选手与打乱字段时才判(buildDuplicateQuery 缺字段返回 null)。
-  const dup = buildDuplicateQuery(row, { viewer: authUser, excludeId: Number(id) });
-  if (dup) {
-    const existing = await query<{ id: number }>(dup.sql, dup.params);
-    if (existing.length > 0 && !(DUP_REASONS as readonly string[]).includes(String(row.dup_reason ?? ''))) {
-      const dupId = Number(existing[0].id);
-      return c.json({
-        error: `Duplicate: same player + scramble as reconstruction #${dupId}. Pick a reason to confirm.`,
-        existingId: dupId,
-        needsReason: true,
-      }, 409);
-    }
-  }
-
   await normalizeReconCompetitionCountry(row, existing[0]);
   const { sql, values } = buildUpdate('recons', row, 'id', id);
-  await withTransaction(async run => {
+  const conflict = await withTransaction(async run => {
+    const [current] = await run<Record<string, unknown>>('SELECT * FROM recons WHERE id = ? FOR UPDATE', [id]);
+    if (!current) throw new HTTPException(404, { message: 'Not found' });
+    const duplicate = await reconConflict(run, row, { current, viewer: authUser, write: true });
+    if (duplicate) return duplicate;
     const [updated] = await run<{ id: number }>(sql + ' RETURNING id', values);
     if (!updated) throw new HTTPException(404, { message: 'Not found' });
     // A partial update must retain unrelated legacy corrections. Include fields
@@ -1450,6 +1435,7 @@ reconRoutes.put('/recon/:id', async (c) => {
       [...keys, String(updated.id)],
     );
   });
+  if (conflict) return c.json(conflict, 409);
   await refreshReconAndLinks(id, row);
   return c.json({ ok: true });
 });
@@ -1513,7 +1499,8 @@ async function alternativesToJson(alts: AlternativeEntry[]) {
   }));
 }
 
-async function updateAlternatives(id: string, authUser: WcaUser, update: (alts: AlternativeEntry[]) => void): Promise<AlternativeEntry[]> {
+async function updateAlternatives(id: string, authUser: WcaUser, update: (alts: AlternativeEntry[]) => void | false): Promise<AlternativeEntry[]> {
+  let changed = false;
   const alts = await withTransaction(async run => {
     const rows = await run<ReconAccess & { alternatives: string | null }>(
       'SELECT alternatives, visibility, added_by_id FROM recons WHERE id = ? FOR UPDATE', [id],
@@ -1525,12 +1512,13 @@ async function updateAlternatives(id: string, authUser: WcaUser, update: (alts: 
     if (typeof raw === 'string') {
       try { const parsed: unknown = JSON.parse(raw); if (Array.isArray(parsed)) current = parsed; } catch { /* legacy empty data */ }
     } else if (Array.isArray(raw)) current = raw;
-    update(current);
+    if (update(current) === false) return current;
+    changed = true;
     await run('UPDATE recons SET alternatives = ? WHERE id = ?', [JSON.stringify(current), id]);
     return current;
   });
   // Cache invalidation must observe the committed value and not prolong the row lock.
-  await revalidateReconPages(id, { relatedIds: [] });
+  if (changed) await revalidateReconPages(id, { relatedIds: [] });
   return alts;
 }
 
@@ -1549,7 +1537,13 @@ reconRoutes.post('/recon/:id/alternatives', async (c) => {
   if (!solution) return c.json({ error: 'solution required' }, 400);
   if (Buffer.byteLength(solution, 'utf8') > 65535) return c.json({ error: 'solution too long' }, 400);
 
+  let appended = false;
   const alts = await updateAlternatives(id, authUser, current => {
+    // The array was re-read under FOR UPDATE. Retries return the original
+    // response without appending twice or sending a second notification.
+    if (current.some(alt => alt.addedById === authUser.wcaId
+      && normalizeReconSolution(alt.solution).trim() === solution)) return false;
+    appended = true;
     current.push({
       solution,
       ...(solutionHtml ? { solutionHtml } : {}),
@@ -1558,6 +1552,8 @@ reconRoutes.post('/recon/:id/alternatives', async (c) => {
       createdAt: Math.floor(Date.now() / 1000),
     });
   });
+
+  if (!appended) return c.json({ alternatives: await alternativesToJson(alts) });
 
   // 另解没有「被回复者」,只通知管理员。best-effort,不连累已保存的另解。
   try {

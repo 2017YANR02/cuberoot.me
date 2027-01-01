@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
-import { notFound } from 'next/navigation';
+import { originalReconId, publishedReconKey, uniqueRecons } from '@cuberoot/shared/recon-identity';
+import { notFound, redirect } from 'next/navigation';
 import JsonLd from '@/components/JsonLd';
 import ReconDetailClient from './ReconDetailClient';
 import {
@@ -20,7 +21,17 @@ export function generateStaticParams() {
 
 // Metadata and the page share decoded data only for this render. In particular
 // the reverse competition-name index should be built only once per page.
-const readSolve = cache(fetchReconForSeo);
+const readMatches = cache(fetchSameScrambleForSeo);
+const readSolve = cache(async (id: string) => {
+  const solve = await fetchReconForSeo(id);
+  if (!solve || solve === 'private' || !publishedReconKey(solve)) return solve;
+  // Reuse the existing same-scramble fetch while an older API is still serving
+  // the detail. Never redirect on a shared scramble or equal time alone.
+  const primary = solve.canonicalId
+    ? { ...solve, id: solve.canonicalId }
+    : uniqueRecons([solve, ...await readMatches(String(solve.id))])[0];
+  return primary.id === solve.id ? solve : { ...solve, id: primary.id };
+});
 const readNames = cache(fetchCompNamesForSeo);
 
 // Fallback metadata when the recon can't be fetched (404 / API down).
@@ -32,7 +43,7 @@ export async function generateMetadata({ params }: {
   params: Promise<{ lang: string; id: string }>;
 }): Promise<Metadata> {
   const { lang, id: seg } = await params;
-  const id = parseReconId(seg);
+  const id = String(originalReconId(Number(parseReconId(seg))));
   const isZh = isZhLang(lang);
   const solve = await readSolve(id);
 
@@ -80,7 +91,7 @@ export default async function Page({ params }: {
   params: Promise<{ lang: string; id: string }>;
 }) {
   const { lang, id: seg } = await params;
-  const id = parseReconId(seg);
+  const id = String(originalReconId(Number(parseReconId(seg))));
   const solve = await readSolve(id);
 
   // 私享:SSR(无 token)拿不到内容,渲染无 initialSolve 的客户端岛 —— 它挂载时用查看者
@@ -90,11 +101,14 @@ export default async function Page({ params }: {
     return <ReconDetailClient />;
   }
   if (!solve) notFound();
+  if (solve.id !== Number(parseReconId(seg))) {
+    redirect(`${isZhLang(lang) ? '/zh' : ''}/recon/${reconPathSeg(solve)}`);
+  }
 
   // SSR the "same scramble" matches so they're in the initial HTML (instant
   // paint); the client island still refreshes them in the background.
   const [sameScramble, names] = await Promise.all([
-    fetchSameScrambleForSeo(id),
+    readMatches(id),
     solve.comp && solve.videoUrl ? readNames() : undefined,
   ]);
   const videoJsonLd = buildVideoJsonLd(solve, lang, names);

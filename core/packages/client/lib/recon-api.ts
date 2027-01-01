@@ -1,3 +1,4 @@
+import { reconAttemptKey, uniqueRecons } from '@cuberoot/shared/recon-identity';
 import type { EMPTY_RECON_SOLUTION_STATS } from '@cuberoot/shared/recon-completion';
 import { optionalSessionGet, sessionFetch } from '@/lib/session-fetch';
 // Full port of packages/client-vite/src/utils/recon_api.ts to client.
@@ -33,6 +34,12 @@ async function apiGet<T>(
 }
 
 async function handleReconResponse<T>(response: Response): Promise<T> {
+  if (response.status === 409) {
+    const conflict = await response.clone().json().catch(() => null);
+    if (conflict?.sameAttempt && Number.isSafeInteger(conflict.existingId)) {
+      throw Object.assign(new Error(conflict.error), { status: 409, existingId: conflict.existingId });
+    }
+  }
   try {
     return await handleApi<T>(response);
   } catch (error) {
@@ -62,14 +69,14 @@ async function apiDelete<T>(path: string, body?: unknown): Promise<T> {
 // ── Recon CRUD ──
 
 export async function listRecons(wcaId?: string): Promise<ReconSolve[]> {
-  return apiGet<ReconSolve[]>('/list', wcaId ? { wcaId } : {}, { viewer: 'optional' });
+  return apiGet<ReconSolve[]>('/list', wcaId ? { wcaId } : {}, { viewer: 'optional' }).then(uniqueRecons);
 }
 
 export async function listRelatedRecons({ personId, person, compWcaId, event }: Pick<ReconSolve, 'personId' | 'person' | 'compWcaId' | 'event'>): Promise<ReconSolve[]> {
   if (!event || !(personId || person || compWcaId)) return [];
   return apiGet<ReconSolve[]>('/list', {
     related: '1', event, wcaId: personId || '', person: personId ? '' : person || '', comp: compWcaId || '',
-  }, { viewer: 'optional', cache: 'no-store' });
+  }, { viewer: 'optional', cache: 'no-store' }).then(uniqueRecons);
 }
 
 // 某场比赛的全部 recon(/wca/comp 逐把成绩→复盘跳转用)。
@@ -77,7 +84,7 @@ export async function listRelatedRecons({ personId, person, compWcaId, event }: 
 // 故客户端再防御性按 compWcaId 过滤,保证部署前后都只拿本场数据。
 export async function listReconsByComp(compWcaId: string): Promise<ReconSolve[]> {
   const rows = await apiGet<ReconSolve[]>('/list', { comp: compWcaId }, { viewer: 'optional' });
-  return rows.filter(r => r.compWcaId === compWcaId);
+  return uniqueRecons(rows.filter(r => r.compWcaId === compWcaId));
 }
 
 export async function getRecon(id: number): Promise<ReconSolve> {
@@ -96,7 +103,7 @@ export async function getSameScramble(id: number): Promise<ReconSolve[]> {
 // 过滤(added_by_id 不在 LIST_COLUMNS,降级模式下「添加者」角色暂缺)。
 export async function listPersonRecons(wcaId: string): Promise<ReconSolve[]> {
   try {
-    return await apiGet<ReconSolve[]>(`/person/${encodeURIComponent(wcaId)}`, {}, { viewer: 'optional' });
+    return await apiGet<ReconSolve[]>(`/person/${encodeURIComponent(wcaId)}`, {}, { viewer: 'optional' }).then(uniqueRecons);
   } catch {
     const all = await listRecons();
     return all.filter(s =>
@@ -146,7 +153,7 @@ export async function addRecon(solve: Partial<ReconSolve>): Promise<ReconSolve> 
 }
 
 // On edits an omitted key preserves the column. Explicit null clears it.
-type ClearableField = 'rawTime' | 'average' | 'execTime' | 'memoTime' | 'solveNum' | 'dupReason' | keyof typeof EMPTY_RECON_SOLUTION_STATS;
+type ClearableField = 'rawTime' | 'average' | 'execTime' | 'memoTime' | 'solveNum' | keyof typeof EMPTY_RECON_SOLUTION_STATS;
 type ReconEdit = Partial<Omit<ReconSolve, ClearableField>> & { [K in ClearableField]?: ReconSolve[K] | null };
 export async function updateRecon(id: number, fields: ReconEdit): Promise<{ ok: boolean }> {
   return apiPut<{ ok: boolean }>(`/${id}`, fields);
@@ -259,11 +266,15 @@ export async function deleteComment(commentId: number): Promise<{ ok: boolean }>
 
 // ── Duplicate detection ──
 
-interface DuplicateResult { exists: boolean; id?: number }
+interface DuplicateResult { exists: boolean; id?: number; sameAttempt?: boolean }
 
-// 判重口径 = 同选手 + 同打乱(与后端 buildDuplicateQuery 同源)。
-// 选手 = personId(优先)否则 person 名;打乱 = 官方、最优、普通三栏交叉匹配。
 export async function checkDuplicate(params: {
+  official?: string;
+  visibility?: string;
+  recordType?: string;
+  compWcaId?: string;
+  round?: string;
+  solveNum?: number;
   event?: string;
   person?: string;
   personId?: string;
@@ -280,7 +291,18 @@ export async function checkDuplicate(params: {
   if (params.optimalScramble) queryParams.optimalScramble = params.optimalScramble;
   if (params.scramble) queryParams.scramble = params.scramble;
   if (params.excludeId) queryParams.excludeId = String(params.excludeId);
-  return apiGet<DuplicateResult>('/check-duplicate', queryParams, { viewer: 'optional', cache: 'no-store', signal });
+  for (const field of ['official', 'visibility', 'recordType', 'compWcaId', 'round', 'solveNum'] as const) {
+    if (params[field]) queryParams[field] = String(params[field]);
+  }
+  const result = await apiGet<DuplicateResult>('/check-duplicate', queryParams, { viewer: 'optional', cache: 'no-store', signal });
+  // Older API versions can report only a scramble match, with an arbitrary legacy ID.
+  const key = reconAttemptKey(params);
+  if (key && result.sameAttempt == null && (params.visibility ?? 'public') === 'public' && !signal?.aborted) {
+    const rows = await listRecons(params.personId);
+    const page = rows.find(r => (r.visibility ?? 'public') === 'public' && reconAttemptKey(r) === key);
+    if (page && page.id !== params.excludeId) return { exists: true, id: page.id, sameAttempt: true };
+  }
+  return result;
 }
 
 // ── Person / comp search ──

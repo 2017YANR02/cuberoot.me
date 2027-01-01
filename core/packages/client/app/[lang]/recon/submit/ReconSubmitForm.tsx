@@ -1,10 +1,9 @@
 'use client';
 
+import { reconAttemptKey } from '@cuberoot/shared/recon-identity';
 import { RECON_HOME_KEY, RECON_HOME_LABEL, reconLocation, reconMethod } from '@/lib/recon-labels';
 import MoreToggle from '@/components/MoreToggle';
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import LiquidGlassChips from '@/components/LiquidGlassChips';
-import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 
 import PageHeading from '@/components/PageHeading';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
@@ -100,7 +99,7 @@ import {
 } from '@cuberoot/shared/recon-completion';
 import { loadComps, type Comp } from '@/lib/comp-search';
 import type { WcaPersonLite } from '@/lib/wca-api';
-import { ArrowRightLeft, Film, History, Home, Link2, LogIn, UserPlus, AlertTriangle, Rows3, HelpCircle } from '@app-foundation/icons/lucide';
+import { ArrowRightLeft, Film, History, Home, Link2, LogIn, UserPlus, Rows3, HelpCircle } from '@app-foundation/icons/lucide';
 import { Spinner } from '@/components/Spinner/Spinner';
 import '../recon.css';
 import './recon_submit.css';
@@ -240,11 +239,6 @@ const VISIBILITY_OPTIONS = [
   { value: 'private', title: { zh: '私享', en: 'Private' }, desc: { zh: '只有你自己能看', en: 'Only you can view' } },
 ] as const;
 
-// 同选手 + 同打乱重复提交时,必须二选一说明原因(值入 recons.dup_reason);占位打乱 '?' 已豁免不判重。
-const DUP_REASON_OPTIONS = [
-  { value: 'repeat_scramble', label: { zh: '重复打乱', en: 'Repeat scramble' } },
-  { value: 'different_comp', label: { zh: '不同比赛(极小概率)', en: 'Different competition (rare)' } },
-] as const;
 // 其中带可见高亮标记的字段(纯值 / 自动获取字段不标)
 const REUSE_MARK_KEYS = [
   'person', 'event', 'official', 'comp', 'coPersons',
@@ -280,7 +274,6 @@ function roundsForCount(n: number): string[] {
 }
 
 export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
-  const communityDisabled = useInstalledCommunityDisabled();
   const router = useRouter();
   const params = useParams<{ lang?: string }>();
   const searchParams = useSearchParams();
@@ -430,9 +423,16 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   const [avgInput, setAvgInput] = useState('');
   const [execInput, setExecInput] = useState('');
   // Scope the warning to this exact request, including the debounce window and A → B → A edits.
+  const timingOnly = !(form.solution || '').trim() && (form.pickupTime != null || form.putdownTime != null);
   const duplicateQuery = useMemo(() => ({
     viewer: editViewerKey,
     params: {
+      official: form.official,
+      visibility: form.visibility,
+      recordType: timingOnly ? 'timing' : 'reconstruction',
+      compWcaId: form.compWcaId,
+      round: form.round,
+      solveNum: form.solveNum,
       personId: form.personId,
       person: form.person,
       event: form.event,
@@ -441,9 +441,10 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       scramble: normalizeReconScrambleSpacing(form.event || '', form.scramble || ''),
       excludeId: isEditing && editId ? Number(editId) : undefined,
     },
-  }), [editViewerKey, form.event, form.personId, form.person, form.wcaScramble, form.optimalScramble, form.scramble, isEditing, editId]);
+  }), [editViewerKey, timingOnly, form.official, form.visibility, form.compWcaId, form.round, form.solveNum,
+    form.event, form.personId, form.person, form.wcaScramble, form.optimalScramble, form.scramble, isEditing, editId]);
   const [duplicate, setDuplicate] = useState<{ query: typeof duplicateQuery; id: number } | null>(null);
-  const dupId = duplicate?.query === duplicateQuery ? duplicate.id : null;
+  const existingPage = duplicate?.query === duplicateQuery ? duplicate.id : null;
   const [unsolvedSubmissionKey, setUnsolvedSubmissionKey] = useState<string | null>(null);
   const [avgUserTouched, setAvgUserTouched] = useState(false);
   const [avgAutoSource, setAvgAutoSource] = useState<string | null>(null);
@@ -511,7 +512,6 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     });
   }, []);
 
-  const timingOnly = !(form.solution || '').trim() && (form.pickupTime != null || form.putdownTime != null);
   const timingPairRequired = form.pickupTime != null || form.putdownTime != null;
 
   const completionScramble = getReconScramble(form);
@@ -611,7 +611,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       ? form.optimalScramble || ''
       : form.scramble || '';
   const activeVisibility = VISIBILITY_OPTIONS.find(
-    option => option.value === (communityDisabled ? 'private' : form.visibility ?? 'public'),
+    option => option.value === (form.visibility ?? 'public'),
   ) ?? VISIBILITY_OPTIONS[0];
 
   const setActiveScrambleValue = useCallback((value: string) => {
@@ -1592,8 +1592,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   // ── Duplicate detection(同选手 + 同打乱;与后端拒绝口径一致)──
   useEffect(() => {
     const { params } = duplicateQuery;
-    setSubmitError(error => error?.field === 'dupReason' ? null : error);
-    if (!getReconScramble(params) || !(params.personId || params.person)) return;
+    if (!reconAttemptKey(params) && (!getReconScramble(params) || !(params.personId || params.person))) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -1809,8 +1808,8 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   };
 
   const handleSubmit = async () => {
-    if (!authUser || readOnly || submitting.current ||
-        (installedCommunityDisabled() && isEditing && loadedSolve?.visibility !== 'private')) return;
+    if (existingPage) return;
+    if (!authUser || readOnly || submitting.current) return;
     if (roundGroupPending || groupMatchPending || (matchedGroup && form.groupId !== matchedGroup)) return;
     setSubmitError(null);
     const person = form.person?.trim() ?? '';
@@ -1851,14 +1850,6 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       setSubmitError(notationError);
       return;
     }
-    // 同选手 + 同打乱:允许提交,但必须二选一说明原因(打乱下方选择器);未选 → 拦下(后端 409 兜底)。
-    if (dupId != null && !form.dupReason) {
-      setSubmitError({ field: 'dupReason', message: tr({
-        zh: '请选择重复提交的原因。',
-        en: 'Select a reason before submitting.',
-      }) });
-      return;
-    }
     if (videoForSubmit) {
       const { file } = videoForSubmit;
       if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(file.type) && !/\.(mp4|webm|mov)$/i.test(file.name)) {
@@ -1871,6 +1862,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       }
     }
     const isCurrentSubmission = () => !videoContext.current.readOnly && videoContext.current.draftIdentity === draftIdentity;
+    let saved = false;
     submitting.current = true;
     setSaving(true);
     try {
@@ -1908,7 +1900,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
 
       const data: Partial<ReconSolve> = {
         ...form,
-        visibility: installedCommunityDisabled() ? 'private' : form.visibility,
+        visibility: form.visibility,
         videoUrl: normalizeReconVideoUrls(form.videoUrl || ''),
         person,
         recordType: timingOnly ? 'timing' : 'reconstruction',
@@ -1920,8 +1912,6 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
         wcaScramble,
         optimalScramble,
         scramble,
-        // 非重复提交不落原因(选择器仅在 dupId 命中时出现,残留值在此清掉)
-        dupReason: dupId != null ? form.dupReason : undefined,
         // 已复原时主动清掉旧理由；未复原时只保存去掉首尾空白后的说明。
         unsolvedReason: completion.status === 'unsolved' ? unsolvedReason : null,
       };
@@ -1965,7 +1955,6 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
         }
       }
       if (isEditing && editId) {
-        if (installedCommunityDisabled() && loadedSolve?.visibility !== 'private') return;
         // An omitted key leaves the saved column untouched. Empty controls must clear it.
         await updateRecon(Number(editId), {
           ...data,
@@ -1974,24 +1963,32 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
           execTime: data.execTime ?? null,
           memoTime: data.memoTime ?? null,
           solveNum: data.solveNum ?? null,
-          dupReason: data.dupReason ?? null,
           tps: statsTime > 0 ? data.tps ?? null : null,
           ...(timingOnly ? EMPTY_RECON_SOLUTION_STATS : {}),
         });
         // Bust the detail page's 24h ISR/Data cache (server) so it doesn't show
         // stale fields, then router.refresh() drops the client Router Cache.
-        await revalidateRecon(editId);
+        saved = true;
+        await revalidateRecon(editId).catch(() => {});
         router.push(`${langPrefix}/recon/${editId}`);
         router.refresh();
       } else {
         const created = await addRecon(data);
+        saved = true;
         router.push(`${langPrefix}/recon/${created.id}`);
       }
     } catch (err) {
+      const existingId = (err as { existingId?: number })?.existingId;
+      if (existingId) {
+        setDuplicate({ query: duplicateQuery, id: existingId });
+        return;
+      }
       setSubmitError({ field: 'submit', message: tr({ zh: `提交失败：${(err as Error).message}`, en: `Submission failed: ${(err as Error).message}` }) });
     } finally {
-      submitting.current = false;
-      setSaving(false);
+      if (!saved) {
+        submitting.current = false;
+        setSaving(false);
+      }
     }
   };
 
@@ -2075,7 +2072,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     panelClassName="submit-video-review" onCloseStart={() => { closingVideoReview.current = activeVideoReview; }}
     onClose={() => setVideoReview(prev => prev === activeVideoReview ? undefined : prev)}>
     <SubmitVideoReview onClose={() => videoReviewDialogRef.current?.close()} file={activeVideoReview.video.file} onReplace={file => selectVideo(file, 'local')} event={form.event} solution={captionText}
-      scramble={activeVideoReview.scramble} captionScramble={videoScramble} reviewEvent={canReviewVideo ? videoEvent : undefined}
+      scramble={activeVideoReview.scramble} solveSeconds={form.rawTime} captionScramble={videoScramble} reviewEvent={canReviewVideo ? videoEvent : undefined}
       recognition={timedVideo?.review.video === activeVideoReview.video && timedVideo.review.draft === draftIdentity &&
         (timedVideo.review.scramble === videoScramble || timedVideo.result.inferredScramble === videoScramble)
         ? timedVideo.result : undefined}
@@ -2140,10 +2137,6 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   </div>;
 
   if (loadingEdit || (isEditing && !loadedSolve)) return <ClientLoadStatus />;
-  if (communityDisabled && isEditing && loadedSolve?.visibility !== 'private') {
-    return <p role="status">{tr({ zh: 'App 暂时只能编辑私享复盘。', en: 'Only private reconstructions can be edited in the app.' })}</p>;
-  }
-
   // ── Person/reconer pill helpers ──
   const solverLite: WcaPersonLite | null = form.personId
     ? { id: form.personId, name: form.person ?? form.personId, country_iso2: form.personCountry || personFlagIso2(form.personId) }
@@ -2754,22 +2747,11 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                 <span className="submit-hint">{tr({ zh: '由视频推定的等价打乱', en: 'Equivalent scramble inferred from the video' })}</span>}
             </div>
 
-            {/* 同选手 + 同打乱:不硬拒,要求二选一说明原因(值入 dupReason)。占位打乱 '?' 已豁免不会触发。 */}
-            {dupId != null && (
-              <div className={`submit-block submit-dup-reason${submitError?.field === 'dupReason' ? ' submit-field--invalid' : ''}`}>
-                <div className="submit-dup-reason-head">
-                  <AlertTriangle size={14} />
-                  <span>
-                    {tr({ zh: '复盘 ', en: 'Reconstruction ' })}
-                    <Link href={`${langPrefix}/recon/${dupId}`} target="_blank" rel="noopener" className="submit-warning-link">#{dupId}</Link>
-                    {tr({ zh: ' 的选手和打乱均与本次相同。如需继续，请选择原因。', en: ' has the same solver and scramble. Choose a reason to continue.' })}
-                    <SubmitRequiredBadge />
-                  </span>
-                </div>
-                <LiquidGlassChips ariaLabel={tr({ zh: '重复原因', en: 'Reason for duplicate' })}
-                  items={DUP_REASON_OPTIONS.map(opt => ({ value: opt.value, label: tr(opt.label) }))}
-                  value={form.dupReason || null} onChange={value => setField('dupReason', value)} />
-                {renderSubmitError('dupReason')}
+            {existingPage && (
+              <div className="submit-existing-recon">
+                <span>{tr({ zh: '这把已有复盘。', en: 'This solve already has a reconstruction.' })}</span>
+                <Link href={`/recon/${existingPage}`} className="submit-warning-link">{tr({ zh: '查看复盘', en: 'View reconstruction' })}</Link>
+                <Link href={`/recon/${existingPage}/alt`} className="submit-warning-link">{t('recon.addAlternative')}</Link>
               </div>
             )}
 
@@ -3049,11 +3031,10 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                   <span className="submit-label">{tr({ zh: '可见性', en: 'Visibility' })}</span>
                   <select
                     className="submit-field-select"
-                    disabled={communityDisabled}
-                    value={communityDisabled ? 'private' : form.visibility ?? 'public'}
+                    value={form.visibility ?? 'public'}
                     onChange={e => setField('visibility', e.target.value as ReconSolve['visibility'])}
                   >
-                    {VISIBILITY_OPTIONS.filter(opt => !communityDisabled || opt.value === 'private').map(opt => (
+                    {VISIBILITY_OPTIONS.map(opt => (
                       <option key={opt.value} value={opt.value}>{tr(opt.title)}</option>
                     ))}
                   </select>
@@ -3064,13 +3045,15 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
             {/* Submit buttons */}
             {renderSubmitError('submit')}
             <div className="submit-actions">
-              <button className="submit-btn submit-btn-primary" onClick={handleSubmit} disabled={saving || groupMatchPending}>
+              {existingPage ? (
+                <Link href={`/recon/${existingPage}/alt`} className="submit-btn submit-btn-primary">{t('recon.addAlternative')}</Link>
+              ) : <button className="submit-btn submit-btn-primary" onClick={handleSubmit} disabled={saving || groupMatchPending}>
                 {saving
                   ? t('recon.submitting')
                   : isEditing
                     ? t('recon.saveChanges')
                     : timingOnly ? tr({ zh: '保存', en: 'Save' }) : t('recon.submitRecon')}
-              </button>
+              </button>}
               <Link href={isEditing ? `${langPrefix}/recon/${editId}` : `${langPrefix}/recon`} className="submit-btn submit-btn-cancel">
                 {t('recon.cancel')}
               </Link>

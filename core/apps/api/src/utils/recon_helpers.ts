@@ -83,10 +83,6 @@ const ALLOWED_COLUMNS = new Set([
   'video_url', 'alternatives', 'dup_reason', 'unsolved_reason', 'completion_status', 'visibility',
 ]);
 
-// 同选手+同打乱重复提交时,用户必须二选一说明原因(否则后端拒收)。空=非重复提交。
-export const DUP_REASONS = ['repeat_scramble', 'different_comp'] as const;
-export type DupReason = (typeof DUP_REASONS)[number];
-
 // 复盘性质三值枚举(2026-07,原 0/1 布尔迁移而来:1→wca,0→practice)。
 export const RECON_OFFICIAL = ['wca', 'non_wca', 'practice'] as const;
 export type ReconOfficial = (typeof RECON_OFFICIAL)[number];
@@ -121,6 +117,7 @@ const FLOAT_FIELDS = new Set(['rawTime', 'execTime', 'memoTime', 'average', 'tps
 export function rowToJson(row: Record<string, unknown>): Record<string, unknown> {
   const json: Record<string, unknown> = {};
   for (const [col, val] of Object.entries(row)) {
+    if (col === 'dup_reason') continue;
     const key = FIELD_MAP_SQL_TO_JSON[col] ?? col;
     json[key] = val;
   }
@@ -159,6 +156,8 @@ export function jsonToRow(json: Record<string, unknown>): Record<string, unknown
   const row: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(json)) {
     const col = FIELD_MAP_JSON_TO_SQL[key] ?? key;
+    // Old clients can clear the retired reason, never use it to authorize a duplicate.
+    if (col === 'dup_reason' && val !== null) continue;
     if (!ALLOWED_COLUMNS.has(col) && col !== 'id') continue;
     // NOTE: 空字符串转 null（与 PHP 行为一致）
     row[col] = val === '' ? null : val;
@@ -264,12 +263,6 @@ export function validateRow(row: Record<string, unknown>, existing: Record<strin
   // CHAR(1): cross_color
   if (row.cross_color !== undefined && row.cross_color !== null && String(row.cross_color).length > 1) {
     errors.push('cross_color must be a single character');
-  }
-
-  // dup_reason: 仅允许两个枚举值(或空)
-  if (row.dup_reason !== undefined && row.dup_reason !== null
-      && !(DUP_REASONS as readonly string[]).includes(String(row.dup_reason))) {
-    errors.push(`dup_reason must be one of: ${DUP_REASONS.join(', ')}`);
   }
 
   if (row.unsolved_reason !== undefined && row.unsolved_reason !== null
@@ -603,7 +596,7 @@ export function buildDuplicateQuery(
 
   const params: unknown[] = [personId || person, ...scrambles];
   const personClause = personId ? 'person_id = ?' : 'person = ?';
-  let sql = `SELECT id FROM recons WHERE ${personClause} AND EXISTS (
+  let sql = `SELECT id, official, event, person_id, comp_wca_id, round, solve_num, record_type FROM recons WHERE ${personClause} AND EXISTS (
     SELECT 1 FROM unnest(ARRAY[wca_scramble, optimal_scramble, scramble]) AS candidate(s)
     WHERE btrim(regexp_replace(candidate.s, '\\s+', ' ', 'g')) IN (${scrambles.map(() => '?').join(', ')})
   )`;
@@ -617,7 +610,7 @@ export function buildDuplicateQuery(
     sql += ' AND id != ?';
     params.push(Number(excludeId));
   }
-  sql += ' LIMIT 1';
+  sql += ' ORDER BY id ASC';
   return { sql, params };
 }
 

@@ -18,7 +18,6 @@ import { runPlayerFullscreenTransition } from '@/lib/view-transition';
  */
 import { useEffect, useState, useCallback, useMemo, useRef, Fragment, type ReactNode } from 'react';
 import Link from '@/components/AppLink';
-import { useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { useParams } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useTranslation } from 'react-i18next';
@@ -87,6 +86,7 @@ import {
 } from '@/components/Discussion';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useWeChatShare } from '@/hooks/useWeChatShare';
+import { combineReconVideos, publishedReconKey, uniqueRecons } from '@cuberoot/shared/recon-identity';
 import { parseReconId, reconPathSeg, type SameScrambleLink } from '@/lib/recon-seo';
 import '../recon.css';
 import './recon_detail.css';
@@ -129,7 +129,13 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
   const commentViewer = useAuthUser();
   const viewer = commentViewer?.uid ?? commentViewer?.wcaId;
   const { solve, loading, error, setAlternatives } = useReconDetailData(id, initialSolve, viewer);
-  const communityDisabled = useInstalledCommunityDisabled();
+  const router = useRouter();
+  const canonicalId = solve?.canonicalId;
+  useEffect(() => {
+    if (canonicalId && canonicalId !== Number(id)) {
+      router.replace(`${isZh ? '/zh' : ''}/recon/${canonicalId}`);
+    }
+  }, [canonicalId, id, isZh, router]);
   const [comments, setComments] = useState<ReconComment[]>([]);
   const [commentsRevision, setCommentsRevision] = useState(0);
   const refreshComments = useCallback(() => setCommentsRevision(revision => revision + 1), []);
@@ -138,9 +144,9 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
   }, [id, commentViewer?.uid]);
   useEffect(() => {
     let active = true;
-    if (id && !communityDisabled) listComments(Number(id)).then(rows => { if (active) setComments(rows); }).catch(() => {});
+    if (id) listComments(Number(id)).then(rows => { if (active) setComments(rows); }).catch(() => {});
     return () => { active = false; };
-  }, [id, commentViewer?.uid, commentsRevision, communityDisabled]);
+  }, [id, commentViewer?.uid, commentsRevision]);
   // 全屏(隐藏头部/统计栏,player 铺满整页,与 /sim 的「全屏魔方」同款)。
   const [fullscreen, setFullscreen] = useState(false);
   const fullscreenButton = (
@@ -227,7 +233,6 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
         onUpdate={refreshComments}
         initialSameScramble={initialSameScramble}
         fullscreenButton={fullscreenButton}
-        communityDisabled={communityDisabled}
       >
         <div className="detail-heading-info">
           <div className="detail-header">
@@ -261,9 +266,9 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
               {' '}
               {solve.method && <span className="detail-method-badge" title={t('recon.method')}>{reconMethod(solve.method, isZh)}</span>}
               {' '}
-              {(!communityDisabled || solve.visibility === 'private') && <Link href={`/recon/submit/${solve.id}`} className="detail-title-edit detail-title-edit--accent" title={t('recon.edit')} aria-label={t('recon.edit')}>
+              <Link href={`/recon/submit/${solve.id}`} className="detail-title-edit detail-title-edit--accent" title={t('recon.edit')} aria-label={t('recon.edit')}>
                 <Pencil size={14} />
-              </Link>}
+              </Link>
               <DetailVideoCheck solve={solve} />
             </PageHeading>
           </div>
@@ -304,7 +309,7 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
   );
 }
 
-function ReconDetailBody({ children, scramble, solutionText, solve, setAlternatives, comments, onUpdate, initialSameScramble, fullscreenButton, communityDisabled }: {
+function ReconDetailBody({ children, scramble, solutionText, solve, setAlternatives, comments, onUpdate, initialSameScramble, fullscreenButton }: {
   children: ReactNode;
   scramble: string;
   solutionText: string;
@@ -314,7 +319,6 @@ function ReconDetailBody({ children, scramble, solutionText, solve, setAlternati
   onUpdate: () => void;
   initialSameScramble?: SameScrambleLink[];
   fullscreenButton?: ReactNode;
-  communityDisabled: boolean;
 }) {
   const [related, setRelated] = useState<ReconSolve[]>([]);
   const { personId, person, compWcaId, event } = solve;
@@ -426,11 +430,11 @@ function ReconDetailBody({ children, scramble, solutionText, solve, setAlternati
       {solve.recordType !== 'timing' && (solutionText || (scrambleCubeOrder === 3 && Boolean(scramble.trim()))) &&
         <ReconNotationToolbar view={sourceView ? 'source' : 'recon'} canSolve={false}
           detailActions={{
-            renderShare: solutionText && !communityDisabled ? onOpenChange => (
+            renderShare: solutionText ? onOpenChange => (
               <ExternalLinks event={solve.event} scramble={playerScramble} alg={sourceView ? solutionText : rawDisplayText}
                 solveId={solve.id} onOpenChange={onOpenChange} />
             ) : undefined,
-            editHref: !communityDisabled || solve.visibility === 'private' ? `/recon/submit/${solve.id}` : undefined
+            editHref: `/recon/submit/${solve.id}`
           }}
           onChange={view => setSourceViewId(view === 'source' ? solve.id : null)}
           formattedText={fullCopyText} sourceText={sourceText} copyKey={String(solve.id)}
@@ -493,11 +497,7 @@ function ReconDetailBody({ children, scramble, solutionText, solve, setAlternati
           emptyContent={null}
         />
 
-        <SameScrambleNav key={`same-scramble-${solve.id}`} solve={solve} initial={initialSameScramble} />
-
-        <StatsGrid solve={solve} />
-
-        {solve.videoUrl && <VideoSection videoUrl={solve.videoUrl} />}
+        <RelatedReconMedia key={`same-scramble-${solve.id}`} solve={solve} initial={initialSameScramble} />
 
         {solve.note && (
           <div className="detail-section">
@@ -561,15 +561,15 @@ function ReconDetailBody({ children, scramble, solutionText, solve, setAlternati
           <SameSessionTable solve={solve} related={related} onHasRows={setSameSessionHasRows} />
         )}
 
-        {!communityDisabled && <AlternativesSection
+        <AlternativesSection
           reconId={solve.id}
           alts={solve.alternatives ?? []}
           setAlts={setAlternatives}
           solveTime={(isBldEvent(solve.event) ? solve.execTime : solve.rawTime)}
           event={solve.event}
-        />}
+        />
 
-        {!communityDisabled && <CommentsView comments={comments} reconId={solve.id} onUpdate={onUpdate} />}
+        <CommentsView comments={comments} reconId={solve.id} onUpdate={onUpdate} />
       </div>
     </div>
     </>
@@ -995,7 +995,7 @@ function SameRoundNav({ solve, related }: RelatedProps) {
 }
 
 // 关联由服务端交叉匹配各类打乱,客户端不再用优先显示的一条打乱二次过滤。
-function SameScrambleNav({ solve, initial }: { solve: ReconSolve; initial?: SameScrambleLink[] }) {
+function RelatedReconMedia({ solve, initial }: { solve: ReconSolve; initial?: SameScrambleLink[] }) {
   const refreshKey = useContentRefreshKey();
   const { i18n } = useTranslation();
   const isZh = i18n.language === 'zh';
@@ -1014,13 +1014,18 @@ function SameScrambleNav({ solve, initial }: { solve: ReconSolve; initial?: Same
     return () => { cancelled = true; };
   }, [solve.id, solve.optimalScramble, solve.wcaScramble, solve.scramble, refreshKey]);
 
-  if (matches.length === 0) return null;
+  const key = publishedReconKey(solve);
+  const peers = uniqueRecons(matches.filter(row => !key || publishedReconKey(row) !== key));
+  const additional = solve.additionalVideoUrl ?? (key ? matches
+    .filter(row => publishedReconKey(row) === key)
+    .reduce((urls, row) => combineReconVideos(urls, row.videoUrl), '') : '');
+  const videos = additional ? combineReconVideos(solve.videoUrl, additional) : solve.videoUrl;
 
-  return (
-    <div className="detail-section detail-related-recons">
+  return <>
+    {peers.length > 0 && <div className="detail-section detail-related-recons">
       <div className="detail-section-label">{tr({ zh: '同一打乱的其他复盘', en: 'Other reconstructions of this scramble' })}</div>
       <div className="detail-same-scramble">
-        {matches.map(s => {
+        {peers.map(s => {
           const time = isBldEvent(s.event) ? s.execTime : s.rawTime;
           return (
             <Link key={s.id} href={`/recon/${reconPathSeg(s)}`} prefetch={false} className="same-scramble-item">
@@ -1034,8 +1039,10 @@ function SameScrambleNav({ solve, initial }: { solve: ReconSolve; initial?: Same
           );
         })}
       </div>
-    </div>
-  );
+    </div>}
+    <StatsGrid solve={solve} />
+    {videos && <VideoSection videoUrl={videos} />}
+  </>;
 }
 
 /** Ao5 中间 3 均值:去掉最大最小(对步数=最少/最多,对 TPS=最高/最低,对称同式)后取均值。 */
