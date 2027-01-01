@@ -13,6 +13,7 @@ import AppLink from '@/components/AppLink';
 import { parseTrainingAssignmentDestination } from '@/lib/training-evidence';
 import { TIMER_OVERLAY_IDS, type TimerOverlayId, type TimerOverlayOpenChangeDetails } from '@cuberoot/timer-ui';
 import { TrainerToolbar } from '@cuberoot/timer-ui/practice/TrainerStage';
+import { TrainerSettingsScope } from '@cuberoot/timer-ui/practice/SettingsDialog';
 import PageBackLink from '@/components/PageBackLink';
 import { TIMER_TRAINING_HELP } from '@/lib/timer-training-help';
 import { resolveTrainingTarget } from '@/lib/timer-training-catalog';
@@ -96,6 +97,11 @@ export default function TimerTrainingWorkspace() {
     devicePortal,
   } : null, [inputBlocked, target, mapHref, settingsPortal, contextPortal, solutionPortal, devicePortal]);
 
+  const content = target && (
+    <div className="timer-training-workspace__content" key={target.path}>
+      <TimerTrainingContent target={target} />
+    </div>
+  );
   return (
     <main className="timer-training-workspace" data-timer-training>
       <TrainerToolbar home={<PageBackLink fallback="/" className="tb-btn shell-topbar-home" data-no-timer />}
@@ -119,9 +125,9 @@ export default function TimerTrainingWorkspace() {
       </div>}
       {host && target ? (
         <TrainingHostProvider value={host}>
-          <div className="timer-training-workspace__content" key={target.path}>
-            <TimerTrainingContent target={target} />
-          </div>
+          {target.kind === 'alg-run'
+            ? <TrainerSettingsScope key={target.params.puzzle}>{content}</TrainerSettingsScope>
+            : content}
         </TrainingHostProvider>
       ) : training === 'home' ? <TrainingResources mapHref={mapHref} /> : (
         <div className="timer-training-workspace__intro">

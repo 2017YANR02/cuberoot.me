@@ -582,11 +582,13 @@
     --practice-tap: min(44px, 8.5cqw);
     gap: 4px;
   }
-  .timer-training-workspace .timer-training-workspace__navigation > .timer-practice-control,
-  .timer-training-workspace .timer-solo-practice-selectors > .timer-practice-control {
+  .timer-training-workspace .timer-training-workspace__navigation .timer-practice-control {
     min-width: 0;
-    flex: 0 1 auto;
+    flex: none;
     justify-content: center;
+  }
+  .timer-training-workspace .timer-training-workspace__navigation[data-overflow] .timer-practice-control {
+    flex-shrink: 1;
   }
   .timer-training-workspace__navigation :is(.compact-select, .pp, .pp-trigger, .compact-select-trigger) {
     min-width: 0;
@@ -604,14 +606,14 @@
     justify-content: center;
   }
   /* The host has already inset the toolbar. Anchor to the actual tap target. */
-  .trainer-more {
+  [data-overflow] > .trainer-more {
     display: flex;
     position: relative;
     flex: none;
     align-items: center;
     min-block-size: 48px;
   }
-  .trainer-more-trigger {
+  :where([data-overflow] > .trainer-more) > .trainer-more-trigger {
     display: inline-flex;
     align-items: center;
     padding: 0;
@@ -621,8 +623,8 @@
     cursor: pointer;
   }
   .trainer-more-trigger:is(:hover, :focus-visible, [aria-expanded=true]) { color: var(--accent); }
-  .trainer-more-panel { display: none; }
-  .trainer-more-panel[data-open] {
+  [data-overflow] > .trainer-more > .trainer-more-panel { display: none; }
+  [data-overflow] > .trainer-more > .trainer-more-panel[data-open] {
     /* anchored-panel: clamped (toolbar width and remaining viewport height). */
     position: absolute;
     inset-inline-end: 0;

@@ -23,6 +23,7 @@ import { StandardTrainer, type CaseDetailsProps, type UseTrainerCubeOpts, type P
 import TrainerSetClient from '@cuberoot/timer-ui/practice/TrainerSetClient';
 import RecognizeTrainer from '@cuberoot/timer-ui/practice/RecognizeTrainer';
 import { TrainerToolbar } from '@cuberoot/timer-ui/practice/TrainerStage';
+import { TrainerSettingsScope } from '@cuberoot/timer-ui/practice/SettingsDialog';
 import { findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
 import { primaryCaseName } from '@cuberoot/shared/recon/alg-case-display';
 import { virtualTrainingSessionId } from '@cuberoot/shared/timer/training-set-metadata';
@@ -297,7 +298,12 @@ export default function InstalledPractice(props: Props) {
     bindPractice(owner, token ?? '');
     setReady(true);
   }, [owner, token, language]);
-  return ready ? <ScreenContent {...props} /> : null;
+  if (!ready) return null;
+  const { route, target } = props.destination;
+  const screen = <ScreenContent key={route} {...props} />;
+  return target?.kind === 'alg-run'
+    ? <TrainerSettingsScope key={target.params.puzzle}>{screen}</TrainerSettingsScope>
+    : screen;
 }
 
 function PracticePdf({ options, title }: React.ComponentProps<NonNullable<React.ComponentProps<typeof StandardTrainer>['PdfButton']>>) {

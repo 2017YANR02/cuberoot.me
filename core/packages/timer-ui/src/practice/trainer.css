@@ -387,7 +387,7 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
 }
 .trainer-split-shared {
   display: grid;
-  grid-template-columns: max-content minmax(180px, 520px) max-content;
+  grid-template-columns: max-content minmax(180px, 520px);
   align-items: center;
   justify-content: center;
   gap: 18px;
@@ -427,7 +427,6 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
-.trainer-split-exit,
 .trainer-split-retry {
   display: inline-flex;
   align-items: center;
@@ -441,7 +440,6 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   font-size: 0.78rem;
   cursor: pointer;
 }
-.trainer-split-exit:hover,
 .trainer-split-retry:hover { color: var(--foreground); }
 .trainer-split-lanes {
   flex: 1;
@@ -473,7 +471,7 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   cursor: pointer;
 }
 .trainer-split-hit:disabled { cursor: default; }
-/* 整半屏都落到背后的原生 button；标记与失败重试仍保留自己的独立点击目标。 */
+/* 空白区域由背后的原生按钮接收点击，标记和重试保留各自的点击目标。 */
 .trainer-split-lane > :not(.trainer-split-hit) {
   position: relative;
   z-index: 1;
@@ -481,6 +479,21 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
 }
 .trainer-split-lane .trainer-mark-btn,
 .trainer-split-lane .trainer-split-retry { pointer-events: auto; }
+@media (hover: hover) and (pointer: fine) {
+  /* 只让当前题接收悬停，给鼠标从公式移向星标留一点余量。 */
+  .trainer-split-case {
+    pointer-events: auto;
+    cursor: pointer;
+    align-self: center;
+    width: fit-content;
+    max-width: 100%;
+    margin-block: -6px;
+    padding-block: 6px;
+  }
+  .trainer-split-case:not(:hover) .trainer-mark-btn:not(:focus-visible) {
+    opacity: 0;
+  }
+}
 .trainer-split-lane-head {
   display: flex;
   align-items: baseline;
@@ -509,10 +522,6 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   display: flex;
   flex-direction: column;
   justify-content: center;
-}
-.trainer-split-case-list:not(.is-multi) .trainer-split-case {
-  flex: 1;
-  min-height: 260px;
 }
 .trainer-split-case-list.is-multi .trainer-scramble-text { font-size: 1.15rem; }
 .trainer-split-case .trainer-scramble-text {
@@ -571,7 +580,7 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   .trainer-split-setting { display: none; }
 }
 @media (min-width: 768px) and (max-width: 980px) {
-  .trainer-split-shared { grid-template-columns: max-content minmax(120px, 1fr) max-content; }
+  .trainer-split-shared { grid-template-columns: max-content minmax(120px, 1fr); }
   .trainer-split-lane { padding-inline: clamp(14px, 3vw, 28px); }
   .trainer-split-case .trainer-scramble-text { font-size: 1.3rem; }
 }
@@ -680,13 +689,32 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   flex-wrap: wrap;
   gap: 10px;
 }
+.trainer-mode-row { align-self: stretch; }
+.trainer-draw-mode {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.trainer-draw-mode > .segment-viewport { justify-self: end; }
+.trainer-draw-mode:disabled .segment-viewport { opacity: 1; }
+.trainer-draw-mode > .trainer-opts-hint { grid-column: 1 / -1; }
+/* 概率说明与逐个模式的轮末开关占同一行，切换时保持上方胶囊的位置。 */
+.trainer-draw-mode + .trainer-draw-mode > .trainer-opts-hint {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  margin-top: 0;
+}
 .trainer-draw-control { display: inline-flex; align-items: center; min-width: 0; gap: 2px; }
+.trainer-mode-row > .trainer-draw-control { width: 100%; gap: 10px; }
 .trainer-draw-control .bool-toggle { display: contents; }
 .trainer-draw-control [role="switch"] { order: 1; margin-inline-start: auto; }
 .trainer-draw-control .bool-toggle-label { min-width: 0; }
 .trainer-opts-row.trainer-opts-toggles {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-self: stretch;
 }
 .trainer-opts-toggles > .bool-toggle {
@@ -1146,6 +1174,10 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   font-size: 12px;
   font-family: var(--font-mono);
   text-transform: uppercase;
+}
+/* Keep the field at iOS's focus size before the keyboard opens, even on wide touch screens. */
+@media (any-pointer: coarse) {
+  .trainer-coop-code { font-size: 16px; }
 }
 /* 「第 3 / 494 轮」—— 分轮次的范围(LSLL 已收录)贴在本轮进度前面 */
 .trainer-recap-round {

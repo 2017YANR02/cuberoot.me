@@ -122,13 +122,15 @@ it.each([
     }
 
     const more = toolbar.locator('.trainer-more-trigger');
-    await more.click();
-    await expect.poll(() => toolbar.locator('.trainer-more-panel').isVisible()).toBe(true);
+    if (width === 402) expect(await more.isVisible()).toBe(false);
+    if (await more.isVisible()) await more.click();
+    await toolbar.locator('.trainer-opts-gear').waitFor();
     const issues = await toolbar.evaluate(bar => {
       const selectors = [
         '.shell-topbar-home', '.shell-device-center-trigger', '.pp-trigger', '.timer-practice-control--method .pp-trigger',
-        '.trainer-more-trigger', '.trainer-progress-ring', '.trainer-opts-gear',
+        '.trainer-progress-ring', '.trainer-opts-gear',
       ];
+      if (bar.querySelector('.trainer-more-trigger[aria-expanded=true]')) selectors.push('.trainer-more-trigger');
       const controls = [...bar.querySelectorAll<HTMLElement>(selectors.join(','))];
       const problems: string[] = [];
       for (const selector of selectors) {
@@ -137,12 +139,12 @@ it.each([
       const row = bar.getBoundingClientRect();
       const panel = bar.querySelector('.trainer-more-panel')!.getBoundingClientRect();
       const trigger = bar.querySelector('.trainer-more-trigger')!.getBoundingClientRect();
-      if (Math.abs(panel.right - trigger.right) > 1) problems.push('overflow menu detached from trigger');
-      if (panel.top < row.bottom || panel.bottom > innerHeight) problems.push('overflow menu out of bounds');
+      if (trigger.width && Math.abs(panel.right - trigger.right) > 1) problems.push('overflow menu detached from trigger');
+      if (trigger.width && (panel.top < row.bottom || panel.bottom > innerHeight)) problems.push('overflow menu out of bounds');
       const rects = controls.map(el => el.getBoundingClientRect());
       controls.forEach((el, index) => {
         const r = rects[index];
-        const bounds = el.closest('.trainer-more-panel') ? panel : row;
+        const bounds = trigger.width && el.closest('.trainer-more-panel') ? panel : row;
         if (bounds === row && Math.abs((r.top + r.bottom - row.top - row.bottom) / 2) > 1) {
           problems.push('misaligned control: ' + el.className);
         }
@@ -176,7 +178,7 @@ it.each([
     await settings.getByRole('button', { name: editLabel }).tap();
     await frame.locator('.solo-layout-done').waitFor();
     expect(await settings.isVisible()).toBe(false);
-    expect(await toolbar.locator('.trainer-more-panel').isVisible()).toBe(false);
+    expect(await more.getAttribute('aria-expanded')).toBe('false');
     await frame.locator('.solo-layout-done').tap();
     expect(await progress.getAttribute('aria-label')).toBe(beforeEditing);
     const barTop = (await page.locator('nav').boundingBox())!.y;

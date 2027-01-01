@@ -636,6 +636,21 @@ export const trainerPool = (selected: string[], scope: string[] | null): string[
   return selected.filter(k => allow.has(k));
 };
 
+/** 普通训练和分屏使用相同的有放回抽取规则。真实概率按 AUF 轨道大小加权。 */
+export function createTrainerDraw(pool: string[], cases: AlgCase[], probability: TrainerProbMode) {
+  if (probability === 'uniform') return () => pool[Math.floor(Math.random() * pool.length)];
+  let total = 0;
+  const cumulative = pool.map(key => {
+    const c = findCaseByKey(cases, key);
+    total += c ? caseOrbit(c) ?? 16 : 16;
+    return total;
+  });
+  return () => {
+    const target = Math.random() * total;
+    return pool[cumulative.findIndex(limit => target < limit)];
+  };
+}
+
 const EMPTY_HIST: ScrambleHist<TrainerHistEntry> = { list: [], idx: -1 };
 
 function doublePllSelection(st: Pick<TrainerState, 'cases' | 'selected' | 'scope'>, enabled: boolean) {
@@ -977,30 +992,13 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         recapPos = Math.min(q.length, pos + 2);
         entryRecap = { pos: recapPos, total: q.length, count: recapPos - pos };
       }
-    } else if (st.probMode === 'real' && (!st.randomPairKeys || st.set !== 'f2l')) {
-      // 真实概率:权重 = 轨道大小(16/cn)。无 meta 的 case 当权重 16(≈无对称)。
-      const weights = pool.map(k => {
-        const c = findCaseByKey(st.cases, k);
-        return c ? (caseOrbit(c) ?? 16) : 16;
-      });
-      const totalW = weights.reduce((a, b) => a + b, 0);
-      let r = Math.random() * totalW;
-      let idx = 0;
-      for (; idx < pool.length - 1; idx++) {
-        r -= weights[idx];
-        if (r < 0) break;
-      }
-      key = pool[idx];
     } else {
-      key = pool[Math.floor(Math.random() * pool.length)];
+      const probability = st.randomPairKeys && st.set === 'f2l' ? 'uniform' : st.probMode;
+      const pick = createTrainerDraw(pool, st.cases, probability);
+      key = pick();
+      if (st.doubleZbll) bottomKey = pick();
     }
 
-    if (st.doubleZbll && !bottomKey) {
-      const weights = pool.map(k => st.probMode === 'real' ? (caseOrbit(findCaseByKey(st.cases, k)!) ?? 16) : 1);
-      let r = Math.random() * weights.reduce((a, b) => a + b, 0);
-      bottomKey = pool[pool.length - 1];
-      for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r < 0) { bottomKey = pool[i]; break; } }
-    }
     const c = sample ?? findCaseByKey(st.cases, key);
     if (!c) return null;
     const f2lFinalAdjustment = c.sticker.kind === 'f2l' ? nextF2LFinalAdjustment(st) : undefined;

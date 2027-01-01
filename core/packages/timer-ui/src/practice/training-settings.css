@@ -47,10 +47,14 @@
   align-self: stretch;
 }
 
+/* A room dialog opened from settings is portalled after the settings backdrop on document.body. */
+:root { --trainer-settings-z: 1000; }
+.settings-dialog-backdrop ~ .timer-room-overlay { z-index: calc(var(--trainer-settings-z) + 1); }
+
 .settings-dialog-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: var(--trainer-settings-z);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -84,12 +88,26 @@
   overscroll-behavior: contain;
 }
 
+.settings-dialog[data-pin-top] {
+  --dialog-available: calc(var(--dialog-visible-height, 100dvh) - 32px);
+  --dialog-offset: max(0px, (var(--dialog-available) - var(--dialog-initial-height, 100dvh)) / 2);
+  align-self: flex-start;
+  margin-block-start: calc(var(--dialog-visible-top, 0px) + var(--dialog-offset));
+}
+.settings-dialog[data-pin-top] > .settings-dialog-panel {
+  max-height: calc(var(--dialog-available) - var(--dialog-offset));
+}
+
 .settings-dialog-close {
   align-self: flex-end;
 }
 
 .settings-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
 .settings-dialog-heading h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.trainer-settings-slot { display: contents; }
+.trainer-settings-slot:not(:empty) + :is(.clear-btn, .trainer-settings-loading) { display: none; }
+.trainer-opts-panel:has(> .trainer-settings-slot:empty) { height: var(--dialog-initial-height, auto); }
+.trainer-settings-loading { margin: auto; }
 
 .training-settings-more > summary {
   cursor: pointer;

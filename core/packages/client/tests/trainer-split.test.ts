@@ -1,12 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import {
+  advanceRandomLane,
   advanceSplitLane,
+  dealRandomSplit,
   resizeSplitRound,
   splitRoundDone,
   startSplitRound,
 } from '@/lib/trainer-split';
 
 describe('single-device trainer split queue', () => {
+  it('allows repeats within and across lanes without exhausting the selected cases', () => {
+    let state = dealRandomSplit(() => 'a', 3);
+    const right = state.lanes.b;
+    expect(state.lanes.a.keys).toEqual(['a', 'a', 'a']);
+    expect(right.keys).toEqual(state.lanes.a.keys);
+    for (let i = 0; i < 4; i++) state = advanceRandomLane(state, 'a', ['b', 'a', 'b']);
+    expect(state.lanes.b).toBe(right);
+    expect(state.lanes.a.completed).toBe(12);
+    state = dealRandomSplit(() => 'b', 1, state);
+    expect(state.lanes.a.keys).toEqual(['b']);
+    expect(state.lanes.b.keys).toEqual(['a']);
+    state = advanceRandomLane(state, 'b', ['a']);
+    expect(state.lanes.b.completed).toBe(1);
+    expect(state.completed).toBe(13);
+    expect(state.total).toBeNull();
+  });
+
   it('deals distinct first cases and preserves set order in sequential mode', () => {
     const round = startSplitRound(['a', 'b', 'c', 'd'], 'seq');
     expect(round.lanes.a.keys).toEqual(['a']);

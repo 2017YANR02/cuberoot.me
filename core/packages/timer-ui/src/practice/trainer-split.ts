@@ -16,6 +16,39 @@ export interface SplitRoundState {
   batchSize: SplitBatchSize;
 }
 
+/** 随机练习没有共享队列或轮次终点。切换每屏数量时各自保留当前题和计数。 */
+export interface RandomSplitState {
+  lanes: Record<SplitLaneId, SplitLaneState>;
+  completed: number;
+  total: null;
+  batchSize: SplitBatchSize;
+}
+
+export function dealRandomSplit(draw: () => string, batchSize: SplitBatchSize, previous?: RandomSplitState): RandomSplitState {
+  function lane(id: SplitLaneId): SplitLaneState {
+    const current = previous?.lanes[id];
+    const keys = current?.keys.slice(0, batchSize) ?? [];
+    while (keys.length < batchSize) keys.push(draw());
+    return { keys, completed: current?.completed ?? 0 };
+  }
+  return {
+    lanes: { a: lane('a'), b: lane('b') },
+    completed: previous?.completed ?? 0,
+    total: null,
+    batchSize,
+  };
+}
+
+export function advanceRandomLane(state: RandomSplitState, lane: SplitLaneId, keys: string[]): RandomSplitState {
+  const { batchSize, lanes } = state;
+  if (keys.length !== batchSize) return state;
+  return {
+    ...state,
+    lanes: { ...lanes, [lane]: { keys, completed: lanes[lane].completed + batchSize } },
+    completed: state.completed + batchSize,
+  };
+}
+
 function shuffled<T>(items: T[], random: () => number): T[] {
   const out = [...items];
   for (let i = out.length - 1; i > 0; i--) {

@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
-import { RotateCcw, X } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { useReportPracticeProgress, type ReportPracticeProgress } from './PracticeProgress';
 import { CaseThumb } from './PracticeHost';
 import { Spinner } from './PracticeHost';
@@ -15,14 +15,19 @@ import {
   type TrainerScrambleOpts,
 } from './trainer-scramble';
 import {
+  advanceRandomLane,
   advanceSplitLane,
+  dealRandomSplit,
   resizeSplitRound,
   splitRoundDone,
   startSplitRound,
+  type RandomSplitState,
+  type SplitRoundState,
   type SplitBatchSize,
   type SplitLaneId,
   type SplitOrder,
 } from './trainer-split';
+import { createTrainerDraw, type TrainerProbMode } from './trainer-store';
 import { doubleZbllTrainingPair } from './double-zbll';
 import { CaseMarkBar, DoubleZbllThumb, ScrambleHeader } from './trainer-components';
 import { tr } from './messages';
@@ -150,7 +155,10 @@ function TrainerSplitLane({
                 const scramble = scrambles[index] ?? '';
                 const shownScramble = pureScramble ? purifyScramble(puzzle, scramble) : scramble;
                 return (
-                  <div className="trainer-split-case" key={caseKey(c)}>
+                  <div className="trainer-split-case" key={index + '/' + caseKey(c)}
+                    onClick={event => {
+                      if (ready && !(event.target as Element).closest('button')) onComplete();
+                    }}>
                     {showThumb && (
                       <div className="trainer-figure">
                         <CaseMarkBar k={caseKey(c)} />
@@ -184,8 +192,8 @@ function TrainerSplitLane({
 }
 
 export default function TrainerSplitScreen({
-  puzzle, set, cases, pool, order, scrambleKind, scrambleOpts, showThumb,
-  pureScramble, scrambleFont, screenSize, doubleZbll = false, resolveCase, markPassedAsMastered, onExit, onProgress,
+  puzzle, set, cases, pool, order, probability, settingsOpen, scrambleKind, scrambleOpts, showThumb,
+  pureScramble, scrambleFont, screenSize, doubleZbll = false, resolveCase, markPassedAsMastered, onProgress,
 }: {
   puzzle: AlgPuzzle;
   set: string;
@@ -193,6 +201,8 @@ export default function TrainerSplitScreen({
   doubleZbll?: boolean;
   pool: string[];
   order: SplitOrder;
+  probability: TrainerProbMode | null;
+  settingsOpen: boolean;
   scrambleKind: ScrambleKind;
   scrambleOpts: TrainerScrambleOpts;
   showThumb: boolean;
@@ -201,39 +211,47 @@ export default function TrainerSplitScreen({
   screenSize: 1 | 3;
   resolveCase: (c: AlgCase) => Promise<void>;
   markPassedAsMastered: (keys: Array<string | null | undefined>) => void;
-  onExit: () => void;
   onProgress?: ReportPracticeProgress;
 }) {
   const batchSize: SplitBatchSize = doubleZbll ? (screenSize === 3 ? 6 : 2) : screenSize;
-  const signature = `${doubleZbll}:${order}:${pool.join('\u0000')}`;
+  const draw = useMemo(() => probability && createTrainerDraw(pool, cases, probability), [pool, cases, probability]);
+  const signature = `${doubleZbll}:${draw ? 'random' : order}:${pool.join('\u0000')}`;
   const signatureRef = useRef(signature);
-  const [round, setRound] = useState(() => startSplitRound(pool, order, Math.random, 1, batchSize));
+  const start = useCallback(() => draw
+    ? dealRandomSplit(draw, batchSize)
+    : startSplitRound(pool, order, Math.random, 1, batchSize), [draw, pool, order, batchSize]);
+  const [round, setRound] = useState<SplitRoundState | RandomSplitState>(start);
   useReportPracticeProgress(onProgress, round.completed, round.total);
-  const done = splitRoundDone(round);
+  const done = round.total !== null && splitRoundDone(round);
 
-  useEffect(() => {
-    if (signatureRef.current === signature) return;
-    signatureRef.current = signature;
-    setRound(startSplitRound(pool, order, Math.random, 1, batchSize));
-  }, [signature, pool, order, batchSize]);
-
-  useEffect(() => {
-    setRound(current => resizeSplitRound(current, batchSize));
-  }, [batchSize]);
+  useLayoutEffect(() => {
+    // 关闭设置时才按最终选择重新发题，避免在弹窗背后反复移动分屏和清空进度。
+    if (settingsOpen) return;
+    if (signatureRef.current !== signature) {
+      signatureRef.current = signature;
+      setRound(start());
+    } else if (round.batchSize !== batchSize) {
+      if (round.total !== null) setRound(resizeSplitRound(round, batchSize));
+      else if (draw) setRound(dealRandomSplit(draw, batchSize, round));
+    }
+  }, [settingsOpen, signature, start, draw, batchSize, round]);
 
   const completeLane = useCallback((lane: SplitLaneId) => {
     const keys = round.lanes[lane].keys;
-    if (keys.length === 0) return;
+    if (!keys.length) return;
     markPassedAsMastered(keys);
-    setRound(current => current.lanes[lane].keys.length === keys.length
-      && current.lanes[lane].keys.every((key, index) => key === keys[index])
-      ? advanceSplitLane(current, lane)
-      : current);
-  }, [round.lanes, markPassedAsMastered]);
+    // 两边可以同时完成。只替换本侧，避免覆盖另一侧刚推进的状态。
+    const next = draw && Array.from({ length: round.batchSize }, draw);
+    setRound(current => {
+      if (current.lanes[lane].keys !== keys) return current;
+      if (current.total !== null) return advanceSplitLane(current, lane);
+      return next ? advanceRandomLane(current, lane, next) : current;
+    });
+  }, [round.lanes, round.batchSize, draw, markPassedAsMastered]);
 
   const nextRound = useCallback(() => {
-    setRound(current => startSplitRound(pool, order, Math.random, current.round + 1, batchSize));
-  }, [pool, order, batchSize]);
+    if (round.total !== null) setRound(startSplitRound(pool, order, Math.random, round.round + 1, batchSize));
+  }, [pool, order, batchSize, round]);
 
   const laneCasesA = useMemo(() => round.lanes.a.keys
       .map(key => findCaseByKey(cases, key))
@@ -246,22 +264,21 @@ export default function TrainerSplitScreen({
 
   return (
     <div className="trainer-split" data-no-timer>
-      <div className="trainer-split-shared">
-        <div>
-          <strong>{tr({ zh: `第 ${round.round} 轮`, en: `Round ${round.round}` })}</strong>
+      {round.total !== null && (
+        <div className="trainer-split-shared">
+          <div>
+            <strong>{tr({ zh: `第 ${round.round} 轮`, en: `Round ${round.round}` })}</strong>
+          </div>
+          <div className="trainer-split-meter" aria-label={tr({ zh: '分屏训练进度', en: 'Split drill progress' })}>
+            <span className="trainer-split-meter-track" aria-hidden>
+              <span style={{ width: `${round.total > 0 ? (round.completed / round.total) * 100 : 0}%` }} />
+            </span>
+            <span className="trainer-split-meter-count">
+              {round.lanes.a.completed}+{round.lanes.b.completed}={round.completed}/{round.total}
+            </span>
+          </div>
         </div>
-        <div className="trainer-split-meter" aria-label={tr({ zh: '分屏训练进度', en: 'Split drill progress' })}>
-          <span className="trainer-split-meter-track" aria-hidden>
-            <span style={{ width: `${round.total > 0 ? (round.completed / round.total) * 100 : 0}%` }} />
-          </span>
-          <span className="trainer-split-meter-count">
-            {round.lanes.a.completed}+{round.lanes.b.completed}={round.completed}/{round.total}
-          </span>
-        </div>
-        <button type="button" className="trainer-split-exit" onClick={onExit}>
-          <X size={15} /> {tr({ zh: '退出分屏', en: 'Exit split view' })}
-        </button>
-      </div>
+      )}
 
       <div className="trainer-split-lanes">
         <TrainerSplitLane

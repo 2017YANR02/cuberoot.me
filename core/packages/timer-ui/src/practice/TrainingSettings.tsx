@@ -1,10 +1,10 @@
 'use client';
 
 import { Tooltip } from '@cuberoot/timer-ui/tooltip';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings } from 'lucide-react';
-import SettingsDialog from './SettingsDialog';
+import SettingsDialog, { type TrainerSettingsHost } from './SettingsDialog';
 import BoolToggle from './BoolToggle';
 import { usePopoverPosition } from '@cuberoot/timer-ui/popover-position';
 import { usePopoverDismiss } from '@cuberoot/timer-ui/popover-dismiss';
@@ -76,6 +76,7 @@ export function SettingsPopover({
   align,
   triggerPrefix,
   triggerSuffix,
+  headerAction,
   layoutAction,
   iconSize = 18,
   open: controlledOpen,
@@ -83,6 +84,8 @@ export function SettingsPopover({
   ignoreTimer = false,
   hosted = false,
   modal = false,
+  dialogHost,
+  pinTop = false,
   children,
 }: {
   label: string;
@@ -93,6 +96,7 @@ export function SettingsPopover({
   align?: 'start' | 'end';
   triggerPrefix?: ReactNode;
   triggerSuffix?: ReactNode;
+  headerAction?: ReactNode;
   layoutAction?: TimerLayoutAction;
   iconSize?: number;
   open?: boolean;
@@ -101,6 +105,8 @@ export function SettingsPopover({
   /** Explicit opt-in: specialized trainers keep their own settings placement. */
   hosted?: boolean;
   modal?: boolean;
+  dialogHost?: TrainerSettingsHost | null;
+  pinTop?: boolean;
   children?: ReactNode;
 }) {
   const language = useLang();
@@ -119,6 +125,19 @@ export function SettingsPopover({
   const panelStyle = usePopoverPosition({ open: open && !modal, panelRef, triggerRef, align, contentKey: label });
   usePopoverDismiss(open && !modal, () => setOpen(false), rootRef, triggerRef);
   const close = useCallback(() => setOpen(false), [setOpen]);
+  const hasHeader = !!layoutAction || !!headerAction;
+  useLayoutEffect(() => {
+    // A set change removes the focused control while the outer dialog stays open.
+    const dialog = dialogHost?.body?.closest<HTMLElement>('[role="dialog"]');
+    if (open && dialog && !dialog.contains(dialog.ownerDocument.activeElement)) {
+      dialog.focus({ preventScroll: true });
+    }
+  }, [open, dialogHost?.body]);
+  const headerActions = (dismiss: () => void) => (
+    <TimerSettingsHeaderActions language={language} layoutAction={layoutAction} close={dismiss} closeImmediately={close}>
+      {headerAction}
+    </TimerSettingsHeaderActions>
+  );
 
   const popover = (
     <div
@@ -139,12 +158,14 @@ export function SettingsPopover({
         <Settings size={iconSize} aria-hidden="true" />
       </button>}</Tooltip>
       {!settingsHost && triggerSuffix}
-      {modal && open && <SettingsDialog label={label} panelClassName={panelClassName} onClose={close}
-        heading={!!layoutAction}
-        renderCloseButton={layoutAction && (dismiss => <TimerSettingsHeaderActions language={language}
-          layoutAction={layoutAction} close={dismiss} closeImmediately={close} />)}>
+      {modal && open && (dialogHost ? <>
+        {dialogHost.actions && createPortal(headerActions(dialogHost.dismiss), dialogHost.actions)}
+        {dialogHost.body && createPortal(children, dialogHost.body)}
+      </> : <SettingsDialog label={label} panelClassName={panelClassName} onClose={close}
+        heading={hasHeader} pinTop={pinTop}
+        renderCloseButton={hasHeader ? headerActions : undefined}>
         {children}
-      </SettingsDialog>}
+      </SettingsDialog>)}
       {open && !modal && (
         // Nested fixed menus portal into this unfiltered dialog boundary, so
         // outside dismissal and viewport coordinates both remain correct.

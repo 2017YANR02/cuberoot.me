@@ -105,12 +105,37 @@ export function TrainerToolbar({ home, children, run }: {
   };
 }) {
   const moreId = useId();
+  const navigation = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const more = run?.more;
+  const hasActions = !!more;
   const open = !!more?.open;
   const label = tr({ zh: '更多训练选项', en: 'More practice options' });
   usePopoverDismiss(open, () => more?.onOpenChange(false), panel, trigger);
+  useLayoutEffect(() => {
+    const row = navigation.current;
+    if (!row || !hasActions || typeof ResizeObserver === 'undefined') return;
+    // Measure the full row before folding. Measuring the shortened row would
+    // keep toggling the menu at widths where only the shortened row fits.
+    const fit = () => {
+      row.removeAttribute('data-overflow');
+      if (row.clientWidth && row.scrollWidth > row.clientWidth + 1) {
+        row.setAttribute('data-overflow', '');
+      }
+    };
+    const resize = new ResizeObserver(fit);
+    resize.observe(row);
+    // The solution, progress and settings portals can mount after the bar.
+    const content = new MutationObserver(fit);
+    content.observe(row, { childList: true, characterData: true, subtree: true });
+    fit();
+    return () => {
+      resize.disconnect();
+      content.disconnect();
+      row.removeAttribute('data-overflow');
+    };
+  }, [hasActions]);
   useLayoutEffect(() => {
     const button = trigger.current;
     const actions = panel.current;
@@ -133,7 +158,7 @@ export function TrainerToolbar({ home, children, run }: {
   }, [open, more]);
   return <div className="timer-training-workspace__toolbar" data-has-settings={run ? '' : undefined} data-no-timer>
     {home}
-    <div className="timer-training-workspace__navigation">
+    <div className="timer-training-workspace__navigation" ref={navigation}>
       {run?.solutionRef && <span className="solver-trigger-slot" ref={run.solutionRef} />}
       {run && (run.deviceRef || run.device) && <div className="timer-training-workspace__settings"
         inert={run.deviceLocked} ref={run.deviceRef}>{run.device}</div>}

@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { LayoutTemplate, X } from 'lucide-react';
 import { Tooltip } from './Tooltip';
@@ -10,8 +11,9 @@ export interface TimerLayoutAction {
   onSelect(): void;
 }
 
-export function TimerSettingsHeaderActions({ language, layoutAction, close, closeImmediately }: {
+export function TimerSettingsHeaderActions({ language, children, layoutAction, close, closeImmediately }: {
   language: 'zh' | 'en';
+  children?: ReactNode;
   layoutAction?: TimerLayoutAction;
   close(): void;
   closeImmediately(): void;
@@ -19,6 +21,7 @@ export function TimerSettingsHeaderActions({ language, layoutAction, close, clos
   const layoutLabel = language === 'zh' ? '调整布局' : 'Edit layout';
   return (
     <div className="settings-header-actions">
+      {children}
       {layoutAction && <Tooltip content={layoutLabel} placement="bottom">{tip => (
         <button {...tip} type="button" className="settings-header-button" aria-label={layoutLabel}
           disabled={layoutAction.disabled} onClick={() => {

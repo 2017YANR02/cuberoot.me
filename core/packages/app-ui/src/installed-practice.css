@@ -12,6 +12,14 @@
   flex: none;
   z-index: 2;
 }
+/* Use the clear area beside the status indicators only on an undivided display. */
+:root[data-host-top-bar]:not([data-host-pane]) .installed-practice > .timer-training-workspace__toolbar {
+  position: fixed;
+  inset: var(--host-top-bar-top) auto auto var(--host-top-bar-left);
+  width: var(--host-top-bar-width);
+  height: var(--host-top-bar-height);
+  min-block-size: 0;
+}
 .installed-practice .timer-training-workspace__toolbar :is(.shell-topbar-home, .practice-select) {
   display: inline-flex;
   align-items: center;

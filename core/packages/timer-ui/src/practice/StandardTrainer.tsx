@@ -10,7 +10,7 @@ import { useModalBackdrop, useModalDismiss } from './useModalDismiss';
 import { ClearButton } from './ClearButton';
 
 // Ported from packages/client-vite/src/pages/trainer/TrainerRunPage.tsx
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from './PracticeHost';
 import { parseAsString } from 'nuqs';
 import {
@@ -87,6 +87,7 @@ import { tr } from './messages';
 import { Spinner } from './PracticeHost';
 import { ClientLoadStatus } from './PracticeHost';
 import { SettingsPopover } from './TrainingSettings';
+import { TrainerSettingsContext } from './SettingsDialog';
 
 
 // Keep the animation clock below session, cube and history subscriptions.
@@ -362,13 +363,19 @@ export function StandardTrainer<C extends PracticeCube>({
 
   // 房间邀请码:创建/加入房间后写进 ?room=CODE,地址栏本身即分享链接;别人打开该链接
   // → session 载好后自动加入(见下方 effect)。离开房间清空。
-  const [roomParam, setRoomParam] = useQueryState('room');
+  const [queryRoom, setRoomParam] = useQueryState('room');
+  // Only a committed invite may claim cases. An optimistic removal can briefly
+  // revert while the host updates its location, even after the store has left.
+  const roomParam = trainingSearch ? trainingSearch.get('room') : queryRoom;
   const autoJoinRef = useRef<string | null>(null);
   // 邀请链接携带创建者的视图偏好:?multi=1 = 三条一屏(依赖不计时)。进房间后应用一次。
   const [multiParam] = useQueryState('multi');
   const viewApplied = useRef<string | null>(null);
   // 深链模式:进度总览页的「复习 N」直接带 ?mode=memo 进来。只应用一次,之后用户自己切不再被覆盖。
-  const [modeParam, setModeParam] = useQueryState('mode');
+  const [queryMode, setModeParam] = useQueryState('mode');
+  // 切换时 store 立即更新。只用宿主已经提交的模式做反向同步，避免 nuqs
+  // 的乐观值在路由过渡期间短暂回退，导致同一次点击反复重建题目。
+  const modeParam = trainingSearch?.get('mode') ?? queryMode;
   const [drawParam] = useQueryState('draw');
   const [caseIdsParam] = useQueryState('cases');
   const [poolParam] = useQueryState('pool');
@@ -712,10 +719,11 @@ export function StandardTrainer<C extends PracticeCube>({
   // except random single-pair F2L which always restores train mode after exiting split view.
   const hosted = !!trainingHost;
   useEffect(() => {
-    if (!sessionReady || roomParam || splitEligible) return;
+    if (!sessionReady || roomParam) return;
     if (!hosted && !randomPair) return;
     const state = useTrainerStore.getState();
     if (state.room || state.roomBusy || state.timerState !== TimerState.NOT_RUNNING) return;
+    if (splitEligible && modeParam === 'memo') return;
     const desired = randomPair || virtualScope === 'random' ? 'train' : modeParam;
     if ((desired === 'memo' || desired === 'train' || desired === 'recap') && state.mode !== desired) {
       if (desired !== 'memo') lastTrainingMode.current = desired;
@@ -863,7 +871,15 @@ export function StandardTrainer<C extends PracticeCube>({
     setWeakRound(null);
   }, [puzzle, sessionId]);
   const closeResult = useCallback(() => setResultSolve(null), []);
-  const [optsOpen, setOptsOpen] = useState(false);
+  const dialogHost = useContext(TrainerSettingsContext);
+  const [localOpen, setLocalOpen] = useState(false);
+  const optsOpen = dialogHost?.open ?? localOpen;
+  const setOptsOpen = dialogHost?.setOpen ?? setLocalOpen;
+  // A set picker or unknown set cannot mount the settings content.
+  const unavailable = mounted && (!puzzle || !meta);
+  useEffect(() => {
+    if (unavailable || sessionLoadError || !active) setOptsOpen(false);
+  }, [unavailable, sessionLoadError, active, setOptsOpen]);
   const [cubeSettingsPortal, setCubeSettingsPortal] = useState<HTMLDivElement | null>(null);
   /**
    * 有弹层盖着:计时和全局按键一律让位 —— 空格别在背后起表,←/→ 别在背后翻题。
@@ -910,9 +926,14 @@ export function StandardTrainer<C extends PracticeCube>({
   const isMemoRef = useRef(false);
   isMemoRef.current = isMemo;
   const splitActive = splitEligible && !isMemo;
+  const drawModeLabel = tr({ zh: '模式', en: 'Mode' });
+  const probabilityLabel = tr({ zh: '概率', en: 'Odds' });
+  const recapOrderLabel = tr({ zh: '顺序', en: 'Order' });
+  const drawModeLocked = !!room || timerState !== TimerState.NOT_RUNNING;
   const splitActiveRef = useRef(false);
   splitActiveRef.current = splitActive;
   const cubeSupported = !isMemo && !splitActive && puzzleHasSmartCube(puzzle);
+  const showingCubeSettings = cubeSupported && settingsCategory === 'smart-cube';
   useEffect(() => { if (!cubeSupported) setDeviceOpen(false); }, [cubeSupported]);
   const separateThumb = isMemo || multi || splitActive;
   const showStageThumb = separateThumb ? trainingThumb : settings.showCubePreview && !settings.soloLayout.hideCubePreview;
@@ -920,12 +941,8 @@ export function StandardTrainer<C extends PracticeCube>({
   // 直接打开 / 分享 ?split=1 也必须落到与手动开关相同的稳定配置，不能只靠点击事件校正。
   useEffect(() => {
     if (!splitEligible) return;
-    if (mode !== 'recap') {
-      lastTrainingMode.current = 'recap';
-      setMode('recap');
-    }
-    if (timing) setTiming(false);
-  }, [splitEligible, mode, timing, setMode, setTiming]);
+    if (mode === 'memo') setMode(lastTrainingMode.current);
+  }, [splitEligible, mode, setMode]);
 
   // ←/→ 打乱历史(同 /timer);不计时模式下空格也直接切下一个打乱。
   useEffect(() => {
@@ -1737,12 +1754,18 @@ export function StandardTrainer<C extends PracticeCube>({
           className={trainingHost ? 'trainer-opts' : 'trainer-opts trainer-opts--top'}
           triggerClassName="trainer-opts-gear"
           panelClassName="trainer-opts-panel"
+          dialogHost={dialogHost}
           modal
+          pinTop
           iconSize={22}
           open={optsOpen}
           onOpenChange={setOptsOpen}
           ignoreTimer
           hosted
+          headerAction={!showingCubeSettings && !virtual && PdfButton && !isMix && !doubleZbll && printableCases.length > 0 && (
+            <PdfButton options={buildPdfSheet()}
+              title={tr({ zh: '下载可打印的训练打乱', en: 'Download printable training scrambles' })} />
+          )}
           layoutAction={!isMemo && !splitActive && !emptySelection ? {
             disabled: timerState !== TimerState.NOT_RUNNING,
             onSelect: () => setLayoutEditing(true),
@@ -1779,7 +1802,7 @@ export function StandardTrainer<C extends PracticeCube>({
             ]}
             value={settingsCategory} onChange={setSettingsCategory}
           />}
-          {cubeSupported && settingsCategory === 'smart-cube'
+          {showingCubeSettings
             ? <div className="settings-modal trainer-cube-settings" ref={setCubeSettingsPortal} />
             : <>
               {virtual && <p className="lsll-note">{tr(virtual.note)}</p>}
@@ -1850,7 +1873,7 @@ export function StandardTrainer<C extends PracticeCube>({
                 </div>
               )}
               {doubleRestoreError && <span role="alert">{tr({ zh: '双底加载失败，请重试', en: 'Double ZBLL failed to load. Retry.' })}</span>}
-              <div className="trainer-opts-row">
+              <div className="trainer-opts-row trainer-mode-row">
                 {!trainingHost && !room && !splitActive && !doubleZbll && <select
                   className="trainer-scramble-kind trainer-mode-select"
                   value={isMemo ? 'memo' : 'train'}
@@ -1863,72 +1886,94 @@ export function StandardTrainer<C extends PracticeCube>({
                 </select>}
                 {!isMemo && (
                   <>
-                    {!virtual && !randomPair && <div className="trainer-draw-control">
-                      <select
-                        disabled={splitActive || !!room || timerState !== TimerState.NOT_RUNNING}
-                        value={String(mode === 'recap')}
-                        onChange={event => { const covered = event.currentTarget.value === 'true'; const next = covered ? 'recap' : 'train';
-                          lastTrainingMode.current = next;
-                          if (trainingHost) void setModeParam(next);
-                          setMode(next); }}
-                        aria-label={tr({ zh: '出题方式', en: 'Draw mode' })}
-                        className="native-select"
-                      >
-                        <option value="true">{tr({ zh: '覆盖', en: 'Coverage' })}</option>
-                        <option value="false">{tr({ zh: '随机', en: 'Random' })}</option>
-                      </select>
-                      {mode === 'recap' && (
-                        <Tooltip openOnClick content={tr({ zh: '每轮练完所有选定情况，每种情况只出一次。', en: 'Coverage: show every selected case once per round, then start the next round' })}>
-                          {tip => <button {...tip} type="button" className="trainer-opts-help-icon" data-no-timer
-                            aria-label={tr({ zh: '出题方式说明', en: 'About draw modes' })}><HelpCircle size={15} /></button>}
-                        </Tooltip>
-                      )}
-                    </div>}
+                    {!virtual && !randomPair && (
+                      <fieldset className="trainer-draw-mode segment-fieldset" disabled={drawModeLocked}>
+                        <span>{drawModeLabel}</span>
+                        <LiquidGlassChips<'recap' | 'train'>
+                          ariaLabel={drawModeLabel}
+                          items={[
+                            { value: 'recap', label: tr({ zh: '逐个', en: 'One by one' }) },
+                            { value: 'train', label: tr({ zh: '随机', en: 'Random' }) },
+                          ]}
+                          value={mode}
+                          onChange={next => {
+                            if (next === mode) return;
+                            lastTrainingMode.current = next;
+                            if (trainingHost) void setModeParam(next);
+                            setMode(next);
+                          }}
+                        />
+                        <div className="trainer-opts-hint" aria-live="polite">
+                          {mode === 'recap'
+                            ? tr({ zh: '每轮练完所有选定情况，每种只出一次。', en: 'Each selected case appears once per round.' })
+                            : tr({ zh: '每次随机抽取一种情况，可能重复。', en: 'Cases are drawn at random and may repeat.' })}
+                        </div>
+                      </fieldset>
+                    )}
                     {!virtual && probSupported && mode === 'train' && (
-                      <div className="trainer-opts-row">
-                        <span className="trainer-opts-label">{tr({ zh: '概率', en: 'Odds' })}</span>
-                        <select
-                          value={String(probMode === 'uniform')}
-                          onChange={event => { const v = event.currentTarget.value === 'true'; setProbMode(v ? 'uniform' : 'real'); }}
-                          aria-label={tr({ zh: '出题概率模式', en: 'Case probability mode' })}
-                          className="native-select"
-                        >
-                          <option value="true">{tr({ zh: '均等', en: 'Uniform' })}</option>
-                          <option value="false">{tr({ zh: '真实', en: 'Real' })}</option>
-                        </select>
+                      <div className="trainer-draw-mode">
+                        <span>{probabilityLabel}</span>
+                        <LiquidGlassChips<TrainerProbMode>
+                          ariaLabel={probabilityLabel}
+                          items={[
+                            { value: 'uniform', label: tr({ zh: '均等', en: 'Uniform' }) },
+                            { value: 'real', label: tr({ zh: '真实', en: 'Real' }) },
+                          ]}
+                          value={probMode}
+                          onChange={next => {
+                            if (next !== probMode) setProbMode(next);
+                          }}
+                        />
+                        <div className="trainer-opts-hint" aria-live="polite">
+                          {probMode === 'uniform'
+                            ? tr({
+                                zh: '每种情况出现的概率相同',
+                                en: 'Independent uniform draw: P(case) = 1/n',
+                              })
+                            : tr({
+                                zh: '按每种情况在随机顶层中的实际出现概率抽题',
+                                en: 'Weighted by AUF orbit size: P(case) ∝ 16/c (c = symmetry order) — its true frequency in a random last layer',
+                              })}
+                        </div>
                       </div>
                     )}
                     {mode === 'recap' && (
                       <>
-                        <select
-                          disabled={!!room}
-                          value={String(recapOrder === 'shuffle')}
-                          onChange={event => { const v = event.currentTarget.value === 'true'; setRecapOrder(v ? 'shuffle' : 'seq'); }}
-                          aria-label={tr({ zh: '出题顺序', en: 'Training order' })}
-                          className="native-select"
-                        >
-                          <option value="true">{tr({ zh: '乱序', en: 'Shuffled' })}</option>
-                          <option value="false">{tr({ zh: '顺序', en: 'In order' })}</option>
-                        </select>
-                        {!room && !roundEndPromptRequired && (
-                          <BoolToggle
-                            value={showRecapRoundEnd}
-                            onChange={setShowRecapRoundEnd}
-                            label={tr({ zh: '显示本轮结束', en: 'Show round end' })}
+                        <div className="trainer-draw-mode">
+                          <span>{recapOrderLabel}</span>
+                          <LiquidGlassChips<TrainerRecapOrder>
+                            ariaLabel={recapOrderLabel}
+                            items={[
+                              { value: 'shuffle', label: tr({ zh: '乱序', en: 'Shuffled' }), disabled: !!room },
+                              { value: 'seq', label: tr({ zh: '顺序', en: 'In order' }), disabled: !!room },
+                            ]}
+                            value={recapOrder}
+                            onChange={next => {
+                              if (next !== recapOrder) setRecapOrder(next);
+                            }}
                           />
-                        )}
-                        {/* 刷到一半想重来:清掉「7/472」这个本轮进度,重洗后从第 1 个再走一遍 */}
-                        <button
-                          type="button"
-                          className="trainer-opts-btn is-ghost"
-                          onClick={restartRecapRound}
-                          disabled={!!room}
-                          title={room
-                            ? tr({ zh: '房间轮次由全队共享,离开房间才能重开', en: 'Room rounds are shared by the team — leave the room to restart' })
-                            : tr({ zh: '清空本轮进度,重新从第 1 个开始', en: "Clear this round's progress and start over from the first case" })}
-                        >
-                          <RotateCcw size={13} /> {tr({ zh: '重置', en: 'Reset' })}
-                        </button>
+                        </div>
+                        <div className="trainer-draw-control">
+                          {!room && !roundEndPromptRequired && (
+                            <BoolToggle
+                              value={showRecapRoundEnd}
+                              onChange={setShowRecapRoundEnd}
+                              label={tr({ zh: '显示本轮结束', en: 'Show round end' })}
+                            />
+                          )}
+                          {/* 刷到一半想重来:清掉「7/472」这个本轮进度,重洗后从第 1 个再走一遍 */}
+                          <button
+                            type="button"
+                            className="trainer-opts-btn is-ghost"
+                            onClick={restartRecapRound}
+                            disabled={!!room}
+                            title={room
+                              ? tr({ zh: '房间轮次由全队共享,离开房间才能重开', en: 'Room rounds are shared by the team — leave the room to restart' })
+                              : tr({ zh: '清空本轮进度,重新从第 1 个开始', en: "Clear this round's progress and start over from the first case" })}
+                          >
+                            <RotateCcw size={13} /> {tr({ zh: '重置', en: 'Reset' })}
+                          </button>
+                        </div>
                       </>
                     )}
                   </>
@@ -2014,7 +2059,14 @@ export function StandardTrainer<C extends PracticeCube>({
                         <button
                           type="button"
                           className="trainer-opts-btn is-ghost"
-                          onClick={() => { leaveRoom(); void setRoomParam(null); autoJoinRef.current = null; viewApplied.current = null; }}
+                          onClick={() => {
+                            // The store clears synchronously, before the URL loses its invite.
+                            // Suppress a rejoin until the roomParam effect sees the removal.
+                            autoJoinRef.current = room.code;
+                            leaveRoom();
+                            void setRoomParam(null);
+                            viewApplied.current = null;
+                          }}
                         >
                           {tr({ zh: '离开', en: 'Leave' })}
                         </button>
@@ -2047,29 +2099,6 @@ export function StandardTrainer<C extends PracticeCube>({
                     )}
                   </div>
                   {roomError && <div className="trainer-opts-hint trainer-room-err">{roomError}</div>}
-                  {room && (
-                    <div className="trainer-opts-hint">
-                      {tr({
-                        zh: '每台设备领取不同的题目',
-                        en: 'Each device receives distinct cases',
-                      })}
-                    </div>
-                  )}
-                </>
-              )}
-              {!virtual && probSupported && mode === 'train' && (
-                <>
-                  <div className="trainer-opts-hint">
-                    {probMode === 'uniform'
-                      ? tr({
-                          zh: '每种情况出现的概率相同',
-                          en: 'Independent uniform draw: P(case) = 1/n',
-                        })
-                      : tr({
-                          zh: '按每种情况在随机顶层中的实际出现概率抽题',
-                          en: 'Weighted by AUF orbit size: P(case) ∝ 16/c (c = symmetry order) — its true frequency in a random last layer',
-                        })}
-                  </div>
                 </>
               )}
               {/* 朝向摆在 AUF 开关上面:它是这三个里最具体的一个(直接指着图说「就出这个方向」),
@@ -2175,8 +2204,8 @@ export function StandardTrainer<C extends PracticeCube>({
                       label={tr({ zh: '成绩计入记忆', en: 'Solves feed memory' })}
                     />
                     <Tooltip openOnClick content={tr({
-                        zh: 'DNF 记为「忘了」，其余按用时评为「犹豫」「记得」或「秒答」。每种情况到期后只计一次。',
-                        en: "A DNF counts as \"forgot\", clearly slower than your session median as \"hard\", normal as \"good\", clearly faster as \"easy\". Each case counts once per time it comes due, so ten reps in a row can't inflate the interval",
+                        zh: '用时明显高于本场中位数或被罚 +2，算不熟。DNF 算忘了。越熟练，复习间隔越长。每种情况到期后只计一次。',
+                        en: 'A solve well above your session median or a +2 means the case needs more practice. A DNF counts as forgotten. Faster solves lead to longer review intervals. Each case counts once per review cycle.',
                       })}>
                       {tip => <button {...tip} type="button" className="trainer-opts-help-icon" data-no-timer
                         aria-label={tr({ zh: '成绩计入记忆说明', en: 'About solves feeding memory' })}><HelpCircle size={15} /></button>}
@@ -2200,8 +2229,6 @@ export function StandardTrainer<C extends PracticeCube>({
                         return;
                       }
                       if (room || pool.length < (doubleZbll ? 4 : 2)) return;
-                      lastTrainingMode.current = 'recap';
-                      setMode('recap');
                       setTiming(false);
                       void setSplitParam('1');
                       setOptsOpen(false);
@@ -2218,21 +2245,9 @@ export function StandardTrainer<C extends PracticeCube>({
                     : tr({ zh: '先离开多设备房间，再开启单屏分工', en: 'Leave the multi-device room before starting a shared-screen drill' })}
                 </div>
               )}
-              {/* 合练和双底不使用单套公式集的 PDF 契约。 */}
-              {!virtual && PdfButton && !isMix && !doubleZbll && printableCases.length > 0 && (
-                <div className="trainer-opts-row">
-                  <PdfButton
-                    options={buildPdfSheet()}
-                    title={tr({ zh: '下载可打印的训练打乱', en: 'Download printable training scrambles' })}
-                  />
-                </div>
-              )}
-              {/* 不计时那句「单击 / 空格 / → 切下一个」不出:那是点哪都能试出来的事。 */}
-              {!virtual && !isMemo && timing && !devices.active && (
+              {!virtual && !isMemo && timing && !devices.active && cubeConnected && (
                 <div className="trainer-opts-help">
-                  {cubeConnected
-                    ? tr({ zh: '转动开始，完成自动停表；做错可点「放弃并下一题」或按 Esc', en: 'Turn to start; completion stops the clock. Tap Skip or press Esc if you miss' })
-                    : tr({ zh: '按住计时区，松开开始，点按停止', en: 'Hold the timer, release to start, then tap to stop' })}
+                  {tr({ zh: '转动开始，完成自动停表；做错可点「放弃并下一题」或按 Esc', en: 'Turn to start; completion stops the clock. Tap Skip or press Esc if you miss' })}
                 </div>
               )}
               {!virtual && !isMemo && <div className="trainer-opts-help trainer-keyboard-hint">
@@ -2286,12 +2301,14 @@ export function StandardTrainer<C extends PracticeCube>({
         />
       ) : splitActive ? (
         <TrainerSplitScreen
+          settingsOpen={optsOpen}
           onProgress={setSessionProgress}
           puzzle={puzzle}
           set={setSlug}
           cases={cases}
           pool={pool}
           order={recapOrder}
+          probability={mode === 'train' ? (probSupported ? probMode : 'uniform') : null}
           scrambleKind={scrambleKind}
           scrambleOpts={splitScrambleOpts}
           showThumb={showStageThumb}
@@ -2301,7 +2318,6 @@ export function StandardTrainer<C extends PracticeCube>({
           doubleZbll={doubleZbll}
           resolveCase={resolveCase}
           markPassedAsMastered={markPassedAsMastered}
-          onExit={() => { void setSplitParam(null); }}
         />
       ) : (
       <TrainerRun key={sessionId} stageRef={stageRef} pending={scramblePending && !scrambleFailed} failed={scrambleFailed} live={cubeConnected}
