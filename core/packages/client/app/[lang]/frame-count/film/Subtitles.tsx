@@ -57,7 +57,7 @@ export function Subtitles({ project, index, apply, analyze, simulate }: {
       const hit = findReconForAttempt(buildReconAttemptMap(records), row.competition, project.event, row.round, attempt);
       if (!hit) throw new Error('Missing solve');
       const solve = await getRecon(hit.id);
-      const solution = solve.solution || solve.recon;
+      const solution = solve.solution;
       if (!solution || solve.recordType === 'timing' || solve.personId !== solver.id || solve.compWcaId !== row.competition
           || solve.solveNum !== attempt || solve.event && toWcaEventId(solve.event) !== project.event
           || solve.round && !matchRoundType(solve.round, row.round)) throw new Error('Mismatched solve');

@@ -107,9 +107,7 @@ export interface ReconSolve {
   aoType?: string;
   /** AoXR 纪录标记 */
   regionalAoxrRecord?: string;
-  /** 原始 recon 文本（含统计行+打乱+解法，旧格式） */
-  recon?: string;
-  /** 纯解法文本（新格式） */
+  /** 解法步骤与行内注释，打乱和统计分别存储。 */
   solution?: string;
   /** Sanitized inline finger annotations; plain solution remains authoritative for playback. */
   solutionHtml?: string;

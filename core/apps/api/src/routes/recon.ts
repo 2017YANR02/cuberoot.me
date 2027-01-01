@@ -12,7 +12,7 @@ import path from 'node:path';
 import { getIp } from '../utils/analytics_helpers.js';
 import { query, withTransaction } from '../db/connection.js';
 import {
-  rowToJson, jsonToRow, reconOverlayKeys, validateRow, assertReconTextLengths, normalizeReconCompetitionCountry,
+  rowToJson, jsonToRow, reconOverlayKeys, validateRow, assertReconWriteText, normalizeReconCompetitionCountry,
   requireAuth, requireAdmin, optionalAuth, checkRateLimit, type WcaUser,
   visibilityDiscoverFilter, visibilityOwnerFilter,
   buildInsert, buildUpdate, buildDuplicateQuery, buildSameScrambleQuery, DUP_REASONS,
@@ -777,7 +777,7 @@ reconRoutes.post('/recon/save-edit', async (c) => {
 
   const now = Math.floor(Date.now() / 1000);
   const normalizedFields = { ...(fields ?? {}) };
-  assertReconTextLengths(normalizedFields);
+  assertReconWriteText(normalizedFields);
   const current = await query<Record<string, unknown>>('SELECT * FROM recons WHERE id = ?', [solveId]);
   if (!current.length) return c.json({ error: 'Not found' }, 404);
   normalizeReconSolutionRow(normalizedFields, current[0]);
@@ -1316,8 +1316,8 @@ reconRoutes.post('/recon', async (c) => {
   body.createdAt = Math.floor(Date.now() / 1000);
   delete body.id;
 
+  assertReconWriteText(body);
   const row = jsonToRow(body);
-  assertReconTextLengths(row);
   normalizeReconScrambleRow(row);
   normalizeReconSolutionRow(row);
   if (row.record_type === 'timing') Object.assign(row, jsonToRow(EMPTY_RECON_SOLUTION_STATS));
@@ -1385,12 +1385,12 @@ reconRoutes.put('/recon/:id', async (c) => {
     }
   }
 
-  const row = jsonToRow(body);
   // The full edit form contains the alternatives snapshot it loaded. Only the
   // dedicated locked/CAS endpoints may mutate this independently edited array.
-  delete row.alternatives;
+  delete body.alternatives;
+  assertReconWriteText(body);
+  const row = jsonToRow(body);
   delete row.id;
-  assertReconTextLengths(row);
   normalizeReconScrambleRow(row, existing[0].event);
   normalizeReconSolutionRow(row, existing[0]);
   if (Object.keys(row).length === 0) {
@@ -1541,7 +1541,7 @@ reconRoutes.post('/recon/:id/alternatives', async (c) => {
   const authUser = await requireAuth(c);
   const id = c.req.param('id');
   const body = await c.req.json<{ solution?: string; solutionHtml?: string }>();
-  assertReconTextLengths(body);
+  assertReconWriteText(body);
   const solution = normalizeReconSolution(body.solution ?? '').trim();
   let solutionHtml: string;
   try { solutionHtml = matchingAlgHtml(solution, body.solutionHtml, text => normalizeReconSolution(text).trim()); }
@@ -1586,7 +1586,7 @@ reconRoutes.put('/recon/:id/alternatives/:idx', async (c) => {
   const id = c.req.param('id');
   const idx = Number(c.req.param('idx'));
   const body = await c.req.json<{ solution?: string; solutionHtml?: string; expected?: unknown }>();
-  assertReconTextLengths(body);
+  assertReconWriteText(body);
   const solution = normalizeReconSolution(body.solution ?? '').trim();
   let solutionHtml: string;
   try { solutionHtml = matchingAlgHtml(solution, body.solutionHtml, text => normalizeReconSolution(text).trim()); }

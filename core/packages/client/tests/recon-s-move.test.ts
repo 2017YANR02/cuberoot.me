@@ -13,8 +13,10 @@ R' U R U R' U2 R U R D R' U2 R D' R' // ZBLL-U15`;
     expect(stats.stm).toBe(32);
   });
 
-  it('retains actual S turns while ignoring annotations and summary labels', () => {
-    const stats = computeAllStats("3STM/1=3TPS\nS S' S2 // ZBLS, S slice\n// S S2", 1, '3x3');
+  it('counts the first stage without an inspection line and ignores comments', () => {
+    const stats = computeAllStats("S S' S2 // W cross\n// S S2", 1, '3x3');
     expect(stats.sMove).toBe(3);
+    expect(stats.crossStm).toBe(3);
+    expect(stats.stm).toBe(3);
   });
 });

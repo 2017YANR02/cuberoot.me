@@ -22,12 +22,12 @@ const renderLastLayer = (text: string) => renderToStaticMarkup(createElement(Rec
   scramble, text, enabled: true, children: diagramAt => diagramAt(4),
 }));
 
-it.each(['25STM', '71STM, 10.14TPS'])('keeps legacy %s headers and repeated scrambles out of cross diagrams', header => {
-  const text = [header, scramble, "x' // insp", "U M' // Y cross"].join('\n');
+it('renders the cross from the scramble and the inspection exactly once', () => {
+  const text = "x' // insp\nU M' // Y cross";
   const html = renderToStaticMarkup(createElement(ReconLineDiagramProvider, {
-    scramble, text, enabled: true, children: diagramAt => diagramAt(3),
+    scramble, text, enabled: true, children: diagramAt => diagramAt(1),
   }));
-  expect(reconLineSetups(scramble, text)[3]).toBe(scramble + " x'");
+  expect(reconLineSetups(scramble, text)[1]).toBe(scramble + " x'");
   expect(html).not.toBe('');
 });
 

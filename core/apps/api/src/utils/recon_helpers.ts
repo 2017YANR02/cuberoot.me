@@ -189,7 +189,7 @@ export function validateRow(row: Record<string, unknown>, existing: Record<strin
   if (videoError) errors.push(videoError.en);
   const timingRow = { ...jsonToRow(rowToJson(existing)), ...row };
   const timingError = validateReconTiming({
-    recordType: timingRow.record_type, pickupTime: timingRow.pickup_time, putdownTime: timingRow.putdown_time, solution: timingRow.solution || timingRow.recon,
+    recordType: timingRow.record_type, pickupTime: timingRow.pickup_time, putdownTime: timingRow.putdown_time, solution: timingRow.solution,
   });
   if (timingError) errors.push(timingError.en);
 
@@ -314,7 +314,7 @@ export function validateRow(row: Record<string, unknown>, existing: Record<strin
   }
 
   // TEXT 上限 64KB
-  for (const col of ['recon', 'solution', 'solution_html', 'optimal_scramble', 'wca_scramble', 'scramble', 'caption', 'note', 'video_url']) {
+  for (const col of ['solution', 'solution_html', 'optimal_scramble', 'wca_scramble', 'scramble', 'caption', 'note', 'video_url']) {
     const v = row[col];
     if (v !== undefined && v !== null && Buffer.byteLength(String(v), 'utf8') > 65535) {
       errors.push(`${col} exceeds max size (64KB)`);
@@ -621,8 +621,26 @@ export function buildDuplicateQuery(
   return { sql, params };
 }
 
-/** Match the existing alternative-solution byte budget, before any parsing. */
-export function assertReconTextLengths(fields: Record<string, unknown>): void {
+/** Inspect the original payload before jsonToRow drops unknown fields. */
+export function assertReconWriteText(fields: Record<string, unknown>): void {
+  assertSolutionFields(fields);
+  if (fields.alternatives == null) return;
+  let alternatives = fields.alternatives;
+  if (typeof alternatives === 'string') {
+    try { alternatives = JSON.parse(alternatives); }
+    catch { throw new HTTPException(400, { message: 'Invalid alternatives' }); }
+  }
+  if (!Array.isArray(alternatives)) throw new HTTPException(400, { message: 'Invalid alternatives' });
+  for (const alt of alternatives) {
+    if (!alt || typeof alt.solution !== 'string') throw new HTTPException(400, { message: 'Invalid alternative solution' });
+    assertSolutionFields(alt);
+  }
+}
+
+function assertSolutionFields(fields: Record<string, unknown>): void {
+  if ('recon' in fields) {
+    throw new HTTPException(400, { message: 'Use solution for moves and annotations. 请把解法和注释写入 solution 字段。' });
+  }
   for (const key of ['solution', 'solutionHtml', 'solution_html', 'scramble', 'wcaScramble', 'optimalScramble', 'wca_scramble', 'optimal_scramble']) {
     const value = fields[key];
     if (typeof value === 'string' && Buffer.byteLength(value, 'utf8') > 65535) {
@@ -630,6 +648,12 @@ export function assertReconTextLengths(fields: Record<string, unknown>): void {
         message: 'Validation failed: Reconstruction text must not exceed 65,535 UTF-8 bytes. 校验失败：复盘文本不能超过 65,535 个 UTF-8 字节。',
       });
     }
+  }
+  const { solution } = fields;
+  if (solution != null && (typeof solution !== 'string' || /^[^\S\r\n]*(?:\d+[^\S\r\n]*)?[SHQ]TM\b/im.test(solution))) {
+    throw new HTTPException(400, {
+      message: 'Enter only moves and comments in solution. 解法栏只填写步骤和注释，打乱和统计请分开填写。',
+    });
   }
 }
 

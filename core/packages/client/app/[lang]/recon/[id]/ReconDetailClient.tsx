@@ -206,7 +206,7 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
   }
   if (!solve) return <div className="recon-page"><div className="recon-error">{t('recon.notFound')}</div></div>;
 
-  const solutionText = solve.solution || solve.recon || '';
+  const solutionText = solve.solution || '';
   const scramble = getReconScramble(solve);
 
   // 主选手(成绩归属)+ 共同完成者,逐个带旗帜/链接渲染
@@ -637,11 +637,11 @@ function StatsGrid({ solve }: { solve: ReconSolve }) {
   const methodOnly = hasMethodOnlyReconStats(solve.event);
   const computed = useMemo(() => {
     if (methodOnly) return null;
-    const text = solve.solution || solve.recon || '';
+    const text = solve.solution || '';
     if (!text) return null;
     const time = (isBldEvent(solve.event) ? solve.execTime : solve.rawTime) ?? 0;
     return computeAllStats(text, time, solve.event);
-  }, [methodOnly, solve.solution, solve.recon, solve.rawTime, solve.execTime, solve.event]);
+  }, [methodOnly, solve.solution, solve.rawTime, solve.execTime, solve.event]);
   const regrip = computed ? computed.regrip : solve.regrip;
   const lockup = computed ? computed.lockup : solve.lockup;
   const sMove = computed ? computed.sMove : solve.sMove;
@@ -660,7 +660,7 @@ function StatsGrid({ solve }: { solve: ReconSolve }) {
   ];
 
   const validItems = items.filter(([, v]) => v != null && v !== '' && v !== 0);
-  const timingInHeader = solve.recordType !== 'timing' && Boolean(getReconScramble(solve) || solve.solution || solve.recon);
+  const timingInHeader = solve.recordType !== 'timing' && Boolean(getReconScramble(solve) || solve.solution);
   if (!timingInHeader && solve.pickupTime != null) validItems.push(
     [tr({ zh: '起表', en: 'Pickup' }), <span title={tr({ zh: '起表到第一步', en: 'Timer start to first move' })}>{solve.pickupTime.toFixed(3)}</span>],
   );

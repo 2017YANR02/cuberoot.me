@@ -10,7 +10,7 @@ import { parseScore, type Clip, type Project } from './project';
 
 export async function filmFromRecon(solve: ReconSolve, clip: Clip, zh: boolean): Promise<Partial<Project>> {
   const event = toWcaEventId(solve.event);
-  const solution = solve.solution || solve.recon;
+  const solution = solve.solution;
   if (!filmPuzzle(event) || solve.recordType === 'timing' || !solution?.trim()) throw Error('Missing solution');
   const scramble = getReconScramble(solve);
   const { pickupTime, putdownTime } = solve;

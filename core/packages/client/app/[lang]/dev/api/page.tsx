@@ -512,7 +512,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'recon', m: 'GET', p: '/v1/recon/video/:id', g: 'public', zh: '流式读取复盘视频', en: 'Stream recon video' },
   { d: 'recon', m: 'HEAD', p: '/v1/recon/video/:id', g: 'public', zh: '检查可访问的复盘视频元数据', en: 'Read metadata for an accessible reconstruction video' },
   { d: 'recon', m: 'GET', p: '/v1/recon/method-cube-history', g: 'public', zh: '按选手和项目读取最近使用的复盘方法和魔方', en: 'List recently used reconstruction methods and cubes by solver and event' },
-  { d: 'recon', m: 'POST', p: '/v1/recon', g: 'login', zh: '新建复盘；可选 solutionHtml 保留指法记号，纯文本须与 solution 一致', en: 'Create recon; optional solutionHtml preserves annotations and must match solution text' },
+  { d: 'recon', m: 'POST', p: '/v1/recon', g: 'login', zh: '新建复盘。solution 只含步骤和注释，打乱和统计单独填写。可选的 solutionHtml 保留指法记号，纯文本须与 solution 一致。', en: 'Create a reconstruction. Put only moves and comments in solution. Supply the scramble and statistics separately. Optional solutionHtml preserves annotations and must match the solution text.' },
   { d: 'recon', m: 'PUT', p: '/v1/recon/:id', g: 'login', zh: '编辑复盘', en: 'Edit recon' },
   { d: 'recon', m: 'DELETE', p: '/v1/recon/:id', g: 'login', zh: '删除复盘', en: 'Delete recon' },
   { d: 'recon', m: 'POST', p: '/v1/recon/:id/alternatives', g: 'login', zh: '加替代解；支持 solutionHtml 指法记号', en: 'Add alternative solution, including solutionHtml annotations' },

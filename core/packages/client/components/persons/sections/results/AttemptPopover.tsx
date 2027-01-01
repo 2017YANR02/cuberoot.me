@@ -281,7 +281,7 @@ function AttemptPopoverBody({
 
   // 复盘内嵌:打乱 / 解法 / 项目(详情页同源取法),只在懒取到 reconSolve 后渲染播放器。
   const reconScramble = reconSolve ? getReconScramble(reconSolve) : '';
-  const reconSolution = reconSolve ? (reconSolve.solution || reconSolve.recon || '') : '';
+  const reconSolution = reconSolve?.solution || '';
   const reconEvent = reconSolve?.event || eventId;
   const showReconSection = hasRecon && !!reconId;
 

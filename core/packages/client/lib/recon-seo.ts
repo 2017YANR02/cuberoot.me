@@ -173,7 +173,7 @@ function reconContents(solve: ReconSolve): Bi | undefined {
     return { en: 'Pickup and putdown times for this solve.', zh: '查看本次还原的起表和拍表用时。' };
   }
   const scramble = getReconScramble(solve).trim();
-  const solution = (solve.solution || solve.recon || '').trim();
+  const solution = (solve.solution || '').trim();
   if (scramble && solution) return { en: 'See the scramble and step-by-step solution.', zh: '查看打乱和逐步解法。' };
   if (solution) return { en: 'See the step-by-step solution.', zh: '查看逐步解法。' };
   if (scramble) return { en: 'See the scramble.', zh: '查看打乱。' };

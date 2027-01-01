@@ -47,20 +47,8 @@ function startToStage(recon: string, stageName: string): string {
   if (stagePos < 0) return '';
 
   const inspPos = recon.indexOf('insp');
-  let start: number;
-  if (inspPos >= 0) {
-    start = inspPos + 4;
-  } else {
-    // NOTE: 跳过前两行（首行 STM 摘要 + 打乱）
-    const firstNl = recon.indexOf('\n');
-    if (firstNl < 0) return '';
-    const secondNl = recon.indexOf('\n', firstNl + 1);
-    if (secondNl < 0) return '';
-    start = secondNl + 1;
-  }
-  let temp = recon.substring(start, stagePos);
-  if (temp.startsWith('\n')) temp = temp.substring(1);
-  return temp;
+  const start = inspPos >= 0 && inspPos < stagePos ? recon.indexOf('\n', inspPos) + 1 : 0;
+  return recon.slice(start, stagePos);
 }
 
 /** 计算 y 旋转 + d 旋转次数（inspection 之后），先除掉 "Gd" 防误算 */
@@ -103,16 +91,9 @@ function detectCrossType(recon: string): number {
   return 0;
 }
 
-/** Slice S 步数：排除阶段注释，再扣除 STM/TPS/SPS 摘要关键字。 */
+/** Slice S 步数，排除阶段注释。 */
 function countS(recon: string): number {
-  if (!recon) return 0;
-  recon = deleteComment(recon);
-  let total = 0;
-  for (const ch of recon) if (ch === 'S') total++;
-  if (recon.includes('STM')) total -= 1;
-  if (recon.includes('TPS')) total -= 1;
-  if (recon.includes('SPS')) total -= 1;
-  return Math.max(total, 0);
+  return deleteComment(recon).match(/S/g)?.length ?? 0;
 }
 
 /** Cross 颜色：从 cross 标签前的字母提取（"// Y cross" → "Y"） */
@@ -135,35 +116,11 @@ function detectCrossColor(recon: string): string {
   return charPos < recon.length ? recon[charPos] : '';
 }
 
-/** 从首行解析 STM（"33STM /3.05=10.82TPS" → 33）；解析失败则按 token 计数兜底 */
-function parseStmFromHeader(recon: string): number | null {
-  if (!recon) return null;
-  const m = recon.match(/^\s*(\d+)STM/);
-  if (m) {
-    const v = parseInt(m[1], 10);
-    return v > 0 ? v : null;
-  }
-  return null;
-}
-
-/** Token 计数法 STM——非旋转、非注解的 token 数 */
-const ROTATIONS = new Set(['x', "x'", 'x2', 'y', "y'", 'y2', 'z', "z'", 'z2']);
-const ANNOTATIONS = new Set([
-  '[regrip]', '[lockup]', '[freePair]', '[free_pair]',
-  '[yRot]', '[y_rot]', '[sMove]', '[s_move]',
-]);
-
-function countStmFromTokens(recon: string): number {
-  return stm(recon);
-}
-
 export function computeStm(recon: string, event?: string): number {
-  const fromHeader = parseStmFromHeader(recon);
-  if (fromHeader != null) return fromHeader;
   // SQ1 记号("(a,b)/"式)不适用 3x3 字符剥离法;按"/"切片计(即求解器页的
   // "slash"度量,层转免费),对应 lib/sq1-metrics.ts 的 twist 口径。
   if (event === 'sq1') return sq1MoveCounts(recon).twist;
-  return countStmFromTokens(recon);
+  return stm(recon);
 }
 
 // FMC(最少步)的 rawTime 存的是步数而非秒数,stm/rawTime 算不出有意义的 TPS —— 直接不算。
@@ -323,7 +280,7 @@ function pllShortFrom(full: string): string {
 
 /**
  * 计算复盘的所有统计指标
- * @param solutionText 复盘文本（可含/不含 STM 摘要首行；含 inspection 注释更精确）
+ * @param solutionText 解法步骤和注释
  * @param rawTimeSec 单次成绩（秒）
  */
 export function computeAllStats(
@@ -387,7 +344,3 @@ export function buildCaption(solutionText: string, single: number, event?: strin
   }
   return [buildCaptionHeader(solutionText, single, event), ...body].join('\n');
 }
-
-// NOTE: 兼容旧用法保留 ANNOTATIONS / ROTATIONS 引用避免 unused 报错
-void ROTATIONS;
-void ANNOTATIONS;

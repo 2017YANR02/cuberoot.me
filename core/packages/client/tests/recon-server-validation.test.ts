@@ -6,7 +6,7 @@ import { workspaceFixturePath } from './workspace-fixture-path';
 type ReconUser = { wcaId: string; name?: string; isAdmin: boolean };
 type VisibilityFilter = { clause: string; params: string[] };
 type ReconHelpersModule = {
-  assertReconTextLengths: (fields: Record<string, unknown>) => void;
+  assertReconWriteText: (fields: Record<string, unknown>) => void;
   jsonToRow: (json: Record<string, unknown>) => Record<string, unknown>;
   rowToJson: (row: Record<string, unknown>) => Record<string, unknown>;
   validateRow: (row: Record<string, unknown>) => string[];
@@ -16,17 +16,33 @@ type ReconHelpersModule = {
 };
 
 const {
-  jsonToRow, rowToJson, validateRow, visibilityDiscoverFilter, visibilityOwnerFilter, ADMIN_WCA_IDS, assertReconTextLengths,
+  jsonToRow, rowToJson, validateRow, visibilityDiscoverFilter, visibilityOwnerFilter, ADMIN_WCA_IDS, assertReconWriteText,
 } = await import(pathToFileURL(
   workspaceFixturePath('@cuberoot/server', 'src', 'utils', 'recon_helpers.ts'),
 ).href) as ReconHelpersModule;
 
-describe('recon text size before normalization', () => {
+describe('recon write validation before normalization', () => {
+  it('rejects the retired combined text field before column filtering', () => {
+    expect(() => assertReconWriteText({ recon: 'R U', solution: 'R' })).toThrow('solution');
+  });
+
+  it('checks embedded alternative solutions too', () => {
+    const alternatives = [{ solution: '25STM\nR U' }];
+    expect(() => assertReconWriteText({ alternatives })).toThrow('solution');
+    expect(() => assertReconWriteText({ alternatives: JSON.stringify(alternatives) })).toThrow('solution');
+  });
+
+  it.each(['25STM', '71STM, 10.14TPS', '  26STM /3.69=7.05TPS', '12QTM /1.24=9.70QTPS', 'STM /=TPS'])(
+    'rejects a pasted summary line %s while allowing a comment', header => {
+      expect(() => assertReconWriteText({ solution: header + '\nR U\nU\' R\'' })).toThrow('solution');
+      expect(() => assertReconWriteText({ solution: 'R U // ' + header })).not.toThrow();
+    },
+  );
   it('accepts the byte boundary and rejects oversized UTF-8 input', () => {
-    expect(() => assertReconTextLengths({ solution: 'R'.repeat(65_535) })).not.toThrow();
-    expect(() => assertReconTextLengths({ solution: 'R'.repeat(65_536) })).toThrow('65,535');
-    expect(() => assertReconTextLengths({ scramble: '中'.repeat(21_846) })).toThrow('65,535');
-    expect(() => assertReconTextLengths({ wca_scramble: 'R'.repeat(65_536) })).toThrow('65,535');
+    expect(() => assertReconWriteText({ solution: 'R'.repeat(65_535) })).not.toThrow();
+    expect(() => assertReconWriteText({ solution: 'R'.repeat(65_536) })).toThrow('65,535');
+    expect(() => assertReconWriteText({ scramble: '中'.repeat(21_846) })).toThrow('65,535');
+    expect(() => assertReconWriteText({ wca_scramble: 'R'.repeat(65_536) })).toThrow('65,535');
   });
 });
 

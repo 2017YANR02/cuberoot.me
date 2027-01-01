@@ -204,7 +204,7 @@ function withInheritedRoundGroup(form: Partial<ReconSolve>, group: string | null
 }
 
 function hasDraftSolution(form: Partial<ReconSolve>) {
-  return !!(form.solution?.trim() || (form.solutionHtml && algHtmlText(form.solutionHtml).trim()) || form.recon?.trim());
+  return !!(form.solution?.trim() || (form.solutionHtml && algHtmlText(form.solutionHtml).trim()));
 }
 
 // ── Constants ──
@@ -528,7 +528,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     ? submitVideo : undefined;
   const localVideo = selectedVideo?.source === 'local' ? selectedVideo : undefined;
   const currentVideo = canReviewVideo ? selectedVideo : undefined;
-  const captionText = (form.solution || form.recon || '').trim();
+  const captionText = (form.solution || '').trim();
   const videoForSubmit = isMember && attachment && attachment.source === selectedVideo && attachment.draft === draftIdentity
     && (attachment.captionText === undefined || attachment.captionText === captionText) ? attachment.video : undefined;
   function selectAttachment(video?: SubmitVideo, text?: string) {
@@ -556,7 +556,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     return () => {
       videoContext.current = { draftOwner: '', draftIdentity: '', readOnly: true, activeVideoReview: undefined, hasSolution: false };
     };
-  }, [draftOwner, draftIdentity, readOnly, activeVideoReview, form.solution, form.solutionHtml, form.recon]);
+  }, [draftOwner, draftIdentity, readOnly, activeVideoReview, form.solution, form.solutionHtml]);
   const setField = useCallback(<K extends keyof ReconSolve>(key: K, value: ReconSolve[K]) => {
     setForm(prev => ({ ...prev, [key]: value }));
     setSubmitError(error => error?.field === key
@@ -2807,7 +2807,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                 )}
               </span>
               {readOnly ? (
-                <pre className="submit-field-textarea submit-solution-textarea submit-readonly-source" aria-label={tr({ zh: '解法原文', en: 'Solution source' })}><code>{form.solution || form.recon || ''}</code></pre>
+                <pre className="submit-field-textarea submit-solution-textarea submit-readonly-source" aria-label={tr({ zh: '解法原文', en: 'Solution source' })}><code>{form.solution || ''}</code></pre>
               ) : normalized ? (
                 <SolutionView
                   text={displaySolution}

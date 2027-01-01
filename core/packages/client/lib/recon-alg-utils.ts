@@ -1,8 +1,7 @@
 import { TOKEN_RE, findTokenPositions, type TokenPosition } from '@cuberoot/timer-ui/recon/text-tokens';
 export { findTokenPositions, type TokenPosition } from '@cuberoot/timer-ui/recon/text-tokens';
 /**
- * Alg text utilities — strip comments / zero-width chars, count expanded moves,
- * extract alg from recon-prefixed text. Ported from packages/client-vite/src/utils/recon_alg_utils.ts.
+ * Alg text utilities — strip comments / zero-width chars and count expanded moves.
  */
 import { parsePyraMoves } from '@cuberoot/shared/pyra-notation';
 import { parseSkewbAlgorithm } from '@cuberoot/shared/skewb-notation';
@@ -267,16 +266,7 @@ export function countMovesExpanded(alg: string): number {
 
 export function extractAlgFromText(text: string): string {
   if (!text) return '';
-  const lines = text.split('\n');
-  let startIdx = 0;
-  if (lines.length > 0 && /^\d+STM\s/i.test(lines[0])) {
-    startIdx = 1;
-    if (lines.length > 1 && !lines[1].includes('//')) {
-      startIdx = 2;
-    }
-  }
-  const alg = lines
-    .slice(startIdx)
+  const alg = text.split('\n')
     .map((line) => {
       const idx = line.indexOf('//');
       return (idx >= 0 ? line.substring(0, idx) : line).trim();

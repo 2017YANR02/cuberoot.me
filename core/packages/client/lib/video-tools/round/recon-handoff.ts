@@ -11,7 +11,7 @@ export function handoffReconstruction(solve: ReconSolve) {
     const { id, official, event, person, personCountry, comp, compWcaId, round, solveNum,
       rawTime, value, pickupTime, putdownTime } = solve;
     const record: ReconSolve = { id, official, event, person, personCountry, comp, compWcaId, round, solveNum,
-      rawTime, value, pickupTime, putdownTime, solution: solve.solution || solve.recon, scramble: getReconScramble(solve) };
+      rawTime, value, pickupTime, putdownTime, solution: solve.solution, scramble: getReconScramble(solve) };
     sessionStorage.setItem(key, JSON.stringify({ record, expires: Date.now() + 600_000 }));
   } catch { /* Direct links and storage-disabled browsers use the API. */ }
 }

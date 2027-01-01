@@ -57,8 +57,7 @@ CREATE TABLE recons (
   regional_average_record   VARCHAR(20),
   ao_type                   VARCHAR(50),
   regional_aoxr_record      VARCHAR(20),
-  recon           TEXT,
-  solution        TEXT,
+  solution        TEXT CONSTRAINT recons_solution_body CHECK (solution !~* '(^|[\r\n])\s*(\d+\s*)?[SHQ]TM\M'),
   solution_html   TEXT,
   optimal_scramble TEXT,
   wca_scramble    TEXT,
@@ -161,7 +160,9 @@ CREATE INDEX idx_parent ON comments(recon_id, parent_id, created_at);
 -- fields 用 JSONB 以支持 server 端 jsonb || 合并(原 MariaDB 用 JSON_MERGE_PATCH)
 CREATE TABLE edits (
   solve_id  VARCHAR(50) PRIMARY KEY,
-  fields    JSONB NOT NULL,
+  fields    JSONB NOT NULL CONSTRAINT edits_solution_body CHECK (
+    NOT (fields ? 'recon') AND (fields ->> 'solution') !~* '(^|[\r\n])\s*(\d+\s*)?[SHQ]TM\M'
+  ),
   edited_at BIGINT
 );
 

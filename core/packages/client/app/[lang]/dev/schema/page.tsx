@@ -204,7 +204,8 @@ const TABLES: Table[] = [
   ] },
 
   // ── recon & result changes ──────────────────────────────
-  { name: 'recons', domain: 'recon', origin: 'snapshot', evolved: [5, 29, 32], purpose: { zh: '复盘库:打乱 + 解法 + 视频 + 署名', en: 'Solve reconstructions: scramble + solution + video + credit' }, cols: [
+  { name: 'recons', domain: 'recon', origin: 'snapshot', evolved: [5, 29, 32, 446], purpose: { zh: '复盘库:打乱 + 解法 + 视频 + 署名', en: 'Solve reconstructions: scramble + solution + video + credit' }, cols: [
+    { name: 'solution, solution_html, optimal_scramble, wca_scramble, scramble, stm, tps' },
     { name: 'id, official, event, method, date' }, { name: 'comp, comp_wca_id, country, city, round' }, { name: 'person, person_id, co_persons', note: { zh: '合作还原署名', en: 'co-solver credit' } }, { name: 'raw_time' },
   ] },
   { name: 'recon_videos', domain: 'recon', origin: '0162', purpose: { zh: '会员上传的复盘视频服务器文件元数据', en: 'Server-file metadata for member-uploaded recon videos' }, cols: [
@@ -620,7 +621,7 @@ const TABLES: Table[] = [
   { name: 'recon_home_pins', domain: 'community', origin: '0262', purpose: { zh: '管理员设置的唯一首页置顶复盘', en: 'Single administrator-selected homepage reconstruction pin' } },
   { name: 'recon_favorites', domain: 'community', origin: '0275', purpose: { zh: '登录账号的复盘收藏，随账号或复盘删除级联清理', en: 'Account-scoped reconstruction favorites with cascading deletion' } },
   { name: 'recon_comment_votes', domain: 'community', origin: '0261', purpose: { zh: '复盘评论赞踩，每账号每条评论一票，删除评论或账号时级联清理', en: 'One vote per account per reconstruction comment, cascading on comment or account deletion' } },
-  { name: 'edits', domain: 'community', origin: 'snapshot', purpose: { zh: '编辑记录', en: 'Edit records' } },
+  { name: 'edits', domain: 'community', origin: 'snapshot', evolved: [446], purpose: { zh: '编辑记录', en: 'Edit records' } },
   { name: 'edit_history', domain: 'community', origin: 'snapshot', purpose: { zh: '编辑历史', en: 'Edit history' } },
   { name: 'wiki_terms', domain: 'community', origin: '0009', purpose: { zh: '/wiki 术语表(713 条 seed,软删审计)', en: 'Glossary terms (713 seeded, soft-delete)' } },
   { name: 'wiki_additions', domain: 'community', origin: '0009', purpose: { zh: '术语增补(他人在条目下补充)', en: 'User additions to a glossary term' } },
@@ -707,6 +708,7 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 446, slug: 'recon_solution_only', desc: { zh: '复盘解法统一存入 solution，打乱和统计单独保存。', en: 'Store moves and annotations in solution and keep scrambles and statistics separate.' } },
   { n: 445, slug: 'recon_video_runs', desc: { zh: '保留每次视频复盘的校验结果，删除源复盘时清除历史。', en: 'Keep verified video results until the source reconstruction is deleted.' } },
   { n: 444, slug: 'comp_chat', desc: { zh: '保存比赛聊天消息、引用、提及、回复和表情回应。', en: 'Store competition chat messages, result quotes, replies and reactions.' } },
   { n: 443, slug: 'app_link_return', desc: { zh: '临时保存 App 语言、返回方式和一次性回执摘要，旧版保留网页确认。', en: 'Keep the app language, return mode and a one-time receipt hash for pending links. Older apps keep browser confirmation.' } },
