@@ -42,7 +42,6 @@ import CalendarNavigation from './_components/CalendarNavigation';
 import CalendarGrid, { type GridHandle, type GridRange } from '@/components/calendar/CalendarGrid';
 import EventDialog, { type DialogDraft } from './_components/EventDialog';
 import ShareDialog from './_components/ShareDialog';
-import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import ScopePrompt from './_components/ScopePrompt';
 import Sidebar from './_components/Sidebar';
 import MobileMonthPicker from './_components/MobileMonthPicker';
@@ -172,17 +171,6 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
   const owner = user?.wcaId || (user?.uid ? `u${user.uid}` : '');
   const wca = useWcaCalendar(mounted && store.ready && store.loadedTo > 0 && me?.key === owner ? owner : '', todayKey, isZh, store.reload);
   const [shareOpen, setShareOpen] = useState(false);
-  const communityDisabled = useInstalledCommunityDisabled();
-  const currentShare = useRef(share);
-  currentShare.current = share;
-  const sharedCalendarWriteBlocked = useCallback(() => {
-    if (!installedCommunityDisabled() || !currentShare.current?.enabled) return false;
-    setToast(tr({ zh: '关闭对外展示后即可编辑。', en: 'Turn off public sharing to edit.' }));
-    return true;
-  }, []);
-  useEffect(() => {
-    if (communityDisabled) setShareOpen(false);
-  }, [communityDisabled]);
   const [saving, setSaving] = useState(false);
   const [scopeAsk, setScopeAsk] = useState<{ mode: 'edit' | 'delete'; run: (s: EditScope) => void } | null>(null);
   const [lastChange, setLastChange] = useState<{
@@ -358,7 +346,6 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
   });
 
   const doSave = useCallback(async (d: DialogDraft, scope: EditScope) => {
-    if (sharedCalendarWriteBlocked()) return;
     setSaving(true);
     try {
       if (d.id === 0) await store.addEvent(draftToPayload(d));
@@ -371,7 +358,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
       setSaving(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharedCalendarWriteBlocked]);
+  }, []);
 
   const onSave = useCallback((d: DialogDraft) => {
     const original = events.find((x) => x.id === d.id);
@@ -386,7 +373,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
   const onDelete = useCallback((d: DialogDraft) => {
     const original = events.find((x) => x.id === d.id);
     const remove = async (scope: EditScope): Promise<void> => {
-      if (moveLock.current || sharedCalendarWriteBlocked()) return;
+      if (moveLock.current) return;
       moveLock.current = true;
       setSaving(true);
       try {
@@ -406,11 +393,11 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
     }
     void remove('all');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, sharedCalendarWriteBlocked]);
+  }, [events]);
 
   /** 拖拽 / 缩放落地。重复事件先问作用域,取消就把块弹回原位。 */
   const applyMove = useCallback(async (mv: PendingMove, scope: EditScope) => {
-    if (moveLock.current || sharedCalendarWriteBlocked()) { mv.revert(); return; }
+    if (moveLock.current) { mv.revert(); return; }
     const e = events.find((x) => x.id === mv.id);
     if (!e) return;
     // 全天块的落点由显示时区给出,但事件的「整日」锚在它自己的时区上,换算回去再存。
@@ -438,10 +425,10 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
       setMoving(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, displayTz, sharedCalendarWriteBlocked]);
+  }, [events, displayTz]);
 
   async function undoLastChange() {
-    if (!lastChange || moveLock.current || !isCurrentOwner() || sharedCalendarWriteBlocked()) return;
+    if (!lastChange || moveLock.current || !isCurrentOwner()) return;
     moveLock.current = true;
     setMoving(true);
     try {
@@ -491,7 +478,6 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
   const [backupReview, setBackupReview] = useState<{ file: File; review: GoogleImportReview } | null>(null);
   useEffect(() => { setBackupReview(null); }, [settingsOpen, user?.uid]);
   const onImportFile = useCallback(async (file: File, confirmed = false) => {
-    if (sharedCalendarWriteBlocked()) return;
     setImporting({ done: 0, total: 0 });
     try {
       if (!confirmed) {
@@ -537,7 +523,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
       setImporting(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultCalendarId, displayTz, calendars, sharedCalendarWriteBlocked, isCurrentOwner]);
+  }, [defaultCalendarId, displayTz, calendars, isCurrentOwner]);
 
   // 撤销一次导入。整批走服务端一条 DELETE —— 几千条事件靠前端逐条删既慢又会半途而废。
   const onUndoImport = useCallback(async (im: CalendarImport) => {
@@ -746,22 +732,16 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
         >
           <Settings size={17} aria-hidden />
         </button>
-        {!communityDisabled && <button
+        <button
           type="button"
           className="cal-icon-btn"
           aria-label={tr({ zh: '对外展示', en: 'Share' })}
           onClick={() => setShareOpen(true)}
         >
           <ExternalLink size={17} aria-hidden />
-        </button>}
+        </button>
       </div>
 
-      {communityDisabled && share?.enabled && <div role="status">
-        <p>{tr({ zh: '关闭对外展示后即可编辑。', en: 'Turn off public sharing to edit.' })}</p>
-        <button type="button" className="cal-btn" onClick={() => {
-          void store.updateShare({ enabled: false }).catch((error: unknown) => setToast(userErrorMessage(error)));
-        }}>{tr({ zh: '关闭对外展示', en: 'Turn off public sharing' })}</button>
-      </div>}
       {settingsSection && (
         <CalendarSettings
           section={settingsSection}
@@ -888,7 +868,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
           </div>}
           mobileFooter={<div className="cal-mobile-sidebar-foot">
             <button type="button" className="cal-mobile-footer-action" onClick={() => { setSidebarOpen(false); setPickerMonth(null); void setSettingsSection('general'); }}><Settings size={22} aria-hidden />{tr({ zh: '设置', en: 'Settings' })}</button>
-            {!communityDisabled && <button type="button" className="cal-mobile-footer-action" onClick={() => { setSidebarOpen(false); setShareOpen(true); }}><Share2 size={22} aria-hidden />{tr({ zh: '对外展示', en: 'Share' })}</button>}
+            <button type="button" className="cal-mobile-footer-action" onClick={() => { setSidebarOpen(false); setShareOpen(true); }}><Share2 size={22} aria-hidden />{tr({ zh: '对外展示', en: 'Share' })}</button>
           </div>}
           calendars={calendars}
           hidden={hidden}
@@ -901,11 +881,11 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
           onCreate={() => { openCreateNow(); if (isMobile) setSidebarOpen(false); }}
           onPickDate={(ms) => { gotoDate(ms); if (isMobile) setSidebarOpen(false); }}
           onToggle={store.toggleHidden}
-          onAdd={() => { if (!sharedCalendarWriteBlocked()) void store.addCalendar({
+          onAdd={() => { void store.addCalendar({
             name: tr({ zh: '新日历', en: 'New calendar' }), color: 'flamingo', tz: displayTz,
           }).catch((e: unknown) => setToast(userErrorMessage(e))); }}
-          onRename={(id, name) => { if (!sharedCalendarWriteBlocked()) void store.patchCalendar(id, { name }).catch((e: unknown) => setToast(userErrorMessage(e))); }}
-          onRecolor={(id, color) => { if (!sharedCalendarWriteBlocked()) void store.patchCalendar(id, { color }).catch((e: unknown) => setToast(userErrorMessage(e))); }}
+          onRename={(id, name) => { void store.patchCalendar(id, { name }).catch((e: unknown) => setToast(userErrorMessage(e))); }}
+          onRecolor={(id, color) => { void store.patchCalendar(id, { color }).catch((e: unknown) => setToast(userErrorMessage(e))); }}
           onRemove={(id) => void store.removeCalendar(id).catch((e: unknown) => setToast(userErrorMessage(e)))}
           onOpenInvite={openSavedEvent}
         />
@@ -1021,13 +1001,13 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
         />
       )}
 
-      {!communityDisabled && shareOpen && share && (
+      {shareOpen && share && (
         <ShareDialog
           share={share}
           calendars={calendars}
           lang={lang}
-          onSave={async (patch) => { if (!installedCommunityDisabled()) await store.updateShare(patch); }}
-          onRotate={async () => { if (!installedCommunityDisabled()) await store.rotateShare(); }}
+          onSave={async (patch) => { await store.updateShare(patch); }}
+          onRotate={async () => { await store.rotateShare(); }}
           onClose={() => setShareOpen(false)}
         />
       )}
