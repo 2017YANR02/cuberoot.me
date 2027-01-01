@@ -258,18 +258,27 @@ describe('installed App GAN lifecycle integration', () => {
     await act(async () => document.querySelector<HTMLButtonElement>('.timer-replay-import button[type=submit]')!.click());
     await act(async () => vi.dynamicImportSettled());
     await vi.waitFor(async () => { await settle(); expect(document.querySelector('.reconstruct-modal')).toBeTruthy(); });
-    // The report shell can open before the first analysis finishes on a cold runner.
-    if (event === '333') await act(async () => { await analysis; });
+    if (event === '333') {
+      // The notation and its feedback buttons are inside a second lazy boundary
+      // (InstalledReconLineDiagrams) which only loads after analysis publishes.
+      await act(async () => { await analysis; });
+      await act(async () => vi.dynamicImportSettled());
+    }
     const use = [...document.querySelectorAll<HTMLButtonElement>('.reconstruct-modal button')].find(el => el.textContent?.includes('Use this scramble'));
     if (event === '222') { expect(use).toBeUndefined(); return; }
-    await vi.waitFor(async () => { await settle(); expect(document.querySelector('.reconstruct-modal .rc-feedback-btn')).toBeTruthy(); });
-    await act(async () => document.querySelector<HTMLButtonElement>('.reconstruct-modal .rc-feedback-btn')!.click());
+    const feedback = await vi.waitFor(async () => {
+      await settle();
+      const button = document.querySelector<HTMLButtonElement>('.reconstruct-modal .rc-feedback-btn');
+      expect(button).toBeTruthy();
+      return button!;
+    }, { timeout: 5_000 });
+    await act(async () => feedback.click());
     await settle();
     expect(activeTimerSolves(memory.data as TimerStoreData, event)[0].reconOk).toBe(true);
     await act(async () => use!.click());
     expect(document.querySelector('.reconstruct-modal')).toBeNull();
     expect(container.querySelector('.scramble-moves')?.textContent).toContain('U R');
-  });
+  }, 15_000);
 
   it('restores Ivy notation from a web backup and switches it without changing the seed sequence', async () => {
     await act(async () => root.unmount());
