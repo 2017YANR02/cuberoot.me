@@ -612,7 +612,15 @@ export class HarmonyBridge {
     const decoded = JSON.parse(json) as Object;
     if (!Array.isArray(decoded)) throw new Error('Invalid scan filters');
     const prefixes = decoded as string[];
-    const allowed: string[] = ['GAN', 'Gan', 'gan', 'QY-Timer', 'QY-Adapter', 'MG', 'AiCube', 'Gi', 'WCU_MY3', 'QY-QYSC', 'XMD-TornadoV4-i', 'Mi Smart Magic Cube', 'Hi-', 'GoCube', 'Rubik', 'MHC', 'MoYu', 'MY-'];
+    const allowed: string[] = [
+      'GAN', 'MG', 'AiCube', 'Gi', 'WCU_MY3', 'QY-QYSC',
+      'XMD-TornadoV4-i', 'Mi Smart Magic Cube', 'Hi-', 'GoCube', 'Rubik', 'MHC',
+      'MoYu', 'MY-', 'GANST', 'GANTIMER', 'GANSMARTTIMER', 'GANSMART-TIMER',
+      'GANSMART TIMER', 'GANSMART_TIMER', 'GAN-ST', 'GAN-TIMER', 'GAN-SMARTTIMER', 'GAN-SMART-TIMER',
+      'GAN-SMART TIMER', 'GAN-SMART_TIMER', 'GAN ST', 'GAN TIMER', 'GAN SMARTTIMER', 'GAN SMART-TIMER',
+      'GAN SMART TIMER', 'GAN SMART_TIMER', 'GAN_ST', 'GAN_TIMER', 'GAN_SMARTTIMER', 'GAN_SMART-TIMER',
+      'GAN_SMART TIMER', 'GAN_SMART_TIMER', 'QY-Timer', 'QY-Adapter',
+    ];
     if (prefixes.some((prefix: string): boolean => !allowed.includes(prefix))) throw new Error('Unsupported device prefix');
     return prefixes;
   }
