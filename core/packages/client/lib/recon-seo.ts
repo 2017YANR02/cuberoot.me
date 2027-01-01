@@ -113,10 +113,14 @@ export async function fetchReconForSeo(id: string): Promise<ReconSolve | 'privat
   }
 }
 
+// Only the fields used to render a link belong in the cached HTML/RSC payload.
+export type SameScrambleLink = Pick<ReconSolve,
+  'id' | 'official' | 'person' | 'personId' | 'event' | 'comp' | 'compWcaId' | 'round' | 'rawTime' | 'execTime'>;
+
 /** Server-side fetch of the "same scramble" matches for a recon, so the detail
  *  page can SSR them into the initial HTML (instant paint, no post-mount full
  *  /list download). Returns [] on any failure. */
-export async function fetchSameScrambleForSeo(id: string): Promise<ReconSolve[]> {
+export async function fetchSameScrambleForSeo(id: string): Promise<SameScrambleLink[]> {
   try {
     const res = await fetch(apiUrl(`/v1/recon/${encodeURIComponent(id)}/same-scramble?v=3`), {
       headers: SITE_READER_HEADERS,
@@ -124,7 +128,9 @@ export async function fetchSameScrambleForSeo(id: string): Promise<ReconSolve[]>
     });
     if (!res.ok) return [];
     const data = (await res.json()) as ReconSolve[];
-    return Array.isArray(data) ? data : [];
+    if (!Array.isArray(data)) return [];
+    return data.map(({ id, official, person, personId, event, comp, compWcaId, round, rawTime, execTime }) =>
+      ({ id, official, person, personId, event, comp, compWcaId, round, rawTime, execTime }));
   } catch {
     return [];
   }
@@ -139,9 +145,11 @@ export async function fetchCompNamesForSeo(): Promise<LocalizeCompOpts> {
     });
     if (!response.ok) return {};
     const names = await response.json() as Record<string, string>;
+    // Only English pages for a solve stored with a Chinese name need this index.
+    let reverse: LocalizeCompOpts['resolveNameEnFromZh'];
     return {
       resolveNameZh: name => names[name] ?? '',
-      resolveNameEnFromZh: createCompNameEnResolver(names),
+      resolveNameEnFromZh: name => (reverse ??= createCompNameEnResolver(names))(name),
     };
   } catch {
     return {};

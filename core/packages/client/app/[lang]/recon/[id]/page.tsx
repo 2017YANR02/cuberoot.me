@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import JsonLd from '@/components/JsonLd';
 import ReconDetailClient from './ReconDetailClient';
@@ -17,6 +18,11 @@ export function generateStaticParams() {
   return [];
 }
 
+// Metadata and the page share decoded data only for this render. In particular
+// the reverse competition-name index should be built only once per page.
+const readSolve = cache(fetchReconForSeo);
+const readNames = cache(fetchCompNamesForSeo);
+
 // Fallback metadata when the recon can't be fetched (404 / API down).
 const FALLBACK_TITLE = { en: 'Reconstruction', zh: '复盘' };
 // Private recon — generic noindex title (content never reaches SSR).
@@ -28,7 +34,7 @@ export async function generateMetadata({ params }: {
   const { lang, id: seg } = await params;
   const id = parseReconId(seg);
   const isZh = isZhLang(lang);
-  const solve = await fetchReconForSeo(id);
+  const solve = await readSolve(id);
 
   // 私享:通用标题 + 完全 noindex(内容永不进 SSR HTML)。
   if (solve === 'private') {
@@ -49,7 +55,7 @@ export async function generateMetadata({ params }: {
   // Canonical points at the keyword-rich slugged URL (consolidates bare-id and
   // any slug variant onto one canonical — Phase 1's consolidation mechanism).
   const canonical = reconCanonical(id, lang, reconPathSeg(solve));
-  const names = await fetchCompNamesForSeo();
+  const names = solve.comp ? await readNames() : undefined;
   const title = buildReconTitle(solve, isZh, names);
   const description = buildReconDescription(solve, isZh, names);
   const share = { title: `CubeRoot — ${title}`, description, images: ['/icons/CubeRoot.png?v=r21'] };
@@ -75,7 +81,7 @@ export default async function Page({ params }: {
 }) {
   const { lang, id: seg } = await params;
   const id = parseReconId(seg);
-  const solve = await fetchReconForSeo(id);
+  const solve = await readSolve(id);
 
   // 私享:SSR(无 token)拿不到内容,渲染无 initialSolve 的客户端岛 —— 它挂载时用查看者
   // 自己的 token 重新拉 /recon/:id,添加者本人拿得到并渲染,其余人看到「私享」提示。
@@ -87,9 +93,10 @@ export default async function Page({ params }: {
 
   // SSR the "same scramble" matches so they're in the initial HTML (instant
   // paint); the client island still refreshes them in the background.
-  const sameScramble = await fetchSameScrambleForSeo(id);
-
-  const names = await fetchCompNamesForSeo();
+  const [sameScramble, names] = await Promise.all([
+    fetchSameScrambleForSeo(id),
+    solve.comp && solve.videoUrl ? readNames() : undefined,
+  ]);
   const videoJsonLd = buildVideoJsonLd(solve, lang, names);
 
   return (

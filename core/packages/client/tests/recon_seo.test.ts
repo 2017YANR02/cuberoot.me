@@ -1,7 +1,20 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
-  buildReconDescription, parseReconId, reconSlug, reconPathSeg, reconCanonical,
+  buildReconDescription, fetchSameScrambleForSeo, parseReconId, reconSlug, reconPathSeg, reconCanonical,
 } from '@/lib/recon-seo';
+
+it('keeps the same link and blind execution time without serializing unrelated fields', async () => {
+  const row = { id: 27, official: 'wca', person: 'Test', personId: '2026TEST01', event: '3bld',
+    comp: 'Open', compWcaId: 'Open2026', round: 'f', rawTime: 25, execTime: 12.34 };
+  vi.stubGlobal('fetch', async () => Response.json([{ ...row, note: 'long note', optimalScramble: 'R U F' }]));
+  try {
+    const [link] = await fetchSameScrambleForSeo('26');
+    expect(link).toEqual(row);
+    expect(reconPathSeg(link)).toBe(reconPathSeg(row));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 it.each([
   ['Roux', '桥式', 'Roux'],
