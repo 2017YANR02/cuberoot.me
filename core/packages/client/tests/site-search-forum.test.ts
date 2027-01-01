@@ -116,12 +116,14 @@ it('includes official translations and discards late replies after clearing the 
   await render('WIC'); await advance();
   expect(latest.translationSearchPending).toBe(true);
   const call = fetcher.mock.calls.find(([url]) => String(url).includes('/wca/translations?'))!;
+  const beforeTranslation = latest.totalCount;
+  expect(latest.forumTotal).toBe(15);
   expect(String(call[0])).toContain('q=WIC&limit=3&v=1');
   expect(call[1]?.credentials).toBe('omit');
   await act(async () => resolveOld(Response.json({ ready: true, stale: true, results: [{ matches: [translated] }] })));
   expect(latest.translationMatches).toEqual([translated]);
   expect(latest.translationStale).toBe(true);
-  expect(latest.totalCount).toBe(16);
+  expect(latest.totalCount).toBe(beforeTranslation + 1);
   await render('WCAT'); await advance();
   await render('');
   await act(async () => resolveOld(Response.json({ ready: true, results: [{ matches: [translated] }] })));

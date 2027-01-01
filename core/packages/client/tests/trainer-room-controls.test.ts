@@ -104,7 +104,10 @@ const cases: AlgCase[] = [{
 let container: HTMLDivElement;
 let root: Root;
 let originalKeyboardActions: Pick<ReturnType<typeof useTrainerStore.getState>, 'getTimerReady' | 'nextScramble'>;
-const onUrlUpdate = vi.fn();
+// The trainer reads committed invites from Next navigation alongside nuqs.
+const onUrlUpdate = vi.fn(({ searchParams }: { searchParams: URLSearchParams }) => {
+  navigation.search = searchParams.toString();
+});
 let replaceInvite: (code: string | null) => Promise<URLSearchParams>;
 let replaceInviteMulti: (code: string | null, multi: string | null) => Promise<URLSearchParams>;
 let changePractice: (mode: string, timing: string) => Promise<URLSearchParams>;
