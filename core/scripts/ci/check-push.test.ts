@@ -43,6 +43,18 @@ test('buildPushCheckPlan selects server checks and guards for API edits', () => 
   assert.deepEqual(ids, ['server-typecheck', 'client-guards', 'server-related']);
 });
 
+test('checks schema reads, Chromium layouts and patched TwistyPlayer consumers without import edges', () => {
+  const tasksFor = (file: string) => buildPushCheckPlan([file], [], {}, []).tasks;
+  const schema = tasksFor('core/apps/api/src/db/schema.pg.sql');
+  assert.ok(schema.some(task => task.args.includes('tests/chat_repository.test.ts')));
+  const layout = tasksFor('core/packages/client/components/alg-formula-row.css');
+  assert.ok(layout.some(task => task.args.includes('test:alg-layout')));
+  const patch = tasksFor('core/patches/cubing@0.63.3.patch');
+  for (const name of ['native-five-geometry', 'native-mixed-puzzles-geometry']) {
+    assert.ok(patch.some(task => task.args.includes(`tests/${name}.test.ts`)));
+  }
+});
+
 test('buildPushCheckPlan runs boundaries and knip when a new script is added', () => {
   const plan = buildPushCheckPlan(
     ['core/scripts/ci/check-push.ts'],

@@ -226,6 +226,10 @@ export function buildPushCheckPlan(
 
   if (touchesGuardsScope) {
     const contracts = options.noRelated ? [] : fileContracts(files, 'packages/client', ['tests']);
+    // Vitest cannot trace a pnpm patch into the installed TwistyPlayer module.
+    if (!options.noRelated && hasPrefix(['core/patches/cubing@'])) {
+      contracts.push('tests/native-five-geometry.test.ts', 'tests/native-mixed-puzzles-geometry.test.ts');
+    }
     const targets = [...new Set([...guardTests, ...contracts])];
     if (targets.length) tasks.push({
       id: 'client-guards',
@@ -266,6 +270,18 @@ export function buildPushCheckPlan(
   }
 
   if (!options.noRelated) {
+    if (affected(files, 'formula_layout')) {
+      tasks.push({ id: 'formula-layout', label: 'Formula and trainer layout in Chromium',
+        command: pnpm, args: ['--filter', '@cuberoot/client', 'test:alg-layout'], cwd: CORE_ROOT });
+    }
+
+    const sql = files.filter(file => file.startsWith('core/apps/api/') && file.endsWith('.sql'));
+    if (sql.length) {
+      const targets = fileContracts(sql, 'apps/api', ['tests']);
+      if (targets.length) tasks.push({ id: 'server-sql-contracts', label: 'Server SQL contracts',
+        command: pnpm, args: ['--filter', '@cuberoot/server', 'exec', 'vitest', 'run', ...targets], cwd: CORE_ROOT });
+    }
+
     const clientCodeFiles = files
       .filter(f => /^core\/packages\/(?!platform\/).*\.(?:[cm]?[jt]sx?|css)$/.test(f) && !/\.test\.tsx?$/.test(f))
       .filter(f => existsSync(resolve(REPO_ROOT, f)))
