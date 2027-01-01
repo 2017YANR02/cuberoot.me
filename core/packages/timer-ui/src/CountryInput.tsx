@@ -1,7 +1,7 @@
 'use client';
 
 // Ported from packages/client-vite/src/components/CountryInput/CountryInput.tsx.
-import { TimerMenuPresence, TimerMenuSurface, useInsideTimerMenu } from './TimerMenuSurface';
+import { TimerMenuPresence, TimerMenuSurface, useInsideTimerMenu, useTimerMenuHighlights } from './TimerMenuSurface';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Globe } from 'lucide-react';
@@ -218,6 +218,7 @@ export function CountryInput(props: CountryInputProps & { host: CountryInputHost
     );
   };
 
+  const highlight = useTimerMenuHighlights();
   const insideMenu = useInsideTimerMenu();
   const Panel = insideMenu ? TimerMenuSurface : 'div';
   return (
@@ -249,7 +250,7 @@ export function CountryInput(props: CountryInputProps & { host: CountryInputHost
         />
       )}
       <TimerMenuPresence animate={insideMenu}>{open && (matches.length > 0 || allLabel || continentGroups.length > 0) && (
-        <Panel {...(insideMenu ? { anchorRef: ref } : {})} ref={panelRef} className="country-input-popup" data-site-surface="popover" onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
+        <Panel {...(insideMenu ? { anchorRef: ref } : {})} ref={panelRef} className={highlight && !insideMenu ? 'country-input-popup timer-menu-selection' : 'country-input-popup'} data-site-surface="popover" onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
           {isMulti && selected.length > 0 && (
             <div className="country-input-chips">
               {selected.map(renderChip)}
@@ -260,6 +261,7 @@ export function CountryInput(props: CountryInputProps & { host: CountryInputHost
             return (
               <button
                 key={`continent-${continent}`}
+                aria-pressed={active}
                 type="button"
                 className={`country-input-item country-input-item--continent${active ? ' country-input-item--active' : ''}`}
                 onMouseDown={(e) => e.preventDefault()}
@@ -268,13 +270,14 @@ export function CountryInput(props: CountryInputProps & { host: CountryInputHost
                 <Globe size={14} className="country-input-continent-icon" aria-hidden />
                 <span className="country-input-name">{tr(CONTINENT_NAMES[continent])}</span>
                 <span className="country-input-count">({iso2s.length})</span>
-                {active && <span className="country-input-check" aria-hidden>✓</span>}
+                {!highlight && active && <span className="country-input-check" aria-hidden>✓</span>}
               </button>
             );
           })}
           {!isMulti && allLabel && (
             <button
               type="button"
+              aria-pressed={selected.length === 0}
               className={`country-input-item${selected.length === 0 ? ' country-input-item--active' : ''}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={handleAll}
@@ -298,6 +301,7 @@ export function CountryInput(props: CountryInputProps & { host: CountryInputHost
       <div key={iso2} className="country-pin-row">
         <button
           type="button"
+          aria-pressed={active}
           className={`country-input-item${active ? ' country-input-item--active' : ''}${viaContinent ? ' country-input-item--via-continent' : ''}`}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => handleCountryClick(iso2)}
@@ -307,7 +311,7 @@ export function CountryInput(props: CountryInputProps & { host: CountryInputHost
           {counts && counts[iso2] !== undefined && (
             <span className="country-input-count">({counts[iso2]})</span>
           )}
-          {isMulti && active && <span className={`country-input-check${viaContinent ? ' country-input-check--partial' : ''}`} aria-hidden>✓</span>}
+          {!highlight && isMulti && active && <span className={`country-input-check${viaContinent ? ' country-input-check--partial' : ''}`} aria-hidden>✓</span>}
         </button>
         {renderPin?.(iso2, countryName(iso2, isZh), pins.includes(iso2.toLowerCase()))}
       </div>

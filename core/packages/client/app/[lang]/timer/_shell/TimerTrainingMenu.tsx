@@ -1,5 +1,4 @@
 'use client';
-import { TIMER_SCRAMBLE_SOURCE_COPY } from '@cuberoot/shared/timer/wca-source-config';
 import '@/components/training-settings.css';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { DOUYIN_BASIC_TIMER_EVENTS } from '@cuberoot/shared/douyin-content';
@@ -7,11 +6,10 @@ import { DOUYIN_BASIC_TIMER_EVENTS } from '@cuberoot/shared/douyin-content';
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { afterTimerToolbarPaint, TimerSoloControls } from '@cuberoot/timer-ui/TimerSoloPage';
-import { TIMER_OVERLAY_IDS, type TimerOverlayControlProps, TimerQuickPractice, TimerPracticeMethodPicker, TimerPracticeContentPicker, TimerPuzzlePicker } from '@cuberoot/timer-ui';
+import { TIMER_OVERLAY_IDS, type TimerOverlayControlProps, type TimerPracticeMethod as PracticeMethod, type TimerPracticeSource, TimerQuickPractice, TimerPracticeMethodPicker, TimerPracticeContentPicker, TimerPuzzlePicker } from '@cuberoot/timer-ui';
 import { TIMER_EVENT_PICKER_GROUPS, timerEventIdFromSelector, type QuickCrossChange, type EventId } from '@cuberoot/shared/timer';
 import { useTimerSearchParams as useSearchParams } from '@/lib/timer-practice-url-adapter';
 import { parseAsString, useQueryStates } from 'nuqs';
-import { CompactSelect } from '@/components/CompactSelect';
 import { useTrainerSplitScreen } from '@/hooks/useTrainerSplitScreen';
 import { tr } from '@/i18n/tr';
 import { TRAINING_DIRECTORY, resolveTrainingTarget, trainingEventForTarget, trainingPuzzleForEvent } from '@/lib/timer-training-catalog';
@@ -27,10 +25,10 @@ import { virtualTrainingSessionId } from '@/lib/training-set-metadata';
 import { useSettings, updateSettings } from '../_lib/settings';
 import { saveSessionScramble, selectSessionForEvent } from '../_lib/storage/db';
 
-type PracticeMethod = 'train' | 'memo' | 'recognize';
+type SoloSource = 'manual' | 'random' | 'wca';
 
 /** One content identity, with existing timer/trainer engines as its practice methods. */
-export default function TimerTrainingMenu({ quickSlot, onOpenChange, assessment = false, assignedContent, currentEvent, disabled = false, showProject = false, onTimerEventChange, sourceControl, onAdvancedSettings, beforeSettings }: {
+export default function TimerTrainingMenu({ quickSlot, onOpenChange, assessment = false, assignedContent, currentEvent, disabled = false, showProject = false, onTimerEventChange, sourceControl, soloSource, onAdvancedSettings, beforeSettings }: {
   quickSlot?: HTMLDivElement | null;
   onOpenChange?: TimerOverlayControlProps['onOpenChange'];
   assessment?: boolean;
@@ -39,7 +37,8 @@ export default function TimerTrainingMenu({ quickSlot, onOpenChange, assessment 
   disabled?: boolean;
   showProject?: boolean;
   onTimerEventChange?: (event: EventId, quick?: QuickCrossChange) => void;
-  sourceControl?: (onSelectCases?: () => void) => ReactNode;
+  sourceControl?: ReactNode;
+  soloSource?: { value: SoloSource; realAvailable: boolean; change(source: SoloSource): void };
   onAdvancedSettings?: () => void;
   beforeSettings?: ReactNode;
 }) {
@@ -263,54 +262,31 @@ export default function TimerTrainingMenu({ quickSlot, onOpenChange, assessment 
   };
   const hasPractice = !!(content?.runPath || content?.timer);
   const contentLabel = content ? tr(content.title) : tr(target?.title ?? { zh: '请选择', en: 'Choose content' });
-  const casesLabel = method === 'memo' && ownsSession && selectedCount === 0
-    ? params.get('train.scope') ? tr({ zh: '当前分组', en: 'Current group' }) : tr({ zh: '全部情况', en: 'All cases' })
-    : linkedCaseName ? tr({ zh: `仅 ${linkedCaseName}`, en: `Only ${linkedCaseName}` }) : tr({ zh: '选定', en: 'Selected' });
+  const casesLabel = linkedCaseName ? tr({ zh: `仅 ${linkedCaseName}`, en: `Only ${linkedCaseName}` }) : undefined;
   const fullPool = isRun && (vhls || (!!content?.randomPairPath && params.get('train.randomPair') === '1')
     || (!!content?.fullPoolPath && params.get('train.pool') === 'all'));
-  const sourceItems = [
-    ...(content?.timer || content?.randomPairPath || (allowPool && content?.fullPoolPath) ? [{ value: 'random', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.randomOption) }] : []),
-    ...(content?.selectPath ? [{ value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) }] : []),
-    ...(content?.timer ? [{ value: 'manual', label: tr(TIMER_SCRAMBLE_SOURCE_COPY.manualOption) }] : []),
-  ];
-
-  const reportSource = (open: boolean) => onOpenChange?.(open, { id: TIMER_OVERLAY_IDS.scrambleSource, reason: 'trigger' });
-  const practiceSource = hasPractice && method !== 'recognize' && !(method === 'memo' && target?.kind === 'alg-select') && (
-    lsll && content?.selectPath ? <CompactSelect onOpenChange={reportSource} align="center" variant="plain" showArrow={false} dataNoTimer
-      ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)} disabled={sourceLocked}
-      label={randomLsll ? tr({zh:'随机', en:'Random'}) : rounds ? tr({zh:'分轮', en:'Rounds'}) : tr({zh:'选定', en:'Selected'})}
-      value={randomLsll ? 'random' : rounds ? 'rounds' : 'cases'}
-      items={[{ value:'random', label:tr({zh:'随机训练', en:'Random practice'}) },
-        { value:'cases', label:tr({zh:'选定情况', en:'Selected cases'}) },
-        { value:'rounds', label:tr({zh:'分轮训练', en:'Rounds'}) }]}
-      onChange={source => {
-        if (source === 'random') return startTimer(content, true, 'random');
-        const scope = source === 'rounds' ? rounds && params.get('train.scope') || 'zbls'
-          : rounds || randomLsll ? null : params.get('train.scope');
-        navigate(content.selectPath!, event, false, { 'train.mode': method === 'memo' ? 'memo' : 'recap',
-          'train.draw': null, 'train.scope': scope });
-      }} /> : method === 'memo' && content?.selectPath ? <button type="button" className="timer-practice-settings__action"
-      disabled={sourceLocked} aria-label={tr({ zh: '选择情况', en: 'Choose cases' })}
-      onClick={() => startTraining(content, method, true, true)}>
-      {tr({ zh: '选定', en: 'Cases' })}
-    </button> : <>
-      {!training && sourceControl ? sourceControl(content?.selectPath
-        ? () => startTraining(content, method, true, true) : undefined)
-        : <CompactSelect onOpenChange={reportSource} align="center" variant="plain" showArrow={false} dataNoTimer
-          disabled={sourceLocked || sourceItems.length === 0}
-          ariaLabel={tr(TIMER_SCRAMBLE_SOURCE_COPY.title)}
-          label={training && !fullPool ? casesLabel : !fullPool && settings.scrambleSource === 'manual'
-            ? tr(TIMER_SCRAMBLE_SOURCE_COPY.manual) : tr({ zh: '随机', en: 'Random' })}
-          value={fullPool ? 'random' : training ? 'cases' : settings.scrambleSource === 'manual' ? 'manual' : 'random'}
-          items={sourceItems}
-          onChange={source => {
-            if (!content) return;
-            if (source === 'random' && content.randomPairPath) navigate(content.randomPairPath, event, false);
-            else if (source === 'cases') startTraining(content, method, !fullPool, true);
-            else startTimer(content, true, source === 'manual' ? 'manual' : 'random');
-          }} />}
-    </>
-  );
+  const combined = hasPractice && !!(content?.runPath || content?.recognizePath);
+  const source = randomLsll || fullPool ? 'random' : rounds ? 'rounds' : training ? 'cases'
+    : soloSource?.value ?? (settings.scrambleSource === 'manual' ? 'manual' : 'random');
+  const choosePractice = (next: PracticeMethod, choice?: TimerPracticeSource) => {
+    if (!content || sourceLocked) return;
+    if (!choice) return chooseMethod(next);
+    if (choice === 'manual' || choice === 'random' || choice === 'wca') {
+      if (!training && soloSource && !lsll) return soloSource.change(choice);
+      if (choice === 'wca') return;
+      if (choice === 'random' && content.randomPairPath) return navigate(content.randomPairPath, event, false);
+      return startTimer(content, true, choice);
+    }
+    if (lsll && content.selectPath) {
+      const scope = choice === 'rounds' ? rounds && params.get('train.scope') || 'zbls'
+        : rounds || randomLsll ? null : params.get('train.scope');
+      return navigate(content.selectPath, event, false, { 'train.mode': next === 'memo' ? 'memo' : 'recap',
+        'train.draw': null, 'train.scope': scope });
+    }
+    // Switching methods keeps the current selection. Choosing the active source edits it.
+    if (next !== method && !fullPool) return chooseMethod(next);
+    startTraining(content, next, !fullPool, true);
+  };
 
   return <>
     {quickSlot && !assessment && createPortal(<TimerQuickPractice language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}
@@ -342,11 +318,13 @@ export default function TimerTrainingMenu({ quickSlot, onOpenChange, assessment 
         />}
       content={<TimerPracticeContentPicker onOpenChange={onOpenChange} readOnly={assessment} entries={contents} selectedId={content?.id} label={assignedContent ?? contentLabel}
         disabled={navigationDisabled} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} onSelect={chooseContent} />}
-      method={hasPractice && !fixedPracticeMethod && (content?.runPath || content?.recognizePath) && <TimerPracticeMethodPicker
+      method={combined && content && <TimerPracticeMethodPicker
         onOpenChange={open => onOpenChange?.(open, { id: TIMER_OVERLAY_IDS.practiceMethod, reason: 'trigger' })}
-        value={method} recall={!!content.runPath} recognize={!!content.recognizePath} disabled={navigationDisabled}
-        language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} onChange={chooseMethod} />}
-      source={practiceSource}
+        value={method} content={content} source={source} casesLabel={casesLabel} allowPool={allowPool}
+        realAvailable={!training && soloSource?.realAvailable}
+        recall={!fixedPracticeMethod && !!content.runPath} recognize={!fixedPracticeMethod && !!content.recognizePath}
+        disabled={sourceLocked} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} onChange={choosePractice} />}
+      source={!training && (!combined || source === 'wca') && sourceControl}
       afterSource={beforeSettings}
       settings={settingsControl}
     />

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { createTimerDatabase, type Solve } from '@cuberoot/shared/timer';
+import { createTimerDatabase, createTimerStoreSettings, decodeTimerSession, timerSessionScramble, type Solve } from '@cuberoot/shared/timer';
 import { planTimerImport, previewTimerMigration } from '@cuberoot/shared/timer/import-timer';
 import { parseCstimerExport } from '@cuberoot/shared/timer/import-cstimer';
 import { TimerRecordStore, chunkedTimerRows, indexedTimerRows, type TimerPatch } from '@cuberoot/timer-ui/timer-storage';
@@ -173,6 +173,37 @@ it('discards the undo point when a solve arrives just after the import commits',
   } finally {
     spy.mockRestore();
   }
+});
+
+it('does not invalidate another tab when decoding a session reorders event and scrambleSettings', async () => {
+  const rows = indexedTimerRows('session-order');
+  const database = createTimerDatabase(1, 's');
+  const scrambleSettings = timerSessionScramble(createTimerStoreSettings(), 'random');
+  const session = { ...database.sessions[0], event: 'f2l' as const, scrambleSettings };
+  database.sessions = [session];
+  database.dataBySession.s = { '333': [first] };
+  const writer = new TimerRecordStore(rows);
+  await writer.save({ database });
+  const revision = writer.get('revision')!;
+  const reopened = new TimerRecordStore(rows);
+  await reopened.load();
+  await reopened.save({ database: { ...database, sessions: [decodeTimerSession(session)!] } });
+  expect(reopened.get('revision')).toBe(revision);
+
+  // An older tab can still write the reordered header. The pending change
+  // must survive that conflict without ignoring changes to individual solves.
+  const header = JSON.parse(writer.get('header')!);
+  header.envelope.database.sessions = [decodeTimerSession(session)];
+  await rows.commit({ expected: revision, revision: 'legacy', put: [['header', JSON.stringify(header)]], remove: [] });
+  const next = { ...database, sessions: [{ ...session, event: 'zbll' as const,
+    scrambleSettings: { ...scrambleSettings, scrambleSource: 'manual' as const } }] };
+  await writer.save({ database: next });
+  expect((await new TimerRecordStore(rows).load())?.database).toEqual(next);
+
+  const other = new TimerRecordStore(rows);
+  await other.load();
+  await other.save({ database: { ...next, dataBySession: { s: { '333': [{ ...first, comment: 'new' }] } } } });
+  await expect(writer.save({ database })).rejects.toThrow('Concurrent timer edit');
 });
 
 it('keeps the write error when a stale tab reverts a conflicting edit to its cached value', async () => {

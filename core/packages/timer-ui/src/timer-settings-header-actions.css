@@ -1,0 +1,31 @@
+.settings-header-actions { display: flex; flex: none; align-items: center; margin: 0 -8px 0 auto; }
+.settings-header-actions .settings-header-button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.settings-header-actions .settings-header-button:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--shell-hover);
+  color: var(--foreground);
+}
+.settings-header-actions .settings-header-button:not(:disabled):active {
+  background: var(--shell-hover);
+  color: var(--foreground);
+  transform: scale(0.93);
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .settings-header-actions .settings-header-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-header-actions .settings-header-button:not(:disabled):active { transform: none; }
+}

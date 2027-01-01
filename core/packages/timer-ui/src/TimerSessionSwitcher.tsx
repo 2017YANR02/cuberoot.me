@@ -457,7 +457,7 @@ export function TimerSessionSwitcher({
         <span>{columns.total[language]}</span>
         <span>{columns.latest[language]}</span>
       </div>}
-      <div className="tsession-list">
+      <div className="tsession-list timer-menu-selection">
         {(rows ?? sessions).map((session, index) => {
           const stats = rows?.[index];
           const project = stats && timerEventPickerItem(stats.event);

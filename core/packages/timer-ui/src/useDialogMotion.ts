@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** Keep dismissal/focus/scroll owners mounted through exit. Never fade a glass
- * ancestor: animate the scrim's color and the panel's geometry independently. */
+/** Keep dismissal/focus/scroll owners mounted through exit. Never create a
+ * backdrop root (opacity, filter, clip-path, mask) on a glass ancestor:
+ * animate the scrim's color and the panel's layout/transform geometry instead. */
 export function useDialogMotion(onClose: () => void, {
   enabled = true, surface = false, sheet = false, drawer = false, curtain = false, duration, onCloseStart,
 }: { enabled?: boolean; surface?: boolean; sheet?: boolean; drawer?: boolean; curtain?: boolean; duration?: number; onCloseStart?: () => void } = {}) {
@@ -28,8 +29,14 @@ export function useDialogMotion(onClose: () => void, {
     const panel = latest.current.surface ? root : root.firstElementChild;
     if (!(panel instanceof HTMLElement)) return [];
     const sheetMotion = latest.current.sheet && window.matchMedia('(max-width: 900px)').matches;
-    const rest = latest.current.curtain ? { clipPath: 'inset(0 0 0 0)' } : { translate: '0 0', scale: '1' };
-    const offset = from?.to ?? (latest.current.curtain ? { clipPath: 'inset(0 0 100% 0)' } : {
+    const curtainHeight = latest.current.curtain
+      ? (panel.getBoundingClientRect().height || panel.offsetHeight)
+      : 0;
+    const curtainFull = curtainHeight > 0 ? `${curtainHeight}px` : '100%';
+    const rest = latest.current.curtain
+      ? { height: curtainFull, overflow: 'hidden' }
+      : { translate: '0 0', scale: '1' };
+    const offset = from?.to ?? (latest.current.curtain ? { height: '0px', overflow: 'hidden' } : {
       translate: latest.current.drawer ? '-100% 0' : sheetMotion ? '0 100%' : '0 8px',
       scale: latest.current.drawer || sheetMotion ? '1' : '.985',
     });
@@ -70,6 +77,23 @@ export function useDialogMotion(onClose: () => void, {
     const root = motionRef.current;
     const panel = latest.current.surface ? root : root?.firstElementChild;
     let from: { panel: Keyframe; scrim: string; to?: Keyframe; duration?: number; easing?: string } | undefined;
+    if (latest.current.curtain && root && panel instanceof HTMLElement) {
+      const midEnter = animations.current.some(animation => animation.playState === 'running');
+      if (midEnter) {
+        const currentHeight = panel.getBoundingClientRect().height;
+        const fullHeight = root.getBoundingClientRect().height || currentHeight;
+        if (currentHeight > 0 && fullHeight > 0 && currentHeight < fullHeight - 1) {
+          const progress = Math.max(0.25, Math.min(1, currentHeight / fullHeight));
+          const baseDuration = latest.current.duration ?? 160;
+          from = {
+            panel: { height: `${currentHeight}px`, overflow: 'hidden' },
+            scrim: getComputedStyle(root).backgroundColor,
+            to: { height: '0px', overflow: 'hidden' },
+            duration: Math.max(120, Math.round(baseDuration * progress)),
+          };
+        }
+      }
+    }
     if (latest.current.sheet && root && panel instanceof HTMLElement) {
       const style = getComputedStyle(panel);
       const inlineTranslate = panel.style.translate?.trim();

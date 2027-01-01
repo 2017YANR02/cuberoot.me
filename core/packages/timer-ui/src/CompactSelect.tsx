@@ -1,6 +1,6 @@
 'use client';
 
-import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
+import { TimerMenuPresence, TimerMenuSurface, useTimerMenuHighlights } from './TimerMenuSurface';
 import { Check, ChevronDown } from 'lucide-react';
 import { NativeTimerMenuContext, type TimerMenuChoice } from './native-timer-menu';
 import {
@@ -371,6 +371,7 @@ export function CompactSelect<T extends string | number>({
     </button>
   );
 
+  const highlight = useTimerMenuHighlights();
   const toolbar = !panelContainer && triggerRef.current?.closest('.shell-topbar, .timer-training-workspace__toolbar, .solver-toolbar-start');
   const toolbarMenu = Boolean(toolbar);
   const Panel = toolbarMenu ? TimerMenuSurface : 'div';
@@ -423,7 +424,7 @@ export function CompactSelect<T extends string | number>({
         open && !disabled && typeof document !== 'undefined' && createPortal(
           <CompactSelectSheet
             ariaLabel={ariaLabel}
-            className={['compact-select-popup', 'compact-select-sheet', popupClassName].filter(Boolean).join(' ')}
+            className={['compact-select-popup', 'compact-select-sheet', highlight && 'timer-menu-selection', popupClassName].filter(Boolean).join(' ')}
             dataNoTimer={dataNoTimer}
             selectedValues={selectedValues}
             onClose={close}
@@ -450,7 +451,7 @@ export function CompactSelect<T extends string | number>({
                     }}
                   >
                     <span className="compact-select-option-label">{item.label}</span>
-                    {active && (
+                    {active && !highlight && (
                       <Check size={18} className="compact-select-option-check" aria-hidden="true" />
                     )}
                   </button>
@@ -465,7 +466,7 @@ export function CompactSelect<T extends string | number>({
       <TimerMenuPresence animate={toolbarMenu}>{open && !disabled && typeof document !== 'undefined' && createPortal(
         <Panel {...(toolbarMenu ? { anchorRef: triggerRef } : {})}
           ref={panelRef}
-          className={['compact-select-popup', toolbarMenu && 'timer-toolbar-menu', !hasPanelContent && 'compact-select-popup--options', popupClassName].filter(Boolean).join(' ')}
+          className={['compact-select-popup', toolbarMenu && 'timer-toolbar-menu', !toolbarMenu && highlight && 'timer-menu-selection', !hasPanelContent && 'compact-select-popup--options', popupClassName].filter(Boolean).join(' ')}
           popover={triggerRef.current?.closest('dialog, [role="dialog"]') ? 'manual' : undefined}
           data-site-surface="popover" data-af-glass-optics="frosted"
           data-popover-placed={panelStyle ? '' : undefined}

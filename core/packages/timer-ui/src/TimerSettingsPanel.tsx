@@ -2,13 +2,13 @@
 
 import { Fragment, useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { Bluetooth, ChevronRight, Database, Dices, Keyboard, LayoutTemplate, Palette, Timer, Trophy, Volume2, X } from 'lucide-react';
+import { Bluetooth, ChevronRight, Database, Dices, Keyboard, Palette, Timer, Trophy, Volume2 } from 'lucide-react';
 import { TIMER_SETTING_ACTION_CATEGORY, TIMER_SETTING_CATEGORY_CONTRACTS, type TimerSettingCategoryId } from '@cuberoot/shared/timer';
 import type { TimerMoreMenuItem } from './TimerMoreMenu';
 import { useDialogMotion } from './useDialogMotion';
 import { useBottomSheetDrag } from './useBottomSheetDrag';
 import { useTimerHaptic } from './timer-haptics';
-import { Tooltip } from './Tooltip';
+import { TimerSettingsHeaderActions, type TimerLayoutAction } from './TimerSettingsHeaderActions';
 import { useModalDismiss } from './useModalDismiss';
 import './timer-settings-panel.css';
 
@@ -32,7 +32,7 @@ export function TimerSettingsPanel({ language, activeCategory, onCategoryChange,
   playersControl?: ReactNode;
   presenceControl?: ReactNode;
   resetControl?: ReactNode;
-  layoutAction?: { disabled: boolean; onSelect(): void };
+  layoutAction?: TimerLayoutAction;
   actions?: readonly TimerMoreMenuItem[];
   renderActionLink?: (props: SettingsActionLinkProps) => ReactNode;
   children: ReactNode;
@@ -47,7 +47,6 @@ export function TimerSettingsPanel({ language, activeCategory, onCategoryChange,
   const backdrop = useModalDismiss(close);
   const items = TIMER_SETTING_CATEGORY_CONTRACTS.filter(category => !categories || categories.includes(category.id));
   const label = (en: string, zh: string) => language === 'zh' ? zh : en;
-  const layoutLabel = label('Edit layout', '调整布局');
   const currentActions = actions?.filter(action => action.visible && TIMER_SETTING_ACTION_CATEGORY[action.id] === activeCategory) ?? [];
   const regularActions = currentActions.filter(action => !action.danger);
   const runAction = (action: TimerMoreMenuItem) => {
@@ -87,15 +86,7 @@ export function TimerSettingsPanel({ language, activeCategory, onCategoryChange,
           <span className="settings-sheet-grabber" aria-hidden="true" />
           <h2 id={titleId}>{label('Settings', '设置')}</h2>
           {resetControl && <div className="settings-global-reset">{resetControl}</div>}
-          <div className="settings-header-actions">
-            {layoutAction && <Tooltip content={layoutLabel} placement="bottom">{tip => (
-              <button {...tip} type="button" className="settings-header-button" aria-label={layoutLabel}
-                disabled={layoutAction.disabled} onClick={() => { flushSync(onClose); layoutAction.onSelect(); }}>
-                <LayoutTemplate size={18} strokeWidth={1.6} aria-hidden="true" />
-              </button>
-            )}</Tooltip>}
-            <button type="button" className="settings-header-button settings-modal-close" onClick={close} aria-label={label('Close settings', '关闭设置')}><X size={18} /></button>
-          </div>
+          <TimerSettingsHeaderActions language={language} layoutAction={layoutAction} close={close} closeImmediately={onClose} />
         </header>
         <div className="settings-layout">
           <aside ref={railRef} className="settings-category-rail" aria-label={label('Settings categories', '设置分类')}>

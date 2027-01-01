@@ -12,7 +12,7 @@ import {
   type TimerHistoryQuickActionId,
   type TimerHistoryQuickActionState,
 } from '@cuberoot/shared/timer';
-import { Check, Clipboard, MessageSquare, Trash2 } from 'lucide-react';
+import { Clipboard, MessageSquare, Trash2, Undo2 } from 'lucide-react';
 import {
   Fragment,
   forwardRef,
@@ -130,7 +130,7 @@ function actionIcon(action: TimerHistoryQuickActionState): ReactNode {
   switch (action.effect) {
     case 'set-penalty':
       return action.penalty === 'ok'
-        ? <Check aria-hidden="true" size={14} />
+        ? <Undo2 aria-hidden="true" size={14} />
         : <span className="timer-history-quick-glyph">{action.penalty}</span>;
     case 'open-solve-comment': return <MessageSquare aria-hidden="true" size={14} />;
     case 'copy-scramble': return <Clipboard aria-hidden="true" size={14} />;

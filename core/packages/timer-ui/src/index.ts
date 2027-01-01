@@ -225,6 +225,7 @@ export {
 } from './TimerScramblePreviewSettings';
 export type { TimerScramblePreviewSettingsProps } from './TimerScramblePreviewSettings';
 export type { DifficultyHost } from './NativeDifficultyDialog';
+export { TimerMenuHighlights } from './TimerMenuSurface';
 export { NativeTimerMenuContext, type NativeTimerMenu, type TimerMenuChoice } from './native-timer-menu';
 export { TimerPuzzlePicker } from './TimerPuzzlePicker';
 export type {
@@ -381,7 +382,7 @@ export { TimerSoloLayoutEditor, type TimerSoloLayoutSettings } from './TimerSolo
 export { TimerResultsBody, TimerResultsTabs } from './TimerResultsTabs';
 export { TimerQuickPractice } from './TimerQuickPractice';
 export { TimerPracticeContentPicker } from './TimerPracticeContentPicker';
-export { TimerPracticeMethodPicker, type TimerPracticeMethod } from './TimerPracticeMethodPicker';
+export { TimerPracticeMethodPicker, type TimerPracticeMethod, type TimerPracticeSource } from './TimerPracticeMethodPicker';
 export { useTimerWcaCompetitionFilters } from './wca-competition-filters';
 export { useNetBattleLiveCube, type UseNetBattleLiveCubeOptions, type NetBattleLiveCubePlayer } from './net-battle-live';
 export { useNetBattleLiveView, type NetPkLock } from './net-battle-live-view';

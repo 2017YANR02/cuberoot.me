@@ -656,6 +656,7 @@ export function TimerHistoryWorkspace({
               {actionsOpen && (
                 <div
                   role="menu"
+                  className="timer-menu-selection"
                   ref={menuRef}
                   data-site-surface="popover"
                   style={{
@@ -683,9 +684,7 @@ export function TimerHistoryWorkspace({
                       gap: 8,
                       width: '100%',
                       minHeight: 44,
-                      background: visibleCompareMode ? 'var(--accent-soft)' : 'transparent',
                       border: 'none',
-                      color: visibleCompareMode ? 'var(--accent)' : 'var(--foreground)',
                       borderRadius: 3,
                       padding: '8px 10px',
                       cursor: 'pointer',
@@ -708,9 +707,7 @@ export function TimerHistoryWorkspace({
                         gap: 8,
                         width: '100%',
                         minHeight: 44,
-                        background: selectMode ? 'color-mix(in srgb, var(--destructive) 14%, transparent)' : 'transparent',
                         border: 'none',
-                        color: selectMode ? 'var(--destructive)' : 'var(--foreground)',
                         borderRadius: 3,
                         padding: '8px 10px',
                         cursor: 'pointer',

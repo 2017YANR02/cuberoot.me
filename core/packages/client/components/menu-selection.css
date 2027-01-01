@@ -24,9 +24,10 @@ body :is(
     .hl-moves-menu, .stsv-solution-menu, .stsv-half-piece-menu)
     :is(.compact-select-option[aria-selected], .compact-select-option[aria-pressed], .account-location-option),
   .list-select-item, .region-picker-item, .record-select-item, .gen-count-combo-option, .more-menu-item,
-  .pp-item, .pp-width-item, .country-input-item, .tfp-item, .tsession-name-btn,
+  .pp-item, .pp-width-item,
+  .country-input-item, .tfp-item, .tsession-name-btn,
   .timer-scramble-source-option, .timer-scramble-source-width, .stsv-slotsel-opt
-) {
+):not(:where(.timer-menu-selection *)) {
   position: relative;
   padding-inline-start: 2.25em;
 
@@ -61,9 +62,9 @@ body :is(
 body :is(.compact-select-option.active, .pp-item--active, .country-input-item--active,
   .timer-scramble-source-option.active, .tfp-item.is-active, .stsv-slotsel-opt.is-active,
   .tsession-item--active, .lang-menu-item.is-active, .gen-count-combo-option.is-active,
-  .more-menu-item.active:not(.danger)),
+  .more-menu-item.active:not(.danger)):not(:where(.timer-menu-selection *)),
 body .timer-glisse-panel :is(.pp-item--active, .compact-select-option.active,
-  .timer-scramble-source-option.active, .country-input-item--active) {
+  .timer-scramble-source-option.active, .country-input-item--active):not(:where(.timer-menu-selection *)) {
   background-color: transparent;
   color: var(--foreground);
   font-weight: inherit;
@@ -84,7 +85,7 @@ body :is(.compact-select-option, .list-select-item, .region-picker-item, .record
   .pp-item, .country-input-item, .tfp-item, .timer-scramble-source-option, .stsv-slotsel-opt,
   .tsession-name-btn, .tsession-add-btn, .lang-menu-item, .wp-att-menu-action, .chx-axis-menu-btn,
   .platform-course-action-menu a, .gen-count-combo-option, .more-menu-item:not(.danger),
-  .deskpet-chat-action):is(:hover, :focus-visible, [aria-expanded=true]):not(:disabled) {
+  .deskpet-chat-action):is(:hover, :focus-visible, [aria-expanded=true]):not(:disabled):not(:where(.timer-glisse-panel.timer-menu-selection *)) {
   background-color: var(--menu-row-hover);
   color: var(--foreground);
 }
@@ -92,7 +93,6 @@ body .fc-suggest-row.active {
   background: var(--menu-row-hover);
   border-color: transparent;
 }
-/* The history menu also uses inline styles for its comparison command. */
 body [role=menuitem][aria-pressed] {
   --accent: var(--foreground);
   --accent-soft: var(--menu-row-pressed);
@@ -102,11 +102,10 @@ body [role=menuitem][aria-pressed] {
 body :is(.cube-orientation-grid, .deskpet-character-menu, .hl-moves-menu,
   .stsv-solution-menu, .stsv-half-piece-menu) .compact-select-option.active,
 body :is(.vkb-marks-popup .vkb-popup-item[aria-pressed=true], .trainer-cube-view-option.is-active,
-  .colpi-langpicker-item.on, .timer-history-tag-filter-option[aria-pressed=true],
-  .timer-history-quick-item.active:not(.danger), .subset-agg-item.is-active,
+  .colpi-langpicker-item.on, .subset-agg-item.is-active,
   .platform-filter-chips .platform-filter-option[aria-pressed=true],
   .platform-course-tag-options .platform-filter-option[aria-pressed=true],
-  .settings-row-control .rank-scope-option[aria-pressed=true], .pp-favorite[aria-pressed=true]) {
+  .pp-favorite[aria-pressed=true]) {
   background-color: var(--menu-row-pressed);
   border-color: var(--border-strong);
   color: var(--foreground);

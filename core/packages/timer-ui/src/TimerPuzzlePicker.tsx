@@ -1,5 +1,5 @@
 import { insideFlyoutTriangle, MENU_AIM_DELAY, type HoverPoint } from './menu-aim';
-import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
+import { TimerMenuPresence, TimerMenuSurface, useTimerMenuHighlights } from './TimerMenuSurface';
 import { methodStageLabel, variantLabel, stageMenuLabel } from '@cuberoot/shared/timer/scramble-variants';
 import type { CubingIconProps } from '@cuberoot/event-icon';
 import { EventIcon } from '@cuberoot/event-icon/event';
@@ -84,6 +84,7 @@ export interface TimerPuzzlePickerProps extends TimerOverlayControlProps {
   combineScrambleTypes?: boolean;
   /** Text-only trigger for directories such as training. */
   triggerLabel?: string;
+  triggerAriaLabel?: string;
   triggerVariant?: 'icon' | 'pill';
   /** Include the selected puzzle icon beside the text in a pill trigger. */
   showTriggerIcon?: boolean;
@@ -121,7 +122,7 @@ export function TimerPuzzlePicker({
   selectedEvent,
   scrambleTypeLabel,
   combineScrambleTypes = false,
-  triggerLabel,
+  triggerLabel, triggerAriaLabel,
   triggerVariant = 'icon',
   showTriggerIcon = false,
   showArrow = false,
@@ -264,6 +265,7 @@ export function TimerPuzzlePicker({
   const selectedItem = groups
     .flatMap((group) => group.items)
     .find((item) => item.id === resolved?.parentId || item.id === selectedPuzzle || item.children?.some(child => child.id === selectedPuzzle));
+  const highlight = useTimerMenuHighlights();
   const hostMenu = useContext(NativeTimerMenuContext);
   const systemPicker = !discovery && !submenuFooter && (nativeEventMenu ?? hostMenu);
   const selectedChild = selectedItem?.children?.find(item => item.id === selectedPuzzle);
@@ -279,7 +281,10 @@ export function TimerPuzzlePicker({
     setSubmenuId(null);
     setQuery('');
     changeOpen(false, reason);
-    if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
+    if (restoreFocus) requestAnimationFrame(() => {
+      if (reason === 'select' && document.activeElement?.hasAttribute('data-manual-scramble-editor')) return;
+      triggerRef.current?.focus();
+    });
   }, [changeOpen]);
 
   const choose = (id: string) => {
@@ -431,7 +436,8 @@ export function TimerPuzzlePicker({
         aria-controls={open ? popupId : undefined}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={triggerLabel ?? selectedChoice?.label ?? puzzleLabel}
+        aria-label={triggerAriaLabel ?? triggerLabel ?? selectedChoice?.label ?? puzzleLabel}
+        aria-description={triggerAriaLabel ? triggerLabel : undefined}
         className={pill ? 'compact-select-trigger' : `pp-trigger touch-target${selectedItem ? ' pp-trigger--active' : ''}`}
         disabled={disabled}
         onPointerEnter={event => {
@@ -562,7 +568,7 @@ export function TimerPuzzlePicker({
                 onClick={() => choose(item.id)}>
                 {showItemIcons && (item.iconClass || item.textLabel) && renderIcon(item)}
                 <span className="pp-item-label">{item.label}</span>
-                {resolved && item.id === selectedPuzzle && <Check className="pp-item-check" size={14} aria-hidden="true" />}
+                {!highlight && resolved && item.id === selectedPuzzle && <Check className="pp-item-check" size={14} aria-hidden="true" />}
               </button>
             ))}
             {submenuFooter?.(submenu.id, choose)}

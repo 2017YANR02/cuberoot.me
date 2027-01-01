@@ -1,6 +1,17 @@
 import UIKit
 import Capacitor
 
+// Keep UIKit's native highlight and disclosure arrows. Expose the selection to
+// VoiceOver without asking UIMenu to draw an additional checkmark.
+extension UIAction {
+    static func timerChoice(title: String, image: UIImage? = nil, disabled: Bool = false,
+                            selected: Bool, handler: @escaping UIActionHandler) -> UIAction {
+        let action = UIAction(title: title, image: image, attributes: disabled ? .disabled : [], handler: handler)
+        if selected { action.accessibilityTraits.insert(.selected) }
+        return action
+    }
+}
+
 @objc(TimerMenuPlugin)
 final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "TimerMenuPlugin"
@@ -117,8 +128,8 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
                let value = input["value"] as? Int {
                 let darkOverride = call.getBool("dark")
                 let selected = selection == "nxn\(value)"
-                let action = UIAction(title: selected ? "\(label) (\(value))" : label,
-                                      image: UIImage(systemName: "number"), state: selected ? .on : .off) { [weak self, weak button] _ in
+                let action = UIAction.timerChoice(title: selected ? "\(label) (\(value))" : label,
+                                                  image: UIImage(systemName: "number"), selected: selected) { [weak self, weak button] _ in
                     guard !delivered, let button else { return }
                     delivered = true
                     self?.closingButton = button
@@ -210,8 +221,7 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
             return menu
         }
         let checked = item["checked"] as? Bool ?? (selection == id)
-        let action = UIAction(title: title, image: image, attributes: disabled ? .disabled : [],
-                        state: checked ? .on : .off) { _ in choose(id) }
+        let action = UIAction.timerChoice(title: title, image: image, disabled: disabled, selected: checked) { _ in choose(id) }
         action.accessibilityLabel = accessibilityLabel
         return action
     }

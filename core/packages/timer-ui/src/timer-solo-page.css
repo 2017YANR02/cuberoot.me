@@ -279,7 +279,7 @@
 
   & :is(
     .solver-light-trigger, .timer-solo-control, .tb-btn, .shell-device-center-trigger,
-    .settings-popover-trigger, .more-menu-btn, .pp-trigger-icon, .trainer-layout-toggle
+    .settings-popover-trigger, .more-menu-btn, .pp-trigger-icon
   ) {
     font-size: var(--timer-toolbar-heading);
     font-weight: 300;
@@ -297,7 +297,7 @@
 }
 
 :is(.shell-topbar.timer-solo-topbar .shell-topbar-left, .timer-training-workspace .timer-training-workspace__navigation)
-:is(.tb-btn, .solver-light-trigger, .timer-solo-control, .shell-device-center-trigger, .settings-popover-trigger, .more-menu-btn, .trainer-layout-toggle) > svg {
+:is(.tb-btn, .solver-light-trigger, .timer-solo-control, .shell-device-center-trigger, .settings-popover-trigger, .more-menu-btn) > svg {
   width: 1em;
   height: 1em;
 }

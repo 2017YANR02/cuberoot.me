@@ -31,11 +31,48 @@ body .timer-glisse-panel.timer-glisse-panel {
   border-radius: 14px;
   transition: background-color 100ms ease-out;
 }
-/* Keep the current choice visible while the pointer highlights a different row. */
-.timer-glisse-panel :is(.pp-item--active, .compact-select-option.active,
+.timer-glisse-panel:where(:not(.timer-menu-selection)) :is(.pp-item--active, .compact-select-option.active,
   .timer-scramble-source-option.active, .country-input-item--active) {
   background-color: var(--lg-selection);
   color: var(--foreground);
+}
+/* A previewed branch can be expanded without being selected. Keep the
+   persistent highlight tied to the choice, independently of the pointer. */
+.timer-menu-selection .pp-item[aria-expanded=true]:not([aria-current]),
+.timer-menu-selection .timer-scramble-source-option[aria-expanded=true][aria-selected=false] {
+  color: var(--foreground);
+  background-color: transparent;
+  font-weight: inherit;
+}
+body .timer-menu-selection :is(
+  [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=radio],
+  .country-input-item, .tsession-name-btn
+):is([aria-current=page], [aria-current=true], [aria-selected=true], [aria-checked=true], [aria-pressed=true]):not(:disabled),
+.shell-device-center .lg-menu-item:has(.shell-device-center-item-copy[data-connected]),
+.bt-cube-list .bt-cube-option[aria-pressed=true],
+body .settings-row-control .rank-scope-option[aria-pressed=true],
+.timer-history-quick-item[aria-pressed=true]:not(.danger),
+body .timer-history-tag-filter-option[aria-pressed=true] {
+  background-color: var(--lg-selection, color-mix(in srgb, var(--foreground) 10%, transparent));
+  color: var(--foreground);
+  font-weight: 600;
+}
+/* Glisse already follows the pointer with a moving plate. Avoid a second
+   hover fill that would make a preview look stronger than the selected row. */
+.timer-menu-selection.timer-glisse-panel > .timer-menu-highlight {
+  background-color: color-mix(in srgb, var(--lg-highlight) 55%, transparent);
+}
+.timer-menu-selection.timer-glisse-panel :is([role=menuitem], [role=option], .country-input-item):hover {
+  background-color: transparent;
+}
+.timer-menu-selection .accent-color-check { display: none; }
+.timer-menu-selection .compact-select-option[aria-selected=true] .tfp-name { color: inherit; }
+.timer-menu-selection[role=menu] > button[role=menuitem][aria-pressed=false] {
+  background: transparent;
+  color: var(--foreground);
+}
+.timer-menu-selection[role=menu] > button[role=menuitem][aria-pressed=false]:is(:hover, :focus-visible) {
+  background: var(--menu-row-hover, var(--lg-highlight));
 }
 .timer-glisse-panel .pp-item--active .pp-item-icon,
 .timer-glisse-panel .country-input-check { color: currentColor; }

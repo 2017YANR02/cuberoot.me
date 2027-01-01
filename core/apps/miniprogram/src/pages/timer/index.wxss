@@ -247,7 +247,6 @@
 }
 .nt-orientation-menu { position: absolute; box-sizing: border-box; padding: 4px; border: 1px solid var(--cr-line); border-radius: 10px; background: var(--cr-surface); }
 .nt-orientation-option { display: flex; width: 100%; min-height: 37px; box-sizing: border-box; align-items: center; gap: 6px; margin: 0; padding: 6px 16px; border-radius: 6px; color: var(--cr-text); font-size: 13px; font-weight: 400; line-height: 1.25; text-align: left; white-space: nowrap; }
-.nt-orientation-option.is-selected { color: var(--cr-accent); background: color-mix(in srgb, var(--cr-accent) 15%, transparent); font-weight: 600; }
 .nt-orientation-chip { display: flex; flex: 0 0 13px; flex-direction: column; width: 13px; height: 16px; gap: 1.5px; overflow: hidden; border: 1px solid var(--cr-line); border-radius: 3px; background: var(--cr-line); }
 .nt-orientation-chip > view { flex: 1 1 0; }
 .nt-settings .nt-setting-number { width: 58px; text-align: left; }
@@ -782,7 +781,6 @@
 .nt-source-config { min-width: 0; padding-inline: 8px; }
 .nt-sheet--wca .nt-sheet-content { height: auto; }
 .nt-source-option { width: 100%; min-height: 38px; padding: 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 4px; border-radius: 7px; text-align: left; font-size: 13px; }
-.nt-source-option.is-current { color: var(--cr-accent); background: var(--cr-accent-soft); font-weight: 650; }
 .nt-source-option .nt-icon, .nt-competition-clear .nt-icon { width: 14px; height: 14px; }
 .nt-competition-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 .nt-competition-filters > button { flex: 1 1 110px; }
@@ -899,7 +897,6 @@
   line-height: 1.2;
   text-align: left;
 }
-.nt-choice.is-current { background: var(--cr-accent-soft); color: var(--cr-accent); font-weight: 600; }
 .nt-sheet--popover .nt-choice, .nt-sheet--devices .nt-result, .nt-sheet--source .nt-source-option {
   min-height: 42px;
   font-size: 15px;
@@ -1237,8 +1234,9 @@
   animation: nt-menu-open 180ms cubic-bezier(.2,.8,.2,1) both;
 }
 .nt-sheet--popover .nt-result { border-radius: 14px; }
-.nt-sheet--popover .nt-choice.is-current,
-.nt-sheet--popover .nt-source-option.is-current {
+.nt-choice.is-current, .nt-source-option.is-current, .nt-session-name.is-current,
+.nt-settings .nt-control.is-current, .nt-orientation-option.is-selected {
+  font-weight: 600;
   color: var(--cr-text);
   background-color: color-mix(in srgb, var(--cr-text) 10%, transparent);
 }
@@ -1289,7 +1287,7 @@
 @media (max-width: 390px) { .nt-session-metrics { grid-template-columns: 1fr 1fr; } }
 .nt-session-project { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--cr-muted); }
 .nt-session-name { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
-.nt-session-name.is-current, .nt-session-create, .nt-results-selection { color: var(--cr-accent); }
+.nt-session-create, .nt-results-selection { color: var(--cr-accent); }
 .nt-session-manager button, .nt-results-selection button { min-height: 44px; font-size: 13px; }
 .nt-session-create { width: 100%; text-align: left; }
 .nt-results-selection { position: sticky; top: 0; z-index: 1; background: var(--cr-surface); padding-inline: 14px; }

@@ -3436,7 +3436,11 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   useEffect(() => {
     // A formula deep link cannot consume an official pool that does not exist.
     // Keep its content identity and make all source consumers use the real fallback.
-    if (!realSourceAvailable && settings.scrambleSource === 'wca') updateSettings({ scrambleSource: 'random' });
+    // Session restoration runs in a layout effect. Its manual source may
+    // already have replaced the initial WCA preference from this render.
+    if (!realSourceAvailable && settings.scrambleSource === 'wca' && getSettings().scrambleSource === 'wca') {
+      updateSettings({ scrambleSource: 'random' });
+    }
   }, [realSourceAvailable, settings.scrambleSource]);
   const randomSourceOptionLabel = nativeRandomMoves
     ? tr({ zh: '练习用随机转动', en: 'Practice random moves' })
@@ -3459,6 +3463,17 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // NOT gated on prefers-reduced-motion — the user asked for things to be
   // hidden, not animated; the reduced-motion block below drops the transition.
   const hideAllUi = !showTrainingCubes && timerHidesRunningUi(timer.phase, settings);
+  const changeSoloSource = (scrambleSource: 'manual' | 'random' | 'wca') => {
+    if (scrambleSource === 'manual') {
+      focusManualScrambleEditor(manualScrambleInput, () => {
+        setManualEditing(true);
+        updateSettings({ scrambleSource });
+      });
+    } else {
+      updateSettings({ scrambleSource });
+    }
+    void setSourceParam(soloSourceParam(scrambleSource, offlineEntry, true));
+  };
   const sourceControlsEnabled = !guided && timer.phase !== 'running';
   const cameraLabel = cameraOpen ? tr({ zh: '关闭摄像头计时', en: 'Close camera timer' }) : tr({ zh: '视频复盘', en: 'Video reconstruction' });
   const cubeReviewCanOpen = cubeConnected && cameraSupportedEvent && !cameraOpen && !cameraWaiting
@@ -3851,7 +3866,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           <TimerTrainingMenu quickSlot={quickSlot} onOpenChange={changeToolbarMenu} assessment={guided} assignedContent={competition?.sourceLabel ?? lesson?.contentLabel} currentEvent={event} onTimerEventChange={selectEvent}
             disabled={!sourceControlsEnabled} showProject
             onAdvancedSettings={() => setSettingsOpen(true)}
-            sourceControl={competition || isPllChain ? () => null : onSelectCases => <TimerScrambleSourceSelect onOpenChange={changeToolbarMenu}
+            soloSource={{ value: effectiveScrambleSource, realAvailable: realSourceAvailable, change: changeSoloSource }}
+            sourceControl={competition || isPllChain ? null : <TimerScrambleSourceSelect onOpenChange={changeToolbarMenu}
             readOnly={guided} showArrow={false}
             disabled={!sourceControlsEnabled}
             className="shell-scramble-source-select"
@@ -3868,19 +3884,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
             }}
             value={effectiveScrambleSource}
             realAvailable={realSourceAvailable}
-            trainingItems={onSelectCases ? [{ value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) }] : []}
-            onTrainingChange={onSelectCases}
-            onChange={(scrambleSource) => {
-              if (scrambleSource === 'manual') {
-                focusManualScrambleEditor(manualScrambleInput, () => {
-                  setManualEditing(true);
-                  updateSettings({ scrambleSource });
-                });
-              } else {
-                updateSettings({ scrambleSource });
-              }
-              void setSourceParam(soloSourceParam(scrambleSource, offlineEntry, true));
-            }}
+            onChange={changeSoloSource}
             realValue="wca"
             realMenuContent={<div ref={setWcaSourceSlot} />}
           />}

@@ -319,7 +319,7 @@ import {
   type TimerWcaDifficultyLabels,
   TimerSmartCubeSettingsFields,
   TimerConfirmContext,
-  NativeTimerMenuContext,
+  NativeTimerMenuContext, TimerMenuHighlights,
   TimerHapticContext,
   useTimerConfirmController,
   useAutoReady,
@@ -5419,6 +5419,25 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setTimerMode(1);
   };
 
+  const combinedPractice = !!(practiceContent?.runPath || practiceContent?.recognizePath);
+  const changeSoloSource = (source: ScrambleSource) => {
+    if (!sourceControlsEnabled) {
+      announce(copy.finishAttemptFirst);
+      return;
+    }
+    if (source === 'manual') {
+      focusManualScrambleEditor(manualScrambleInput, () => {
+        if (scrambleSourceRef.current === source) return;
+        invalidateCurrentScramble();
+        setScrambleSource(source);
+      }, host.focusManualScrambleInput);
+      return;
+    }
+    if (source === scrambleSourceRef.current) return;
+    invalidateCurrentScramble();
+    setScrambleSource(source);
+  };
+
   const openPractice = (entry: TimerPracticeContent, method: 'train' | 'memo' | 'recognize', select = false) => {
     if (!sourceControlsEnabled) return;
     if (entry.set === 'lsll' && (select || method === 'memo')) {
@@ -6651,6 +6670,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   </Suspense> : null;
 
   return (
+    <TimerMenuHighlights.Provider value={baseView === 'timer' || baseView === 'history' || baseView === 'settings'}>
     <NativeTimerMenuContext.Provider value={timerMenu}>
     <TimerHapticContext.Provider value={triggerHaptic}>
     <TimerConfirmContext.Provider value={confirmController.confirm}>
@@ -6918,21 +6938,22 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         label={practiceContent?.title[language] ?? (language === 'zh' ? '请选择' : 'Choose content')}
                         disabled={!sourceControlsEnabled} language={language} onSelect={choosePracticeContent}
                         open={openOverlay === TIMER_OVERLAY_IDS.practiceContent} onOpenChange={handleTimerOverlayOpenChange} />}
-                    method={practiceContent && (practiceContent.runPath || practiceContent.recognizePath) && <TimerPracticeMethodPicker nativeMenu={timerMenu}
-                        value="train" recall={!!practiceContent.runPath} recognize={!!practiceContent.recognizePath}
+                    method={practiceContent && combinedPractice && <TimerPracticeMethodPicker nativeMenu={timerMenu}
+                        value="train" content={practiceContent} source={scrambleSource}
+                        recall={!!practiceContent.runPath} recognize={!!practiceContent.recognizePath}
+                        realAvailable={timerSupportsRealWcaScrambles(activeEvent)}
                         disabled={!sourceControlsEnabled} language={language}
                         open={openOverlay === TIMER_OVERLAY_IDS.practiceMethod}
                         onOpenChange={open => handleTimerOverlayOpenChange(open, { id: TIMER_OVERLAY_IDS.practiceMethod, reason: 'trigger' })}
-                        onChange={method => { if (method !== 'train') openPractice(practiceContent, method); }} />}
-                    source={<TimerScrambleSourceSelect nativeMenu={timerMenu}
+                        onChange={(method, source) => {
+                          if (source === 'rounds') return openToolsRoute('/timer?content=lsll&source=cases&view=select&round=1' + (method === 'memo' ? '&method=recall' : ''));
+                          if (source === 'cases' || method !== 'train') return openPractice(practiceContent, method, method === 'train');
+                          if (source === 'random' && practiceContent.set === 'lsll') return openToolsRoute('/timer?content=lsll&source=random');
+                          if (source) changeSoloSource(source);
+                        }} />}
+                    source={(!combinedPractice || scrambleSource === 'wca') && <TimerScrambleSourceSelect nativeMenu={timerMenu}
                         showArrow={false}
                         language={language}
-                        trainingItems={practiceContent?.selectPath ? [{ value: 'cases', label: language === 'zh' ? '选定情况' : 'Selected cases' },
-                          ...(practiceContent.set === 'lsll' ? [{ value: 'rounds', label: language === 'zh' ? '分轮训练' : 'Rounds' }] : [])] : []}
-                        onTrainingChange={source => {
-                          if (source === 'rounds') openToolsRoute('/timer?content=lsll&source=cases&view=select&round=1');
-                          else if (practiceContent) openPractice(practiceContent, 'train', true);
-                        }}
                         className="shell-scramble-source-select"
                         disabled={!sourceControlsEnabled}
                         labels={{
@@ -6944,23 +6965,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                           manual: copy.manual,
                           manualOption: copy.manualOption,
                         }}
-                        onChange={(source) => {
-                          if (!sourceControlsEnabled) {
-                            announce(copy.finishAttemptFirst);
-                            return;
-                          }
-                          if (source === 'manual') {
-                            focusManualScrambleEditor(manualScrambleInput, () => {
-                              if (scrambleSourceRef.current === source) return;
-                              invalidateCurrentScramble();
-                              setScrambleSource(source);
-                            }, host.focusManualScrambleInput);
-                            return;
-                          }
-                          if (source === scrambleSourceRef.current) return;
-                          invalidateCurrentScramble();
-                          setScrambleSource(source);
-                        }}
+                        onChange={changeSoloSource}
                         onOpenChange={handleTimerOverlayOpenChange}
                         open={openOverlay === TIMER_OVERLAY_IDS.scrambleSource}
                         popupClassName="shell-scramble-source-popup"
@@ -8386,5 +8391,6 @@ children: <>
     </TimerConfirmContext.Provider>
     </TimerHapticContext.Provider>
     </NativeTimerMenuContext.Provider>
+    </TimerMenuHighlights.Provider>
   );
 }

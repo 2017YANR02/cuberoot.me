@@ -26,7 +26,7 @@ import AppLink from '@/components/AppLink';
  * links must not briefly mount the ordinary timer and its input listeners.
  */
 
-import { TimerConfirmProvider, TimerNetOutboxNotice } from '@cuberoot/timer-ui';
+import { TimerConfirmProvider, TimerMenuHighlights, TimerNetOutboxNotice } from '@cuberoot/timer-ui';
 import { netRecordingOutbox, timerWriteFailed, exportJson } from '../_lib/storage/db';
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -79,6 +79,10 @@ const parseAsPlayers = createParser<PlayersMode>({
 });
 
 export default function TimerShell() {
+  return <TimerMenuHighlights.Provider value><TimerModes /></TimerMenuHighlights.Provider>;
+}
+
+function TimerModes() {
   const communityDisabled = useInstalledCommunityDisabled();
   const douyin = useDouyinToolSurface();
   const search = useSearchParams();

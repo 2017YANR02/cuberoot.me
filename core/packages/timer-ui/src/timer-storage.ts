@@ -69,6 +69,8 @@ export function chunkedTimerRows(rows: TimerRows): TimerRows {
   };
 }
 
+class TimerRevisionConflict extends Error {}
+
 export function indexedTimerRows(name: string): TimerRows {
   const open = () => new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(name, 1);
@@ -107,7 +109,11 @@ export function indexedTimerRows(name: string): TimerRows {
           const check = store.get('revision');
           check.onsuccess = () => {
             if (valid && !valid()) { reject(new Error('Import cancelled')); tx.abort(); return; }
-            if ((check.result ?? '') !== expected) { tx.abort(); return; }
+            if ((check.result ?? '') !== expected) {
+              reject(new TimerRevisionConflict('Concurrent timer edit'));
+              tx.abort();
+              return;
+            }
             for (const key of remove) store.delete(key);
             for (const [key, value] of put) store.put(value, key);
             store.put(revision, 'revision');
@@ -121,6 +127,18 @@ export function indexedTimerRows(name: string): TimerRows {
 type Snapshot = { database: TimerDatabase } & Partial<Omit<TimerStoreData, 'database'>>;
 type Layout = [string, EventId, number][];
 const rowKey = (session: string, event: EventId, index: number) => JSON.stringify([session, event, index]);
+
+// Decoding a session can reorder event and scrambleSettings. Compare JSON
+// objects by key, keeping session, layout and other array order significant.
+function sameHeader(a: string | undefined, b: string | undefined) {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  const normalize = (text: string) => JSON.stringify(JSON.parse(text), (_, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+      : value);
+  return normalize(a) === normalize(b);
+}
 
 /** Each event is chronological. An append changes one row and the small directory.
  * Compare the revision inside the same transaction to reject stale tabs/windows. */
@@ -206,7 +224,8 @@ export class TimerRecordStore {
         for (let i = dataBySession[id]?.[event]?.length ?? 0; i < (list?.length ?? 0); i++) remove.push(rowKey(id,event,i));
       }
     }
-    set('header', JSON.stringify({ envelope: { ...value, database }, sessions: Object.keys(dataBySession), layout }));
+    const header = JSON.stringify({ envelope: { ...value, database }, sessions: Object.keys(dataBySession), layout });
+    if (!sameHeader(this.rows.get('header'), header)) set('header', header);
     for (const [key, content] of Object.entries(extras)) set(key, content);
     if (!canCommit()) throw new Error('Import cancelled');
     // A reverted edit can equal the cached snapshot even when a different tab
@@ -214,7 +233,21 @@ export class TimerRecordStore {
     if (!put.length && !remove.length && !this.needsRevisionCheck) return;
     const revision = crypto.randomUUID();
     this.needsRevisionCheck = true;
-    await this.backend.commit({ expected: this.rows.get('revision') ?? '', revision, put, remove }, canCommit);
+    const patch = { expected: this.rows.get('revision') ?? '', revision, put, remove };
+    try {
+      await this.backend.commit(patch, canCommit);
+    } catch (error) {
+      if (!(error instanceof TimerRevisionConflict) || !patch.expected) throw error;
+      // An older tab may already have rewritten the same header. Retry once
+      // against the new revision only if the entire original snapshot matches.
+      const current = new Map(await this.backend.read());
+      const expected = current.get('revision');
+      if (!expected || current.size !== this.rows.size || !sameHeader(current.get('header'), this.rows.get('header'))) throw error;
+      for (const [key, content] of this.rows) {
+        if (key !== 'revision' && key !== 'header' && current.get(key) !== content) throw error;
+      }
+      await this.backend.commit({ ...patch, expected }, canCommit);
+    }
     this.needsRevisionCheck = false;
     for (const key of remove) this.rows.delete(key);
     for (const [key, content] of put) this.rows.set(key,content);

@@ -260,8 +260,8 @@ private final class DifficultyEditor: UIViewController {
             if let children = option["children"] as? [[String: Any]], !children.isEmpty {
                 return UIMenu(title: label, children: menuElements(children, field: field, selected: selected))
             }
-            return UIAction(title: label, attributes: option["disabled"] as? Bool == true ? .disabled : [],
-                            state: id == selected ? .on : .off) { [weak self] _ in
+            return UIAction.timerChoice(title: label, disabled: option["disabled"] as? Bool == true,
+                                        selected: id == selected) { [weak self] _ in
                 self?.send("field", extra: ["field": field, "value": id])
             }
         }

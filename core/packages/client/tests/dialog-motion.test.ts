@@ -29,13 +29,16 @@ afterEach(async () => {
   await act(async () => root.unmount()); host.remove();
   delete (Element.prototype as Partial<Element>).animate; vi.unstubAllGlobals();
 });
-it('waits for exit, coalesces close requests, and never fades or filters glass ancestors', async () => {
+const BACKDROP_ROOT_PROPERTIES = ['opacity', 'filter', 'clipPath', 'mask', 'maskImage'] as const;
+const hasBackdropRootProperty = (keyframes: Keyframe[][]) => keyframes.flat().some(frame => BACKDROP_ROOT_PROPERTIES.some(prop => prop in frame));
+
+it('waits for exit, coalesces close requests, and never creates a backdrop root on glass ancestors', async () => {
   const close = vi.fn();
   await act(async () => root.render(createElement(Dialog, { onClose: close })));
   await act(async () => { host.querySelector('button')!.click(); host.querySelector('button')!.click(); });
   expect(close).not.toHaveBeenCalled();
   expect(host.querySelector('section')).not.toBeNull();
-  expect(frames.flat().every(frame => !('opacity' in frame) && !('filter' in frame))).toBe(true);
+  expect(hasBackdropRootProperty(frames)).toBe(false);
   await act(async () => finishes.forEach(finish => finish()));
   expect(close).toHaveBeenCalledTimes(1);
 });
@@ -98,15 +101,17 @@ it('cancels a pending exit on unmount without invoking stale callbacks', async (
   expect(close).not.toHaveBeenCalled();
 });
 
-it('reveals a curtain downwards and preserves its full custom exit for the icon morph', async () => {
+it('reveals a curtain downwards without creating a backdrop root and preserves its full custom exit for the icon morph', async () => {
   vi.useFakeTimers();
   try {
     const close = vi.fn();
     await act(async () => root.render(createElement(Dialog, { onClose: close, curtain: true, duration: 420 })));
-    expect(frames[0]).toEqual([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }]);
+    expect(frames[0]).toEqual([{ height: '0px', overflow: 'hidden' }, { height: '100%', overflow: 'hidden' }]);
+    expect(hasBackdropRootProperty(frames)).toBe(false);
     await act(async () => host.querySelector('button')!.click());
     expect(host.querySelector('button')!.dataset.closing).toBe('true');
     expect(frames[2]).toEqual([...frames[0]].reverse());
+    expect(hasBackdropRootProperty(frames)).toBe(false);
     await act(async () => vi.advanceTimersByTime(420));
     expect(close).not.toHaveBeenCalled();
     await act(async () => finishes.forEach(finish => finish()));

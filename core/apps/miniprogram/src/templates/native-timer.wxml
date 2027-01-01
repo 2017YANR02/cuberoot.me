@@ -769,7 +769,7 @@
         </view>
         <view wx:if="{{settingsCategory === 'appearance'}}" class="nt-settings-card">
           <text class="nt-settings-section-title">{{settingsCategories[settingsCategoryIndex].rankingsTitle}}</text>
-          <view class="nt-setting"><text>{{copy.rankScopes}}</text><view class="nt-actions"><button hover-class="press-feedback" wx:for="{{rankScopes}}" wx:key="scope" class="nt-control" data-scope="{{item.scope}}" bindtap="toggleRankScope">{{item.scope}}{{item.selected ? ' ✓' : ''}}</button></view></view>
+          <view class="nt-setting"><text>{{copy.rankScopes}}</text><view class="nt-actions"><button hover-class="press-feedback" wx:for="{{rankScopes}}" wx:key="scope" class="nt-control {{item.selected ? 'is-current' : ''}}" aria-pressed="{{item.selected}}" data-scope="{{item.scope}}" bindtap="toggleRankScope">{{item.scope}}</button></view></view>
           <view wx:if="{{showRankCountry}}" class="nt-setting"><text>{{copy.rankCountry}}</text><picker range="{{rankCountries}}" value="{{rankCountryIndex}}" bindchange="changeRankCountry"><view class="nt-control nt-settings-value">{{rankCountries[rankCountryIndex]}}</view></picker></view>
         </view>
         <view wx:if="{{settingsCategory === 'data'}}" class="nt-settings-card">

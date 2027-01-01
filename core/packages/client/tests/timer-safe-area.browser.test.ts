@@ -24,7 +24,7 @@ for (const [host, url] of [['App', process.env.TIMER_APP_URL], ['Web', process.e
       }
       const bar = page.locator('.timer-training-workspace__toolbar:visible');
       await bar.locator('.trainer-progress-link').waitFor();
-      await bar.locator('.trainer-layout-toggle').waitFor();
+      await bar.locator('.trainer-opts-gear').waitFor();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       for (const width of [1337, 768, 360]) {
         await page.setViewportSize({ width, height: 800 });
@@ -32,7 +32,7 @@ for (const [host, url] of [['App', process.env.TIMER_APP_URL], ['Web', process.e
         await expect.poll(() => bar.evaluate(el => {
           const controls = Array.from(el.querySelectorAll([
             '.shell-topbar-home', '.solver-light-trigger', '.shell-device-center-trigger',
-            '.pp-trigger', '.compact-select-trigger', '.trainer-progress-link', '.trainer-opts-gear', '.trainer-layout-toggle', '.trainer-more-trigger',
+            '.pp-trigger', '.compact-select-trigger', '.trainer-progress-link', '.trainer-opts-gear', '.trainer-more-trigger',
           ].join(','))).map(node => node.getBoundingClientRect()).filter(rect => rect.width);
           const centers = controls.map(r => r.top + r.height / 2);
           return {

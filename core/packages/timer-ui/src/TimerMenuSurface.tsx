@@ -4,6 +4,10 @@ import '@app-foundation/ui-controls/glisse';
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type RefObject, type ReactNode } from 'react';
 import './timer-menu-surface.css';
 
+// React context follows portaled menus without affecting other pages that use these pickers.
+export const TimerMenuHighlights = createContext(false);
+export function useTimerMenuHighlights() { return useContext(TimerMenuHighlights); }
+
 const InsideMenu = createContext(false);
 export function useInsideTimerMenu() { return useContext(InsideMenu); }
 
@@ -28,6 +32,7 @@ export function TimerMenuPresence({ children, animate = true }: { children: Reac
 export function TimerMenuSurface({ children, className, ref, anchorRef, onPointerMove, onPointerLeave, onFocus, ...props }: ComponentPropsWithRef<'div'> & {
   anchorRef?: RefObject<HTMLElement | null>;
 }) {
+  const highlightSelection = useTimerMenuHighlights();
   const finishExit = useContext(FinishExit);
   const leaving = Boolean(finishExit);
   const plate = useRef<HTMLSpanElement>(null);
@@ -109,7 +114,7 @@ export function TimerMenuSurface({ children, className, ref, anchorRef, onPointe
       panel.style.removeProperty('transform-origin');
     };
   }, [anchorRef, leaving, finishExit]);
-  return <div {...props} ref={ref} data-corner-shape="native" data-af-glass-optics="frosted" className={`timer-glisse-panel ${className ?? ''}`}
+  return <div {...props} ref={ref} data-corner-shape="native" data-af-glass-optics="frosted" className={`timer-glisse-panel${highlightSelection ? ' timer-menu-selection' : ''} ${className ?? ''}`}
     onPointerMove={event => { if (event.pointerType !== 'touch') highlight(event.currentTarget, event.target); onPointerMove?.(event); }}
     onFocus={event => { highlight(event.currentTarget, event.target); onFocus?.(event); }}
     onPointerLeave={event => { highlight(event.currentTarget, null); onPointerLeave?.(event); }}

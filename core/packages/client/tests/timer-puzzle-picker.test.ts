@@ -57,6 +57,23 @@ describe('shared timer puzzle picker', () => {
     expect(onChange.mock.calls).toEqual(result ? [[result]] : []);
   });
 
+  it('sends both LSLL branches to UIKit without checkmarks and routes the chosen leaf once', async () => {
+    const onChange = vi.fn();
+    const nativeMenu = vi.fn(async (_anchor: HTMLElement, _menu: unknown) => 'memo:rounds');
+    act(() => root.render(createElement(TimerPracticeMethodPicker, {
+      nativeMenu, language: 'zh', value: 'train', source: 'cases', recall: true, recognize: false,
+      content: { id: 'lsll', set: 'lsll', title: { zh: 'LSLL', en: 'LSLL' }, selectPath: '/alg/lsll' },
+      onChange,
+    })));
+    await act(async () => host.querySelector<HTMLButtonElement>('button')!.click());
+    const menu = nativeMenu.mock.calls[0][1] as { groups: { items: { children: { label: string }[] }[] }[] };
+    expect(menu.groups[0].items.map(item => item.children.map(child => child.label))).toEqual([
+      ['随机训练', '选定情况', '分轮训练'], ['选定情况', '分轮训练'],
+    ]);
+    expect(menu).not.toHaveProperty('selected');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('memo', 'rounds');
+  });
+
   it('skips disabled events and blocks disabled parent menus, including their search results', () => {
     const onSelect = vi.fn();
     const child = { id: 'child', label: 'Child', parentId: 'locked' };
