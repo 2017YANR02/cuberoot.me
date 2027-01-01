@@ -27,7 +27,7 @@ it('loads real draws without forwarding request headers or extra parameters when
   expect(await result.json()).toEqual(data);
   expect(upstream).toHaveBeenCalledExactlyOnceWith(
     'https://api.cuberoot.me/v1/wca/scrambles/random?event=333&count=50&optimal=1&reserve=1',
-    { credentials: 'omit', redirect: 'error', signal: expect.any(AbortSignal) },
+    { headers: { 'User-Agent': 'CubeRoot/1.0' }, credentials: 'omit', redirect: 'error', signal: expect.any(AbortSignal) },
   );
 });
 

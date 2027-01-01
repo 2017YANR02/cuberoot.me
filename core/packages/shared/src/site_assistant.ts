@@ -275,7 +275,7 @@ export function assistantLearningDestinations(question:string) {
   // A single collective noun can qualify several named sets in display order.
   if ((recognition && !/选例|selector|公式库|两步|2.look/i.test(rest)) ||
       /公式库/.test(rest) && !/两步|2.look|二步/.test(rest)) {
-    rest=rest.replace(/\b(?:f2l|oll|pll|zbll)\b/gi,(set,offset:number)=>{
+    rest=rest.replace(/\b(?:f2l|oll|pll|zbll|cmll)\b/gi,(set,offset:number)=>{
       if(recognition && set==='f2l')return set;
       const path=(recognition?'/recognize/':'/alg/3x3/')+set;
       if(!positions.has(path))positions.set(path,offset);
