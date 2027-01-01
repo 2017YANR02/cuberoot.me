@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import './video-recon-progress.css';
 
-export function VideoFrameProgressRing({ progress, label, runner }: {
-  progress: number; label: string; runner?: ReactNode;
+export function VideoFrameProgressRing({ progress, label, runnerSrc }: {
+  progress: number; label: string; runnerSrc?: string;
 }) {
   const ring = useRef<HTMLSpanElement>(null);
   const end = useRef<HTMLSpanElement>(null);
@@ -42,7 +42,9 @@ export function VideoFrameProgressRing({ progress, label, runner }: {
     aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
     style={{ '--ring-progress': percent + '%' } as CSSProperties}>
     <span aria-hidden="true" ref={end} className="video-ring-end" />
-    {runner && <span aria-hidden="true" className="video-analysis-runner">{runner}</span>}
+    {runnerSrc && <span aria-hidden="true" className="video-analysis-runner">
+      <img src={runnerSrc} width="48" height="48" alt="" draggable={false} />
+    </span>}
   </span>;
 }
 
@@ -61,6 +63,8 @@ type ReviewLap = { reviewId?: number; shown: number; speed: number };
 
 type ReviewProgressProps = {
   readFrameFraction: () => number; duration: number; label: string; runnerSrc: string;
+  /** Use the recognizer's own progress when it covers all analysis stages. */
+  measuredPercent?: number;
 };
 
 // The web player swaps from the detector to the original movie while the
@@ -82,7 +86,7 @@ export function useReviewProgress({ running, complete, reviewId, ...props }: Rev
   return <TimerReviewProgress key={reviewId} {...props} lapRef={lapRef} reviewId={reviewId} complete={!running} dismiss={dismiss} />;
 }
 
-function TimerReviewProgress({ readFrameFraction, duration, label, runnerSrc, lapRef, reviewId, complete, dismiss }: ReviewProgressProps & {
+function TimerReviewProgress({ readFrameFraction, duration, label, runnerSrc, measuredPercent, lapRef, reviewId, complete, dismiss }: ReviewProgressProps & {
   lapRef: RefObject<ReviewLap>; reviewId?: number; complete: boolean; dismiss: () => void;
 }) {
   const [percent, setPercent] = useState(0);
@@ -91,6 +95,11 @@ function TimerReviewProgress({ readFrameFraction, duration, label, runnerSrc, la
     if (lapRef.current.reviewId !== reviewId) lapRef.current = { reviewId, shown: 0, speed: 0 };
     const lap = lapRef.current;
     const show = (value: number) => setPercent(Math.round(value * 100) / 100);
+    if (!complete && measuredPercent !== undefined) {
+      lap.shown = Math.max(0, Math.min(99, measuredPercent));
+      show(lap.shown);
+      return;
+    }
     show(lap.shown);
     if (complete) {
       // Finish alongside the actual result, never on a frame or search callback.
@@ -142,8 +151,7 @@ function TimerReviewProgress({ readFrameFraction, duration, label, runnerSrc, la
       if (shown >= PENDING_LIMIT) window.clearInterval(timer);
     }, TICK_MS);
     return () => window.clearInterval(timer);
-  }, [duration, complete, lapRef, reviewId, dismiss]);
+  }, [duration, complete, lapRef, reviewId, dismiss, measuredPercent]);
 
-  return <VideoFrameProgressRing label={label} progress={percent}
-    runner={<img src={runnerSrc} width="48" height="48" alt="" draggable={false} />} />;
+  return <VideoFrameProgressRing label={label} progress={percent} runnerSrc={runnerSrc} />;
 }

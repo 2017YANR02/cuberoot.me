@@ -166,6 +166,16 @@ async function readTables(file: File, trackNumber: number): Promise<VideoTimelin
   const { createFile, Log } = await import('mp4box');
   configureParser(Log);
   const parser = createFile();
+  // A few minutes of multichannel PCM can have tens of millions of samples.
+  // Building an object per audio sample exhausts a browser tab before onReady.
+  // The video clock only needs the audio edit lists, which stay on the tracks.
+  const buildTrack = parser.buildTrakSampleLists.bind(parser);
+  parser.buildTrakSampleLists = track => {
+    if (track.mdia.hdlr.handler !== 'soun') return buildTrack(track);
+    track.samples = [];
+    track.samples_duration = 0;
+    track.samples_size = 0;
+  };
   let ready = false;
   let result: VideoTimeline | null = null;
   parser.onReady = info => {

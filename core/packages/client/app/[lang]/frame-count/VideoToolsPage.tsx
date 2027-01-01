@@ -4,7 +4,7 @@ import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { Clapperboard, Film, HelpCircle, MonitorDown, Scissors, Timer } from '@app-foundation/icons/lucide';
 import dynamic from 'next/dynamic';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import Link from '@/components/AppLink';
 import HeaderToggles from '@/components/HeaderToggles';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -15,15 +15,17 @@ import { T } from '@/i18n/tr';
 import { VIDEO_EVENTS, type VideoEvent } from '@/lib/video-recon/multi/types';
 import type { VideoReconHandoff } from '../video-recon/VideoReconClient';
 import { SendToFilm, type FilmHandoff } from './film/handoff';
-import FrameCountPage from './FrameCountPage';
+import FrameVideoWorkspace from './FrameCountPage';
+import FrameReviewSetup, { ReviewHeaderSlot } from './FrameReviewSetup';
+import { ClearButton } from '@/components/ClearButton';
 
-const VideoReconWorkspace = dynamic(
+export const VideoReconWorkspace = dynamic(
   () => import('../video-recon/VideoReconClient').then(module => module.VideoReconWorkspace),
   { loading: VideoToolsLoading },
 );
 const FilmEditor = dynamic(() => import('./film/FilmEditor'), { loading: VideoToolsLoading });
 const MODES = ['frames', 'cut', 'film', 'detector', 'record'] as const;
-type Mode = (typeof MODES)[number];
+export type VideoToolMode = (typeof MODES)[number];
 const subscribe = () => () => undefined;
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
@@ -36,15 +38,35 @@ function VideoToolsLoading() {
 }
 
 export default function VideoToolsPage({ title }: { title: string }) {
-  const t = useT();
-  const [requestedMode, setMode] = useQueryState('mode', parseAsStringEnum<Mode>([...MODES]).withDefault('frames').withOptions({ history: 'push' }));
+  const [requestedMode, setMode] = useQueryState('mode', parseAsStringEnum<VideoToolMode>([...MODES]).withDefault('frames').withOptions({ history: 'push' }));
   const [reviewEvent, setReviewEvent] = useQueryState('event', parseAsStringEnum<VideoEvent>([...VIDEO_EVENTS]).withDefault('333'));
   // The prerendered shell is the same for every query. Read the mode after hydration.
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const mode = hydrated ? requestedMode : 'frames';
+  return <VideoToolsWorkspace title={title} mode={mode} setMode={setMode} hydrated={hydrated}
+    reviewEvent={reviewEvent} onEventChange={setReviewEvent} />;
+}
+
+type Submission = Omit<ComponentProps<typeof FrameReviewSetup>, 'active' | 'initial' | 'onRecord' | 'onScrambleChange' | 'children'> & {
+  options?: ReactNode;
+  onEditRange: () => void;
+};
+
+// Only the standalone host owns URL state. A submission keeps its competition and draft in place.
+export function VideoToolsWorkspace({ title, mode, setMode, hydrated = true, reviewEvent, onEventChange, submission, children }: {
+  title: string;
+  mode: VideoToolMode;
+  setMode: (mode: VideoToolMode) => void;
+  hydrated?: boolean;
+  reviewEvent?: VideoEvent;
+  onEventChange?: (event: VideoEvent) => void;
+  submission?: Submission;
+  children?: ReactNode;
+}) {
+  const t = useT();
   const [hasOpenedFrames, setHasOpenedFrames] = useState(false);
   const [hasOpenedRecon, setHasOpenedRecon] = useState(false);
-  const [lastReconMode, setLastReconMode] = useState<Exclude<Mode, 'frames' | 'cut' | 'film'>>('detector');
+  const [lastReconMode, setLastReconMode] = useState<Exclude<VideoToolMode, 'frames' | 'cut' | 'film'>>('detector');
   const [handoff, setHandoff] = useState<VideoReconHandoff>();
   const [timerBusy, setTimerBusy] = useState(false);
   const [reviewBarSlot, setReviewBarSlot] = useState<HTMLDivElement | null>(null);
@@ -52,35 +74,45 @@ export default function VideoToolsPage({ title }: { title: string }) {
   const [hasOpenedFilm, setHasOpenedFilm] = useState(false);
   const film = mode === 'film';
   const editing = mode === 'frames' || mode === 'cut';
+  const embedded = !!submission;
+  const selecting = mode === 'detector' && !children;
 
   useEffect(() => {
     if (!hydrated) return;
+    if (embedded && mode !== 'record') setTimerBusy(false);
     if (editing) setHasOpenedFrames(true);
     else if (mode === 'film') setHasOpenedFilm(true);
     else {
       setHasOpenedRecon(true);
-      setLastReconMode(mode);
+      if (!embedded) setLastReconMode(mode);
     }
-  }, [editing, hydrated, mode]);
+  }, [editing, hydrated, mode, embedded]);
 
+  const replace = useRef(submission?.onReplace);
+  useEffect(() => { replace.current = submission?.onReplace; }, [submission?.onReplace]);
+  const acceptRecording = useCallback((file: File) => {
+    replace.current?.(file);
+    setMode('detector');
+  }, [setMode]);
   const help = editing ? t('逐帧计时说明', 'Frame-by-frame timing guide') : t('视频复盘说明', 'Video reconstruction guide');
   const tabs = [
     { value: 'frames' as const, label: t('数帧', 'Frame count'), Icon: Timer },
     { value: 'cut' as const, label: t('裁切', 'Cut'), Icon: Scissors },
-    { value: lastReconMode, label: <T zh="视频复盘" en={
+    { value: mode === 'record' ? mode : lastReconMode, label: <T zh="视频复盘" en={
       <abbr aria-label="Video reconstruction">Video recon<span className="max-lg:hidden">struction</span></abbr>
     } />, Icon: Film },
     { value: 'film' as const, label: t('比赛成片', 'Competition film'), Icon: Clapperboard },
   ];
 
-  return <main className={editing ? 'video-tools-page frame-count-page' : 'video-tools-page'}>
+  const Root = submission ? 'div' : 'main';
+  return <Root className={editing ? 'video-tools-page frame-count-page' : 'video-tools-page'}>
     <div className="fc-top-bar" ref={setReviewBarSlot}>
       <header className="fc-header">
-        <PageBackLink />
+        <PageBackLink target={submission ? '_blank' : undefined} />
         <h1 className="fc-title">
           {title}
           {!film && <Tooltip content={help}>{tip => <Link {...tip}
-            href={editing ? '/frame-count-about' : '/video-recon-about'} className="fc-title-help touch-target" aria-label={help}>
+            target={submission ? '_blank' : undefined} href={editing ? '/frame-count-about' : '/video-recon-about'} className="fc-title-help touch-target" aria-label={help}>
             <HelpCircle size={18} strokeWidth={1.75} aria-hidden />
           </Link>}</Tooltip>}
         </h1>
@@ -92,23 +124,42 @@ export default function VideoToolsPage({ title }: { title: string }) {
               onChange={value => { if (value !== mode) void setMode(value); }}
             />
           </fieldset>
-        <Link className="fc-offline-link" href="/download#frame-count-desktop" aria-label={t('离线桌面版', 'Offline desktop app')}>
+        <Link target={submission ? '_blank' : undefined} className="fc-offline-link" href="/download#frame-count-desktop" aria-label={t('离线桌面版', 'Offline desktop app')}>
           <MonitorDown size={15} strokeWidth={1.75} aria-hidden />
           <span>{t('离线桌面版', 'Offline desktop app')}</span>
         </Link>
-        {!editing && <HeaderToggles />}
+        {film && <HeaderToggles />}
       </header>
+      {submission && !selecting &&
+        <ClearButton variant="standalone" ariaLabel={t('关闭', 'Close')} onClick={submission.onClose} />}
     </div>
-    {(editing || hasOpenedFrames) && <FrameCountPage active={editing} cutting={mode === 'cut'} reviewBarSlot={reviewBarSlot} onReconstruct={next => {
-      setHandoff(next);
-      void setMode('detector');
-    }} />}
+    {(editing || hasOpenedFrames) && <FrameVideoWorkspace active={editing} cutting={mode === 'cut'} reviewBarSlot={reviewBarSlot}
+      initialFile={submission?.file} onReconstruct={next => {
+        submission?.onEditRange();
+        if (submission && submission.file !== next.file) submission.onReplace(next.file);
+        setHandoff(next);
+        void setMode('detector');
+      }} />}
     {(film || hasOpenedFilm) && <FilmEditor active={film} incoming={incoming} consume={setIncoming} />}
     <div className="fc-review" data-mode={mode} hidden={editing || film}>
       <SendToFilm.Provider value={solve => { setIncoming(solve); void setMode('film'); }}>
-        {((!editing && !film) || hasOpenedRecon) && <VideoReconWorkspace mode={editing || film ? null : mode}
-          handoff={handoff} onModeChange={setMode} onTimerBusyChange={setTimerBusy}
-          reviewEvent={reviewEvent} onEventChange={setReviewEvent} />}
+        <ReviewHeaderSlot.Provider value={reviewBarSlot}>
+          {submission ? <>
+            <FrameReviewSetup {...submission} active={selecting}
+              initial={handoff?.file === submission.file ? handoff : undefined}
+              onRecord={reviewEvent ? () => setMode('record') : undefined}>
+              {submission.options}
+            </FrameReviewSetup>
+            {children}
+            {mode === 'record' && <VideoReconWorkspace mode="record" reviewEvent={reviewEvent}
+              onTimerBusyChange={setTimerBusy}
+              timerSource={{ scramble: submission.scramble, recordOnly: true, onReviewFile: acceptRecording,
+                onSelectFile: acceptRecording, captureOptions: <button type="button" className="btn-secondary"
+                  onClick={() => setMode('detector')}>{t('返回视频复盘', 'Back to video reconstruction')}</button> }} />}
+          </> : ((!editing && !film) || hasOpenedRecon) && <VideoReconWorkspace mode={editing || film ? null : mode}
+            handoff={handoff} fileSetup={FrameReviewSetup} onModeChange={setMode} onTimerBusyChange={setTimerBusy}
+            reviewEvent={reviewEvent} onEventChange={onEventChange} />}
+        </ReviewHeaderSlot.Provider>
       </SendToFilm.Provider>
       <aside className="fc-panel fc-review-guide" data-site-surface="panel">
         <div className="fc-marks-empty">
@@ -121,5 +172,5 @@ export default function VideoToolsPage({ title }: { title: string }) {
         </div>
       </aside>
     </div>
-  </main>;
+  </Root>;
 }

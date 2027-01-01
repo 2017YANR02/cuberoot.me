@@ -109,26 +109,37 @@ export function videoImageTransformCss({ rotation, flipH, flipV }: VideoImageTra
 
 const NEXT_ROTATION: Record<VideoRotation, VideoRotation> = { 0: 90, 90: 180, 180: 270, 270: 0 };
 
-export function VideoImageTools({ transform, onTransform, onCrop, onResetCrop, cropping, cropDisabled, disabled, labels }: {
+export function VideoImageTools({ transform, onTransform, onCrop, onResetCrop, cropping, cropDisabled, disabled, labels, showCropLabels }: {
   labels: { flipV: string; flipH: string; rotate: string; crop: string; reset: string };
   transform: VideoImageTransform;
-  onTransform: (next: VideoImageTransform) => void;
+  onTransform?: (next: VideoImageTransform) => void;
   onCrop: () => void;
   onResetCrop?: () => void;
   cropping?: boolean;
   cropDisabled?: boolean;
+  showCropLabels?: boolean;
   disabled?: boolean;
 }) {
   const { rotation, flipH, flipV } = transform;
-  const actions = [
-    { Icon: MoveVertical, label: labels.flipV, pressed: flipV, activate: () => onTransform({ ...transform, flipV: !flipV }) },
-    { Icon: MoveHorizontal, label: labels.flipH, pressed: flipH, activate: () => onTransform({ ...transform, flipH: !flipH }) },
-    { Icon: RotateCcw, label: labels.rotate, activate: () => onTransform({ ...transform, rotation: NEXT_ROTATION[rotation] }) },
-    { Icon: Crop, label: labels.crop, pressed: cropping, activate: onCrop, disabled: cropDisabled },
-    ...(onResetCrop ? [{ Icon: Maximize, label: labels.reset, pressed: undefined, activate: onResetCrop, disabled: cropDisabled }] : []),
+  const actions: {
+    Icon: typeof Crop; label: string; activate: () => void;
+    pressed?: boolean; disabled?: boolean; text?: boolean;
+  }[] = [
+    ...(onTransform ? [
+      { Icon: MoveVertical, label: labels.flipV, pressed: flipV, activate: () => onTransform({ ...transform, flipV: !flipV }) },
+      { Icon: MoveHorizontal, label: labels.flipH, pressed: flipH, activate: () => onTransform({ ...transform, flipH: !flipH }) },
+      { Icon: RotateCcw, label: labels.rotate, activate: () => onTransform({ ...transform, rotation: NEXT_ROTATION[rotation] }) },
+    ] : []),
+    { Icon: Crop, label: labels.crop, pressed: cropping, activate: onCrop, disabled: cropDisabled, text: showCropLabels },
+    ...(onResetCrop ? [{ Icon: Maximize, label: labels.reset, pressed: undefined, activate: onResetCrop, disabled: cropDisabled, text: showCropLabels }] : []),
   ];
-  return <div className="video-image-tools">
-    {actions.map(({ Icon, label, pressed, activate, disabled: unavailable }) => (
+  return <div className="video-image-tools" data-crop-labels={showCropLabels || undefined}>
+    {actions.map(({ Icon, label, pressed, activate, disabled: unavailable, text }) => text ? (
+      <button key={Icon.displayName ?? label} type="button" className="btn-secondary" aria-pressed={pressed}
+        disabled={disabled || unavailable} onClick={activate}>
+        <Icon size={16} aria-hidden />{label}
+      </button>
+    ) : (
       <Tooltip key={Icon.displayName ?? label} content={label}>{tip =>
         <button {...tip} type="button" className="video-image-tool" aria-label={label} aria-pressed={pressed}
           disabled={disabled || unavailable} onClick={activate}>

@@ -7,13 +7,20 @@ import './trim-timeline.css';
 export type VideoTimelineEdge = 'left' | 'right' | 'seek';
 type Drag = { side: VideoTimelineEdge; startX: number; startVal: number };
 
-export function VideoTrimTimeline({
-  total, start, end, position, timeLabel, thumbnails, children, trackRef, playheadRef, tooltipRef,
-  onSeek, onTrim, onDragStart, labels, step = 1,
-}: {
+type TrimProps = {
   total: number;
   start: number;
   end: number;
+  step?: number;
+  onTrim: (edge: 'left' | 'right', value: number) => void;
+  labels: { start: string; end: string };
+} & ({
+  // Only the two boundaries are interactive here. The player owns seeking.
+  rail: true;
+  times: { start: string; end: string };
+} | {
+  rail?: false;
+  labels: { start: string; end: string; seek: string };
   position: number;
   timeLabel: string;
   thumbnails: ReactNode;
@@ -22,21 +29,22 @@ export function VideoTrimTimeline({
   playheadRef?: RefObject<HTMLDivElement | null>;
   tooltipRef?: RefObject<HTMLSpanElement | null>;
   onSeek: (value: number) => void;
-  onTrim: (edge: 'left' | 'right', value: number) => void;
   onDragStart?: (drag: Drag) => void;
-  labels: { start: string; end: string; seek: string };
-  step?: number;
-}) {
+});
+
+export function VideoTrimTimeline(props: TrimProps) {
+  const { total, start, end, onTrim, labels, step = 1 } = props;
   const fallbackRef = useRef<HTMLDivElement>(null);
-  const track = trackRef ?? fallbackRef;
+  const track = props.rail ? fallbackRef : props.trackRef ?? fallbackRef;
   const drag = useRef<(Drag & { pointer: number }) | null>(null);
   const percentage = (value: number) => total > 0 ? value * 100 / total : 0;
   const clamp = (value: number, from: number, to: number) => Math.min(to, Math.max(from, value));
   const snap = (value: number) => Math.round(value / step) * step;
 
   function setValue(side: VideoTimelineEdge, value: number) {
-    if (side === 'seek') onSeek(clamp(value, start, end));
-    else onTrim(side, clamp(value, 0, total));
+    if (side === 'seek') {
+      if (!props.rail) props.onSeek(clamp(value, start, end));
+    } else onTrim(side, clamp(value, 0, total));
   }
 
   function begin(event: PointerEvent<HTMLDivElement>, side: VideoTimelineEdge, startVal: number) {
@@ -52,9 +60,10 @@ export function VideoTrimTimeline({
       startVal = side === 'left' ? start : end;
     }
     const value = side === 'seek' ? clamp(snap((clientX - bounds.left) / bounds.width * total), start, end) : startVal;
-    if (side === 'seek') onSeek(value);
+    if (side === 'seek') setValue(side, value);
+    else if (props.rail) onTrim(side, value);
     const next = { side, startX: clientX, startVal: value };
-    if (onDragStart) onDragStart(next);
+    if (!props.rail && props.onDragStart) props.onDragStart(next);
     else {
       drag.current = { ...next, pointer: pointerId };
       event.currentTarget.setPointerCapture(pointerId);
@@ -95,6 +104,19 @@ export function VideoTrimTimeline({
     };
   }
 
+  if (props.rail) {
+    const edgeStyle = (frame: number) => ({
+      left: `${percentage(frame)}%`, '--time-label-shift': `${-percentage(frame)}%`,
+    } as CSSProperties);
+    return <div className="video-timeline-edges" ref={track}>
+      <div {...control('left', start, labels.start, 0, Math.max(0, end - step))}
+        style={edgeStyle(start)} aria-valuetext={props.times.start} />
+      <div {...control('right', end, labels.end, Math.min(total, start + step), total)}
+        style={edgeStyle(end)} aria-valuetext={props.times.end} />
+    </div>;
+  }
+
+  const { position, timeLabel, thumbnails, children, playheadRef, tooltipRef } = props;
   const playhead = clamp(position, start, end);
   return <div className="video-timeline-trimmer" ref={track}>
     <div className="video-timeline-filmstrip" aria-hidden="true">{thumbnails}</div>
@@ -110,7 +132,7 @@ export function VideoTrimTimeline({
     } as CSSProperties}>
       <span ref={tooltipRef} className="video-timeline-time">{timeLabel}</span>
     </div>}
-    <div className="video-timeline-seek-area" {...control('seek', playhead, labels.seek, start, end)} aria-valuetext={timeLabel} />
+    <div className="video-timeline-seek-area" {...control('seek', playhead, props.labels.seek, start, end)} aria-valuetext={timeLabel} />
     {children}
   </div>;
 }

@@ -10,5 +10,8 @@ export function VideoImageTools(props: Omit<ComponentProps<typeof Tools>, 'label
   const translate = useT();
   return <Tools {...props} labels={{ flipV: t('frameCount.toolbar.flipV'), flipH: t('frameCount.toolbar.flipH'),
     rotate: t('frameCount.toolbar.rotate', { angle: props.transform.rotation }),
-    crop: t(props.cropping ? 'frameCount.toolbar.cropExit' : 'frameCount.toolbar.crop'), reset: translate('重置裁切', 'Reset crop') }} />;
+    crop: props.showCropLabels
+      ? props.cropping ? translate('取消框选', 'Cancel selection') : translate('裁切画面', 'Crop frame')
+      : t(props.cropping ? 'frameCount.toolbar.cropExit' : 'frameCount.toolbar.crop'),
+    reset: translate('重置裁切', 'Reset crop') }} />;
 }

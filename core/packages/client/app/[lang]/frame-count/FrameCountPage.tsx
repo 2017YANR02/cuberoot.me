@@ -2,7 +2,7 @@
 
 /**
  * @module FrameCountPage
- * 数帧工具 — ReconViewer 风格，支持多 Solve 和 Split Mark。
+ * 数帧、裁切与提交复盘共用视频工作区。
  * 加载本地视频，逐帧控制，标记帧，计算精确时间差。
  */
 import { CutPanel, CutStrip } from './CutPanel';
@@ -15,17 +15,20 @@ import { userErrorMessage } from '@/lib/user-error';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { copyClipboardText } from '@/lib/clipboard';
 import {
-  ChevronDown, ChevronsUp, Keyboard as IconKeyboard, Upload as IconUpload,
+  ChevronDown, ChevronsUp, Film, Keyboard as IconKeyboard, Upload as IconUpload,
   Download as IconExport,
   ArrowLeft, ArrowRight, CirclePlus, Volume1, Volume2, VolumeX, X,
 } from '@app-foundation/icons/lucide';
 import { memo, useReducer, useState, useRef, useEffect, useEffectEvent, useLayoutEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { VideoCropSelection } from '@/components/VideoCropSelection';
+import { ExclusionOverlay, ExclusionTools } from './ReviewExclusions';
+import type { SourceCrop } from '@/lib/video-recon/engine/source-crop';
 import { isIdentityVideoTransform } from '@cuberoot/timer-ui/video/image-tools';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@/components/VideoImageTools';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
 import { VideoTrimTimeline } from '@/components/VideoTrimTimeline';
+import { timecode } from '@cuberoot/timer-ui/video/solve-range';
 import { formatPlaybackTime, VideoPlaybackControls, useVideoControlsVisibility } from '@/components/video/VideoPlaybackControls';
 import { VideoFrameStepButtons } from '@/components/video/VideoFrameStepButtons';
 import { PlaybackSpeedSelect } from '@cuberoot/timer-ui/PlaybackBar';
@@ -441,6 +444,9 @@ const SHORTCUTS = [
   { action: 'nextSolve', keys: ['→'] },
   { action: 'shiftSolveLeft', keys: ['Shift', '←'] },
   { action: 'shiftSolveRight', keys: ['Shift', '→'] },
+] as const;
+
+const PLAYBACK_SHORTCUTS = [
   { section: 'playback' },
   { action: 'playPause', keys: PLAY_PAUSE_KEYS, alternatives: true },
   { action: 'forward1', keys: ['D', '.'], alternatives: true },
@@ -469,7 +475,7 @@ function ThumbnailCanvas({ bitmap }: { bitmap: ImageBitmap }) {
 
 // ── 组件 ──────────────────────────────────────────────────────────────────
 
-function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+function ShortcutsDialog({ onClose, playbackOnly }: { onClose: () => void; playbackOnly: boolean }) {
   const { t } = useTranslation();
   const backdropProps = useModalDismiss(onClose);
   return (
@@ -477,7 +483,7 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
       <div className="fc-modal" data-af-glass-optics="frosted" data-site-surface="popover" role="dialog" aria-modal="true" aria-labelledby="fc-shortcuts-title">
         <button className="fc-modal-close" onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })} autoFocus><X size={18} /></button>
         <h2 id="fc-shortcuts-title">{t('frameCount.shortcutsModal.title')}</h2>
-        {SHORTCUTS.map((item, i) =>
+        {(playbackOnly ? PLAYBACK_SHORTCUTS : [...SHORTCUTS, ...PLAYBACK_SHORTCUTS]).map((item, i) =>
           'section' in item ? (
             <div key={i} className="fc-shortcut-section">{t(`frameCount.shortcutsModal.section.${item.section}`)}</div>
           ) : (
@@ -501,16 +507,36 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-export default function FrameCountPage({ active, cutting, onReconstruct, reviewBarSlot }: {
-  cutting: boolean;
+interface FrameReviewControls {
+  resetRange: () => void;
+  trimmed: boolean;
+  disabled: boolean;
+  onBegin: () => void;
+}
+
+interface FrameReviewSource {
+  file: File;
+  manual?: boolean;
+  initial?: VideoReconHandoff;
+  onReplace: (file: File) => void;
+  sidebar: (controls: FrameReviewControls) => React.ReactNode;
+}
+
+export default function FrameVideoWorkspace({ active, cutting, onReconstruct, reviewBarSlot, review, initialFile }: {
   active: boolean;
   onReconstruct: (handoff: VideoReconHandoff) => void;
-  reviewBarSlot?: HTMLElement | null;
-}) {
+  initialFile?: File;
+} & (
+  | { review: FrameReviewSource; cutting: false; reviewBarSlot?: never }
+  | { review?: never; cutting: boolean; reviewBarSlot?: HTMLElement | null }
+)) {
   const { t } = useTranslation();
 
   const videoRef = useRef<HTMLVideoElement>(null);
-  const reviewTarget = useReviewTarget();
+  const captureTarget = useReviewTarget();
+  const reviewTarget = review ? null : captureTarget;
+  const reviewFile = review?.file;
+  const onReplace = review?.onReplace;
   const [capturing, setCapturing] = useState(false);
   const firstFramePlay = useRef<Promise<void> | null>(null);
 
@@ -600,11 +626,15 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
 
   // 图像变换（独立状态）
   const [imageTransform, setImageTransform] = useState(INITIAL_VIDEO_TRANSFORM);
-  const [cropMode, setCropMode] = useState(false);
+  const [selectionTool, setSelectionTool] = useState<'crop' | 'exclude' | null>(null);
+  const cropMode = selectionTool === 'crop';
+  const [exclusions, setExclusions] = useState<SourceCrop[]>([]);
   const [cropRect, setCropRect] = useState<{ top: number; left: number; bottom: number; right: number } | null>(null);
-  const viewport = useVideoViewport(wrapperRef, !!videoSrc && active, cropMode);
+  const viewport = useVideoViewport(wrapperRef, !!videoSrc && active, !!selectionTool);
+  const resetViewport = viewport.reset;
 
   // Timeline trimmer
+  const [showReviewStrip, setShowReviewStrip] = useState(true);
   const [countStart, setTrimStart] = useState(0);
   const [countEnd, setTrimEnd] = useState(0);
   const trimStart = cutting ? 0 : countStart;
@@ -616,7 +646,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   const [cutFolder, setCutFolder] = useState<FileSystemDirectoryHandle | null>(null);
   useEffect(() => {
     if (!cutting) return;
-    setCropMode(false);
+    setSelectionTool(null);
     setShowShortcuts(false);
     setShowExportMenu(false);
   }, [cutting]);
@@ -943,8 +973,12 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
 
   // 最后一帧的中点仍早于媒体结尾。自然播完和手动定位到底都应一次重播。
   const sourceEnd = totalFrames - 1;
-  const lastFrame = Math.min(trimEnd || totalFrames, sourceEnd);
-  const replay = !playing && totalFrames > 0 && currentFrame >= (frameMode ? lastFrame : sourceEnd);
+  // 复盘与导出使用 [start, end)，预览停在保留的最后一帧。
+  const endFrame = trimEnd || totalFrames;
+  const trimmed = trimStart > 0 || endFrame < totalFrames;
+  const reviewTrimmed = !!review && trimmed && totalFrames > 0;
+  const lastFrame = reviewTrimmed ? endFrame - 1 : Math.min(endFrame, sourceEnd);
+  const replay = !playing && totalFrames > 0 && currentFrame >= (frameMode || reviewTrimmed ? lastFrame : sourceEnd);
   const playbackTimeFrame = replay && currentFrame >= sourceEnd ? totalFrames : currentFrame;
 
   const stepFrames = useCallback((n: number) => {
@@ -964,6 +998,12 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     if (!video || videoFps <= 0) return;
     const newTime = Math.max(0, Math.min(video.duration, video.currentTime + s));
     const target = timeline?.frameAt(newTime) ?? Math.floor(newTime * videoFps);
+    if (reviewTrimmed && (target < trimStart || target >= lastFrame)) {
+      video.pause();
+      setFramePlaying(false);
+      seekToFrame(target < trimStart ? trimStart : lastFrame);
+      return;
+    }
     if (video.paused) {
       setFramePlaying(false);
       seekToFrame(target);
@@ -972,7 +1012,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     video.currentTime = newTime;
     setCurrentFrame(Math.min(sourceEnd, target));
     setUseCanvasDisplay(false);
-  }, [timeline, videoFps, sourceEnd, seekToFrame]);
+  }, [timeline, videoFps, sourceEnd, seekToFrame, reviewTrimmed, trimStart, lastFrame]);
 
   function changeVolume(level: number) {
     const video = videoRef.current;
@@ -1005,16 +1045,17 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
-    if (!video || cropMode || mediaFailed || holdDirection.current) return;
+    if (!video || selectionTool || mediaFailed || holdDirection.current) return;
     pendingDragPlayback.current?.abort();
     if (frameMode) {
       if (replay || (!framePlaying && currentFrameRef.current < trimStart)) seekToFrame(trimStart);
       setFramePlaying(!framePlaying);
     } else if (video.paused || video.ended || firstFramePlay.current) {
-      if (replay || video.ended) {
-        currentFrameRef.current = 0;
-        setCurrentFrame(0);
-        video.currentTime = 0;
+      if (replay || video.ended || (reviewTrimmed && currentFrameRef.current < trimStart)) {
+        const start = reviewTrimmed ? trimStart : 0;
+        currentFrameRef.current = start;
+        setCurrentFrame(start);
+        video.currentTime = start === 0 ? 0 : timeline?.timeAt(start) ?? start / videoFps;
       }
       // 用户接管首帧预加载，避免预加载完成后又暂停。
       firstFramePlay.current = null;
@@ -1023,7 +1064,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     } else {
       video.pause();
     }
-  }, [cropMode, mediaFailed, frameMode, framePlaying, replay, trimStart, seekToFrame, playbackMuted, startPlayback]);
+  }, [selectionTool, mediaFailed, frameMode, framePlaying, replay, reviewTrimmed, trimStart, timeline, videoFps, seekToFrame, playbackMuted, startPlayback]);
 
   function changeRate(rate: PlaybackRate) {
     const video = videoRef.current;
@@ -1056,7 +1097,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     videoRef.current?.pause();
     setUseCanvasDisplay(false);
     if (canvasRef.current) canvasRef.current.width = canvasRef.current.height = 0;
-    setCropMode(false);
+    setSelectionTool(null);
     setShowShortcuts(false);
     setShowExportMenu(false);
   }, [active]);
@@ -1240,13 +1281,21 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !videoSrc) return;
+    const syncFrame = (frame: number) => {
+      if (reviewTrimmed && lastFrame < sourceEnd && frame >= lastFrame) {
+        video.pause();
+        seekToFrame(lastFrame);
+      } else {
+        setCurrentFrame(frame);
+      }
+    };
     const hasRVFC = typeof video.requestVideoFrameCallback === 'function';
     if (hasRVFC) {
       let handle: number;
       const onFrame: VideoFrameRequestCallback = (_, metadata) => {
         // 只在播放时由 video 驱动 currentFrame；手动 step 时 video 被 pause，RVFC 不会干扰
         if (videoFps > 0 && !video.paused) {
-          setCurrentFrame(timeline?.frameAt(metadata.mediaTime + 0.000001) ?? Math.floor(video.currentTime * videoFps));
+          syncFrame(timeline?.frameAt(metadata.mediaTime + 0.000001) ?? Math.floor(video.currentTime * videoFps));
         }
         handle = video.requestVideoFrameCallback(onFrame);
       };
@@ -1255,13 +1304,13 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     } else {
       const onTimeUpdate = () => {
         if (videoFps > 0 && !video.paused) {
-          setCurrentFrame(timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps));
+          syncFrame(timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps));
         }
       };
       video.addEventListener('timeupdate', onTimeUpdate);
       return () => video.removeEventListener('timeupdate', onTimeUpdate);
     }
-  }, [timeline, videoSrc, videoFps]);
+  }, [timeline, videoSrc, videoFps, reviewTrimmed, lastFrame, sourceEnd, seekToFrame]);
 
   // ── 文件加载 ──
 
@@ -1294,9 +1343,12 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       setVideoAspect(undefined);
       setCurrentFrame(0);
       setTotalFrames(clock?.count ?? 0);
+      resetViewport();
       setTrimStart(0);
       setTrimEnd(0);
-      setCropMode(false);
+      setShowReviewStrip(true);
+      setSelectionTool(null);
+      setExclusions([]);
       setCropRect(null);
       setImageTransform(INITIAL_VIDEO_TRANSFORM);
       setIsPlaying(false);
@@ -1328,7 +1380,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       setVideoFps(detected && detected > 0 ? detected : 60);
     }
     setReadyFile(file);
-  }, [reviewTarget]);
+  }, [reviewTarget, resetViewport]);
 
   const rememberDirectory = useCallback(async (dir: FileSystemDirectoryHandle) => {
     const promoted = await fsPromoteDir(rememberedDirsRef.current, dir);
@@ -1445,6 +1497,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   const importVideo = useCallback(async (file: File) => {
     if (!isVideoFileName(file.name) && !file.type.startsWith('video/')) return;
     if (file.name.startsWith('._')) return;
+    if (onReplace) return onReplace(file);
     await saveQueueRef.current;
     await restoringDirsRef.current;
     // A private session never reads or overwrites the original video's sidecar.
@@ -1452,15 +1505,43 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     setSaveTarget(null);
     setSaveStatus('permission');
     await loadFile(file);
-  }, [loadFile, tryLoadViaRememberedDir, reviewTarget]);
+  }, [loadFile, tryLoadViaRememberedDir, reviewTarget, onReplace]);
 
   // 启动时恢复记忆的目录列表(不 prompt 权限,等用户操作时再请求)
   useEffect(() => {
+    // 复盘选区由调用方持有原片，不读取或写入数帧标记文件。
+    const suppliedFile = reviewFile ?? initialFile;
+    if (suppliedFile) {
+      void loadFile(suppliedFile);
+      return;
+    }
     restoringDirsRef.current = fsLoadDirs().then((arr) => {
       rememberedDirsRef.current = arr;
       if (arr.length > 0) console.log(`[FS] restored ${arr.length} remembered dir(s)`);
     });
-  }, []);
+  }, [reviewFile, initialFile, loadFile]);
+
+  // 从「复盘此区间」带入原片坐标，切回选区时不覆盖用户后续调整。
+  const initial = review?.initial;
+  const restored = useRef<VideoReconHandoff>(undefined);
+  useEffect(() => {
+    if (!initial || initial === restored.current || initial.file !== readyFile || !totalFrames || !videoFps) return;
+    restored.current = initial;
+    const { range, transform, crop } = initial;
+    const frameAt = (time: number) => timeline?.frameAt(time) ?? Math.round(time * videoFps);
+    const start = Math.min(frameAt(range.start), totalFrames - 1);
+    const end = range.end >= (timeline?.duration ?? videoRef.current?.duration ?? Infinity)
+      ? totalFrames : Math.min(totalFrames, Math.max(start + 1, frameAt(range.end)));
+    setTrimStart(start);
+    setTrimEnd(end);
+    setImageTransform(transform);
+    setExclusions(initial.exclusions ?? []);
+    setCropRect(crop ? {
+      top: crop.y * 100, left: crop.x * 100,
+      right: (1 - crop.x - crop.width) * 100, bottom: (1 - crop.y - crop.height) * 100,
+    } : null);
+    seekToFrame(start);
+  }, [initial, readyFile, totalFrames, videoFps, timeline, seekToFrame]);
 
   // 点击外部关闭 Export 下拉菜单
   useEffect(() => {
@@ -1501,10 +1582,10 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   }, [importVideo]);
 
   useEffect(() => {
-    if (window.frameElement?.hasAttribute('data-review-label')) return;
+    if (reviewFile || initialFile || window.frameElement?.hasAttribute('data-review-label')) return;
     const pending = consumePendingVideo();
     if (pending) void importVideo(pending);
-  }, [importVideo]);
+  }, [importVideo, reviewFile, initialFile]);
 
   // Snapshot + serialize writes: switching videos cannot redirect a pending save to a new file.
   useEffect(() => {
@@ -1534,8 +1615,8 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   // ── 快捷键 ──
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
-    if (document.hidden || capturing || shiftPreview || cutBusy) return;
-    const key = frameShortcutKey(e, cutting);
+    if (document.hidden || capturing || shiftPreview || cutBusy || selectionTool) return;
+    const key = frameShortcutKey(e, cutting, review ? wrapperRef.current : null);
     if (!key) return;
     if (e.shiftKey && (key === 'arrowleft' || key === 'arrowright')) {
       e.preventDefault();
@@ -1561,6 +1642,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
         if (frameStep === -1) {
           // 向后：WebCodecs 帧缓冲 + seeked 链 fallback
           // 关键：保持统一节奏，不在 rAF 和 seeked 之间交替
+          const firstFrame = reviewTrimmed ? trimStart : 0;
           let hitCount = 0, missCount = 0, waiting = 0;
 
           // prefetch 全偏后退方向。lowestPrefetched 跟踪已请求 prefetch 到的最低帧,
@@ -1597,7 +1679,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
             // 限制上限防止切到后台后积攒过多帧预算
             if (frameBudget > 4) frameBudget = 4;
             const step = Math.max(1, Math.floor(frameBudget));
-            const f = Math.max(0, currentFrameRef.current - step);
+            const f = Math.max(firstFrame, currentFrameRef.current - step);
 
             const bitmap = frameBufferReady ? getFrame(f) : null;
             // 精确帧命中 → 高清渲染; 未命中则尝试用最近 I 帧缩略图作为"低分辨率垫图"
@@ -1625,14 +1707,14 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                 prefetch(newCenter, prefetchRange, 'backward');
                 lowestPrefetched = newCenter - prefetchRange;
               }
-              if (f > 0) reverseRaf.current = requestAnimationFrame(stepBack);
-            } else if (frameBufferReady && f > 0 && ++waiting < 120) {
+              if (f > firstFrame) reverseRaf.current = requestAnimationFrame(stepBack);
+            } else if (frameBufferReady && f > firstFrame && ++waiting < 120) {
               // 连缩略图都没有 (极早期还没解出任何 I 帧) — 保持当前画面,rAF 重试
               missCount++;
               if (missCount <= 3) {
                 console.log(`[StepBack] WAIT frame=${f}, no thumb yet...`);
               }
-              if (f > 0) reverseRaf.current = requestAnimationFrame(stepBack);
+              if (f > firstFrame) reverseRaf.current = requestAnimationFrame(stepBack);
             } else {
               // WebCodecs 不可用 — 传统 seeked 链 fallback
               frameBudget -= step;
@@ -1640,7 +1722,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
               setCurrentFrame(f);
               missCount++;
               setUseCanvasDisplay(false);
-              if (f > 0) {
+              if (f > firstFrame) {
                 const next = () => stepBack();
                 video.addEventListener('seeked', next, { once: true });
                 cancelPreview.current = () => video.removeEventListener('seeked', next);
@@ -1651,7 +1733,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
           stepBack();
         } else {
           // 长按前进到末尾应停住，不能触发浏览器的自动重播。
-          if (currentFrameRef.current < sourceEnd && !video.ended) startPlayback(video);
+          if (currentFrameRef.current < (reviewTrimmed ? lastFrame : sourceEnd) && !video.ended) startPlayback(video);
         }
       }
       return;
@@ -1700,7 +1782,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
         cancelPreview.current = finishFrameHold(video, timeline?.midpoint(f) ?? f / videoFps,
           () => setUseCanvasDisplay(false));
       } else {
-        const f = Math.min(sourceEnd, timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps));
+        const f = Math.min(reviewTrimmed ? lastFrame : sourceEnd, timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps));
         currentFrameRef.current = f;
         setCurrentFrame(f);
       }
@@ -1734,13 +1816,13 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   useEffect(() => {
     if (!active) return;
     const onWheel = (e: WheelEvent) => {
-      if (!e.shiftKey || !videoSrc || capturing || cutBusy || shiftPreview || !allowsVideoShortcut(e)) return;
+      if (!e.shiftKey || !videoSrc || capturing || cutBusy || shiftPreview || !allowsVideoShortcut(e, false, reviewFile ? wrapperRef.current : null)) return;
       e.preventDefault();
       if (e.deltaY > 0) stepFrames(1); else if (e.deltaY < 0) stepFrames(-1);
     };
     window.addEventListener('wheel', onWheel, { passive: false });
     return () => window.removeEventListener('wheel', onWheel);
-  }, [active, stepFrames, videoSrc, capturing, cutBusy, shiftPreview]);
+  }, [active, stepFrames, videoSrc, capturing, cutBusy, shiftPreview, reviewFile]);
 
   // ── Timeline trim 拖拽 ──
   useEffect(() => {
@@ -1884,6 +1966,14 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     width: (100 - cropRect.left - cropRect.right) / 100,
     height: (100 - cropRect.top - cropRect.bottom) / 100,
   } : undefined, [cropRect]);
+  const selectedRange = useCallback(() => {
+    const duration = timeline?.duration ?? videoRef.current?.duration;
+    const estimatedEnd = endFrame / videoFps;
+    const start = trimStart === 0 ? 0 : (timeline?.timeAt(trimStart) ?? trimStart / videoFps);
+    const end = endFrame === totalFrames && duration && Number.isFinite(duration)
+      ? duration : (timeline?.timeAt(endFrame) ?? estimatedEnd);
+    return end > start ? { start, end } : { start: trimStart / videoFps, end: estimatedEnd };
+  }, [timeline, trimStart, endFrame, totalFrames, videoFps]);
   const handleExport = useCallback(async () => {
     if (!videoFile || !videoSrc || exporting || clipExport.current) return;
     const controller = new AbortController();
@@ -1891,18 +1981,13 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     setExporting(true);
     setExportProgress(0);
 
-    const es = trimStart;
-    const ee = trimEnd || totalFrames;
-    const hasTrim = es > 0 || (trimEnd > 0 && trimEnd < totalFrames);
-    const startTime = hasTrim && videoFps > 0 ? frameTime(es) : 0;
-    const endTime = hasTrim && videoFps > 0 ? frameTime(ee) : (videoRef.current?.duration || 0);
     const baseName = videoFile.name.replace(/\.[^.]+$/, '');
 
     try {
-      const range = hasTrim && videoFps > 0 ? { start: startTime, end: endTime } : undefined;
+      const range = trimmed && videoFps > 0 ? selectedRange() : undefined;
       if (sourceCrop || !isIdentityVideoTransform(imageTransform)) {
         if (!videoRef.current?.videoWidth) throw new Error(t('frameCount.error.webcodecsNotReady'));
-        if (ee <= es) throw new Error(t('frameCount.error.noFramesInRange'));
+        if (endFrame <= trimStart) throw new Error(t('frameCount.error.noFramesInRange'));
         showToast(t('frameCount.toast.exportingGpu'));
         const result = await encodeCrop(videoFile, range, sourceCrop, imageTransform, setExportProgress, controller.signal);
         controller.signal.throwIfAborted();
@@ -1920,7 +2005,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       setExporting(false);
       setExportProgress(0);
     }
-  }, [timeline, videoFile, videoSrc, exporting, trimStart, trimEnd, totalFrames, videoFps, sourceCrop, imageTransform, showToast, t]);
+  }, [videoFile, videoSrc, exporting, trimStart, endFrame, trimmed, selectedRange, videoFps, sourceCrop, imageTransform, showToast, t]);
 
   const exportCurrentFrame = useCallback(async () => {
     const video = videoRef.current;
@@ -2020,32 +2105,56 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   const totalMarkTime = totalMarkFrames > 0
     ? frameTime(activeSolve.marks[activeSolve.marks.length - 1].frame) - frameTime(activeSolve.marks[0].frame) : 0;
 
-  const endFrame = trimEnd || totalFrames;
   const canReconstruct = videoFile && readyFile === videoFile && videoFps > 0 && endFrame > trimStart;
+  function toggleSelection(tool: 'crop' | 'exclude') {
+    if (selectionTool === tool) return setSelectionTool(null);
+    setFramePlaying(false);
+    videoRef.current?.pause();
+    if (tool === 'crop') viewport.reset();
+    setSelectionTool(tool);
+  }
+
   function reconstruct() {
-    if (!canReconstruct || !videoFile) return;
-    const duration = timeline?.duration ?? videoRef.current?.duration;
-    const estimatedEnd = endFrame / videoFps;
-    const start = trimStart === 0 ? 0 : frameTime(trimStart);
-    const end = endFrame === totalFrames && duration && Number.isFinite(duration)
-      ? duration : frameTime(endFrame);
+    if (!canReconstruct || !videoFile || (review && reviewFile !== videoFile)) return;
     onReconstruct({
       file: videoFile,
-      range: end > start ? { start, end } : { start: trimStart / videoFps, end: estimatedEnd },
+      range: selectedRange(),
       crop: sourceCrop,
+      ...(exclusions.length ? { exclusions } : {}),
       transform: imageTransform,
     });
   }
 
   const cutTime = (frame: number) => frame === totalFrames && timeline ? timeline.lastEnd : frameTime(frame);
-  function seekCut(frame: number) {
-    if (cuts.selection) edit({ type: 'select' });
+  function seekPaused(frame: number) {
+    if (cutting && cuts.selection) edit({ type: 'select' });
     pendingDragPlayback.current?.abort();
     setFramePlaying(false);
     videoRef.current?.pause();
     seekToFrame(frame);
   }
 
+  function trimToFrame(side: 'left' | 'right', frame: number) {
+    const next = side === 'left' ? Math.min(frame, endFrame - 1) : Math.max(frame, trimStart + 1);
+    if (side === 'left') setTrimStart(next);
+    else setTrimEnd(next);
+    if (review) seekPaused(side === 'right' ? next - 1 : next);
+    else seekToFrame(next);
+  }
+
+  const trimProps = {
+    total: totalFrames, start: trimStart, end: endFrame, onTrim: trimToFrame,
+    labels: {
+      start: tr({ zh: '裁剪起点', en: 'Trim start' }),
+      end: tr({ zh: '裁剪终点', en: 'Trim end' }),
+      seek: tr({ zh: '视频进度', en: 'Video position' }),
+    },
+  };
+  const range = review && canReconstruct && selectedRange();
+  const stripVisible = !!review && showReviewStrip;
+  const stripLabel = showReviewStrip
+    ? tr({ zh: '收起缩略图', en: 'Collapse thumbnails' })
+    : tr({ zh: '展开缩略图', en: 'Expand thumbnails' });
   const thumbnails = !active ? null : timelineThumbs.length > 0
     ? timelineThumbs.map(({ bitmap }, i) => <ThumbnailCanvas key={i} bitmap={bitmap} />)
     : videoSrc && <VideoSourceFilmstrip source={videoSrc} count={timelineThumbCount} />;
@@ -2069,21 +2178,11 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
       </div>
     )}
 
-    <VideoTrimTimeline total={totalFrames} start={trimStart} end={trimEnd || totalFrames}
+    <VideoTrimTimeline {...trimProps}
       position={currentFrame} timeLabel={videoFps > 0 ? `${formatTime(frameTime(currentFrame))} (${currentFrame})` : ''}
       trackRef={trimTrackRef} playheadRef={playheadRef} tooltipRef={playheadTooltipRef}
-      labels={{
-        start: tr({ zh: '裁剪起点', en: 'Trim start' }),
-        end: tr({ zh: '裁剪终点', en: 'Trim end' }),
-        seek: tr({ zh: '视频进度', en: 'Video position' }),
-      }}
-      onSeek={seekToFrame} onDragStart={drag => { trimDragRef.current = drag; }}
-      onTrim={(side, frame) => {
-        const next = side === 'left' ? Math.min(frame, (trimEnd || totalFrames) - 1) : Math.max(frame, trimStart + 1);
-        if (side === 'left') setTrimStart(next);
-        else setTrimEnd(next);
-        seekToFrame(next);
-      }}
+      onSeek={review ? frame => seekPaused(Math.min(lastFrame, frame)) : seekToFrame}
+      onDragStart={review ? undefined : drag => { trimDragRef.current = drag; }}
       thumbnails={thumbnails}>
       {/* Mark indicators */}
       {activeSolve.marks.map((m, i) => {
@@ -2167,6 +2266,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   return (
     <div
       className="fc-workspace"
+      data-review-source={review ? '' : undefined}
       hidden={!active}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -2207,17 +2307,15 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
               {/* Row 2: 图像变换 + New/Folder/Export + Shortcuts (New/Folder/Shortcuts 即便没视频也可用) */}
               <div className="fc-toolbar-row2">
                 {!cutting && <VideoImageTools transform={imageTransform} onTransform={setImageTransform} disabled={!videoSrc}
-                  cropping={cropMode} onCrop={() => {
-                    if (!cropMode) {
-                      setFramePlaying(false);
-                      videoRef.current?.pause();
-                      viewport.reset();
-                    }
-                    setCropMode(!cropMode);
-                  }} onResetCrop={cropMode && cropRect ? () => {
+                  cropping={cropMode} onCrop={() => toggleSelection('crop')} onResetCrop={cropMode && cropRect ? () => {
                     setCropRect(null);
-                    setCropMode(false);
+                    setSelectionTool(null);
                   } : undefined} />}
+                {review && !review.manual && videoSrc && !mediaFailed && <ExclusionTools
+                  selecting={selectionTool === 'exclude'} count={exclusions.length}
+                  onToggle={() => toggleSelection('exclude')}
+                  onUndo={() => setExclusions(previous => previous.slice(0, -1))}
+                  onClear={() => setExclusions([])} />}
 
                 <button className="fc-change-video fc-new-btn" onClick={openVideo} title={t('frameCount.toolbar.newVideo')} aria-label={t('frameCount.toolbar.newVideo')}>
                   <CirclePlus size={18} />
@@ -2257,16 +2355,21 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
             </div>
             {videoSrc ? (
               <div className="fc-video-surface"
-                style={videoAspect ? { '--fc-video-aspect': videoAspect } as React.CSSProperties : undefined}
+                data-trimmed={reviewTrimmed || undefined}
+                style={{
+                  '--fc-video-aspect': videoAspect,
+                  '--fc-in': reviewTrimmed ? `${100 * trimStart / totalFrames}%` : undefined,
+                  '--fc-out': reviewTrimmed ? `${100 * endFrame / totalFrames}%` : undefined,
+                } as React.CSSProperties}
                 {...playbackVisibility.surfaceEvents}>
                 {/* 视频 wrapper — 紧贴视频尺寸，crop overlay / zoom / pan 都在这里 */}
                 <div
                   ref={wrapperRef}
-                  className={`fc-video-wrapper${cropMode ? '' : viewport.zoomed ? ' fc-panning' : ' fc-pannable'}`}
+                  className={`fc-video-wrapper${selectionTool ? '' : viewport.zoomed ? ' fc-panning' : ' fc-pannable'}`}
                   style={viewport.style}
                   {...viewport.interaction}
                   onPointerDown={event => {
-                    videoPress.current = !cropMode && event.isPrimary && event.button === 0
+                    videoPress.current = !selectionTool && event.isPrimary && event.button === 0
                       ? { x: event.clientX, y: event.clientY } : null;
                   }}
                   onPointerMove={event => {
@@ -2293,6 +2396,10 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                         // 后台播放或最后一个视频帧回调缺失时，仍把游标落到最后一帧。
                         if (!event.currentTarget.ended || sourceEnd < 0) return;
                         setIsPlaying(false);
+                        if (reviewTrimmed && lastFrame < sourceEnd) {
+                          seekToFrame(lastFrame);
+                          return;
+                        }
                         currentFrameRef.current = sourceEnd;
                         setCurrentFrame(sourceEnd);
                       }}
@@ -2327,15 +2434,24 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                       />
                     )}
 
-                    {cropMode && <VideoCropSelection onCancel={() => setCropMode(false)} onSelect={({ top, left, bottom, right }) => {
+                    {review && !cropMode && (selectionTool === 'exclude' || exclusions.length > 0) &&
+                      <ExclusionOverlay areas={exclusions} selecting={selectionTool === 'exclude'} crop={sourceCrop}
+                        transform={imageTransform} style={getVideoStyle()} onCancel={() => setSelectionTool(null)}
+                        onAdd={area => {
+                          setExclusions(previous => [...previous, area]);
+                          setSelectionTool(null);
+                        }} />}
+                    {cropMode && <VideoCropSelection onCancel={() => setSelectionTool(null)} onSelect={({ top, left, bottom, right }) => {
                       setCropRect({ top: top * 100, left: left * 100, bottom: (1 - bottom) * 100, right: (1 - right) * 100 });
-                      setCropMode(false);
+                      setSelectionTool(null);
                     }} />}
                   </div>
                 </div>
-                {!cropMode && !mediaFailed && <VideoPlaybackControls key={videoSrc + cutting} filmstrip={cutting ? undefined : filmstrip}
+                {!selectionTool && !mediaFailed && <VideoPlaybackControls key={videoSrc + cutting} filmstrip={cutting || stripVisible ? undefined : filmstrip}
+                  trimHandles={range && !exporting && videoFile === reviewFile && <VideoTrimTimeline {...trimProps} rail
+                    times={{ start: timecode(range.start), end: timecode(range.end) }} />}
                   seekMarkers={cutting ? <CutStrip segments={segments} total={totalFrames} current={currentCut}
-                    frame={currentFrame} selection={cuts.selection} edit={edit} time={cutTime} seek={seekCut}
+                    frame={currentFrame} selection={cuts.selection} edit={edit} time={cutTime} seek={seekPaused}
                     disabled={cutBusy || readyFile !== videoFile}>
                     {timelineThumbs.length ? <div className="video-source-filmstrip">{thumbnails}</div> : thumbnails}
                   </CutStrip> : totalFrames > 0 && solves.some(solve => solve.marks.length > 0) &&
@@ -2367,7 +2483,12 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                       style={{ '--volume': `${audibleVolume * 100}%` } as React.CSSProperties}
                       onChange={event => changeVolume(event.currentTarget.valueAsNumber)} />
                   </div>}
-                  onPlay={togglePlay} onSeek={cutting ? seekCut : seekToFrame}
+                  afterTime={review && <button type="button" className="lesson-video-button lesson-video-icon"
+                    title={stripLabel} aria-label={stripLabel} aria-expanded={showReviewStrip}
+                    onClick={() => setShowReviewStrip(visible => !visible)}>
+                    <Film aria-hidden />
+                  </button>}
+                  onPlay={togglePlay} onSeek={cutting || reviewTrimmed ? seekPaused : seekToFrame}
                   actions={<>
                     <VideoFrameStepButtons onStep={stepFrames} active={active} showShortcuts
                       atStart={currentFrame <= trimStart} atEnd={currentFrame >= lastFrame} />
@@ -2390,6 +2511,8 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                     </span>
                   </>} />}
               </div>
+            ) : review ? (
+              <div className="fc-drop-hint" role="status">{tr({ zh: '读取视频', en: 'Reading video' })}</div>
             ) : (
               <div className={`fc-drop-hint ${dragging ? 'dragging' : ''}`}>
                 <button type="button" className="fc-drop-upload-btn" onClick={openVideo} aria-label={t('frameCount.video.uploadAria')}>
@@ -2400,16 +2523,22 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
             <input ref={fileInputRef} type="file" accept="video/*" className="fc-file-input fc-page-input" onChange={handleFileSelect} />
           </div>
 
-          {!cutting && !reviewTarget && canReconstruct && <div data-site-surface="panel" className="fc-panel fc-controls-wrap">
+          {active && stripVisible && videoSrc && !mediaFailed && !cropMode && filmstrip}
+          {!review && !cutting && !reviewTarget && canReconstruct && <div data-site-surface="panel" className="fc-panel fc-controls-wrap">
             <button type="button" className="btn-secondary fc-reconstruct-btn" onClick={reconstruct}>
               {tr({ zh: '复盘此区间', en: 'Reconstruct this range' })}<ArrowRight size={16} aria-hidden />
             </button>
           </div>}
         </div>
 
-        {cutting ? <CutPanel key={videoSrc} file={readyFile === videoFile ? videoFile : null}
+        {review ? active && review.sidebar({
+          disabled: !canReconstruct || videoFile !== reviewFile || !!selectionTool || mediaFailed || exporting,
+          trimmed,
+          resetRange: () => { setTrimStart(0); setTrimEnd(0); },
+          onBegin: reconstruct,
+        }) : cutting ? <CutPanel key={videoSrc} file={readyFile === videoFile ? videoFile : null}
           segments={segments} current={currentCut} history={cuts} edit={edit}
-          frame={currentFrame} total={totalFrames} seek={seekCut}
+          frame={currentFrame} total={totalFrames} seek={seekPaused}
           time={cutTime} onBusy={setCutBusy}
           folder={exportFolder} notify={showToast}
           folderName={cutFolder?.name ?? (saveTarget?.file === videoFile ? saveTarget.dir.name : undefined)} /> : <div className="fc-solve-col">
@@ -2592,7 +2721,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
 
       {/* 快捷键弹窗 */}
       {showShortcuts && (
-        <ShortcutsDialog onClose={() => setShowShortcuts(false)} />
+        <ShortcutsDialog playbackOnly={!!review} onClose={() => setShowShortcuts(false)} />
       )}
 
       <FrameCountDiag

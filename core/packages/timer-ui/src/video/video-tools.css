@@ -3,6 +3,7 @@
   align-items: center;
   gap: 2px;
 }
+.video-image-tools[data-crop-labels] { flex-wrap: wrap; max-width: 100%; gap: 6px; }
 
 /* 工具栏图标按钮 */
 .video-image-tool {
@@ -38,19 +39,5 @@
   border: 2px dashed var(--accent);
   box-shadow: 0 0 0 120vmax rgba(0, 0, 0, 0.5);
   box-shadow: 0 0 0 120vmax color-mix(in srgb, black 50%, transparent);
-  pointer-events: none;
-}
-
-.video-crop-hint {
-  position: absolute;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
-  padding: 4px 8px;
-  background: rgba(0, 0, 0, 0.7);
-  background: color-mix(in srgb, black 70%, transparent);
-  color: white;
-  font-size: 0.85rem;
-  line-height: 1.35;
-  text-align: center;
   pointer-events: none;
 }

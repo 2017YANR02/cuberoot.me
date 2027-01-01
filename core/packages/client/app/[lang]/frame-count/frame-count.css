@@ -1,5 +1,5 @@
 /* ==========================================================================
- * NOTE: FrameCountPage 专用样式
+ * 数帧、裁切与视频复盘共用视频工作区
  * 继承全站主题；视频画面上的标记保持独立对比度
  * ========================================================================== */
 
@@ -14,12 +14,18 @@
 }
 
 /* ── 页面基础 ── */
-.video-tools-page {
+.video-tools-page,
+.fc-workspace[data-review-source] {
   --fc-columns: minmax(0, 1fr) 300px;
   --fc-gap: .75rem;
   --fc-empty-height: max(300px, calc(100dvh - 180px));
+}
+
+.video-tools-page {
   box-sizing: border-box;
-  padding: var(--fc-gap);
+  width: 100%;
+  padding: max(var(--fc-gap), var(--sat)) max(var(--fc-gap), var(--sar))
+    max(var(--fc-gap), var(--sab)) max(var(--fc-gap), var(--sal));
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -53,6 +59,21 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+
+/* 两个入口都由视频工具控制工作区尺寸。 */
+.fc-workspace[data-review-source] {
+  width: 100%;
+  min-width: 0;
+}
+.fc-workspace[data-review-source] .fc-video-zone { min-height: 0; max-height: none; }
+.fc-workspace[data-review-source] .fc-video-col {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+@media (max-width: 768px) and (min-height: 501px), (max-width: 639px) {
+  .fc-workspace[data-review-source]:not([hidden]) { flex: none; }
+  .fc-workspace[data-review-source] .fc-main { grid-template-rows: clamp(300px, 48dvh, 560px) auto; }
 }
 
 /* ── 顶部导航栏 ── */
@@ -135,13 +156,13 @@
 
 /* Share the frame counter's columns while choosing a file. Results
    and the camera retain their own layouts and never affect other hosts. */
-.fc-review[data-mode="detector"]:has(.video-recon-empty, .fc-review-loading) {
+.fc-review[data-mode="detector"]:has(> .video-recon-page:not([hidden]) .video-recon-empty, > .fc-review-loading) {
   display: grid;
   flex: 1;
   grid-template-columns: var(--fc-columns);
   gap: var(--fc-gap);
 }
-.fc-review[data-mode="detector"]:has(.video-recon-empty, .fc-review-loading) > .fc-review-guide {
+.fc-review[data-mode="detector"]:has(> .video-recon-page:not([hidden]) .video-recon-empty, > .fc-review-loading) > .fc-review-guide {
   display: block;
   padding: 8px;
 }
@@ -156,6 +177,34 @@
 }
 .fc-review-loading { display: grid; place-items: center; }
 .fc-review[data-mode="detector"] .video-recon-empty { min-height: 0; }
+
+.fc-review[data-mode="detector"] > .fc-workspace:not([hidden]) {
+  height: var(--fc-empty-height);
+}
+
+.fc-review-controls { padding: 14px; }
+.fc-scramble-net { display: flex; justify-content: center; min-width: 0; }
+.fc-scramble-net:empty { display: none; }
+.fc-scramble-net > button, .fc-scramble-net .puzzle-art { max-width: 100%; }
+.fc-review-controls > .video-recon-page {
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+
+.fc-review-controls .video-recon-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  font: .9rem/1.6 var(--font-mono);
+  background: var(--background);
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  padding: 8px;
+  color: var(--foreground);
+}
 
 .fc-save-status {
   font-size: .85rem;
@@ -333,6 +382,65 @@
 .fc-video-surface .lesson-video-progress:hover::before { height: 5px; }
 .fc-video-surface .lesson-video-progress::after { width: 12px; height: 12px; }
 
+/* 即使收起缩略图，进度条也保留区间。播放色和悬停高亮都不越过灰色两端。 */
+.fc-video-surface[data-trimmed] .lesson-video-progress::before {
+  --excluded: color-mix(in srgb, var(--player-base) 56%, var(--player-ink));
+  --kept: color-mix(in srgb, var(--player-ink) 84%, transparent);
+  height: 5px;
+  background:
+    linear-gradient(to right, var(--excluded) var(--fc-in), transparent var(--fc-in) var(--fc-out), var(--excluded) var(--fc-out)),
+    linear-gradient(to right, var(--player-progress) var(--played), var(--kept) var(--played));
+}
+.fc-video-surface[data-trimmed] .video-progress-preview { display: none; }
+/* 仅两端的竖线捕获指针，其余进度条仍由播放器处理。 */
+.fc-video-surface .video-timeline-edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.fc-video-surface .video-timeline-edges > [role="slider"] {
+  position: absolute;
+  top: 50%;
+  translate: -50% -50%;
+  width: 20px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  color: var(--player-ink);
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+.fc-video-surface .video-timeline-edges > [role="slider"]::before {
+  content: '';
+  width: 2px;
+  height: 13px;
+  background: currentColor;
+  box-shadow: 0 0 2px var(--player-base);
+}
+.fc-video-surface .video-timeline-edges > [role="slider"]:is(:hover, :focus-visible, :active)::before {
+  width: 4px;
+  height: 18px;
+}
+.fc-video-surface .video-timeline-edges > [role="slider"]:is(:hover, :focus-visible, :active)::after {
+  content: attr(aria-valuetext);
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  translate: var(--time-label-shift) 0;
+  background: var(--fc-control-tint);
+  padding: 3px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.fc-video-surface .lesson-video-controls[data-visible="false"] .video-scrubber[data-expanded="false"] .video-timeline-edges > [role="slider"] {
+  pointer-events: none;
+}
+
 .fc-video-surface .lesson-video-toolbar {
   height: auto;
   padding-top: 3px;
@@ -487,6 +595,27 @@
   display: block;
 }
 
+/* Match the video/canvas transform so exclusions stay put on frame steps and zoom. */
+.fc-exclusions {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  --fc-excluded-ink: color-mix(in srgb, var(--player-ink, white) 65%, transparent);
+  --fc-excluded-fill: color-mix(in srgb, var(--player-base, black) 68%, transparent);
+}
+.fc-exclusion-selection { position: absolute; }
+.fc-exclusion-selection .video-crop-overlay { pointer-events: auto; }
+.fc-excluded-area, .fc-exclusion-selection .video-crop-selection {
+  position: absolute;
+  box-sizing: border-box;
+  background: repeating-linear-gradient(135deg, transparent 0 7px,
+    color-mix(in srgb, var(--fc-excluded-ink) 24%, transparent) 7px 8px), var(--fc-excluded-fill);
+  border: 1px dashed var(--fc-excluded-ink);
+  box-shadow: none;
+}
+.fc-exclusion-selection .video-crop-selection { border: 2px solid var(--accent); }
+
 /* 视频顶部工具栏 — 文件名 + 设置 + Change Video */
 .fc-video-toolbar {
   display: flex;
@@ -522,6 +651,13 @@
   flex: 1;
   min-width: 0;
 }
+
+.fc-video-toolbar:has(.fc-exclusion-tools) { flex-wrap: wrap; }
+.fc-video-toolbar:has(.fc-exclusion-tools) .video-image-tools { flex: none; margin-right: 0; }
+.fc-exclusion-tools { display: flex; align-items: center; gap: 6px; margin-right: auto; }
+.fc-exclusion-tools .video-image-tool:focus-visible { color: var(--foreground); }
+.fc-exclusion-tools .video-image-tool[aria-pressed=true] { background: var(--accent-soft); border-radius: 50%; }
+.fc-exclusion-tools .fc-clear-exclusions { color: var(--destructive); }
 
 /* 单位后缀包裹器 — wrapper 作为视觉框, input 透明无边框, suffix 紧跟 */
 .fc-input-unit-wrap {
@@ -805,6 +941,25 @@
 .fc-seek-filmstrip .video-timeline-trimmer { margin: 0; min-height: 0; flex: 1; }
 .fc-seek-filmstrip .video-timeline-time { bottom: 2px; font-size: .65rem; }
 .fc-seek-filmstrip .video-source-filmstrip { height: 100%; }
+/* 复盘直接展开共用的时间轴，不遮挡视频和逐帧按钮。 */
+.fc-video-col > .fc-seek-filmstrip {
+  flex: 0 0 clamp(44px, 6dvh, 72px);
+  height: auto;
+  min-width: 0;
+}
+.fc-video-col > .fc-seek-filmstrip .video-source-filmstrip > :is(img, canvas) {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.fc-workspace[data-review-source] .video-timeline-dim {
+  -webkit-backdrop-filter: grayscale(1);
+  backdrop-filter: grayscale(1);
+  background: color-mix(in srgb, var(--background) 44%, transparent);
+}
 .fc-controls-wrap {
   padding: 0.75rem 1rem;
   flex-shrink: 0;
@@ -1810,12 +1965,14 @@
   .fc-solve-col {
     overflow-y: visible;
   }
-  .video-tools-page {
+  .video-tools-page,
+  .fc-workspace[data-review-source] {
     --fc-columns: minmax(0, 1fr);
     --fc-empty-height: clamp(300px, 48dvh, 560px);
   }
+  .fc-review[data-mode="detector"] > .fc-workspace:not([hidden]) { height: auto; }
   .fc-main:has(.fc-drop-hint),
-  .fc-review[data-mode="detector"]:has(.video-recon-empty, .fc-review-loading) {
+  .fc-review[data-mode="detector"]:has(> .video-recon-page:not([hidden]) .video-recon-empty, > .fc-review-loading) {
     grid-template-rows: var(--fc-empty-rows, var(--fc-empty-height) auto);
   }
   /* solve 面板回到 DOM 自然顺序 — 放在视频下面 */
@@ -1889,7 +2046,8 @@
 
 /* Short landscape phones keep the video and solve workspace side by side. */
 @media (min-width: 640px) and (max-height: 500px) {
-  .video-tools-page {
+  .video-tools-page,
+  .fc-workspace[data-review-source] {
     --fc-gap: 8px;
     --fc-empty-rows: auto;
     --fc-columns: minmax(0, 1fr) minmax(220px, 36%);
@@ -1900,6 +2058,7 @@
     min-height: 0;
     overflow: hidden;
   }
+  .fc-review[data-mode="detector"] > .fc-workspace:not([hidden]) { height: var(--fc-empty-height); }
   .fc-video-col { gap: 6px; }
   .fc-solve-col { overflow-y: auto; overscroll-behavior: contain; }
   .fc-video-zone { min-height: 0; max-height: none; }

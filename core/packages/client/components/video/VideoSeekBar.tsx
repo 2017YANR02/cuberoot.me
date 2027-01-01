@@ -17,12 +17,13 @@ interface Props {
   playButton: ReactNode;
   filmstrip?: ReactNode;
   seekMarkers?: ReactNode;
+  trimHandles?: ReactNode;
   renderSeekPreview?: (position: number) => ReactNode;
   children?: ReactNode;
   onSeek: (position: number) => void;
 }
 
-export function VideoSeekBar({ position, total, buffered, step, time, currentTime, playButton, filmstrip, seekMarkers, renderSeekPreview, onSeek, children }: Props) {
+export function VideoSeekBar({ position, total, buffered, step, time, currentTime, playButton, filmstrip, seekMarkers, trimHandles, renderSeekPreview, onSeek, children }: Props) {
   const t = useT();
   const range = useRef<HTMLInputElement>(null);
   const toolbarClip = useRef<HTMLDivElement>(null);
@@ -53,7 +54,8 @@ export function VideoSeekBar({ position, total, buffered, step, time, currentTim
 
   function updateHover(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType !== 'mouse' || !total) return;
-    if (seekMarkers && !hasFilmstrip && event.buttons) {
+    if ((seekMarkers && !hasFilmstrip && event.buttons) ||
+      (trimHandles && (event.target as Element).closest('.video-timeline-edges'))) {
       setHoverPosition(null);
       return;
     }
@@ -134,6 +136,7 @@ export function VideoSeekBar({ position, total, buffered, step, time, currentTim
         onPointerEnter={updateHover} onPointerMove={updateHover} onPointerLeave={() => setHoverPosition(null)}>
         {/* Inline editing overlays share the rail's hover position and preview. */}
         {!hasFilmstrip && seekMarkers}
+        {trimHandles}
         {reveal === 0 && hoverPosition !== null && renderSeekPreview?.(hoverPosition)}
         <span className="video-progress-preview" aria-hidden />
         {reveal > 0 && <span className="video-scrubber-time lesson-video-time" aria-hidden
