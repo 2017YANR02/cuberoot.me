@@ -255,6 +255,7 @@ describe('installed App GAN lifecycle integration', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () => document.querySelector<HTMLButtonElement>('.timer-replay-import button[type=submit]')!.click());
+    await act(async () => vi.dynamicImportSettled());
     await vi.waitFor(async () => { await settle(); expect(document.querySelector('.reconstruct-modal')).toBeTruthy(); });
     const use = [...document.querySelectorAll<HTMLButtonElement>('.reconstruct-modal button')].find(el => el.textContent?.includes('Use this scramble'));
     if (event === '222') { expect(use).toBeUndefined(); return; }
