@@ -45,6 +45,7 @@ vi.mock('../src/utils/notify.js', () => ({ notify: vi.fn(), adminRecipients: () 
 vi.mock('../src/utils/recon_revalidate.js', () => ({ revalidateReconPages: vi.fn() }));
 
 import { reconRoutes } from '../src/routes/recon.js';
+import { revalidateReconPages } from '../src/utils/recon_revalidate.js';
 import { quizRoutes } from '../src/routes/quiz.js';
 import { algMarksRoutes } from '../src/routes/alg_marks.js';
 import { algSweepRoutes } from '../src/routes/alg_sweep.js';
@@ -192,6 +193,18 @@ describe.skipIf(!databaseUrl)('concurrent API writes (isolated PostgreSQL)', () 
       expect(await saved.json()).toMatchObject({ existingId: 1, needsReason: true });
       expect(saved.status).toBe(409);
     }
+  });
+
+  it('targets public same-scramble peers and purges former links when visibility changes', async () => {
+    await db`UPDATE recons SET wca_scramble = 'R U F', visibility = CASE id WHEN 1 THEN 'public' ELSE 'private' END`;
+    const created = await call('/recon', 'POST', { optimalScramble: 'R U F', person: 'Another', visibility: 'public' });
+    expect(created.status).toBe(200);
+    const { id } = await created.json();
+    expect(revalidateReconPages).toHaveBeenLastCalledWith(id, { relatedIds: [1] });
+    expect((await call('/recon/' + id + '/alternatives', 'POST', { solution: 'R' })).status).toBe(200);
+    expect(revalidateReconPages).toHaveBeenLastCalledWith(String(id), { relatedIds: [] });
+    expect((await call('/recon/' + id, 'PUT', { visibility: 'private' })).status).toBe(200);
+    expect(revalidateReconPages).toHaveBeenLastCalledWith(String(id));
   });
 
   it.each(['3bld', '4bld', '5bld'])('returns execution time for a matching %s solve', async event => {

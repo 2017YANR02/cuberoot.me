@@ -171,6 +171,25 @@ const TODAY_COLUMNS = LIST_COLUMNS + ', wca_scramble, created_at';
 // + video_url/caption 给「复用以前的填写」选择器做视频缩略图 + 标题(个人页忽略多余列)。
 const PERSON_COLUMNS = LIST_COLUMNS + ', added_by, added_by_id, video_url, caption';
 
+/** A new solve or a patch that cannot detach existing matches only affects its
+ * current public peers. Changing membership or deleting a solve still needs the
+ * broad purge to remove links from former peers, including on privacy changes. */
+async function refreshReconAndLinks(id: string | number, patch?: Record<string, unknown>) {
+  if (patch && ['visibility', 'optimal_scramble', 'wca_scramble', 'scramble'].some(key => key in patch)) {
+    return revalidateReconPages(id);
+  }
+  const match = buildSameScrambleQuery(String(id), 'recons.id');
+  let relatedIds: number[] | undefined;
+  try {
+    const rows = await query<{ id: number }>(match.sql, match.params);
+    // Keep the webhook bounded and never send a potentially truncated list.
+    if (rows.length <= 64) relatedIds = rows.map(row => Number(row.id));
+  } catch {
+    // The write already committed. Fall back to the full tag on lookup failure.
+  }
+  await revalidateReconPages(id, { relatedIds });
+}
+
 // Personal saves use the same session and visibility rules as reconstruction reads.
 reconRoutes.get('/recon/favorites', async (c) => {
   c.header('Cache-Control', 'private, no-store');
@@ -793,7 +812,7 @@ reconRoutes.post('/recon/save-edit', async (c) => {
     );
   });
 
-  await revalidateReconPages(solveId);
+  await refreshReconAndLinks(solveId, competitionRow);
   return c.json({ ok: true });
 });
 
@@ -802,7 +821,8 @@ reconRoutes.delete('/recon/edit/:id', async (c) => {
   checkRateLimit(getIp(c));
   await requireAdmin(c);
   await query('DELETE FROM edits WHERE solve_id = ?', [c.req.param('id')]);
-  await revalidateReconPages(c.req.param('id'));
+  // Same-scramble cards read base rows, never the legacy edits overlay.
+  await revalidateReconPages(c.req.param('id'), { relatedIds: [] });
   return c.json({ ok: true });
 });
 
@@ -1341,7 +1361,7 @@ reconRoutes.post('/recon', async (c) => {
   const { sql, values } = buildInsert('recons', row);
   const inserted = await query<{ id: number }>(sql + ' RETURNING id', values);
   body.id = Number(inserted[0].id);
-  await revalidateReconPages(body.id as number);
+  await refreshReconAndLinks(body.id as number);
   return c.json(body);
 });
 
@@ -1430,7 +1450,7 @@ reconRoutes.put('/recon/:id', async (c) => {
       [...keys, String(updated.id)],
     );
   });
-  await revalidateReconPages(id);
+  await refreshReconAndLinks(id, row);
   return c.json({ ok: true });
 });
 
@@ -1510,7 +1530,7 @@ async function updateAlternatives(id: string, authUser: WcaUser, update: (alts: 
     return current;
   });
   // Cache invalidation must observe the committed value and not prolong the row lock.
-  await revalidateReconPages(id);
+  await revalidateReconPages(id, { relatedIds: [] });
   return alts;
 }
 

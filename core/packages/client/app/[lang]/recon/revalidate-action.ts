@@ -13,7 +13,8 @@ import { reconCacheTag, RECON_SAME_SCRAMBLE_TAG } from '@/lib/recon-seo';
  *  Uses updateTag (not the now-deprecated single-arg revalidateTag): it's the
  *  Server-Action read-your-own-writes primitive — these callers are all client
  *  event handlers invoking this 'use server' action, a valid action context. */
-export async function revalidateRecon(id: string | number): Promise<void> {
+export async function revalidateRecon(id: string | number, change: 'edit' | 'alternative' = 'edit'): Promise<void> {
   updateTag(reconCacheTag(id));
-  updateTag(RECON_SAME_SCRAMBLE_TAG);
+  // Alternatives never appear in another reconstruction's related links.
+  if (change !== 'alternative') updateTag(RECON_SAME_SCRAMBLE_TAG);
 }

@@ -37,7 +37,14 @@ export async function POST(request: Request): Promise<Response> {
     revalidateTag(id ? forumThreadCacheTag(id) : FORUM_CACHE_TAG, { expire: 0 });
   } else {
     revalidateTag(reconCacheTag(id), { expire: 0 });
-    revalidateTag(RECON_SAME_SCRAMBLE_TAG, { expire: 0 });
+    // Old senders, changes of visibility/scramble, and incomplete inventories
+    // must still remove every potentially stale public link immediately.
+    const peers = body.relatedIds;
+    if (Array.isArray(peers) && peers.length <= 64 && peers.every(peer => Number.isSafeInteger(peer) && peer > 0)) {
+      for (const peer of new Set(peers)) revalidateTag(reconCacheTag(peer), { expire: 0 });
+    } else {
+      revalidateTag(RECON_SAME_SCRAMBLE_TAG, { expire: 0 });
+    }
   }
   return Response.json({ revalidated: true }, { headers });
 }

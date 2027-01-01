@@ -87,7 +87,7 @@ import {
 } from '@/components/Discussion';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useWeChatShare } from '@/hooks/useWeChatShare';
-import { parseReconId, reconPathSeg } from '@/lib/recon-seo';
+import { parseReconId, reconPathSeg, type SameScrambleLink } from '@/lib/recon-seo';
 import '../recon.css';
 import './recon_detail.css';
 import '@/components/wca-results/attempts-grid.css';
@@ -116,7 +116,7 @@ function personHref(wcaId: string, isZh: boolean): string {
 
 export default function ReconDetailClient({ initialSolve, initialSameScramble }: {
   initialSolve?: ReconSolve;
-  initialSameScramble?: ReconSolve[];
+  initialSameScramble?: SameScrambleLink[];
 } = {}) {
   const params = useParams<{ id: string }>();
   const rawSeg = (Array.isArray(params?.id) ? params.id[0] : params?.id) ?? '';
@@ -312,7 +312,7 @@ function ReconDetailBody({ children, scramble, solutionText, solve, setAlternati
   setAlternatives: (rows: ReconAlternative[]) => void;
   comments: ReconComment[];
   onUpdate: () => void;
-  initialSameScramble?: ReconSolve[];
+  initialSameScramble?: SameScrambleLink[];
   fullscreenButton?: ReactNode;
   communityDisabled: boolean;
 }) {
@@ -995,13 +995,13 @@ function SameRoundNav({ solve, related }: RelatedProps) {
 }
 
 // 关联由服务端交叉匹配各类打乱,客户端不再用优先显示的一条打乱二次过滤。
-function SameScrambleNav({ solve, initial }: { solve: ReconSolve; initial?: ReconSolve[] }) {
+function SameScrambleNav({ solve, initial }: { solve: ReconSolve; initial?: SameScrambleLink[] }) {
   const refreshKey = useContentRefreshKey();
   const { i18n } = useTranslation();
   const isZh = i18n.language === 'zh';
   // Seeded from the server (SSR) so the section is in the initial HTML — instant,
   // no full /list download. Background-refresh via the cheap dedicated endpoint.
-  const [matches, setMatches] = useState<ReconSolve[]>(initial ?? []);
+  const [matches, setMatches] = useState<SameScrambleLink[]>(initial ?? []);
 
   useEffect(() => {
     let cancelled = false;
@@ -1719,7 +1719,7 @@ function AlternativesSection({ reconId, alts, setAlts, solveTime, event }: {
       const updated = await deleteAlternative(reconId, idx, expected);
       setAlts(updated);
       // setAlts updates this view instantly; bust the ISR cache for the next visitor.
-      await revalidateRecon(reconId);
+      await revalidateRecon(reconId, 'alternative');
     } catch (e) {
       alert((e as Error).message);
     }

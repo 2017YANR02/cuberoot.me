@@ -8,7 +8,7 @@ vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
 const { revalidateReconPages, revalidateContentPages } = await import(pathToFileURL(
   workspaceFixturePath('@cuberoot/server', 'src/utils/recon_revalidate.ts'),
 ).href) as {
-  revalidateReconPages(id: string | number): Promise<void>;
+  revalidateReconPages(id: string | number, options?: { relatedIds: number[] }): Promise<void>;
   revalidateContentPages(kind: 'home'): Promise<void>;
 };
 
@@ -53,12 +53,27 @@ describe('recon cache webhook', () => {
     await revalidateReconPages(2796);
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual(destinations);
     for (const [, init] of fetcher.mock.calls) {
+      expect(new Headers(init.headers).get('user-agent')).toBe('CubeRoot/1.0');
       expect(init.redirect).toBe('error');
       expect(init.signal).toBeInstanceOf(AbortSignal);
     }
     expect(vi.mocked(revalidateTag).mock.calls).toEqual([
       ['recon-2796', { expire: 0 }], ['recon-same-scramble', { expire: 0 }],
       ['recon-2796', { expire: 0 }], ['recon-same-scramble', { expire: 0 }],
+    ]);
+  });
+  it('expires only the affected reconstructions on both deployments when the peer list is complete', async () => {
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => POST(new Request(url, init)));
+    await revalidateReconPages(7, { relatedIds: [12, 12] });
+    await revalidateReconPages(8, { relatedIds: [] });
+    expect(vi.mocked(revalidateTag).mock.calls).toEqual(
+      [7, 12, 7, 12, 8, 8].map(id => ['recon-' + id, { expire: 0 }]),
+    );
+  });
+  it('falls back to a full link purge for incomplete peer information', async () => {
+    await POST(request('{"id":7,"relatedIds":[12,null]}'));
+    expect(vi.mocked(revalidateTag).mock.calls).toEqual([
+      ['recon-7', { expire: 0 }], ['recon-same-scramble', { expire: 0 }],
     ]);
   });
   it('retries only the failed destination and does not fail an already saved edit', async () => {

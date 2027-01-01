@@ -127,7 +127,7 @@ function AlternativeEditor({ parentId, editIdx, title, detailHref }: Props & { t
       return;
     }
     // The write already succeeded. A cache refresh failure must not invite a duplicate submission.
-    await revalidateRecon(parentId).catch(() => {});
+    await revalidateRecon(parentId, 'alternative').catch(() => {});
     router.push(detailHref);
     router.refresh();
   };
