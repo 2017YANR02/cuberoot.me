@@ -40,11 +40,12 @@ function VideoToolsLoading() {
 export default function VideoToolsPage({ title }: { title: string }) {
   const [requestedMode, setMode] = useQueryState('mode', parseAsStringEnum<VideoToolMode>([...MODES]).withDefault('frames').withOptions({ history: 'push' }));
   const [reviewEvent, setReviewEvent] = useQueryState('event', parseAsStringEnum<VideoEvent>([...VIDEO_EVENTS]).withDefault('333'));
+  const [reviewRecon] = useQueryState('reviewRecon', parseAsInteger);
   // The prerendered shell is the same for every query. Read the mode after hydration.
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const mode = hydrated ? requestedMode : 'frames';
   return <VideoToolsWorkspace title={title} mode={mode} setMode={setMode} hydrated={hydrated}
-    reviewEvent={reviewEvent} onEventChange={setReviewEvent} />;
+    reviewEvent={reviewEvent} onEventChange={setReviewEvent} reviewingExisting={hydrated && reviewRecon !== null && reviewRecon > 0} />;
 }
 
 type Submission = Omit<ComponentProps<typeof FrameReviewSetup>, 'active' | 'initial' | 'onRecord' | 'onScrambleChange' | 'children'> & {
@@ -53,11 +54,12 @@ type Submission = Omit<ComponentProps<typeof FrameReviewSetup>, 'active' | 'init
 };
 
 // Only the standalone host owns URL state. A submission keeps its competition and draft in place.
-export function VideoToolsWorkspace({ title, mode, setMode, hydrated = true, reviewEvent, onEventChange, submission, children }: {
+export function VideoToolsWorkspace({ title, mode, setMode, hydrated = true, reviewingExisting = false, reviewEvent, onEventChange, submission, children }: {
   title: string;
   mode: VideoToolMode;
   setMode: (mode: VideoToolMode) => void;
   hydrated?: boolean;
+  reviewingExisting?: boolean;
   reviewEvent?: VideoEvent;
   onEventChange?: (event: VideoEvent) => void;
   submission?: Submission;
@@ -74,8 +76,6 @@ export function VideoToolsWorkspace({ title, mode, setMode, hydrated = true, rev
   const [hasOpenedFilm, setHasOpenedFilm] = useState(false);
   const film = mode === 'film';
   const editing = mode === 'frames' || mode === 'cut';
-  const [reviewRecon] = useQueryState('reviewRecon', parseAsInteger);
-  const reviewingExisting = reviewRecon !== null && reviewRecon > 0;
   const embedded = !!submission;
   const selecting = mode === 'detector' && !children;
 

@@ -101,7 +101,7 @@ export default function FourPlayback({ result, label, position, playing, readTim
         <Settings size={18} aria-hidden />
       </button>
       {settingsOpen && <div ref={panel} className="video-four-settings" role="group" aria-label={settingsLabel}>
-        <button type="button" onClick={() => {
+        <button className="video-four-reset" type="button" onClick={() => {
           setFollowing(false);
           player.current?.resetView?.();
           setSettingsOpen(false);

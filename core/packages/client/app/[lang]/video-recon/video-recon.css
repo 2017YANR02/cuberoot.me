@@ -954,7 +954,7 @@
   padding: 4px 12px;
   font-size: 14px;
 }
-.video-four-settings > button,
+.video-four-reset,
 .video-four-settings .bool-toggle {
   display: flex;
   align-items: center;
@@ -963,14 +963,14 @@
   padding: 0;
   font: inherit;
 }
-.video-four-settings > button {
+.video-four-reset {
   background: transparent;
   border: 0;
   color: inherit;
   cursor: pointer;
 }
 .video-four-gear:is(:hover, :focus-visible, [aria-expanded="true"]),
-.video-four-settings > button:is(:hover, :focus-visible) { color: var(--signal-info); }
+.video-four-reset:is(:hover, :focus-visible) { color: var(--signal-info); }
 .video-four-playback figcaption:not([hidden]) {
   display: flex;
   align-items: baseline;
