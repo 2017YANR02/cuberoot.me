@@ -186,7 +186,10 @@ describe('calculator UI integrations', () => {
     expect(kinchPage).toContain("apiUrl(`/v1/wca/kinch?");
     expect(kinchPage).toContain('<Suspense fallback={<ContentSkeleton variant="table" />}>');
     expect(miscTab).toContain('<CompCell compId={comp.compId}');
-    expect(miscTab).toContain('misc.recordStreak.current');
+    const streaks = readFileSync(workspaceFixturePath('@cuberoot/server', 'src', 'utils', 'person_misc.ts'), 'utf8');
+    expect(streaks).toContain('current: streakDetails(streakIds.current)');
+    expect(streaks).toContain('longest: streakDetails(streakIds.longest)');
+    expect(miscTab).toContain('misc.recordStreak.longest.map');
     expect(miscTab).toContain('misc.recordStreak.longest');
   });
 });

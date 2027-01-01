@@ -34,6 +34,7 @@ const personDetail = readFileSync(
   workspaceFixturePath('@cuberoot/client', 'app', '[lang]', 'wca', 'persons', '[wcaId]', 'PersonDetailClient.tsx'),
   'utf8',
 );
+const personPrTable = readFileSync(workspaceFixturePath('@cuberoot/client', 'components', 'persons', 'sections', 'PersonPRTable.tsx'), 'utf8');
 const personHero = readFileSync(
   workspaceFixturePath('@cuberoot/client', 'components', 'persons', 'sections', 'PersonHero.tsx'),
   'utf8',
@@ -112,8 +113,10 @@ describe('CubePB WCA person integration', () => {
     expect(personHero).toContain('<CompactSelect');
     expect(personHero).toContain('<BoolToggle');
     expect(personHero).toContain("resultView === 'pb' && pbVisibilityControl");
-    expect(personHero).toContain("{ value: 'historical'");
-    expect(personHero).toContain("resultView === 'pr' || resultView === 'historical'");
+    expect(personPrTable).toContain("{ value: 'historical'");
+    expect(personDetail).toContain("resultView={resultView === 'historical' ? 'pr' : resultView}");
+    expect(personDetail).toContain('mode={resultView}');
+    expect(personDetail).toContain('onModeChange={view => { void setResultView(view); }}');
     expect(personPbTable).not.toContain('公开设置已保存。');
     expect(personPbTable).not.toContain('Visibility saved.');
   });
