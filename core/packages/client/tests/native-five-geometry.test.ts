@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installShadowStylesheets } from './fixtures/shadow-stylesheets';
 import { Move } from 'cubing/alg';
 import { getPuzzleGeometryByDesc } from 'cubing/puzzle-geometry';
 import { TwistyPlayer } from 'cubing/twisty';
@@ -386,11 +387,7 @@ it.each([CASES[0], CASES[3]])('$id renders opposite half-turn paths at the real 
   // move direction, quaternion, material or puzzle geometry is mocked.
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.stubGlobal('cancelAnimationFrame', () => {});
-  const sheets = new WeakMap<ShadowRoot, CSSStyleSheet[]>();
-  Object.defineProperty(ShadowRoot.prototype, 'adoptedStyleSheets', { configurable: true, get(this: ShadowRoot) {
-    if (!sheets.has(this)) sheets.set(this, []);
-    return sheets.get(this)!;
-  } });
+  installShadowStylesheets();
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal('IntersectionObserver', class {
     constructor(private callback: (entries: Array<{ target: Element; isIntersecting: boolean; intersectionRect: { height: number } }>, observer: unknown) => void) {}
