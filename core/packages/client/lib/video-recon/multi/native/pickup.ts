@@ -13,7 +13,7 @@ async function opening(camera: Camera, source: Recording, view: View, files: Fil
   const response = await fetch(nxn + 'sparse-sources.json');
   if (!response.ok) throw Error('Missing four-layer camera adapter');
   const scripts = await response.json();
-  for (const file of ['steady.py', 'filter_context.py', 'sticker_mask.py'])
+  for (const file of ['steady.py', 'sticker_mask.py'])
     camera.py.FS.writeFile('/client/scripts/video-recon-data/four/' + file, scripts[file]);
   const record = JSON.stringify(view);
   const region = JSON.parse(camera.api.pickup_region(record));

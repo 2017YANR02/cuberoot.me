@@ -7,7 +7,7 @@ import { applyTurn, playTurns } from '@/lib/video-recon/multi/geometry';
 import type { GridPoint } from '@/lib/video-recon/multi/grid-continuation';
 import { gridFrame } from '@/lib/video-recon/multi/grid-observation';
 import { rigidGridFlicks } from '@/lib/video-recon/multi/grid-rigid';
-import { readFixedGrid } from '@/lib/video-recon/multi/grid-fixed';
+import { readTrackedGrid } from '@/lib/video-recon/multi/grid-tracked';
 import type { PixelFrame } from '@/lib/video-recon/multi/types';
 import { measureFrame, type Observation } from '@/lib/video-recon/multi/pixels';
 import { buildRenderer, makeCamera } from '../scripts/video-recon-data/fast-raster.mts';
@@ -53,7 +53,7 @@ it('reads a fast stationary grid with signed half turns, two separate U turns an
     expect(result.moves.every((m, j) => m.start === (3 * j + 4) / 25 && m.end === (3 * j + 6) / 25)).toBe(true);
   }
 
-  const attempt = (rows: Observation[], text = '') => readFixedGrid(puzzle, '444', rows, text,
+  const attempt = (rows: Observation[], text = '') => readTrackedGrid(puzzle, '444', rows, text,
     text ? playTurns(puzzle, puzzle.parse(text)) : undefined);
   expect(attempt(frames)?.moves.map(m => m.token).join(' ')).toBe(target);
   expect(attempt(frames, setup + ' R')).toBeUndefined();
@@ -89,7 +89,7 @@ it('distinguishes back-to-back flicks from one continuous sweep with identical e
     }
     for (let i = 0; i < 5; i++) frames.push(take(model.steps.length, 0));
     expect(frames).toHaveLength(93);
-    const result = readFixedGrid(puzzle, '444', frames, '');
+    const result = readTrackedGrid(puzzle, '444', frames, '');
     expect(result?.moves.map(m => m.token).join(' ')).toBe(target);
   }
 });

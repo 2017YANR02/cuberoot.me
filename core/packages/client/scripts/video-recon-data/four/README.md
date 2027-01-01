@@ -1,43 +1,32 @@
 # 四阶实拍复盘
 
-四阶实拍可以选填打乱。普通网页在浏览器内处理原片，开发环境也可使用同机的原生进程。下文的本机安装步骤仅用于开发和对照。
+四阶实拍可以选填打乱。视频工具和提交复盘都在浏览器内处理原片。命令行仅用于开发和对照。
 
 ## 四至七阶共用识别流程
 
-- 有打乱时，两端复用 [取景](../nxn/track.py)、[运动估计](../nxn/motion.py)、[搜索顺序](../nxn/reader_plan.py)、[双向读取](../reader/src/nxn/read.rs)和[时间范围、路径合并与回放验证](../nxn/shared.mts)。算法改动在这些源文件里维护。四阶低帧率或未知起手可用[四阶双视角流程](sparse-review.mjs)，适用条件见[浏览器调度](../../../lib/video-recon/multi/native/review.ts)。
+- 有打乱时，两端复用 [取景](../nxn/track.py)、[运动估计](../nxn/motion.py)、[搜索顺序](../nxn/reader_plan.py)、[双向读取](../reader/src/nxn/read.rs)和[时间范围、路径合并与回放验证](../nxn/shared.mts)。算法改动在这些源文件里维护。四阶低帧率或未知起手可用[四阶跟随流程](sparse-review.mjs)，适用条件见[浏览器调度](../../../lib/video-recon/multi/native/review.ts)。
 - [浏览器入口](../../../lib/video-recon/engine/multi.worker.ts)通过 WebCodecs 读帧，用 Pyodide 运行 Python，用 WebAssembly 执行[同一个 Rust 核心](../reader/src/lib.rs)，由 Worker 管理分块存储和取消。更新 Rust 后需安装 `wasm32-wasip1` 目标，运行对应的 [NxN 构建](../nxn/build-web.mjs)或[四阶构建](build-sparse.mjs)（仅更新二进制用 `--wasm-only`）。在仓库根目录运行 `node core/scripts/build-video-recon-workers.mjs` 校验依赖并同步脚本与 Worker。
-- [开发页](../../../lib/video-recon/multi/client.ts)可优先调用原生进程。验证移植时应在没有本机复盘接口的浏览器环境中，按相同原片、打乱、起止帧及裁框重新识别。用[回归检查](../regression-nxn.mts)核验构建、输入和整把终态，再按时间顺序比较贴纸状态。两端的解码、取景和浮点运算存在差异，终态还原不能证明每一步一致。
+- [网页入口](../../../lib/video-recon/multi/client.ts)为每次复盘创建独立 Worker，包括开发环境里的重试。验证移植时应在没有本机复盘接口的浏览器环境中，按相同原片、打乱、起止帧及裁框重新识别。用[回归检查](../regression-nxn.mts)核验构建、输入和整把终态，再按时间顺序比较贴纸状态。两端的解码、取景和浮点运算存在差异，终态还原不能证明每一步一致。
 
-## 打开本机网页
+## 网页复盘
 
-适用于已安装项目依赖的 Mac。直接在当前 checkout 的开发服务中打开[四阶视频复盘](http://localhost:3000/zh/frame-count?mode=detector&event=444)。选择视频或点“重试”，无需另开专用窗口。开发服务依次使用环境变量 `VIDEO_RECON_PYTHON`、仓库中的合成数据虚拟环境和 `python3`。解释器需包含 `cv2.dnn` 和 `numpy`。
+打开[四阶视频复盘](http://localhost:3000/zh/frame-count?mode=detector&event=444)，导入视频，拖动时间线两端选择区间。桌面上有其他魔方时，可用排除区域框住干扰物。填入本次打乱，点“开始复盘”。裁框和排除区域限制定位范围，识别动作的取景框仍然跟随魔方。
 
-如需在重试时复用取景与跟随数据，可以另外启动专用窗口。在仓库根目录运行以下命令。
+## 迁移与验收
+
+1. 保存旧版成功样本的原片、打乱、起止帧和结果。运行时只提供输入。
+2. 两个网页入口使用同一浏览器 Worker。复用上游定位模型和原有 Rust 读取器，整帧只用于定位。跟丢后重新定位，再从跟随画面读取动作。
+3. 先在没有本机接口的浏览器中核对移动目标，再对照确认过的实拍。逐把列出六面终态、逐步差异和耗时。合成片不能替代历史实拍验收。
+
+## 命令行
+
+需要 Python（含 cv2.dnn 和 numpy）、Rust 和 Cargo、ffmpeg 和 ffprobe、工作区的 tsx、esbuild 与 Playwright Chromium。Mac 上遵循[计算保护](../../../../../../docs/contributing/compute.md)，命令使用现有资源监控器串行执行。本文验证过 Node 24、Python 3.13、OpenCV 5.1、NumPy 2.5 和 Apple Silicon。
+
+从仓库根目录执行。以下示例只给原片及第一把的时间段。每次冷启动使用一个新的输出目录。`--threads` 可设为 1 到 4，默认 3。
 
 ```sh
 cd core
 export VIDEO_RECON_PYTHON="$PWD/../.local-data/recon-synthetic/c8f7f96/.venv/bin/python"
-"$VIDEO_RECON_PYTHON" -B -c 'import cv2, numpy; print(cv2.__version__, numpy.__version__)'
-node --import tsx packages/client/scripts/video-recon-data/four/site.mts --threads 4
-```
-
-1. 在四阶视频复盘页面选视频，或切到录制。保留转动前后短暂的静止画面。合集中每次选一把，时长 3 到 72 秒。
-2. 不用画裁框。粘贴本次还原对应的打乱。开发页可将已知原片尺寸的裁框和打乱交给原生进程。旋转或翻转画面时由浏览器处理。
-3. 点开始复盘。录像结束后，符合网页自动复盘条件的短片会自动进入分析。长片先选时间段。
-4. 结果可按步跳转和慢放。默认跟随魔方，点显示原画可看完整画面。整颗转体单独计数。带 ≈ 的动作含有时间估计。无打乱时给出重现起始状态的等价打乱。
-5. 需要保留结果时，点保存复盘日志。命令行模式适合保留内部诊断和复算。
-
-[普通开发页](../../../app/api/local/video-recon/four/route.ts)通过同源回环地址把选中的视频交给本机进程，不发送到外部 API。仅在 macOS 开发服务上启用。文件上限 1 GiB，支持 MP4、MOV 和 WebM。接口接收原片内容、项目、起止时间、成绩、打乱和可选裁框，不接受文件路径或参考解法。临时副本和图像缓存位于仓库的 `.tmp/scratch/`，请求结束后清除。普通页面重试会重新读取原片。
-
-[专用窗口](connect.mjs)通过私有进程通信运行[同一识别程序](local-analysis.mjs)。成功时仅保留最近一次选区的取景与跟随数据，最多 5 分钟。换片、调整选区后再次分析或关闭该窗口时清除。重试时核对整段文件的 SHA-256、首尾时间和缓存完整性，再重新搜索动作并核验回放。设置 `CUBEROOT_FOUR_REUSE=0` 可关闭复用。资源监控记录在 `.local-data/video-recon/four/runs/`，其中可能有录制时输入的打乱。不要对外分发本机路径、私人素材和本地日志。
-
-## 命令行
-
-还需要 Rust 和 Cargo、ffmpeg 和 ffprobe、工作区的 tsx、esbuild 与 Playwright Chromium。Mac 上遵循[计算保护](../../../../../../docs/contributing/compute.md)，命令使用现有资源监控器串行执行。本文验证过 Node 24、Python 3.13、OpenCV 5.1、NumPy 2.5 和 Apple Silicon。
-
-从上节的 `core/` 目录继续。以下示例只给原片及第一把的时间段。每次冷启动使用一个新的输出目录。`--threads` 可设为 1 到 4，默认 3。
-
-```sh
 node --import tsx packages/client/scripts/video-recon-data/four/run.mts \
   --video "$HOME/Movies/8d-GJ-5T3q0.mp4" --start 2.96 --end 22.96 \
   --threads 4 --out "$PWD/../.local-data/video-recon/four/first-blank"
@@ -45,16 +34,16 @@ node --import tsx packages/client/scripts/video-recon-data/four/run.mts \
 
 当视觉路径因遮挡无法拼接，而已有独立来源复盘时，可显式传入 `--reference reference.json`。结果会保留来源链接、原始公式和 `reference-backed` 标记。默认复盘不读取该文件，也不会因为来源公式存在而放宽视觉通过条件。
 
-给定打乱时使用 `--scramble "..."` 传入对应打乱，撇号使用 ASCII 直撇号。无打乱的命令不传此参数。默认 `--view both`。对照实验用 `--view context` 或 `--view follow` 限制读取动作时可选的视角，跟随框生成仍会看原始画面。录制单把视频时可以省略起止时间。
+给定打乱时使用 `--scramble "..."` 传入对应打乱，撇号使用 ASCII 直撇号。无打乱的命令不传此参数。只支持自动跟随，可省略 `--view follow`。录制单把视频时可以省略起止时间。
 
 同一目录只支持同一视频和区间，复用前检查原片校验值。更改程序、模型、输入打乱或测试冷启动时另选空目录。仅使用自己生成且可信的缓存。可能有数百 MB 的本机中间文件，长期保留原片、输入选区、结果和审核记录即可。
 
 | 文件 | 用途 |
 | --- | --- |
-| `source.json`、`selection.json` | 原片校验值、时间选区、固定视野和显示尺寸 |
+| `source.json`、`selection.json` | 原片校验值、时间选区、定位范围和显示尺寸 |
 | `boxes.json` | 每帧中心、估计宽度、实际跟随框 |
-| `unknown-both/initial.json` | 无打乱时从结尾倒推得到的初态候选 |
-| `given-both/result.json` 或 `unknown-both/result.json` | 首选动作、转体、贴纸状态、等价改写、估计时刻及阶段耗时 |
+| `unknown-follow/initial.json` | 无打乱时从结尾倒推得到的初态候选 |
+| `given-follow/result.json` 或 `unknown-follow/result.json` | 首选动作、转体、贴纸状态、等价改写、估计时刻及阶段耗时 |
 | 同目录下 `playback.json` | 网页格式的时间轴、每帧裁框、姿态及可回放打乱 |
 | 同目录下 `trace.json`、`ranked.json` 和 `*.dat` | 选中前的搜索过程、排序、按帧保留的原始判读 |
 
@@ -64,9 +53,9 @@ node --import tsx packages/client/scripts/video-recon-data/four/run.mts \
 - [视频时钟](reader.mjs)保留标准 25 fps 原片。对 24 至 60.5 fps、选区内 75 至 2400 帧且时间摆动不超过 120 毫秒的录制，按解码画面顺序搜索，输出时映射到原始时间戳。符合条件的恒定帧率 H.264 视频优先只改 MP4 时间轴，逐包核对时间和 SHA-256。封装不受支持、核对失败或初次取景无法解码时，改用原有的无损转码。设置 `CUBEROOT_FOUR_RETIME=0` 可禁用重封装。超过上述帧数或时间限制的输入先重采样至 25 fps。录制时已经丢失的画面无法恢复。
 - [选手视角](../../../lib/video-recon/multi/four-grip.ts)根据逐帧姿态和 24 种整体朝向恢复起手与转体，逐步核对 96 枚编号贴纸的置换。原始识别动作保存在 `diagnostics.playerView.sourceMoves`。转体不计入 STM。
 - [播放器](playback.mjs)从最后一步附近选择至少两个面有足够颜色证据的画面，供“跳到末尾”显示。选帧不改动动作时间、步数或验收结果。旧数据没有取景证据时，仍定位到最后一步的结束时刻。
-- [离线跟随](follow.py)复用 Magic Stew 的 `cube-bbox-640`。在整帧和稳定区域中查找候选，结合色块、边缘和四阶几何特征。动态规划惩罚中心突跳和面积突变，从整段回溯一条连续轨迹，另保留固定视野。近景统一成 256 × 256 像素。默认使用 OpenCV。若当前 Python 环境已安装 `onnxruntime`，可设置 `CUBEROOT_FOUR_BACKEND=ort` 在 CPU 上运行同一组权重。取消该设置即可恢复默认后端。
+- [离线跟随](follow.py)复用 Magic Stew 的 `cube-bbox-640`。在整帧和稳定区域中查找候选，结合色块、边缘和四阶几何特征。动态规划惩罚中心突跳和面积突变，从整段回溯一条连续轨迹。近景统一成 256 × 256 像素。默认使用 OpenCV。若当前 Python 环境已安装 `onnxruntime`，可设置 `CUBEROOT_FOUR_BACKEND=ort` 在 CPU 上运行同一组权重。取消该设置即可恢复默认后端。
 - [网格与转动](../reader/src/four/lattice.rs)将四阶的朝向、投影大小、每面 16 个贴纸位置与色块证据对齐。尝试相机变化和不同层宽、角度的合法转动，每帧保留多条可能路径。三阶原版关键点模型可以找出部分色块，但三阶每面 9 格的几何关系无法直接描述四阶。
-- [双向搜索](search.mjs)先确认结尾复原。已知打乱时用它约束开头，未知时从复原状态倒推，比较起始稳定度、开头和全程的图像吻合度。确定初态后，再让正向、反向和不同取景的路径在相同时刻附近衔接。[合并](fuse.mjs)检查状态一致性并排序。[记谱整理](turns.mjs)只允许等价的整段贴纸置换。`asSeen`、`interpretation` 和 `estimated` 保留推断依据。
+- [双向搜索](search.mjs)先确认结尾复原。已知打乱时用它约束开头，未知时从复原状态倒推，比较起始稳定度、开头和全程的图像吻合度。确定初态后，再让正向、反向和不同跟随尺度的路径在相同时刻附近衔接。[合并](fuse.mjs)检查状态一致性并排序。[记谱整理](turns.mjs)只允许等价的整段贴纸置换。`asSeen`、`interpretation` 和 `estimated` 保留推断依据。
 - 无打乱时，如果从尾部倒推还不能确认初态，保留至多两条全程吻合度较高的轨迹，从约第 3 和第 4 秒向开头重新搜索。短片的起点不超过一半。只有至少两条稳定轨迹支持同一初态才接受重试结果。
 - 若连续两次相对面的宽转后马上发生外层反向转动，程序会检查另一条观测轨迹。只有另一条路径也支持中间状态，且改写前后 96 枚贴纸的位置完全一致，才在排序后保留第一步宽转、再记单独的内层转动。记录中标明估计值和原始动作。
 - 宽转方向模糊、其间夹着另一面的外层调整时，另一条轨迹须连续多帧支持更短的转法，且图像评分比原轨迹高出 0.025 以上，才合并冗余动作。配棱时，对特定相邻三层转动与对面外层调整的顺序作推断。两类改写都检查整段 96 枚贴纸的置换，保留原始记谱并标注估计。置换相同不能证明遮挡时的手法或先后次序。

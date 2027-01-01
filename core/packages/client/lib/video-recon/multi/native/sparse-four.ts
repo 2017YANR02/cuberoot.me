@@ -6,13 +6,13 @@ import { openRecording, type Recording } from './source';
 
 type SparseModule = {
   review(request: MultiReviewRequest, source: Recording,
-    detect: (selection: unknown, context: Uint8Array) => ReturnType<typeof locate>,
+    detect: (selection: unknown) => ReturnType<typeof locate>,
     progress: Progress, inspection: (start: number, end: number) => Promise<Recording>,
     python: Camera['py']): Promise<MultiResult>;
 };
 
 /** Match the CLI's OpenCV detector and moving crops. The camera pilot
- * and the static view retain their original display-space sampling. */
+ * retains display-space sampling only for localization. */
 function displayRecording(source: Recording): Recording {
   return {
     ...source,
@@ -27,13 +27,13 @@ function displayRecording(source: Recording): Recording {
 export async function reviewSparseFour(camera: Camera, source: Recording, request: MultiReviewRequest,
   progress: Progress): Promise<MultiResult | undefined> {
   const frames = source.times.length;
-  if (request.event !== '444' || request.crop || frames < 75 || frames > 2400) return;
+  if (request.event !== '444' || frames < 75 || frames > 2400) return;
   const { review }: SparseModule = await import(nxn + 'sparse-review.mjs');
   const input = request.scramble.trim();
   const display = displayRecording(source);
-  const raw = await review(request, display, (selection, context) =>
-    locate(camera, display, p => progress({ ...p, frames, fraction: .13 + .35 * p.fraction / .37 }),
-      { selection, context }), progress,
+  const raw = await review(request, display, selection =>
+    locate(camera, display, p => progress({ ...p, frames, fraction: .04 + .44 * p.fraction / .37 }),
+      { selection }), progress,
     async (start, end) => displayRecording(await openRecording({ ...request, start, end })), camera.py);
   if (raw.status !== (input ? 'matched' : 'inferred') || !raw.scramble.trim() || (input && raw.scramble !== input)
       || raw.frames !== frames || !raw.moves.length || referenceSource(raw) || raw.segment || raw.savedReview) return;

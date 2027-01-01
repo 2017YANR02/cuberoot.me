@@ -1,5 +1,4 @@
 import { camera, viewpoint } from '../../../lib/video-recon/multi/camera-fit.ts';
-import { cropPixels } from '../../../lib/video-recon/engine/source-crop.ts';
 import { evidenceOf, fixedReadout, samplingCaps } from '../../../lib/video-recon/multi/evidence.ts';
 import { angleLoss, fitGrid } from '../../../lib/video-recon/multi/grid-fit.ts';
 import { locateGrid } from '../../../lib/video-recon/multi/grid-observation.ts';
@@ -93,36 +92,6 @@ export function openPickup(frames, model, state) {
     }
   }
   return best;
-}
-
-// The original frame is shared. Convert its pixel-centre coordinates with
-// the same rounded crop edges as the decoder, including a moving box clipped
-// against a video boundary. The tracker always receives the target view.
-export function reprojectPickup(frames, model, state, images, from, anchor) {
-  if (!anchor || (from !== 'context' && from !== 'follow')) return;
-  const { index, pose } = anchor, frame = frames[index];
-  if (!frame || index + 8 >= frames.length || !images.boxes[index]) return;
-  const { selection: { display: [w, h], crop }, context, follow } = images;
-  const rect = cropPixels(crop, w, h) ?? { x: 0, y: 0, width: w, height: h };
-  const [x, y, width] = images.boxes[index];
-  const fixed = { x: rect.x, y: rect.y, sx: rect.width / context.w, sy: rect.height / context.h };
-  const moving = { x, y, sx: width / follow.w, sy: width / follow.h };
-  const [a, b] = from === 'context' ? [fixed, moving] : [moving, fixed];
-  const q = {
-    ...pose,
-    x: (a.x + pose.x * a.sx - b.x) / b.sx,
-    y: (a.y + pose.y * a.sy - b.y) / b.sy,
-    scale: pose.scale * Math.sqrt(a.sx * a.sy / (b.sx * b.sy)),
-  };
-  const side = 3 * q.scale, target = from === 'context' ? follow : context;
-  if (!(side > .54 * target.typical && side < 1.88 * target.typical)) return;
-  if (q.x < -side || q.x > frame.width + side || q.y < -side || q.y > frame.height + side) return;
-  const score = model.register(openField(frame, q, side), model.pattern(state), .34);
-  const check = assess(model, state);
-  const direct = check(frame, index, q, score(q));
-  const refined = refineOpeningPose(q, score, [.08, .05, .03, .015]);
-  const best = check(frame, index, refined.pose, refined.score, direct);
-  return best && { ...best, projectedFrom: from };
 }
 
 // During a lift, the first exposed face can still match after a wide turn.

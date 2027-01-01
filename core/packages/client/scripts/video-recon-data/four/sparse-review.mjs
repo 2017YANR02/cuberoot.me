@@ -1,12 +1,9 @@
 /** Low-rate four-layer reader. Keep the 25 Hz internal clock while restoring
  * every original timestamp during finalize(), exactly as in reader.mjs. */
-import { cropPixels } from '../../../lib/video-recon/engine/source-crop.ts';
 import { previewSamples, trackingPreview } from '../../../lib/video-recon/multi/cube-preview.ts';
 import { gridFrame, locateGrid } from '../../../lib/video-recon/multi/grid-observation.ts';
 import { recorder } from '../../../lib/video-recon/multi/native/blocks.ts';
 import { fittedGrids, observations } from './sparse-grid-pool.mjs';
-import { pixelReader } from './sparse-capture.mjs';
-import { cameraProfile, sustained } from './camera-profile.mjs';
 import { cube } from './turns.mjs';
 import { createSurvey } from './survey.ts';
 import { encodeViews, geometry, inspectionWindow } from './features.mjs';
@@ -16,12 +13,14 @@ import { finalize } from './finalize.mjs';
 import { playback } from './playback.mjs';
 
 const root = '/job';
-async function view(name, source, rect, poses, samples, progress, cache) {
+async function followView(source, boxes, samples, progress) {
   const frames = [];
-  const edge = name === 'context' ? 384 : 256;
+  const rect = index => {
+    const [x, y, width] = boxes[index];
+    return { x, y, width, height: width };
+  };
   let nextPreview = 0;
-  for await (const { pixels, image } of observations(source, rect, edge)) {
-    cache?.append(pixels.data);
+  for await (const { pixels, image } of observations(source, rect, 256)) {
     samples.add(pixels);
     image.time = frames.length / 25;
     let preview;
@@ -37,17 +36,14 @@ async function view(name, source, rect, poses, samples, progress, cache) {
     progress(frames.length, preview);
   }
   assert.equal(frames.length, source.times.length);
-  return pack(name, frames, poses);
+  return pack('follow', frames);
 }
 
-async function pack(name, frames, poses, directory = root, refineInk) {
+async function pack(name, frames, directory = root, refineInk) {
   const parts = recorder(4 * 1024 ** 2);
   const loc = locateGrid(frames);
   const fitted = await fittedGrids(frames, loc);
-  const result = encodeViews(frames, name, loc, fitted, refineInk, (bytes, record) => {
-    parts.append(bytes);
-    if (record && poses) poses.append(bytes);
-  });
+  const result = encodeViews(frames, name, loc, fitted, refineInk, bytes => parts.append(bytes));
   const binary = parts.finish();
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob(binary.pages).arrayBuffer()));
   const info = { ...result, hash: signature(digest, 'hex') };
@@ -93,7 +89,6 @@ export async function review(request, source, locate, progress, openInspection, 
   let fraction = .62;
   const display = sample => report('searching', fraction,
     { ...sample, frame: source.first + frameTimes.indexOf(sample.time) });
-  const wide = previewSamples(request.end - request.start, cube, display);
   const near = previewSamples(request.end - request.start, cube, display);
   let video;
   try {
@@ -102,29 +97,19 @@ export async function review(request, source, locate, progress, openInspection, 
       const state = fields.pop();
       const p = fields.map(Number);
       if (p.length !== 13 || !p.every(Number.isFinite) || !/^[0-5]{96}$/.test(state)) return;
-      // Filtered context volumes retain the fixed camera coordinates.
-      // Reproject a new moving crop into the corresponding source preview.
-      let contextView = !file.endsWith('/follow.bin');
-      if (!contextView && file !== '/job/follow.bin') {
+      // A wider or stabilized pass still follows the cube. Display its
+      // pose against the corresponding frame of the primary moving crop.
+      if (!file.endsWith('/follow.bin')) return;
+      if (file !== '/job/follow.bin') {
         const box = video.crops.get(file)?.[index];
         if (!box) return;
-        if (follow) {
-          const [x, y, side] = tracked.boxes[index];
-          const ratio = box[2] / side;
-          p[0] = (box[0] - x) * follow.w / side + p[0] * ratio;
-          p[1] = (box[1] - y) * follow.h / side + p[1] * ratio;
-          p[2] *= ratio;
-        } else {
-          // The steady route can run before the ordinary moving crop.
-          const area = crop ?? { x: 0, y: 0, width, height };
-          const ratio = box[2] / 256;
-          p[0] = (box[0] - area.x + p[0] * ratio) * context.w / area.width;
-          p[1] = (box[1] - area.y + p[1] * ratio) * context.h / area.height;
-          p[2] *= ratio * context.w / area.width;
-          contextView = true;
-        }
+        const [x, y, side] = tracked.boxes[index];
+        const ratio = box[2] / side;
+        p[0] = (box[0] - x) * follow.w / side + p[0] * ratio;
+        p[1] = (box[1] - y) * follow.h / side + p[1] * ratio;
+        p[2] *= ratio;
       }
-      (contextView ? wide : near).observe(frameTimes[index], contextView ? context.w : follow.w, {
+      near.observe(frameTimes[index], follow.w, {
         x: p[0], y: p[1], scale: p[2], perspective: p[3],
         right: p.slice(4, 7), up: p.slice(7, 10), toward: p.slice(10, 13),
       }, Uint8Array.from(state, Number), reverse);
@@ -147,45 +132,21 @@ export async function review(request, source, locate, progress, openInspection, 
     write('/job/source.json', { start: request.start, end: request.end });
     fs.writeFileSync('/job/shape.txt', geometry());
 
-    const records = recorder(1024 ** 2);
-    const crop = cropPixels(selection.crop, width, height);
-    // Reuse the RGBA frames already decoded for supplemental filters.
-    // Keep long clips on the existing bounded re-decode path.
-    const cache = frames * (384 ** 2 + 256 ** 2) * 4 <= 512 * 1024 ** 2;
-    const contextPixels = cache ? recorder(4 * 1024 ** 2) : undefined;
-    const context = await view('context', source, crop, records, wide,
-      (j, sample) => report('tracking', .04 + .09 * j / frames, sample), contextPixels);
-    const profile = scramble && selection.crop ? cameraProfile(frameTimes, context) : undefined;
-    const moving = sustained(profile);
-    const tracking = moving ? { ...selection, independentMotion: true } : selection;
-    const tracked = await locate(tracking, new Uint8Array(await new Blob(records.finish().pages).arrayBuffer()));
+    const tracked = await locate(selection);
     assert.equal(tracked.boxes.length, frames);
     write('/job/boxes.json', tracked);
-    const closePixels = cache && !moving ? recorder(4 * 1024 ** 2) : undefined;
-    let follow;
-    const images = { selection, context, boxes: tracked.boxes, profile };
-    images.loadFollow = async () => {
-      if (follow) return;
-      follow = images.follow = await view('follow', source, j => {
-        const [x, y, side] = tracked.boxes[j];
-        return { x, y, width: side, height: side };
-      }, undefined, near, (j, sample) => moving
-        ? report('searching', fraction, sample)
-        : report('tracking', .48 + .12 * j / frames, sample), closePixels);
-    };
-    if (!moving) await images.loadFollow();
+    const follow = await followView(source, tracked.boxes, near,
+      (j, sample) => report('tracking', .48 + .12 * j / frames, sample));
+    const images = { selection, follow, boxes: tracked.boxes };
     if (!scramble) images.inspection = await inspect(request.start, openInspection);
     const media = { frameTimes, offset: request.start };
     const metadata = { start: request.start, end: request.end, frames, frameTimes, offset: media.offset };
     report('searching', .62);
     let completed = 0;
-    video = { source, crop, context, pack, crops: new Map(),
-      pixels: contextPixels && pixelReader(contextPixels.finish(), frames),
-      closePixels: closePixels && pixelReader(closePixels.finish(), frames),
-    };
+    video = { source, pack, crops: new Map() };
     const proposal = await reconstruct({
       root, images, executable, frameTimes, scramble, python, video,
-      threads: Math.max(1, Math.min(cache ? 4 : 3, Math.floor((navigator.hardwareConcurrency || 4) / 3))),
+      threads: Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 3))),
       log: label => {
         // The search adds more hypotheses when a pickup is ambiguous.
         // Keep advancing in long runs and reserve the last 2% for proof.
@@ -194,7 +155,7 @@ export async function review(request, source, locate, progress, openInspection, 
         report('searching', fraction);
       },
     });
-    const { output } = await finalize(proposal, { root, viewMode: 'both', executable, media, images, metadata, tic });
+    const { output } = await finalize(proposal, { root, viewMode: 'follow', executable, media, images, metadata, tic });
     return playback(output);
   } finally {
     video?.api?.destroy();

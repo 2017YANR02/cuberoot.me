@@ -64,7 +64,7 @@ async function readGrid(camera: Camera, source: Recording, request: MultiReviewR
     }, verified);
     let complete = false;
     let remeasure: Promise<MultiResult | undefined> | undefined;
-    const opening = order === 4 && mode === 'initial' && !request.crop;
+    const opening = order === 4 && mode === 'initial';
     const prepareOpening = () => pickup(camera, source, view, files, frame).catch(() => undefined);
     // A repeated exposure needs its own optical flow. Prepare that data
     // alongside the first pair of searches, but keep the shared plan's
@@ -145,7 +145,7 @@ async function readGrid(camera: Camera, source: Recording, request: MultiReviewR
   }
 }
 
-export async function reviewNative(request: MultiReviewRequest, report: Progress): Promise<MultiResult | undefined> {
+export async function reviewTrackedCube(request: MultiReviewRequest, report: Progress): Promise<MultiResult | undefined> {
   const started = performance.now();
   const { event, scramble } = request;
   if (scramble.trim()) {
@@ -159,8 +159,8 @@ export async function reviewNative(request: MultiReviewRequest, report: Progress
   const progress: Progress = packet => report({ ...packet, localNxN: true });
   const source = await openRecording(request);
   try {
-    const sparse = event === '444' && !request.crop && source.times.length >= 75 && source.times.length <= 2400;
-    // Longer unknown starts have no native reader. Preserve their unseeded analysis.
+    const sparse = event === '444' && source.times.length >= 75 && source.times.length <= 2400;
+    // Keep the general unseeded analysis for clips outside the four-layer reader's range.
     if (!scramble.trim() && !sparse) return;
     progress({ phase: 'decoding', fraction: .01, frames: 0 });
     const camera = await loadCamera();

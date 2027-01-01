@@ -1,6 +1,5 @@
-/** Refit the pickup before fingers hide a face, then follow the two opposite centres. */
+/** Use the registered moving pickup to follow the two opposite centres. */
 import { assert, fs, path } from './reader-host.mjs';
-import { refine } from './capture-host.mjs';
 import { locations } from './locations.mjs';
 
 function stableColour(lines, duration = 16) {
@@ -27,19 +26,10 @@ export async function twoCentres({
   initial,
   track,
   note,
-  anchor = path.join(dir, 'start.anchor'),
-  video = path.join(root, 'camera.mp4'),
-  conservative = path.join(root, 'conservative.bin'),
-  python,
 }) {
-  const { anchor: refined, best } = await refine(video, python, root, dir, conservative, anchor);
-  assert.equal(refined.split(' ').at(-1), initial.join(''));
-  note('project-opening', { i: best.frame, score: best.score, mass: best.mass });
-  if (best.mass < 7 || !(best.signal > 0)) return;
-  const loc = locations(root, 'context', images.context, path.join(dir, 'centres.loc'));
-  const view = 'focused';
-  const seed = path.join(dir, 'first-centre.anchor');
-  fs.writeFileSync(seed, refined + '\n', { flag: 'wx' });
+  const seed = path.join(dir, 'start.anchor');
+  assert.equal(fs.readFileSync(seed, 'utf8').trim().split(/\s+/).at(-1), initial.join(''));
+  const loc = locations(root, images.follow, path.join(dir, 'centres.loc'));
   function settings(profile, limit, gain) {
     return [
       'yau-guided',
@@ -64,7 +54,6 @@ export async function twoCentres({
   }
   const first = await track({
     key: 'first-centre',
-    view,
     config: settings('first-centre', 310, 0.6),
     file: seed,
   });
@@ -83,7 +72,6 @@ export async function twoCentres({
   note('resume', { target: 'second-centre', i: +row[0], colour });
   return track({
     key: 'second-centre',
-    view,
     prefix,
     file,
     config: settings('second-centre-' + colour, 245, 0.85),

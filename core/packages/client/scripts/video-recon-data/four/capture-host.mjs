@@ -6,23 +6,9 @@ import { gridFrame, locateGrid } from '../../../lib/video-recon/multi/grid-obser
 
 const here = import.meta.dirname;
 
-export async function context({ video, python, view, selection, shared, boxes, file, filtered }) {
-  const args = view === 'conservative'
-    ? [path.join(here, 'filter_context.py'), video, selection, shared, file]
-    : [path.join(here, 'focus_context.py'), view, video, selection, boxes, shared, filtered, file];
-  const { stdout } = await run(python, ['-B', ...args]);
-  return JSON.parse(stdout);
-}
-
 export async function expandedView(video, python, dest) {
   await run(python, ['-B', path.join(here, 'follow.py'), video, dest, 'recrop']);
   return detail(dest, 1);
-}
-
-export async function refine(video, python = process.env.PYTHON || 'python3', root, dir, conservative, anchor) {
-  const { stdout } = await run(python, ['-B', path.join(here, 'refine_opening.py'), video,
-    path.join(root, 'selection.json'), path.join(dir, 'shape.txt'), conservative, anchor]);
-  return JSON.parse(stdout);
 }
 
 export async function steadyView(video, python, root, work) {

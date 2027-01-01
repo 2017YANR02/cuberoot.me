@@ -8,7 +8,7 @@ import { createFtoTracker } from './fto-tracker';
 import { evidenceOf, fixedReadout, samplingCaps, spanEvidence, type SpanEvidence } from './evidence';
 import { playTurns, type PuzzleGeometry, type Turn } from './geometry';
 import { gridInverse } from './grid-actions';
-import { readFixedGrid } from './grid-fixed';
+import { readTrackedGrid } from './grid-tracked';
 import { createGridTracker } from './grid-tracker';
 import { orientGridResult } from './grid-grip';
 import { locatePuzzle, type PuzzleLocation } from './locator-model';
@@ -246,15 +246,15 @@ export function createAnalyzer(
     if (frames.length < 4) return result({ status: 'failed', issue: 'insufficient' });
     if (!hasColors(frames)) return result({ status: 'failed', issue: 'no-puzzle' });
     progress('tracking', start);
-    if (mode === 'edges' && specialist?.name === 'nxn-grid') {
-      const stable = readFixedGrid(puzzle, event, frames, scramble, opening);
-      if (stable) return stable;
-    }
     const fixed = mode === 'square-fixed' ? fixedSquare(puzzle, frames) : undefined;
     if (mode === 'square-fixed' && !fixed) return result({ status: 'failed', issue: 'ambiguous' });
     if (mode !== 'joint' && mode !== 'flip' && mode !== 'square-fixed') {
       lastPass = traceVideo(puzzle, frames, f => progress('tracking', start + share * .61 * f),
         mode === 'flow-joint' ? 'flow' : mode);
+    }
+    if (mode === 'edges' && specialist?.name === 'nxn-grid') {
+      const result = readTrackedGrid(puzzle, event, frames, scramble, opening, lastPass);
+      if (result) return result;
     }
     const { anchor, finishScore } = fixed ?? lastPass!;
     const flip = mode === 'flip' ? flippedSquare(puzzle, lastPass!.track, anchor) : undefined;

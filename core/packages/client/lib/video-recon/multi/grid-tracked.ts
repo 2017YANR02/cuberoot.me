@@ -3,7 +3,7 @@ import { camera, type Viewpoint } from './camera-fit';
 import { rigidOrientations } from './cube-geometry';
 import { samplingCaps, spanEvidence, turnGain } from './evidence';
 import { applyTurn, playTurns, type PuzzleGeometry, type Slot, type Turn, type Vec3 } from './geometry';
-import { traceVideo, type Track } from './motion';
+import { steadyCamera, traceVideo, type Track } from './motion';
 import { imageChange, type Observation } from './pixels';
 import { facing, project, rotate, type CameraPose } from './projection';
 import { sameState } from './search';
@@ -137,13 +137,13 @@ interface Field {
 // Subsampled chroma can smear yellow onto a neighbouring white cap.
 // Learn brightness separately on each plane, using only unambiguous
 // observations from this clip. Never rely on an absolute white point.
-function calibrateBrightness(track: Track[], fields: Field[], order: number) {
+function calibrateBrightness(track: Track[], puzzle: PuzzleGeometry, order: number) {
   const bins: number[][] = Array.from({ length: 36 }, () => []);
   const group = (f: Field, c: number) => Math.floor(f.index / (order * order)) * 6 + c;
   const median = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
   for (let i = 0; i < track.length; i += Math.max(1, Math.floor(track.length / 64))) {
     const { ink, light } = track[i].frame;
-    for (const f of fields) {
+    for (const f of visibleFields(puzzle, track[i]) ?? []) {
       const c = ink[f.points[4]] & 15;
       if (c !== 0 && c !== 3) continue;
       const valid = f.points.filter((p) => (ink[p] & 15) === c && ink[p] >= 160);
@@ -172,7 +172,7 @@ interface Plateau {
   colors: Uint8Array;
 }
 
-/** Only usable when all visible stickers stay in the same projected grid.
+/** Only usable when all visible stickers remain on the same three visible faces.
  * Sample the centre and inner part of the actual cap, never neighbouring
  * squares. An edge-on, cropped or hidden face makes this route inapplicable. */
 function visibleFields(puzzle: PuzzleGeometry, row: Track, radius = 0.3) {
@@ -249,7 +249,6 @@ function halfSweep(a: Step, b: Step, track: Track[], turns: readonly Turn[]) {
 function corroborate(puzzle: PuzzleGeometry, frames: Track[], step: Step) {
   const { from, to, turn, before } = step;
   const spin = turn.spins[0];
-  const pose = frames[from].pose;
   const start = frames[from].frame.time,
     duration = frames[to].frame.time - start;
   const axis = spin.axis.findIndex((v) => v !== 0);
@@ -262,7 +261,7 @@ function corroborate(puzzle: PuzzleGeometry, frames: Track[], step: Step) {
     hi = (Math.max(...depths) + 1) * pitch - 1.5;
   // Intersect the ray to the lens with the stationary part of the cube.
   // Under oblique views the nearer slabs cover some of the moving caps.
-  function hidden(point: Vec3) {
+  function hidden(point: Vec3, pose: CameraPose) {
     let enter = 0,
       exit = Infinity;
     for (let k = 0; k < 3; k++) {
@@ -282,6 +281,7 @@ function corroborate(puzzle: PuzzleGeometry, frames: Track[], step: Step) {
   }
   let agreement = 0;
   for (let n = from + 1; n < to; n++) {
+    const { pose } = frames[n];
     const { time, width, height, ink } = frames[n].frame;
     const u = (time - start) / duration;
     const angle = spin.radians * u * u * (3 - 2 * u);
@@ -295,7 +295,7 @@ function corroborate(puzzle: PuzzleGeometry, frames: Track[], step: Step) {
       hit = 0;
     for (const j of spin.slots) {
       const { center, normal } = puzzle.slots[j];
-      if (facing(view, center, normal) < 0.155 || hidden(rotate(center, spin.axis, angle))) continue;
+      if (facing(view, center, normal) < 0.155 || hidden(rotate(center, spin.axis, angle), pose)) continue;
       const [x, y] = project(view, center);
       if (x < 1 || x >= width - 1 || y < 1 || y >= height - 1) return 0;
       const point = Math.floor(x) + Math.floor(y) * width;
@@ -311,56 +311,59 @@ function corroborate(puzzle: PuzzleGeometry, frames: Track[], step: Step) {
 }
 
 /** Solve highly legible videos using discrete, complete observations of
- * three faces. The fixed pose is obtained from the observed solved end.
+ * three faces. Use the tracked poses calibrated against the solved end.
  * At every earlier rest all three faces must match an exact predecessor.
  * There is no search over a library, speed, action count or known timings. */
-export function readFixedGrid(
+export function readTrackedGrid(
   puzzle: PuzzleGeometry,
   event: VideoEvent,
   frames: Observation[],
   scramble: string,
   opening?: Uint8Array,
+  measured?: ReturnType<typeof traceVideo>,
 ): MultiResult | undefined {
   if (!/^(444|555|666|777)$/.test(puzzle.id) || frames.length < 12) return;
   if (frames.some((f, i) => i > 0 && (f.time <= frames[i - 1].time || f.time - frames[i - 1].time > 0.15))) return;
   const started = performance.now(),
     anchor = frames.length - 1;
-  // Only the last pose and its local locator hints are needed. Do not mutate
-  // observations for the moving-camera tracker when a fixed grid is rejected.
-  const tail = traceVideo(
-    puzzle,
-    frames.slice(-6).map((f) => ({ ...f })),
-    () => {},
-  );
+  // Reuse motion tracking. Stabilize a private copy so a rejected grid
+  // cannot change the poses used by the general search.
+  const tail = measured ?? traceVideo(puzzle, frames.map(f => ({ ...f })), () => {});
   const { finishScore } = tail;
   // The final sensor frame can be a hand-occluded shoulder even when the
   // preceding frame is a stable solved view. Keep the verified tail anchor
   // if it is at most one frame behind the end. The final colour and plateau
   // checks below still have to pass, so this does not accept a stale solve.
   if (tail.anchor < tail.track.length - 2 || finishScore < 0.83) return;
-  const terminal = tail.track[tail.anchor];
+  const track = tail.track.map(row => ({ ...row }));
+  steadyCamera(track);
+  const terminal = track[tail.anchor];
   const last = refineSolvedGrid(puzzle, terminal);
   const fields = visibleFields(puzzle, last);
   if (!fields) return;
   const final = observe(last.frame.ink, fields);
   if (final.agreement < 0.96 || final.worst < 4 || fields.some((f, j) => puzzle.solved[f.index] !== final.colors[j]))
     return;
-  const first = observe(frames[0].ink, fields);
+  const reads: ReturnType<typeof observe>[] = [];
+  for (const [i, row] of track.entries()) {
+    // Carry only the calibration offset. Every frame keeps its measured
+    // translation, scale and orientation, including during a turn.
+    const view = { ...row.view };
+    for (const key of ['x', 'y', 'yaw', 'pitch', 'roll', 'perspective'] as const)
+      view[key] += last.view[key] - terminal.view[key];
+    view.scale *= last.view.scale / terminal.view.scale;
+    const area = { x: view.x, y: view.y, size: view.scale * 4.8, confidence: 1 };
+    track[i] = { ...row, view, pose: camera(view), motion: i ? imageChange(frames[i - 1], row.frame, area) * .28 : 0 };
+    const projected = visibleFields(puzzle, track[i]);
+    if (!projected || projected.some((f, j) => f.index !== fields[j].index)) return;
+    reads.push(observe(row.frame.ink, projected));
+  }
+  const first = reads[0];
   if (first.agreement < 0.96 || first.worst < 4 || sameState(first.colors, final.colors)) return;
   const plateaus: Plateau[] = [];
   const threshold = Math.max(0.965, Math.min(first.agreement, final.agreement) - 0.012);
-  const { view } = terminal;
-  const area = { x: view.x, y: view.y, size: view.scale * 4.8, confidence: 1 };
-  const fixed: Track[] = frames.map((frame, i) => ({
-    frame,
-    view: last.view,
-    pose: last.pose,
-    fit: 0,
-    motion: i ? imageChange(frames[i - 1], frame, area) * 0.28 : 0,
-  }));
-  const reads = fixed.map((row) => observe(row.frame.ink, fields));
-  const held = fixed.map((r, i) => r.motion < 0.007 || (fixed[i + 1]?.motion ?? 0) < 0.007);
-  for (const [i, row] of fixed.entries()) {
+  const held = track.map((r, i) => r.motion < 0.007 || (track[i + 1]?.motion ?? 0) < 0.007);
+  for (const [i, row] of track.entries()) {
     const { colors, agreement, worst } = reads[i];
     row.fit = agreement;
     if (!held[i]) {
@@ -378,20 +381,20 @@ export function readFixedGrid(
     if (agreement < (held[i] ? 0.958 : threshold) || worst < (fields.length >= 100 ? 1 : 3)) continue;
     const prior = plateaus.at(-1);
     if (prior && i === prior.last + 1 && held[i] && held[prior.last] && row.motion < 0.007) {
-      if (fixed[prior.last].fit < agreement) prior.colors = colors;
+      if (track[prior.last].fit < agreement) prior.colors = colors;
       prior.last = i;
     } else if (prior && sameState(prior.colors, colors)) {
       // A return to the same state after an obscured motion could hide
       // a cancellation. Do not silently bridge such a gap.
-      if (i - prior.last > 2 || (i - prior.last === 2 && fixed[i - 1].fit < 0.85)) return;
+      if (i - prior.last > 2 || (i - prior.last === 2 && track[i - 1].fit < 0.85)) return;
       prior.last = i;
     } else plateaus.push({ first: i, last: i, colors });
   }
   // A shallow start or end can leave the sticker centres unchanged.
   // Motion between adjacent frames distinguishes it from a rest.
   for (const p of plateaus) {
-    while (p.first > 0 && p.first < p.last && fixed[p.first + 1].motion > 0.007) p.first++;
-    while (p.last < anchor && p.last > p.first && fixed[p.last].motion > 0.007) p.last--;
+    while (p.first > 0 && p.first < p.last && track[p.first + 1].motion > 0.007) p.first++;
+    while (p.last < anchor && p.last > p.first && track[p.last].motion > 0.007) p.last--;
   }
 
   if (
@@ -406,8 +409,7 @@ export function readFixedGrid(
   const caps = samplingCaps(puzzle);
   const reverse: Step[] = [];
   const fine = fields.length >= 100;
-  const wide = fine ? visibleFields(puzzle, last, 0.72) : undefined;
-  const byLuma = calibrateBrightness(fixed, fields, Number(puzzle.id[0]));
+  const byLuma = calibrateBrightness(track, puzzle, Number(puzzle.id[0]));
   let candidates = 0,
     state = puzzle.solved;
   for (let i = plateaus.length - 2; i >= 0; i--) {
@@ -418,10 +420,12 @@ export function readFixedGrid(
     // pixels wide. Require independent support inside that sticker for
     // each exception. The initial and final colours must agree exactly.
     const frame = frames[from];
+    const projected = visibleFields(puzzle, track[from])!;
+    const wide = fine ? visibleFields(puzzle, track[from], 0.72) : undefined;
     const choices = puzzle.turns.filter((t) => {
       let split = 0;
       for (let j = 0; j < fields.length; j++) {
-        const field = fields[j],
+        const field = projected[j],
           expected = state[t.to[field.index]];
         if (expected === colors[j]) continue;
         if (split >= Math.ceil(fields.length / 68) || i === 0) return false;
@@ -441,7 +445,7 @@ export function readFixedGrid(
     candidates += puzzle.turns.length;
     // Use the intervening pixels to choose a sweep direction, including
     // the signed 180 degree arcs which have identical final permutations.
-    const span = spanEvidence(puzzle, caps, fixed, { from, to, peak: to }, choices);
+    const span = spanEvidence(puzzle, caps, track, { from, to, peak: to }, choices);
     const ranked = span.choices
       .map((t) => ({ turn: t.turn, gain: turnGain(t, state, 6, true) }))
       .sort((a, b) => b.gain - a.gain);
@@ -461,16 +465,16 @@ export function readFixedGrid(
   for (let i = 0; i < steps.length; i++) {
     const a = steps[i],
       b = steps[i + 1];
-    const turn = b && halfSweep(a, b, fixed, puzzle.turns);
+    const turn = b && halfSweep(a, b, track, puzzle.turns);
     if (turn) {
       const joined = { ...a, to: b.to, turn, margin: Math.min(a.margin, b.margin), gain: a.gain + b.gain };
       // Two flicks can meet at a single frame without a visible hold.
       // Compare the actual intervening stickers under one sweep and two
       // independent sweeps. A net permutation cannot settle that question.
       if (a.to - a.from > 1 && b.to - b.from > 1) {
-        const first = corroborate(puzzle, fixed, a),
-          second = corroborate(puzzle, fixed, b);
-        const single = corroborate(puzzle, fixed, joined);
+        const first = corroborate(puzzle, track, a),
+          second = corroborate(puzzle, track, b);
+        const single = corroborate(puzzle, track, joined);
         if (Math.min(first, second) >= 0.65 && (first + second) / 2 > single + 0.025) {
           actions.push(a, b);
           i++;
@@ -482,7 +486,7 @@ export function readFixedGrid(
     } else actions.push(a);
   }
   if (actions.some((t) => t.to - t.from < 2) || !actions.some((t) => !t.turn.rotation)) return;
-  const fits = actions.map((step) => corroborate(puzzle, fixed, step));
+  const fits = actions.map((step) => corroborate(puzzle, track, step));
   const matchFraction = fits.reduce((s, x) => s + x, 0) / fits.length;
 
   if (matchFraction < 0.88 || fits.some((v) => v < 0.65)) return;
@@ -506,7 +510,6 @@ export function readFixedGrid(
     end: frames[to].time,
     uncertain: false,
   }));
-  const { x, y, scale, yaw, pitch, roll, perspective } = last.view;
   return {
     event,
     puzzle: puzzle.id,
@@ -525,9 +528,9 @@ export function readFixedGrid(
       finishScore,
       candidates,
       matchFraction,
-      track: fixed.map((r) => ({
+      track: track.map((r) => ({
         time: r.frame.time,
-        pose: [x, y, scale, yaw, pitch, roll, perspective],
+        pose: [r.view.x, r.view.y, r.view.scale, r.view.yaw, r.view.pitch, r.view.roll, r.view.perspective],
         motion: r.motion,
         fit: r.fit,
       })),

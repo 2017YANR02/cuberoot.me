@@ -20,12 +20,6 @@ async function load(video, python) {
   return video.api = python.pyimport('sparse_recapture');
 }
 
-export function pixelReader(blocks, count) {
-  const stride = blocks.size / count;
-  assert(Number.isInteger(stride) && stride > 0);
-  return Object.assign(reader(blocks), { stride });
-}
-
 function reader(blocks) {
   const copy = openBlocks(blocks);
   return (offset, length) => {
@@ -50,38 +44,11 @@ const crops = boxes => i => {
 
 async function footage(video, boxes, frames) {
   const stream = recorder(pageSize);
-  const { source, crop } = video;
-  for await (const frame of source.frames(boxes ? crops(boxes) : crop, boxes ? 256 : 384)) {
+  for await (const frame of video.source.frames(crops(boxes), 256)) {
     stream.append(frame.data);
-    if (frames) addFrame(frames, frame);
+    addFrame(frames, frame);
   }
-  const data = stream.finish();
-  return pixelReader(data, source.times.length);
-}
-
-export async function context({ video, python, view, selection, shared, boxes, file, filtered }) {
-  const api = await load(video, python);
-  const tracked = read(boxes);
-  video.pixels ??= await footage(video);
-  const close = view === 'focused' ? video.closePixels ?? await footage(video, tracked.boxes) : undefined;
-  const target = recorder(pageSize);
-  const result = JSON.parse(api.context(view, fs.readFileSync(selection), JSON.stringify(tracked),
-    JSON.stringify(video.context), reader(fs.readFileSync(shared)),
-    filtered && reader(fs.readFileSync(filtered)), video.pixels, close, append(target)));
-  // The first replay verifies every source pixel's luminance and the
-  // context hash. Reuse its timed digest for subsequent camera passes.
-  video.context.pixels ??= result.pixels;
-  if (filtered) assert.equal(result.conservativeHash, video.conservativeHash);
-  else video.conservativeHash = result.hash;
-  fs.writeFileSync(file, target.finish());
-  return result;
-}
-
-export async function refine(video, python, root, dir, conservative, anchor) {
-  const api = await load(video, python);
-  return JSON.parse(api.refine(fs.readFileSync(path.join(root, 'selection.json')),
-    fs.readFileSync(path.join(dir, 'shape.txt')), reader(fs.readFileSync(conservative)),
-    fs.readFileSync(anchor), video.pixels));
+  return reader(stream.finish());
 }
 
 function addFrame(frames, pixels) {
@@ -96,7 +63,7 @@ export async function expandedView(video, _python, dest) {
   video.crops.set(path.join(dest, 'follow.bin'), boxes);
   for await (const pixels of video.source.frames(crops(boxes), size)) addFrame(frames, pixels);
   assert.equal(frames.length, boxes.length);
-  return video.pack('follow', frames, undefined, dest);
+  return video.pack('follow', frames, dest);
 }
 
 export async function steadyView(video, python, root, work) {
@@ -136,5 +103,5 @@ export async function observations(work, clip, refiner, video) {
   const { steady } = video;
   delete video.steady;
   assert.equal(steady.length, clip.frameCount);
-  return video.pack('follow', steady, undefined, work, refiner(network, clip.size, clip.frameCount));
+  return video.pack('follow', steady, work, refiner(network, clip.size, clip.frameCount));
 }

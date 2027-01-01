@@ -1,11 +1,10 @@
 import { sparseRate } from '../../../lib/video-recon/multi/native/reader-order.mjs';
-import { sustained } from './camera-profile.mjs';
 import { guidedForward } from './guided-forward.mjs';
 import { wideOpening } from './wide-opening.mjs';
 import { assert, fs, path, run, sha, read, write, opening, catalog } from './reader-host.mjs';
 import { openingModel } from '../../../lib/video-recon/multi/grid-open-votes.ts';
 import { openAnchor } from '../../../lib/video-recon/multi/grid-open-locate.ts';
-import { openPickup, reprojectPickup, refinePickup } from './open.mjs';
+import { openPickup, refinePickup } from './open.mjs';
 import { applyTurn } from '../../../lib/video-recon/multi/geometry.ts';
 import { advance, turns, cube, G } from './turns.mjs';
 import { fuse } from './fuse.mjs';
@@ -16,8 +15,7 @@ const full = 2401;
 const model = openingModel(cube);
 const solvedViews = new Set(G.map((g) => applyTurn(cube.solved, g).join('')));
 
-// Camera diversity and motion costs at 25 Hz. The broad fixed view tolerates
-// fast changes of hand position. The close-up favors sticker resolution.
+// Different motion costs operate on the same moving grid at 25 Hz.
 // Columns after mode: beam, frame limit, camera count, layer restriction,
 // turn, quick turn, viewpoint, color loss, scale, cadence, final run, repeat.
 const forward = [
@@ -25,12 +23,12 @@ const forward = [
   ['light', 'follow', 'standard', 130, full, 18, 0, 1, 1, 1.15, 0.2, 0.85],
   ['hold', 'follow', 'standard', 300, full, 25, 2, 1.35, 1.6, 2.3, 0.09, 1.25],
   ['outer', 'follow', 'final', 196, full, 25, 2, 1, 1.8, 1.5, 0.025, 1.83],
-  ['fluid', 'context', 'fluid', 118, full, 19, 0, 0.6, 1.1, 0.98],
+  ['fluid', 'follow', 'fluid', 118, full, 19, 0, 0.6, 1.1, 0.98],
 ];
 const backward = [
   ['fast', 'follow', 'cadence', 155, 168, 21, 0, 0.85, 0.9, 1.2, 0.245, 1.3, 1.05, 6, 2.2],
   ['contrast', 'follow', 'standard', 130, full, 18, 0, 0.9, 1.09, 1, 0.245, 1.6],
-  ['two', 'context', 'final', 220, 236, 22, 0, 0.64, 0.96, 1, 0.16, 1.19, 1.28, 23, 1.7],
+  ['two', 'follow', 'final', 220, 236, 22, 0, 0.64, 0.96, 1, 0.16, 1.19, 1.28, 23, 1.7],
 ];
 // These profiles use a common library of final-layer algorithms, then
 // release the remaining moves to the ordinary optical search. They can
@@ -38,7 +36,7 @@ const backward = [
 const lastLayer = [
   ['stride', 'follow', 'perm', 242, full, 21, 0, 1.4, 1.1, 3.5, .16, 1.4, .45, .6, 28],
   ['reduced', 'follow', 'perm', 228, full, 20, 3, 1.46, 1.24, 3.5, .16, 1.4, .45, .6, 25],
-  ['fixed', 'context', 'perm', 236, full, 20, 4, 1.5, 1.4, 3.2, .14, 1.35, .5, .4, 22],
+  ['restricted', 'follow', 'perm', 236, full, 20, 4, 1.5, 1.4, 3.2, .14, 1.35, .5, .4, 22],
 ];
 function paired(s) {
   for (let i = 0; i < 96; i += 16) {
@@ -73,7 +71,7 @@ const unseeded = [
   ['shaded', 'follow', 'cadence', 184, full, 21, 2, 0.9, 1.09, 1, 0.245, 1.6],
   ['broad', 'follow', 'cadence', 310, full, 30, 2, 0.9, 1.09, 1, 0.245, 1.6],
   ['zoom', 'follow', 'cadence', 220, full, 21, 2, 0.85, 0.9, 1.2, 0.245, 1.3, 1.05, 6, 2.2],
-  ['double', 'context', 'final', 220, full, 22, 0, 1.3, 1.42, 2, 0.025, 1.83, 0.74, 22, 2.1],
+  ['double', 'follow', 'final', 220, full, 22, 0, 1.3, 1.42, 2, 0.025, 1.83, 0.74, 22, 2.1],
 ];
 async function mapBounded(list, fn, limit) {
   const result = [];
@@ -134,29 +132,6 @@ function inferInitial(tracks) {
   return { initial, ranking };
 }
 
-// A restart can move a camera estimate from source coordinates into the
-// moving crop. Its observed facelets must still agree at the splice.
-function restartPose(images, view, line) {
-  const p = line.slice(9, 22).map(Number);
-  if (view === 'follow') return p;
-  const {
-    selection: {
-      display: [width, height],
-      crop,
-    },
-    context,
-    boxes,
-  } = images;
-  const [x, y, w] = boxes[+line[0]],
-    sx = (width * crop.width) / context.w,
-    sy = (height * crop.height) / context.h;
-  return [
-    (width * crop.x + p[0] * sx - x) / (w / 256),
-    (height * crop.y + p[1] * sy - y) / (w / 256),
-    (p[2] * sx) / (w / 256),
-    ...p.slice(3),
-  ];
-}
 function resumeAtEnd(last) {
   const ordinary = [234, 26, 0, 1.5, 1.62, 2, 0.14, 1.32, 0, 0, 0, 0.06, 1, 0];
   // Additional columns are wide cost, inner cost, and how many initial
@@ -183,20 +158,19 @@ export async function reconstruct({
   scramble = '',
   threads = 3,
   log = () => {},
-  viewMode = 'both',
 }) {
-  assert(['both', 'follow', 'context'].includes(viewMode));
   assert(Number.isInteger(threads) && threads >= 1 && threads <= 4);
-  const select = (v) => (viewMode === 'both' ? v : viewMode);
-  const views = [...new Set(['follow', 'context'].map(select))];
+  const viewMode = 'follow';
+  const views = [viewMode];
+  assert.equal(images.follow.frames, images.selection.frames);
+  assert.equal(images.boxes.length, images.follow.frames);
   const dir = path.join(root, (scramble ? 'given' : 'unknown') + '-' + viewMode);
   fs.mkdirSync(dir, { recursive: true });
-  const moving = sustained(images.profile);
   const id = {
     scramble,
     exe: sha(fs.readFileSync(executable)),
-    views: moving ? [images.context.hash] : views.map((v) => images[v].hash),
-    ...(images.profile ? { profile: images.profile, boxes: sha(JSON.stringify(images.boxes)) } : {}),
+    follow: images.follow.hash,
+    boxes: sha(JSON.stringify(images.boxes)),
     selection: images.selection,
     ...(images.inspection ? {inspection:images.inspection.hash} : {}),
   };
@@ -229,8 +203,8 @@ export async function reconstruct({
       note('no-finish-' + v, {});
     }
   }
-  for (const v of moving ? ['context'] : views) await cameraFinish(v);
-  const canGuide = viewMode === 'both' && video && python;
+  await cameraFinish(viewMode);
+  const canGuide = !!(video && python);
   if (!Object.keys(finish).length && !(canGuide && scramble)) return fail('no-finish');
   // A clip that already starts with a legible, stationary cube can
   // use the last stable solved interval as its backward anchor. An
@@ -254,8 +228,8 @@ export async function reconstruct({
     }
   }
   async function track(config, reverse, restart) {
-    const [key, preferred, mode, beam, limit, cameras, style, ...costs] = config;
-    const view = select(preferred);
+    const [key, view, mode, beam, limit, cameras, style, ...costs] = config;
+    assert.equal(view, viewMode);
     const anchor = restart?.file ?? (reverse ? (mode === 'perm' ? motionFinish : finish)[view] : starts[view]);
     if (!anchor) return;
     const output = path.join(dir, key);
@@ -334,7 +308,7 @@ export async function reconstruct({
   } else {
     inverseTracks = await scan(lastLayer, true);
     recovered = await recoverOpening({
-      tracks:inverseTracks, images, dir, track, views, executable, shape, note,
+      tracks:inverseTracks, dir, track, executable, shape, note,
       inspection: images.inspection ? path.join(root,'inspection.bin') : undefined,
     });
     if (recovered) {
@@ -351,7 +325,7 @@ export async function reconstruct({
     await useStaticFinish();
     const initialTracks = await scan(unseeded, true);
     const last = Number(
-      fs.readFileSync(finish[select('follow')] ?? Object.values(finish)[0], 'utf8').split(' ')[0],
+      fs.readFileSync(finish.follow, 'utf8').split(' ')[0],
     );
     const restartBatch = async (batch) => {
       const next = await mapBounded(
@@ -360,7 +334,7 @@ export async function reconstruct({
           const previous = initialTracks.find((x) => x.key === from);
           if (!previous || age < 1 || age > last - 4 || !previous.lines[age]) return;
           const line = previous.lines[age].split(/\s+/),
-            p = restartPose(images, previous.view === select('follow') ? 'follow' : previous.view, line);
+            p = line.slice(9, 22).map(Number);
           assert(p.every(Number.isFinite));
           const file = path.join(dir, name + '.anchor');
           fs.writeFileSync(file, [line[0], ...p, line.at(-1)].join(' ') + '\n');
@@ -426,70 +400,36 @@ export async function reconstruct({
     );
     note(name, {
       index, time: heads[v][index].time, cue, weight, agreement,
-      pickup: !direct[v], projectedFrom: anchor.projectedFrom,
+      pickup: !direct[v],
     });
     return file;
   }
-  const guide = () => canGuide && !recovered?.track
-    ? guidedForward({ root, dir, video, python, frameTimes, images, initial: start,
-        seed: starts.context, executable, shape, note })
-    : undefined;
+  const frames = heads.follow = opening(root, viewMode, images.follow);
+  direct.follow = openAnchor(frames, model, start);
+  const anchor = direct.follow ?? openPickup(frames, model, start)
+    ?? openAnchor(frames, model, start, 'sustained-motion');
+  if (anchor) {
+    anchors.follow = anchor;
+    starts.follow = saveOpening(viewMode, anchor, 'open-follow', direct.follow ? 'after-hold' : 'pickup');
+  } else note('missing-opening-follow', {});
+
   const tracks = [];
-  let guided, combined = {};
-  if (moving) {
-    // Motion uses the sustained pickup in the fixed crop. Steady fits its
-    // own magnified pickup. Neither needs the ordinary close-up grid.
-    if (images.profile === 'motion') {
-      const frames = heads.context = opening(root, 'context', images.context);
-      const hit = direct.context = openAnchor(frames, model, start, 'sustained-motion');
-      if (hit) starts.context = saveOpening('context', hit, 'motion-open-context', 'sustained-motion');
-    }
-    if (starts.context || images.profile === 'steady') guided = await guide();
-    if (guided?.solved) {
+  const fps = frameTimes?.length > 1 ? (frameTimes.length - 1) / (frameTimes.at(-1) - frameTimes[0]) : 0;
+  const lowRate = sparseRate(fps);
+  let guided;
+  let combined = {};
+  // A second, stabilized trajectory may recover an occluded pickup. Project
+  // it back into the primary moving crop before comparing any paths.
+  async function guide() {
+    if (!canGuide || recovered?.track) return;
+    guided = await guidedForward({ root, dir, video, python, frameTimes, images, initial: start,
+      seed: starts.follow, executable, shape, note, lowRate });
+    if (guided) {
       tracks.push(guided);
+      if (guided.inverse) tracks.push(guided.inverse);
       combined = fuse(start, tracks);
-      if (guided.steady) {
-        if (combined.best) {
-          assert(combined.best.example.f === guided.key && !combined.best.example.r);
-          images.evidence = { root: guided.evidenceRoot, steady: guided.steady };
-        } else {
-          tracks.pop();
-          fs.rmSync(path.join(guided.evidenceRoot, 'follow.bin'), { force: true });
-        }
-      }
-    }
-    if (!combined.best) {
-      await images.loadFollow();
-      await cameraFinish('follow');
-      Object.assign(motionFinish, finish);
-      delete starts.context;
     }
   }
-  const ordinary = combined.best ? [] : views;
-  for (const v of ordinary) {
-    heads[v] ??= opening(root, v, images[v]);
-    direct[v] = openAnchor(heads[v], model, start);
-  }
-  for (const v of ordinary) {
-    const frames = heads[v];
-    const other = v === 'follow' ? 'context' : 'follow';
-    const anchor = direct[v] ?? reprojectPickup(frames, model, start, images, other, direct[other])
-      ?? openPickup(frames, model, start)
-      ?? reprojectPickup(frames, model, start, images, other, anchors[other]);
-    if (!anchor) {
-      note('missing-opening-' + v, {});
-      continue;
-    }
-    anchors[v] = anchor;
-    starts[v] = saveOpening(v, anchor, 'open-' + v, direct[v] ? 'after-hold' : 'pickup');
-  }
-  // With few samples per move, following every turn from the opening can
-  // exhaust the deadline before the independent finish is even considered.
-  // Both supplied and visually inferred starts can use these anchors.
-  // Keep the guided attempt if either anchor is missing or fusion fails.
-  const bidirectionalFirst = canGuide && frameTimes?.length > 1 &&
-    sparseRate((frameTimes.length - 1) / (frameTimes.at(-1) - frameTimes[0])) &&
-    Object.keys(finish).length > 0 && Object.keys(starts).length > 0;
   async function expanded() {
     try {
       return await wideOpening({ root, dir, images, video, python, start, tracks, anchors, starts, note });
@@ -498,33 +438,18 @@ export async function reconstruct({
       note('no-finish-expanded', {});
     }
   }
-  const expandedFirst = images.profile === 'expanded';
-  if (expandedFirst) combined = await expanded() ?? {};
-  const expandedClosed = expandedFirst && combined.best;
-  if (!combined.best && !moving && !bidirectionalFirst) {
-    guided = await guide();
-    if (guided) tracks.push(...[guided, guided.inverse].filter(Boolean));
-    if (guided?.solved || guided?.inverse) combined = fuse(start, tracks);
-  }
-  const closed = combined.best || guided?.solved || guided?.inverse;
-  // A single guided track can close despite an unobserved slice or an
-  // extra inverse pair. Keep it eligible, but also look for independent
-  // support from the close view, the context view and the solved end.
-  const first = combined.best;
-  const confirm = !moving && !expandedClosed && first?.across === 1 && !guided?.occlusion &&
-    (first.stats.slices > 0 || first.stats.bad > 0 || first.selection.unpaired.length > 0) &&
-    views.every(v => starts[v] && finish[v]);
-  if (confirm) note('confirm-guided', { source: first.example.f, count: first.count, stats: first.stats });
-  if (!combined.best || confirm) {
-    if (!Object.keys(finish).length) return fail('no-finish');
-    if (!Object.keys(starts).length) return fail('no-opening');
-    if (views.every(v=>direct[v])) await useStaticFinish();
+  // Few samples per turn favour an independent scan from the solved end.
+  // At higher rates, try the centre and pairing landmarks first.
+  const bidirectional = !!(starts.follow && finish.follow);
+  if (!lowRate || !bidirectional) await guide();
+  if (!combined.best && bidirectional) {
+    if (direct.follow) await useStaticFinish();
     tracks.push(...await mapBounded([...forward, ...backward], (c) => track(c, backward.includes(c)), threads));
     combined = fuse(start, tracks);
   }
-  if (!combined.best || confirm || (!closed && views.some(v=>!direct[v]))) {
+  if (bidirectional && (!combined.best || !direct.follow)) {
     const extra = [];
-    const view = select('follow');
+    const view = viewMode;
     if (anchors[view] && !combined.best) {
       const refined = refinePickup(heads[view], model, start, anchors[view]);
       if (refined) {
@@ -564,37 +489,27 @@ export async function reconstruct({
   }
   // Keep the first complete reconstruction. If the end did not connect,
   // register the original scramble at a second, independently detected
-  // pickup and run only the changed forward views against the same end.
-  if (!combined.best && scramble) {
-    const alternatives = {};
-    for (const v of views) {
-      const anchor = openAnchor(heads[v], model, start, 'sustained-motion');
-      if (!anchor || (direct[v] && anchor.index === direct[v].index)) continue;
-      alternatives[v] = saveOpening(v, anchor, 'motion-open-' + v, 'sustained-motion');
-    }
-    const configs = forward.filter(([, view]) => alternatives[select(view)]);
-    if (configs.length) {
-      const resumed = await mapBounded(configs, ([name, view, ...params]) =>
-        track(['motion-' + name, view, ...params], false, { file: alternatives[select(view)] }), threads);
+  // pickup and retry only if it lands on a different frame.
+  if (!combined.best && scramble && bidirectional) {
+    const second = openAnchor(frames, model, start, 'sustained-motion');
+    if (second && second.index !== anchor.index) {
+      const file = saveOpening(viewMode, second, 'motion-open-follow', 'sustained-motion');
+      const resumed = await mapBounded(forward, ([name, ...params]) =>
+        track(['motion-' + name, ...params], false, { file }), threads);
       tracks.push(...resumed);
       combined = fuse(start, tracks);
     }
   }
-  // Only expand the moving crop after the existing paths have failed.
-  // A successful earlier result must not be re-ranked by this recovery.
-  if (!combined.best && bidirectionalFirst) {
-    guided = await guide();
-    if (guided) {
-      tracks.push(guided);
-      if (guided.inverse) tracks.push(guided.inverse);
-      combined = fuse(start, tracks);
-    }
-  }
-  if (!combined.best && !expandedFirst && scramble && canGuide && frameTimes?.length === images.selection.frames) {
+  // Recover fast pickup motion with a larger per-frame crop. Never
+  // substitute an observation from a stationary field of view.
+  if (!combined.best && scramble && starts.follow && canGuide && frameTimes?.length === images.selection.frames) {
     combined = await expanded() ?? combined;
   }
+  if (!combined.best && lowRate && bidirectional) await guide();
+  if (!combined.best && !finish.follow) return fail('no-finish');
+  if (!combined.best && !starts.follow) return fail('no-opening');
   const { best, combinations, ratings, diagnostics: fusionDiagnostics } = combined;
-  const phaseChanges = await phase({ best, tracks, root: images.evidence?.root ?? root, dir, executable, shape });
+  const phaseChanges = await phase({ best, tracks, root, dir, executable, shape });
   if (phaseChanges.length) {
     const row = ratings.find((r) => r.key === best.key);
     if (row) Object.assign(row, { rawCount: row.count, count: best.count });
@@ -674,7 +589,7 @@ export async function reconstruct({
   assert(G.some((g) => applyTurn(cube.solved, g).join('') === end.join('')));
   assert(
     best.items.every(
-      (a, i, all) => a.i >= 0 && a.i < images.context.frames && (!i || a.at + 0.0001 >= all[i - 1].at),
+      (a, i, all) => a.i >= 0 && a.i < images.follow.frames && (!i || a.at + 0.0001 >= all[i - 1].at),
     ),
   );
   note('candidate', {

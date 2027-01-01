@@ -27,14 +27,14 @@ const { values: args } = parseArgs({
 });
 if (!args.video || !args.out || args.help) {
   console.log(
-    'node --import tsx packages/client/scripts/video-recon-data/four/run.mts --video file.mp4 --out directory [--start seconds] [--end seconds] [--scramble "R U"] [--python python3] [--threads 3] [--view both|context|follow] [--reference reference.json]',
+    'node --import tsx packages/client/scripts/video-recon-data/four/run.mts --video file.mp4 --out directory [--start seconds] [--end seconds] [--scramble "R U"] [--python python3] [--threads 3] [--reference reference.json]',
   );
   if (!args.help) process.exitCode = 2;
 } else {
   const root = path.resolve(args.out),
     video = fs.realpathSync(args.video);
-  const viewMode = args.view ?? 'both';
-  if (!['both', 'follow', 'context'].includes(viewMode)) throw new Error('Expected both, context or follow');
+  const viewMode = args.view ?? 'follow';
+  if (viewMode !== 'follow') throw new Error('Only --view follow is supported');
   const mode = args.scramble?.trim() ? 'given' : 'unknown';
   const expected = path.join(root, mode + '-' + viewMode, 'result.json');
   const python = args.python ?? process.env.VIDEO_RECON_PYTHON ?? 'python3';

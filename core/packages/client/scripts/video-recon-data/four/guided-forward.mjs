@@ -1,7 +1,6 @@
 // This pass only receives pixels, tracking boxes, the computed starting
 // state and its camera anchor. The caller independently replays the result.
 import { assert, catalog, fs, path, run, sha } from './reader-host.mjs';
-import { context } from './capture-host.mjs';
 import { fromFinish } from './cover.mjs';
 import { fuse } from './fuse.mjs';
 import { forward } from './route.mjs';
@@ -20,15 +19,12 @@ export async function guidedForward({
   shape,
   note,
   frameTimes,
+  lowRate,
 }) {
-  const { frames, w, h } = images.context;
-  if (frames < 38 || frames > 2400 || !images.selection.crop) return;
-  const nearOnly = !seed || Math.abs(w - h) > 1 || Math.min(w, h) / images.context.typical >= 7;
+  const { frames } = images.follow;
+  if (frames < 38 || frames > 2400) return;
   const work = fs.mkdtempSync(path.join(dir, 'guided-'));
-  const cache = new Map();
-  const shared = path.join(root, 'context.bin');
-  const selection = path.join(root, 'selection.json');
-  const boxes = path.join(root, 'boxes.json');
+  const shared = path.join(root, 'follow.bin');
   const anchor = path.join(work, 'start.anchor');
   if (seed) fs.copyFileSync(seed, anchor);
   fs.copyFileSync(shape, path.join(work, 'shape.txt'));
@@ -39,25 +35,9 @@ export async function guidedForward({
       ms: Math.round(performance.now() - start),
       ...details,
     });
-  const prepare = async (view) => {
-    if (cache.has(view)) return cache.get(view);
-    assert(['conservative', 'components', 'tint', 'focused', 'warm'].includes(view));
-    const file = path.join(work, view + '.bin');
-    const result = await context({ video, python, view, selection, shared, boxes, file,
-      filtered: view === 'conservative' ? undefined : await prepare('conservative') });
-    assert.equal(result.frames, frames);
-    assert.equal(result.w, w);
-    assert.equal(result.h, h);
-    assert.equal(result.pixels, images.context.pixels);
-    assert.equal(result.inputHash, images.context.hash);
-    fs.writeFileSync(path.join(work, view + '.json'), JSON.stringify(result, null, 2));
-    cache.set(view, file);
-    log('features', { view, hash: result.hash, changed: result.changed });
-    return file;
-  };
-  const track = async ({ key, view, config, prefix, file, generated: custom }) => {
+  const track = async ({ key, config, prefix, file, generated = shared }) => {
+    const view = 'follow';
     const [mode, beam, limit, cameras, style, ...costs] = config;
-    const generated = custom ?? (await prepare(view));
     const dest = path.join(work, key);
     const args = [
       mode,
@@ -119,30 +99,20 @@ export async function guidedForward({
       track,
       note: log,
       catalog,
-      prepare,
       python,
       video,
-      nearOnly,
+      hasSeed: !!seed,
+      lowRate,
     });
     if (!proposal) return;
     const { key, lines, solved, occlusion } = proposal;
-    if (proposal.steadyBoxes)
-      fs.writeFileSync(path.join(dir, key + '-boxes.json'), JSON.stringify(proposal.steadyBoxes));
-    const result = { key, view: 'context', reverse: false, lines, solved, occlusion };
-    if (proposal.steady) {
-      const { work, clip, follow } = proposal.steady;
-      const boxes = JSON.stringify(clip);
-      result.view = 'follow';
-      result.steady = { key, hash: follow.hash, boxes: sha(boxes) };
-      result.evidenceRoot = work;
-      fs.writeFileSync(path.join(dir, key + '-boxes.json'), boxes);
-    }
+    const result = { key, view: 'follow', reverse: false, lines, solved, occlusion, capture: proposal.capture };
     if (occlusion && !solved) {
       result.inverse = await fromFinish({
         root,
         work,
         shape,
-        mask: await prepare('warm'),
+        mask: shared,
         frames,
         occlusion,
         frameTimes,
@@ -171,7 +141,7 @@ export async function guidedForward({
       fs.writeFileSync(path.join(dir, key + '.dat'), raw);
       fs.writeFileSync(
         path.join(dir, key + '.json'),
-        JSON.stringify({ key, view, reverse, finish, digest: sha(raw), steady: candidate.steady }, null, 2),
+        JSON.stringify({ key, view, reverse, finish, digest: sha(raw), capture: candidate.capture }, null, 2),
       );
     }
     log('result', { key, solved, inverse: result.inverse?.key, occlusion });
@@ -186,11 +156,5 @@ export async function guidedForward({
       throw error;
     log('unavailable', { reason: reason.trim().split('\n').at(-1) });
     return;
-  } finally {
-    // These are disposable derivatives of immutable inputs. Keep all
-    // observations supplied by the caller, logs and the accepted dat.
-    for (const view of ['conservative', 'components', 'tint', 'focused', 'warm']) {
-      fs.rmSync(path.join(work, view + '.bin'), { force: true });
-    }
   }
 }

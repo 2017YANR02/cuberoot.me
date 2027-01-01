@@ -1,4 +1,4 @@
-/** Platform boundary of the two-view reader. One review, one set of private
+/** Platform boundary of the tracking reader. One review, one set of private
  * observations. The WASM build binds this module to sparse-host.mjs. */
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';

@@ -30,9 +30,8 @@ function buildPixels() {
 export async function buildSparse() {
   sparse.forEach(checkReader);
   if (readFileSync(stamp, 'utf8').trim() !== pixelVersion()) throw Error('Rebuild four-layer camera pixels');
-  // The extra crop readers and their model are only requested after the
-  // ordinary two views have failed to produce a verified solution.
-  const scripts = ['sparse_recapture', 'filter_context', 'focus_context', 'refine_opening', 'steady', 'sticker_mask', 'tint'];
+  // Only the optional stabilized moving crop needs the sticker network.
+  const scripts = ['sparse_recapture', 'steady', 'sticker_mask'];
   writeFileSync(resolve(dest, 'sparse-sources.json'), JSON.stringify(Object.fromEntries(scripts.map(name =>
     [name + '.py', readFileSync(resolve(here, name + '.py'), 'utf8')]))));
   copyFileSync(resolve(here, 'stickers.onnx'), resolve(dest, 'sparse-stickers.onnx'));

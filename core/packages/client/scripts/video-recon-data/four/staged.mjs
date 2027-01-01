@@ -1,3 +1,4 @@
+import { locations } from './locations.mjs';
 import { assert, fs, path } from './reader-host.mjs';
 import { advance, cube, G } from './turns.mjs';
 
@@ -76,36 +77,17 @@ export function landmark(lines, initial, stage, primary = -1) {
   }
 }
 
-function writeGuide(root, dir, images) {
-  const { boxes, measured } = JSON.parse(fs.readFileSync(path.join(root, 'boxes.json'), 'utf8'));
-  const { display, crop } = images.selection;
-  assert.equal(boxes.length, images.context.frames);
-  const sx = images.context.w / (display[0] * crop.width);
-  const sy = images.context.h / (display[1] * crop.height);
-  const coords = boxes.map(([x, y, side], i) => {
-    const [mx, my, size] = measured[i];
-    const cx = 0.7 * (x + side / 2) + 0.3 * mx;
-    const cy = 0.7 * (y + side / 2) + 0.3 * my;
-    const values = [(cx - display[0] * crop.x) * sx, (cy - display[1] * crop.y) * sy, size * sx];
-    assert(values.every(Number.isFinite));
-    return values.join(' ');
-  });
-  const file = path.join(dir, 'yau.loc');
-  fs.writeFileSync(file, coords.join('\n') + '\n');
-  return file;
-}
-
 // track() is shared with the regular forward search. Its restart handling
 // retains the entire original path, including the exact splice state.
 export async function staged({ root, dir, images, initial, track, note }) {
-  const frames = images.context.frames;
-  const guide = writeGuide(root, dir, images);
+  const frames = images.follow.frames;
+  const guide = locations(root, images.follow, path.join(dir, 'yau.loc'));
   // Search budgets cap the work before the next landmark. They do not
   // choose a frame for that landmark. Each pass can stop without a hit.
   let result = await track(
     [
       'yau-bars',
-      'context',
+      'follow',
       'yau',
       155,
       Math.ceil(frames / 2),
@@ -131,7 +113,7 @@ export async function staged({ root, dir, images, initial, track, note }) {
     ['centers', 235, 26, 3],
     ['cross', 255, 28, 1.2],
   ]) {
-    if (!result || result.view !== 'context') return;
+    if (!result || result.view !== 'follow') return;
     const found = landmark(result.lines, initial, stage, primary);
     if (!found) {
       note('yau-missing-' + stage, { after: result.key });
@@ -146,7 +128,7 @@ export async function staged({ root, dir, images, initial, track, note }) {
     result = await track(
       [
         'yau-' + stage,
-        'context',
+        'follow',
         'yau',
         beam,
         limit,

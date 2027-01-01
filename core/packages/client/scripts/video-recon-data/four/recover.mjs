@@ -39,18 +39,9 @@ function pivot(t,fraction) {
   return {row:fields(t.lines[index]),prefix:t.lines.slice(0,index+1)};
 }
 
-function anchor(dir,name,p,images,source,target) {
+function anchor(dir,name,p) {
   const {row,prefix}=p;
   const pose=row.slice(9,22).map(Number);
-  if(source!==target) {
-    const {selection:{display:[width,height],crop},context,follow,boxes}=images;
-    const [x,y,w]=boxes[Number(row[0])];
-    const fixed=[width*crop.x,height*crop.y,width*crop.width/context.w,height*crop.height/context.h];
-    const close=[x,y,w/follow.w,w/follow.h];
-    const a=source==='follow'?close:fixed,b=target==='follow'?close:fixed;
-    for (let j=0;j<2;j++) pose[j]=(a[j]+pose[j]*a[j+2]-b[j])/b[j+2];
-    pose[2]*=a[2]/b[2];
-  }
   assert(pose.every(Number.isFinite)&&pose[2]>0);
   const file=path.join(dir,name+'.anchor');
   fs.writeFileSync(file,[row[0],...pose,row[22]].join(' ')+'\n');
@@ -89,7 +80,7 @@ function proposals(beams) {
     const q=(fit-.48)*Math.min(19,mass)-.75*gap-.14*Math.abs(i-gate);
     const g=groups.get(signature)??{support:[],q:-Infinity};
     if(q>g.q)Object.assign(g,{q,state,i,rank,mass,fit,gap,view,key});
-    if(gap<.5&&fit>.72&&mass>=9)g.support.push({view,i});
+    if(gap<.5&&fit>.72&&mass>=9)g.support.push({key,i});
     groups.set(signature,g);
   }
   const list=[...groups.values()].sort((a,b)=>b.q-a.q);
@@ -130,7 +121,7 @@ function validate(rows,state){
 
 // The input trajectories all originate at the observed solved cube.
 // No scramble or reference solution is accepted by this procedure.
-export async function recoverOpening({tracks,images,dir,track,views,executable,shape,inspection,note=()=>{}}) {
+export async function recoverOpening({tracks,dir,track,executable,shape,inspection,note=()=>{}}) {
   const ranked=tracks.filter(Boolean).map(t=>({t,fit:quality(t)}))
     .filter(x=>Number.isFinite(x.fit)).sort((a,b)=>b.fit-a.fit);
   if(!ranked.length)return;
@@ -140,17 +131,16 @@ export async function recoverOpening({tracks,images,dir,track,views,executable,s
   // regrip. Reopen the camera search before the reduced stage ends.
   const early=fit<.72;
   const prior=await track([resume,t.view,'resume-motion',260,2401,23,early?3:6,1.53,1.4,1.2,.18,1.32,.12,1.2,24],true,
-    anchor(dir,resume,pivot(t,early?.85:.35),images,t.view,t.view));
+    anchor(dir,resume,pivot(t,early?.85:.35)));
   if(!prior)return;
   const beams=[];
-  const probes=views.map(view=>({view,fraction:.115}));
-  probes.push({view:prior.view,fraction:.10});
-  for(const {view,fraction} of probes) {
+  const view=prior.view;
+  for(const fraction of [.115,.10]) {
     const p=pivot(prior,fraction);
     if(beams.some(b=>b.view===view&&b.run.pivot.i===Number(p.row[0])))continue;
     const key='pickup-'+view+'-'+p.row[0]+'-'+t.key;
     const result=await track([key,view,'pickup',300,2401,26,6,1.24,.77,1.9,.25,1.1,.24,.8,9],true,
-      anchor(dir,key,p,images,prior.view,view));
+      anchor(dir,key,p));
     if(!result)continue;
     const run=readPickup(fs.readFileSync(path.join(dir,key+'.beam'),'utf8'));
     assert.equal(run.pivot.state,p.row[22]);
@@ -168,14 +158,15 @@ export async function recoverOpening({tracks,images,dir,track,views,executable,s
     if(match.strong)chosen=match.top;
   }
   if(!chosen && !inspection) {
-    const reliable=list.filter(x=>x.support.length>=4 && new Set(x.support.map(o=>o.view)).size>=2);
+    // Independent restart frames must agree, with support across distinct pictures.
+    const reliable=list.filter(x=>new Set(x.support.map(o=>o.i)).size>=4 && new Set(x.support.map(o=>o.key)).size>=2);
     if(reliable.length!==1){note('uncertain-pickup',{...optical,competing:reliable.length});return;}
     chosen=reliable[0];
     evidence={...optical,method:'pickup',top:chosen};
     note('pickup-vote',evidence);
   }
   if(!chosen)return;
-  const {view,i,rank,state}=chosen;
+  const {i,rank,state}=chosen;
   const beam=beams.find(x=>x.key===chosen.key).run;
   const lines=beam.track(beam.frames.get(i).get(rank),prior.lines);
   validate(lines,state);

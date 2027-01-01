@@ -26,9 +26,9 @@ self.onmessage = async ({ data }: MessageEvent<MultiReviewRequest>) => {
   let fallback: MultiIssue = 'engine';
   try {
     const { event, scramble, start, end } = data;
-    if (reviewCubeEvent(event) && (scramble.trim() || (event === '444' && !data.crop))) {
-      const { reviewNative } = await import('../multi/native/review');
-      const result = await reviewNative(data, progress);
+    if (reviewCubeEvent(event) && (scramble.trim() || event === '444')) {
+      const { reviewTrackedCube } = await import('../multi/native/review');
+      const result = await reviewTrackedCube(data, progress);
       if (result) return send({ type: 'result', result });
     }
     const showGrid = !!scramble.trim() && hasCubePreview(event);

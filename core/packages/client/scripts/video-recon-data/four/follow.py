@@ -328,28 +328,6 @@ def detector_boxes(raw, transform):
     return found
 
 
-def additional(sel, poses_only=None):
-    # The browser can pass only the pose records. Neither path needs the
-    # two image planes when recovering the camera's original field of view.
-    with (root / "context.bin").open("rb") if poses_only is None else poses_only as f:
-        m, w, h, L = map(int, struct.unpack("4f", f.read(16)))
-        q = np.array([sel["width"] * W / w, sel["height"] * H / h])
-        off = np.array([sel["x"] * W, sel["y"] * H])
-        for i in range(m):
-            meta = struct.unpack("8f", f.read(32))
-            k = int(meta[-1])
-            poses = np.frombuffer(f.read(52 * k), dtype="f").reshape((-1, 13))
-            if poses_only is None:
-                f.seek(w * h * 2, 1)
-            group = [
-                [*((np.array(meta[1:3])) * q + off), L * q.mean() * 1.4, 0.11, 2],
-                [*((np.array(meta[4:6])) * q + off), L * q.mean() * 1.4, 0.26, 2],
-            ]
-            for a in poses[:2]:
-                group.append([*(a[:2] * q + off), a[2] * q.mean() * 4.25, 0.27, 2])
-            yield group
-
-
 def mask(image, area, unit):
     x, y, w, h = area
     small = cv.resize(
@@ -522,16 +500,15 @@ def bridge_missing(track, unit):
             gap[:] = np.linspace(left, right, b - a + 1)[1:-1]
 
 
-def choose(sel, old, found, *, frames=None, context=None, lock=True):
-    loc = additional(config["crop"]) if context is None else context
+def choose(sel, old, found, *, frames=None):
     frames = stream(a0, z0) if frames is None else frames
     rows, samples = [], []
-    for image, group, aux in zip(frames, found, loc):
-        measure_frame(sel, old, rows, samples, image, group, aux, lock=lock)
+    for image, group in zip(frames, found, strict=True):
+        measure_frame(sel, old, rows, samples, image, group)
     return choose_track(sel, rows, samples)
 
 
-def measure_frame(sel, old, rows, samples, image, group, aux, *, lock=True):
+def measure_frame(sel, old, rows, samples, image, group):
     """Consume the detector and camera data for one picture, in source order."""
     j = len(rows)
     area, unit = sel["area"], sel["medianWidth"]
@@ -548,7 +525,7 @@ def measure_frame(sel, old, rows, samples, image, group, aux, *, lock=True):
             ):
                 continue
             options.append([cx, cy, a, v, tid])
-    options += aux + peaks
+    options += peaks
     useful = []
     for cx, cy, a, v, source in options:
         if not (0 <= cx < W and 0 <= cy < H and 0.47 * unit < a < 2.05 * unit):
@@ -559,8 +536,6 @@ def measure_frame(sel, old, rows, samples, image, group, aux, *, lock=True):
             if source == 0
             else 1.72 * v
             if source == 1
-            else 0.3
-            if source == 2
             else 0.04
         )
         s = (
@@ -581,7 +556,7 @@ def measure_frame(sel, old, rows, samples, image, group, aux, *, lock=True):
     # the detector box on individual frames produces a jerk whenever
     # fingers move across its edge, even for a stationary cube.
     locked = [item for item in useful if item[4] == 0 and item[3] >= 0.55]
-    if lock and locked:
+    if locked:
         useful = [
             item for item in useful
             if item[4] == 0
@@ -709,11 +684,9 @@ def locate(lanes):
     tmp.replace(root / "positions.json")
 
 
-def follow(*, lock=True):
+def follow():
     positions = json.loads((root / "positions.json").read_bytes())
-    result = choose(positions["area"], positions["prior"], positions["found"], lock=lock)
-    if not lock:
-        result["independentMotion"] = True
+    result = choose(positions["area"], positions["prior"], positions["found"])
     save_frames(result)
     (root / "boxes.json").write_text(json.dumps(result, separators=(",", ":")) + "\n")
 
@@ -740,4 +713,4 @@ if __name__ == "__main__":
         save_frames(result)
         file.write_text(json.dumps(result, separators=(",", ":")) + "\n")
     else:
-        follow(lock=sys.argv[3] != "motion")
+        follow()

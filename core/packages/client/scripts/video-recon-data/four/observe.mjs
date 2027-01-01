@@ -2,7 +2,7 @@
  * No solve identity, known moves, orientation, crop or scramble is supplied.
  * Produce two complementary streams of observations from the original pixels.
  */
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import fs from 'node:fs';
@@ -12,11 +12,9 @@ import { serialize } from 'node:v8';
 import assert from 'node:assert/strict';
 import { buildSync } from 'esbuild';
 import { chromium } from '@playwright/test';
-import { cropPixels } from '../../../lib/video-recon/engine/source-crop.ts';
 import { gridFrame, locateGrid } from '../../../lib/video-recon/multi/grid-observation.ts';
 import { fitGrid } from '../../../lib/video-recon/multi/grid-fit.ts';
 import { read, write, sha } from './reader-host.mjs';
-import { cameraProfile, sustained } from './camera-profile.mjs';
 import { geometry, encodeViews, inspectionWindow } from './features.mjs';
 export { read, write, sha, opening } from './reader-host.mjs';
 export { geometry } from './features.mjs';
@@ -188,95 +186,6 @@ function clipInfo(video, start, end, kept) {
     last = Math.min(pts.length, Math.ceil(end * 25 - 1e-7));
   return { first, last, tick, display: [width, height] };
 }
-async function overview(video, root, selection) {
-  const {
-    display: [w, h],
-    first,
-    last,
-    crop,
-    tick,
-  } = selection;
-  const area = cropPixels(crop, w, h) ?? { x: 0, y: 0, width: w, height: h };
-  const scale = Math.min(1, 384 / Math.max(area.width, area.height));
-  const width = Math.max(1, Math.round(area.width * scale)),
-    height = Math.max(1, Math.round(area.height * scale));
-  const filters = [
-    'crop=' + [area.width, area.height, area.x, area.y].join(':') + ':exact=1',
-    'scale=' + width + ':' + height + ':flags=bilinear',
-    'format=rgba',
-  ];
-  const child = spawn(
-    'ffmpeg',
-    [
-      '-nostdin',
-      '-v',
-      'error',
-      '-xerror',
-      '-threads',
-      '2',
-      '-filter_threads',
-      '1',
-      '-ss',
-      String(first / 25),
-      '-i',
-      video,
-      '-map',
-      '0:v:0',
-      '-an',
-      '-sn',
-      '-dn',
-      '-vf',
-      filters.join(','),
-      '-frames:v',
-      String(last - first),
-      '-fps_mode',
-      'passthrough',
-      '-c:v',
-      'rawvideo',
-      '-threads',
-      '1',
-      '-pix_fmt',
-      'rgba',
-      '-f',
-      'rawvideo',
-      'pipe:1',
-    ],
-    { stdio: ['ignore', 'pipe', 'inherit'] },
-  );
-  let failure;
-  child.on('error', (error) => {
-    failure = error;
-  });
-  const closed = new Promise((resolve) => child.once('close', resolve));
-  const pixels = createHash('sha256'),
-    frames = [];
-  const bytes = Buffer.alloc(4 * width * height),
-    pts = Buffer.alloc(8);
-  const data = new Uint8ClampedArray(bytes.buffer, bytes.byteOffset, bytes.length);
-  let offset = 0;
-  try {
-    for await (const chunk of child.stdout) {
-      for (let i = 0; i < chunk.length; ) {
-        const take = Math.min(bytes.length - offset, chunk.length - i);
-        chunk.copy(bytes, offset, i, i + take);
-        i += take;
-        offset += take;
-        if (offset === bytes.length) {
-          const time = Math.round((first + frames.length) / 25 / tick) * tick;
-          pts.writeDoubleLE(time);
-          pixels.update(pts).update(bytes);
-          frames.push(gridFrame({ time, width, height, data }, 384, undefined, 4));
-          offset = 0;
-        }
-      }
-    }
-    if ((await closed) !== 0 || offset !== 0 || frames.length !== last - first)
-      throw failure ?? new Error('Incomplete context video');
-  } finally {
-    if (child.exitCode === null) child.kill();
-  }
-  return pack(frames, pixels.digest('hex'), root, 'context');
-}
 export async function detail(root, threads = 1, refineInk) {
   const { a, z, fps, size, sha256 } = read(path.join(root, 'boxes.json'));
   const name = path.join(root, 'follow.rgba'),
@@ -295,7 +204,7 @@ export async function detail(root, threads = 1, refineInk) {
   fs.unlinkSync(name);
   return result;
 }
-export async function observe({ video, start, end, frameTimes, offset = 0, root, python, log, threads = 3, guided = false }) {
+export async function observe({ video, start, end, frameTimes, offset = 0, root, python, log, threads = 3 }) {
   const file = path.join(root, 'selection.json');
   if (!fs.existsSync(file)) {
     log('survey');
@@ -310,41 +219,20 @@ export async function observe({ video, start, end, frameTimes, offset = 0, root,
   }
   const selection = read(file);
   fs.writeFileSync(path.join(root, 'shape.txt'), geometry());
-  const contextCache = previous(root, 'context');
   let follow = previous(root, 'follow');
-  const pythonTask = (phase) =>
-    promisify(execFile)(python, ['-B', path.join(source, 'follow.py'), video, root, phase, String(threads)]);
-  log('context');
-  // Whole-frame and region detections depend only on source pixels. Run
-  // alongside the JS grid pass. Wait for both even on a decoding failure.
-  const tasks = await Promise.allSettled([
-    contextCache ?? overview(video, root, selection),
-    follow || fs.existsSync(path.join(root, 'positions.json')) ? null : pythonTask('locate'),
-  ]);
-  for (const task of tasks) if (task.status === 'rejected') throw task.reason;
-  const context = tasks[0].value;
-  const profile = guided && selection.crop ? cameraProfile(frameTimes, context) : undefined;
-  const moving = sustained(profile);
   if (!follow) {
+    const pythonTask = (phase) =>
+      promisify(execFile)(python, ['-B', path.join(source, 'follow.py'), video, root, phase, String(threads)]);
     log('track');
-    await pythonTask(moving ? 'motion' : 'follow');
-    // The focused filter checks the raw crop digest. Keep the digest, and
-    // recover the close-up only if the context route hasn't closed.
-    if (moving) fs.unlinkSync(path.join(root, 'follow.rgba'));
+    if (!fs.existsSync(path.join(root, 'positions.json'))) await pythonTask('locate');
+    await pythonTask('follow');
+    log('close-up');
+    follow = await detail(root, threads);
   }
-  const tracked = read(path.join(root, 'boxes.json'));
-  assert.equal(!!tracked.independentMotion, moving, 'Different tracking mode in existing observation cache');
-  const images = { selection, context, follow, boxes: tracked.boxes, profile };
-  images.loadFollow = async () => {
-    if (!images.follow) {
-      log('close-up');
-      if (moving) await pythonTask('recrop');
-      images.follow = await detail(root, threads);
-    }
-    assert.equal(context.frames, images.follow.frames);
-  };
-  if (!moving) await images.loadFollow();
-  return images;
+  const { boxes } = read(path.join(root, 'boxes.json'));
+  assert.equal(follow.frames, selection.frames);
+  assert.equal(boxes.length, follow.frames);
+  return { selection, follow, boxes };
 }
 
 // The interval selected for the timer often starts with an almost completely

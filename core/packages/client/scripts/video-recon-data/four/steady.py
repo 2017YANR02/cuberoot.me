@@ -12,10 +12,24 @@ import json
 from pathlib import Path
 import time
 
-from filter_context import require  # Also limits OpenCV and BLAS to one CPU thread.
+import os
+
+for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
+            "BLIS_NUM_THREADS", "MKL_NUM_THREADS", "OPENCV_FOR_THREADS_NUM"):
+    os.environ[key] = "1"
+
 import cv2 as cv
 import numpy as np
 from sticker_mask import MODEL_SHA256, StickerMask, network_ink
+
+
+cv.setNumThreads(1)
+cv.ocl.setUseOpenCL(False)
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
 
 
 def flow_delta(prev, cur, center, unit):

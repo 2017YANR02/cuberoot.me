@@ -64,7 +64,7 @@ export async function fromFinish({
       if (!summary.turns || summary.last >= occlusion.first) continue;
       const paired = connect(inverse);
       log('inverse-check', { key, rate, summary, paired });
-      if (paired) return { key, view: 'context', reverse: true, lines: inverse.lines, finish };
+      if (paired) return { key, view: 'follow', reverse: true, lines: inverse.lines, finish };
     } catch (error) {
       if (
         !/Lost the puzzle|No admissible frame transition|No matching last-layer|No matching OLL|No stable solved anchor/.test(

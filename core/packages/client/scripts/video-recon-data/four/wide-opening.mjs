@@ -3,9 +3,9 @@
 import { assert, fs, path, read, write, sha } from './reader-host.mjs';
 import { expandedView } from './capture-host.mjs';
 import { applyTurn } from '../../../lib/video-recon/multi/geometry.ts';
-import { cube, G, turns } from './turns.mjs';
+import { G, turns } from './turns.mjs';
 import { fuse } from './fuse.mjs';
-import { locations } from './locations.mjs';
+import { locations, reproject } from './locations.mjs';
 import { inferReverse } from './reverse/index.mjs';
 
 const median = (xs) => xs.toSorted((a, b) => a - b)[xs.length >> 1];
@@ -27,20 +27,6 @@ function expanded(original, display) {
     return [clip(Math.round(cx - side / 2), w - side), clip(Math.round(cy - side / 2), h - side), side];
   });
   return { a, z, size, fps, measured, boxes };
-}
-
-function reproject(lines, wide, original) {
-  return lines.map((line) => {
-    const cells = line.split(/\s+/);
-    const i = Number(cells[0]);
-    const [x, y, w] = wide.boxes[i];
-    const [a, b, d] = original.boxes[i];
-    const ratio = (w * original.size) / (d * wide.size);
-    cells[9] = String(((x - a) * original.size) / d + Number(cells[9]) * ratio);
-    cells[10] = String(((y - b) * original.size) / d + Number(cells[10]) * ratio);
-    cells[11] = String(Number(cells[11]) * ratio);
-    return cells.join(' ');
-  });
 }
 
 function openingPlateau(start, reverse, earliest, fps) {
@@ -109,7 +95,7 @@ function fromOpening(start, reverse, anchor, fps) {
       ].join(' '),
     );
   }
-  const prefix = { key: 'recovered-start', reverse: false, view: 'context', lines };
+  const prefix = { key: 'recovered-start', reverse: false, view: 'follow', lines };
   const scored = fuse(start, [prefix, reverse]);
   const b = scored.best;
   if (!b || b.example.r !== reverse.key || b.example.i !== first) return;
@@ -133,11 +119,8 @@ function storeTrack(dir, track, diagnostics) {
 // Reuse the ordinary grid observation, reverse reader, action merger, and
 // segmenter. No database lookup or comparison with a reference occurs here.
 export async function wideOpening({ root, dir, images, video, python, start, tracks, anchors, starts, note }) {
-  const anchorView = ['context', 'follow'].find(
-    (v) => starts[v] && anchors[v]?.agreement >= 0.8 && anchors[v].weight >= 0.65,
-  );
-  if (!anchorView) return;
-  const anchor = fs.readFileSync(starts[anchorView], 'utf8').trim().split(/\s+/);
+  if (!starts.follow || !(anchors.follow?.agreement >= 0.8 && anchors.follow.weight >= 0.65)) return;
+  const anchor = fs.readFileSync(starts.follow, 'utf8').trim().split(/\s+/);
   assert.equal(anchor.at(-1), start.join(''));
   const { selection } = images;
   const { start: from, end: to } = read(path.join(root, 'source.json'));
@@ -150,9 +133,9 @@ export async function wideOpening({ root, dir, images, video, python, start, tra
   try {
     write(path.join(dest, 'boxes.json'), wide);
     write(path.join(dest, 'selection.json'), selection);
-    note('expanded-follow', { frames, source: anchorView, atFrame: +anchor[0] });
+    note('expanded-follow', { frames, source: 'follow', atFrame: +anchor[0] });
     const field = await expandedView(video, python, dest);
-    const guide = locations(dest, 'follow', field, path.join(dest, 'guide'));
+    const guide = locations(dest, field, path.join(dest, 'guide'));
     // Start with the native tracker's layer-slip and early-motion defaults.
     // The tighter, immediate-start search remains available if neither a
     // direct join nor a supported pickup can be found on that trajectory.
@@ -195,6 +178,7 @@ export async function wideOpening({ root, dir, images, video, python, start, tra
         key: variant + '-end',
         view: 'follow',
         reverse: true,
+        capture: 'expanded',
         lines: reproject(result.lines, wide, original),
       };
       const evidence = read(result.record);
@@ -207,12 +191,11 @@ export async function wideOpening({ root, dir, images, video, python, start, tra
       const attempt = fromOpening(start, reverse, anchor, fps);
       if (!attempt) continue;
       const { scored, prefix, first, last } = attempt;
-      prefix.view = anchorView;
       const opening = {
         registered: +anchor[0],
         first,
         last,
-        source: anchorView,
+        source: 'follow',
         inferred: scored.best.items.find((t) => t.turn).token,
       };
       storeTrack(dir, prefix, { opening });

@@ -14,8 +14,8 @@ export async function reviewMultiVideo(
   onProgress: (progress: MultiProgress) => void,
   signal: AbortSignal,
 ): Promise<MultiResult> {
-  if (!reviewCubeEvent(request.event)) return runReview(request, onProgress, signal);
-  // One clock for every transport, including the local-to-worker fallback.
+  if (!reviewCubeEvent(request.event)) return reviewInWorker(request, onProgress, signal);
+  // Include decoding, model loading and every search pass in one review deadline.
   const started = performance.now();
   const limit = reviewTimeLimitMs(Number(request.event[0]));
   const clock = new AbortController();
@@ -35,7 +35,7 @@ export async function reviewMultiVideo(
     }, limit);
   });
   try {
-    const review = runReview(request, progress => {
+    const review = reviewInWorker(request, progress => {
       if (combined.aborted) return;
       last = progress;
       onProgress(progress);
@@ -47,33 +47,6 @@ export async function reviewMultiVideo(
   } finally {
     clearTimeout(timer);
   }
-}
-
-function runReview(
-  request: MultiReviewRequest,
-  onProgress: (progress: MultiProgress) => void,
-  signal: AbortSignal,
-): Promise<MultiResult> {
-  // Prefer the private bridge when present. A normal loopback tab can
-  // use the same CLI. Custom transforms still belong to the browser worker.
-  const four = request.event === '444';
-  const large = ['555', '666', '777'].includes(request.event) && !!request.scramble.trim();
-  const selected = !!request.crop || !!request.exclusions?.length;
-  if (process.env.NODE_ENV === 'development' && (four || large) && typeof window !== 'undefined' &&
-      ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname) &&
-      (!selected || (request.sourceSize && request.scramble.trim())) &&
-      !request.transform?.rotation && !request.transform?.flipH && !request.transform?.flipV &&
-      request.end - request.start >= 3 && request.end - request.start <= (four ? 72 : 180)) {
-    const local = four && !selected && (window as Window & { cubeRootLocalFour?: typeof reviewMultiVideo }).cubeRootLocalFour;
-    const review = local ? local(request, onProgress, signal)
-      : import('./local-four').then(({ reviewLocalFour }) => reviewLocalFour(request, onProgress, signal));
-    return review.then(async result => {
-      signal.throwIfAborted();
-      if (!result) return reviewInWorker(request, onProgress, signal);
-      return four && !result.localNxN ? (await import('./four-grip')).orientFourReplay(result) : result;
-    });
-  }
-  return reviewInWorker(request, onProgress, signal);
 }
 
 function reviewInWorker(

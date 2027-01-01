@@ -1,6 +1,6 @@
 import { steadyForward } from './steady.mjs';
 import { staged } from './staged.mjs';
-import { twoCentres as openPair } from './two-centres.mjs';
+import { twoCentres } from './two-centres.mjs';
 import { makeOLL, bottomLayerComplete } from './oll-set.mjs';
 import { locations } from './locations.mjs';
 import { assert, fs, path } from './reader-host.mjs';
@@ -140,45 +140,45 @@ export function findStage(lines, initial, target, primary = -1) {
 const quick = [0.65, 1.5, 1.2, 0.72, 0.02, 1.2];
 const opening = [1.1, 1.8, 1, 0.6, 0.01, 1.5];
 const cross = [1.1, 1.8, 1, 0.72, 0.02, 3];
-const last = ['pll', 'pll', 'tint', 1, 255, 28, 0, [1.1, 1.8, 1, 0, 0, 0]];
+const last = ['pll', 'pll', 1, 255, 28, 0, [1.1, 1.8, 1, 0, 0, 0]];
 const orders = {
   // Magnified moving view. Only legal, sufficiently supported state
   // landmarks can start another stage. Limits are search budgets.
   steady: [
-    ['first-centre', null, 'steady', 1, 240, 29, 0, [0.65, 1.5, 1.2, 0.6, 0.01, 1.5], 310],
-    ['lock', 'three', 'steady', 1, 240, 26, 0, cross, 420],
-    ['free', 'centres', 'steady', 1, 255, 28, 0, [0.65, 1.5, 1.2, 0.72, 0.02, 3], 310],
-    ['free', 'seven', 'steady', 1, 255, 28, 0, quick],
-    ['oll', 'oll', 'steady', 1, 255, 28, 0, [0.65, 1.5, 1.2, 0, 0, 0]],
-    ['pll', 'pll', 'steady', 1, 255, 28, 0, last[7]],
+    ['first-centre', null, 1, 240, 29, 0, [0.65, 1.5, 1.2, 0.6, 0.01, 1.5], 310],
+    ['lock', 'three', 1, 240, 26, 0, cross, 420],
+    ['free', 'centres', 1, 255, 28, 0, [0.65, 1.5, 1.2, 0.72, 0.02, 3], 310],
+    ['free', 'seven', 1, 255, 28, 0, quick],
+    ['oll', 'oll', 1, 255, 28, 0, [0.65, 1.5, 1.2, 0, 0, 0]],
+    ['pll', 'pll', 1, 255, 28, 0, last[6]],
   ],
   interrupted: [
-    ['loose', null, 'conservative', 1 / 2, 230, 29, 0, [1.45, 1.8, 1.4, 0.42, 0.012, 1.3]],
-    ['cross', 'first', 'conservative', 1 / 2, 200, 26, 2, cross],
-    ['free', 'cross', 'conservative', 1, 255, 28, 0, quick],
-    ['width', 'seven', 'focused', 1, 255, 28, 0, [0.65, 1.5, 1.2, 0, 0, 0]],
-    ['outer', 'reduced', 'focused', 1, 255, 28, 1, quick],
+    ['loose', null, 1 / 2, 230, 29, 0, [1.45, 1.8, 1.4, 0.42, 0.012, 1.3]],
+    ['cross', 'first', 1 / 2, 200, 26, 2, cross],
+    ['free', 'cross', 1, 255, 28, 0, quick],
+    ['width', 'seven', 1, 255, 28, 0, [0.65, 1.5, 1.2, 0, 0, 0]],
+    ['outer', 'reduced', 1, 255, 28, 1, quick],
   ],
   focused: [
-    ['focused', 'first', 'focused', 1 / 2, 200, 26, 2, cross],
-    ['level', 'cross', 'focused', 1, 255, 28, 0, quick],
-    ['bars', 'seven', 'focused', 2 / 9, 255, 28, 0, quick],
-    ['free', 'ten', 'focused', 1, 255, 28, 0, quick],
-    ['pll', 'pll', 'focused', 1, 255, 28, 0, [1.1, 1.8, 1, 0, 0, 0]],
+    ['focused', 'first', 1 / 2, 200, 26, 2, cross],
+    ['level', 'cross', 1, 255, 28, 0, quick],
+    ['bars', 'seven', 2 / 9, 255, 28, 0, quick],
+    ['free', 'ten', 1, 255, 28, 0, quick],
+    ['pll', 'pll', 1, 255, 28, 0, [1.1, 1.8, 1, 0, 0, 0]],
   ],
   bars: [
-    ['pickup', null, 'conservative', 1 / 3, 180, 26, 2, opening],
-    ['cross', 'first', 'conservative', 1 / 2, 200, 26, 2, cross],
-    ['paired', 'cross', 'components', 1 / 3, 255, 28, 0, quick],
-    ['bars', 'seven', 'tint', 1 / 3, 255, 28, 0, quick],
-    ['free', 'ten', 'tint', 1, 255, 28, 0, quick],
+    ['pickup', null, 1 / 3, 180, 26, 2, opening],
+    ['cross', 'first', 1 / 2, 200, 26, 2, cross],
+    ['paired', 'cross', 1 / 3, 255, 28, 0, quick],
+    ['bars', 'seven', 1 / 3, 255, 28, 0, quick],
+    ['free', 'ten', 1, 255, 28, 0, quick],
     last,
   ],
   level: [
-    ['centers', null, 'components', 1 / 2, 200, 26, 2, opening],
-    ['lock', 'three', 'components', 1 / 4, 240, 26, 0, cross],
-    ['level', 'cross', 'tint', 1, 255, 28, 0, quick],
-    ['oll', 'oll', 'tint', 1, 255, 28, 0, [0.65, 1.5, 1.2, 0, 0, 0]],
+    ['centers', null, 1 / 2, 200, 26, 2, opening],
+    ['lock', 'three', 1 / 4, 240, 26, 0, cross],
+    ['level', 'cross', 1, 255, 28, 0, quick],
+    ['oll', 'oll', 1, 255, 28, 0, [0.65, 1.5, 1.2, 0, 0, 0]],
     last,
   ],
 };
@@ -191,15 +191,14 @@ export async function route({
   note,
   catalog,
   profile,
-  twoCentres,
   occlusion,
   steady,
   sustained = false,
 }) {
   const loc = steady
-    ? locations(steady.root, 'follow', steady.follow, path.join(dir, 'steady.loc'))
-    : locations(root, 'context', images.context, path.join(dir, 'camera.loc'));
-  const frames = images.context.frames;
+    ? locations(steady.root, steady.follow, path.join(dir, 'steady.loc'))
+    : locations(root, images.follow, path.join(dir, 'camera.loc'));
+  const frames = images.follow.frames;
   const choices = orders[profile];
   assert(Array.isArray(choices), 'Unknown route');
   // A staged route can reach a valid state landmark and then lose the next
@@ -241,7 +240,6 @@ export async function route({
     note('tail-resume', { key, reason, from: start, limit });
     const tail = await track({
       key,
-      view: steady ? 'steady' : 'focused',
       config,
       prefix: candidate.lines,
       file,
@@ -256,7 +254,7 @@ export async function route({
     current = await twoCentres({ root, dir, initial, images, track, note });
     if (!current || current.solved) return current;
   }
-  for (const [pass, target, view, budget, beam, cameras, only, costs, cap] of choices) {
+  for (const [pass, target, budget, beam, cameras, only, costs, cap] of choices) {
     const key = profile + '-' + (steady ? (target ?? pass) : pass);
     let file = steady?.file,
       prefix,
@@ -324,7 +322,7 @@ export async function route({
       pass,
       list,
     ];
-    current = await track({ key, view, config, prefix, file, generated: steady?.generated });
+    current = await track({ key, config, prefix, file, generated: steady?.generated });
     if (current?.solved) return current;
   }
   return current;
@@ -401,26 +399,22 @@ export async function forward({
   track,
   note,
   catalog,
-  prepare,
   python,
   video,
-  nearOnly,
+  hasSeed,
+  lowRate,
 }) {
-  const { profile } = images;
-  const motion = profile === 'motion';
-  const args = { root, dir, initial, images, track, note, catalog, sustained: motion || profile === 'steady' };
+  const args = { root, dir, initial, images, track, note, catalog };
   const closeUp = () =>
-    steadyForward({ ...args, python, video }, (steady) => route({ ...args, profile: 'steady', steady }));
-  if (profile === 'steady') return closeUp();
-  if (motion && nearOnly) return;
-  // A square overview can still be useful even when the cube occupies a
-  // small fraction of it. The previous size-ratio gate skipped every static
-  // route in that case and sent the clip straight into the close-up first-
-  // centre pass. Keep the close-up as a fallback, while allowing the fixed
-  // view to contribute staged and profile candidates first.
+    steadyForward({ ...args, python, video }, (steady) => route({ ...args, profile: 'steady', steady, sustained: true }));
+  if (!hasSeed) return closeUp();
+  if (!lowRate) {
+    const stable = await closeUp();
+    if (stable) return stable;
+  }
   const measured = JSON.parse(fs.readFileSync(path.join(root, 'boxes.json'))).measured;
-  assert.equal(measured.length, images.context.frames);
-  const occlusion = !motion && findOcclusion(measured);
+  assert.equal(measured.length, images.follow.frames);
+  const occlusion = findOcclusion(measured);
   if (occlusion) {
     note('occlusion', occlusion);
     const prefix = await route({ ...args, profile: 'interrupted', occlusion });
@@ -438,19 +432,16 @@ export async function forward({
     track: async (cfg, reverse, restart) => {
       const [key, , ...config] = cfg;
       assert.equal(reverse, false);
-      const result = await track({ key, view: 'conservative', config, ...restart });
-      if (result) return { ...result, view: 'context' };
+      return track({ key, config, ...restart });
     },
   });
   if (base?.solved) return base;
-  const twoCentres = async (opts) =>
-    openPair({ ...opts, conservative: await prepare('conservative'), python, video });
   let best = base;
   for (const profile of ['bars', 'level', 'focused']) {
     note('profile', { profile });
-    const result = await route({ ...args, profile, twoCentres });
+    const result = await route({ ...args, profile });
     if (result?.solved) return result;
     if (!best || result?.lines?.length > best.lines.length) best = result;
   }
-  return motion ? best : (await closeUp()) ?? best;
+  return lowRate ? (await closeUp()) ?? best : best;
 }

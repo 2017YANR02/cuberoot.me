@@ -1,6 +1,7 @@
 /** Re-detect the pickup and recover a magnified view when the overview is
  * too small. Only the search itself receives the initial facelet state. */
 import { assert, fs, path, opening, read } from './reader-host.mjs';
+import { reproject } from './locations.mjs';
 import { steadyView, observations } from './capture-host.mjs';
 import { openAnchor } from '../../../lib/video-recon/multi/grid-open-locate.ts';
 import { openingModel } from '../../../lib/video-recon/multi/grid-open-votes.ts';
@@ -23,44 +24,21 @@ function networkRefiner(network, size, count) {
   };
 }
 
-// Inverse of restartPose in search.mjs. Keep this trajectory in the same
-// context as all the other forward candidates for fusion and playback.
-function toContext(proposal, clip, { selection, context }) {
-  const {
-    display: [w, h],
-    crop,
-  } = selection;
-  const sx = context.w / (w * crop.width);
-  const sy = context.h / (h * crop.height);
-  const lines = proposal.lines.map((line) => {
-    const row = line.split(/\s+/);
-    const [x, y, edge] = clip.boxes[+row[0]];
-    const unit = edge / clip.size;
-    row[9] = (x + row[9] * unit - w * crop.x) * sx;
-    row[10] = (y + row[10] * unit - h * crop.y) * sy;
-    row[11] = row[11] * unit * sx;
-    assert(row.slice(9, 12).every(Number.isFinite));
-    return row.join(' ');
-  });
-  return { ...proposal, view: 'context', key: proposal.key + '-context', lines, steadyBoxes: clip };
-}
-
 export async function steadyForward({ root, dir, images, initial, note, python, video }, search) {
   const work = fs.mkdtempSync(path.join(dir, 'steady-'));
-  let retained = false;
   try {
     const report = await steadyView(video, python, root, work);
     note('steady-flow', report);
     if (report.skipped) return;
     const clip = read(path.join(work, 'boxes.json'));
-    assert.equal(clip.frameCount, images.context.frames);
+    assert.equal(clip.frameCount, images.follow.frames);
     assert.equal(clip.size, 256);
     assert.equal(clip.sha256, report.pixels);
     const follow = await observations(work, clip, networkRefiner, video, python);
     note('steady-observations', follow);
     const head = opening(work, 'follow', follow);
     const model = openingModel(cube);
-    const cue = images.profile === 'steady' ? 'sustained-motion' : 'after-hold';
+    const cue = 'sustained-motion';
     const hit = openAnchor(head, model, initial, cue) ?? openPickup(head, model, initial);
     if (!hit) {
       note('missing', { target: 'steady-opening' });
@@ -83,14 +61,11 @@ export async function steadyForward({ root, dir, images, initial, note, python, 
     note('steady-opening', { index, weight, agreement });
     const proposal = await search({ root: work, file, follow, generated: path.join(work, 'follow.bin') });
     if (!proposal?.solved) return;
-    if (images.profile !== 'steady') return toContext(proposal, clip, images);
-    // The upright crop has its own sticker probabilities and camera axes.
-    // Keep both for the single-view phase and timing probes.
-    retained = true;
-    return { ...proposal, steady: { work, clip, follow } };
+    const original = read(path.join(root, 'boxes.json'));
+    return { ...proposal, view: 'follow', capture: 'stabilized', lines: reproject(proposal.lines, clip, original) };
   } finally {
     // Only disposable, generated files in this private work directory.
-    if (!retained) fs.rmSync(path.join(work, 'follow.bin'), { force: true });
+    fs.rmSync(path.join(work, 'follow.bin'), { force: true });
     for (const basename of ['crop.rgba', 'network.ink', 'follow.part', 'follow.head']) {
       fs.rmSync(path.join(work, basename), { force: true });
     }

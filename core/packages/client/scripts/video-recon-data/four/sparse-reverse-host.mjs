@@ -1,10 +1,8 @@
-import { cropPixels } from '../../../lib/video-recon/engine/source-crop.ts';
 import { fs, sha, signature } from './sparse-host.mjs';
 export { assert, fs, path, run, sha as hash } from './sparse-host.mjs';
 
 export const parent = '/job';
 export const searchPath = '/';
-export const cropFor = (_four, crop, w, h) => cropPixels(crop, w, h);
 export async function compileReverse() {
   const name = parent + '/sparse-reverse.wasm';
   if (!fs.existsSync(name)) {

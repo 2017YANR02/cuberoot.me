@@ -250,13 +250,13 @@ export async function readSolve({
   scramble = '',
   python = 'python3',
   threads = 3,
-  viewMode = 'both',
+  viewMode = 'follow',
   useInspection = true,
   reference,
   onProgress = (_row) => {},
 }) {
   assert(Number.isInteger(threads) && threads >= 1 && threads <= 4, 'Expected 1 to 4 threads');
-  assert(['both', 'follow', 'context'].includes(viewMode), 'Expected both, context or follow');
+  assert.equal(viewMode, 'follow');
   assert(path.isAbsolute(video) && path.isAbsolute(root), 'Expected absolute local paths');
   assert(typeof scramble === 'string' && scramble.length <= 4096, 'Invalid scramble');
   scramble = scramble.trim();
@@ -283,9 +283,8 @@ export async function readSolve({
     assert(end <= info.duration + 0.0001, 'Selection exceeds the recording');
   fs.mkdirSync(root, { recursive: true });
   const name = path.join(root, 'source.json');
-  // Only timestamps finer than ffprobe's clock can have old, shifted
-  // caches. Preserve the existing cache identity for exact microseconds.
-  const version = start === +start.toFixed(6) && end === +end.toFixed(6) ? 4 : 5;
+  // Older caches included fixed-view pose votes in the moving boxes.
+  const version = 6;
   const identity = { source: await hashFile(video), start, end, version };
   if (fs.existsSync(name))
     assert.deepEqual(read(name), identity, 'This output belongs to a different video or selection');
@@ -297,7 +296,7 @@ export async function readSolve({
   let media = timebase(video, root, start, end, info, log);
   let images;
   try {
-    images = await observe({ ...media, root, python, log, threads, guided: !!scramble && viewMode === 'both' });
+    images = await observe({ ...media, root, python, log, threads });
   } catch (error) {
     // Some decoders reject edit lists even with exact PTS and payloads.
     // Retry once with the legacy encoder, only before the first cache write.
@@ -305,7 +304,7 @@ export async function readSolve({
     log('retime-decoder-fallback');
     fs.unlinkSync(media.video);
     media = timebase(video, root, start, end, info, log, true);
-    images = await observe({ ...media, root, python, log, threads, guided: !!scramble && viewMode === 'both' });
+    images = await observe({ ...media, root, python, log, threads });
   }
   if (!scramble && useInspection && start >= 3.3) {
     log('inspection-frames');
@@ -332,7 +331,7 @@ export async function readSolve({
     ? referenceReplay({
       scramble: reference.scramble ?? scramble,
       solution: reference.normalizedSolution ?? reference.solution,
-      frames: images.context.frames,
+      frames: images.follow.frames,
       fps: 25,
       startFrame: images.selection.first,
       endFrame: Math.max(images.selection.first + 1, images.selection.last - 1),
@@ -346,13 +345,12 @@ export async function readSolve({
     ...identity,
     offset: media.offset,
     viewMode,
-    frames: images.context.frames,
+    frames: images.follow.frames,
     sourceFps: info.avg_frame_rate,
     framesPerSecond: 25,
     frameTimes: media.frameTimes,
     timing: media.frameTimes ? 'picture-order' : media.video === video ? 'original' : 'resampled',
-    context: images.context.hash,
-    follow: images.follow?.hash,
+    follow: images.follow.hash,
     inspection: images.inspection,
     preparationMs: observed,
     events,

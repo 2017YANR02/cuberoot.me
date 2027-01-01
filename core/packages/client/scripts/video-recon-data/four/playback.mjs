@@ -4,7 +4,6 @@
 import { assert, fs, path, read, sha } from './reader-host.mjs';
 import { applyTurn } from '../../../lib/video-recon/multi/geometry.ts';
 import { viewpoint } from '../../../lib/video-recon/multi/camera-fit.ts';
-import { cropPixels } from '../../../lib/video-recon/engine/source-crop.ts';
 import { advance, cube, G, inverse, tokens, turns } from './turns.mjs';
 import { verifyPath } from './path-proof.mjs';
 
@@ -92,8 +91,6 @@ function finishPreview(root, zoom, result, frameTimes) {
 function diagnostics(dir, result, selection, frameTimes) {
   const root = path.dirname(dir);
   const [width, height] = selection.display;
-  const area = cropPixels(selection.crop, width, height) ?? { x: 0, y: 0, width, height };
-  const full = read(path.join(root, 'context.json'));
   let zoom = read(path.join(root, 'boxes.json'));
   const ranked = read(path.join(dir, 'ranked.json'));
   const { f, r, i: split } = result.example;
@@ -103,6 +100,7 @@ function diagnostics(dir, result, selection, frameTimes) {
     const meta = read(path.join(dir, key + '.json'));
     const data = fs.readFileSync(path.join(dir, key + '.dat'), 'utf8');
     assert.equal(sha(data), meta.digest);
+    assert.equal(meta.view, 'follow');
     if (meta.steady || result.metadata.steady) {
       assert(meta.steady && meta.view === 'follow' && !r && meta.steady.key === key);
       assert.deepEqual(meta.steady, result.metadata.steady);
@@ -117,12 +115,10 @@ function diagnostics(dir, result, selection, frameTimes) {
       if (r && (key === r ? i <= split : i > split)) continue;
       const p = cells.slice(9, 22).map(Number);
       const [x, y, w] = zoom.boxes[i];
-      const wide = meta.view === 'context';
-      const sx = wide ? area.width / full.w : w / zoom.size;
-      const sy = wide ? area.height / full.h : sx;
+      const sx = w / zoom.size;
       rows.set(i, {
-        x: (wide ? area.x : x) + p[0] * sx,
-        y: (wide ? area.y : y) + p[1] * sy,
+        x: x + p[0] * sx,
+        y: y + p[1] * sx,
         scale: p[2] * sx,
         perspective: p[3],
         right: p.slice(4, 7),

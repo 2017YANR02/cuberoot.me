@@ -456,7 +456,7 @@ def interpolate_boxes(times, samples, boxes):
 
 def finish_tracking(info, times, first, last, ids, scale, w, h, saved, prior, sel, detections, decode=cv.imdecode):
     width, height = info["width"], info["height"]
-    result=follow.choose(sel,prior,detections,frames=(decode(im,1) for im in saved),context=([] for _ in ids))
+    result=follow.choose(sel,prior,detections,frames=(decode(im,1) for im in saved))
     loc=np.asarray(result["boxes"],dtype=float)
     loc*=np.array([width/w,height/h,1/scale])
     native=np.arange(first,last)

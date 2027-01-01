@@ -1,5 +1,4 @@
 """Two asynchronous ONNX passes sharing the four-layer reader's measurements."""
-import io
 import json
 
 import numpy as np
@@ -9,7 +8,7 @@ import follow
 
 
 class Survey:
-    def __init__(self, selection, context, linear=None):
+    def __init__(self, selection, linear=None):
         self.resize = resizer(linear)
         follow.config = json.loads(selection)
         follow.W, follow.H = follow.config["display"]
@@ -17,7 +16,6 @@ class Survey:
         self.pending = {}
         self.prior, self.rows, self.samples = [], [], []
         self.region = None
-        self.poses = follow.additional(follow.config["crop"], io.BytesIO(context.to_py()))
 
     def tensor(self, index, pixels):
         image = bgr(pixels, follow.W, follow.H)
@@ -42,10 +40,7 @@ class Survey:
             transform, image = pending
             boxes = follow.detector_boxes(raw, transform)
             group = [[round(x, 5) for x in row] for row in boxes]
-            follow.measure_frame(
-                self.region, self.prior, self.rows, self.samples, image, group, next(self.poses),
-                lock=not follow.config.get("independentMotion", False),
-            )
+            follow.measure_frame(self.region, self.prior, self.rows, self.samples, image, group)
 
     def select(self):
         assert not self.pending and len(self.prior) == follow.z0 - follow.a0
@@ -53,7 +48,6 @@ class Survey:
             self.region = follow.choose_region(np.asarray(self.prior))
         else:
             assert len(self.rows) == len(self.prior)
-            self.poses.close()
 
     def finish(self):
         return json.dumps(follow.choose_track(self.region, self.rows, self.samples))

@@ -56,7 +56,7 @@ interface Python {
   };
   pyimport(name: 'gap_fusion'): { GapReview(root: string): GapReview };
   pyimport(name: 'motion'): { Motion(operators: unknown): Flow };
-  pyimport(name: 'sparse_adapter'): { Survey(selection: string, context: Uint8Array, linear: typeof linearBgr): Survey };
+  pyimport(name: 'sparse_adapter'): { Survey(selection: string, linear: typeof linearBgr): Survey };
 }
 export type Progress = (progress: MultiProgress) => void;
 async function read(path: string) {
@@ -114,7 +114,7 @@ function samples(source: Recording, stride = 1) {
   };
 }
 
-type SurveyOptions = 'opencv' | { selection: unknown; context: Uint8Array };
+type SurveyOptions = 'opencv' | { selection: unknown };
 
 // A bounded, ordered pool. Never transfer a view of the Python heap, nor
 // keep full-resolution frames pending while a slower prediction finishes.
@@ -133,7 +133,7 @@ async function surveyCube(camera: Camera, source: Recording, progress: Progress,
   const { times, fps, width, height } = source;
   const sparse = options === 'opencv' ? undefined : options;
   const jpeg = options ? undefined : await createJpeg();
-  const survey = sparse ? camera.py.pyimport('sparse_adapter').Survey(JSON.stringify(sparse.selection), sparse.context, linearBgr)
+  const survey = sparse ? camera.py.pyimport('sparse_adapter').Survey(JSON.stringify(sparse.selection), linearBgr)
     : jpeg ? camera.api.Survey(width, height, fps, JSON.stringify(times), jpeg, linearBgr)
     : camera.api.Survey(width, height, fps, JSON.stringify(times));
   const [stride, w, h] = sparse ? [1, width, height] : JSON.parse(survey.settings());

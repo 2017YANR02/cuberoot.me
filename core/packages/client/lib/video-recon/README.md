@@ -14,7 +14,13 @@ as separate modes. The latter must keep uncertain intervals and partial suffixes
 visible instead of inventing moves. Square-1 has a dedicated slice state and
 FTO has its own pose, silhouette and motion stages.
 
-For 4x4 through 7x7, the grid search projects every legal outer, wide and inner
+For 4x4 through 7x7, both the video tool and the submission dialog start
+[one browser worker per review](multi/client.ts), including retries in development.
+The worker uses the full frame for localization and reads turns from crops that
+follow the cube. The [shared reader](../../scripts/video-recon-data/four/README.md)
+runs as Rust/WASM in the browser and as a native binary for offline comparisons.
+
+The grid search projects every legal outer, wide and inner
 layer candidate onto the reduced boundary model. The selected sequence is then
 replayed on the full NxN sticker state before it can be reported as a completed
 review. This keeps wide-layer notation available during search while rejecting a

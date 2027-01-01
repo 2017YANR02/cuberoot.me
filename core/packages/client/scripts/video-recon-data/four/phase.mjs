@@ -23,6 +23,7 @@ const decode = (t, row) => {
   return {
     key: t.key,
     view: t.view,
+    capture: t.capture ?? t.view,
     i: +a[0],
     at: +a[1],
     token: a[2],
@@ -51,11 +52,11 @@ function support(tracks, from, to, state, byTrack = false) {
     for (let i = from; i <= to; i++) {
       const p = get(t, i);
       if (!p || p.mass < 8 || p.fit < 0.68 || !states.has(p.state)) continue;
-      const key = (byTrack ? t.key : t.view) + ' ' + i;
+      const key = (byTrack ? t.key : p.capture) + ' ' + i;
       if ((all.get(key)?.fit ?? 0) < p.fit) all.set(key, p);
     }
   }
-  return [...all.values()].map(({ key, view, i, fit }) => ({ key, view, i, fit }));
+  return [...all.values()].map(({ key, capture, i, fit }) => ({ key, capture, i, fit }));
 }
 function trackFor(a, tracks, best) {
   return tracks.find((t) => t.key === (a.readBackwards ? best.example.r : best.example.f));
@@ -507,7 +508,7 @@ function splitOuter(a, observed, tracks) {
   if (!step || !clear(step)) return;
   const initial = advance(Uint8Array.from(a.after, Number), inverse(two)).join('');
   const seen = support(tracks, a.fromIndex, a.i - 1, initial);
-  if (new Set(seen.filter((p) => p.fit >= 0.75 && p.i === step.i).map((p) => p.view)).size < 2) return;
+  if (new Set(seen.filter((p) => p.fit >= 0.75 && p.i === step.i).map((p) => p.capture)).size < 2) return;
   return {
     length: 1,
     target: [

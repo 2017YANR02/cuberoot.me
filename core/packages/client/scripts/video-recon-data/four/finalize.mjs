@@ -1,4 +1,4 @@
-import { assert, fs, path, write } from './reader-host.mjs';
+import { assert, path, write } from './reader-host.mjs';
 import { alternateNotation } from './notation.mjs';
 import { resolveTiming } from './timing.mjs';
 
@@ -7,7 +7,7 @@ import { resolveTiming } from './timing.mjs';
 export async function finalize(selectedProposal, { root, viewMode, executable, media, images, metadata, tic }) {
   const offset = media.offset;
   const time = (t, i) => media.frameTimes?.[i] ?? +(t + offset).toFixed(6);
-  if (media.frameTimes) assert.equal(media.frameTimes.length, images.context.frames);
+  if (media.frameTimes) assert.equal(media.frameTimes.length, images.follow.frames);
   // Store public timestamps in the original movie's time base. The frame
   // caches and raw paths retain the normalized local time for diagnostics.
   if ((offset || media.frameTimes) && selectedProposal.items) {
@@ -20,17 +20,11 @@ export async function finalize(selectedProposal, { root, viewMode, executable, m
   if (selectedProposal.status === 'candidate') {
     const dir = path.join(root, selectedProposal.mode + '-' + viewMode);
     const shape = path.join(root, 'shape.txt');
-    const { evidence } = images;
-    const options = { best: selectedProposal, root: evidence?.root ?? root, dir, executable, shape, frameTimes: media.frameTimes };
-    try {
-      const timing = await resolveTiming(options);
-      if (timing) Object.assign(selectedProposal, timing);
-      const compact = await alternateNotation(options);
-      if (compact) selectedProposal.compact = compact;
-      if (evidence) metadata = { ...metadata, follow: evidence.steady.hash, steady: evidence.steady };
-    } finally {
-      if (evidence) fs.rmSync(path.join(evidence.root, 'follow.bin'), { force: true });
-    }
+    const options = { best: selectedProposal, root, dir, executable, shape, frameTimes: media.frameTimes };
+    const timing = await resolveTiming(options);
+    if (timing) Object.assign(selectedProposal, timing);
+    const compact = await alternateNotation(options);
+    if (compact) selectedProposal.compact = compact;
   }
   const result = { ...selectedProposal, metadata: { ...metadata, elapsedMs: performance.now() - tic } };
   const output = path.join(root, selectedProposal.mode + '-' + viewMode, 'result.json');
