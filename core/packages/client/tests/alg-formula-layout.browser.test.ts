@@ -182,7 +182,10 @@ async function measure(page: Page) {
     return {
       rows: [...document.querySelectorAll('.alg-formula-row')].map(row => {
         const value = row.querySelector('.alg-formula-text')!;
-        const text = document.createRange(); text.selectNodeContents(value);
+        // Read mode wraps the notation in a button. Measure its glyphs, excluding
+        // the button line box and live copy status, just as in the editable row.
+        const text = document.createRange();
+        text.selectNodeContents(value.querySelector('.alg-case-select-formula') ?? value);
         const r = text.getBoundingClientRect();
         return { row: rect(row), value: rect(value), text: [r.x, r.y, r.width, r.height],
           icon: rect(row.querySelector('.alg-formula-body .alg-tag-symbol svg')),
