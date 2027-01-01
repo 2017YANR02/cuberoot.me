@@ -74,6 +74,7 @@ const TABLES: Table[] = [
   { name: 'recon_intake', domain: 'recon', origin: '0286', purpose: { zh: '复盘收录、原始记录、批注、确认版本和领取租约', en: 'Reconstruction intake, recordings, annotations, approvals and leases' } },
   { name: 'recon_intake_revisions', domain: 'recon', origin: '0286', purpose: { zh: '原始批注与人工预期的版本历史', en: 'Version history of annotations and human expectations' } },
   { name: 'recon_intake_runs', domain: 'recon', origin: '0286', purpose: { zh: '复盘待办的不可变测试报告', en: 'Immutable intake test reports' } },
+  { name: 'recon_video_runs', domain: 'recon', origin: '0445', purpose: { zh: '管理员可见的整局视频识别结果及故障定位', en: 'Private video reconstruction results and diagnostics' } },
   { name: 'recon_test_runs', domain: 'recon', origin: '0278', purpose: { zh: '智能魔方自动回归检查历史、逐例结果和显示差异', en: 'Smart cube regression history, case results and display differences' } },
   { name: 'site_assistant_conversations', domain: 'community', origin: '0335', purpose: { zh: '私有聊天队列、暂停状态与可恢复执行租约；账号删除级联清理', en: 'Private chat queues, pause state and recoverable execution leases; cascade on account deletion' } },
   { name: 'site_assistant_messages', domain: 'community', origin: '0335', purpose: { zh: '持久消息、补充要求、工具断点与进度；会话删除级联清理', en: 'Durable messages, steering, tool checkpoints and progress; cascade on conversation deletion' } },
@@ -706,6 +707,7 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 445, slug: 'recon_video_runs', desc: { zh: '保留每次视频复盘的校验结果，删除源复盘时清除历史。', en: 'Keep verified video results until the source reconstruction is deleted.' } },
   { n: 444, slug: 'comp_chat', desc: { zh: '保存比赛聊天消息、引用、提及、回复和表情回应。', en: 'Store competition chat messages, result quotes, replies and reactions.' } },
   { n: 443, slug: 'app_link_return', desc: { zh: '临时保存 App 语言、返回方式和一次性回执摘要，旧版保留网页确认。', en: 'Keep the app language, return mode and a one-time receipt hash for pending links. Older apps keep browser confirmation.' } },
   { n: 442, slug: 'store_membership_contact', desc: { zh: '商店会员的续费提醒联系方式仅随账号保存，注销时删除。', en: 'Keep store renewal contacts private to the account and delete them on account deletion.' } },

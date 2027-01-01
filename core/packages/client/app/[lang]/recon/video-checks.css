@@ -1,0 +1,127 @@
+.recon-checks, .recon-check-counts, .recon-check-counts span, .recon-check-badge,
+.recon-check-links, .recon-check-outcome, .recon-check-location, .recon-check-meta,
+.recon-check-diff, .recon-check-issue strong, .recon-check-links > :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.recon-checks, .recon-check-counts, .recon-check-links, .recon-check-location,
+.recon-check-diff, .recon-check-meta, .recon-check-outcome { flex-wrap: wrap; }
+.recon-checks {
+  margin: -.25rem 0 .95rem;
+  gap: 8px 16px;
+  color: var(--muted-foreground);
+  font-size: .84rem;
+}
+.recon-check-counts { gap: 8px 18px; font-variant-numeric: tabular-nums; }
+.recon-check-counts span { gap: 4px; white-space: nowrap; }
+.recon-check-counts b { margin-inline-start: 2px; }
+.recon-check-trigger .compact-select-current { display: inline-flex; align-items: center; gap: 6px; }
+.recon-checks .recon-check-trigger { font-size: .85rem; font-weight: 600; color: var(--foreground); }
+.recon-checks .recon-check-trigger.is-active { color: var(--accent); background: var(--accent-soft); }
+.recon-check-refresh, .recon-check-badge {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.recon-check-refresh { display: grid; place-items: center; width: 28px; height: 32px; }
+.recon-check-refresh:is(:hover, :focus-visible) { color: var(--accent); }
+:is(.recon-checks, .recon-check-dialog, .recon-check-column) [data-status="solved"],
+.recon-check-badge[data-status="solved"] { color: var(--signal-success); }
+:is(.recon-checks, .recon-check-dialog, .recon-check-column) [data-status="failed"],
+.recon-check-badge[data-status="failed"] { color: var(--destructive); }
+.recon-check-badge:is([data-status="stale"], [data-status="partial"]), .recon-check-warning { color: var(--signal-warning); }
+.recon-check-mark {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+}
+.recon-check-badge:is([data-status="solved"],[data-status="failed"]) .recon-check-mark {
+  background: currentColor;
+}
+.recon-check-badge:is([data-status="solved"],[data-status="failed"]) .recon-check-mark svg {
+  color: var(--background);
+}
+.recon-check-badge { font-size: .83rem; letter-spacing: normal; font-weight: 600; white-space: nowrap; }
+.recon-check-badge:is(:hover,:focus-visible) .recon-check-mark { color: var(--accent); }
+.detail-heading-info:has(.recon-check-detail) { align-self: stretch; }
+.recon-check-detail { margin-inline-start: auto; padding-inline: .5rem; min-height: 34px; }
+.recon-check-card {
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--background) 93%, transparent);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--foreground) 12%, transparent);
+  gap: 2px;
+}
+.recon-check-card[data-status="missing"] { color: var(--muted-foreground); }
+.recon-check-column { width: 1%; white-space: nowrap; }
+.recon-table tbody .recon-check-column { overflow: visible; }
+.recon-check-dialog.settings-dialog-panel {
+  width: min(536px, calc(100vw - 24px));
+  max-width: 100%;
+  max-height: min(84dvh, 800px);
+  padding: 20px;
+}
+.recon-check-dialog .settings-dialog-heading h2 { font-size: 1rem; }
+.recon-check-body { display: grid; gap: 15px; margin-top: 12px; min-width: 0; color: var(--foreground); font-size: .9rem; }
+.recon-check-title { font-size: 1.2rem; font-weight: 650; line-height: 1.35; }
+.recon-check-outcome strong { font-size: 1rem; }
+.recon-check-outcome span { color: var(--muted-foreground); }
+.recon-check-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0; }
+.recon-check-facts dt, .recon-check-meta, .recon-check-issue small { font-size: .79rem; color: var(--muted-foreground); }
+.recon-check-facts dd { font-weight: 600; margin: 3px 0 0; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.recon-check-issue { display: grid; gap: 8px; padding-inline-start: 12px; border-inline-start: 3px solid var(--signal-warning); }
+.recon-check-issue strong svg { color: var(--signal-warning); }
+.recon-check-issue code { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.recon-check-location, .recon-check-meta, .recon-check-diff { gap: 4px 14px; font-variant-numeric: tabular-nums; }
+.recon-check-diff code { color: var(--foreground); font-weight: 600; padding-inline: 4px; }
+.recon-check-meta { line-height: 1.6; overflow-wrap: anywhere; }
+.recon-check-links { gap: 8px; }
+.recon-check-links > :is(a, button) { padding: 0 14px; min-height: 40px; font-size: .85rem; text-decoration: none; }
+.recon-check-history { border-top: 1px solid var(--border-default); padding-top: 12px; }
+.recon-check-history h3 { margin: 0 0 6px; font-size: .9rem; }
+.recon-check-history button {
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  width: 100%;
+  text-align: start;
+  display: grid;
+  gap: 5px 12px;
+  grid-template-columns: 1.4fr auto 1fr;
+  color: var(--muted-foreground);
+  align-items: center;
+  min-height: 40px;
+  font-variant-numeric: tabular-nums;
+  font-size: .8rem;
+  cursor: pointer;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+.recon-check-history button:is(:hover,:focus-visible) { color: var(--accent); }
+.recon-check-history button[aria-pressed="true"] { background: var(--muted); color: var(--foreground); }
+.recon-check-history button span:last-child { text-align: end; }
+@media (max-width: 600px) {
+  .recon-checks { gap: 6px 10px; }
+  .recon-check-counts { order: 2; width: 100%; gap: 5px 12px; font-size: .78rem; }
+  .recon-check-card { height: 32px; }
+  .recon-check-dialog.settings-dialog-panel { padding: 16px; }
+  .recon-check-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recon-check-history button { grid-template-columns: auto 1fr; }
+  .recon-check-history button span:last-child { grid-column: span 2; text-align: start; }
+}
+@media (pointer: coarse) {
+  .recon-curation-actions:has(.recon-check-card) { gap: 4px; }
+  .recon-curation-actions:has(.recon-check-card) > .recon-curation-button { width: 44px; height: 44px; }
+  .recon-check-card { align-self: center; margin-inline: 4px; }
+  .recon-check-history button, .recon-check-links > :is(a,button) { min-height: 44px; }
+}
+

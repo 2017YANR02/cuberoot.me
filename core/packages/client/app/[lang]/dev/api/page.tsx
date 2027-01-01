@@ -102,6 +102,8 @@ const ENDPOINTS: Ep[] = [
   { d: 'content', m: 'POST', p: '/v1/site-assistant/shares', g: 'login', c: 'no-store', zh: '本人问答显式创建单条文字快照，不含图片及其他对话', en: 'Explicit owner-only single-message text snapshot without images or other turns' },
   { d: 'content', m: 'GET', p: '/v1/site-assistant/shares/:id', g: 'public', c: 'no-store', zh: '读取公开消息，不返回用户或请求身份；不缓存、不索引', en: 'Read shared text without owner/request identity; no caching or indexing' },
   { d: 'content', m: 'DELETE', p: '/v1/site-assistant/shares/:id', g: 'login', c: 'no-store', zh: '仅分享创建者可撤销链接', en: 'Only the owner may revoke a link' },
+  { d: 'recon', m: 'GET', p: '/v1/recon-video-runs', g: 'admin', c: 'no-store', zh: '查看视频识别状态，按复盘编号读取运行历史', en: 'List video recognition results or read one reconstruction’s history' },
+  { d: 'recon', m: 'POST', p: '/v1/recon-video-runs', g: 'admin', c: 'no-store', zh: '校验打乱和还原状态，记录视频识别结果', en: 'Check the scramble and final state and record a video run' },
   { d: 'recon', m: 'GET', p: '/v1/recon-intake', g: 'admin', zh: '读取复盘待办队列', en: 'List reconstruction intake' },
   { d: 'recon', m: 'GET', p: '/v1/recon-intake/sources', g: 'admin', c: 'no-store', zh: '按选手、收录者及收录状态筛选来源复盘', en: 'List source reconstructions by solver, collector and intake status' },
   { d: 'recon', m: 'GET', p: '/v1/recon-intake/sources/filters', g: 'admin', c: 'no-store', zh: '列出来源复盘可用的选手和收录者筛选项', en: 'List available solver and collector filters for source reconstructions' },

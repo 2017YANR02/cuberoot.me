@@ -148,6 +148,7 @@
       "./mobile-embed": "runtime-neutral",
       "./result-penalty": "runtime-neutral",
       "./recon-ground-truth": "runtime-neutral",
+      "./recon-video-run": "runtime-neutral",
       "./recon-capture": "runtime-neutral",
       "./recon-completion": "runtime-neutral",
       "./fto-notation": "runtime-neutral",
@@ -832,6 +833,10 @@
     "./recon-ground-truth": {
       "node": "./dist/recon_ground_truth.js",
       "default": "./src/recon_ground_truth.ts"
+    },
+    "./recon-video-run": {
+      "node": "./dist/recon_video_run.js",
+      "default": "./src/recon_video_run.ts"
     },
     "./recon-capture": {
       "node": "./dist/recon_capture.js",
