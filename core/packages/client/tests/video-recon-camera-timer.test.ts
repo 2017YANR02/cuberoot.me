@@ -6,7 +6,7 @@ import { useTimer, type TimerHandle } from '@/app/[lang]/timer/_shared/useTimer'
 import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
 import { decodeTimerSolve } from '@cuberoot/shared/timer/persistence';
 import { decodeGyroTrack } from '@cuberoot/shared/smart-cube/gyro-track';
-import { cameraTimerSolvePatch, cameraTimerMoves, useCameraTimerCapture } from '@/app/[lang]/timer/_shared/useCameraTimerCapture';
+import { cameraTimerSolvePatch, cameraTimerMoves, useCameraTimerCapture, type CameraTimerResult } from '@/app/[lang]/timer/_shared/useCameraTimerCapture';
 import type { TimerReconstructionResult } from '@/lib/video-recon/engine/cube-timer';
 import type { MoveSearchResult } from '@/lib/video-recon/engine/move-search-types';
 import { TIMER_CAMERA_END_VIEW_SECONDS } from '@/lib/video-recon/engine/cube-timer';
@@ -18,6 +18,12 @@ vi.mock('@/app/[lang]/timer/_lib/sound', () => ({ timerSound: {} }));
 vi.mock('@cuberoot/timer-ui', () => ({ useTimerSoundFeedback: () => () => {} }));
 vi.mock('@/lib/video-recon/engine/camera-recording', () => ({ startCameraRecording: vi.fn() }));
 vi.mock('@/lib/video-recon/workspace', () => ({ createVideoWorkspace: vi.fn() }));
+
+function observeCompletion() {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const completed = vi.fn((_capture: CameraTimerResult) => resolve());
+  return { completed, ready: promise };
+}
 
 it.each([false, true])('recovers a bounded movie (timer-owned: %s) and returns the decoded reconstruction', async timed => {
   const result = { status: 'solved' } as const;
@@ -121,7 +127,7 @@ it.each([
   }));
   const stopTimerSolve = vi.fn();
   const recorded = vi.fn();
-  const completed = vi.fn();
+  const { completed, ready } = observeCompletion();
   const listeners = new Set<() => void>();
   const results: Record<string, TimerReconstructionResult> = {};
   const workspace = {
@@ -165,7 +171,8 @@ it.each([
     await act(async () => {
       listeners.forEach(listener => listener());
       listeners.forEach(listener => listener());
-      await vi.waitFor(() => expect(completed).toHaveBeenCalledOnce());
+      await ready;
+      expect(completed).toHaveBeenCalledOnce();
       const [capture] = completed.mock.calls[0];
       expect(capture).toMatchObject({ id, event: '333', elapsedMs: 2750 });
       const persisted = decodeTimerSolve(JSON.parse(JSON.stringify({
@@ -243,7 +250,7 @@ it('ends each original movie after the tail, cuts overlapping tails, and discard
 it.each([false, true])('recovers measured poses after a terminal source error (disconnected before stop: %s)', async disconnected => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const file = new File(['movie'], 'take.mp4');
-  const completed = vi.fn();
+  const { completed, ready } = observeCompletion();
   const order: string[] = [];
   let notify!: () => void;
   const stream = { active: true };
@@ -303,13 +310,14 @@ it.each([false, true])('recovers measured poses after a terminal source error (d
         failure = 'camera ended';
         notify();
       }
-      await vi.waitFor(() => expect(completed).toHaveBeenCalledOnce());
+      await ready;
+      expect(completed).toHaveBeenCalledOnce();
     });
     expect(order).toEqual(['cancel', 'R', 'review']);
     expect(observe.mock.calls[0][2]).toMatchObject([{ frame: 501, timestamp: 0.5006, pose: { axis: 0 } }]);
     expect(completed.mock.calls[0][0]).toMatchObject({ fileRecovery: true, moves: [{m:"R'", ts:501}] });
     expect(decodeGyroTrack(completed.mock.calls[0][0].gyro)).toMatchObject([{ frame: 'scramble', tMs: 501 }]);
-    expect(completed.mock.calls[0][0].videoNotation.result.text).toContain("R'");
+    expect(completed.mock.calls[0][0].videoNotation!.result.text).toContain("R'");
     expect(review.cleanup).toHaveBeenCalledOnce();
   } finally {
     observe.mockRestore();
@@ -321,7 +329,7 @@ it.each([false, true])('recovers measured poses after a terminal source error (d
 it.each([true, false])('stores an inferred opening in one replay and submission frame (simulation: %s)', async simulated => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const movie = new File(['take'], 'take.mp4');
-  const completed = vi.fn();
+  const { completed, ready } = observeCompletion();
   const scramble = "y r U";
   const result = {
     status: 'solved',
@@ -364,7 +372,8 @@ it.each([true, false])('stores an inferred opening in one replay and submission 
     await act(async () => {
       camera.start('', 0, simulated ? movie : undefined);
       camera.stop('333', 1000);
-      await vi.waitFor(() => expect(completed).toHaveBeenCalledOnce(), { timeout: 4000 });
+      await ready;
+      expect(completed).toHaveBeenCalledOnce();
     });
     const [capture] = completed.mock.calls[0];
     const saved = decodeTimerSolve(JSON.parse(JSON.stringify({
