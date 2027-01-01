@@ -112,7 +112,7 @@ function MoveList({ puzzle, moves, position, segment, replayIndex, workspace }: 
   // move changes during playback. Reuse the rest across video frames.
   const renderMove = useCallback((move: MultiResult['moves'][number], index: number, current = false) =>
     <li key={index}>
-      <button type="button" dir="ltr" aria-current={current ? 'step' : undefined} title={move.inferredTiming ? inferredTime : undefined}
+      <button className="video-puzzle-move" type="button" dir="ltr" aria-current={current ? 'step' : undefined} title={move.inferredTiming ? inferredTime : undefined}
         onClick={() => puzzle === '444' && move.end > move.start
           ? void workspace.replayMove(index) : void workspace.requestReview(move.start)}>
         <strong>{move.token}{move.uncertain && <><span aria-hidden>?</span><span className="sr-only">{t('待核对', 'Uncertain')}</span></>}</strong>

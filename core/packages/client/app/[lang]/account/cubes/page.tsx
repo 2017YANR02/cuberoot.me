@@ -63,7 +63,7 @@ function Exhibit({ entry }: { entry: Entry }) {
     </div>
     {live && <div className={styles.tools}>
       <span><Rotate3D size={17} />{t('拖动旋转', 'Drag to rotate')}</span>
-      <button type="button" onClick={() => viewer?.reset()}><RotateCcw size={15} />{t('复位', 'Reset')}</button>
+      <button className={styles.control} type="button" onClick={() => viewer?.reset()}><RotateCcw size={15} />{t('复位', 'Reset')}</button>
     </div>}
   </div>;
 }
@@ -118,8 +118,8 @@ function ArchiveCard({ entry, step, dismiss, gallery, leaving, onReturn, onMove 
         <div ref={focus} className={styles.model} role="img" aria-label={name} />
         <div className={styles.tools}>
           <span><Rotate3D size={17} />{t('拖动旋转', 'Drag to rotate')}</span>
-          <button type="button" onClick={() => held.current?.reset()}><RotateCcw size={15} />{t('复位', 'Reset')}</button>
-          {onMove && <button type="button" disabled={leaving} onClick={() => { moving.current = true; onMove(); }}>
+          <button className={styles.control} type="button" onClick={() => held.current?.reset()}><RotateCcw size={15} />{t('复位', 'Reset')}</button>
+          {onMove && <button className={styles.control} type="button" disabled={leaving} onClick={() => { moving.current = true; onMove(); }}>
             <ArrowLeftRight size={16} />{t('换个位置', 'Move')}
           </button>}
         </div>
@@ -149,8 +149,8 @@ function ArchiveCard({ entry, step, dismiss, gallery, leaving, onReturn, onMove 
             {t('在模拟器中打开', 'Open in simulator')}<ArrowUpRight size={16} />
           </AppLink>
           <div className={styles.arrows}>
-            <button type="button" aria-label={t('上一颗', 'Previous puzzle')} onClick={() => step(-1)}><ChevronLeft /></button>
-            <button type="button" aria-label={t('下一颗', 'Next puzzle')} onClick={() => step(1)}><ChevronRight /></button>
+            <button className={styles.control} type="button" aria-label={t('上一颗', 'Previous puzzle')} onClick={() => step(-1)}><ChevronLeft /></button>
+            <button className={styles.control} type="button" aria-label={t('下一颗', 'Next puzzle')} onClick={() => step(1)}><ChevronRight /></button>
           </div>
         </footer>
       </article>
@@ -227,10 +227,10 @@ function Cabinet({ items, entry, lit, open, editor, ...navigation }: Navigation 
           : focus ? tr(localized(focus.product.name)) : t('点完成后保存在当前浏览器', 'Choose Done to save in this browser')}
       </div> : <div className={styles.cameraTools}>
         <span><Rotate3D size={17} />{focus ? tr(localized(focus.product.name)) : t('拖动环顾，点击取出', 'Drag to orbit, click to pick up')}</span>
-        <button type="button" aria-label={t('缩小', 'Zoom out')} onClick={() => gallery.zoom(1.24)}><ZoomOut size={18} /></button>
-        <button type="button" aria-label={t('放大', 'Zoom in')} onClick={() => gallery.zoom(1 / 1.24)}><ZoomIn size={18} /></button>
-        <button type="button" onClick={gallery.fit}><RotateCcw size={16} />{t('视角复位', 'Reset view')}</button>
-        <button type="button" className={`btn-secondary ${styles.arrange}`} onClick={() => { setFocus(undefined); editor.begin(items[0]); }}>
+        <button className={styles.control} type="button" aria-label={t('缩小', 'Zoom out')} onClick={() => gallery.zoom(1.24)}><ZoomOut size={18} /></button>
+        <button className={styles.control} type="button" aria-label={t('放大', 'Zoom in')} onClick={() => gallery.zoom(1 / 1.24)}><ZoomIn size={18} /></button>
+        <button className={styles.control} type="button" onClick={gallery.fit}><RotateCcw size={16} />{t('视角复位', 'Reset view')}</button>
+        <button type="button" className={`btn-secondary ${styles.control} ${styles.arrange}`} onClick={() => { setFocus(undefined); editor.begin(items[0]); }}>
           <LayoutGrid size={16} />{t('布置展柜', 'Arrange')}
         </button>
       </div>}
@@ -254,7 +254,7 @@ function Journal({ items, open }: { items: Entry[]; open: (item: Entry) => void 
       const year = item.acquired.slice(0, 4);
       return <section key={item.serial}>
         {year !== items[i - 1]?.acquired.slice(0, 4) && <h2>{year}</h2>}
-        <button type="button" onClick={() => open(item)} aria-haspopup="dialog">
+        <button className={styles.control} type="button" onClick={() => open(item)} aria-haspopup="dialog">
           <span className={styles.print}>
             <img src={item.poster} alt="" width={200} height={200} />
             <time>{item.acquired}</time>
@@ -278,15 +278,15 @@ function Orientation({ editor }: { editor: Arrangement }) {
   const { angle, top } = positions.find(p => p.item === selected)!;
   const rotate = (step: number) => editor.turn({ angle: (angle + step + 540) % 360 - 180 });
   return <div className={styles.editorTools}>
-    <button type="button" onClick={editor.chooseTarget} aria-pressed={swapping}>
+    <button className={styles.control} type="button" onClick={editor.chooseTarget} aria-pressed={swapping}>
       <ArrowLeftRight size={17} />{swapping ? t('取消换位', 'Stop swap') : t('换位', 'Swap')}
     </button>
-    {canTip(selected) && <button type="button" onClick={() => editor.turn({ top: (top + 1) % 6 })}>
+    {canTip(selected) && <button className={styles.control} type="button" onClick={() => editor.turn({ top: (top + 1) % 6 })}>
       <Rotate3D size={17} />{t('换顶面', 'Top face')}
     </button>}
     <div className={styles.angle}>
-      <button type="button" onClick={() => rotate(-15)} aria-label={t('左转 15 度', 'Rotate left 15 degrees')}><RotateCcw size={17} /></button>
-      <input type="range" min={-180} max={180} step={1} value={angle} aria-label={t('陈列朝向', 'Display angle')}
+      <button className={styles.control} type="button" onClick={() => rotate(-15)} aria-label={t('左转 15 度', 'Rotate left 15 degrees')}><RotateCcw size={17} /></button>
+      <input className={styles.angleSlider} type="range" min={-180} max={180} step={1} value={angle} aria-label={t('陈列朝向', 'Display angle')}
         onPointerDown={() => { sliding.current = false; }}
         onPointerUp={() => { sliding.current = false; }}
         onPointerCancel={() => { sliding.current = false; }}
@@ -295,7 +295,7 @@ function Orientation({ editor }: { editor: Arrangement }) {
           editor.turn({ angle: e.currentTarget.valueAsNumber }, !sliding.current);
           sliding.current = true;
         }} />
-      <button type="button" onClick={() => rotate(15)} aria-label={t('右转 15 度', 'Rotate right 15 degrees')}><RotateCw size={17} /></button>
+      <button className={styles.control} type="button" onClick={() => rotate(15)} aria-label={t('右转 15 度', 'Rotate right 15 degrees')}><RotateCw size={17} /></button>
       <output>{angle}°</output>
     </div>
   </div>;
@@ -334,10 +334,10 @@ export default function CubeArchive() {
     <div className={styles.inside}>
       {draft ? <>
         <header className={styles.editHeader}>
-          <button type="button" onClick={editor.cancel}>{t('取消', 'Cancel')}</button>
-          <button type="button" disabled={!draft.undo.length} onClick={editor.undo}><Undo2 size={17} />{t('撤销', 'Undo')}</button>
-          <button type="button" onClick={editor.reset}>{t('恢复默认', 'Reset all')}</button>
-          <button type="button" className="btn-primary" onClick={() => {
+          <button className={styles.control} type="button" onClick={editor.cancel}>{t('取消', 'Cancel')}</button>
+          <button className={styles.control} type="button" disabled={!draft.undo.length} onClick={editor.undo}><Undo2 size={17} />{t('撤销', 'Undo')}</button>
+          <button className={styles.control} type="button" onClick={editor.reset}>{t('恢复默认', 'Reset all')}</button>
+          <button type="button" className={`btn-primary ${styles.control}`} onClick={() => {
             if (editor.save() && group !== 'all') void setQuery({ group: 'all' });
           }}>{t('完成', 'Done')}</button>
         </header>
@@ -354,11 +354,11 @@ export default function CubeArchive() {
           <PageBackLink fallback="/account" miniProgramTarget="account" />
           <span>{t('示例收藏', 'Demo')}</span>
           <div className={styles.actions}>
-            {!journal && <button type="button" onClick={() => setLit(!lit)} aria-pressed={lit} aria-label={t('展柜灯光', 'Cabinet lights')}>
+            {!journal && <button className={styles.control} type="button" onClick={() => setLit(!lit)} aria-pressed={lit} aria-label={t('展柜灯光', 'Cabinet lights')}>
               {lit ? <Lightbulb size={19} /> : <LightbulbOff size={19} />}
               {lit ? t('关灯', 'Lights off') : t('开灯', 'Lights on')}
             </button>}
-            <button type="button" onClick={() => void setQuery({ view: journal ? 'cabinet' : 'journal' })}>
+            <button className={styles.control} type="button" onClick={() => void setQuery({ view: journal ? 'cabinet' : 'journal' })}>
               {journal ? <PanelsTopLeft size={18} /> : <BookOpen size={18} />}
               {journal ? t('陈列柜', 'Cabinet') : t('收藏手记', 'Journal')}
             </button>

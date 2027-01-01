@@ -311,31 +311,31 @@
   margin-block: 12px;
   font-size: 14px;
 }
-.practice-pagination :is(button, input, select) {
+.practice-pagination :is(.wse-page-btn, .paginator-input, .wse-page-select) {
   min-width: 44px;
   min-height: 44px;
   font: inherit;
   color: var(--foreground);
 }
-.practice-pagination button {
+.practice-pagination .wse-page-btn {
   display: inline-grid;
   place-items: center;
   cursor: pointer;
 }
-.practice-pagination button:disabled {
+.practice-pagination .wse-page-btn:disabled {
   color: var(--faint-foreground);
   cursor: default;
 }
-.practice-pagination :is(input, select) {
+.practice-pagination :is(.paginator-input, .wse-page-select) {
   background: var(--muted);
   border-radius: 10px;
   padding-inline: 6px;
 }
-.practice-pagination input {
+.practice-pagination .paginator-input {
   width: 4em;
   text-align: center;
 }
-.practice-pagination :is(button, input, select):focus-visible {
+.practice-pagination :is(.wse-page-btn, .paginator-input, .wse-page-select):focus-visible {
   color: var(--accent);
 }
 .practice-table-scroll {

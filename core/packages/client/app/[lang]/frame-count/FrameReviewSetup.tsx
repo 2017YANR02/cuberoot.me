@@ -76,7 +76,7 @@ export default function FrameReviewSetup({ active, file, initial, onReplace, onB
             <VideoEventPicker {...picker} />
             <label className="video-recon-field">
               {t('打乱（选填）', 'Scramble (optional)')}
-              <textarea dir="ltr" rows={5} spellCheck={false} autoComplete="off" autoCapitalize="none"
+              <textarea className="fc-review-scramble" dir="ltr" rows={5} spellCheck={false} autoComplete="off" autoCapitalize="none"
                 value={scramble} readOnly={!onScrambleChange}
                 onChange={event => onScrambleChange?.(event.currentTarget.value)} />
             </label>

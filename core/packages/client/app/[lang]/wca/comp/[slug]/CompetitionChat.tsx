@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChatReactionButton } from './ChatReactionButton';
+import { ClearButton } from '@/components/ClearButton';
 import { ChatInput } from './ChatInput';
 import { COMP_CHAT_REACTIONS, broadcastKey, type ChatBroadcast, type ChatMention, type CompChatReaction } from '@cuberoot/shared/forum';
 import { changeReaction, readDraft, readSession, writeSession, type ReactionCount } from './chat-state';
-import { ArrowDown, ArrowUp, ChevronLeft, Ellipsis, Flag as ReportIcon, MessageCircle, Quote, Reply, Trash2, X } from '@app-foundation/icons/lucide';
+import { ArrowDown, ArrowUp, ChevronLeft, Ellipsis, Flag as ReportIcon, MessageCircle, Quote, Reply, Trash2 } from '@app-foundation/icons/lucide';
 import { CompactSelect, type CompactSelectItem } from '@/components/CompactSelect';
 import { useT } from '@/hooks/useT';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
@@ -513,7 +514,7 @@ export function CompetitionChat(props: Props) {
       open={open && menu === m.id} onOpenChange={shown => setMenu(shown ? m.id : '')}
       items={[]} onChange={() => {}} panelContent={close => <>
         <div className="comp-chat-emoji" role="listbox" aria-orientation="horizontal" aria-label={t('表情回应', 'Reactions')}>
-          {COMP_CHAT_REACTIONS.map(emoji => <button type="button" key={emoji} role="option"
+          {COMP_CHAT_REACTIONS.map(emoji => <button type="button" className="comp-chat-emoji-option" key={emoji} role="option"
             aria-selected={!!m.reactions?.some(row => row.reaction === emoji && row.mine)}
             disabled={reacting || pending} onClick={() => { close(); void reactTo(m, emoji); }}>{emoji}</button>)}
         </div>
@@ -612,7 +613,7 @@ export function CompetitionChat(props: Props) {
           <button type="button" className="comp-chat-back" onClick={() => setSender(null)}>
             <ChevronLeft size={18} />{t('返回聊天', 'Back to chat')}
           </button>
-          <button type="button" aria-label={t('收起聊天', 'Close chat')} onClick={onClose}><X size={19} /></button>
+          <ClearButton variant="standalone" className="comp-chat-close" ariaLabel={t('收起聊天', 'Close chat')} onClick={onClose} />
         </header>
         <div className="comp-chat-profile-person">
           <img alt="" width={52} height={52} src={resolveAccountAvatar(profile.avatarUrl, profile.avatarPreset).src} />
@@ -623,7 +624,7 @@ export function CompetitionChat(props: Props) {
         </div>
         <h3>{t('本场近期发言', 'Recent messages here')}</h3>
         <div className="comp-chat-log">
-          {offline ? <button onClick={() => setRefresh(n => n + 1)}>{t('点击重试', 'Retry')}</button>
+          {offline ? <button className="comp-chat-retry" onClick={() => setRefresh(n => n + 1)}>{t('点击重试', 'Retry')}</button>
             : !senderMessages ? t('加载中…', 'Loading…') : !senderMessages.length ? t('还没有消息', 'No messages yet')
             : senderMessages.map(m => {
               const result = m.quote && quoteContent(m.round, m.quote);
@@ -642,7 +643,7 @@ export function CompetitionChat(props: Props) {
       <div className="comp-chat-conversation" hidden={!!sender}>
       <header>
         <h2><MessageCircle size={19} />{title}</h2>
-        <button type="button" aria-label={t('收起聊天', 'Close chat')} onClick={onClose}><X size={19} /></button>
+        <ClearButton variant="standalone" className="comp-chat-close" ariaLabel={t('收起聊天', 'Close chat')} onClick={onClose} />
       </header>
       <LiquidGlassChips ariaLabel={t('聊天范围', 'Chat filter')} value={onlyRound ? 'round' : 'all'}
         items={[{ value: 'all', label: t('全场', 'All') }, { value: 'round', label: label(round) }]}
@@ -740,16 +741,16 @@ export function CompetitionChat(props: Props) {
       </button>}
       </div>
       {(before || focus) && <button className="comp-chat-earlier" onClick={latest}>{t('回到最新消息', 'Back to latest')}</button>}
-      {offline && <button onClick={latest}>{t('聊天暂时不可用，点击重试', 'Chat unavailable. Retry')}</button>}
+      {offline && <button className="comp-chat-retry" onClick={latest}>{t('聊天暂时不可用，点击重试', 'Chat unavailable. Retry')}</button>}
       {notice && <small role="status">{notice}</small>}
       {reply && !draftQuote && <div className="comp-chat-quote comp-chat-reply">
         {replyContent(reply)}
-        <button type="button" disabled={pending} onClick={() => setReply(null)} aria-label={t('取消回复', 'Remove reply')}><X size={17} /></button>
+        <ClearButton variant="standalone" className="comp-chat-clear" disabled={pending} onClick={() => setReply(null)} ariaLabel={t('取消回复', 'Remove reply')} />
       </div>}
       {draftQuote && <div className="comp-chat-quote">
         <Quote size={16} />
         {draftResult || <small>{unavailable}</small>}
-        <button type="button" disabled={pending} onClick={clearQuote} aria-label={t('取消引用', 'Remove quote')}><X size={17} /></button>
+        <ClearButton variant="standalone" className="comp-chat-clear" disabled={pending} onClick={clearQuote} ariaLabel={t('取消引用', 'Remove quote')} />
       </div>}
       {user || preview ? <form onSubmit={e => { e.preventDefault(); if (canSend) void act('send'); }}>
         <ChatInput input={input} draft={draft} mentions={mentions} pending={pending} round={round}

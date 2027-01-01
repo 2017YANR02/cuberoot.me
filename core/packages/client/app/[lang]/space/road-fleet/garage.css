@@ -18,7 +18,7 @@
 .space-garage h3 svg { color: var(--accent); }
 .space-garage span { display: block; font-size: 13px; margin: 2px 0 9px; }
 .space-garage-actions { display: flex; align-items: center; gap: 4px; }
-.space-garage-actions button {
+.space-garage-actions .space-garage-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -33,7 +33,7 @@
   cursor: pointer;
   outline: none;
 }
-.space-garage-actions button:first-child { color: var(--background); background: var(--foreground); padding: 0 15px; }
-.space-garage-actions button:first-child:is(:hover,:focus-visible) { background: var(--accent); }
-.space-garage-actions button:last-child:is(:hover,:focus-visible) { color: var(--accent); }
-@media (pointer:coarse) { .space-garage-actions button { min-height: 44px; } }
+.space-garage-actions .space-garage-action:first-child { color: var(--background); background: var(--foreground); padding: 0 15px; }
+.space-garage-actions .space-garage-action:first-child:is(:hover,:focus-visible) { background: var(--accent); }
+.space-garage-actions .space-garage-action:last-child:is(:hover,:focus-visible) { color: var(--accent); }
+@media (pointer:coarse) { .space-garage-actions .space-garage-action { min-height: 44px; } }

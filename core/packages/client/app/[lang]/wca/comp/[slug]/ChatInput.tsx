@@ -98,7 +98,7 @@ export function ChatInput({ input, draft, mentions, change, pending, data, messa
   }
   return <>
     {visible && <div className="comp-chat-mentions" id={list} role="listbox" aria-label={t('提及选手或用户', 'Mention a competitor or user')}>
-      {options.map((option, i) => <button type="button" role="option" tabIndex={-1} key={option.key}
+      {options.map((option, i) => <button className="comp-chat-mention" type="button" role="option" tabIndex={-1} key={option.key}
         id={list + i} aria-selected={selected === i}
         onMouseDown={e => e.preventDefault()} onClick={() => choose(option)}>
         <span>{option.name}</span><small>{option.meta}</small>

@@ -309,7 +309,7 @@ img.tz-card-flag { object-fit: cover; }
   user-select: text;
 }
 
-.tz-copy-fallback textarea {
+.tz-copy-fallback .tz-copy-multiline {
   resize: vertical;
   overflow: auto;
   overflow-wrap: anywhere;

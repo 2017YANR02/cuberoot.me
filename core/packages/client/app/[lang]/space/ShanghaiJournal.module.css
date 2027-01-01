@@ -5,15 +5,20 @@
   justify-content: space-evenly;
   flex-wrap: wrap;
 }
-.links > button, .stop > button, .actions > button { min-height: 44px; }
-.links > button, .stop > :global(.space-control) {
+.links > :global(.space-control),
+.stop > :global(.space-control),
+.stop > :global(.space-shortcut),
+.stop > :global(.space-icon),
+.actions > :global(.btn-secondary),
+.actions > :global(.space-control) { min-height: 44px; }
+.links > :global(.space-control), .stop > :global(.space-control) {
   gap: 5px;
   padding-inline: 7px;
   color: var(--accent);
   font-size: 14px;
   white-space: nowrap;
 }
-.links > button:focus-visible, .stop > :global(.space-control):focus-visible { text-decoration: underline; }
+.links > :global(.space-control):focus-visible, .stop > :global(.space-control):focus-visible { text-decoration: underline; }
 .stop { display: flex; align-items: center; }
 .stop > :global(.space-shortcut) { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .check { color: var(--accent); }

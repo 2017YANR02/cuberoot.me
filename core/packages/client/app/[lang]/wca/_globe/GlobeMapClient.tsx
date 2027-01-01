@@ -2838,7 +2838,7 @@ export default function GlobeMapClient({ embedded = false, countries, regionLabe
       <span>{mode === 'cuber'
         ? tr({ zh: '选手轨迹加载失败', en: 'Could not load competition trail' })
         : tr({ zh: '往期比赛加载失败', en: 'Could not load past competitions' })}</span>
-      <button type="button" onClick={mode === 'cuber' ? retryPath ?? undefined : retryPast}>
+      <button className="globe-retry-action" type="button" onClick={mode === 'cuber' ? retryPath ?? undefined : retryPast}>
         {tr({ zh: '重试', en: 'Retry' })}
       </button>
     </div>

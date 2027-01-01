@@ -53,7 +53,7 @@ export function VideoEventPicker({ event, onSelect, locked, hint, ftoNotation = 
         <span className="video-recon-muted">{t('面名', 'Face names')}</span>
         {!locked && onFtoNotation
           ? <span className="video-puzzle-choice">
-            <select value={ftoNotation} onChange={e => onFtoNotation(e.target.value === 'lowcubes' ? 'lowcubes' : 'simulator')}>
+            <select className="video-fto-select" value={ftoNotation} onChange={e => onFtoNotation(e.target.value === 'lowcubes' ? 'lowcubes' : 'simulator')}>
               <option value="simulator">{t('本站模拟器', 'CubeRoot simulator')}</option>
               <option value="lowcubes">LowCubes</option>
             </select>

@@ -47,7 +47,7 @@
   pointer-events: none;
   text-shadow: 0 1px 5px var(--trial-fade);
 }
-.fleet-trial button {
+.fleet-trial :is(.trial-limiter, .trial-action, .trial-pedal, .trial-resume) {
   pointer-events: auto;
   cursor: pointer;
   outline: none;

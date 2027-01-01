@@ -411,7 +411,7 @@ export function ReportProgressEditor({
           <div className="workspace-progress-link-fields">
             <label className="workspace-progress-link-field">
               <span>{t('显示文字', 'Link text')}</span>
-              <input
+              <input className="workspace-progress-link-input"
                 ref={textInputRef}
                 type="text"
                 autoComplete="off"
@@ -430,7 +430,7 @@ export function ReportProgressEditor({
             </label>
             <label className="workspace-progress-link-field">
               <span>{t('页面路径或网址', 'Page path or URL')}</span>
-              <input
+              <input className="workspace-progress-link-input"
                 ref={urlInputRef}
                 type="text"
                 inputMode="url"

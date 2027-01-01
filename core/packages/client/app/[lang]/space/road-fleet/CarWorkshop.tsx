@@ -5,7 +5,7 @@ import {ArrowLeft,ArrowUp,ArrowDown,Box,CarFront,Eye,EyeOff,Flag,Pause,Play,Rota
 import {parseAsStringEnum,useQueryState} from 'nuqs';
 import {GlassButton,GlassSlider} from '@cuberoot/app-ui/appearance';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import {useDialogMotion} from '@/hooks/useModalDismiss';
+import {useDialogMotion,useNativeDialogBackdrop} from '@/hooks/useModalDismiss';
 import {tr} from '@/i18n/tr';
 import {persistItem} from '@/lib/safe-storage';
 import {basePaint,finishes,paintChoice,paintKey,recolor,type Finish} from './paint';
@@ -149,9 +149,11 @@ function Workshop({model,onClose,standalone,initialSound,onSound}:Props & {model
   const selectedPieces=parts.flatMap(p=>p.pieces);
   const detached=selectedPieces.filter(id=>removed.has(id));
 
-  return <dialog ref={dialog} role="dialog" className="cab-workshop fleet-workshop" aria-label={carNames[model]}
+  const dismiss = () => trial ? setTrial(false) : close();
+  const backdrop = useNativeDialogBackdrop(dismiss);
+  return <dialog {...backdrop} ref={dialog} role="dialog" className="cab-workshop fleet-workshop" aria-label={carNames[model]}
     onKeyDownCapture={e=>{if (e.key==='Escape'&&e.repeat) e.preventDefault();}}
-    onCancel={e=>{e.preventDefault();if (trial) setTrial(false);else close();}}>
+    onCancel={e=>{e.preventDefault();dismiss();}}>
     <div ref={motionRef} className={trial?'fleet-track-wrap':'cab-layout'}>
       {trial?<TrialUI model={model} initialSound={initialSound} handling={handling} rearWeight={tractor&&(route==='weighted'||route==='slalom-weighted')} onSound={onSound} onBack={()=>setTrial(false)}/>:<>
         <header className="cab-header">
@@ -217,7 +219,7 @@ function Workshop({model,onClose,standalone,initialSound,onSound}:Props & {model
             {(whole||(!focus&&section==='shell'))&&<div className="fleet-paints" role="group" aria-label={tr({zh:'车漆',en:'Paint'})}>
               {([basePaint(model),'red','blue','amber','pearl','graphite'] as const).map(id=>{
                 const name=tr(finishes[id]);
-                return <button key={id} type="button" title={name} aria-label={name} aria-pressed={finish===id}
+                return <button className="fleet-paint-action" key={id} type="button" title={name} aria-label={name} aria-pressed={finish===id}
                   onClick={()=>changePaint(id)}><span style={{backgroundColor:'#'+finishes[id].color.toString(16).padStart(6,'0')}}/></button>;
               })}
               <span>{tr(finishes[finish])}</span>
@@ -246,7 +248,7 @@ function Workshop({model,onClose,standalone,initialSound,onSound}:Props & {model
               {removed.has(piece(focus.id,corner))?tr({zh:'装回',en:'Install'}):tr({zh:'拆下',en:'Remove'})} {side[corner]}
             </button>}
             {!focus&&<div className="fleet-cuts">
-              {book.cuts.map((c,i)=><button key={i} aria-pressed={cut===i} onClick={()=>filter(cut===i?initial():{...initial('drive'),cut:i,unit:c.unit?'fl':null,running:c.running})}>
+              {book.cuts.map((c,i)=><button className="fleet-cut-action" key={i} aria-pressed={cut===i} onClick={()=>filter(cut===i?initial():{...initial('drive'),cut:i,unit:c.unit?'fl':null,running:c.running})}>
                 {tr(c.name)}
               </button>)}
             </div>}
@@ -259,7 +261,7 @@ function Workshop({model,onClose,standalone,initialSound,onSound}:Props & {model
               {braking?tr({zh:'松开制动',en:'Release brake'}):tr({zh:'踩下制动',en:'Apply brake'})}
             </button>}
             {canSteer&&<div className="fleet-steer">
-              <button title={tr({zh:'回正方向',en:'Centre steering'})} onClick={()=>change({steer:0})}>{tr({zh:'转向',en:'Steer'})}</button>
+              <button className="fleet-steer-action" title={tr({zh:'回正方向',en:'Centre steering'})} onClick={()=>change({steer:0})}>{tr({zh:'转向',en:'Steer'})}</button>
               <GlassSlider aria-label={tr({zh:'方向盘',en:'Steering wheel'})} min={-100} max={100} step={1}
                 value={Math.round(-100*steer)} onValueChange={v=>change({steer:-v/100})}/>
             </div>}

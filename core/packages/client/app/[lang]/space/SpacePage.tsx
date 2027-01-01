@@ -1179,7 +1179,7 @@ export default function SpacePage({ camera, motion, selectCamera, companyPlace, 
         </button>
         <PlaybackSettings sound={sound} changeSound={changeSound} quality={quality} changeQuality={setQuality}/>
         <details className="space-pause-controls">
-          <summary>{title.pace}</summary>
+          <MoreToggle as="summary">{title.pace}</MoreToggle>
           <TravelSpeed {...speedProps} done={dismiss} resetLens={()=>scene.current?.resetLens()}
             zoom={zoom} setZoom={value=>scene.current?.setZoom(value)}/>
         </details>

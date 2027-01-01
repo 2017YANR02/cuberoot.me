@@ -15,7 +15,7 @@ export default function CopyFallback({ text, multiline = false }: {
         en: 'Copy failed. Manually copy the value below, saved when you clicked.',
       })}</span>
       {multiline ? (
-        <textarea
+        <textarea className="tz-copy-multiline"
           readOnly
           rows={5}
           value={text}

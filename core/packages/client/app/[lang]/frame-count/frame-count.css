@@ -185,7 +185,7 @@
 .fc-review-controls { padding: 14px; }
 .fc-scramble-net { display: flex; justify-content: center; min-width: 0; }
 .fc-scramble-net:empty { display: none; }
-.fc-scramble-net > button, .fc-scramble-net .puzzle-art { max-width: 100%; }
+.fc-scramble-net > .scramble-net-thumbnail, .fc-scramble-net .puzzle-art { max-width: 100%; }
 .fc-review-controls > .video-recon-page {
   width: 100%;
   min-width: 0;
@@ -193,7 +193,7 @@
   padding: 0;
 }
 
-.fc-review-controls .video-recon-field textarea {
+.fc-review-controls .video-recon-field .fc-review-scramble {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;

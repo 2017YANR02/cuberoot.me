@@ -19,10 +19,10 @@ export function Garage({current,choose,inspect}:{current?:CarModel;choose:(m:Car
         <h3>{carNames[id]}{current===id&&<Check size={16} aria-label={tr({zh:'当前车辆',en:'Current vehicle'})}/>}</h3>
         <span>{classes[id]}</span>
         <div className="space-garage-actions">
-          <button type="button" onClick={()=>choose(id)} aria-label={tr({zh:'驾驶',en:'Drive'})+' '+carNames[id]}>
+          <button className="space-garage-action" type="button" onClick={()=>choose(id)} aria-label={tr({zh:'驾驶',en:'Drive'})+' '+carNames[id]}>
             <CarFront size={15}/>{current===id?tr({zh:'继续',en:'Resume'}):tr({zh:'驾驶',en:'Drive'})}
           </button>
-          <button type="button" onClick={()=>inspect(id)} aria-label={tr({zh:'拆解',en:'Inspect'})+' '+carNames[id]}>
+          <button className="space-garage-action" type="button" onClick={()=>inspect(id)} aria-label={tr({zh:'拆解',en:'Inspect'})+' '+carNames[id]}>
             <Box size={15}/>{tr({zh:'拆解',en:'Inspect'})}
           </button>
         </div>

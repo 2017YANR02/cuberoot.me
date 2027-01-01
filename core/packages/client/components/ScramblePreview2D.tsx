@@ -118,7 +118,7 @@ export function ScramblePreview2D({
     const title = tr({ zh: '打乱平面展开图', en: 'Scramble net' });
     const aspect = Number(hostStyle.width) / Number(hostStyle.height);
     return <>
-      <button ref={thumbnail} type="button" aria-label={title} aria-haspopup="dialog"
+      <button className="scramble-net-thumbnail" ref={thumbnail} type="button" aria-label={title} aria-haspopup="dialog"
         style={{ display: 'inline-flex', padding: 0, border: 0, background: 'transparent', cursor: 'zoom-in' }}
         onClick={event => { event.stopPropagation(); setExpanded(true); }}>
         {inner}

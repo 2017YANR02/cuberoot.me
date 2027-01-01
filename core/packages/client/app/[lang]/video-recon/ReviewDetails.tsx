@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { transformVideoDimensions } from '@cuberoot/timer-ui/video/image-tools';
 import { useTranslation } from 'react-i18next';
 import SettingsDialog from '@/components/SettingsDialog';
+import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { reviewDiagnostic, type FrameIssue, type ReviewTiming } from '@/lib/video-recon/engine/review-diagnostic';
@@ -189,7 +190,7 @@ export function ReviewDetails({ view, elapsed, notation, onSeek }: {
             ? t('执行阶段未标记问题帧。', 'No problem frames were flagged during execution.')
             : t('本次分析没有标记出具体问题帧。', 'No individual problem frames were flagged.')}</p>}
         {earlier.length > 0 && view.sourceFile && <details>
-          <summary>{t(`执行前标记了 ${earlier.length} 帧，不计入执行阶段`, `${earlier.length} flagged frames before execution, excluded from the count`)}</summary>
+          <MoreToggle as="summary">{t(`执行前标记了 ${earlier.length} 帧，不计入执行阶段`, `${earlier.length} flagged frames before execution, excluded from the count`)}</MoreToggle>
           <IssueFrames file={view.sourceFile} transform={view.sourceTransform} issues={earlier} onPick={time => { close(); onSeek(time); }} />
         </details>}
         <div className="video-recon-actions">

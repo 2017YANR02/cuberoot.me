@@ -101,7 +101,7 @@
   color: var(--muted-foreground);
 }
 
-.workspace-progress-link-field > input {
+.workspace-progress-link-field > .workspace-progress-link-input {
   width: 100%;
   min-height: 36px;
   padding: 6px 10px;
@@ -114,7 +114,7 @@
   box-sizing: border-box;
 }
 
-.workspace-progress-link-field > input:focus-visible {
+.workspace-progress-link-field > .workspace-progress-link-input:focus-visible {
   border-color: var(--accent);
   outline: none;
 }

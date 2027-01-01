@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Check, Download, ExternalLink, Play, TriangleAlert, X } from '@app-foundation/icons/lucide';
-import type { ReconSolve } from '@cuberoot/shared';
+import type { ReconSolve } from '@cuberoot/shared/types';
 import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import { hasVideoDifference, videoScramble, type VideoRun, type VideoRunIssue } from '@cuberoot/shared/recon-video-run';
 import SettingsDialog from '@/components/SettingsDialog';
@@ -184,7 +184,7 @@ export function VideoCheckDialog({ solve, runs, failed, stale, reload, onClose }
       </div>}
       {runs && runs.length > 1 && <div className="recon-check-history">
         <h3>{t('运行历史', 'Run history')}</h3>
-        {runs.map(entry => <button key={entry.id} type="button" aria-pressed={entry.id === run?.id} onClick={() => setSelected(entry.id)}>
+        {runs.map(entry => <button className="recon-check-entry" key={entry.id} type="button" aria-pressed={entry.id === run?.id} onClick={() => setSelected(entry.id)}>
           <span>{toLocalIsoDateTime(Date.parse(entry.recordedAt))}</span>
           <strong data-status={entry.solved ? 'solved' : 'failed'}>{label(entry)}</strong>
           <span>{entry.issue?.gap ? t(`第 ${entry.issue.gap.step} 步`, `Move ${entry.issue.gap.step}`) :

@@ -771,7 +771,7 @@
   align-items: center;
   gap: 8px;
 }
-.video-recon-page .video-fto-notation select {
+.video-recon-page .video-fto-notation .video-fto-select {
   width: fit-content;
   min-height: 38px;
   padding: 6px 30px 6px 12px;
@@ -782,7 +782,7 @@
   font: inherit;
   cursor: pointer;
 }
-.video-recon-page .video-fto-notation select:is(:focus-visible, :hover) { color: var(--accent); }
+.video-recon-page .video-fto-notation .video-fto-select:is(:focus-visible, :hover) { color: var(--accent); }
 .video-puzzle-choice {
   display: inline-flex;
   position: relative;
@@ -838,7 +838,7 @@
   list-style: none;
   font-variant-numeric: tabular-nums;
 }
-.video-puzzle-moves button {
+.video-puzzle-moves .video-puzzle-move {
   display: grid;
   justify-items: center;
   align-content: center;
@@ -851,20 +851,20 @@
   border-radius: 12px;
   cursor: pointer;
 }
-.video-puzzle-moves button > span {
+.video-puzzle-moves .video-puzzle-move > span {
   font-size: .75rem;
   color: var(--muted-foreground);
 }
-.video-puzzle-moves button[aria-current="step"] {
+.video-puzzle-moves .video-puzzle-move[aria-current="step"] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, var(--card));
 }
-.video-puzzle-moves button:is(:hover, :focus-visible) {
+.video-puzzle-moves .video-puzzle-move:is(:hover, :focus-visible) {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 22%, var(--card));
 }
-.video-puzzle-moves button strong { font-family: var(--font-mono); }
-.video-puzzle-moves button strong > span { margin-inline-start: .15em; color: var(--destructive); }
+.video-puzzle-moves .video-puzzle-move strong { font-family: var(--font-mono); }
+.video-puzzle-moves .video-puzzle-move strong > span { margin-inline-start: .15em; color: var(--destructive); }
 .video-puzzle-scramble { display: grid; gap: 4px; }
 .video-puzzle-scramble code {
   max-height: 8rem;
@@ -1037,7 +1037,7 @@
   .video-four-sim { height: clamp(160px, 26dvh, 280px); }
 }
 @media (max-width: 720px) {
-  .video-recon-page .video-fto-notation select { min-height: 44px; }
+  .video-recon-page .video-fto-notation .video-fto-select { min-height: 44px; }
   .fc-review[data-mode="detector"] .video-recon-results:has(> .video-puzzle-review):not(:has(> .video-review-preview)) {
     --video-stage-height: clamp(168px, 36dvh, 320px);
     grid-template-areas: "source" "notation" "cube";

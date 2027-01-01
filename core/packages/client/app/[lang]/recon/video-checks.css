@@ -88,7 +88,7 @@
 .recon-check-links > :is(a, button) { padding: 0 14px; min-height: 40px; font-size: .85rem; text-decoration: none; }
 .recon-check-history { border-top: 1px solid var(--border-default); padding-top: 12px; }
 .recon-check-history h3 { margin: 0 0 6px; font-size: .9rem; }
-.recon-check-history button {
+.recon-check-history .recon-check-entry {
   background: transparent;
   border: 0;
   border-radius: 8px;
@@ -106,22 +106,22 @@
   padding: 6px 8px;
   overflow-wrap: anywhere;
 }
-.recon-check-history button:is(:hover,:focus-visible) { color: var(--accent); }
-.recon-check-history button[aria-pressed="true"] { background: var(--muted); color: var(--foreground); }
-.recon-check-history button span:last-child { text-align: end; }
+.recon-check-history .recon-check-entry:is(:hover,:focus-visible) { color: var(--accent); }
+.recon-check-history .recon-check-entry[aria-pressed="true"] { background: var(--muted); color: var(--foreground); }
+.recon-check-history .recon-check-entry span:last-child { text-align: end; }
 @media (max-width: 600px) {
   .recon-checks { gap: 6px 10px; }
   .recon-check-counts { order: 2; width: 100%; gap: 5px 12px; font-size: .78rem; }
   .recon-check-card { height: 32px; }
   .recon-check-dialog.settings-dialog-panel { padding: 16px; }
   .recon-check-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .recon-check-history button { grid-template-columns: auto 1fr; }
-  .recon-check-history button span:last-child { grid-column: span 2; text-align: start; }
+  .recon-check-history .recon-check-entry { grid-template-columns: auto 1fr; }
+  .recon-check-history .recon-check-entry span:last-child { grid-column: span 2; text-align: start; }
 }
 @media (pointer: coarse) {
   .recon-curation-actions:has(.recon-check-card) { gap: 4px; }
   .recon-curation-actions:has(.recon-check-card) > .recon-curation-button { width: 44px; height: 44px; }
   .recon-check-card { align-self: center; margin-inline: 4px; }
-  .recon-check-history button, .recon-check-links > :is(a,button) { min-height: 44px; }
+  .recon-check-history .recon-check-entry, .recon-check-links > :is(a,button) { min-height: 44px; }
 }
 

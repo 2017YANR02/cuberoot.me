@@ -183,9 +183,9 @@
 .vault-copy-value.vault-notes { display: block; width: 100%; padding-block: 0; }
 .vault-field-row--notes:has(> .vault-copy-all) { position: relative; padding-inline-end: 36px; }
 .vault-copy-all { position: absolute; inset-block-start: 0; inset-inline-end: 0; align-items: center; justify-content: center; height: 1lh; }
-.vault-field-row--notes button:is(:hover, :focus-visible) { color: var(--accent); }
+.vault-field-row--notes :is(.vault-copy-value, .vault-copy-all):is(:hover, :focus-visible) { color: var(--accent); }
 @media (pointer: coarse) {
-  .vault-field-row--notes button { min-height: 44px; }
+  .vault-field-row--notes :is(.vault-copy-value, .vault-copy-all) { min-height: 44px; }
   .vault-field-row--notes:has(> .vault-copy-all) { padding-inline-end: 48px; }
   .vault-copy-all { width: 44px; }
 }

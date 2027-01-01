@@ -18,7 +18,7 @@
   padding: 18px var(--layout-margin-inline, 20px) 70px;
 }
 .inside { width: min(100%, 1120px); margin: auto; }
-.top, .actions, .actions button, .heading, .specs, .tools, .tools span, .tools button,
+.top, .actions, .actions .control, .heading, .specs, .tools, .tools span, .tools .control,
 .record header, .record footer, .arrows, .open, .writing small {
   display: flex;
   align-items: center;
@@ -26,10 +26,10 @@
 .top, .heading, .record header, .record footer { justify-content: space-between; }
 .top { gap: 10px; color: var(--soft); font-size: .83rem; }
 .actions { margin-left: auto; gap: clamp(10px, 2.1vw, 30px); }
-.archive button { cursor: pointer; }
-.actions button, .tools button, .tools span { gap: 7px; min-height: 44px; font-size: .9rem; }
-.actions button { color: var(--foreground); }
-.actions button[aria-pressed=true] svg { color: var(--accent); }
+.archive :is(.control, .niche, .close) { cursor: pointer; }
+.actions .control, .tools .control, .tools span { gap: 7px; min-height: 44px; font-size: .9rem; }
+.actions .control { color: var(--foreground); }
+.actions .control[aria-pressed=true] svg { color: var(--accent); }
 .archive :is(button,a):focus-visible { outline: none; color: var(--accent); }
 .heading { align-items: flex-end; gap: 16px; flex-wrap: wrap; margin: 16px 0 28px; }
 .heading h1 {
@@ -166,8 +166,8 @@
   .niche:hover .plate { color: var(--seal); }
   .niche:hover .plate > :first-child { opacity: 1; }
   .niche:hover .note { opacity: 0; transform: translateY(-40%); }
-  .actions button:hover, .tools button:hover, .arrows button:hover, .close:hover { color: var(--accent); }
-  .journal button:hover .print { transform: rotate(0) scale(1.035); }
+  .actions .control:hover, .tools .control:hover, .arrows .control:hover, .close:hover { color: var(--accent); }
+  .journal .control:hover .print { transform: rotate(0) scale(1.035); }
 }
 
 /* An opened record pairs a lit inspection surface with a paper accession slip. */
@@ -193,7 +193,7 @@
   overflow: hidden;
   background: var(--paper);
 }
-.close, .arrows button { display: grid; place-items: center; width: 44px; height: 44px; }
+.close, .arrows .control { display: grid; place-items: center; width: 44px; height: 44px; }
 .close { position: absolute; right: 5px; top: 5px; z-index: 2; }
 .exhibit {
   position: relative;
@@ -217,7 +217,7 @@
 .model canvas { cursor: grab; }
 .model canvas:active { cursor: grabbing; }
 .tools { position: absolute; bottom: 9px; gap: 20px; color: var(--paper); }
-.tools span, .tools button { font-size: .83rem; }
+.tools span, .tools .control { font-size: .83rem; }
 .record {
   min-width: 0;
   padding: 46px clamp(26px, 3.3vw, 52px) 32px;
@@ -255,7 +255,7 @@
 
 .journal { margin: 0 auto; max-width: 840px; }
 .journal h2 { margin-top: 20px; color: var(--soft); font: 430 2rem var(--display); }
-.journal button {
+.journal .control {
   width: 100%;
   display: grid;
   grid-template-columns: 26% 1fr;
@@ -293,7 +293,7 @@
   .archive { padding-top: 8px; }
   .top { gap: 6px; }
   .top > span { font-size: .73rem; }
-  .actions button { font-size: .82rem; gap: 4px; }
+  .actions .control { font-size: .82rem; gap: 4px; }
   .heading { margin: 12px 0 22px; }
   .heading p { margin-top: 4px; font-size: .82rem; }
   .cabinet { grid-template-columns: repeat(2,minmax(0,1fr)); background-size: 50% auto; }
@@ -309,7 +309,7 @@
   .memo { margin-bottom: 16px; }
   .memo p { font-size: 1.04rem; }
   .record .open { padding-inline: 12px; font-size: .84rem; }
-  .journal button { grid-template-columns: 31% 1fr; gap: 6%; padding-block: 20px; }
+  .journal .control { grid-template-columns: 31% 1fr; gap: 6%; padding-block: 20px; }
   .writing { font-size: 1rem; }
   .writing strong { font-size: 1.22rem; }
   .writing small { font-size: .75rem; margin-top: 10px; }
@@ -330,16 +330,16 @@
 .stage[data-count="3"], .stage[data-count="4"] { height: clamp(280px, 36vw, 428px); }
 .stage canvas, .lightbox > canvas { width: 100%; height: 100%; display: block; }
 .stage canvas { cursor: grab; }
-.cameraTools, .cameraTools button, .cameraTools span {
+.cameraTools, .cameraTools .control, .cameraTools span {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   font-size: .87rem;
 }
-.cameraTools button { min-width: 40px; min-height: 44px; }
+.cameraTools .control { min-width: 40px; min-height: 44px; }
 .cameraTools span { color: var(--soft); margin-right: 14px; }
-.cameraTools button:hover { color: var(--accent); }
+.cameraTools .control:hover { color: var(--accent); }
 
 .lightbox[data-held=true] {
   --lift: 0;
@@ -381,7 +381,7 @@
   .stage[data-count="3"] { min-height: 205px; height: 49vw; }
   .stage[data-count="4"] { min-height: 304px; height: 96vw; }
   .cameraTools { flex-wrap: wrap; gap: 2px; }
-  .cameraTools button, .cameraTools span { font-size: .78rem; }
+  .cameraTools .control, .cameraTools span { font-size: .78rem; }
   .cameraTools span { margin-right: 4px; }
   .lightbox[data-held=true] .folio { grid-template-columns: 1fr; }
   .lightbox[data-held=true] .close { top: -6px; right: 0; color: var(--paper); }
@@ -389,18 +389,18 @@
 }
 
 .cameraTools .arrange { margin-left: 12px; min-height: 36px; padding-inline: 16px; }
-.editHeader, .editHeader button, .editorTools, .editorTools button, .angle {
+.editHeader, .editHeader .control, .editorTools, .editorTools .control, .angle {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
 }
 .editHeader, .editorTools { gap: clamp(12px, 2.2vw, 28px); }
-.editHeader button, .editorTools button { font-size: .91rem; min-height: 44px; }
-.editHeader button:first-child { margin-right: auto; }
-.editHeader button:disabled { opacity: .35; cursor: default; }
-.editHeader button:not(:disabled):not(:last-child):hover, .editorTools button:hover,
-.editorTools button[aria-pressed=true] { color: var(--accent); }
+.editHeader .control, .editorTools .control { font-size: .91rem; min-height: 44px; }
+.editHeader .control:first-child { margin-right: auto; }
+.editHeader .control:disabled { opacity: .35; cursor: default; }
+.editHeader .control:not(:disabled):not(:last-child):hover, .editorTools .control:hover,
+.editorTools .control[aria-pressed=true] { color: var(--accent); }
 .editHeading h1 {
   font-size: clamp(1.25rem, 2.3vw, 1.96rem);
   overflow: hidden;
@@ -411,8 +411,8 @@
 .editHeading > :first-child { flex: 1; min-width: 0; }
 .editorTools { flex-wrap: wrap; }
 .angle { gap: 0; }
-.angle button { width: 40px; }
-.angle input { accent-color: var(--accent); width: clamp(100px, 14vw, 210px); height: 36px; cursor: pointer; }
+.angle .control { width: 40px; }
+.angle .angleSlider { accent-color: var(--accent); width: clamp(100px, 14vw, 210px); height: 36px; cursor: pointer; }
 .angle output { width: 4ch; font-variant-numeric: tabular-nums; font-size: .9rem; text-align: right; }
 .editStatus { text-align: center; font-size: .82rem; color: var(--soft); padding-block: 12px; }
 @media (max-width: 840px) {
@@ -423,11 +423,11 @@
 @media (max-width: 680px) {
   .cameraTools .arrange { margin-left: 3px; padding-inline: 12px; }
   .cameraTools span { width: 100%; min-height: 28px; }
-  .editHeader button, .editorTools button { font-size: .82rem; gap: 4px; }
+  .editHeader .control, .editorTools .control { font-size: .82rem; gap: 4px; }
   .editHeader, .editorTools { gap: 10px; }
   .angle { flex: 1; min-width: 130px; }
-  .angle input { min-width: 44px; width: 0; flex: 1; }
-  .angle button { width: 34px; }
+  .angle .angleSlider { min-width: 44px; width: 0; flex: 1; }
+  .angle .control { width: 34px; }
   .angle output { font-size: .81rem; }
 }
 @media (max-width: 420px) {

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
 import { pasteBoundaries, readCaptionSegments, validCaptionTiming, type CaptionCue } from '@/lib/video-tools/recon-captions';
 
@@ -45,7 +46,7 @@ export function CaptionTimingImport({ file, rows, duration, disabled, applied, o
   }
 
   return <details className="caption-time-import">
-    <summary>{applied ? t('已导入字幕时间', 'Caption timing imported') : t('导入字幕时间', 'Import caption timing')}</summary>
+    <MoreToggle as="summary">{applied ? t('已导入字幕时间', 'Caption timing imported') : t('导入字幕时间', 'Import caption timing')}</MoreToggle>
     <p className="submit-hint">{t(`按原片时间为 ${rows.length} 行解法分别设置起止时间，可留空档。也可粘贴 ${rows.length + 1} 个连续分界点。`,
       `Enter one start and end pair per line for ${rows.length} captions. Gaps are allowed. Or paste ${rows.length + 1} consecutive boundaries. Use source video times.`)}</p>
     <input type="file" ref={input} disabled={disabled || loading} accept=".llc,.json,.json5,.csv" hidden onChange={e => {

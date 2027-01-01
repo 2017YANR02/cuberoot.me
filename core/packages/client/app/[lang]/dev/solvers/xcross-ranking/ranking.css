@@ -246,7 +246,7 @@ body:has(.xc-class) :is(.clawd-deskpet, .deskpet-compact) { display: none; }
 .xc-class .xc-what-if .xc-sync { margin: 14px 0 -8px; font-size: 14px; color: var(--xc-muted); text-align: center; }
 .xc-what-if .xc-sequence { justify-content: center; margin-block: 6px; }
 .xc-what-if .xc-sequence button[data-xc-control] { min-height: 40px; min-width: 42px; }
-.xc-what-if .xc-sequence button:first-child { font: inherit; font-size: 14px; }
+.xc-what-if .xc-sequence [data-xc-control]:first-child { font: inherit; font-size: 14px; }
 .xc-what-if .xc-sequence button[aria-current] { color: var(--xc-link); background: var(--background); }
 .xc-what-if > p { font-size: 15px; color: var(--xc-ink); line-height: 1.55; }
 .xc-instruction-top > .compact-select { width: auto; }
@@ -338,7 +338,7 @@ body:has(.xc-class) :is(.clawd-deskpet, .deskpet-compact) { display: none; }
 .xc-class .xc-practice h2 { font-size: clamp(23px, 7cqi, 32px); }
 .xc-class .xc-practice > p { margin-top: 9px; line-height: 1.56; font-size: clamp(15px, 4.2cqi, 18px); }
 .xc-class .xc-coach { gap: 16px; margin: 6px 0 10px; flex-wrap: wrap; }
-.xc-class .xc-coach > button:first-child { color: var(--xc-link); }
+.xc-class .xc-coach > .xc-quiet:first-child { color: var(--xc-link); }
 .xc-keypad .xc-move { min-height: 42px; font-size: 17px; border-radius: 10px; }
 .xc-notation { margin: 20px 0 12px; }
 .xc-notation .xc-move { flex-direction: column; padding-block: 10px; }

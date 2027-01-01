@@ -1,6 +1,6 @@
 /* All movement stays outside layout. The parent animation ends after its particles. */
-.comp-chat-reactions button { position: relative; }
-.comp-chat-reactions button .comp-chat-burst {
+.comp-chat-reactions .comp-chat-reaction { position: relative; }
+.comp-chat-reactions .comp-chat-reaction .comp-chat-burst {
   position: absolute;
   left: 0;
   bottom: 26px;
@@ -143,14 +143,14 @@
   to { transform: scale(2.1); opacity: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .comp-chat-emoji button { transition: transform .18s cubic-bezier(.2,1.6,.5,1); }
-  .comp-chat-emoji button:is(:hover,:focus-visible) { transform: translateY(-3px) scale(1.18); }
+  .comp-chat-emoji .comp-chat-emoji-option { transition: transform .18s cubic-bezier(.2,1.6,.5,1); }
+  .comp-chat-emoji .comp-chat-emoji-option:is(:hover,:focus-visible) { transform: translateY(-3px) scale(1.18); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .comp-chat-reactions button .comp-chat-burst, .comp-chat-burst i { display: none; animation: none; }
+  .comp-chat-reactions .comp-chat-reaction .comp-chat-burst, .comp-chat-burst i { display: none; animation: none; }
 }
 
-.comp-chat-reactions button {
+.comp-chat-reactions .comp-chat-reaction {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
@@ -185,7 +185,7 @@
   flex: none;
 }
 .comp-chat-reactor span { max-width: 180px; overflow-wrap: anywhere; line-height: 1.4; }
-.comp-chat-reactors :is(small, button) {
+.comp-chat-reactors :is(small, .comp-chat-reactors-action) {
   display: block;
   padding: 8px;
   text-align: center;
@@ -193,5 +193,5 @@
   color: var(--muted-foreground);
   font: inherit;
 }
-.comp-chat-reactors button { cursor: pointer; background: transparent; border: 0; }
-.comp-chat-reactors button:is(:hover, :focus-visible) { color: var(--accent); }
+.comp-chat-reactors .comp-chat-reactors-action { cursor: pointer; background: transparent; border: 0; }
+.comp-chat-reactors .comp-chat-reactors-action:is(:hover, :focus-visible) { color: var(--accent); }

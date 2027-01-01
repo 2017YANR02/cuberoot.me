@@ -1566,7 +1566,7 @@
     font-size: .875rem;
     z-index: 5;
 }
-.globe-page .globe-retry button {
+.globe-page .globe-retry .globe-retry-action {
     min-height: 44px;
     padding-inline: 12px;
     border-radius: 999px;

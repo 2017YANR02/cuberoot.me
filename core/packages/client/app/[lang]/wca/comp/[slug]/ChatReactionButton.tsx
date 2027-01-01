@@ -96,7 +96,7 @@ export function ChatReactionButton({ row, messageId, url, preview, isZh, disable
   }, [open, messageId, url, row.reaction, after, retry, preview]);
 
   return <>
-    <button ref={trigger} type="button" aria-pressed={row.mine} aria-controls={open ? id : undefined}
+    <button className="comp-chat-reaction" ref={trigger} type="button" aria-pressed={row.mine} aria-controls={open ? id : undefined}
       aria-expanded={open} disabled={disabled}
       onPointerEnter={e => {
         if (e.pointerType !== 'mouse') return;
@@ -150,9 +150,9 @@ export function ChatReactionButton({ row, messageId, url, preview, isZh, disable
           <img src={resolveAccountAvatar(person.avatarUrl, person.avatarPreset).src} alt="" width={24} height={24} />
           <span>{person.mine ? t('我', 'Me') : displayCuberName(person.name || t('未命名用户', 'Unnamed user'), isZh)}</span>
         </div>)}
-        {error ? <button type="button" onClick={() => setRetry(n => n + 1)}>{t('点击重试', 'Retry')}</button>
+        {error ? <button className="comp-chat-reactors-action" type="button" onClick={() => setRetry(n => n + 1)}>{t('点击重试', 'Retry')}</button>
           : !page || page.next === after ? <small>{t('加载中…', 'Loading…')}</small>
-          : page.next ? <button type="button" onClick={() => setAfter(page.next!)}>{t('更多', 'More')}</button>
+          : page.next ? <button className="comp-chat-reactors-action" type="button" onClick={() => setAfter(page.next!)}>{t('更多', 'More')}</button>
           : !page.people.length && <small>{t('暂无回应', 'No reactions')}</small>}
       </div>
     </div>, document.body)}
