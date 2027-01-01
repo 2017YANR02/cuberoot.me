@@ -1,3 +1,4 @@
+import { AUTOMATION_HEADER, automationAgent, automationTasks, verifyAutomationRead } from '@cuberoot/shared/site-automation';
 import { apiUrl, SITE_READER_HEADERS } from './api-base';
 import { COMPETITION_SERVICE_HEADER, createCompetitionProof, WALK_SAMPLE_HEADER, walkSampleContext } from '@cuberoot/shared/competition-access';
 
@@ -26,18 +27,44 @@ function walkRecord(url: URL): string | undefined {
   }
 }
 
+// The WAF always applies its IP and JA4 limits, even with a valid proof.
+// Only separate independently signed reads from coordinated visitor walks.
+// Never use a public suffix as a unique bucket, nor forward proofs to /walk.
+const knownAgents = new Set(automationTasks.map(automationAgent));
+const lastReported = new Map<string, number>();
+function unverifiedAutomation(request: Request, agent: string) {
+  if (!/^CubeRoot\/1\.0( \([a-z0-9-]{1,48}\))?$/i.test(agent)) return false;
+  const proof = request.headers.get(AUTOMATION_HEADER) ?? '';
+  const status = request.headers.has('cookie') || request.headers.has('authorization')
+    ? 'visitor' : verifyAutomationRead(agent, request.method, request.url, proof);
+  const enforce = process.env.CUBEROOT_AUTOMATION_MODE === 'enforce';
+  if ((proof || agent !== 'CubeRoot/1.0') && (!enforce || status !== 'verified')) {
+    // Bound log volume and cardinality even for arbitrary public labels.
+    const category = (knownAgents.has(agent) ? agent : 'unknown') + ' ' + status;
+    const now = Date.now();
+    if (now - (lastReported.get(category) ?? 0) >= 60_000) {
+      lastReported.set(category, now);
+      console.info('Site automation', category);
+    }
+  }
+  return enforce && status !== 'verified';
+}
+
 /** The Vercel proxy shares the origin's counters across regions. A timeout
  * cannot deny visitors. The direct API still checks reads independently. */
 export async function walkRetryAfter(request: Request): Promise<number | undefined> {
-  if (process.env.VERCEL !== '1' || process.env.VERCEL_ENV !== 'production' || request.method !== 'GET') return;
-  const os = /^Mozilla\/5\.0 \((Windows NT [\d.; Winx]+|X11; Linux x86_64|Macintosh; Intel Mac OS X [\d_]+)\) AppleWebKit\/[\d.]+ \(KHTML, like Gecko\) Chrome\/(\d{1,4})\.[\d.]+ Safari\/[\d.]+$/.exec(request.headers.get('user-agent') ?? '');
-  if (!os) return;
+  if (process.env.VERCEL !== '1' || process.env.VERCEL_ENV !== 'production' || !['GET', 'HEAD'].includes(request.method)) return;
+  const agent = request.headers.get('user-agent') ?? '';
+  const claimed = unverifiedAutomation(request, agent);
+  if (request.method !== 'GET') return;
+  const os = /^Mozilla\/5\.0 \((Windows NT [\d.; Winx]+|X11; Linux x86_64|Macintosh; Intel Mac OS X [\d_]+)\) AppleWebKit\/[\d.]+ \(KHTML, like Gecko\) Chrome\/(\d{1,4})\.[\d.]+ Safari\/[\d.]+$/.exec(agent);
+  if (!os && !claimed) return;
   const record = walkRecord(new URL(request.url));
   const ip = request.headers.get('x-vercel-forwarded-for');
   const secret = process.env.COMPETITION_ACCESS_SECRET;
   if (!record || !ip || !/^[\da-f:.]{2,45}$/i.test(ip) || !secret || secret.length < 32) return;
-  const family = os[1].startsWith('X11') ? 'Linux' : os[1].startsWith('Windows') ? 'Windows' : 'Macintosh';
-  const sample = [family, os[2], ip, record].join('|');
+  const family = !os ? 'Automation' : os[1].startsWith('X11') ? 'Linux' : os[1].startsWith('Windows') ? 'Windows' : 'Macintosh';
+  const sample = [family, os?.[2] ?? '1', ip, record].join('|');
   try {
     const proof = await createCompetitionProof(secret, 'service', walkSampleContext(sample));
     const response = await fetch(apiUrl('/v1/traffic-defense/walk'), {

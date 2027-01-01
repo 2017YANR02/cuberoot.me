@@ -151,3 +151,36 @@ it('coalesces range refreshes, preserves a good list and makes provider failures
   expect(await crawlerSourceDenial('Mozilla/5.0 Firefox/130', '192.0.2.6')).toBeUndefined();
   expect(fetcher).toHaveBeenCalledTimes(3);
 });
+
+it('groups anonymous task labels without trusting suffixes, cookies or an invalid proof', async () => {
+  vi.stubEnv('VERCEL', '1');
+  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('COMPETITION_ACCESS_SECRET', 'isolated-traffic-test-key'.repeat(2));
+  vi.stubEnv('CUBEROOT_AUTOMATION_MODE', 'enforce');
+  vi.stubEnv('CUBEROOT_AUTOMATION_KEYS', JSON.stringify({ 'recon-to-timer': '29'.repeat(32) }));
+  const { automationHeaders, AUTOMATION_HEADER } = await import('@cuberoot/shared/site-automation');
+  const { proxy } = await import('@/proxy');
+  const url = 'https://cuberoot.me/v1/recon/321?lang=zh';
+  const send = (headers: Record<string, string>) => proxy(new NextRequest(url, {
+    headers: { 'x-vercel-forwarded-for': '192.0.2.21', ...headers },
+  }));
+  const fetcher = vi.fn(async (_url: string, _init: RequestInit) =>
+    new Response(null, { status: 429, headers: { 'x-cuberoot-crawl': 'wave', 'retry-after': '42' } }));
+  vi.stubGlobal('fetch', fetcher);
+  const signed = automationHeaders('recon-to-timer', url);
+  const ok = await send(signed);
+  expect(ok.status).toBe(200);
+  expect(ok.headers.get('x-middleware-request-' + AUTOMATION_HEADER)).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();
+  for (const headers of [signed, { 'User-Agent': 'CubeRoot/1.0' },
+    { 'User-Agent': 'CubeRoot/1.0 (some-job)', [AUTOMATION_HEADER]: 'invalid' },
+    { ...automationHeaders('recon-to-timer', url), cookie: 'visitor=1' }]) {
+    expect((await send(headers)).status).toBe(429);
+    const upstream = new Headers(fetcher.mock.calls.at(-1)![1].headers);
+    expect(upstream.get(WALK_SAMPLE_HEADER)).toBe('Automation|1|192.0.2.21|recon:321');
+    expect(upstream.has(AUTOMATION_HEADER)).toBe(false);
+  }
+  vi.stubEnv('CUBEROOT_AUTOMATION_MODE', 'observe');
+  expect((await send({ 'User-Agent': 'CubeRoot/1.0' })).status).toBe(200);
+  expect(fetcher).toHaveBeenCalledTimes(4);
+});

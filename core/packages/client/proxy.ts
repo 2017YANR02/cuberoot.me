@@ -25,6 +25,7 @@
 // path we rewrite to — neither needs Pattern-B-specific changes.
 
 import { NextResponse } from 'next/server';
+import { AUTOMATION_HEADER } from '@cuberoot/shared/site-automation';
 import { crawlerSourceDenial } from '@cuberoot/shared/googlebot';
 import type { NextRequest } from 'next/server';
 import { fillPlatformParams, matchPlatformRoute } from './lib/platform-routes';
@@ -157,6 +158,18 @@ function setSeoLinkHeaders(res: NextResponse, rest: string, locale: Locale) {
   res.headers.append('Link', links.join(', '));
 }
 
+function forwardedHeaders(req: NextRequest) {
+  const headers = new Headers(req.headers);
+  headers.delete(AUTOMATION_HEADER);
+  return headers;
+}
+
+function passThrough(req: NextRequest) {
+  return req.headers.has(AUTOMATION_HEADER)
+    ? NextResponse.next({ request: { headers: forwardedHeaders(req) } })
+    : NextResponse.next();
+}
+
 // Homepage card visibility never gates page delivery or adds an API dependency.
 export async function proxy(req: NextRequest) {
   if (process.env.NODE_ENV === 'development' && process.env.CUBEROOT_LOCAL_WORKSPACE === '1') {
@@ -190,7 +203,7 @@ export async function proxy(req: NextRequest) {
     }
   }
   // These rewrites used to skip the language and competition page gates.
-  if (req.nextUrl.pathname.startsWith('/v1/')) return NextResponse.next();
+  if (req.nextUrl.pathname.startsWith('/v1/')) return passThrough(req);
   const challenge = await competitionGate(req);
   if (challenge) return challenge;
   const adminPreview = isAdminPreviewPath(req.nextUrl.pathname);
@@ -210,7 +223,7 @@ function routeLanguage(req: NextRequest) {
   const { pathname, searchParams } = url;
 
   // App-root, non-[lang] routes: leave entirely alone.
-  if (NON_LANG.test(pathname) || /\.[a-z0-9]+$/i.test(pathname)) return NextResponse.next();
+  if (NON_LANG.test(pathname) || /\.[a-z0-9]+$/i.test(pathname)) return passThrough(req);
 
   const { locale, rest } = stripLocalePrefix(pathname);
 
@@ -275,7 +288,7 @@ function routeLanguage(req: NextRequest) {
   //    canonical must be set here. On runtimes that don't re-enter (Vercel) the
   //    rewrite branch's canonical survives instead — each keeps exactly one.
   if (locale) {
-    const requestHeaders = new Headers(req.headers);
+    const requestHeaders = forwardedHeaders(req);
     requestHeaders.set('x-lang', locale);
     const res = NextResponse.next({ request: { headers: requestHeaders } });
     setSeoLinkHeaders(res, rest, locale);
@@ -310,7 +323,7 @@ function routeLanguage(req: NextRequest) {
     return res;
   }
 
-  const requestHeaders = new Headers(req.headers);
+  const requestHeaders = forwardedHeaders(req);
   requestHeaders.set('x-lang', 'en');
   const res = NextResponse.rewrite(target, { request: { headers: requestHeaders } });
   if (req.cookies.get('lang')?.value !== 'en') setLangCookie(res, 'en');
