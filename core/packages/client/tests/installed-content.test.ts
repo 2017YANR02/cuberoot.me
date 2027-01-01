@@ -4,6 +4,8 @@ import { MOBILE_EMBED_APPLE_STORE_FRAME_NAMES, MOBILE_EMBED_FRAME_NAMES, MOBILE_
 import { resolveAccountAvatar } from '@/lib/account-avatar';
 import { installedCommunityDisabled, installedGenerativeAiDisabled, installedPetAvailable, isInstalledCommunityHref } from '@/lib/installed-content';
 import { GET as installedForumRegion } from '@/app/api/installed-forum/route';
+import { NextRequest } from 'next/server';
+import { proxy } from '@/proxy';
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 describe('first-release installed content exclusions', () => {
   it.each(['/music', '/zh/music/song/123', '/alg/sq1/pbl', '/zh/alg/sq1/pbl/case/1', '/alg/sq1/pbl-finder', '/alg/sq1/karnaukh-notation', '/zh/alg/sq1/karnaukh-notation', '/pets?pet=clawd'])('blocks %s', href => {
@@ -78,7 +80,8 @@ describe('regional community availability on Apple App Store clients', () => {
     ['', {}, false],
   ] as const)('uses only the visitor region supplied by the active ingress (%s, %j)', async (vercel, headers, available) => {
     vi.stubEnv('VERCEL', vercel);
-    const response = installedForumRegion(new Request('https://cuberoot.me/api/installed-forum', { headers }));
+    const request = new NextRequest('https://cuberoot.me/api/installed-forum', { headers });
+    const response = vercel ? await proxy(request) : installedForumRegion(request);
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
     expect(await response.json()).toEqual({ available });

@@ -27,6 +27,8 @@
 import { NextResponse } from 'next/server';
 import { AUTOMATION_HEADER } from '@cuberoot/shared/site-automation';
 import { crawlerSourceDenial } from '@cuberoot/shared/googlebot';
+import { INSTALLED_COMMUNITY_POLICY_PATH } from '@cuberoot/shared/installed-content';
+import { installedCommunityResponse } from './lib/installed-community-server';
 import type { NextRequest } from 'next/server';
 import { fillPlatformParams, matchPlatformRoute } from './lib/platform-routes';
 import { competitionGate } from './lib/competition-gate';
@@ -206,6 +208,11 @@ export async function proxy(req: NextRequest) {
   if (req.nextUrl.pathname.startsWith('/v1/')) return passThrough(req);
   const challenge = await competitionGate(req);
   if (challenge) return challenge;
+  // The already-running proxy has the per-request region. Answer here to
+  // avoid invoking a second function on every active WebView's periodic check.
+  if (process.env.VERCEL === '1' && req.method === 'GET' && req.nextUrl.pathname === INSTALLED_COMMUNITY_POLICY_PATH) {
+    return installedCommunityResponse(req);
+  }
   const adminPreview = isAdminPreviewPath(req.nextUrl.pathname);
   if (adminPreview) {
     const denied = await adminPreviewAccessDenied(req);
