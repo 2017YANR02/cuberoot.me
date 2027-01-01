@@ -60,6 +60,7 @@
       "./competition-access": "runtime-neutral",
       "./competition-write": "runtime-neutral",
       "./weekly-arena": "runtime-neutral",
+      "./site-automation": "node",
       "./googlebot": "node",
       "./dev-preview": "runtime-neutral",
       "./public-api-paths": "runtime-neutral",
@@ -512,6 +513,10 @@
     "./competition-write": {
       "node": "./dist/competition-write.js",
       "default": "./src/competition-write.ts"
+    },
+    "./site-automation": {
+      "node": "./dist/site-automation.js",
+      "default": "./src/site-automation.ts"
     },
     "./googlebot": {
       "node": "./dist/googlebot.js",
