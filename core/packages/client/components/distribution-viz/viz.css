@@ -28,7 +28,7 @@
 .viz-page .compact-select--plain { width: auto; }
 .viz-page .compact-select-trigger { min-height: 36px; gap: 5px; font-size: 14px; }
 .viz-page .viz-actions { position: relative; gap: 2px; }
-.viz-page :is(.viz-actions, .player-chip) button, .viz-page .ctrl-btn {
+.viz-page :is(.viz-action, .viz-option, .viz-player-action), .viz-page .ctrl-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -43,9 +43,9 @@
   cursor: pointer;
 }
 .viz-page .viz-actions .viz-compare { padding-inline: 8px; color: var(--signal-info); font-weight: 500; }
-.viz-page .viz-actions > button { border-radius: 999px; }
-.viz-page .viz-actions > button:is(:hover, [aria-expanded=true]) { background: var(--muted); color: var(--foreground); }
-.viz-page :is(.viz-actions, .player-chip, .controls) button:focus-visible { outline: none; color: var(--accent); }
+.viz-page .viz-actions > .viz-action { border-radius: 999px; }
+.viz-page .viz-actions > .viz-action:is(:hover, [aria-expanded=true]) { background: var(--muted); color: var(--foreground); }
+.viz-page :is(.viz-action, .viz-option, .viz-player-action, .ctrl-btn):focus-visible { outline: none; color: var(--accent); }
 
 .viz-page .viz-options, .viz-page .viz-search {
   position: absolute;
@@ -63,7 +63,7 @@
   background: var(--glass-menu-bg, var(--popover));
   box-shadow: var(--glass-shadow);
 }
-.viz-page .viz-options :is(label, button) {
+.viz-page .viz-options :is(label, .viz-option) {
   display: flex;
   align-items: center;
   padding: 8px 10px;
@@ -76,15 +76,15 @@
   justify-content: flex-start;
   text-align: start;
 }
-.viz-page .viz-options :is(label, button):hover { background: var(--muted); }
-.viz-page .viz-options input { margin-inline-start: auto; accent-color: var(--signal-info); }
+.viz-page .viz-options :is(label, .viz-option):hover { background: var(--muted); }
+.viz-page .viz-options .viz-layer-toggle { margin-inline-start: auto; accent-color: var(--signal-info); }
 .viz-page .viz-search .wca-pp-panel { position: static; width: 100%; }
 .viz-page .viz-search .wca-pp-results:empty { display: none; }
 .viz-page .viz-search .wca-pp-input-wrap { border: none; padding: 10px; }
 .viz-page .player-chips { flex-wrap: wrap; column-gap: 18px; margin-top: 10px; }
-.viz-page .player-chip button[aria-pressed] { border-bottom: 2px solid; }
-.viz-page .player-chip button[aria-pressed=true] { color: var(--foreground); font-weight: 600; }
-.viz-page .player-chip button:hover { color: var(--foreground); }
+.viz-page .player-chip .viz-player-action[aria-pressed] { border-bottom: 2px solid; }
+.viz-page .player-chip .viz-player-action[aria-pressed=true] { color: var(--foreground); font-weight: 600; }
+.viz-page .player-chip .viz-player-action:hover { color: var(--foreground); }
 
 .viz-page .stats-bar {
   justify-content: space-between;

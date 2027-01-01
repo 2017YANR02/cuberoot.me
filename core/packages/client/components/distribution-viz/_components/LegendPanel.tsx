@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { Download, Ellipsis, Maximize, Minimize, Plus, RotateCcw } from '@app-foundation/icons/lucide';
-import { WcaPersonPicker } from '@cuberoot/shared';
+import { WcaPersonPicker } from '@cuberoot/shared/wca-person-picker';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import { useT } from '@/hooks/useT';
@@ -47,14 +47,14 @@ export default function LegendPanel({ fullscreen, onFullscreen }: { fullscreen: 
       ]} value={view} onChange={setViewMode} />
       <ModeSelector />
       <div className="viz-actions" ref={actions}>
-        {zoomed && <button type="button" title={t('重置缩放', 'Reset zoom')} onClick={resetZoom}><RotateCcw size={17} /></button>}
-        <button type="button" className="viz-compare" aria-label={compare} title={compare} aria-expanded={panel === 'compare'}
+        {zoomed && <button type="button" className="viz-action" title={t('重置缩放', 'Reset zoom')} onClick={resetZoom}><RotateCcw size={17} /></button>}
+        <button type="button" className="viz-action viz-compare" aria-label={compare} title={compare} aria-expanded={panel === 'compare'}
           onClick={() => setPanel(panel === 'compare' ? null : 'compare')}>
           <Plus size={17} />{t('对比', 'Compare')}
         </button>
-        <button type="button" title={more} aria-label={more} aria-expanded={panel === 'options'}
+        <button type="button" className="viz-action" title={more} aria-label={more} aria-expanded={panel === 'options'}
           onClick={() => setPanel(panel === 'options' ? null : 'options')}><Ellipsis size={21} /></button>
-        <button type="button" title={fullLabel} aria-label={fullLabel} onClick={() => { setPanel(null); onFullscreen(); }}>
+        <button type="button" className="viz-action" title={fullLabel} aria-label={fullLabel} onClick={() => { setPanel(null); onFullscreen(); }}>
           {fullscreen ? <Minimize size={17} /> : <Maximize size={17} />}
         </button>
         {panel === 'compare' && (
@@ -71,11 +71,11 @@ export default function LegendPanel({ fullscreen, onFullscreen }: { fullscreen: 
               <label key={key}>
                 {labels[key]}
                 {/* allow-checkbox: 图表图层可独立开关 */}
-                <input type="checkbox" checked={layers[key]} onChange={e => setShowLayer(key, e.target.checked)} />
+                <input type="checkbox" className="viz-layer-toggle" checked={layers[key]} onChange={e => setShowLayer(key, e.target.checked)} />
               </label>
             ))}
             {players.map(p => (
-              <button type="button" key={p.wcaId} onClick={() => {
+              <button type="button" className="viz-option" key={p.wcaId} onClick={() => {
                 download({ wcaId: p.wcaId, eventId, solveEntries: p.solveEntries, stats: p.statsData, roundMetrics: p.roundMetrics });
                 setPanel(null);
               }}>

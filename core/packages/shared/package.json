@@ -114,6 +114,7 @@
       "./timer/reconstruct/bld-helper": "runtime-neutral",
       "./build-account-location-requirements": "node",
       ".": "react-dom",
+      "./wca-person-picker": "react-dom",
       "./nemesizer-format": "runtime-neutral",
       "./wca-events": "runtime-neutral",
       "./record-notifications": "runtime-neutral",
@@ -726,6 +727,7 @@
     },
     "./build-account-location-requirements": "./scripts/account-location-artifact.mjs",
     ".": "./src/index.ts",
+    "./wca-person-picker": "./src/components/WcaPersonPicker.tsx",
     "./nemesizer-format": {
       "node": "./dist/nemesizer_format.js",
       "default": "./src/nemesizer_format.ts"

@@ -21,11 +21,11 @@ export default function PlayerChips() {
         const name = playerLabel(p);
         return (
           <span className="player-chip" key={p.wcaId}>
-            <button type="button" aria-pressed={i === active} style={{ borderBottomColor: playerHSL(i) }}
+            <button type="button" className="viz-player-action" aria-pressed={i === active} style={{ borderBottomColor: playerHSL(i) }}
               onClick={() => { setActivePlayer(i); rebuildAllChannels(); }}>
               {iso2 && <Flag iso2={iso2} />} {name}
             </button>
-            {i > 0 && <button type="button" aria-label={t('移除', 'Remove') + ' ' + name}
+            {i > 0 && <button type="button" className="viz-player-action" aria-label={t('移除', 'Remove') + ' ' + name}
               onClick={() => removePlayer(i)}><X size={14} /></button>}
           </span>
         );
