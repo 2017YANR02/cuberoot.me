@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { AUTOMATION_HEADER, verifyAutomationRead } from '../../core/packages/shared/src/site-automation.ts';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +27,12 @@ function workspace(t: any) { const dir = mkdtempSync(join(tmpdir(), 'wca-data-te
 const noop = async () => {};
 
 test('both public release checks identify the publisher and verify the deployed files', async t => {
+  const previous = process.env.CUBEROOT_AUTOMATION_KEYS;
+  process.env.CUBEROOT_AUTOMATION_KEYS = JSON.stringify({ 'wca-stats': randomBytes(32).toString('hex') });
+  t.after(() => {
+    if (previous === undefined) delete process.env.CUBEROOT_AUTOMATION_KEYS;
+    else process.env.CUBEROOT_AUTOMATION_KEYS = previous;
+  });
   const dir = workspace(t), source = join(dir, 'source');
   fixture(source);
   const binary = pack(source, join(dir, 'out'), commit);
@@ -38,7 +46,9 @@ test('both public release checks identify the publisher and verify the deployed 
     const url = new URL(input);
     assert.equal(url.origin, 'https://static.cuberoot.me');
     assert.equal(init.redirect, 'error');
-    assert.equal(new Headers(init.headers).get('user-agent'), 'CubeRoot/1.0 (wca-stats)');
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get('user-agent'), 'CubeRoot/1.0 (wca-stats)');
+    assert.equal(verifyAutomationRead(headers.get('user-agent')!, 'GET', input, headers.get(AUTOMATION_HEADER)!), 'verified');
     const name = url.pathname.slice('/stats/'.length);
     const bytes = readFileSync(join(source, name));
     assert.equal(url.search, name === 'persons_search.json.gz' ? '?wca=' + binary.archive.sha256 : '?snapshot=' + sha(bytes));

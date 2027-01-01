@@ -1,5 +1,6 @@
 // Read-only post-release check. Keep Playwright out of the server publishers.
 import { createRequire } from 'node:module';
+import { AUTOMATION_HEADER, automationHeaders } from './site-automation.ts';
 import { check, sha, WCA_STATS_USER_AGENT } from './common.ts';
 
 const expectedRun = process.argv[2];
@@ -13,7 +14,10 @@ const base = 'https://static.cuberoot.me/stats/';
 const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext({ userAgent: WCA_STATS_USER_AGENT, locale: 'zh-CN' });
-  const response = await context.request.get(base + 'stats-build-manifest.json', { maxRedirects: 0 });
+  const manifestUrl = base + 'stats-build-manifest.json';
+  const response = await context.request.get(manifestUrl, {
+    headers: automationHeaders('wca-stats', manifestUrl), maxRedirects: 0,
+  });
   check(response.status() === 200, `Public manifest HTTP ${response.status()}`);
   const manifest = await response.json();
   const run = manifest.delivery?.run;
@@ -22,9 +26,24 @@ try {
   console.log(`Public manifest #${run}, ${Object.keys(manifest.stats).length} statistics listed`);
 
   const page = await context.newPage();
+  // Only these fixed, independent resources. Never set a reusable signature
+  // on the browser context or forward one across redirect boundaries.
+  const documentUrl = 'https://cuberoot.me/zh/wca/' + stat;
+  await page.route((url: URL) => url.href === documentUrl || (url.origin === new URL(base).origin &&
+    url.pathname === '/stats/' + stat + '.json'), async (route: import('playwright').Route) => {
+    const request = route.request();
+    const original = await request.allHeaders();
+    if (request.method() !== 'GET' || original.authorization || original.cookie) return route.continue();
+    const proof = automationHeaders('wca-stats', request.url())[AUTOMATION_HEADER];
+    if (!proof) return route.continue();
+    const response = await route.fetch({ maxRedirects: 0, headers: {
+      ...original, [AUTOMATION_HEADER]: proof,
+    } });
+    await route.fulfill({ response });
+  });
   const [data] = await Promise.all([
     page.waitForResponse(base + stat + '.json*'),
-    page.goto('https://cuberoot.me/zh/wca/' + stat, { waitUntil: 'domcontentloaded' })
+    page.goto(documentUrl, { waitUntil: 'domcontentloaded' })
       .then((r: { status(): number } | null) => check(r?.status() === 200, `Statistics page HTTP ${r?.status()}`)),
   ]);
   check(data.status() === 200, `Statistics data HTTP ${data.status()}`);

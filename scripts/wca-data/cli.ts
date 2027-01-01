@@ -62,15 +62,15 @@ async function publish(candidate: string, out: string) {
     }
     const files = saved && previousArchive === m.archive.name ? [] : [archive];
     console.log(files.length ? `Uploading verified WCA archive (${m.archive.bytes} bytes)` : 'Verifying the already published WCA archive');
-    transfer('scp', [...options, ...files, manifestPath, join(scripts, 'common.ts'), join(scripts, 'deploy.ts'), `${host}:${remote}/`], 600_000);
-    const deploy = (action: string) => remoteRun(`flock -w 120 /tmp/cuberoot-wca-data.lock node ${remote}/deploy.ts ${action} /www/wwwroot/toolkit/stats${action === 'activate' ? ` ${remote}/${m.archive.name} ${remote}/${candidate}` : action === 'finalize' ? ` ${m.archive.sha256}` : ''}`);
+    transfer('scp', [...options, ...files, manifestPath, join(scripts, '../../core/packages/shared/src/site-automation.ts'), join(scripts, 'common.ts'), join(scripts, 'deploy.ts'), `${host}:${remote}/`], 600_000);
+    const deploy = (action: string, args = '') => remoteRun(`flock -w 120 /tmp/cuberoot-wca-data.lock node --env-file-if-exists=/etc/cuberoot-wca-reader.env ${remote}/deploy.ts ${action} /www/wwwroot/toolkit/stats ${args}`);
     // A prior interrupted publish may have switched live data without advancing the Release.
     // Recover to the last committed Release before accepting a new candidate.
     remoteRun(`node ${remote}/deploy.ts recover /www/wwwroot/toolkit/stats ${currentManifest(r)?.archive.sha256 ?? 'none'}`);
     if (files.length === 0) {
-      remoteRun(`node ${remote}/deploy.ts verify /www/wwwroot/toolkit/stats ${remote}/${candidate}`);
+      deploy('verify', `${remote}/${candidate}`);
     } else {
-      console.log(deploy('activate'));
+      console.log(deploy('activate', `${remote}/${m.archive.name} ${remote}/${candidate}`));
     }
     activated = true;
     try {
@@ -86,7 +86,7 @@ async function publish(candidate: string, out: string) {
     committed = true;
     r = release();
     check(currentManifest(r)?.archive.sha256 === m.archive.sha256, 'Release commit verification failed');
-    console.log(deploy('finalize'));
+    console.log(deploy('finalize', m.archive.sha256));
     // Delete only the previous current archive and this completed candidate. Concurrent
     // staged candidates belong to queued runs and must not be removed underneath them.
     for (const asset of obsoleteAssets(r.assets, m.archive.name, candidate, Date.now(), previousArchive)) gh(['api', `${endpoint}/assets/${asset.id}`, '--method', 'DELETE']);

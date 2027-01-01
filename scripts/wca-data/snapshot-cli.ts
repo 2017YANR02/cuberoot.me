@@ -71,10 +71,10 @@ async function publish(candidate: string, out: string) {
   const ssh = (command: string) => transfer('ssh', [...options, host, command], 600000);
   const scp = (args: string[]) => transfer('scp', [...options, ...args], 600000);
   ssh(`mkdir -m 700 -p ${remote}`);
-  scp(['common.ts', 'snapshot.ts', 'snapshot-deploy.ts', 'snapshot-cli.ts', 'github.ts', 'local-lock.ts', 'statistics-run.ts'].map(n => join(scripts, n)).concat(`${host}:${remote}/`));
+  scp(['../../core/packages/shared/src/site-automation.ts', 'common.ts', 'snapshot.ts', 'snapshot-deploy.ts', 'snapshot-cli.ts', 'github.ts', 'local-lock.ts', 'statistics-run.ts'].map(n => join(scripts, n)).concat(`${host}:${remote}/`));
   let r = release(), committed = false, activated = false, uncertain = false;
   const old = descriptor(r);
-  const deploy = (action: string, args = '') => ssh(`flock -w 120 /tmp/cuberoot-wca-data.lock node ${remote}/snapshot-deploy.ts ${action} /www/wwwroot/toolkit/stats ${args}`);
+  const deploy = (action: string, args = '') => ssh(`flock -w 120 /tmp/cuberoot-wca-data.lock node --env-file-if-exists=/etc/cuberoot-wca-reader.env ${remote}/snapshot-deploy.ts ${action} /www/wwwroot/toolkit/stats ${args}`);
   try {
     deploy('recover', old?.sha256 ?? 'none');
     const committedPatch = readReleaseBody(r.body || '').statistics?.sourcePatch;

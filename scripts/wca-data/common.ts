@@ -1,3 +1,4 @@
+import { automationAgent, automationFetch } from './site-automation.ts';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, renameSync, writeFileSync, mkdirSync, statSync, readdirSync } from 'node:fs';
@@ -11,12 +12,10 @@ export const MAX_ARCHIVE = 128 * 1024 * 1024;
 
 // Shared by both publishers and the independent, read-only browser check.
 // This public label grants no credentials or rate-limit exemption.
-export const WCA_STATS_USER_AGENT = 'CubeRoot/1.0 (wca-stats)';
+export const WCA_STATS_USER_AGENT = automationAgent('wca-stats');
 
 export function fetchPublicStat(path: string, version: 'wca' | 'snapshot', digest: string) {
-  return fetch(`https://static.cuberoot.me/stats/${path}?${version}=${digest}`, {
-    headers: { 'User-Agent': WCA_STATS_USER_AGENT },
-    redirect: 'error',
+  return automationFetch('wca-stats', `https://static.cuberoot.me/stats/${path}?${version}=${digest}`, {
     signal: AbortSignal.timeout(45_000),
   });
 }
