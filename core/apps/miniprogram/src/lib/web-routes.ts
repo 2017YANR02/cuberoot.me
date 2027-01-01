@@ -14,7 +14,7 @@ import { publicPageSharePath, type PageShareMessage } from '@cuberoot/shared/pag
 import { nativeWebDestination } from './native-web-destination';
 
 type DiscoveryRouteKey = Exclude<SiteDirectoryEntryId, 'algdb' | 'alg' | 'github'> | 'alg';
-export type WebRouteKey = DiscoveryRouteKey | 'chat' | 'search' | 'home' | 'training' | 'account' | 'account-security' | 'account-link' | 'privacy' | 'renewal-terms' | 'logout' | 'wca-records' | 'achievements' | 'creator' | 'logo' | 'paper-odyssey' | 'gallery' | 'live-scripts';
+export type WebRouteKey = DiscoveryRouteKey | 'chat' | 'assistant' | 'search' | 'home' | 'training' | 'account' | 'account-security' | 'account-link' | 'privacy' | 'renewal-terms' | 'logout' | 'wca-records' | 'achievements' | 'creator' | 'logo' | 'paper-odyssey' | 'gallery' | 'live-scripts';
 
 interface WebRouteDefinition {
   title: string;
@@ -177,6 +177,12 @@ function createWebRoutes(): Record<WebRouteKey, WebRouteDefinition> {
       path: localizedWebsitePath('/learn'),
       publicEntry: false,
       nativeTabPath: '/pages/training/index',
+    },
+    assistant: {
+      title: tr({ zh: '聊天助手', en: 'Chat assistant' }),
+      description: tr({ zh: '查看对话和本机训练分析', en: 'Chat and on-device practice' }),
+      path: localizedWebsitePath('/chat'),
+      publicEntry: false,
     },
     home: {
       title: tr({ en: 'Cube Tools', zh: '魔方工具' }),

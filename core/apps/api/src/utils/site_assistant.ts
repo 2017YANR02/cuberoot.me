@@ -1,5 +1,7 @@
+import {compareAttendance} from './site_assistant_attendance.js';
+import {longFormAnswer,proseAllowance} from './site_assistant_long_form.js';
+import {calendarReader,competitionMetadata,competitionPresentation,responseLanguage} from './site_assistant_calendar.js';
 import { reviewAssistantRequest, safetyInstructions } from './site_assistant_safety.js';
-import {calendarReader,competitionLabel,competitionPresentation,responseLanguage} from './site_assistant_calendar.js';
 import {singleDrill,drillAnswer,drillGuide,drillFallback} from './site_assistant_drill.js';
 import {foreignPrivateRead} from './site_assistant_privacy.js';
 import {selectionFor,publishedTableAnswer,publishedTableUrl,validPublicTable} from './site_assistant_public_tables.js';
@@ -781,13 +783,7 @@ export async function answerSiteQuestion(
   const calendar=fetcher===fetch && (process.env.NODE_ENV!=='test'||process.env.SITE_ASSISTANT_CALENDAR_DIR)
     ? calendarReader(nativeRead,signal,refreshPublic) : undefined;
   const read=calendar?.read??nativeRead;
-  const meetLabel=async(id:string)=>{
-    if(!calendar)return;
-    const snapshot=calendar.peek()??await assistantDeadline(()=>calendar.get(),
-      AbortSignal.any([signal,AbortSignal.timeout(400)])).catch(()=>undefined);
-    signal.throwIfAborted();
-    if(snapshot)return {title:competitionLabel(snapshot,id,lang==='zh'),events:snapshot.index.get(id)?.events};
-  };
+  const meetLabel=async(id:string)=>calendar && competitionMetadata(calendar,id,lang==='zh',signal);
   const observations: AssistantObservation[] = [];
   const boundedScheduleRead = (url: string) => {
     const compId = /^https:\/\/www\.worldcubeassociation\.org\/api\/v0\/competitions\/([A-Za-z0-9_-]+)\/wcif\/public$/.exec(url)?.[1];
@@ -967,6 +963,51 @@ export async function answerSiteQuestion(
       return withContext({sources:[],answer:lang==='zh'
         ?'没有找到已完成的原稿，请粘贴要翻译的文本，或先重新生成原稿。'
         :'I could not find the completed draft. Paste the text to translate or regenerate the draft first.'},true);
+    }
+    if(calendar && !history.length && !skipDirectAnswers && !presentationInstruction && lang==='zh' &&
+        !routing.research && !routing.news && (thinkingMode!=='deep'||config&&!config.provider&&config.model==='deepseek-flash')){
+      const comparison=await compareAttendance(question,calendar,thinkingMode==='deep' && config?async evidence=>{
+        const reader=createAssistantModel(config,fetcher,signal,'');
+        const check=await assistantStage('review',()=>reader.complete({
+          system:'只核对两场比赛的参赛人数、大小关系和差值是否符合记录，全部符合只答 OK，否则答 NO。',
+          context:evidence,isolated:true,allowTools:false,finalOnly:true,purpose:'review',scenarioProse:true,
+          thinking:true,effort:'low',shortReasoning:true,flashWork:'check',maxTokens:1024
+        }),0);
+        return /^OK[.!。]?$/i.test(check.answer?.trim()??'');
+      }:undefined).catch(error=>{
+        signal.throwIfAborted();
+        if(error instanceof AssistantFailure&&!transientModelError(error))throw error;
+        return undefined;
+      });
+      if(comparison)return withContext(comparison);
+    }
+    const curriculumOnly=config && /^qwen/i.test(config.model) && !hasImages;
+    if(config && !config.provider && !skipDirectAnswers && lang==='zh' && !presentationInstruction &&
+       !routing.news && !routing.research && !resumed && !priorContext?.scenario && !priorContext?.interrupted &&
+       !priorContext?.queryScope && !priorContext?.observations.length &&
+       ((config.model==='deepseek-flash' && config.baseUrl==='https://api.deepseek.com') || curriculumOnly)){
+      const deep=thinkingMode==='deep';
+      const long=await longFormAnswer(originalTurn.question,originalTurn.history,signal,budget.remaining,async(system,context,child,task,partTokens)=>{
+        const reason=deep && task!=='prose';
+        const decision=task==='selection';
+        const writer=createAssistantModel(config,fetcher,child,'');
+        const result=await assistantStage('model',()=>writer.complete({
+          system,context,finalOnly:true,isolated:true,allowTools:false,purpose:'generation',
+          scenarioProse:true,thinking:reason,effort:'low',shortReasoning:reason,
+          maxTokens:decision?(reason?1024:48):(reason?3072:partTokens??4096),
+          flashWork:reason?(decision?'match':'inference'):undefined,acceptsDecisionText:decisionText
+        }),0);
+        return result.answer;
+      },deep,curriculumOnly?'curriculum':'all').catch(error=>{
+        signal.throwIfAborted();
+        if(!(error instanceof AssistantOutputError) && !transientModelError(error))throw error;
+        recordAssistantStage('longFormFallback',0,true);
+        return undefined;
+      });
+      if(long){
+        recordAssistantStage('longFormComplete',0,false);
+        return withContext(long);
+      }
     }
     if(!skipDirectAnswers && !quoteTask && !routing.research && !routing.news &&
       (!presentationInstruction || /(?:两|2)句话/.test(originalTurn.question))){
@@ -1507,7 +1548,7 @@ export async function answerSiteQuestion(
     // as the visible draft. Keep the concise directive and existing deadline,
     // but leave room for prose after deliberation on an open task. Proofs
     // keep their separate verdict budget.
-    const draftLimit=deep ? 2048 : 650;
+    const draftLimit=verify? (deep?2048:650) : proseAllowance(question,deep);
     const request=()=>assistantStage(verify?'review':'model',()=>writer.complete({semantic,system:controlled && control && !(context && typeof context==='object' && 'events' in context) ? calibrated+"\n"+control.policy:calibrated,
       context:ordered?(authority?.matches(ordered)?authority.active():ordered).map((q,i,events)=>(i===events.length-1?'现在':'题设'+(i+1))+'：'+q+
         (i>1 && /照旧|不变|其余沿用/.test(q) && !/最初|初始|原先|原版/.test(q)?'（保留题设'+i+'修改后已生效的其他值）':'')).join('\n'):referents?{...payload,referents}:context,
@@ -1811,7 +1852,7 @@ export async function answerSiteQuestion(
           ?inferenceEvents(context,active):context,
         allowTools:false,isolated:true,finalOnly:true,purpose:'generation',
         scenarioProse:true,scopedAdvice:true,thinking:deep,effort:'low',shortReasoning:deep&&!detailed,
-        flashWork:deep&&!detailed?work:undefined,maxTokens:deep?4096:650,acceptsDecisionText:guide===plan.guide?decisionText:undefined
+        flashWork:deep&&!detailed?work:undefined,maxTokens:Math.max(deep?4096:650,proseAllowance(question,deep)),acceptsDecisionText:guide===plan.guide?decisionText:undefined
       }),0);
       const raw=reply.answer;
       if(!raw)return;

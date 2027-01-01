@@ -1,0 +1,82 @@
+.site-assistant-body:has(.site-assistant-turn:last-of-type .rr-review) .site-assistant-latest:not(:has(span)) { display:none; }
+.rr-review { min-width:0; font-variant-numeric:tabular-nums; color:var(--foreground); }
+.rr-review .rr-brand,.rr-review .rr-status { font-size:.85rem; color:var(--accent); font-weight:600; }
+.rr-review .rr-totals,.rr-review .rr-section-title,.rr-review .rr-legend,.rr-review .rr-gap-link { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.rr-review .rr-totals { margin:5px 0 10px; align-items:baseline; color:var(--muted-foreground); font-size:.87rem; }
+.rr-review .rr-totals strong { font-size:1.9rem; font-weight:650; letter-spacing:-.025em; color:var(--foreground); }
+.rr-review .rr-totals small { font-size:.9rem; }
+.rr-review .rr-lead { font-size:1rem; font-weight:500; }
+.rr-review .rr-section-title { margin:19px 0 6px; justify-content:space-between; gap:6px; }
+.rr-review .rr-section-title h3 { font-size:1.05rem; font-weight:650; margin:0; }
+.rr-review small,.rr-review .rr-labels,.rr-review .rr-method { font-size:.83rem; color:var(--muted-foreground); }
+.rr-review .rr-legend { margin-inline:auto 14px; gap:5px; }
+.rr-review .rr-legend i { background:var(--accent); height:6px; width:14px; border-radius:4px; }
+.rr-review .rr-legend i:last-child { background:var(--muted-foreground); margin-left:6px; }
+.rr-review .rr-data-row {
+  display:grid; grid-template-columns:1.7fr .6fr .9fr 1fr 1fr 1.25fr; align-items:center; gap:10px; text-align:right; width:100%;
+  padding:7px 10px; box-sizing:border-box; border-radius:9px; border:0; background:none; font-variant-numeric:tabular-nums;
+}
+.rr-review :where(.rr-action, .rr-task, .rr-sequence, .rr-more, .rr-interval, .rr-gap-link, button.rr-data-row) { color:inherit; cursor:pointer; font:inherit; }
+.rr-review button.rr-data-row { min-height:40px; font-size:.94rem; }
+.rr-review .rr-data-row span:first-child { text-align:left; }
+.rr-review .rr-data-row small { margin-inline-start:6px; font-size:.75rem; }
+.rr-review .rr-data-row i { height:6px; display:block; overflow:hidden; border-radius:5px; background:var(--muted-foreground); }
+.rr-review .rr-data-row em { height:100%; display:block; background:var(--accent); }
+.rr-review button.rr-data-row span:last-child { background:var(--muted); border-radius:5px; }
+.rr-review .rr-data-row[data-stage=F2L] { font-weight:600; box-shadow:0 -1px 0 var(--border-default); }
+.rr-review button.rr-data-row:hover,.rr-review .rr-task:hover { background:var(--muted); }
+.rr-review .rr-data-row[aria-pressed=true],.rr-review .rr-sequences .rr-sequence[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); font-weight:650; }
+.rr-review .rr-method,.rr-review .rr-plan,.rr-review .rr-session { padding:0; border:0; margin:0; }
+.rr-review .rr-method summary,.rr-review .rr-plan summary,.rr-review .rr-session summary { min-height:40px; font-size:.85rem; font-weight:500; }
+.rr-review .rr-limits { display:block; margin:4px 0; }
+.rr-review .rr-inspect,.rr-review .rr-drill,.rr-review .rr-session { margin-top:14px; border-top:1px solid var(--border-default); scroll-margin-block:12px; }
+.rr-review .rr-compare { display:grid; grid-template-columns:132px minmax(0,1fr); align-items:center; gap:18px; margin:12px 0; }
+.rr-review .rr-compare>:first-child { justify-self:center; }
+.rr-review .rr-sequences { display:grid; min-width:0; gap:6px; }
+.rr-review .rr-sequences :where(.rr-sequence, .rr-more) { text-align:left; border:0; border-radius:12px; font-size:.82rem; padding:10px 13px; background:var(--muted); color:var(--muted-foreground); }
+.rr-review .rr-sequences .rr-sequence>span { display:flex; gap:5px; align-items:center; }
+.rr-review code { color:var(--foreground); white-space:normal; overflow-wrap:anywhere; font:500 .9rem/1.55 ui-monospace,monospace; }
+.rr-review .rr-sequences code { display:flex; flex-wrap:wrap; gap:1px 4px; padding:0; margin-top:4px; background:transparent; }
+.rr-review .rr-sequences code span { border-radius:4px; padding:0 2px; }
+.rr-review .rr-sequences .rr-redundant { text-decoration:underline var(--accent); text-underline-offset:3px; }
+.rr-review .rr-sequences [aria-current=step],.rr-review .rr-controls button[aria-pressed=true] { background:var(--primary); color:var(--primary-foreground); }
+.rr-review .rr-controls { justify-content:center; margin-block:10px; }
+.rr-review .rr-controls output { min-width:4em; text-align:center; font-size:.85rem; }
+.rr-review .rr-gap-link { border:none; background:none; font-size:.87rem; padding:6px 0; gap:6px; color:var(--foreground); }
+.rr-review .rr-drill { padding-top:13px; }
+.rr-review .rr-task { display:flex; width:100%; text-align:left; align-items:center; gap:10px; background:none; min-height:44px; border:0; font-size:.9rem; }
+.rr-review .rr-task svg { margin-left:auto; }
+.rr-review .rr-plan[open] { flex-basis:100%; }
+@media (pointer:coarse) {
+  .rr-review button.rr-data-row,.rr-review .rr-gap-link,.rr-review summary { min-height:44px; }
+}
+@container (max-width:560px) {
+  .rr-review .rr-data-row { grid-template-columns:1.32fr .6fr .94fr 1.04fr 1.04fr; padding-inline:4px; gap:3px; }
+  .rr-review button.rr-data-row { font-size:.85rem; min-height:44px; }
+  .rr-review .rr-labels { font-size:.73rem; }
+  .rr-review .rr-data-row span:last-child,.rr-review .rr-data-row small,.rr-review .rr-legend { display:none; }
+  .rr-review .rr-compare { grid-template-columns:minmax(0,1fr); gap:6px; }
+  .rr-review .rr-totals { gap:9px; font-size:.78rem; }
+  .rr-review .rr-totals strong { font-size:1.65rem; }
+  .rr-review .rr-controls { gap:4px; }
+  .replay-reply .rr-review .rr-controls .rr-action { padding-inline:9px; }
+}
+.rr-review .rr-focus { margin-block:15px 9px; }
+.rr-review .rr-focus small { color:var(--accent); font-weight:600; }
+.rr-review .rr-focus small.rr-context { font-weight:400; color:var(--muted-foreground); }
+.rr-review .rr-focus h3 { font-size:1.24rem; font-weight:650; margin:4px 0; line-height:1.35; }
+.rr-review .rr-focus p { margin:3px 0; line-height:1.55; }
+.rr-review .rr-focus .rr-actions { margin-top:12px; }
+.rr-review .rr-actions .rr-action { border-radius:999px; }
+.rr-review .rr-tools { margin-bottom:6px; }
+.rr-review .rr-data-row small.rr-usual { display:block; margin:0; }
+.rr-review .rr-tools [aria-pressed=true],.rr-review .rr-history [aria-pressed=true] { background:var(--accent-soft); color:var(--accent); }
+.rr-review .rr-pattern { display:grid; gap:3px; margin:10px 0; font-size:.89rem; }
+.rr-review .rr-sequences .rr-more { color:var(--foreground); background:none; padding-block:7px; }
+.rr-review .rr-intervals>div { display:flex; gap:2px; overflow-x:auto; padding:3px; }
+.rr-review .rr-intervals .rr-interval { min-width:20px; background:none; border:0; flex-basis:0; padding:10px 0; }
+.rr-review .rr-intervals i,.rr-review .rr-intervals em { display:block; overflow:hidden; height:12px; border-radius:3px; background:var(--muted-foreground); }
+.rr-review .rr-intervals em { background:var(--accent); }
+.rr-review .rr-intervals [aria-pressed=true] i { outline:2px solid var(--foreground); outline-offset:1px; }
+.rr-review :where(.rr-action, .rr-task, .rr-sequence, .rr-more, .rr-interval, .rr-gap-link, button.rr-data-row):focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.rr-review .rr-drill,.rr-review .rr-actions,.rr-review .rr-session { scroll-margin-bottom:calc(10rem + env(safe-area-inset-bottom)); }

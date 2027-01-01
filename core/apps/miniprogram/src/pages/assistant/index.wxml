@@ -1,11 +1,28 @@
 <page-meta page-style="{{appearanceStyle}}" />
 <import src="../../templates/native-appearance.wxml" />
 <template is="native-scenery" data="{{photo: nativeWallpaper}}" />
-<view class="page assistant" style="{{appearanceStyle}}">
+<view class="page assistant {{tools?'expanded':''}}" style="{{appearanceStyle}}">
   <view class="assistant-toolbar"><text class="page-title">{{copy.title}}</text><button hover-class="press-feedback" bindtap="newChat">{{copy.newChat}}</button></view>
+  <view wx:if="{{!shared && !turns.length}}" class="assistant-welcome">
+    <text class="page-title">{{copy.welcome}}</text>
+    <button wx:for="{{copy.examples}}" wx:key="*this" data-i="{{index}}" bindtap="compose" hover-class="press-feedback">{{item}}</button>
+  </view>
   <view wx:for="{{turns}}" wx:for-item="turn" wx:for-index="t" wx:key="id" class="assistant-turn">
     <text class="assistant-question" selectable="{{true}}">{{turn.question}}</text>
     <text class="assistant-answer" selectable="{{true}}">{{turn.answer}}</text>
+    <view wx:for="{{turn.tables}}" wx:for-item="table" wx:key="index" class="assistant-result">
+      <text wx:if="{{table.title}}" class="assistant-title">{{table.title}}</text>
+      <scroll-view scroll-x class="assistant-grid">
+        <view style="min-width:{{table.minWidth}}rpx">
+          <view class="assistant-line assistant-head">
+            <text wx:for="{{table.columns}}" wx:for-item="label" wx:for-index="col" wx:key="index" class="assistant-cell {{table.center?'middle':table.numeric[col]?'number':''}}">{{label}}</text>
+          </view>
+          <view wx:for="{{table.rows}}" wx:for-item="row" wx:key="index" class="assistant-line">
+            <text wx:for="{{table.columns}}" wx:for-index="col" wx:key="index" selectable="{{true}}" class="assistant-cell {{table.center?'middle':table.numeric[col]?'number':''}}">{{row[col]}}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
     <view wx:for="{{turn.groups}}" wx:for-item="group" wx:for-index="g" wx:key="artifactIndex">
       <text class="assistant-title">{{group.title}}</text>
       <view wx:for="{{group.cards}}" wx:for-item="card" wx:for-index="c" wx:key="key" id="card-{{t}}-{{g}}-{{c}}" class="assistant-card">
@@ -14,26 +31,97 @@
           <text class="assistant-title">{{card.name}}</text>
           <button hover-class="press-feedback" wx:if="{{group.display !== 'image'}}" bindtap="copyAlg" data-t="{{t}}" data-g="{{g}}" data-c="{{c}}">{{copy.copy}}</button>
         </view>
+        <view wx:if="{{drill && drill.key === t+'-'+g+'-'+c}}" class="assistant-drill">
+          <text>{{feedback}}</text>
+          <text wx:if="{{drill.shown}}" class="assistant-alg" selectable="{{true}}">{{card.alg}}</text>
+          <view class="assistant-actions">
+            <button hover-class="press-feedback" wx:if="{{!drill.shown && drill.attempts.length < 6}}" data-t="{{t}}" data-g="{{g}}" data-c="{{c}}" data-kind="show" bindtap="practise">{{copy.show}}</button>
+            <block wx:if="{{drill.shown}}">
+              <button hover-class="press-feedback"  data-t="{{t}}" data-g="{{g}}" data-c="{{c}}" data-kind="right" bindtap="practise">{{copy.right}}</button>
+              <button hover-class="press-feedback"  data-t="{{t}}" data-g="{{g}}" data-c="{{c}}" data-kind="wrong" bindtap="practise">{{copy.wrong}}</button>
+            </block>
+            <button hover-class="press-feedback"  data-t="{{t}}" data-g="{{g}}" data-c="{{c}}" data-kind="stop" bindtap="practise">{{copy.done}}</button>
+          </view>
+          <text class="assistant-caption">{{copy.private}}</text>
+        </view>
+        <block wx:else>
         <text wx:if="{{group.display !== 'image'}}" class="assistant-alg" selectable="{{true}}">{{card.alg}}</text>
         <view wx:if="{{group.display !== 'image' && card.alternativeCount > 1}}" class="assistant-card-controls">
           <text>{{copy.formula}} {{card.alternative + 1}}/{{card.alternativeCount}}</text>
-          <button hover-class="press-feedback" wx:if="{{!shared && card.caseId !== undefined}}" disabled="{{card.switching || pdfBusy}}" bindtap="another" data-t="{{t}}" data-g="{{g}}" data-c="{{c}}">{{card.switching ? copy.loading : card.switchFailed ? copy.retry : copy.another}}</button>
+          <button hover-class="press-feedback" wx:if="{{!shared && card.caseId !== undefined}}" disabled="{{card.switching || pdfBusy || !!drill}}" bindtap="another" data-t="{{t}}" data-g="{{g}}" data-c="{{c}}">{{card.switching ? copy.loading : card.switchFailed ? copy.retry : copy.another}}</button>
         </view>
+          <button hover-class="press-feedback" wx:if="{{!shared && group.display === 'both' && !drill && !busy && !changingFormula}}" data-t="{{t}}" data-g="{{g}}" data-c="{{c}}" data-kind="start" bindtap="practise">{{copy.drill}}</button>
+        </block>
         <text wx:if="{{card.switchFailed}}" class="assistant-error" aria-role="status">{{copy.switchFailed}}</text>
       </view>
       <button hover-class="press-feedback" wx:if="{{!shared && group.nextOffset !== undefined}}" disabled="{{busy}}" bindtap="more" data-t="{{t}}" data-g="{{g}}">{{copy.more}}</button>
     </view>
     <text wx:if="{{turn.other}}" class="assistant-answer" selectable="{{true}}">{{turn.other}}</text>
+    <view wx:if="{{!shared && t === turns.length - 1}}" class="assistant-choices">
+      <button hover-class="press-feedback" wx:for="{{turn.choices}}" wx:key="index" data-kind="choice" data-t="{{t}}" data-i="{{index}}" disabled="{{busy}}" bindtap="compose">{{item.label}}<text wx:if="{{item.description}}" class="assistant-caption">{{item.description}}</text></button>
+    </view>
+    <view class="assistant-actions">
+      <button hover-class="press-feedback" wx:for="{{turn.links}}" wx:key="url" data-t="{{t}}" data-i="{{index}}" bindtap="copyOutput">{{copy.copyLink}} {{item.title}}</button>
+    </view>
+    <view class="assistant-actions">
+    <button hover-class="press-feedback" wx:if="{{!shared}}" data-t="{{t}}" data-kind="quote" bindtap="compose">{{copy.reference}}</button>
+    <button hover-class="press-feedback" wx:if="{{!shared}}" data-t="{{t}}" data-kind="edit" bindtap="compose">{{copy.retryQuestion}}</button>
+    <button hover-class="press-feedback" data-t="{{t}}" bindtap="copyOutput">{{copy.copyAnswer}}</button>
     <button hover-class="press-feedback" wx:if="{{!shared && turn.requestId}}" bindtap="share" data-t="{{t}}">{{copy.share}}</button>
-    <button hover-class="press-feedback" bindtap="pdf" data-t="{{t}}" disabled="{{pdfBusy || changingFormula}}">{{pdfBusy ? copy.exporting : copy.pdf}}</button>
+    <button wx:if="{{!douyin}}" hover-class="press-feedback" bindtap="pdf" data-t="{{t}}" disabled="{{pdfBusy || changingFormula}}">{{pdfBusy ? copy.exporting : copy.pdf}}</button>
+    </view>
+  </view>
+  <view wx:if="{{coach && !shared && !douyin}}" class="assistant-local">
+    <text class="assistant-title">{{copy.analyse}}</text>
+    <text class="assistant-caption">{{copy.local}}</text>
+    <text class="assistant-answer" selectable="{{true}}">{{coach.text}}</text>
+    <view class="assistant-actions">
+      <button hover-class="press-feedback" wx:if="{{coach.canStart}}" class="assistant-primary" data-kind="start" bindtap="coaching">{{copy.retest}}</button>
+      <button hover-class="press-feedback" wx:if="{{coach.pending}}" data-kind="finish" bindtap="coaching">{{copy.finish}}</button>
+      <button hover-class="press-feedback" data-kind="timer" bindtap="coaching">{{copy.timer}}</button>
+      <button hover-class="press-feedback" bindtap="coaching">{{copy.refresh}}</button>
+      <button hover-class="press-feedback" data-kind="close" bindtap="coaching">{{copy.close}}</button>
+    </view>
   </view>
   <text wx:if="{{busy}}" aria-role="status">{{copy.thinking}}</text>
   <text wx:if="{{error}}" class="assistant-error" aria-role="alert">{{error}}</text>
-  <button hover-class="press-feedback" wx:if="{{needsAccount}}" bindtap="account">{{copy.account}}</button>
-  <view wx:if="{{!shared}}" class="assistant-compose">
-    <textarea value="{{draft}}" bindinput="input" maxlength="8000" auto-height="{{true}}" placeholder="{{copy.placeholder}}" disabled="{{busy}}"/>
+  <button hover-class="press-feedback" wx:if="{{needsAccount && !douyin}}" bindtap="account">{{copy.account}}</button>
+  <view wx:if="{{!shared && douyin && !signedIn}}" class="assistant-login">
+    <text>{{copy.consent}}</text>
+    <view class="assistant-actions">
+      <button hover-class="press-feedback" data-kind="terms" bindtap="policy">{{copy.terms}}</button>
+      <button hover-class="press-feedback" data-kind="privacy" bindtap="policy">{{copy.privacy}}</button>
+      <button hover-class="press-feedback" wx:if="{{!choosing}}" disabled="{{loginBusy}}" class="assistant-primary" bindtap="authorize">{{copy.signIn}}</button>
+    </view>
+    <view wx:if="{{choosing}}">
+      <text class="assistant-caption">{{copy.linkPrompt}}</text>
+      <input type="number" maxlength="6" value="{{linkCode}}" bindinput="codeInput" disabled="{{loginBusy}}" aria-label="{{copy.linkPrompt}}" />
+      <text wx:if="{{targetId}}">{{targetName}} ({{targetId}})</text>
+      <view class="assistant-actions">
+        <button hover-class="press-feedback" wx:if="{{!targetId}}" disabled="{{loginBusy || linkCode.length !== 6}}" data-kind="preview" bindtap="identity">{{copy.preview}}</button>
+        <button hover-class="press-feedback" wx:else disabled="{{loginBusy}}" data-kind="link" bindtap="identity">{{copy.link}}</button>
+        <button hover-class="press-feedback" disabled="{{loginBusy}}" data-kind="create" bindtap="identity">{{copy.create}}</button>
+        <button hover-class="press-feedback" disabled="{{loginBusy}}" data-kind="cancel" bindtap="identity">{{copy.cancel}}</button>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{!shared}}" class="assistant-dock">
+    <view wx:if="{{reference >= 0}}" class="assistant-actions">
+      <text class="assistant-quote">{{turns[reference].answer}}</text><button hover-class="press-feedback" data-kind="clear" bindtap="compose">{{copy.remove}}</button>
+    </view>
+    <view wx:if="{{tools}}" class="assistant-actions">
+      <button hover-class="press-feedback" wx:for="{{copy.modes}}" wx:key="index" data-i="{{index}}" class="{{modeIndex === index?'assistant-selected':''}}" disabled="{{busy}}" bindtap="changeMode">{{item}}</button>
+      <button hover-class="press-feedback" wx:if="{{!douyin}}" bindtap="coaching">{{copy.analyse}}</button>
+      <button hover-class="press-feedback" data-kind="practice" bindtap="compose">{{copy.training}}</button>
+      <button hover-class="press-feedback" wx:if="{{!douyin}}" bindtap="web">{{copy.full}}</button>
+      <button hover-class="press-feedback" wx:if="{{douyin && signedIn}}" bindtap="signOut">{{copy.signOut}}</button>
+    </view>
+    <view class="assistant-compose">
+    <button hover-class="press-feedback" bindtap="toggleTools" class="assistant-plus" aria-label="{{copy.tools}}">{{tools?'×':'+'}}</button>
+    <textarea value="{{draft}}" bindinput="input" maxlength="{{questionLimit}}" auto-height="{{true}}" placeholder="{{copy.placeholder}}" disabled="{{busy}}"/>
     <button hover-class="press-feedback" wx:if="{{draft && !busy}}" bindtap="clear">{{copy.clear}}</button>
-    <button hover-class="press-feedback" wx:if="{{busy}}" bindtap="stop">{{copy.stop}}</button><button hover-class="press-feedback" wx:else bindtap="send" disabled="{{!draft}}">{{copy.send}}</button>
+    <button hover-class="press-feedback" wx:if="{{busy}}" bindtap="stop">{{copy.stop}}</button><button hover-class="press-feedback" wx:else class="assistant-primary" bindtap="send" disabled="{{!draft}}">{{copy.send}}</button>
+    </view>
   </view>
 </view>
-<canvas type="2d" id="assistant-pdf-canvas" class="assistant-pdf-canvas" aria-hidden="true" />
+<canvas wx:if="{{!douyin}}" type="2d" id="assistant-pdf-canvas" class="assistant-pdf-canvas" aria-hidden="true" />

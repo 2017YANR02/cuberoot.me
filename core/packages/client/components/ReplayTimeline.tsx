@@ -12,6 +12,7 @@ import { retraceReading, type wholeSolveCoaching } from '@cuberoot/timer-ui/reco
 import type { ReplayReply } from '@/lib/assistant-conversations';
 import { useT } from '@/hooks/useT';
 import { StageTimeline, stageReplayCaption } from '@cuberoot/timer-ui/reconstruct-report';
+import ReplayBreakdown from './ReplayBreakdown';
 import ReplayRouteCoach from './ReplayRouteCoach';
 import { ReplayPracticeCube } from './ReplayPracticeCube';
 import { reviewAlg } from '@cuberoot/timer-ui/reconstruct/replay-view';
@@ -105,7 +106,12 @@ export default function ReplayTimeline({report, coach, compare, focusLabel, expa
   const setup=isTransition?clip.setup:focus?.setup;
   const picture=gap?.setup ?? (setup && reviewAlg(setup,'',summary.reviewRotation,isTransition || !!focus?.rawSetup).setup);
   return <>
-    {focus?.retrace && focus.range && kind==='retrace' ?
+    {report.review ? <ReplayBreakdown report={report} review={report.review}
+      onReplay={(row,first,last)=>{
+        const source=stages.find(s=>s.label===row.label);
+        if(recording)playRange(source??{label:row.label,turns:row.turns,stepMs:row.ms,cumulativeMs:null,recognitionMs:null,executionMs:null},
+          {firstMoveIndex:first-1,endMoveIndex:last-1,startMs:recording.moves[first-2]?.ts??0,endMs:recording.moves[last-1].ts});
+      }}/> : focus?.retrace && focus.range && kind==='retrace' ?
       <ReplayRouteCoach key={focus.label+focus.retrace.setup} plan={focus.retrace} first={focus.range.first}
         slot={focus.slot} owner={origin?.owner} scramble={recording?.scramble} coach={coach}/> :
       <section className="rr-coach" aria-label={t('本局重点','Solve focus')}>
@@ -144,14 +150,14 @@ export default function ReplayTimeline({report, coach, compare, focusLabel, expa
       <MoreToggle as="summary" animate={false}>{t('新打乱复测','Fresh scramble check')}</MoreToggle>
       <p>{retraceReading(summary.evidence.retraceCheck,copy=>t(copy.zh,copy.en))}</p>
     </details>}
-    {focus && <details className="rr-reason">
+    {!report.review && focus && <details className="rr-reason">
       <MoreToggle as="summary" animate={false}>{t('为什么选这段','Why this segment?')}</MoreToggle>
       {(!picture || kind==='retrace') && <p>{coach.fact}</p>}
       <p>{coach.reason}</p>
       {kind==='retrace' && <p>{t('按转动记录逐个计数，动作已按图示朝向转换。','Turns are counted individually and shown in the displayed grip.')}</p>}
     </details>}
     <button type="button" className="rr-expand-report" aria-expanded={expanded} onClick={()=>onExpand(!expanded)}>
-      {expanded?t('收起完整数据','Hide full report'):t('查看完整数据','Full report')}</button>
+      {report.review?(expanded?t('收起时间轴与详细记录','Hide timeline and records'):t('时间轴与详细记录','Timeline and records')):expanded?t('收起完整数据','Hide full report'):t('查看完整数据','Full report')}</button>
     <div hidden={!expanded} className="rr-metrics">
     {coach.f2lReading && <p>{coach.f2lReading}</p>}
     {focus?.original && focus.playbackReference && <div className="rr-actions">

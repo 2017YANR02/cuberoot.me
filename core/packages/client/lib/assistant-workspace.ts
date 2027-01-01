@@ -1,3 +1,4 @@
+import {coachEvents as events, type CoachEvent} from '@cuberoot/shared/timer/coach';
 import type { AssistantAlgorithmCard } from '@cuberoot/shared/site-assistant';
 import {persistItem} from './safe-storage';
 
@@ -33,8 +34,8 @@ export function takeAssistantOrigin(owner:string){
   origin=undefined;
   return page;
 }
-export const events=['333','222','444','555','666','777','333oh'] as const;
-export type CoachEvent=typeof events[number];
+export {events,type CoachEvent};
+
 export type Preferences={
   hand?:'left'|'right'|'both';
   language?:'zh'|'en';

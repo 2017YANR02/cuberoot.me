@@ -8,7 +8,7 @@ const WARM_SETS = ['f2l', 'oll', 'pll', 'zbll', 'ollcp'];
 interface CachedLibrary { savedAt: number; file: AlgFile }
 
 export function createReconstructionLibraryCache(
-  fetchFile: (set: string) => Promise<AlgFile> = set => loadAlg('3x3', set),
+  fetchFile: (set: string) => Promise<AlgFile> = set => loadAlg('3x3', set, { publicSnapshotOnForbidden: true }),
   storage: CacheStorage | undefined = globalThis.caches,
   now: () => number = Date.now,
 ) {

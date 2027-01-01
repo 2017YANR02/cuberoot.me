@@ -9,16 +9,17 @@ import { cfopPracticeSolveId } from '@cuberoot/timer-ui/reconstruct/cfop-diagnos
 import { createReplayTrainingSession, replayTrainingReturnPath } from '@/lib/replay-training-session';
 import { tr } from '@/i18n/tr';
 import { ASSISTANT_PAGE_DRAFT_EVENT, type AssistantPageDraft } from '@/lib/assistant-conversations';
+import type { SolveReview } from '@/lib/replay-breakdown';
 import { formatReplayAssistantDraft } from '@/lib/assistant-replay-draft';
 
-function openDraft(owner: string, summary: ReconstructAssistantSummary, trigger: HTMLButtonElement, send: boolean, cases?: ReplayF2lCases, origin?: ReplayPairTrainingInput['origin']) {
+function openDraft(owner: string, summary: ReconstructAssistantSummary, trigger: HTMLButtonElement, send: boolean, cases?: ReplayF2lCases, origin?: ReplayPairTrainingInput['origin'], review?:SolveReview) {
   const practice = createReplayTrainingSession(owner, origin, cases);
   const reportOrigin = origin && (summary.evidence?.wholeSolve || summary.stages.some(stage=>stage.zbll))
     ? {owner, solveKey:cfopPracticeSolveId(origin.solve), returnPath:replayTrainingReturnPath(origin.solve),
       ...(summary.evidence?.wholeSolve && origin.solve.reconOk !== false && origin.solve.moves?.length
         ? {recording:{scramble:origin.solve.scramble, moves:origin.solve.moves.map(({m, ts}) => ({m, ts}))}} : {})} : undefined;
   window.dispatchEvent(new CustomEvent<AssistantPageDraft>(ASSISTANT_PAGE_DRAFT_EVENT, {
-    detail: { owner, send, draft: formatReplayAssistantDraft(summary, tr, cases), trigger, practice, report: summary.evidence ? {summary, cases, origin:reportOrigin} : undefined },
+    detail: { owner, send, draft: formatReplayAssistantDraft(summary, tr, cases, review), trigger, practice, report: summary.evidence ? {summary, cases, origin:reportOrigin, review} : undefined },
   }));
 }
 
@@ -32,12 +33,25 @@ export default function ReplayAssistantAction({ owner, summary, followUp, pairPe
   const [waiting, setWaiting] = useState<HTMLButtonElement | null>(null);
   const finish = useEffectEvent(async (trigger: HTMLButtonElement, active:()=>boolean, cases?: ReplayF2lCases) => {
     let ready = summary;
+    let review:SolveReview|undefined;
     if (pairTraining?.origin && summary.evidence?.wholeSolve) {
       try {
         const {withPracticeTransfer} = await import('@/lib/replay-practice-transfer');
         const {withCoachHistory}=await import('@/lib/replay-coach-history');
         ready=withCoachHistory(owner,summary,pairTraining.origin.solve,pairTraining.history??[]);
-        ready = await withPracticeTransfer(owner,ready,pairTraining);
+        const {prepareSolveReview}=await import('@/lib/replay-review-cases');
+        const [analysis,transfer]=await Promise.allSettled([
+          prepareSolveReview(ready,pairTraining),withPracticeTransfer(owner,ready,pairTraining),
+        ]);
+        if(analysis.status==='fulfilled')review=analysis.value;
+        if(transfer.status==='fulfilled'){
+          ready=transfer.value;
+          if(review){
+            const {respectPractice}=await import('@/lib/replay-route-choice');
+            respectPractice(review,ready.stages);
+          }
+        }
+        else throw transfer.reason;
       } catch {
         ready = {...ready,notes:[...(ready.notes ?? []),tr({zh:'练后整局对照暂不可用。',en:'Post-practice full-solve measurements are unavailable.'})]};
       }
@@ -45,7 +59,7 @@ export default function ReplayAssistantAction({ owner, summary, followUp, pairPe
     if (!active()) return;
     setWaiting(null);
     if (trigger.isConnected && trigger.getClientRects().length && !trigger.closest('[inert], [hidden]')) {
-      openDraft(owner, ready, trigger, !!followUp, cases, pairTraining?.origin);
+      openDraft(owner, ready, trigger, !!followUp, cases, pairTraining?.origin, review);
     }
   });
   const { fingerprint, formula, retestCaseKey } = pairTraining ?? {};

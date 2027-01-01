@@ -6,7 +6,7 @@ import { persistItem } from '@/lib/safe-storage';
 
 export type ReplayRecording = {scramble: string; moves: import('@cuberoot/shared/timer/types').SolveMove[]};
 export type ReplayPracticeOrigin = {owner: string; solveKey: string; returnPath: string; recording?: ReplayRecording};
-export type ReplayReply = { origin?: ReplayPracticeOrigin; summary: ReconstructAssistantSummary; cases?: ReplayF2lCases; afterPractice?: boolean };
+export type ReplayReply = { review?: import('./replay-breakdown').SolveReview; origin?: ReplayPracticeOrigin; summary: ReconstructAssistantSummary; cases?: ReplayF2lCases; afterPractice?: boolean };
 export interface AssistantConversationSnapshot {
   newChatMessageId?: string;
   replayDraft?: { question: string; report: ReplayReply };

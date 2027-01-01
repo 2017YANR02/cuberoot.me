@@ -22,8 +22,8 @@ type Stage = ReplayReply['summary']['stages'][number];
 type Target = NonNullable<ReplayReply['cases']>['recorded'] & {name:string};
 const seconds = (ms: number) => (ms / 1000).toFixed(3);
 
-async function stageCase(stage: Stage): Promise<Target | undefined> {
-  if (stage.fingerprint) return recordedPairCase(stage.fingerprint);
+async function stageCase(stage: Stage, executionCase?:string): Promise<Target | undefined> {
+  if (stage.fingerprint) return recordedPairCase(stage.fingerprint,executionCase);
   if (stage.formula) {
     const data = await loadLibrarySource('3x3', stage.formula.set);
     const card = replayFormulaCard(data, stage.formula, {});
@@ -31,7 +31,7 @@ async function stageCase(stage: Stage): Promise<Target | undefined> {
   }
 }
 
-export function StagePractice({stage, origin, retestKey, goal, actionLabel, exact, practiceRole, execution: suppliedExecution, executionHit, slot = stage.slot}: {stage:Stage; origin?:ReplayPracticeOrigin; retestKey?:string; goal?:PracticeGoal; actionLabel?:string; executionHit?:F2lTransferHit; execution?:NonNullable<ReturnType<typeof readExecution>>; slot?:string; exact?:Target; practiceRole?:'recorded'|'retest'}) {
+export function StagePractice({stage, origin, retestKey, goal, actionLabel, compared, executionCase, exact, practiceRole, execution: suppliedExecution, executionHit, slot = stage.slot}: {stage:Stage; origin?:ReplayPracticeOrigin; retestKey?:string; goal?:PracticeGoal; actionLabel?:string; executionCase?:string; compared?:Pick<import('@/lib/replay-training-session').GuidedDrill,'setup'|'original'|'reference'|'recordedTurns'|'referenceTurns'>; executionHit?:F2lTransferHit; execution?:NonNullable<ReturnType<typeof readExecution>>; slot?:string; exact?:Target; practiceRole?:'recorded'|'retest'}) {
   const t = useT();
   const [target, setTarget] = useState<Target>();
   const [retry, setRetry] = useState(0);
@@ -46,12 +46,12 @@ export function StagePractice({stage, origin, retestKey, goal, actionLabel, exac
     let live = true;
     setStatus('pending');
     setTarget(undefined);
-    const lookup = exact ? Promise.resolve(exact) : retestKey ? replayRetestCase(retestKey) : stageCase(stage);
+    const lookup = exact ? Promise.resolve(exact) : retestKey ? replayRetestCase(retestKey) : stageCase(stage,executionCase);
     lookup.then(result => {
       if (live) { setTarget(result); setStatus('done'); }
     }).catch(() => { if (live) setStatus('failed'); });
     return () => { live = false; };
-  }, [stage, retestKey, retry, exact?.id, exact?.set, exact?.name]);
+  }, [stage, retestKey, retry, executionCase, exact?.id, exact?.set, exact?.name]);
   useEffect(() => {
     setToken(undefined);
     setAttempts(0);
@@ -68,7 +68,7 @@ export function StagePractice({stage, origin, retestKey, goal, actionLabel, exac
         goal === 'transition' || (line?.rawSetup ?? !line?.playbackReference)) : undefined;
     const drill = goal && {goal, sourceStage:execution?.hit.label, setup:display && whiteBottomScramble(display.setup), whiteBottom:!!display, original:display?.alg, reference:line?.playbackReference,
       entryAfter:goal==='transition' && transition && stage.range ? stage.range.first-transition.first : undefined,
-      recordedTurns:line?.refUserTurns ?? undefined, referenceTurns:line?.refTurns ?? undefined};
+      recordedTurns:line?.refUserTurns ?? undefined, referenceTurns:line?.refTurns ?? undefined,...compared};
     if (!rememberReplayTraining(id, {owner:origin.owner, returnPath:origin.returnPath, scope, slot:practiceSlot(slot), cases:{[role]:target}, ...(drill && {drill})})) {
       setToken(null);
       return;
@@ -105,7 +105,7 @@ export function StagePractice({stage, origin, retestKey, goal, actionLabel, exac
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('focus', refresh);
     };
-  }, [origin, scope, target, role, goal, stage, slot, execution, exact?.id]);
+  }, [origin, scope, target, role, goal, stage, slot, execution, exact?.id, compared]);
   if (status === 'failed') return <button className="rr-action" type="button" onClick={() => setRetry(retry + 1)}>{t('重新查找公式','Retry algorithm lookup')}</button>;
   if (status === 'pending' || (target && origin && scope && token === undefined)) return <small role="status">{t('正在匹配公式…','Matching case…')}</small>;
   if (!target) return <small>{t('未匹配到唯一公式，可跟练本段原解。','No unique library case. Rehearse the recorded moves.')}</small>;
@@ -117,7 +117,7 @@ export function StagePractice({stage, origin, retestKey, goal, actionLabel, exac
     {executionHit && execution && <small>{executionHit.label}&ensp;{executionHit.slot}</small>}
     {token === null && <small>{t('设备存储不可用，本次练习无法关联复盘。','Device storage is unavailable. This attempt cannot be linked to the solve.')}</small>}
     {goal && attempts>0 && <small>{t('专项已记 '+attempts+' 次','Logged '+attempts+' drill attempts')}
-      {goal==='transition' && attempts>=5 && t('，换新打乱检验衔接。','. Check the transition on fresh scrambles.')}</small>}
+      {goal==='transition' && attempts>=10 && t('，换新打乱检验衔接。','. Check the transition on fresh scrambles.')}</small>}
     {!goal && attempts > 0 && <small>{t(`本局专项已练 ${attempts} 次`,`${attempts} linked attempts`)}</small>}</>;
 }
 

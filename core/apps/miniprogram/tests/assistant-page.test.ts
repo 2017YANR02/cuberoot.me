@@ -1,8 +1,9 @@
 import {beforeEach,describe,it,expect,vi} from 'vitest';
 const pdfMocks=vi.hoisted(()=>({assistantPdfCanvas:vi.fn(async()=>({})),buildAssistantPdf:vi.fn(async(..._args:any[])=>new ArrayBuffer(8)),openAssistantPdf:vi.fn(async()=>{})}));
 vi.mock('../src/lib/assistant-pdf',()=>pdfMocks);
+const authMocks=vi.hoisted(()=>({loginWithMiniProgram:vi.fn(),previewIdentityLinkCode:vi.fn(),completeMiniProgramIdentity:vi.fn()}));
 const mocks=vi.hoisted(()=>({request:vi.fn(),session:{token:'session-token',user:{uid:1,wcaId:'2017TEST01'}} as any,api:{setStorageSync:vi.fn(),getStorageSync:vi.fn(),setNavigationBarTitle:vi.fn(),setClipboardData:vi.fn(),arrayBufferToBase64:(bytes:ArrayBuffer)=>Buffer.from(bytes).toString('base64'),showModal:vi.fn((options:any)=>options.success({confirm:true})),createIntersectionObserver:vi.fn(()=>({relativeToViewport(){return this;},observe:vi.fn(),disconnect:vi.fn()}))}}));
-vi.mock('../src/lib/auth',()=>({requestJson:mocks.request,getStoredSession:()=>mocks.session,ApiError:class extends Error{}}));
+vi.mock('../src/lib/auth',()=>({...authMocks,requestJson:mocks.request,getStoredSession:()=>mocks.session,ApiError:class extends Error{}}));
 vi.mock('../src/lib/platform',()=>({miniProgramApi:()=>mocks.api}));
 vi.mock('../src/lib/appearance',()=>({applyNativeAppearance:vi.fn()}));
 vi.mock('../src/lib/share',()=>({hidePublicShareMenu:vi.fn()}));
@@ -122,4 +123,79 @@ describe('native assistant',()=>{
     expect(mocks.api.setClipboardData).toHaveBeenCalledWith({data:'https://cuberoot.me/chat/share?id=zyxwvutsrqponmlkjihgfedc'});
     expect(p.data.error).toBe('');
   });
+});
+
+describe('shared assistant controls',()=>{
+  it('renders numeric grids, retains safe cell links and guards existing drafts',()=>{
+    const p=page();p.onShow();
+    p.records=[{question:'分布',result:{answer:'同场统计',sources:[],artifacts:[{
+      kind:'table',title:'分布',columns:['同场次数','人数'],rows:[['4','2'],['1','651']],
+      cellLinks:[['/wca/persons/2017TEST01','javascript:alert(1)']],
+    }],clarificationOptions:[{label:'全部',reply:'全部项目'}]}}];
+    p.render();
+    expect(p.data.turns[0].tables[0]).toMatchObject({center:true,numeric:[true,true],rows:[['4','2'],['1','651']]});
+    expect(p.data.turns[0].links).toEqual([{title:'4',url:expect.stringMatching(/\/wca\/persons\/2017TEST01$/)}]);
+    p.data.draft='还有';p.compose({currentTarget:{dataset:{t:0,i:0,kind:'choice'}}});
+    expect(p.data.draft).toBe('还有\n全部项目');expect(mocks.request).not.toHaveBeenCalled();
+  });
+  it('sends deep mode with a bounded quote and clears controls on account change',async()=>{
+    const p=page();p.onShow();p.records=[{question:'T',result}];p.render();
+    p.changeMode({currentTarget:{dataset:{i:2}}});
+    p.compose({currentTarget:{dataset:{t:0,kind:'quote'}}});
+    mocks.request.mockResolvedValueOnce(result);await p.ask('请继续');
+    expect(mocks.request.mock.calls[0][1]).toMatchObject({timeoutMs:90000,body:{thinking:'deep',references:[{selectedText:'如下'}]}});
+    expect(p.data.reference).toBe(-1);
+    mocks.session=null;p.onShow();expect(p.data.modeIndex).toBe(0);expect(p.data.turns).toEqual([]);
+  });
+  it('scores each reveal once and keeps the retest out of chat and storage',()=>{
+    const p=page();p.onShow();p.records=[{question:'T',result}];p.render();
+    const tap=(kind:string)=>p.practise({currentTarget:{dataset:{t:0,g:0,c:0,kind}}});
+    tap('start');tap('wrong');
+    for(let i=0;i<6;i++){tap('show');tap(i<2?'wrong':'right');tap('wrong');}
+    expect(p.data.feedback).toContain('初练 1/3，复测 3/3');
+    expect(mocks.request).not.toHaveBeenCalled();expect(mocks.api.setStorageSync).not.toHaveBeenCalled();
+    p.onHide();expect(p.data.drill).toBeNull();
+  });
+});
+
+it('reads the active event only on request and retests only distinct new solves without uploading',async()=>{
+  const {createTimerStoreData}=await import('@cuberoot/shared/timer/persistence');
+  const store=createTimerStoreData(0,'main','zh');
+  const now=Date.now();
+  const data=Array.from({length:12},(_,i)=>({id:String(i),event:'333' as const,ts:now-100+i,timeMs:9000,penalty:'ok' as const,scramble:'R',comment:''}));
+  store.database.dataBySession.main={'333':data};
+  mocks.api.getStorageSync.mockImplementation((key:string)=>key==='cuberoot:timer'?store:undefined);
+  const p=page();p.onShow();
+  expect(mocks.api.getStorageSync).not.toHaveBeenCalledWith('cuberoot:timer');
+  const click=(kind:string)=>p.coaching({currentTarget:{dataset:{kind}}});
+  click('read');expect(p.data.coach.text).toContain('9.00 秒');
+  click('start');expect(p.data.coach.pending).toBe(true);
+  data[0].ts=now+2000;
+  data.push(...data.map((s,i)=>({...s,id:'new'+i,ts:now+4000+i,timeMs:8000})));
+  click('read');expect(p.data.coach.text).toContain('复测 12/12');expect(p.data.coach.text).toContain('-1.00 秒');
+  mocks.session=null;p.onShow();expect(p.data.coach).toBeNull();click('read');expect(p.data.coach.pending).toBe(false);
+  expect(mocks.request).not.toHaveBeenCalled();expect(mocks.api.setStorageSync).not.toHaveBeenCalled();
+});
+
+it('keeps the Douyin choice ticket private and requires a fresh preview after code changes',async()=>{
+  vi.stubGlobal('__MINI_PROGRAM_TARGET__','douyin');
+  try{
+    vi.resetModules();await import('../src/pages/assistant/index');
+    const {ApiError}=await import('../src/lib/auth');
+    const pending={provider:'douyin',ticket:'private-ticket',expiresInSeconds:60};
+    authMocks.loginWithMiniProgram.mockRejectedValueOnce(Object.assign(new ApiError(409,'choice'),{pending}));
+    mocks.session=null;
+    const p=page();p.onShow();await p.authorize();
+    expect(p.data.choosing).toBe(true);expect(JSON.stringify(p.data)).not.toContain(pending.ticket);
+    const input=(value:string)=>p.codeInput({detail:{value}});
+    const select=(kind:string)=>p.identity({currentTarget:{dataset:{kind}}});
+    authMocks.previewIdentityLinkCode.mockResolvedValue({id:30,displayName:'Test'});
+    input('123456');await select('preview');expect(p.data.targetId).toBe(30);
+    input('654321');await select('link');expect(authMocks.completeMiniProgramIdentity).not.toHaveBeenCalled();
+    await select('preview');await select('link');
+    expect(authMocks.completeMiniProgramIdentity).toHaveBeenCalledWith(pending.ticket,'link_with_code',expect.objectContaining({expectedUid:30,linkCode:'654321'}));
+    const guard=authMocks.completeMiniProgramIdentity.mock.calls[0][2].isCurrent;
+    p.onHide();expect(guard()).toBe(false);expect(p.data.linkCode).toBe('');
+    expect(mocks.request).not.toHaveBeenCalled();
+  }finally{vi.unstubAllGlobals();}
 });

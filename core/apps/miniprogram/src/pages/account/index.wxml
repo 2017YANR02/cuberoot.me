@@ -124,6 +124,11 @@
 <view wx:else class="page account-user-page">
   <block wx:if="{{accountSection === 'home'}}">
     <template is="account-profile" data="{{avatarUrl: avatarUrl, profileInitial: profileInitial, displayName: displayName, uidText: uidText, wcaId: wcaId}}" />
+    <button class="account-home-row" hover-class="press-feedback" bindtap="openAssistant">
+      <image class="account-icon" src="/assets/tabbar/tools-navigation.png" aria-hidden="true" />
+      <text>{{copy.assistantLabel}}</text>
+      <template is="account-icon" data="{{icon: 'chevron-right', scheme: appearanceScheme}}" />
+    </button>
     <template is="account-home-row" data="{{section: 'space', icon: 'user-round', label: copy.spaceLabel, scheme: appearanceScheme}}" />
     <template is="account-home-row" data="{{section: 'security', icon: 'shield', label: copy.securityLabel, scheme: appearanceScheme}}" />
     <template is="account-home-row" data="{{section: 'settings', icon: 'settings', label: copy.settingsLabel, scheme: appearanceScheme}}" />

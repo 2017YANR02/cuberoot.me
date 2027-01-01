@@ -43,6 +43,7 @@ function createAccountCopy() {
     unfollowLabel: tr({ zh: '取消关注', en: 'Unfollow' }),
     refreshLabel: tr({ zh: '刷新', en: 'Refresh' }),
     securityLabel: tr({ en: 'Account & security', zh: '账号与安全' }),
+    assistantLabel: tr({zh:'聊天助手',en:'Chat assistant'}),
     settingsLabel: tr({ en: 'Settings', zh: '设置' }),
     appearanceLabel: tr({ en: 'Appearance', zh: '外观' }),
     languageLabel: tr({ en: 'Language', zh: '语言' }),
@@ -1066,6 +1067,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
     }
   },
 
+  openAssistant() { miniProgramApi().navigateTo({url:'/pages/assistant/index'}); },
   selectAccountSection(event: WechatMiniprogram.TouchEvent) {
     const section: unknown = event.currentTarget.dataset.section;
     if (section !== 'home' && section !== 'space' && section !== 'security' && section !== 'settings') return;

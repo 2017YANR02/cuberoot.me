@@ -13,6 +13,7 @@ export const cfopIssueLabels: Record<CfopHistoryIssue, Copy> = {
   incomplete: { zh: '动作记录疑似缺失，无法确认还原完成', en: 'Possible missing moves; a complete solve could not be verified' },
   clock: { zh: '动作时间无效或顺序倒退', en: 'Invalid or out-of-order move timestamps' },
   boundary: { zh: '阶段边界无法核对', en: 'Stage boundaries could not be verified' },
+  'first-turn': { zh: '首步即完成该阶段，无法单独计时', en: 'Completed on the first recorded turn, with no separate interval' },
   'after-timer': { zh: '动作记录晚于计时成绩', en: 'Recorded moves extend past the timer result' },
   'shared-timestamp': { zh: '多个动作共用时间戳', en: 'Moves share a timestamp' },
   'marked-incorrect': { zh: '复盘已标记为不正确', en: 'The reconstruction was marked incorrect' },
