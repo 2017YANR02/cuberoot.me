@@ -21,7 +21,6 @@ function crawlRule(name: string, limit: number, action: 'challenge' | 'rate_limi
   routes: { path: string; rsc?: 'ex' | 'nex' }[]) {
   return {
     name, active: true,
-    description: 'IP/min',
     conditionGroup: routes.map(({ path, rsc }) => ({ conditions: [
       { type: 'method', op: 'eq', value: 'GET' },
       { type: 'path', op: 're', value: path },
@@ -69,7 +68,8 @@ const agent = (value: string) => ({ type: 'user_agent', op: 're', value });
 // Keep the exemption compact for the WAF metadata budget. It cannot
 // override a denial and is never used to authorize a request.
 const platform = 'Googl|BingP|Micros|ChatG|Claud|anthr|Perpl|meta-|Faceb|Whats|TencentT|Skyp|StatusC|Pingd|BetterS|Chrome P';
-const nonPlatform = '^(?!.*(?i:bot\\b|spider|\\b(' + platform + ')))';
+// A task name containing a platform substring must never look verified.
+const nonPlatform = '^(?i:CubeRoot/|(?!.*(bot\\b|spider|\\b(' + platform + '))))';
 // Match individual product tokens. A second, unapproved crawler in the
 // same UA must still be denied. Ignore contact URLs such as openai.com/bot.
 // The two multi-word Sogou products end in a standalone "spider".
@@ -102,9 +102,11 @@ const exceptions = compactProducts(APPROVED_PRODUCTS.filter(name => generic.test
 const namedOnly = BULK_CRAWLERS.filter(name => !generic.test(name)).map(name => name.replaceAll('.', '\\.'));
 const endProduct = String.raw`(?![\w.-])`;
 // Anything without a recognized client or platform identity is rejected.
+// The precise public CubeRoot label only selects an ordinary client. Proofs
+// are checked by Proxy, never by the presence of a header in the WAF.
 // A generic crawler marker only qualifies when the second clause also
 // accepts that exact product. Keep contact URLs out of the product list.
-const clients = String.raw`Mozilla/.+(Gecko|WebKit|Chrome|Safari|Firefox|Trident)|CubeRoot\b|okhttp/|Dalvik/|AppleCoreMedia/|.*CFNetwork/`;
+const clients = String.raw`Mozilla/.+(Gecko|WebKit|Chrome|Safari|Firefox|Trident)|CubeRoot/1\.0( \([a-z0-9-]{1,48}\))?$|okhttp/|Dalvik/|AppleCoreMedia/|.*CFNetwork/`;
 const otherProducts = APPROVED_PRODUCTS.filter(name => !generic.test(name) && !/spider$/i.test(name));
 const standalone = otherProducts.filter(name => !/^(Google|BaiduSpider)/.test(name));
 for (const prefix of ['Google', 'BaiduSpider']) {

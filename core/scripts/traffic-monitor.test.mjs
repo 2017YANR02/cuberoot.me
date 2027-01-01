@@ -117,6 +117,16 @@ test("maintenance marker comes only from the server-owned log suffix", () => {
   assert.equal(parseNginxLine(maintenanceLine(503, "", "maintenance=1"), "api").maintenance, undefined);
 });
 
+test("only server-recorded automation status distinguishes independent jobs and retains rejection reasons", () => {
+  const line = maintenanceLine(429, " maintenance=0 cn_exempt=1 automation=verified crawl=shared-limit");
+  const sample = parseNginxLine(line);
+  assert.equal(sample.automation, "verified");
+  assert.equal(sample.crawl, "shared-limit");
+  assert.equal(sample.cnExempt, true);
+  assert.equal(parseNginxLine(maintenanceLine(200, " maintenance=0", "automation=verified")).automation, undefined);
+  assert.equal(parseNginxLine(maintenanceLine(200, " maintenance=0 automation=unsigned")).automation, "unsigned");
+});
+
 test("only a matching server decision explains a rejection", () => {
   const suffix = " maintenance=0 cn_exempt=1 crawl=wave";
   const sample = parseNginxLine(maintenanceLine(429, suffix));

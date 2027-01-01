@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
-import { request } from 'node:http';
+import { request, createServer as createHttpServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -31,8 +32,28 @@ const journal = join(dir, 'bans.tsv');
 writeFileSync(journal, `154.44.14.212\t${Math.floor(Date.now() / 1000) + 3600}\n198.51.100.250\t${Math.floor(Date.now() / 1000) - 1}\n`);
 // This isolated listener may run as the nginx nobody/www worker user.
 chmodSync(journal, 0o666);
+const { automationTasks, automationHeaders, verifyAutomationRead, AUTOMATION_HEADER } = await import(
+  staged ? './site-automation.ts' : '../../core/packages/shared/src/site-automation.ts');
+process.env.CUBEROOT_AUTOMATION_KEYS = JSON.stringify(Object.fromEntries(
+  automationTasks.map(task => [task, randomBytes(32).toString('hex')])));
+const verifier = createHttpServer((req, res) => {
+  const h = req.headers;
+  const result = req.url === '/_internal/verify-automation' && verifyAutomationRead(
+    h['user-agent'], h['x-read-method'], h['x-read-url'], h[AUTOMATION_HEADER]);
+  res.writeHead(result === 'verified' ? 204 : 403).end();
+});
+verifier.listen(0, '127.0.0.1');
+await once(verifier, 'listening');
+verifier.unref();
+const verifierAddress = verifier.address();
+assert(verifierAddress && typeof verifierAddress === 'object');
+writeFileSync(join(dir, 'automation-mode'), 'enforce');
 const policy = readFileSync(source, 'utf8').replaceAll('/var/lib/cuberoot-scanner/bans.tsv', journal)
+  .replace('/etc/nginx/cuberoot-automation-mode', join(dir, 'automation-mode'))
+  .replace('socket:connect("127.0.0.1", 3001)', 'socket:connect("127.0.0.1", ' + verifierAddress.port + ')')
+  .replace('ngx.var.scheme ~= "https"', 'false')
   .replace('local now = ngx.time()', 'local now = tonumber(ngx.var.http_x_test_second) or ngx.time()');
+assert(!policy.includes('socket:connect("127.0.0.1", 3001)') && policy.includes(String(verifierAddress.port)));
 const logging = readFileSync(source.replace('02-scanner-ban.conf', '00-maintenance.conf'), 'utf8')
   .split('# Preserve combined-log')[1].split('# Self-contained HTML')[0];
 const limits = readFileSync(source.replace('02-scanner-ban.conf', '01-traffic-limits.conf'), 'utf8');
@@ -92,7 +113,10 @@ http {
     location = /v1/comp/test { return 403; }
     location = /v1/alg/sets/3x3/catalog { return 304; }
     location = /v1/alg/sets/3x3/unavailable { return 503; }
-    location / { content_by_lua_block { ngx.say("mock application") } }
+    location / { content_by_lua_block {
+      if ngx.req.get_headers()["x-cuberoot-automation"] then return ngx.exit(500) end
+      ngx.say("mock application")
+    } }
   }
 }
 `);
@@ -482,7 +506,57 @@ try {
   for (const [i, ip] of ['10.157.1.1', ...controls.map(([ip]) => ip)].entries()) {
     await expectStatus('/v1/competition-info/Other' + (7 + i), ip, 429, api, origin(arrivalAt + 4 + i, mac));
   }
+  // Anonymous labels participate in cross-network accounting, including
+  // renamed tasks. A scoped signature cannot be replayed or override a ban.
+  const sourceIp = '10.212.1.4';
+  const resource = '/v1/recon/731?version=2';
+  const sign = () => automationHeaders('recon-to-timer', 'https://' + api + resource);
+  const signed = sign();
+  await expectStatus(resource, '198.51.100.201', 403, api, signed);
+  await expectStatus(resource, sourceIp, 200, api, signed);
+  await expectStatus(resource, sourceIp, 200, api, signed);
+  await expectStatus(resource + '1', sourceIp, 200, api, sign());
+  await expectStatus(resource, sourceIp, 200, api, { ...sign(), Cookie: 'visitor=1' });
+  await expectStatus(resource, sourceIp, 403, api, { 'User-Agent': 'CubeRoot/1.0 unregistered' });
+  for (let i = 0; i < 18; i++) {
+    await expectStatus('/v1/recon/' + (5900 + i), '10.' + (180+i) + '.2.5', i === 17 ? 429 : 200, api,
+      { 'User-Agent': 'CubeRoot/1.0 (job-' + i + ')', 'X-Test-Second': String(610 + 5*i) });
+  }
+  const held = '/v1/recon/5917';
+  const heldIp = '10.197.2.5';
+  const fresh = automationHeaders('recon-to-timer', 'https://' + api + held);
+  await expectStatus(held, heldIp, 200, api, { ...fresh, 'X-Test-Second': '696' });
+  await expectStatus(held, heldIp, 429, api, { ...fresh, 'X-Test-Second': '697' });
+  await expectStatus('/v1/auth/me', heldIp, 200, api, { 'User-Agent': 'CubeRoot/1.0' });
+  await expectStatus(held, heldIp, 200, api, { 'User-Agent': 'Mozilla/5.0 Firefox/130' });
+  // Run actual task labels and signed paths through both nginx and the
+  // verifier. Each synthetic address stays below the verifier's IP budget.
+  const examples: Record<string, string> = {
+    'wca-upcoming': api + '/v1/wca-proxy/api/v0/competition_index?page=1',
+    'wca-names': api + '/v1/wca-proxy/api/v0/competitions/Example',
+    'wca-stats': 'static.cuberoot.me/stats/persons_search.json.gz?wca=test',
+    'wca-check': api + '/v1/wca/grand-slam',
+    'stats-refresh': 'static.cuberoot.me/stats/all_past_comps.json',
+    'exact-puzzles': 'static.cuberoot.me/stats/scramble/exact-puzzles/222/' + 'a'.repeat(64) + '/all.csv.gz',
+    'assistant-index': 'next.cuberoot.me/assistant/pages.json',
+    'assistant-evaluation': api + '/v1/wca/historical-ranks',
+    'recon-backup': api + '/v1/recon/list',
+    'recon-test': api + '/v1/recon-ground-truth/export',
+    'recon-to-timer': api + resource,
+    'recon-reviews': api + resource,
+  };
+  for (const [i, task] of automationTasks.entries()) {
+    const target = new URL('https://' + (examples[task] ?? api + '/v1/alg/sets/3x3/oll'));
+    const headers = automationHeaders(task, target);
+    assert.ok(headers[AUTOMATION_HEADER], task);
+    await expectStatus(target.pathname + target.search, '10.211.5.' + (i+1), 200, target.host, headers);
+  }
   const traffic = readFileSync(join(dir, 'traffic.log'), 'utf8');
+  for (const task of automationTasks) {
+    assert.ok(traffic.includes('(' + task + ')" maintenance=0 cn_exempt=0 automation=verified'), task);
+  }
+  for (const status of ['verified', 'replay', 'unsigned', 'invalid']) assert.ok(traffic.includes(' automation=' + status), status);
+  assert.ok(!traffic.includes(signed[AUTOMATION_HEADER]));
   assert.match(traffic, / 403 .*SERankingBacklinksBot.* cn_exempt=1 crawl=bulk$/m);
   assert.match(traffic, / 403 .* cn_exempt=0 crawl=pool$/m);
   assert.match(traffic, / 429 .* cn_exempt=0 crawl=wave$/m);
@@ -577,6 +651,7 @@ try {
   assert(!/\[error\]|\[emerg\]/.test(log), log);
   console.log(JSON.stringify({ checks, result: 'passed', evidenceDirectory: dir }));
 } finally {
+  verifier.close();
   child.kill('SIGQUIT');
   await Promise.race([exited, delay(3_000).then(() => { child.kill('SIGTERM'); })]);
 }

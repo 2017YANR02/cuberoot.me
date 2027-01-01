@@ -22,7 +22,7 @@ const labels = { www: '阿里云主站', next: '阿里云直连', api: '数据�
 // Mirror the recognized user-agent families in ops/vercel-ban-relay/relay.ts.
 const allowed =
   /\b(?:Googlebot|Googlebot-Image|Googlebot-Video|Googlebot-News|Google-InspectionTool|GoogleOther|AdsBot-Google|AdsBot-Google-Mobile|AdsBot-Google-Mobile-Apps|Mediapartners-Google|Google-Read-Aloud|Google-Extended|Google-Lens|bingbot|BingPreview|adidxbot|msnbot|MicrosoftPreview|Applebot|Applebot-Extended|Amazonbot|DuckDuckBot|DuckAssistBot|PetalBot|YandexBot)\b|\b(?:GPTBot|OAI-SearchBot|OAI-AdsBot|ChatGPT-User|ClaudeBot|Claude-User|Claude-SearchBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|meta-webindexer|meta-externalagent|meta-externalfetcher|FacebookBot|facebookexternalhit|Facebot|WhatsApp)\b|\b(?:Bytespider|TikTokSpider|Baiduspider|Baiduspider-image|Baiduspider-video|Baiduspider-render|BaiduSpiderRender|BaiduSpiderGPT|Sogou web spider|Sogou inst spider|TencentTraveler|TencentBot|QQBot|AlibabaBot|AliyunBot|YisouSpider|QwenBot|QuarkSpider|DingTalkBot|WeChatBot|WeixinBot)\b|\b(?:Twitterbot|Slackbot|Slackbot-LinkExpanding|Discordbot|LinkedInBot|TelegramBot|SkypeUriPreview|UptimeRobot|StatusCake|Pingdom|BetterStack|GoogleAssociationService|Chrome Privacy Preserving Prefetch Proxy)\b/i;
-const deniedProductPattern = String.raw`(?i:^(?!Mozilla/.+(Gecko|WebKit|Chrome|Safari|Firefox|Trident)|CubeRoot\b|okhttp/|Dalvik/|AppleCoreMedia/|.*CFNetwork/|.*(^|[^\w./-])([\w.-]*((bot|spider)(-[\w-]+)?|webindexer|fetcher|-user)|Mediapartners-Google|BingPreview|MicrosoftPreview|Claude-Web|anthropic-ai|meta-externalagent|facebookexternalhit|WhatsApp|TencentTraveler|SkypeUriPreview|StatusCake|Pingdom|BetterStack|Chrome Privacy Preserving Prefetch Proxy|Google(-InspectionTool|Other|-Read-Aloud|-Extended|-Lens|AssociationService)|BaiduSpider(Render|GPT))(?![\w.-]))|(^|[^\w./-])(?!(?<=Sogou web |Sogou inst )spider\b|(?<=; )CUBOT |(?<=Bytespider; )spider-feedback@)(?!(meta-webindexer|meta-externalfetcher|Googlebot-(Image|Video|News)|AdsBot-Google(-Mobile(-Apps)?)?|Applebot-Extended|Baiduspider-(image|video|render)|Slackbot-LinkExpanding|(Google|bing|adidx|msn|Apple|Amazon|DuckDuck|DuckAssist|Petal|Yandex|GPT|OAI-Search|OAI-Ads|Claude|Claude-Search|Perplexity|Facebook|Face|Tencent|QQ|Alibaba|Aliyun|Qwen|DingTalk|WeChat|Weixin|Twitter|Slack|Discord|LinkedIn|Telegram|UptimeRo)[Bb][Oo][Tt]|(Byte|TikTok|Baidu|Yisou|Quark)spider|(ChatGPT|Claude|Perplexity)-user)(?![\w.-]))([\w.-]*(bot|spider|crawler|scraper|webindexer|archiver|fetcher|harvester|[-_](user|agent))(\d+|[-_][\w.-]+)?|HeadlessChrome|PhantomJS|Playwright|Puppeteer|Selenium|Slurp|ExaUser|Barkrowler|seranking-backlinks|AhrefsSiteAudit|FirecrawlAgent|CrawlingAgent|Webzio-Extended|MegaIndex|SEOdiver|SISTRIX|webdatacommons)(?![\w.-]))`;
+const deniedProductPattern = String.raw`(?i:^(?!Mozilla/.+(Gecko|WebKit|Chrome|Safari|Firefox|Trident)|CubeRoot/1\.0( \([a-z0-9-]{1,48}\))?$|okhttp/|Dalvik/|AppleCoreMedia/|.*CFNetwork/|.*(^|[^\w./-])([\w.-]*((bot|spider)(-[\w-]+)?|webindexer|fetcher|-user)|Mediapartners-Google|BingPreview|MicrosoftPreview|Claude-Web|anthropic-ai|meta-externalagent|facebookexternalhit|WhatsApp|TencentTraveler|SkypeUriPreview|StatusCake|Pingdom|BetterStack|Chrome Privacy Preserving Prefetch Proxy|Google(-InspectionTool|Other|-Read-Aloud|-Extended|-Lens|AssociationService)|BaiduSpider(Render|GPT))(?![\w.-]))|(^|[^\w./-])(?!(?<=Sogou web |Sogou inst )spider\b|(?<=; )CUBOT |(?<=Bytespider; )spider-feedback@)(?!(meta-webindexer|meta-externalfetcher|Googlebot-(Image|Video|News)|AdsBot-Google(-Mobile(-Apps)?)?|Applebot-Extended|Baiduspider-(image|video|render)|Slackbot-LinkExpanding|(Google|bing|adidx|msn|Apple|Amazon|DuckDuck|DuckAssist|Petal|Yandex|GPT|OAI-Search|OAI-Ads|Claude|Claude-Search|Perplexity|Facebook|Face|Tencent|QQ|Alibaba|Aliyun|Qwen|DingTalk|WeChat|Weixin|Twitter|Slack|Discord|LinkedIn|Telegram|UptimeRo)[Bb][Oo][Tt]|(Byte|TikTok|Baidu|Yisou|Quark)spider|(ChatGPT|Claude|Perplexity)-user)(?![\w.-]))([\w.-]*(bot|spider|crawler|scraper|webindexer|archiver|fetcher|harvester|[-_](user|agent))(\d+|[-_][\w.-]+)?|HeadlessChrome|PhantomJS|Playwright|Puppeteer|Selenium|Slurp|ExaUser|Barkrowler|seranking-backlinks|AhrefsSiteAudit|FirecrawlAgent|CrawlingAgent|Webzio-Extended|MegaIndex|SEOdiver|SISTRIX|webdatacommons)(?![\w.-]))`;
 // Node 24 miscompiles scoped case folding on grouped suffixes such as GPT + Bot.
 // Apply the same case-insensitive flag to the entire expression explicitly.
 const blocked = new RegExp(deniedProductPattern, 'i');
@@ -34,6 +34,11 @@ const edgeFamily = deniedProductPattern.replace('Mozilla/', iconReader.slice(1) 
 const browser = /^Mozilla\/.*(?:Chrome|Safari|Firefox|Edg)\//i;
 const crawler =
   /bot\b|spider|crawler|scraper|webindexer|ChatGPT|Claude|meta-|facebookexternalhit|anthropic|Google|Bing|Perplexity/i;
+// A task name such as alg-verify-meta-pointers cannot identify a platform.
+const siteReader = /^CubeRoot\//i;
+const platformAgent = ua => !siteReader.test(ua) && allowed.test(ua);
+const skipWalk = s => s.automation === 'verified' ||
+  (!siteReader.test(s.userAgent) && (crawler.test(s.userAgent) || allowed.test(s.userAgent)));
 const detail = /^\/(?:(?:zh|en)\/)?(?:(?:wca|contests)\/(?:comp|persons)|alg|recon)\/[\w-]+(?:\/[^.]*)?$/;
 const desktop = /^Mozilla\/5\.0 \((Windows NT [\d.; Winx]+|X11; Linux x86_64)\) AppleWebKit\/[\d.]+ \(KHTML, like Gecko\) Chrome\/[\d.]+ Safari\/[\d.]+$/;
 const pool = /^39\.101\.(88|9[2-5])\./;
@@ -205,13 +210,13 @@ async function scan(host, start, end) {
       const machine = (host === 'api' && (ua === 'node' && /^\/v1\/(?:traffic-defense(?:\/walk)?|auth\/[^?]+|nav\/home-locks|competition-access\/(?:check|verify)|cubing-live\/[^/]+|shared-html\/[^/]+|scramble\/555-rs(?:\/ready)?)$/.test(p) || p === '/v1/health' && ua.startsWith('curl/'))) ||
         p.startsWith('/.well-known/');
       const icon = iconRoute.test(p) && iconAgent.test(ua);
-      const unexpected = !machine && blocked.test(icon ? 'CubeRoot/1.0 ' + ua : ua);
+      const unexpected = !machine && blocked.test(icon ? 'Mozilla/5.0 WebKit ' + ua : ua);
       const data = dataKey(p, s.path);
       const contestPage = /^\/(?:(?:zh|en)\/)?contests\/?$/.test(p);
       const page = (detail.test(p) || contestPage) && !/[?&]_rsc(?:=|&|$)/.test(s.path);
       if (
         (status === 429 || status === 403) &&
-        allowed.test(ua) && !unexpected && s.crawl !== 'bulk' &&
+        platformAgent(ua) && !unexpected && s.crawl !== 'bulk' &&
         (data || contestPage || detail.test(p) || core.test(p) || isPageCandidate({ ...s, status: 200 }))
       )
         g.platform429++;
@@ -223,7 +228,7 @@ async function scan(host, start, end) {
           else if (detail.test(p) || p === '/api/default/cuberoot' || /^\/(api\/comp\/(?!access\/?$)|v1\/(wca|contests|competition-info|cubing-live(-stream)?|recon|alg|comp)(\/|$))/.test(p)) g.poolOther++;
         }
       }
-      if (unexpected || crawler.test(ua) || allowed.test(ua)) continue;
+      if (unexpected || skipWalk(s)) continue;
       const monitored = data || (host === 'api'
         ? /^\/v1\/(?:timer|nav|alg|wca)(?:\/|$)/.test(p)
         : !p.startsWith('/api/') && (core.test(p) || contestPage || detail.test(p) || isPageCandidate({ ...s, status: 200 })));
@@ -426,6 +431,13 @@ if (args.includes('--test')) {
     assert.equal(validProtection({ firewallEnabled: true, rules: unscoped }), false);
   }
   assert.ok(blocked.test('AwarioBot/1.0') && !blocked.test('Googlebot/2.1') && !blocked.test('GPTBot/1.0'));
+  assert.ok(skipWalk({userAgent: 'meta-externalagent/1.1'}));
+  for (const task of ['alg-verify-meta-pointers', 'alg-fix-1lll-meta-assignment', 'meta-externalagent']) {
+    const userAgent = 'CubeRoot/1.0 (' + task + ')';
+    assert.ok(!platformAgent(userAgent));
+    assert.ok(!skipWalk({userAgent, automation: 'unsigned'}));
+    assert.ok(skipWalk({userAgent, automation: 'verified'}));
+  }
   const stale = structuredClone(rules);
   stale.find(r => r.name === 'Crawl guard - detail read ceiling').conditionGroup[0].conditions
     .find(c => c.type === 'path').value = '^/wca/';

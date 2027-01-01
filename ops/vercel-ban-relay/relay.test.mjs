@@ -1,3 +1,4 @@
+import { automationTasks, automationAgent } from '../../core/packages/shared/src/site-automation.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publicBrowserRule } from './traffic-defense.ts';
@@ -40,6 +41,11 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
  const [bulk, other, documents, reads, detail] = DISTRIBUTED_RULES;
  const agentMatches = (rule, ua) => rule.conditionGroup.some(g => g.conditions.some(c => c.type === 'user_agent') && g.conditions
    .filter(c => c.type === 'user_agent').every(c => new RegExp(c.value).test(ua) !== Boolean(c.neg)));
+ for (const task of automationTasks) {
+   const label = automationAgent(task);
+   assert.equal(agentMatches(bulk, label), false, task);
+   for (const rule of [documents, reads]) assert.ok(agentMatches(rule, label), task);
+ }
  for (const name of BULK_CRAWLERS) {
    assert.ok(agentMatches(bulk, name + '/1.0'), name);
    assert.ok(agentMatches(bulk, name.toLowerCase()), name);

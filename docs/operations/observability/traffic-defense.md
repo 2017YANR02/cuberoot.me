@@ -4,7 +4,7 @@
 
 2026-12 的 WCA 发布校验使用了 Node 默认的 `User-Agent: node`，在静态站入口触发 `crawl=bulk` 并收到 403。选手搜索索引和后续统计快照都需要从公网读回文件。新增脚本、修改防爬规则或排查 403 时，按下列约定处理。
 
-- 服务端主动读取本站公开数据时，网页端复用 `core/packages/client/lib/api-base.ts` 的 `SITE_READER_HEADERS`，API 端复用 `core/apps/api/src/utils/site_reader.ts` 的同名常量。独立任务使用 `User-Agent: CubeRoot/1.0 (任务名)`，名称用固定的小写英文和短横线。例如 `wca-stats` 校验统计发布，`dev-preview` 负责开发预览，`remote-access` 负责远程连接。不要把凭据、账号、设备名或用户输入放入标识。
+- 独立的定时同步、批量读取、发布校验和离线构建复用下方的签名入口。普通服务端页面渲染和单次公开读取，网页端复用 `core/packages/client/lib/api-base.ts` 的 `SITE_READER_HEADERS`，API 端复用 `core/apps/api/src/utils/site_reader.ts` 的同名常量。开发预览、远程连接等使用各自的业务凭据，保留 `User-Agent: CubeRoot/1.0 (任务名)`。任务名用 1 到 48 个小写英文字母、数字或短横线。不要放入凭据、账号、设备名或用户输入。
 - 此标识公开且可伪造，只用于识别调用方和查日志。不得仅凭标识授予权限、豁免限流或跳过验证码。涉及账号、后台和服务间操作，照常校验会话、令牌或签名。登录、注册、验证码使用各自的频率限制，不能因为浏览公开资料触发限制就连带封锁这些入口。
 - 浏览器自己发出的请求保留浏览器标识。代转访客的比赛验证或恢复会话等与浏览器绑定的请求，保留绑定时的原始标识。不要把外部请求统一改写成自有程序，也不要整体放行 `node`、`curl`、服务器 IP 或整个 API。
 - localhost 开发代理不能直接套用线上 `competitionOnlyUntil`。本地 `/v1/competition-access/check` 会先签发回环凭证，再由比赛代理把凭证转发到 API。新增服务端标识时，必须保留这条本地验证流程，并覆盖无凭证、验证后重试和线上保护状态三种情况。
@@ -19,6 +19,22 @@ CI 在主分支推送和拉取请求中使用[自有请求检查器](../../../sc
 更换执行机器或更新后台任务时，在对应机器用 `launchctl print` 核对启动项实际加载的入口和最后退出码。开发预览可能从独立目录加载，远程连接使用[单独打包的脚本](../remote-access-enrollment.md)，轨迹影片使用[固定版本的节点副本](../../../core/jobs/trail-film/README.md)。按各自安装规则更新，保留原有授权与停用状态。至少核对一次后续请求的路径、标识和状态码。
 
 修改规则时在本地同时验证正常浏览、自有任务和未授权采集。阿里云入口运行 `node ops/nginx/scanner-ban.integration.ts`（需要带 Lua 的 Nginx），Vercel 运行 `node --test ops/vercel-ban-relay/relay.test.mjs`。两端都要覆盖混入未获准机器人名称的请求。入口放行后还需由业务服务核验身份。统计校验的离线检查见 [WCA 发布说明](../../../scripts/wca-data/README.md)。
+
+### 独立任务的读取签名
+
+[共享模块](../../../core/packages/shared/src/site-automation.ts)统一登记任务和允许读取的地址。新增任务先限定所需的 HTTPS 主机和路径，再通过 `automationFetch` 调用。每次重试都重新调用，不缓存签名，不跨重定向转发。WCA 独立发布脚本在服务器上直接使用随包复制的同一份源码。两个入口和告警都优先识别 `CubeRoot/`，任务名里出现 `meta-` 等词也不能获得平台待遇。
+
+```ts
+import { automationFetch } from '@cuberoot/shared/site-automation';
+const response = await automationFetch('recon-backup', 'https://api.cuberoot.me/v1/recon/list');
+```
+
+只签独立的 GET 或 HEAD。禁止为访客传入的任意路径代签，禁止对带登录态、验证码、管理操作或写入请求使用该入口。WCA 代理仍要单独核对自己的凭据。只在受控服务端或构建进程注入密钥，不打包进网页、客户端或发布数据。临时探活和模拟访客的浏览器无需密钥。
+
+- 运行时变量 `CUBEROOT_AUTOMATION_KEYS` 是按任务名索引的 JSON 对象。每项使用独立的 32 字节随机密钥，编码为 64 位小写十六进制。每个任务只提供自己的项，验签端只配本站对应任务。不要复用会话、管理或比赛验证密钥。比赛更新与复盘备份分别从 Actions 的 `WCA_UPCOMING_AUTOMATION_KEYS` 和 `RECON_BACKUP_AUTOMATION_KEYS` 注入，WCA 发布校验可从服务器受限的 `/etc/cuberoot-wca-reader.env` 读取。
+- 每次请求的 `X-CubeRoot-Automation` 包含版本、时间、随机数和 HMAC-SHA256 签名，绑定任务标识、方法、主机、路径与查询串。有效期 60 秒，最多允许快 5 秒。入口清除签名，日志只记录判定。阿里云 Nginx 经过本机 API 验签，同一台主机的工作进程共享去重记录。Vercel 代理只在当前实例内去重，不保证跨实例或跨区域防重放。
+- 默认观察。先核对实际任务副本、时间、访问路径、状态码及 Nginx 的 `automation=verified` 和 Vercel 代理日志。对未签名、无效或验签超时的请求保留普通访问限制。日志统计仍包含已验签任务的请求量、字节和报错。现场核对无误后才分别切换，阿里云读取 `/etc/nginx/cuberoot-automation-mode` 首行的 `enforce` 并重载，Vercel 通过 `CUBEROOT_AUTOMATION_MODE=enforce` 随部署生效。改为 `observe` 并重新加载对应服务可撤销分组调整。
+- 启用后，只有标识和签名均通过的读取才能与普通访客的分布式遍历分开计数。阿里云每任务每分钟最多分开计算 240 次相关读取，超出后回到普通防护。Vercel 防火墙先于代理执行，原有来源封禁、频率限制和业务鉴权继续生效。无签名的访客不需要为此额外验证。
 
 ## Cloudflare Turnstile 人机验证
 
