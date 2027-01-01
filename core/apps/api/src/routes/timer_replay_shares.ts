@@ -34,6 +34,8 @@ timerReplaySharesRoutes.post('/timer/replay-shares', shareBodyLimit, async (c) =
   }
   const decoded = decodeTimerSolve(body.solve, body.solve.event);
   if (!decoded) return c.json({ error: 'Invalid solve' }, 400);
+  // Older clients send the entire local solve, including its private note.
+  delete decoded.comment;
   const solve = JSON.stringify(decoded);
   const byteSize = Buffer.byteLength(solve, 'utf8');
   if (byteSize > MAX_SOLVE_BYTES) return c.json({ error: 'Replay payload too large' }, 413);
@@ -59,7 +61,11 @@ timerReplaySharesRoutes.get('/timer/replay-shares/:id', async (c) => {
   const rows = await query<{ solve: string }>('SELECT solve FROM timer_replay_shares WHERE id = ?', [id]);
   if (!rows.length) return c.json({ error: 'Not found' }, 404);
   c.header('Cache-Control', 'public, max-age=300, s-maxage=3600');
-  try { return c.json({ solve: JSON.parse(rows[0].solve) }); } catch { return c.json({ error: 'Not found' }, 404); }
+  try {
+    const solve = JSON.parse(rows[0].solve);
+    delete solve.comment; // Existing links may predate the write-side filter.
+    return c.json({ solve });
+  } catch { return c.json({ error: 'Not found' }, 404); }
 });
 
 // Video IDs have a separate namespace. A zero byte size reserves the ID;

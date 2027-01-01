@@ -16,7 +16,7 @@ export async function createTimerReplayShare(solve: Solve, token: string | null 
   if (!token) return null;
   const response = await transport.fetcher(transport.apiUrl('/v1/timer/replay-shares'), {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ solve }),
+    body: JSON.stringify({ solve: { ...solve, comment: undefined } }),
   });
   if (!response.ok) throw new Error(`Replay share failed: HTTP ${response.status}`);
   const data = await response.json() as { id?: unknown };

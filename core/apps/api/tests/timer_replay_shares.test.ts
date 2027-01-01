@@ -19,6 +19,12 @@ it('rejects malformed replay data before inserting and stores only decodable fie
     expect((await send(body)).status).toBe(400);
   }
   expect(query).not.toHaveBeenCalled();
-  expect((await send({ solve: { ...valid, extra: 'ignored' } })).status).toBe(200);
+  expect((await send({ solve: { ...valid, extra: 'ignored', comment: 'local note' } })).status).toBe(200);
   expect(JSON.parse(query.mock.calls[0][1][2])).toEqual(valid);
+});
+
+it('omits local notes from older replay links', async () => {
+  query.mockResolvedValueOnce([{ solve: JSON.stringify({ ...valid, comment: 'local note' }) }]);
+  const response = await timerReplaySharesRoutes.request('/timer/replay-shares/abcdefgh');
+  expect(await response.json()).toEqual({ solve: valid });
 });

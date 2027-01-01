@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TimerReplayImportModal, TimerImportSettings } from '@cuberoot/timer-ui';
 import { encodeReplayPayload } from '@cuberoot/shared/timer/replay-encode';
-import { readTimerReplay } from '@cuberoot/shared/timer/replay-client';
+import { createTimerReplayShare, readTimerReplay } from '@cuberoot/shared/timer/replay-client';
 import { createTimerDatabase, type Solve } from '@cuberoot/shared/timer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -12,6 +12,13 @@ let root: Root | undefined;
 afterEach(async () => { await act(async () => root?.unmount()); document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const solve: Solve = { id: 'source', event: '333', timeMs: 1000, penalty: 'ok', scramble: 'R', ts: 1, moves: [{m: "R'", ts: 20}] };
 const transport = { apiUrl: (path: string) => 'https://api.test' + path, fetcher: vi.fn<typeof fetch>() };
+it('keeps the note on the local solve and out of the replay upload', async () => {
+  const local = { ...solve, comment: 'local note' };
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: 'abcdefgh' }));
+  await createTimerReplayShare(local, 'test', { ...transport, fetcher });
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({ solve });
+  expect(local.comment).toBe('local note');
+});
 it('opens tokens without network and only fetches a short-link locator from the configured API', async () => {
   expect((await readTimerReplay(encodeReplayPayload(solve), [], transport))?.moves).toEqual([{ m: "R'", ts: 0 }]);
   expect(transport.fetcher).not.toHaveBeenCalled();
