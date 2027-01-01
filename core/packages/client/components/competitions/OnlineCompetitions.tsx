@@ -446,8 +446,8 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds,
               <div className="competition-filter-project">
                 <span>{t('项目', 'Event')}</span>
                 <PuzzlePicker isZh={lang === 'zh'} selectedEvent={eventFilter ?? ''} wcaEvents={timedCompetitionEvents} availableEvents={timedCompetitionEvents}
-                  leadingGroups={[{ id: 'all', label: '', items: [{ id: '', label: t('全部项目', 'All events') }] }]}
-                  placeholderLabel={t('全部项目', 'All events')} triggerVariant="pill" showTriggerLabel showArrow
+                  leadingGroups={[{ id: 'all', label: '', items: [{ id: '', label: t('全项目', 'All events') }] }]}
+                  placeholderLabel={t('全项目', 'All events')} triggerVariant="pill" showTriggerLabel showArrow
                   onSelect={value => { void setFilters({ event: competitionListQuery.event.parse(value) }); }} />
               </div>
               <label>{t('参赛设备', 'Competition equipment')}

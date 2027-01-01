@@ -175,7 +175,7 @@ function FunStatsInner() {
                 isZh={isZh}
                 selectedEvent={event}
                 allowAll={stat.needsYear}
-                allLabel={tr({ zh: '全部项目', en: 'All events' })}
+                allLabel={tr({ zh: '全项目', en: 'All events' })}
                 onlyAvailable={stat.needsYear}
                 onSelect={event => { void setFilters({ event: event || null, page: 1, metric:null }); }}
               />

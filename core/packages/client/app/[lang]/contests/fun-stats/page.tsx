@@ -72,7 +72,7 @@ function Leaderboards() {
   const events = catalog.data?.events ?? [];
   const eventMap = new Map(events.map(event => [event.eventId, event]));
   const pickerGroups = contestPickerGroups(events.filter(e => e.participants === 2 && e.category.categoryId !== 'wca'), isZh);
-  pickerGroups.unshift({ id: 'all', label: '', items: [{ id: '', label: t('全部项目', 'All events') }] });
+  pickerGroups.unshift({ id: 'all', label: '', items: [{ id: '', label: t('全项目', 'All events') }] });
   const response = useData<{ rows: StatRow[]; hasMore: boolean }>({
     view: 'fun-stats', stat: params.stat, source: params.source, event: pairs ? params.event : undefined, offset,
   });

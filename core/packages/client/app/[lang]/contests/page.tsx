@@ -107,7 +107,7 @@ function ContestDirectory() {
   const groups = Array.from(new Set(events.map(e => e.category.categoryId)));
   const pickerEvents = detail?.events ?? (view === 'records' ? events.filter(e => e.category.categoryId === params.group) : events);
   const pickerGroups = contestPickerGroups(pickerEvents, isZh);
-  if (view !== 'rankings' && view !== 'contest') pickerGroups.unshift({ id: 'all', label: '', items: [{ id: '', label: t('全部项目', 'All events'), searchText: '' }] });
+  if (view !== 'rankings' && view !== 'contest') pickerGroups.unshift({ id: 'all', label: '', items: [{ id: '', label: t('全项目', 'All events'), searchText: '' }] });
   const regionValue = Object.entries(REGION_CODES).find(([, value]) => value === params.region)?.[0] ?? (params.region.toLowerCase() || 'world');
   const nav = [
     ['home', t('概览', 'Overview')], ['competitions', t('比赛', 'Contests')], ['rankings', t('排名', 'Rankings')],

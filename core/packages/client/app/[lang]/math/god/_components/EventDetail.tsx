@@ -81,7 +81,7 @@ export default function EventDetail({ eventId, setEvent }: {
       <nav className="god-ev-nav" aria-label={tr({ zh: '项目导航', en: 'event navigation' })}>
         <Link href="/math/god" className="god-ev-arrow">
           <ArrowLeft size={14} />
-          <span>{tr({ zh: '全部项目', en: 'All events' })}</span>
+          <span>{tr({ zh: '全项目', en: 'All events' })}</span>
         </Link>
         <PuzzlePicker selectedEvent={eventId} onSelect={setEvent} groups={[{
           id: 'events', label: tr({ zh: '项目', en: 'Events' }),

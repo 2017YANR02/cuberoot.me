@@ -110,7 +110,7 @@ export function CompetitionFeePreview({ baseFeeMinor, projects, interactive = fa
       </label> : <div className="competition-fee-line" key={row.id}>{content}</div>;
     })}
     <div className="competition-fee-line competition-fee-total" aria-live="polite">
-      <span>{interactive ? t(`已选 ${selected.length} 项`, `Events selected ${selected.length}`) : t('全部项目合计', 'Total for all events')}</span>
+      <span>{interactive ? t(`已选 ${selected.length} 项`, `Events selected ${selected.length}`) : t('全项目合计', 'Total for all events')}</span>
       <strong>{total === 0 ? t('免费', 'Free') : display(total)}</strong>
     </div>
   </section>;

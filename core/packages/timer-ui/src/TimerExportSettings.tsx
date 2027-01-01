@@ -14,8 +14,8 @@ export function TimerExportSettings({ onExport, disabled, localize: tr }: {
   const labelId = useId();
   const titles = [
     { zh: '完整备份全部成绩，可重新导入 CubeRoot', en: 'Back up all solves for later re-import into CubeRoot' },
-    { zh: '导出当前分组的全部项目为 csTimer JSON', en: 'Export all events in the current session as csTimer JSON' },
-    { zh: '导出当前分组的全部项目，每条成绩一行', en: 'Export all events in the current session, one row per solve' },
+    { zh: '将当前分组的全项目成绩导出为 csTimer JSON', en: 'Export all events in the current session as csTimer JSON' },
+    { zh: '导出当前分组的全项目成绩，每条成绩一行', en: 'Export all events in the current session, one row per solve' },
     { zh: '导出当前项目为 Speedstacks 文本', en: 'Export the current event as Speedstacks text' },
   ];
   return <div className="settings-row settings-export-row">

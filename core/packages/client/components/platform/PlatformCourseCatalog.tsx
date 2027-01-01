@@ -94,7 +94,7 @@ export function PlatformCourseToolbar({ query, puzzle, topic, price, level, sort
     id: 'puzzle', label: t('项目', 'Puzzle'), value: puzzle || '', defaultValue: '',
     presentation: orderedPuzzles.size <= 8 ? 'chips' : 'list',
     searchPlaceholder: t('搜索项目', 'Search puzzles'),
-    options: [{ value: '', label: t('全部项目', 'All puzzles') }, ...[...orderedPuzzles].map(value => ({
+    options: [{ value: '', label: t('全项目', 'All puzzles') }, ...[...orderedPuzzles].map(value => ({
       value, label: eventDisplayName(value, isZh), searchText: `${eventDisplayName(value, true)} ${eventDisplayName(value, false)} ${eventProseName(value, false)}`,
     }))],
   });

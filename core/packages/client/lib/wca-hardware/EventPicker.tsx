@@ -21,7 +21,7 @@ export default function EventPicker({ current, onChange, all = false, former = f
 }) {
   const isZh = useLang() === 'zh';
   return <WcaEventSelector presentation="menu" showTriggerLabel isZh={isZh}
-    allowAll={all} allLabel={tr({ zh: '全部项目', en: 'All events' })}
+    allowAll={all} allLabel={tr({ zh: '全项目', en: 'All events' })}
     availableEvents={former ? historyEvents : eventsAvailable}
     selectedEvent={current ?? ''}
     onSelect={id => onChange(id && historyEvents.has(id as HistoryEvent) ? id as HistoryEvent : null)}

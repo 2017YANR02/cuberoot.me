@@ -383,7 +383,7 @@ export function WcaStudentAdder({
         if (cancelled) return;
         setShowAllEvents(true);
         setError(tr({
-          zh: '无法读取参赛项目，仍可从全部项目中选择',
+          zh: '无法读取参赛项目，仍可从全项目中选择',
           en: 'Competition events could not be loaded. You can still choose from all events.',
         }));
       })
@@ -1249,7 +1249,7 @@ export function WcaNamedStudentCell({ student, teacherWcaId, directory, isZh, on
             {selectedStudent && competitionEventState === 'error' && (
               <p className="wca-teacher-dialog-error" role="status">
                 {tr({
-                  zh: '无法读取参赛项目，暂时按全部项目显示',
+                  zh: '无法读取参赛项目，暂时按全项目显示',
                   en: 'Competition events could not be loaded. Showing all events together.',
                 })}
               </p>

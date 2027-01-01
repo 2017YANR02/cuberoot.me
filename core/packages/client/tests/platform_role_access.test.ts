@@ -242,7 +242,7 @@ it('keeps course filter controls mounted while the next catalog result is loadin
     items: [{ id: 'course', title: '入门课程' }], categories, total: 1,
   });
   await render('courses');
-  const puzzleSelector = '.platform-course-toolbar button[aria-label="全部项目"]';
+  const puzzleSelector = '.platform-course-toolbar button[aria-label="全项目"]';
   await waitForCatalog(() => expect(host.querySelector(puzzleSelector)).not.toBeNull());
   const puzzle = host.querySelector(puzzleSelector);
   const filter = host.querySelector('.platform-course-toolbar .platform-filter-trigger');
@@ -568,7 +568,7 @@ it('combines real catalog facets with the masthead and applies or resets them to
   expect(host.querySelector('.platform-course-level')?.textContent).toBe('难度未标注');
   expect(host.querySelector('.platform-course-card-byline')?.textContent).not.toContain('legacy');
   await openFilters();
-  expect(host.querySelector('.platform-filter-panel')?.textContent).toContain('全部项目');
+  expect(host.querySelector('.platform-filter-panel')?.textContent).toContain('全项目');
   expect(host.querySelector('.platform-filter-panel')?.textContent).toContain('全部学习方向');
   expect(host.querySelector('.platform-filter-panel')?.textContent).toContain('全部价格');
   expect(host.querySelector('.platform-filter-panel')?.textContent).toContain('全部难度');

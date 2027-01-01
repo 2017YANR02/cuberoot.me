@@ -204,8 +204,8 @@ it('uses the compact filter trigger, searches only available projects and clears
   const available = new Set(['333', 'minx', '222', '444']);
   const props = {
     isZh: true, selectedEvent: '333', wcaEvents: available, availableEvents: available,
-    leadingGroups: [{ id: 'all', label: '', items: [{ id: '', label: '全部项目' }] }],
-    placeholderLabel: '全部项目', showTriggerLabel: true, showArrow: true, triggerVariant: 'pill' as const,
+    leadingGroups: [{ id: 'all', label: '', items: [{ id: '', label: '全项目' }] }],
+    placeholderLabel: '全项目', showTriggerLabel: true, showArrow: true, triggerVariant: 'pill' as const,
     discovery: { searchLabel: 'Search puzzles', clearLabel: 'Clear search', emptyLabel: 'No results', resultsLabel: '' },
     onSelect,
   };
@@ -216,7 +216,7 @@ it('uses the compact filter trigger, searches only available projects and clears
   act(() => trigger.click());
   expect(host.querySelector('.pp-favorite')).toBeNull();
   const rows = () => [...host.querySelectorAll<HTMLButtonElement>('.pp-search-results .pp-item')];
-  expect(rows()[0].textContent).toBe('全部项目');
+  expect(rows()[0].textContent).toBe('全项目');
   expect(rows().length).toBe(available.size + 1);
   const input = host.querySelector<HTMLInputElement>('.pp-discovery input')!;
   const search = (value: string) => act(() => {
@@ -233,7 +233,7 @@ it('uses the compact filter trigger, searches only available projects and clears
   act(() => rows()[0].click());
   expect(onSelect).toHaveBeenLastCalledWith('minx');
   act(() => trigger.click());
-  expect(rows()[0].textContent).toBe('全部项目');
+  expect(rows()[0].textContent).toBe('全项目');
   act(() => rows()[0].click());
   expect(onSelect).toHaveBeenLastCalledWith('');
 });
