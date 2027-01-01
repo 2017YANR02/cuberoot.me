@@ -184,7 +184,7 @@ it('cancels stale evidence on an event change and preserves the selected pixels 
     await vi.waitFor(() => expect(reviewMultiVideo).toHaveBeenCalledOnce());
     const [request, progress, signal] = vi.mocked(reviewMultiVideo).mock.calls[0];
     expect(request).toEqual({
-      file: movie, event: '444bf', scramble: "Rw U'", crop, transform, exclusions, ...range,
+      file: movie, event: '444bf', scramble: "Rw U'", crop, transform, autoTrimmed: false, officialSeconds: undefined, exclusions, ...range,
       sourceSize: { width: 1280, height: 720 },
     });
     workspace.setVideoEvent('fto');

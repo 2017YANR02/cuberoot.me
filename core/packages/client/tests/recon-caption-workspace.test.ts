@@ -264,7 +264,7 @@ it('previews and exports the verified cues from one review surface, and drops st
       vi.mocked(renderReconVideo).mockClear().mockResolvedValueOnce(output);
       await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Export"]')!.click());
       await act(async () => [...dialog.querySelectorAll<HTMLButtonElement>('[role="option"]')]
-        .find(item => item.textContent === 'Custom trim and crop')!.click());
+        .find(item => item.textContent === 'Trim and crop')!.click());
       const editor = document.querySelector('[aria-label="Custom export"] .recon-caption-editor')!;
       if (!includeOverlays) await act(async () => editor.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
       await act(async () => { editor.querySelector<HTMLButtonElement>('button.btn-primary')!.click(); await vi.dynamicImportSettled(); });

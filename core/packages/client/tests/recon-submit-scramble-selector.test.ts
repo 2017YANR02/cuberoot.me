@@ -7,7 +7,7 @@ const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const form = readFileSync(join(CLIENT, 'app/[lang]/recon/submit/ReconSubmitForm.tsx'), 'utf8');
 const scrambleRegion = form.slice(
   form.indexOf('{/* 三类打乱共享一个输入区'),
-  form.indexOf('{/* 同选手 + 同打乱'),
+  form.indexOf("{renderSubmitError('scramble')}"),
 );
 
 describe('recon submit scramble selector', () => {
