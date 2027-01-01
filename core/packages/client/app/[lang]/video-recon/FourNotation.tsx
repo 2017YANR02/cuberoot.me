@@ -25,14 +25,13 @@ export default function FourNotation({ view, result, workspace, solution }: {
   const imageRef = useRef<HTMLDivElement>(null);
   const { moves, officialSeconds, scramble } = result;
   const event = reviewCubeEvent(result.event) ?? '4x4';
-  const { tokens, segments, counts, caption, opening } = useMemo(() => {
+  const { tokens, segments, caption, opening } = useMemo(() => {
     const tokens = reconPlaybackTokenPositions(solution);
     const opening = tokens.length - moves.length;
     const segments = reconPlaybackSegments(solution).map(n => n - opening);
-    const counts = solution.split('\n').map(line => computeStm(line, event)).filter(Boolean);
     const caption = officialSeconds && officialSeconds > 0
       ? buildCaptionHeader(solution, officialSeconds, event) : computeStm(solution, event) + 'STM';
-    return { tokens: tokens.slice(opening), segments, counts, caption, opening };
+    return { tokens: tokens.slice(opening), segments, caption, opening };
   }, [solution, moves, officialSeconds, event]);
 
   const active = view.replayMoveIndex ?? moves.findLastIndex(m => m.start <= view.presentedTimestamp + 1e-6);
@@ -69,7 +68,7 @@ export default function FourNotation({ view, result, workspace, solution }: {
   const sourceText = [scramble, result.initialGrip, moves.map(m => m.token).join(' ')].filter(Boolean).join('\n');
   return <div className="video-recon-notation video-four-notation" data-notation-view={mode}>
     <PlaybackBar layout="wide" step={step} total={moves.length}
-      segmentEnds={segments} segmentCounts={counts} playing={view.running}
+      segmentEnds={segments} playing={view.running}
       onScrub={seek} onSkipStart={() => seek(0)} onSkipEnd={skipEnd}
       onStepBack={() => seek(Math.max(0, step - 1))} onStepForward={() => replay(step)}
       onTogglePlay={() => void workspace.togglePlayback()}

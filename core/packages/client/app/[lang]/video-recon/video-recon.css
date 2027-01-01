@@ -919,10 +919,52 @@
   width: 100%;
 }
 .video-four-sim {
+  position: relative;
   width: 100%;
   height: var(--video-stage-height, clamp(200px, 36dvh, 400px));
   min-width: 0;
 }
+.video-four-gear,
+.video-four-settings {
+  position: absolute;
+  right: 8px;
+  z-index: 2;
+  color: var(--foreground);
+  background: var(--popover);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+}
+.video-four-gear {
+  top: 8px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+}
+.video-four-settings {
+  top: 48px;
+  display: grid;
+  padding: 4px 12px;
+  font-size: 14px;
+}
+.video-four-settings > button,
+.video-four-settings .bool-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0;
+  font: inherit;
+}
+.video-four-settings > button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.video-four-gear:is(:hover, :focus-visible, [aria-expanded="true"]),
+.video-four-settings > button:is(:hover, :focus-visible) { color: var(--signal-info); }
 .video-four-playback figcaption:not([hidden]) {
   display: flex;
   align-items: baseline;

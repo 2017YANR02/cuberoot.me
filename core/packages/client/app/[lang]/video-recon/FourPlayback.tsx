@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { RotateCcw, Settings } from 'lucide-react';
+import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import { Euler, Matrix4 } from 'three';
 import BoolToggle from '@/components/BoolToggle';
 import AlgSimPlayer from '@/components/AlgPlayer/AlgSimPlayer';
@@ -38,6 +40,17 @@ export default function FourPlayback({ result, label, position, playing, readTim
   const [ready, setReady] = useState(false);
   const views = useMemo(() => viewpoints(result), [result]);
   const [following, setFollowing] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const settingsLabel = t('视角设置', 'View settings');
+  usePopoverDismiss(settingsOpen, reason => {
+    setSettingsOpen(false);
+    if (reason === 'escape') trigger.current?.focus();
+  }, panel, trigger);
+  useEffect(() => {
+    if (outside) setSettingsOpen(false);
+  }, [outside]);
   const { moves } = result;
   const cube = reviewCubeEvent(result.event) ?? '4x4';
   const setup = [result.segment?.setup ?? result.scramble, result.initialGrip].filter(Boolean).join(' ');
@@ -77,18 +90,34 @@ export default function FourPlayback({ result, label, position, playing, readTim
 
   return <figure className="video-puzzle-playback video-four-playback" aria-label={label}>
     {outside && <span className="video-recon-muted">{t('当前位置不在已识别片段内', 'Outside the reconstructed segment')}</span>}
-    <div className="video-four-sim" hidden={outside} onPointerDownCapture={() => setFollowing(false)}>
+    <div className="video-four-sim" hidden={outside} onPointerDownCapture={event => {
+      if (!trigger.current?.contains(event.target as Node) && !panel.current?.contains(event.target as Node)) setFollowing(false);
+    }}>
       {/* /sim takes the exact size via puzzleOrder even beyond the notation presets. */}
       <AlgSimPlayer ref={player} puzzle={cube === '7x7' ? '6x6' : cube} puzzleOrder={Number(cube[0])} set="" setup={setup} alg={alg}
-        controlMode="none" fillPane onReady={() => setReady(true)} />
+        controlMode="none" hideResetView fillPane onReady={() => setReady(true)} />
+      <button type="button" ref={trigger} className="video-four-gear" aria-label={settingsLabel}
+        aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}>
+        <Settings size={18} aria-hidden />
+      </button>
+      {settingsOpen && <div ref={panel} className="video-four-settings" role="group" aria-label={settingsLabel}>
+        <button type="button" onClick={() => {
+          setFollowing(false);
+          player.current?.resetView?.();
+          setSettingsOpen(false);
+          trigger.current?.focus();
+        }}>
+          <RotateCcw size={16} aria-hidden />{t('重置视角', 'Reset view')}
+        </button>
+        {!!views.length && <BoolToggle label={t('跟随视角', 'Follow orientation')} value={following} onChange={value => {
+          setFollowing(value);
+          if (!value) player.current?.resetView?.(240);
+        }} />}
+      </div>}
     </div>
     <figcaption hidden={outside}>
       <strong dir="ltr">{moves[active]?.token ?? t('起手', 'Start')}</strong>
       {moves[active]?.uncertain && <span>{t('待核对', 'Uncertain')}</span>}
-      {!!views.length && <BoolToggle label={t('跟随视角', 'Follow orientation')} value={following} onChange={value => {
-        setFollowing(value);
-        if (!value) player.current?.resetView?.(240);
-      }} />}
     </figcaption>
   </figure>;
 }
