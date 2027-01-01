@@ -7,6 +7,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        ReviewDiagnostics.shared.recover()
         PhoneWatchTimer.shared.start()
         let shortcuts = TrackpadPresenter.shortcuts
         application.shortcutItems = (application.shortcutItems ?? []).filter { item in
@@ -39,6 +40,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
+        ReviewDiagnostics.shared.retry()
         // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
     }
 

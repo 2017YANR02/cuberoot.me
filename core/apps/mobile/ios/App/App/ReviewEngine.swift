@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreML
+import MetalPerformanceShadersGraph
 import JavaScriptCore
 import os
 import CryptoKit
@@ -13,7 +14,7 @@ private struct DetectorCosts {
     var total: Double { pixels + prediction + output }
 
     func log(_ name: String) {
-        NSLog("Review detector %@: %d calls, input %.3f s, Core ML %.3f s, output %.3f s",
+        NSLog("Review detector %@: %d calls, input %.3f s, prediction %.3f s, output %.3f s",
               name, calls, pixels, prediction, output)
     }
 }
@@ -167,6 +168,28 @@ enum ReviewWeights {
     // Called only on the serial review queue. Rebuild with the installed graph on
     // every process start, reusing the persistent weights without duplicating them.
     private static var ready = Set<String>()
+    static func metalPackage(_ name: String) throws -> URL {
+        let fm = FileManager.default
+        let spec = name + ".mlpackage"
+        let target = cache.appendingPathComponent(spec)
+        if !ready.contains(spec) {
+            try prepareCache()
+            if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+            try fm.copyItem(at: root.appendingPathComponent(spec), to: target)
+            let weights = target.appendingPathComponent("Data/com.apple.CoreML/" + relative)
+            try fm.createDirectory(at: weights.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let bundled = source(name).appendingPathComponent(relative)
+            if fm.fileExists(atPath: bundled.path) {
+                // Standalone Debug builds have read-only weights in the app bundle.
+                try fm.copyItem(at: bundled, to: weights)
+            } else {
+                try fm.linkItem(at: stored(name, hash: expected(name)), to: weights)
+            }
+            ready.insert(spec)
+        }
+        return target
+    }
+
     static func model(_ name: String) throws -> URL {
         let graph = source(name)
         let fm = FileManager.default
@@ -183,20 +206,76 @@ enum ReviewWeights {
     }
 }
 
+/// The serial review worker reuses the same input and output for every frame.
+/// Finish copying a prediction to JavaScript before starting the next one.
+private struct DetectorInference {
+    let input: UnsafeMutablePointer<Float>
+    let run: () throws -> MLMultiArray
+
+    init(name: String, size: Int) throws {
+        let side = NSNumber(value: size)
+        let shape: [NSNumber] = [1, 3, side, side]
+        guard let device = MTLCreateSystemDefaultDevice() else { throw ReviewFailure("GPU unavailable") }
+        if #available(iOS 18, *) {
+            let url = try ReviewWeights.metalPackage(name)
+            guard let queue = device.makeCommandQueue(),
+                  let pixels = device.makeBuffer(length: 3 * size * size * MemoryLayout<Float>.stride, options: .storageModeShared)
+            else { throw ReviewFailure("GPU unavailable") }
+
+            // App Store SIGABRTs were in applyOptimizationPassesWithDevice. Use
+            // Metal directly, without the extra level-1 placement/optimization passes.
+            let descriptor = MPSGraphCompilationDescriptor()
+            descriptor.optimizationLevel = .level0
+            descriptor.waitForCompilationCompletion = true
+            let graph = MPSGraphExecutable(coreMLPackageAtURL: url, descriptor: descriptor)
+            let types = graph.getOutputTypes(with: MPSGraphDevice(mtlDevice: device),
+                inputTypes: [MPSGraphShapedType(shape: shape, dataType: .float32)], compilationDescriptor: descriptor)
+            let expected: [NSNumber] = name == "ReviewBBox" ? [1, 5, 8400] : [1, 16, 1344]
+            guard let types, types.count == 1, types[0].dataType == .float32, types[0].shape == expected else {
+                throw ReviewFailure("Detector output")
+            }
+            let count = expected[1].intValue * expected[2].intValue
+            guard let values = device.makeBuffer(length: count * MemoryLayout<Float>.stride, options: .storageModeShared)
+            else { throw ReviewFailure("GPU unavailable") }
+            let feed = MPSGraphTensorData(pixels, shape: shape, dataType: .float32)
+            let result = MPSGraphTensorData(values, shape: expected, dataType: .float32)
+            let output = try MLMultiArray(dataPointer: values.contents(), shape: expected, dataType: .float32,
+                strides: [NSNumber(value: count), expected[2], 1], deallocator: { _ in _ = values })
+            input = pixels.contents().assumingMemoryBound(to: Float.self)
+            run = {
+                let buffer = MPSCommandBuffer(from: queue)
+                graph.encode(to: buffer, inputs: [feed], results: [result], executionDescriptor: nil)
+                buffer.commit()
+                buffer.waitUntilCompleted()
+                guard buffer.status == .completed else { throw ReviewFailure("GPU execution") }
+                return output
+            }
+        } else {
+            // Importing a Core ML package directly into MPSGraph requires iOS 18.
+            let configuration = MLModelConfiguration()
+            configuration.computeUnits = .cpuAndGPU
+            let model = try MLModel(contentsOf: ReviewWeights.model(name), configuration: configuration)
+            let pixels = try MLMultiArray(shape: shape, dataType: .float32)
+            let features = try MLDictionaryFeatureProvider(dictionary: ["images": MLFeatureValue(multiArray: pixels)])
+            input = pixels.dataPointer.assumingMemoryBound(to: Float.self)
+            run = {
+                let prediction = try model.prediction(from: features)
+                guard let array = prediction.featureValue(for: "output0")?.multiArrayValue else { throw ReviewFailure("Detector output") }
+                return array
+            }
+        }
+    }
+}
+
 private final class DetectorModel {
     #if DEBUG
     var costs = DetectorCosts()
     #endif
-    let model: MLModel
-    let input: MLMultiArray
-    let features: MLFeatureProvider
+    private let inference: DetectorInference
     let size: Int
     init(_ name: String, size: Int) throws {
-        let url = try ReviewWeights.model(name)
         self.size = size
-        model = try MLModel(contentsOf: url, configuration: MLModelConfiguration())
-        input = try MLMultiArray(shape: [1, 3, NSNumber(value: size), NSNumber(value: size)], dataType: .float32)
-        features = try MLDictionaryFeatureProvider(dictionary: ["images": MLFeatureValue(multiArray: input)])
+        inference = try DetectorInference(name: name, size: size)
     }
     func predict(_ frame: CVPixelBuffer, _ transform: CGAffineTransform, _ crop: JSValue, origin: CGPoint, in js: JSContext) throws -> JSValue {
         func n(_ key: String) -> Int32 { crop.forProperty(key).toInt32() }
@@ -208,13 +287,13 @@ private final class DetectorModel {
             Int32(CVPixelBufferGetWidth(frame)), Int32(CVPixelBufferGetHeight(frame)), Int32(CVPixelBufferGetBytesPerRow(frame)),
             Int32(transform.a.rounded()), Int32(transform.b.rounded()), Int32(transform.c.rounded()), Int32(transform.d.rounded()),
             Int32(origin.x) + n("cropX"), Int32(origin.y) + n("cropY"), n("cropWidth"), n("cropHeight"), n("resizedWidth"), n("resizedHeight"), n("padX"), n("padY"),
-            Int32(size), size == 256, input.dataPointer.assumingMemoryBound(to: Float.self))
+            Int32(size), size == 256, inference.input)
         CVPixelBufferUnlockBaseAddress(frame, .readOnly)
         guard valid else { throw ReviewFailure("Detector input") }
         #if DEBUG
         let inputReady = CACurrentMediaTime()
         #endif
-        let prediction = try model.prediction(from: features)
+        let array = try inference.run()
         #if DEBUG
         let predicted = CACurrentMediaTime()
         defer {
@@ -224,8 +303,7 @@ private final class DetectorModel {
             costs.output += CACurrentMediaTime() - predicted
         }
         #endif
-        guard let array = prediction.featureValue(for: "output0")?.multiArrayValue,
-              array.shape.count == 3, array.dataType == .float32,
+        guard array.shape.count == 3, array.dataType == .float32,
               let dest = JSObjectMakeTypedArray(js.jsGlobalContextRef, kJSTypedArrayTypeFloat32Array, array.count, nil),
               let bytes = JSObjectGetTypedArrayBytesPtr(js.jsGlobalContextRef, dest, nil) else { throw ReviewFailure("Detector output") }
         let rows = array.shape[1].intValue, cols = array.shape[2].intValue
@@ -385,8 +463,13 @@ final class ReviewEngine {
     }
 
     func run(url: URL, start: Double, end: Double, scramble: String, language: String,
-             region: CGRect? = nil, userTransform: ReviewImageTransform = .identity, captured: CapturedReviewFits? = nil, presentation: (([String: Any]) -> Void)? = nil,
+             region: CGRect? = nil, userTransform: ReviewImageTransform = .identity, captured: CapturedReviewFits? = nil, attempt: UUID? = nil,
+             presentation: (([String: Any]) -> Void)? = nil,
              progress: @escaping (Double) -> Void) throws -> String {
+        func checkpoint(_ stage: ReviewDiagnostics.Stage) {
+            if let attempt { ReviewDiagnostics.shared.checkpoint(attempt, stage) }
+        }
+        checkpoint(.setup)
         replayAvailable = false
         let replayURL = Self.replayURL(url)
         try? FileManager.default.removeItem(at: replayURL)
@@ -518,12 +601,15 @@ final class ReviewEngine {
         var modelLoadTime = 0.0
         #endif
         var lastTick = -1
+        var startedInference = false
         var acceptingFrames = true
         for window in windows {
             #if DEBUG
             let loading = CACurrentMediaTime()
             #endif
+            if !startedInference { checkpoint(.models) }
             try prepareModels()
+            if !startedInference { checkpoint(.decoder) }
             #if DEBUG
             modelLoadTime += CACurrentMediaTime() - loading
             #endif
@@ -570,6 +656,10 @@ final class ReviewEngine {
                     #if DEBUG
                     let detecting = CACurrentMediaTime()
                     #endif
+                    if !startedInference {
+                        checkpoint(.inference)
+                        startedInference = true
+                    }
                     let value = api.invokeMethod("frame", withArguments: [Int(bounds.width), Int(bounds.height), tick])
                     if let exception { throw ReviewFailure(exception) }
                     guard let frame = value?.toString() else { throw ReviewFailure("Frame observations") }
@@ -599,6 +689,7 @@ final class ReviewEngine {
               detected - ready - modelLoadTime - decodeTime - runtimeTime - fitSubmitTime, ProcessInfo.processInfo.thermalState.rawValue)
         #endif
         // A recording can reuse every fitted frame and skip the decoder callbacks.
+        checkpoint(.search)
         progress(0.60)
         discardModels()
         closed = true
@@ -613,6 +704,7 @@ final class ReviewEngine {
         defer { review_free(result) }
         guard active else { throw CancellationError() }
         let solved = ProcessInfo.processInfo.systemUptime
+        checkpoint(.notation)
         progress(0.94)
         #if DEBUG
         var lastMark = solved

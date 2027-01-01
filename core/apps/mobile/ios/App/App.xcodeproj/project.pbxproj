@@ -25,6 +25,7 @@
 		282CBD812FE993A70072D4E8 /* ReviewCameraFormatPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 282CBD822FE993A70072D4E8 /* ReviewCameraFormatPanel.swift */; };
 		28ACFD812FE993A70072D4E8 /* ReviewCameraFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28ACFD822FE993A70072D4E8 /* ReviewCameraFocus.swift */; };
 		E8ADCB812FE993A70072D4E8 /* ReviewEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8ADCB822FE993A70072D4E8 /* ReviewEngine.swift */; };
+		9F51CB812FE993A70072D4E8 /* ReviewDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F51CB822FE993A70072D4E8 /* ReviewDiagnostics.swift */; };
 		71B2B6862FE993A70072D4E8 /* TimerManualEntryPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71B2B6872FE993A70072D4E8 /* TimerManualEntryPlugin.swift */; };
 		A99200000000000000000001 /* SmartCubePickerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99200000000000000000002 /* SmartCubePickerPlugin.swift */; };
 		A99300000000000000000001 /* TimerMenuPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99300000000000000000002 /* TimerMenuPlugin.swift */; };
@@ -94,6 +95,7 @@ A77C00000000000000000080 = {isa = PBXBuildFile; fileRef = A77C000000000000000000
 		282CBD822FE993A70072D4E8 /* ReviewCameraFormatPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewCameraFormatPanel.swift; sourceTree = "<group>"; };
 		28ACFD822FE993A70072D4E8 /* ReviewCameraFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewCameraFocus.swift; sourceTree = "<group>"; };
 		E8ADCB822FE993A70072D4E8 /* ReviewEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewEngine.swift; sourceTree = "<group>"; };
+		9F51CB822FE993A70072D4E8 /* ReviewDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewDiagnostics.swift; sourceTree = "<group>"; };
 		E8ADCB842FE993A70072D4E8 /* ReviewPose.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = ReviewPose.mlpackage; sourceTree = "<group>"; };
 		71B2B6872FE993A70072D4E8 /* TimerManualEntryPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerManualEntryPlugin.swift; sourceTree = "<group>"; };
 		A99200000000000000000002 /* SmartCubePickerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartCubePickerPlugin.swift; sourceTree = "<group>"; };
@@ -200,6 +202,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 				EB0020000000000000000020,
 				EB0020000000000000000030,
 				E8ADCB822FE993A70072D4E8 /* ReviewEngine.swift */,
+				9F51CB822FE993A70072D4E8 /* ReviewDiagnostics.swift */,
 				E8ADCB842FE993A70072D4E8 /* ReviewPose.mlpackage */,
 				71B2B6872FE993A70072D4E8 /* TimerManualEntryPlugin.swift */,
                 A24900000000000000000002 /* RecordPushPlugin.swift */,
@@ -351,6 +354,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 				28ACFD812FE993A70072D4E8 /* ReviewCameraFocus.swift in Sources */,
 				EB0020000000000000000001,
 				E8ADCB812FE993A70072D4E8 /* ReviewEngine.swift in Sources */,
+				9F51CB812FE993A70072D4E8 /* ReviewDiagnostics.swift in Sources */,
 				71B2B6862FE993A70072D4E8 /* TimerManualEntryPlugin.swift in Sources */,
                 A24900000000000000000001 /* RecordPushPlugin.swift in Sources */,
 			);

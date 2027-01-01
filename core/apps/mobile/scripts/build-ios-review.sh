@@ -73,6 +73,12 @@ mkdir -p "$models"
 for name in ReviewPose ReviewBBox; do
   package="$SRCROOT/App/$name.mlpackage"
   xcrun coremlcompiler compile "$package" "$models"
+  # iOS 18+ imports the signed ML Program directly into Metal. Keep only
+  # its manifest and graph here. Both backends share the same pinned weights.
+  spec="$models/$name.mlpackage"
+  mkdir -p "$spec/Data/com.apple.CoreML"
+  cp "$package/Manifest.json" "$spec/Manifest.json"
+  cp "$package/Data/com.apple.CoreML/model.mlmodel" "$spec/Data/com.apple.CoreML/model.mlmodel"
   graph="$models/$name.mlmodelc"
   weights="$graph/weights/weight.bin"
   cmp "$weights" "$package/Data/com.apple.CoreML/weights/weight.bin"

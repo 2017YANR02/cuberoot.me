@@ -18,6 +18,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         let file: URL
         let duration: Double
         let fps: Double
+        let camera: Bool
         var capture: CapturedReviewFits? = nil
         var prepared: ReviewEngine? = nil
     }
@@ -393,7 +394,8 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             guard duration.isFinite, duration > 0, let track = asset.tracks(withMediaType: .video).first else { throw CocoaError(.fileReadCorruptFile) }
             let size = track.naturalSize.applying(track.preferredTransform)
             let fps = Double(track.nominalFrameRate)
-            let clip = Clip(session: session, file: file, duration: duration, fps: fps > 0 && fps.isFinite ? fps : 30)
+            let clip = Clip(session: session, file: file, duration: duration, fps: fps > 0 && fps.isFinite ? fps : 30,
+                            camera: call.getString("source") == "camera")
             let poster: String?
             if call.getString("source") == "camera" {
                 let generator = AVAssetImageGenerator(asset: asset)
@@ -487,14 +489,30 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
     }
     @objc func reconstruct(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            guard let (id, clip) = self.clip(for: call) else { return }
-            guard self.jobs[id] == nil, let start = call.getDouble("start"), let end = call.getDouble("end"),
-                  start >= 0, end > start, end <= clip.duration + 0.000001 else { call.reject("Invalid review range"); return }
+            let log = ReviewDiagnostics.shared
+            let attempt = UUID()
+            guard let (id, clip) = self.clip(for: call) else {
+                log.begin(attempt)
+                log.reject(attempt, .expired)
+                return
+            }
+            let opening = call.getString("scramble") ?? ""
+            let start = call.getDouble("start") ?? .nan, end = call.getDouble("end") ?? .nan
+            log.begin(attempt, seconds: end - start, fps: clip.fps, hasScramble: !opening.isEmpty, camera: clip.camera)
+            guard self.jobs[id] == nil else {
+                log.reject(attempt, .busy)
+                call.reject("Review busy"); return
+            }
+            guard start >= 0, end > start, end <= clip.duration + 0.000001 else {
+                log.reject(attempt, .invalidRange)
+                call.reject("Invalid review range"); return
+            }
             var region: CGRect?
             if let crop = call.getObject("crop") {
                 guard let x = crop["x"] as? Double, let y = crop["y"] as? Double,
                       let w = crop["width"] as? Double, let h = crop["height"] as? Double,
                       x >= 0, y >= 0, w > 0, h > 0, x + w <= 1.000001, y + h <= 1.000001 else {
+                    log.reject(attempt, .invalidCrop)
                     call.reject("Invalid crop"); return
                 }
                 region = CGRect(x: x, y: y, width: w, height: h)
@@ -503,6 +521,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             if let transform = call.getObject("transform") {
                 let rotation = (transform["rotation"] as? NSNumber)?.intValue ?? 0
                 guard [0, 90, 180, 270].contains(rotation) else {
+                    log.reject(attempt, .invalidTransform)
                     call.reject("Invalid transform"); return
                 }
                 userTransform = ReviewImageTransform(
@@ -514,19 +533,24 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             let job = clip.prepared ?? ReviewEngine()
             self.clips[id]?.prepared = nil
             self.jobs[id] = job
-            let opening = call.getString("scramble") ?? ""
             let language = call.getString("language") ?? "en"
             self.work.async {
                 var presentation = [String: Any]()
                 let result = autoreleasepool { Result { try job.run(url: clip.file, start: start, end: end,
-                    scramble: opening, language: language, region: region, userTransform: userTransform, captured: clip.capture, presentation: { presentation = $0 }) { progress in
+                    scramble: opening, language: language, region: region, userTransform: userTransform, captured: clip.capture, attempt: attempt, presentation: { presentation = $0 }) { progress in
                     DispatchQueue.main.async {
                         if self.jobs[id] === job { self.notifyListeners("progress", data: ["id": id, "value": progress]) }
                     }
                 } } }
+                switch result {
+                case .failure(let error):
+                    log.failed(attempt, error: error, diagnostic: presentation["diagnostic"] as? [String: Any])
+                case .success: log.checkpoint(attempt, .delivery)
+                }
                 DispatchQueue.main.async {
                     self.jobs[id] = nil
                     if self.clips[id] == nil {
+                        if case .success = result { log.reject(attempt, .cancelled) }
                         try? FileManager.default.removeItem(at: clip.file)
                         try? FileManager.default.removeItem(at: ReviewEngine.replayURL(clip.file))
                         call.reject("Cancelled"); return
@@ -538,7 +562,10 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                         presentation["diagnostic"] = ["replayAvailable": true]
                     }
                     switch result {
-                    case .success(let text): presentation["text"] = text; call.resolve(presentation)
+                    case .success(let text):
+                        presentation["text"] = text
+                        call.resolve(presentation)
+                        log.succeeded(attempt)
                     case .failure(let error):
                         let code = (error as? ReviewLimit)?.rawValue ?? error.localizedDescription
                         // CAPPluginCallError wraps this dictionary in error.data, as Android does.
