@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * From core/, print the web framing, check the saved company
+ * From core/ with Node 24, print the web framing, check the saved company
  * scene, or take a few 16:9 stills. No screen capture or scene save is used.
  *
- * pnpm exec tsx ../design/space/scripts/x5_walkthrough.mts --plan --times 0,22.313,47.56
- * pnpm exec tsx ../design/space/scripts/x5_walkthrough.mts --check
- * pnpm exec tsx ../design/space/scripts/x5_walkthrough.mts --times 0,22.313,47.56 --width 640 --samples 4
+ * node ../design/space/scripts/x5_walkthrough.mts --plan --times 0,22.313,47.56
+ * node ../design/space/scripts/x5_walkthrough.mts --check
+ * node ../design/space/scripts/x5_walkthrough.mts --times 0,22.313,47.56 --width 640 --samples 4
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

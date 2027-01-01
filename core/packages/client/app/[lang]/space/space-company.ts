@@ -5,7 +5,8 @@ import type { Layout } from './space-state';
 // familiar room keys so existing layout files and walking shortcuts survive.
 export type CompanyView = keyof typeof cameras.company;
 export const companyViews = {
-  '406': 'interior', desk: 'workstation', lounge: 'study',
+  '406': 'interior', '407': 'studio407', window: 'window406', corner: 'corner406',
+  desk: 'workstation', lounge: 'study',
   booths: 'courtyard', pantry: 'pantry', salon: 'salon', tour: 'interior',
 } as const satisfies Record<string, CompanyView>;
 export type CompanyPlace = keyof typeof companyViews;

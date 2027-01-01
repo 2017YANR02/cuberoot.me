@@ -19,6 +19,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 from x5_kit import Kit
+import x5_daylight
+import x5_studio
 from x5_plan import PLAN, transform
 from x5_contact import bake_contacts
 from x5_corridor import light_hall
@@ -67,10 +69,11 @@ def shell(k):
     oak = k.mat('Lounge herringbone', 0xf2debf, rough=.405, texture='parquet')
     k.module = 'office_shell'
     k.box(carpet, (0, -.046, 4.5), (5.4, .092, 4.2), surface=True)
-    k.box(reveal, (0, 1.375, WINDOW-.056), (5.4, 2.75, .05))
     k.mirror((0, 1.375, WINDOW-.01), 5.399, 2.749, 0, .062, 0x071413)
     for side in (-1, 1):
-        k.box(paint, (side*2.754, 1.397, 4.5), (.108, 2.794, 4.2))
+        # The return is glazed up to the jamb. Its walk barrier stays intact.
+        jamb = x5_daylight.JAMB if side == 1 else WINDOW
+        k.box(paint, (side*2.754, 1.397, (jamb+6.6)/2), (.108, 2.794, 6.6-jamb))
         k.box(skirting, (side*2.693, .044, 4.5), (.014, .088, 4.2))
         k.box(reveal, (side*2.698, .093, 4.5), (.004, .010, 4.2))
         k.block(side*2.754-.054, WINDOW, side*2.754+.054, 6.6, top=2.75)
@@ -93,6 +96,8 @@ def rig(k, *, studio=False):
     k.light(transform('office_roof', .25, 2.715, 4.20), transform('office_roof', .25, .70, 4.201),
             4.8, 3.5, 2.48, 0xfff4e1)
     light_hall(k, PLAN, studio)
+    k.light(x5_studio.point(1.18, 2.70, -2.05), x5_studio.point(1.18, .72, -2.048),
+            2.29, 3.51, 2.6 if not studio else 3.75, 0xfff6e9)
     # Drive both rows of recessed lights as one continuous source. The
     # landing is rotated with the gallery, including the far service door.
     landing = PLAN['foyer']
@@ -178,7 +183,7 @@ def set_preview(scene, key, lights):
             preview.objects.link(cam)
         aim(cam, pos, target)
         cam.data.type, cam.data.sensor_fit = 'PERSP', 'VERTICAL'
-        fov = 61 if name == '406 workstation' else 64
+        fov = {'406 workstation': 61, '406 window': 48, '406 corner': 48}.get(name, 64)
         cam.data.lens = cam.data.sensor_height / (2 * tan(radians(fov) / 2))
         cam.data.clip_start = .018
         if name == 'Living room':
@@ -235,7 +240,10 @@ def main():
         kit.module, kit.prop, kit.shift = part, '', WINDOW if part in OFFICE else 0
         import_module('x5_' + part).build(kit)
     rig(kit)
+    x5_daylight.panes(kit, WINDOW)
+    x5_daylight.build(kit, WINDOW)
     kit.emit(group, root, roof)
+    x5_daylight.finish(kit, group)
     root['spaceArchitecture'] = 'x5-406'
     preview = Kit()
     rig(preview, studio=True)
@@ -243,13 +251,15 @@ def main():
     for obj in group.objects:
         obj['x5Generated'] = True
     bpy.context.view_layer.update()
+    x5_studio.attach(group, root, roof)
+    bpy.context.view_layer.update()
     bake_contacts(group, REPO / '.tmp/cache/space/x5')
     ids = [o.get('spaceId') for o in scene.objects if o.get('space_export') and o.get('spaceId')]
     if len(ids) != len(set(ids)) or len([i for i in ids if i.startswith('root/x5/406 ')]) != 4:
         raise RuntimeError('Duplicate node or unexpected device count')
     info = dict(asset=key, objects=len(group.objects), materials=len(kit.materials),
                 triangles=sum(len(o.data.loop_triangles) for o in group.objects if o.type == 'MESH'),
-                obstacles=len(kit.obstacles), surfaces=len(root['spaceSurfaces']), original=signature)
+                obstacles=len(root["spaceObstacles"]), surfaces=len(root['spaceSurfaces']), original=signature)
     if args:
         backup = REPO / '.local-data/space/x5-406' / 'pre-update/source' / source.name
         backup.parent.mkdir(parents=True, exist_ok=True)

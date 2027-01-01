@@ -1,0 +1,9 @@
+{
+  "district": { "zh": "上海市徐汇区", "en": "Xuhui District, Shanghai" },
+  "street": { "zh": "龙耀路8号", "en": "8 Longyao Road" },
+  "campus": { "zh": "阿里巴巴徐汇滨江园区", "en": "Alibaba Xuhui Riverside Campus" },
+  "zone": "X",
+  "building": "X5",
+  "floor": 4,
+  "office": "406"
+}

@@ -3,7 +3,7 @@
 Run on the Pro with Blender --background --factory-startup --disable-autoexec
 --python-exit-code 1 --python design/space/scripts/export_x5_fallback.py [-- --check].
 Only authored geometry, solid colours and room contract metadata are exported.
-No scene is loaded or saved. No reference media, images or packed assets are read.
+Read the 407 authoring collection for its geometry and material colours. No scene is saved.
 """
 from collections import Counter, defaultdict
 from importlib import import_module
@@ -18,6 +18,7 @@ from mathutils import Matrix, Vector
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import refine_company_x5 as x5
+import x5_daylight
 from x5_kit import Kit, _rotation, world
 from x5_plan import scale as placement_scale, transform, yaw as placement_yaw
 
@@ -25,7 +26,7 @@ TARGET = x5.REPO / 'core/packages/client/app/[lang]/space/space-company-fallback
 BOX, CYLINDER, CUSHION, OVAL, TABLE_END = range(5)
 ZERO = (0, 0, 0)
 REFLECTIONS = {'Lounge opal diffuser', 'Rear opal film', 'Rear shadow film', 'Rear smoked glass',
-               '406 opal light panel', 'Tablet glass wear', 'Vinyl acrylic'}
+               '406 opal light panel', 'Tablet glass wear', 'Vinyl acrylic', x5_daylight.BACKDROP}
 
 
 def fit(points, orient=False):
@@ -604,9 +605,107 @@ def tables(k):
                           for key, value in light.items()}) + ','
     yield '];'
     yield 'const mirrors: number[][] = ['
-    for center, *params in k.mirrors:
-        yield '  ' + row([*world(center), *params]) + ','
+    for i, (center, *params) in enumerate(k.mirrors):
+        yield '  ' + row([*world(center), *params, k.window_axes.get(i, 0)]) + ','
     yield '];'
+
+
+def studio407(k):
+    """Derive the compact room from the edited master, including its actual door swing.
+
+    Batch meshes contain many independent solids (e.g. frame and lintel).
+    Fitting their combined bounds would close the door in the fallback.
+    """
+    import bpy
+    from x5_kit import OFFSET
+    from x5_studio import SOURCE, YAW
+    with bpy.data.libraries.load(str(SOURCE), link=False) as (_, data):
+        data.collections = ['AUTHORING']
+    source = data.collections[0]
+    bpy.context.scene.collection.children.link(source)
+    bpy.context.view_layer.update()
+    root = next(o for o in source.all_objects if o.get('spaceId') == 'root')
+    k.obstacles.extend(box.to_dict() for box in root['spaceObstacles'])
+    k.prop, k.shift = '', 0
+
+    def islands(mesh):
+        parent = list(range(len(mesh.vertices)))
+        def find(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+        for edge in mesh.edges:
+            a, b = edge.vertices
+            parent[find(a)] = find(b)
+        pieces = defaultdict(list)
+        for i in range(len(parent)):
+            pieces[find(i)].append(i)
+        return pieces.values()
+
+    def srgb(v):
+        return round(255 * (v * 12.92 if v <= .0031308 else 1.055 * v**(1/2.4) - .055))
+
+    for obj in source.all_objects:
+        if obj.type != 'MESH' or '窗外取景' in obj.parent.name:
+            continue
+        k.module = 'studio407_ceiling' if obj.parent.parent.get('spaceRole') == 'roof' else 'studio407'
+        mat = obj.active_material
+        name = mat.name.removeprefix('X5 ').split('.')[0]
+        red, green, blue, alpha = mat.diffuse_color
+        color = {'407 bund': 0xb4c7d1, '407 banner': 0x372270, '407 Heather': 0x95918d}.get(
+            name, srgb(red)*65536 + srgb(green)*256 + srgb(blue))
+        finish = k.mat(name, color, alpha=alpha, emit=1 if name == '407 LED' else 0)
+        mesh = obj.data
+        xyz = np.array([obj.matrix_world @ v.co for v in mesh.vertices])[:, [0, 2, 1]]
+        xyz[:, 2] *= -1
+        xyz -= OFFSET
+        surface = bool(obj.get('spaceSurface'))
+        # Kit.cyl authors the two end caps as separate, flat polygons.
+        caps = {min(face.vertices) for face in mesh.polygons if len(face.vertices) > 4}
+        for ids in islands(mesh):
+            if ids[0] in caps:
+                continue
+            points = xyz[ids]
+            if len(ids) == 4:
+                if name in ('407 Black ripstop', '407 banner'):
+                    k.quad(finish, points, [color] * 4)
+                continue
+            if name == '407 bund':
+                for face in mesh.polygons:
+                    k.quad(finish, xyz[list(face.vertices)], [color] * 4)
+                continue
+            # Recover parallel rings so oblique lamp ribs and tripods keep their axis.
+            half = len(ids) // 2
+            if half >= 5 and len(ids) % 2 == 0:
+                offsets = points[half:] - points[:half]
+                axis = offsets.mean(axis=0)
+                height = np.linalg.norm(axis)
+                if height > 1e-6 and np.max(np.abs(offsets - axis)) < 1e-5:
+                    radius = np.linalg.norm(points[0] - points[:half].mean(axis=0))
+                    if radius >= .04 or (radius >= .005 and height > .055):
+                        angles = Vector(axis).to_track_quat('Y', 'Z').to_euler('XYZ')
+                        k.add(CYLINDER, finish, points.mean(axis=0), (2*radius, height, 2*radius), angles)
+                    continue
+            # Keep panels and uprights aligned to the studio, even for near-square tops.
+            center, size, angles = upright(points, YAW)
+            thin, width, length = sorted(size)
+            if not surface and length < .12 and width * length < .004:
+                continue
+            kind = BOX
+            if name == '407 Diffusion silk' or (thin > .012 and width < length*.33):
+                center, size, angles = fit(points, True)
+            if len(ids) > 95 and thin > .036 and width > .06 and not surface:
+                kind = CUSHION
+            # Kit.ell has two poles and a stack of latitude rings.
+            if len(ids) in {n*(n//2 - 1) + 2 for n in range(8, 41, 2)}:
+                kind = OVAL
+            if name == '407 Diffusion silk':
+                # The minimum-variance axis is the normal of the fabric disk.
+                basis = _rotation(angles)
+                angles = (basis @ Matrix.Rotation(1.570796327, 3, 'Z')).to_euler()
+                size, kind = size[[1, 0, 2]], CYLINDER
+            k.add(kind, finish, center, size, angles, surface)
 
 
 def main():
@@ -618,7 +717,10 @@ def main():
     for part in x5.OFFICE + x5.COMMON:
         k.module, k.prop, k.shift = part, '', x5.WINDOW if part in x5.OFFICE else 0
         import_module('x5_' + part).build(k)
+    studio407(k)
     x5.rig(k)
+    x5_daylight.panes(k, x5.WINDOW)
+    x5_daylight.compact(k)
     if not (k.lights and k.obstacles and k.mirrors and any(r[0] < 0 for r in k.parts['desks'])):
         raise ValueError('Incomplete X5 room contract')
     if not k.have_hall or k.parquet < 0 or k.ends or k.tyre is not None:

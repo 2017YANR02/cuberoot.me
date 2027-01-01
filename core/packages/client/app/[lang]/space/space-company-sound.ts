@@ -11,7 +11,7 @@ export type ShoeContact = { step: number; speed: number };
 // Keep the compressor fixed in the world as the listener pans across the aisle.
 export function officeField(mix: Mixer, eye: Point, right: Direction) {
   const zone = companyRoomAt(eye.x, eye.z);
-  const enclosed = zone === COMPANY_ROOMS.office;
+  const enclosed = zone === COMPANY_ROOMS.office || zone === COMPANY_ROOMS.studio407;
   const hard = zone === COMPANY_ROOMS.foyer;
   const open = zone === COMPANY_ROOMS.lounge;
   const x = -18.76 - eye.x, z = 12.39 - eye.z;

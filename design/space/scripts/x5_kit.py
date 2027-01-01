@@ -171,7 +171,8 @@ class Kit:
             for key, rough, metal, luminance in (
                     ('monitor', .41, .20, .93), ('notebook', .56, .18, .68),
                     ('pearl-keys', .61, .09, 0), ('graphite-keys', .61, .62, 0),
-                    ('open-studio', .67, 0, 0), ('west-bund', .67, 0, 0)):
+                    ('capture-notice', .67, 0, 0), ('company-name', .67, 0, 0),
+                    ('sill-id', .7, 0, 0), ('sill-ai', .7, 0, 0), ('sill-real', .7, 0, 0)):
                 image = bpy.data.images.load(str(Path(cache) / (key+'.png')), check_existing=False)
                 image.name = 'X5 print ' + key
                 image['x5Owner'] = True

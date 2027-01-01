@@ -183,8 +183,8 @@ def _pad_shadow():
     return shade
 
 
-def build(k):
-    shade_pad = _pad_shadow()
+def chair_builder(k, shade_pad=None):
+    """Shared X5 mesh chair. Only 406 uses its worktop-specific armrest shading."""
     frame = k.mat("Chair underframe", 0x191A1C, rough=.64)
     rim_finish = k.mat("Chair graphite nylon", 0x2C2D2F, rough=.56)
     rib = k.mat("Chair moulded spine", 0x252629, rough=.55)
@@ -367,6 +367,11 @@ def build(k):
         else:
             k.block(x - .275, z - .322, right, z + .322, top=height)
 
+    return chair
+
+
+def build(k):
+    chair = chair_builder(k, _pad_shadow())
     # Follow x = .085 from the door, turn left at z = 1.67 for the workstation,
     # or cross at z = 1.61 and follow x = .245 between the backs to the window.
     chair(-.445, 1.050, 93.5, 0, aisle=True, recline=8, back_drop=.022)

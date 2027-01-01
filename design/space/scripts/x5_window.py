@@ -1,7 +1,7 @@
 """406 window and shelves in room-local metres, estimated from the two walk-throughs.
 
 The room builder supplies the reflective plane behind the window. No duplicate glazing,
-screen imagery, signage copy, photo textures or runtime puzzle objects are embedded here.
+screen imagery, photo textures or runtime puzzle objects are embedded here.
 """
 
 from math import cos, dist, pi, sin, sqrt
@@ -42,8 +42,8 @@ def build(k):
             rod(mat, a, b, radius, n=sides)
 
     # A full-height curtain wall with pressure caps, glazing stops and a transom.
-    # The dark gap behind each stop looks directly onto the shared mirror at z=-.01.
-    for x in (-2.67, *uprights, 2.67):
+    # The reflection plane is 10 mm beyond the inner frame.
+    for x in (-2.67, *uprights):
         box(seal, (x, 1.375, .006), (.060, 2.75, .012))
         box(frame, (x, 1.375, .032), (.049, 2.75, .042))
         box(alloy, (x, 1.375, .054), (.020, 2.75, .003))
@@ -496,9 +496,9 @@ def build(k):
     for i, mat in enumerate((black, red, seal, alloy, black)):
         cyl(mat, (-.660, display+.005+i*.010, .164), .032 if i != 3 else .017, .010, n=16)
 
-    # Six different die-cut profiles. The coloured bands preserve the visual
-    # weight of the print in the doorway view without copying text or logos.
-    def sign(x, y, w, h, ridge, slant, ink, emblem, stock):
+    # Only the upper row is fully legible in the daytime footage. Keep
+    # the abstract colour bands for blocked captions and the compact set.
+    def sign(x, y, w, h, ridge, slant, ink, emblem, stock, key=None):
         z = .087 if y == display else .145
         # A 24-bit depth step approaches 1 mm in the far lounge view.
         # Separate each print layer from the face that carries it.
@@ -518,20 +518,22 @@ def build(k):
                               (a-4, a, a+2, a-2), (a-3, a-1, a+3, a+1)))
         faces.extend(((0, 2, 3, 1), (a, a+1, a+3, a+2)))
         k.mesh(printed, verts, faces, colors=[stock]*len(verts))
-        for mat, u, v, width, height in ink:
-            # Sloped ends and a single bright notch break up the colour fields.
-            xy = ((u, v), (u+width-.022, v), (u+width, v+height), (u+.022, v+height))
-            k.mesh(mat, [point(*pt, ink_depth) for pt in xy], [(0, 1, 2, 3)])
-            if width > .28:
-                xy = ((u+.23*width, v), (u+.29*width, v), (u+.32*width, v+.7*height))
-                k.mesh(white, [point(*pt, ink_depth+relief) for pt in xy], [(0, 1, 2)])
-        u, v, scale, mat = emblem
-        thickness = .003
-        cyl(mat, point(u, v, ink_depth), h*scale, thickness, n=14, rot=(pi/2, 0, 0))
-        cx, cy, cz = point(u, v, ink_depth+thickness/2+relief)
-        gleam = [(cx+h*scale*dx, cy+h*scale*dy, cz)
-                 for dx, dy in ((-.64, -.18), (.04, -.48), (.59, .23), (-.06, .67))]
-        k.mesh(white, gleam, [(0, 1, 2, 3)])
+        label = [point(u, v, ink_depth) for u, v in ((.04,.10), (.96,.10), (.96,.63), (.04,.63))]
+        if not key or not k.printed_face(key, label):
+            for mat, u, v, width, height in ink:
+                # Sloped ends and a single bright notch break up the colour fields.
+                xy = ((u, v), (u+width-.022, v), (u+width, v+height), (u+.022, v+height))
+                k.mesh(mat, [point(*pt, ink_depth) for pt in xy], [(0, 1, 2, 3)])
+                if width > .28:
+                    xy = ((u+.23*width, v), (u+.29*width, v), (u+.32*width, v+.7*height))
+                    k.mesh(white, [point(*pt, ink_depth+relief) for pt in xy], [(0, 1, 2)])
+            u, v, scale, mat = emblem
+            thickness = .003
+            cyl(mat, point(u, v, ink_depth), h*scale, thickness, n=14, rot=(pi/2, 0, 0))
+            cx, cy, cz = point(u, v, ink_depth+thickness/2+relief)
+            gleam = [(cx+h*scale*dx, cy+h*scale*dy, cz)
+                     for dx, dy in ((-.64, -.18), (.04, -.48), (.59, .23), (-.06, .67))]
+            k.mesh(white, gleam, [(0, 1, 2, 3)])
         box(alloy, (x, y+.003, z+.013), (.55*w, .006, .031))
         for dx in (-.19, .19):
             box(frame, (x+w*dx, y+.012, z), (.012, .022, .007))
@@ -551,16 +553,16 @@ def build(k):
     sign(-1.847, upper, .466, .191,
          ((0,.54),(.04,.78),(.66,.83),(.73,.92),(.83,.99),(.91,.95),(1,.74)),
          .053, ((purple,.06,.17,.30,.20),(purple,.39,.23,.36,.15),(seal,.07,.48,.59,.16)),
-         (.81,.49,.21,purple), 0xD0D2D2)
+         (.81,.49,.21,purple), 0xEFEAE0, 'sill-id')
     sign(-.376, upper, .397, .170,
          ((0,.54),(.06,.89),(.24,.92),(.37,.82),(.64,.90),(.85,.95),(.98,.86),(1,.62)),
          .018, ((seal,.07,.16,.81,.13),(navy,.29,.38,.65,.16),(teal,.23,.63,.34,.11),
-                (blue,.62,.64,.21,.13)), (.14,.57,.16,purple), 0x9EA0A2)
+                (blue,.62,.64,.21,.13)), (.14,.57,.16,purple), 0xEFEAE0, 'sill-ai')
     sign(.103, upper, .445, .249,
          ((0,.55),(.035,.84),(.10,.68),(.15,1),(.24,.79),(.34,.63),(.41,.79),
           (.59,.81),(.68,.74),(.76,.92),(.89,.96),(.96,.87),(1,.55)),
          .034, ((purple,.10,.19,.24,.19),(blue,.37,.15,.35,.24),(seal,.28,.47,.28,.10),
-                (teal,.73,.28,.17,.12)), (.80,.65,.19,purple), 0xC0BBB4)
+                (teal,.73,.28,.17,.12)), (.80,.65,.19,purple), 0xEFEAE0, 'sill-real')
 
     # Secondary shelf items follow the wider view, with the high shelf left clear.
     for i, mat in enumerate((cream, teal, white)):

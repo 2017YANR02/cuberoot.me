@@ -324,8 +324,6 @@ def build(k):
         arc.block(0, -.05, arc.width, .005, 0, lobby_height)
     wall(arc_end, door_edge, paint, lobby_height)
 
-    directory.label(black, 'X5', .070, 2.064, .053)
-    directory.label(black, '4F', .178, 2.064, .053)
     sign_arrow(directory, .054, 1.943, .003, -1, black, .077)
     sign_arrow(directory, .054, 1.522, .003, 1, black, .077)
     # The wayfinding panel is printed flush. Draw the five public Chinese
@@ -378,92 +376,10 @@ def build(k):
     directory.stroke(black, (.035, 1.639), (.073, 1.639), .002)
     directory.block(.010, 0, .268, .003, 1.286, 2.098)
 
-    # Share the exact floor and soffit edge, so the angled glass and door
-    # stay flush with both surfaces. The closed leaf measures .878 m.
-    door = _Bay(k, door_edge, east[0])
-    leaf = .878
-    frame_h, end_post = 2.604, 1.306
-    door.box(black, (end_post / 2, frame_h / 2, -.028), (end_post, frame_h, .056))
-    door.box(oak, (leaf / 2, 1.231, .006), (leaf - .018, 2.44, .044), bevel=.003)
-    door.box(black, ((leaf + end_post) / 2, frame_h / 2, .006),
-             (end_post - leaf, frame_h, .022))
-    door.block(0, -.056, end_post, .030, 0, frame_h)
-    for y in (.21, 1.23, 2.22):
-        k.cyl(black, door.at(.014, y, .035), .009, .081, n=10)
-        door.block(.005, .030, .023, .044, y - .041, y + .041)
-    spindle, lever = leaf - .066, 1.016
-    door.box(black, (spindle, .993, .038), (.043, .157, .018), bevel=.003)
-    door.rod(black, (spindle, lever, .04), (spindle, lever, .086), .014)
-    door.rod(black, (spindle, lever, .086), (spindle - .121, lever, .086), .012)
-    door.box(black, (spindle - .07, 2.466, .037), (.236, .063, .076), bevel=.005)
-    door.box(green, (spindle - .124, 2.433, .053), (.045, .005, .028))
-    panel = 1.12
-    door.box(nickel, (panel, 1.74, .032), (.232, .17, .03), bevel=.005)
-    door.box(paint, (panel, 1.74, .050), (.224, .162, .006), bevel=.002)
-    door.label(black, '407', panel, 1.74, .062, .055)
-    door.box(black, (panel, 1.488, .04), (.152, .284, .046), bevel=.011)
-    door.box(blue, (panel, 1.482, .064), (.117, .206, .004), bevel=.001)
-    for radius, depth, mat in ((.039, .067, paint), (.027, .068, red)):
-        k.mesh(mat, [door.at(panel + x * radius, 1.446 + y * radius, depth)
-                     for x, y in ((0, -1), (1, 0), (0, 1), (-1, 0))], [(0, 1, 2, 3)])
-    for x in (panel - .029, panel + .029):
-        door.rod(smoked, (x, 1.604, .062), (x, 1.604, .067), .008, n=12)
-    door.block(panel - .116, .017, panel + .116, .069, 1.346, 1.825)
-
-    # Small tied greenery and straw strands seen close up at 66.7 s.
-    knot = spindle - .031
-    def slip(points, depth, color):
-        k.mesh(print_stock, [door.at(knot + x, y, depth) for x, y in points],
-               [tuple(range(len(points)))], colors=[color] * len(points))
-
-    slip([(-.005, 1.024), (.006, 1.024), (.018, .80), (.002, .76)], .10, 0xD7A528)
-    for i in range(15):
-        angle = math.pi * 2 * i / 15
-        u, v = math.cos(angle), math.sin(angle)
-        reach = .082 + .036 * math.cos(5 * angle)
-        tip = u * reach, .916 + v * reach - .024
-        slip([(0, .916), (.048*u + .016*v, .901 + .042*v - .016*u),
-              tip, (.044*u - .012*v, .902 + .041*v + .012*u)], .102 + .001*i,
-             (0x44552D, 0x38482D, 0x657342)[i % 3])
-    for i, x in enumerate((-.056, -.025, .023, .052)):
-        slip([(x, .90), (x + .005, .90), (x + .002, .748 + .016*i), (x - .003, .744 + .016*i)],
-             .101, 0xAC9256)
-    for i, (u, y) in enumerate(((.016, .911), (.033, .946), (.004, .937), (.054, .932))):
-        k.ell(red if i == 0 else paint, door.at(knot + u, y, .121), (.018, .017, .014), n=8)
-    door.block(spindle - .152, .034, spindle + .096, .138, .742, 1.031)
-
-    # Printed roll-up in front of the glazing. The deep blue design is
-    # abstracted without copying the lettering or marks from the recording.
-    window_left = door.at(end_post, 0, 0)[::2]
-    window_right = door.at(2.455, 0, 0)[::2]
-    pane = _Bay(k, window_left, window_right)
-    glazing(pane, frame_h, dots=False)
-    _Bay(k, door_edge, window_right).panel(paint, frame_h, lobby_height, .105)
-    wall(window_right, east[0], paint, lobby_height)
-    banner = _Bay(k, (2.67, 8.35), (3.48, 8.63))
-    bw = banner.width
-    banner.box(black, (bw / 2, .029, -.024), (bw + .014, .058, .048), bevel=.009)
-    banner.box(nickel, (bw / 2, .057, -.023), (bw, .02, .038), bevel=.002)
-    banner.box(nickel, (bw / 2, 1.955, -.032), (bw, .014, .014), bevel=.002)
-    banner.rod(black, (bw / 2, .056, -.040), (bw / 2, 1.955, -.040), .008)
-    banner.block(-.007, -.048, bw + .007, 0, 0, .067)
-    banner.block(0, -.048, bw, -.025, .045, 1.963)
-    corners = [banner.at(x, y, -.032) for x, y in ((0, .066), (bw, .066), (bw, 1.95), (0, 1.95))]
-    if not k.printed_face('west-bund', corners):
-        lines = [(.07, .07, 0x282866, 0x9575DC), (.30, .77, 0x393095, 0x9870DE),
-                 (.52, .93, 0x5038B5, 0xBF91EB), (.66, 1.01, 0x271985, 0x6644BC),
-                 (1.46, 1.52, 0x262692, 0x292894), (1.61, 1.88, 0x322996, 0x3C2D9A),
-                 (1.64, 1.90, 0x6454BC, 0x8974E2), (2.05, 2.05, 0x242586, 0x2B2386)]
-        k.mesh(print_stock, [banner.at(x, row[i] * .951, -.032) for row in lines for i, x in enumerate((0, bw))],
-               [(i, i + 1, i + 3, i + 2) for i in range(0, 2 * len(lines) - 2, 2)],
-               colors=[color for row in lines for color in row[2:]])
-        for y, lengths, size in ((1.37, (.125, .20, .165), .040),
-                                 (1.135, (.19, .105, .213, .135), .097),
-                                 (.91, (.146, .199, .155), .101)):
-            x = bw / 2 - (sum(lengths) + .025 * (len(lengths) - 1)) / 2
-            for length in lengths:
-                banner.box(paint, (x + length / 2, y * .951, -.030), (length, size, .001))
-                x += length + .025
+    # 407 supplies the open leaf, header, glass, plaque and roll-up. Only the
+    # upper return belongs to the public hallway. Keep the threshold clear.
+    frame_h = 2.604
+    _Bay(k, door_edge, east[0]).panel(paint, 2.75, lobby_height, .105)
 
     # Beyond the roll-up, a 1.17 m return hides part of the next door.
     # At 49.12 s both doors are visible. The diamond is on the farther one.

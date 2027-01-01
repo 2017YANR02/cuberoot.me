@@ -5,6 +5,7 @@ Dimensions are estimates. The notice and access panel use anonymous graphics.
 """
 
 from math import cos, pi, radians, sin
+from x5_daylight import JAMB
 
 
 def _loop(k, mat, center, radii, angle, section, steps, smooth):
@@ -31,17 +32,15 @@ def _side_window(k, white, ivory, steel, grey, coral):
     """Short glazed return behind desk B, between the column and the open door."""
     frame = k.mat('Sill powder coat', 0xd9d6cb, rough=.42, metal=.12)
     blind = k.mat('Sill sunscreen', 0xe5e3dd, rough=.86, texture='fabric')
-    dark = k.mat('Hall dark reveal', 0x172125, rough=.49)
     pink = k.mat('406 insulated mug rose', 0xa93f66, rough=.57)
     green = k.mat('406 insulated mug mint', 0x228d47, rough=.58)
     orange = k.mat('Sill tangerine', 0xfc6919, rough=.39)
     lime = k.mat('406 folded lime cloth', 0xc3d959, rough=.76)
 
-    # The low window bays are visible below the fabric at 0.00–0.30 s. A
-    # dark backing leaves the primary window as the only live room reflection.
-    z0, z1 = 3.32, 5.24
+    # IMG_4293 opens on this bay with the blind raised. Keep the same
+    # uprights and open the view through to the east side of the campus.
+    z0, z1 = 3.32, JAMB
     mid, span = (z0 + z1) / 2, z1 - z0
-    k.box(dark, (2.6895, 1.410, mid), (.021, 2.600, span))
     k.box(frame, (2.608, .091, mid), (.146, .060, span))
     k.box(frame, (2.661, 2.7205, mid), (.040, .065, span))
     for z in (z0 + .015, 4.88, z1 - .015):
@@ -58,9 +57,7 @@ def _side_window(k, white, ivory, steel, grey, coral):
     k.box(frame, (2.592, 2.648, 4.88), (.100, .010, .026))
     k.block(2.535, z0, 2.70, z1, top=2.75)
 
-    # The side blind hangs much lower than the shades on the main window.
-    # Its ends and hem were fitted against the desk corners in three frames.
-    start, end, hem, axle = 4.16, 5.045, 1.04, 2.698
+    start, end, hem, axle = 4.16, 5.045, 2.525, 2.698
     center, width = (start + end) / 2, end - start
     cloth_x = 2.528
     axle_x = cloth_x + .041
@@ -81,7 +78,28 @@ def _side_window(k, white, ivory, steel, grey, coral):
     # The cord and the stored items project beyond the lower shelf, too.
     k.block(2.515, 4.11, 2.535, 5.225, bottom=.36, top=2.74)
 
-    # Pink padded loop peeking out below the blind and a few stored items
+    # Dried bouquet and a tissue pack on the two shelves by the column.
+    stem = k.mat('406 eucalyptus stems', 0x736849, rough=.86)
+    petals = [k.mat('406 dried flowers', color, rough=.85) for color in
+              (0x8c345f, 0xbd5d7e, 0x81365b, 0xe5b5a5, 0xb18457)]
+    k.cyl(ivory, (2.596, 1.908, 4.32), .064, .166, n=24, top=.074)
+    for h in (1.837, 1.968, 1.985):
+        k.cyl(white, (2.596, h, 4.32), .075, .006, n=24)
+    for j in range(23):
+        a, reach = j*2.4, .05+.01*(j % 11)
+        x = 2.58 + .53*reach*cos(a)
+        y = 2.195 - reach*.65 + .025*sin(7*a)
+        z = 4.32 + reach*sin(a)
+        k.rod(stem, (2.596, 1.943, 4.32), (x, y, z), .0018, n=6)
+        for leaf in range(3):
+            k.ell(petals[(j + leaf//2) % len(petals)], (x+.01*cos(leaf*2), y-.014*leaf, z+.012*sin(leaf*2)),
+                  (.014, .022, .018), n=8, rot=(.7*cos(a), a, .5*sin(a)))
+    k.box(ivory, (2.594, 1.387, 3.902), (.125, .084, .189), bevel=.015)
+    for j in range(5):
+        k.box(white, (2.589+.009*j, 1.441, 3.902), (.003, .045, .121+j*.005),
+              rot=(.16*sin(j), .08, .21*j-.6))
+
+    # Pink padded loop and a few stored items
     # on the two lowest shelves. All packaging is unprinted.
     section = [(.046*cos(i*pi/4), .043*sin(i*pi/4)) for i in range(8)]
     _loop(k, pink, (2.594, .865, 4.15), (.102, .130), .58*pi, section, 18, True)
@@ -420,6 +438,8 @@ def build(k):
     k.box(steel, (x, plaque, 6.69), (.304, .208, .023), bevel=.007)
     k.box(ivory, (x, plaque+.052, 6.704), (.295, .094, .006), bevel=.002)
     k.box(white, (x, plaque-.05, 6.704), (.295, .098, .006), bevel=.002)
+    k.printed_face('company-name', [(x+u, plaque+h, 6.708) for u,h in
+                                    ((-.105,-.081),(.105,-.081),(.105,-.024),(-.105,-.024))])
     k.label(frame, '406', (x - .068, plaque+.039, 6.709), .047)
     # Poses estimated from the changing perspective at 60.54 s and 61.18 s.
     k.box(rubber, (x-.004, plaque+.173, 6.693), (.246, .119, .028))
@@ -509,7 +529,7 @@ def build(k):
 
     notice = [(bx + side * sheet/2, y, bz+.0036)
               for side, y in ((-1, .09), (1, .09), (1, ink_top), (-1, ink_top))]
-    if not k.printed_face('open-studio', notice):
+    if not k.printed_face('capture-notice', notice):
         def print_bar(material, dx, y, w, h, raised=False):
             k.box(material, (bx + dx*sx, print_y(.09 + (y - .09) * 1.034), bz + (.0055 if raised else .004)),
                   (w*sx, h * sy * 1.034, .001))

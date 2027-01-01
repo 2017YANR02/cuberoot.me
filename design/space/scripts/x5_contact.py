@@ -16,6 +16,7 @@ from x5_furniture_ao import bake_furniture
 # the fine shadow at the tablet stand without paying this cost on the floor.
 LAYERS = (
     ('floor', -22, 11, 38, 26, .018, 1.55, 48),
+    ('407', -19.86, 5.08, 4.1, 4.75, .756, .54, 170),
     ('406', -23.88, .78, 4.80, 3.20, .746, .58, 200),
     # The window displays lie above one another. Sample the underside of
     # their props just above each board, with a short radius to avoid baking
@@ -24,7 +25,7 @@ LAYERS = (
     ('puzzles', -23.88, -.65, 5.5, .30, 1.3454, .145, 220),
     ('lounge', -22.9, 9.20, 3.84, 1.92, .751, .58, 150),
 )
-FLOOR = {'406 carpet', 'Lounge herringbone', 'Gallery foyer terrazzo',
+FLOOR = {'407 Heather', '406 carpet', 'Lounge herringbone', 'Gallery foyer terrazzo',
          'Lounge dusty rose', 'Lounge linen pile', 'Lounge rose ground',
          'Lounge terracotta', 'Lounge woven charcoal'}
 
@@ -33,6 +34,8 @@ def receiver(material):
     name = material.name.removeprefix('X5 ').split('.')[0]
     if name in FLOOR or name.startswith(('Hall carpet ', 'Rear ribbed carpet')):
         return 'floor'
+    if name == '407 Desk laminate':
+        return '407'
     if name == '406 ivory laminate':
         return '406'
     if name == 'Sill keyboard ledge':
