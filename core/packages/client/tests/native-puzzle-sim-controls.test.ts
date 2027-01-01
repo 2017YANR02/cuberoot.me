@@ -199,8 +199,9 @@ describe('native PG simulator controls', () => {
     expect(player.experimentalSetupAlg).toBe(scramble);
     expect(player.experimentalSetupAnchor).toBe('end');
     expect(player.pause).toHaveBeenCalled();
-    expect(player.jumpToEnd).toHaveBeenCalledWith({ flash: false });
-    expect(player.jumpToStart).not.toHaveBeenCalled();
+    // End anchoring fixes the solution's final state. Playback still begins at step zero.
+    expect(player.jumpToStart).toHaveBeenCalledWith({ flash: false });
+    expect(player.jumpToEnd).not.toHaveBeenCalled();
     expect(player.play).not.toHaveBeenCalled();
     const puzzle = nativePuzzleKPuzzle(spec.id);
     expect(puzzle.defaultPattern().applyAlg(parseNativePuzzleAlg(spec.id, scramble)).isIdentical(puzzle.defaultPattern())).toBe(false);
@@ -208,6 +209,7 @@ describe('native PG simulator controls', () => {
     await nextAnimationFrame();
     expect(player.play).not.toHaveBeenCalled();
 
+    player.jumpToStart.mockClear();
     await act(async () => button('Animate scramble').click());
     expect(input('Scramble').value).toBe(scramble);
     expect(input('Solution').value).toBe(spec.alg);
@@ -369,8 +371,9 @@ describe('native PG simulator controls', () => {
     expect(button('Animate scramble').disabled).toBe(false);
     expect({ setup: player.experimentalSetupAlg, alg: player.alg, anchor: player.experimentalSetupAnchor })
       .toEqual({ setup: scramble, alg: spec.alg, anchor: 'end' });
-    expect(player.jumpToEnd).toHaveBeenCalledWith({ flash: false });
-    expect(player.jumpToStart).not.toHaveBeenCalled();
+    // End anchoring fixes the solution's final state. Playback still begins at step zero.
+    expect(player.jumpToStart).toHaveBeenCalledWith({ flash: false });
+    expect(player.jumpToEnd).not.toHaveBeenCalled();
     expect(player.play).not.toHaveBeenCalled();
   });
 

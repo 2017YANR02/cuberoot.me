@@ -261,7 +261,12 @@ describe('TwistySection without WebGL', () => {
       .find((candidate) => candidate.textContent?.trim() === 'Record MP4')!;
     expect(record.disabled).toBe(true);
     const trigger = record.parentElement!;
-    await act(async () => trigger.focus());
+    expect(trigger.tabIndex).toBe(0);
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab', bubbles: true }));
+    });
     const description = document.getElementById(trigger.getAttribute('aria-describedby')!);
     expect(description?.textContent).toBe('Video export is not available for the current renderer');
   });

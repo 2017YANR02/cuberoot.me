@@ -249,8 +249,9 @@ describe('Kilominx simulator controls', () => {
     expect(text('Solution')).toBe('U R2');
     expect(player.experimentalSetupAlg).toBe(SCRAMBLE);
     expect(player.pause).toHaveBeenCalled();
-    expect(player.jumpToEnd).toHaveBeenCalledWith({ flash: false });
-    expect(player.jumpToStart).not.toHaveBeenCalled();
+    // End anchoring fixes the solution's final state. Playback still begins at step zero.
+    expect(player.jumpToStart).toHaveBeenCalledWith({ flash: false });
+    expect(player.jumpToEnd).not.toHaveBeenCalled();
     expect(settingsChanges).not.toHaveBeenCalled();
     expect(anchorSelect().textContent).toBe('End');
     expect(seekAnchors).toHaveBeenCalledWith('end');
@@ -373,6 +374,10 @@ describe('Kilominx simulator controls', () => {
     await mount();
     await act(async () => button('Random scramble').click());
     expect(tnoodleRandomScramble).toHaveBeenCalledExactlyOnceWith('kilominx');
+
+    // Editing pauses the player before the asynchronous scramble resolves.
+    expect(player.pause).toHaveBeenCalledOnce();
+    player.pause.mockClear();
 
     // Keep real World/Cube/controller state; omit only canvas-backed letter textures.
     const dom = document;
