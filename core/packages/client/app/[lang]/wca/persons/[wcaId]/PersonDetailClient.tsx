@@ -237,26 +237,21 @@ export default function PersonDetailClient() {
           comps={comps}
           former={former}
           isZh={isZh}
-          resultView={resultView}
+          resultView={resultView === 'historical' ? 'pr' : resultView}
           onResultViewChange={(view) => { void setResultView(view); }}
-          inclCancelled={inclCancelled}
-          onInclCancelledChange={setInclCancelled}
           pbVisibilityControl={pbVisibilityControl}
         />
-        {(resultView === 'non_wca' || resultView === 'pb') && achievements}
         {resultView === 'non_wca' ? (
-          <>
-            <AppLink href={`/recon/submit?${new URLSearchParams({
-              official: 'non_wca', personId: profile.person.wca_id,
-              person: profile.person.name, personCountry: profile.person.country_iso2,
-            })}`} prefetch={false}>{t('添加', 'Add')}</AppLink>
-            {reconError ? (
-              <p>{t('加载失败', 'Failed to load')} <button type="button" className="wp-error-retry" onClick={() => setReloadKey(k => k + 1)}>{t('重试', 'Retry')}</button></p>
-            ) : nonWcaTimings === null ? (
-              <ContentSkeleton variant="table" />
-            ) : nonWcaTimings.length === 0 ? (
-              <p>{t('暂无起拍表记录', 'No pickup or putdown records yet')}</p>
-            ) : (
+          reconError ? (
+            <p>{t('加载失败', 'Failed to load')} <button type="button" className="wp-error-retry" onClick={() => setReloadKey(k => k + 1)}>{t('重试', 'Retry')}</button></p>
+          ) : nonWcaTimings === null ? (
+            <ContentSkeleton variant="table" />
+          ) : nonWcaTimings.length === 0 ? null : (
+            <>
+              <AppLink href={`/recon/submit?${new URLSearchParams({
+                official: 'non_wca', personId: profile.person.wca_id,
+                person: profile.person.name, personCountry: profile.person.country_iso2,
+              })}`} prefetch={false}>{t('添加', 'Add')}</AppLink>
               <div className="wp-table-scroll">
                 <table className="wp-pr-table" style={{ width: 'auto' }}>
                   <thead><tr>
@@ -277,15 +272,18 @@ export default function PersonDetailClient() {
                   ))}</tbody>
                 </table>
               </div>
-            )}
-          </>
+            </>
+          )
         ) : resultView === 'pb' ? (
-          <PersonPbTable
-            key={profile.person.wca_id}
-            wcaId={profile.person.wca_id}
-            isZh={isZh}
-            onVisibilityControlChange={setPbVisibilityControl}
-          />
+          <>
+            {achievements}
+            <PersonPbTable
+              key={profile.person.wca_id}
+              wcaId={profile.person.wca_id}
+              isZh={isZh}
+              onVisibilityControlChange={setPbVisibilityControl}
+            />
+          </>
         ) : (
           <>
             <PersonUpcomingComps wcaId={profile.person.wca_id} isZh={isZh} title={null} />
@@ -301,7 +299,9 @@ export default function PersonDetailClient() {
                 results={results}
                 isZh={isZh}
                 inclCancelled={inclCancelled}
-                mode={resultView === 'historical' ? 'historical' : 'current'}
+                onInclCancelledChange={setInclCancelled}
+                mode={resultView}
+                onModeChange={view => { void setResultView(view); }}
               />
             </div>
             <PersonBestCombos wcaId={profile.person.wca_id} inclCancelled={inclCancelled} />

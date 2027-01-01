@@ -10,7 +10,6 @@ vi.mock('@/lib/auth-store', () => ({
   useAuthUser: api.user, useIsAdmin: api.admin, getSessionToken: () => 'session',
 }));
 vi.mock('@/lib/session-fetch', () => ({ sessionFetch: api.sessionFetch }));
-vi.mock('@/lib/installed-content', () => ({ installedCommunityDisabled: () => false, useInstalledCommunityDisabled: () => false }));
 vi.mock('@/hooks/useT', () => ({ useT: () => (_: string, en: string) => en }));
 vi.mock('@/components/EventIcon/EventIcon', () => ({ EventIcon: () => null }));
 vi.mock('@/components/PersonLink', () => ({ default: ({ name }: { name: string }) => name }));

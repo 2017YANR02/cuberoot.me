@@ -85,9 +85,9 @@ export default function PersonTabs({ retryResults, retryComps, profile, results,
     results: t('成绩', 'Results'),
     records: t('纪录', 'Records'),
     podiums: t('锦标赛领奖台', 'Championship Podiums'),
-    events: t('项目统计', 'Event Stats'),
+    events: t('项目', 'Event Stats'),
     milestones: t('里程碑', 'Milestones'),
-    cities: t('点亮城市', 'Cities'),
+    cities: t('城市', 'Cities'),
     reviews: t('数帧', 'Frame count'),
     misc: t('杂项', 'Misc'),
   };
@@ -116,7 +116,7 @@ export default function PersonTabs({ retryResults, retryComps, profile, results,
               onResults={() => void setActive('results')}>{resultsPanel}</PersonReviews>}
           {!reviewing && <>
           {effectiveActive === 'records' && <RecordsTab profile={profile} results={results} comps={comps} isZh={isZh} />}
-          {effectiveActive === 'podiums' && hasPodiums && <ChampionshipPodiumsTab rows={podiumRows!} isZh={isZh} />}
+          {effectiveActive === 'podiums' && hasPodiums && <ChampionshipPodiumsTab wcaId={profile.person.wca_id} rows={podiumRows!} isZh={isZh} />}
           {effectiveActive === 'group-awards' && (awards.data || awards.error ? <>
             <CompetitionGroupAwards key={profile.person.wca_id} rows={awards.data?.rows ?? []} personal isZh={isZh} error={awards.error} stale={awards.data?.stale} />
             {!awards.error && awards.data?.rows.length === 0 && <p>{t('暂无已收录的分组获奖记录', 'No category awards collected yet')}</p>}

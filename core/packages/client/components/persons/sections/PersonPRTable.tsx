@@ -1,14 +1,15 @@
 'use client';
 // 选手 PR 表:每个项目 single / average × (世界排名/洲际/地区) + 领奖台计数.
 // 切换 当前 / 历史最佳排名 (历史从 server 拉 historical_ranks_snapshot 衍生数据).
-// 复选框:显示排名 / 显示领奖台.
+import LiquidGlassChips from '@/components/LiquidGlassChips';
+import BoolToggle from '@/components/BoolToggle';
 
 import { useT } from '@/hooks/useT';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RankCell } from '../RankCell';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
-import { formatWcaResult } from '@/lib/wca-format-result';
+import { ResultMedia } from '@/components/wca-results/ResultMedia';
 import { fetchPersonBestRanks, fetchPersonSor, fetchPersonSubset, fetchPlayerBest, type WcaPersonProfile, type WcaResultRow, type PersonBestRanksResponse, type PersonSorResponse, type SorMetricCell, type SorMetricBest } from '@/lib/wca-person-api';
 import { ClearButton } from '@/components/ClearButton';
 import { userErrorMessage } from '@/lib/user-error';
@@ -37,10 +38,12 @@ interface Props {
   isZh: boolean;
   /** 「废止项」口径(21 项含废止),状态在 PersonDetailClient,与「最优项目组合」共用 */
   inclCancelled: boolean;
-  mode: 'current' | 'historical';
+  onInclCancelledChange: (value: boolean) => void;
+  mode: 'pr' | 'historical';
+  onModeChange: (mode: Props['mode']) => void;
 }
 
-export default function PersonPRTable({ profile, results, isZh, inclCancelled, mode }: Props) {
+export default function PersonPRTable({ profile, results, isZh, inclCancelled, onInclCancelledChange, mode, onModeChange }: Props) {
   const t = useT();
   const [hist, setHist] = useState<PersonBestRanksResponse | null>(null);
   const [histLoading, setHistLoading] = useState(false);
@@ -111,7 +114,7 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
   }, [mode, activeHist, histRetry, profile.person.wca_id]);
 
   const podium = useMemo(() => results ? countPodiumByEvent(results) : new Map(), [results]);
-  const showPodium = mode === 'current'; // 历史最佳排名 模式不显示领奖台
+  const showPodium = mode === 'pr'; // 历史最佳排名 模式不显示领奖台
 
   // MBLD 无官方平均:按新旧项目分别计算历史最佳非官方 Mo3(无 3 次有效轮 → null)。
   const bestMbfMo3 = useMemo(() => {
@@ -139,9 +142,25 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
   const teacherDirectory = useWcaTeachers(teacherStudentIds, eventIds);
   const teacherFilter = useTeacherTableFilter(teacherDirectory, isZh);
 
+  const controls = (
+    <div className="wp-ranking-controls">
+      <LiquidGlassChips<Props['mode']>
+        ariaLabel={t('排名视图', 'Ranking view')}
+        items={[
+          { value: 'pr', label: 'PR' },
+          { value: 'historical', label: t('历史最佳排名', 'Historical Best') },
+        ]}
+        value={mode}
+        onChange={onModeChange}
+      />
+      <BoolToggle value={inclCancelled} onChange={onInclCancelledChange} label={t('废止项', 'Cancelled')} />
+    </div>
+  );
+
   if (eventIds.length === 0) {
     return (
-      <section className="wp-card">
+      <section className="wp-card wp-pr-card">
+        {controls}
         <div className="wp-empty">{t('暂无成绩', 'No results yet')}</div>
       </section>
     );
@@ -149,6 +168,7 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
 
   return (
     <section className="wp-card wp-pr-card">
+      {controls}
       {mode === 'historical' && histLoading && (
         <div className="wp-loading-inline"><LoadingIndicator>{t('加载历史排名…', 'Loading historical ranks…')}</LoadingIndicator></div>
       )}
@@ -207,7 +227,7 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
 
               const pod = podium.get(eid);
 
-              const selectable = mode === 'current';
+              const selectable = mode === 'pr';
               const selected = selEvents.has(eid);
               return (
                 <tr
@@ -223,6 +243,7 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
                       eventIds={[eid]}
                       editableEventIds={eventIds}
                       defaultEditEventId={eid}
+                      emptyLabel=""
                       directory={teacherDirectory}
                       isZh={isZh}
                     />
@@ -235,8 +256,8 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
                   <td><RankCell r={sRank.country} /></td>
                   <td><RankCell r={sRank.continent} /></td>
                   <td><RankCell r={sRank.world} /></td>
-                  <td className="wp-cell-result">{sValue === null ? '—' : formatWcaResult(sValue, eid, 'single')}</td>
-                  <td className="wp-cell-result">{aValue === null ? '—' : <>{formatWcaResult(aValue, eid, 'average')}{aIsUnofficial && <UnofficialMark />}</>}</td>
+                  <td className="wp-cell-result">{sValue === null ? '—' : <ResultMedia wcaId={profile.person.wca_id} eventId={eid} value={sValue} kind="single" />}</td>
+                  <td className="wp-cell-result">{aValue === null ? '—' : <><ResultMedia wcaId={profile.person.wca_id} eventId={eid} value={aValue} kind="average" />{aIsUnofficial && <UnofficialMark />}</>}</td>
                   <td><RankCell r={aRank.world} /></td>
                   <td><RankCell r={aRank.continent} /></td>
                   <td><RankCell r={aRank.country} /></td>
@@ -257,7 +278,7 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
 // 全项目名次和(Sum of Ranks)摘要 — PR 表底部附加 tbody,三个独立指标各一行:
 //   SoWR = Σ世界名次(按世界排) / SoCR = Σ洲际名次(按本洲排) / SoNR = Σ国家名次(按本国排).
 //   名次落各自 scope 列(与逐项名次对齐),Σ和值落「成绩」列.
-//   跟随页头「当前 / 历史最佳排名」toggle:historical=true 时整块显示历史最佳(名次 + 年份),否则显示当前.
+//   跟随表头「当前 / 历史最佳排名」toggle:historical=true 时整块显示历史最佳(名次 + 年份),否则显示当前.
 //   SoCR 数据未填充(socr=null)时该行显示占位 —,不误显.数据 lazy fetch;整块无数据时不渲染.
 function PersonSorSummary({ wcaId, isZh, showPodium, countryIso2, historical, inclCancelled, selEvents, onClearSel }: { wcaId: string; isZh: boolean; showPodium: boolean; countryIso2: string; historical: boolean; inclCancelled: boolean; selEvents: ReadonlySet<string>; onClearSel: () => void }) {
   const t = useT();
