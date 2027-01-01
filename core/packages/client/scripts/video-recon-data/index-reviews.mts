@@ -1,6 +1,7 @@
 /** Re-index an exported local set without giving the recognizer the answers.
  * Run in core/packages/client with node --import tsx scripts/video-recon-data/index-reviews.mts BUNDLE.
  * A receipt is bound to one site reconstruction. Rerunning this import is idempotent. */
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
@@ -12,7 +13,7 @@ import type { MultiResult } from '../../lib/video-recon/multi/types';
 import { recognitionReceipt } from '../../lib/video-recon/run-receipt';
 import { writeLocalVideoRun } from '../../lib/recon-video-runs.server';
 import { compareFourRun } from '../../lib/video-recon/compare-four-run';
-import { apiUrl, SITE_READER_HEADERS } from '../../lib/api-base';
+import { apiUrl } from '../../lib/api-base';
 
 const root = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../../..');
 export function receiptId(seed: string) {
@@ -28,8 +29,8 @@ interface Review {
 type Evidence = { recordedAt: string; fps?: number; elapsedMs?: number };
 
 async function lookup(id: number): Promise<Ref> {
-  const response = await fetch(apiUrl('/v1/recon/' + id + '?v=2'), {
-    headers: SITE_READER_HEADERS, cache: 'no-store', signal: AbortSignal.timeout(10000),
+  const response = await automationFetch('recon-reviews', apiUrl('/v1/recon/' + id + '?v=2'), {
+    cache: 'no-store', signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw new Error('Cannot verify reconstruction ' + id);
   return response.json();

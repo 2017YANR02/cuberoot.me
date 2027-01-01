@@ -23,9 +23,10 @@ WCA = "https://www.worldcubeassociation.org/api/v0/competitions"
 
 
 def read(url, timeout=20):
-    req = urllib.request.Request(
-        url, headers={"User-Agent": "CubeRoot-competition-video/1.0 (+https://cuberoot.me)"}
-    )
+    target = urllib.parse.urlsplit(url)
+    agent = ("CubeRoot/1.0 (competition-video)" if f"{target.scheme}://{target.netloc}" in ORIGINS
+             else "CubeRoot-competition-video/1.0 (+https://cuberoot.me)")
+    req = urllib.request.Request(url, headers={"User-Agent": agent})
     with urllib.request.urlopen(req, timeout=timeout) as stream:
         return json.load(stream)
 

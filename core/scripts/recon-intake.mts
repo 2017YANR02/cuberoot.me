@@ -29,7 +29,7 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   if (url.protocol !== 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
     throw new Error('Remote API requires HTTPS');
   const response = await fetch(url, { method: body ? 'POST' : 'GET', redirect: 'error',
-    headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key },
+    headers: { 'User-Agent': 'CubeRoot/1.0 (recon-intake)', 'Content-Type': 'application/json', 'X-Admin-Key': key },
     body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`Intake API ${response.status}: ${await response.text()}`);
   return response.json() as Promise<T>;

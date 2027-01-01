@@ -86,7 +86,7 @@ function api() {
     async get(path: string, headers: Record<string, string> = {}, signal = AbortSignal.timeout(30_000)) {
       return fetch(new URL('/v1/recon-captures' + path, origin), {
         method: 'GET', redirect: 'error', signal,
-        headers: { ...headers, 'X-Admin-Key': key, 'Accept-Encoding': 'identity' },
+        headers: { ...headers, 'User-Agent': 'CubeRoot/1.0 (recon-capture)', 'X-Admin-Key': key, 'Accept-Encoding': 'identity' },
       });
     },
   };

@@ -15,6 +15,7 @@
 // tsx 把 app/ 下的 .ts 当 CJS 编,ESM 具名导入取不到(全落在 default 上),而
 // 这两个模块又没有 default 导出 —— 走 createRequire 拿命名空间,和
 // scripts/auf-align-f2l.mts 同一个写法。
+import { automationFetch } from '@cuberoot/shared/site-automation';
 import { createRequire } from 'node:module';
 
 import type { ParsedMove } from '../app/[lang]/timer/_lib/cube/moves.ts';
@@ -169,7 +170,7 @@ function timestamp(steps: Step[], totalMs: number): Array<{ m: string; ts: numbe
 }
 
 async function fetchRecon(id: string): Promise<ReconRow> {
-  const res = await fetch(`${API}/v1/recon/${id}`, { headers: { 'User-Agent': 'CubeRoot/1.0 (recon-to-timer)' } });
+  const res = await automationFetch('recon-to-timer', `${API}/v1/recon/${id}`);
   if (!res.ok) throw new Error(`recon ${id}: HTTP ${res.status}`);
   return res.json() as Promise<ReconRow>;
 }

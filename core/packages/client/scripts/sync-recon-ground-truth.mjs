@@ -43,8 +43,10 @@ function serialize(value) {
 }
 
 async function fetchExport() {
+  // Offline snapshot validation also runs before workspace dependencies exist.
+  const { automationFetch } = await import('@cuberoot/shared/site-automation');
   const url = process.env.RECON_GROUND_TRUTH_EXPORT_URL || DEFAULT_EXPORT_URL;
-  const response = await fetch(url, { headers: { 'User-Agent': 'CubeRoot/1.0 (recon-test)', Accept: 'application/json' } });
+  const response = await automationFetch('recon-test', url, { headers: { Accept: 'application/json' } });
   if (!response.ok) fail(`ground-truth export 请求失败：${response.status} ${url}`);
   return response.json();
 }
