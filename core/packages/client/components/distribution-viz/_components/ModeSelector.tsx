@@ -26,6 +26,7 @@ export default function ModeSelector() {
         value={dataMode}
         onChange={setDataMode}
         ariaLabel={t('统计类型', 'Statistic type')}
+        showArrow
         variant="plain"
       />
     </div>

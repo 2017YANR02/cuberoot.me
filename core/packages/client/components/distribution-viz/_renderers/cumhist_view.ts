@@ -6,7 +6,7 @@ import type { VizState } from '../_stores/viz_store';
 import { MARGIN } from '../_stores/viz_store';
 import { computeKDE, mean, computeHistogram } from '../_engine/kde';
 import {
-  playerLabel, rawToVal, getShiftedHSL, KDE_POINTS,
+  playerLabel, rawToVal, playerHSL, KDE_POINTS,
 } from '../_engine/data_fetch';
 
 import { drawGrid, drawCurve, drawMeanLabelsOnCanvas, ink } from './draw_utils';
@@ -98,9 +98,7 @@ export function drawCumHistView(
     // 直方图柱子（受"直方柱"开关控制）
     if (showLayers.histBars) {
       ctx.save();
-      const midVal = (bins[0].xStart + bins[bins.length - 1].xEnd) / 2;
-      ctx.fillStyle = getShiftedHSL(pi, 0.25, midVal, players, currentEventId);
-      ctx.strokeStyle = getShiftedHSL(pi, 0.5, midVal, players, currentEventId);
+      ctx.fillStyle = playerHSL(pi, 0.25);
       ctx.lineWidth = 1;
       const baseline = sy(0);
       for (const b of bins) {
@@ -109,18 +107,17 @@ export function drawCumHistView(
         const x2 = sx(b.xEnd);
         const yTop = sy(b.density);
         if (x2 < ml || x1 > ml + pw) continue;
-        ctx.fillRect(x1, yTop, x2 - x1, baseline - yTop);
-        ctx.strokeRect(x1, yTop, x2 - x1, baseline - yTop);
+        ctx.fillRect(x1, yTop, x2 - x1 > 3 ? x2 - x1 - 1 : x2 - x1, baseline - yTop);
 
         // 柱子顶部显示计数
         const barW = x2 - x1;
-        if (barW > 12 && b.count > 0 && (players.length === 1 || pi === activePlayerIdx)) {
+        if (barW > 24 && baseline - yTop >= 40 && (players.length === 1 || pi === activePlayerIdx)) {
           ctx.save();
           ctx.fillStyle = ink(0.85);
           ctx.font = '600 11px ui-monospace, monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'bottom';
-          ctx.fillText(String(b.count), (x1 + x2) / 2, yTop - 3);
+          ctx.fillText(String(b.count), (x1 + x2) / 2, baseline - 8);
           ctx.restore();
         }
       }
@@ -131,8 +128,8 @@ export function drawCumHistView(
     const kde = computeKDE(cumTimes, viewXMin, viewXMax, KDE_POINTS, minBandwidth);
     if (kde && kde.length > 0) {
       drawCurve(ctx, kde, sx, sy, {
-        fill: getShiftedHSL(pi, 0.08, cumMean, players, currentEventId),
-        stroke: getShiftedHSL(pi, 0.7, cumMean, players, currentEventId),
+        fill: playerHSL(pi, 0.08),
+        stroke: playerHSL(pi, 0.7),
         lineWidth: pi === activePlayerIdx ? 2.5 : 1.8,
       });
     }
@@ -140,16 +137,6 @@ export function drawCumHistView(
 
   // 3. 均值标签
   drawMeanLabelsOnCanvas(ctx, sx, mt, meanPositions, players, showLayers, currentEventId);
-
-  // 5. Y 轴标签改为 "Count"
-  ctx.save();
-  ctx.translate(16, mt + ph / 2);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillStyle = ink(0.2);
-  ctx.font = '11px "SF Pro Text", "SF Pro SC", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('Count', 0, 0);
-  ctx.restore();
 
   // 6. 返回主选手统计信息
   const apData = allCumData[activePlayerIdx];

@@ -2,19 +2,20 @@
 // 从 viz/viz.js drawFrame() L1549-1738 1:1 翻译为 TypeScript
 // 接收 ctx + 全部所需参数，不读取全局变量
 
+import { tr } from '@/i18n/tr';
 import type { VizState } from '../_stores/viz_store';
 import { MARGIN } from '../_stores/viz_store';
 import {
   computeKDE, mean, computeHistogram, detectPeaks,
 } from '../_engine/kde';
 import {
-  playerLabel, rawToVal, playerHSL, getShiftedHSL,
+  playerLabel, rawToVal, playerHSL,
   KDE_POINTS,
 } from '../_engine/data_fetch';
 import { computePlayerFrame, getWindowTimes } from '../_engine/sync';
 import {
   drawGrid, drawCurve, drawMeanLine, drawHistogramBars,
-  drawMeanLabelsOnCanvas, vizSurfaceBg,
+  drawMeanLabelsOnCanvas, ink,
 } from './draw_utils';
 import type { MeanPosition } from './draw_utils';
 
@@ -22,7 +23,7 @@ import type { MeanPosition } from './draw_utils';
  * NOTE: 滑窗模式的完整主渲染（histogram viewMode）
  * 1:1 翻译自 viz.js drawFrame() 中 viewMode==='histogram' 的分支
  *
- * 返回当前帧的统计信息，供外部更新 StatsBar 和 RidgelineCanvas
+ * 返回当前帧的统计信息，供外部更新 StatsBar
  */
 export interface HistogramFrameResult {
   /** 主选手当前窗口内的成绩 */
@@ -96,8 +97,7 @@ export function drawHistogramView(
       viewXMax = activeMean + halfRange;
       sx = (x: number) => ml + ((x - viewXMin) / (viewXMax - viewXMin)) * pw;
       // 重绘网格以反映新范围
-      ctx.fillStyle = vizSurfaceBg();
-      ctx.fillRect(0, 0, cw, ch);
+      ctx.clearRect(0, 0, cw, ch);
       drawGrid(ctx, sx, sy, ml, mt, pw, ph, viewXMin, viewXMax, currentEventId);
     }
   }
@@ -147,7 +147,7 @@ export function drawHistogramView(
           const age = (trailLen - 1 - ti) / trailLen;
           const alpha = 0.6 * (1 - age * age);
           const r = 1.5 + 1.5 * (1 - age);
-          ctx.fillStyle = getShiftedHSL(pi, alpha, p.meanTrail[ti].x, players, currentEventId);
+          ctx.fillStyle = playerHSL(pi, alpha);
           ctx.beginPath();
           ctx.arc(sx(p.meanTrail[ti].x), sy(0) - 3, r, 0, Math.PI * 2);
           ctx.fill();
@@ -158,14 +158,13 @@ export function drawHistogramView(
     // NOTE: 根据 viewMode 绘制直方图和/或 KDE
     if (viewMode === 'histogram' && showLayers.histBars) {
       const bins = computeHistogram(times, viewXMax - viewXMin);
-      drawHistogramBars(ctx, bins, sx, sy, pi, true, players, currentEventId);
+      drawHistogramBars(ctx, bins, sx, sy, pi, true);
     }
     if (viewMode === 'histogram') {
       drawCurve(ctx, kde, sx, sy, {
-        fill: getShiftedHSL(pi, 0.15, currentMean, players, currentEventId),
-        stroke: getShiftedHSL(pi, 0.85, currentMean, players, currentEventId),
+        fill: playerHSL(pi, 0.08),
+        stroke: playerHSL(pi, 0.85),
         lineWidth: pi === activePlayerIdx ? 2.5 : 1.8,
-        glow: pi === activePlayerIdx,
       });
     }
 
@@ -176,21 +175,22 @@ export function drawHistogramView(
         const midX = (peaks[0].x + peaks[1].x) / 2;
         const midPx = sx(midX);
         ctx.save();
-        ctx.font = '28px sans-serif';
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.fillStyle = ink(0.7);
         ctx.textAlign = 'center';
-        ctx.fillText('⚡', midPx, mt + 30 + pi * 32);
+        ctx.fillText(tr({ zh: '双峰', en: 'Two peaks' }), midPx, mt + 16 + pi * 16);
         ctx.restore();
       }
     }
 
     // 均值线（半透明，可关闭）
     if (showLayers.meanLine) {
-      drawMeanLine(ctx, sx, mt, ph, currentMean, getShiftedHSL(pi, 0.5, currentMean, players, currentEventId), false);
+      drawMeanLine(ctx, sx, mt, ph, currentMean, playerHSL(pi, 0.5), false);
     }
 
     // 当前值线（亮色，可关闭）
     if (showLayers.currentVal && currentVal !== null) {
-      drawMeanLine(ctx, sx, mt, ph, currentVal, getShiftedHSL(pi, 0.9, currentMean, players, currentEventId), false);
+      drawMeanLine(ctx, sx, mt, ph, currentVal, playerHSL(pi, 0.9), false);
     }
   }
 

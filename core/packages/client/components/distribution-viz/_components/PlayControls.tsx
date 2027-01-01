@@ -1,12 +1,16 @@
 'use client';
 // NOTE: 播放控制组件 — 播放/暂停 + 进度条 + 速度 + 同步模式
-// 1:1 映射 viz/index.html L164-190 的 DOM 结构 + viz.js setupControls() 的交互逻辑
 
 import { useCallback, useEffect } from 'react';
 import { useVizStore } from '../_stores/viz_store';
-import { tr } from '@/i18n/tr';
+import PlaybackScrubber from '@/components/PlaybackScrubber';
+import { CompactSelect } from '@/components/CompactSelect';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { Pause, Play } from '@app-foundation/icons/lucide';
+import { useT } from '@/hooks/useT';
 
 export default function PlayControls() {
+  const t = useT();
   const isPlaying = useVizStore(s => s.isPlaying);
   const playSpeed = useVizStore(s => s.playSpeed);
   const currentFrame = useVizStore(s => s.currentFrame);
@@ -43,8 +47,9 @@ export default function PlayControls() {
   // NOTE: 键盘快捷键（Space / 方向键）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !useVizStore.getState().maxFrame) return;
       const tag = (e.target as HTMLElement).tagName?.toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if ((tag === 'button' && e.code === 'Space') || tag === 'input' || tag === 'textarea' || tag === 'select') return;
       if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();
@@ -60,70 +65,21 @@ export default function PlayControls() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [togglePlay, stepForward, stepBackward]);
 
-  const pct = maxFrame > 0 ? (currentFrame / maxFrame) * 100 : 0;
-
+  if (maxFrame === 0 && players.length < 2) return null;
+  const playLabel = isPlaying ? t('暂停', 'Pause') : t('播放', 'Play');
   return (
     <div className="controls">
-      {/* 播放/暂停按钮 */}
-      <button className="ctrl-btn" id="playBtn" title={tr({ zh: '播放/暂停 (Space)', en: 'Play/Pause (Space)'
-    })} aria-label={tr({ zh: '播放/暂停 (Space)', en: 'Play/Pause (Space)'
-    })} onClick={togglePlay}>
-        {isPlaying ? (
-          <svg className="icon-pause" viewBox="0 0 24 24">
-            <rect x="5" y="3" width="4" height="18" />
-            <rect x="15" y="3" width="4" height="18" />
-          </svg>
-        ) : (
-          <svg className="icon-play" viewBox="0 0 24 24">
-            <polygon points="6,3 20,12 6,21" />
-          </svg>
-        )}
+      <button type="button" disabled={!maxFrame} className="ctrl-btn" title={playLabel + ' (Space)'} aria-label={playLabel} onClick={togglePlay}>
+        {isPlaying ? <Pause fill="currentColor" size={21} /> : <Play fill="currentColor" size={21} />}
       </button>
-
-      {/* 进度条 */}
-      <div className="progress-wrapper">
-        <input
-          type="range"
-          id="progress"
-          min={0}
-          max={maxFrame}
-          value={currentFrame}
-          step={1}
-          onChange={e => setFrame(parseInt(e.target.value))}
-        />
-        <div className="progress-fill" style={{ width: pct + '%' }} />
-      </div>
-
-      {/* 速度按钮 */}
-      <div className="speed-group">
-        {[1, 3, 10].map(spd => (
-          <button
-            key={spd}
-            className={`speed-btn${playSpeed === spd ? ' active' : ''}`}
-            onClick={() => setPlaySpeed(spd)}
-          >
-            {spd}×
-          </button>
-        ))}
-      </div>
-
-      {/* 同步模式（多选手时显示） */}
+      <PlaybackScrubber step={currentFrame} total={maxFrame} onScrub={setFrame}
+        ariaLabel={t('播放进度', 'Playback position')} />
+      <CompactSelect showArrow variant="plain" ariaLabel={t('播放速度', 'Playback speed')} side="top"
+        items={[1, 3, 10].map(value => ({ value, label: value + '×' }))}
+        label={playSpeed + '×'} value={playSpeed} onChange={setPlaySpeed} />
       {players.length > 1 && (
-        <div className="sync-group" title={tr({ zh: '多选手同步模式', en: 'Multi-cuber sync mode'
-        })}>
-          {(['solve', 'date'] as const).map(mode => (
-            <button
-              key={mode}
-              className={`sync-btn${syncMode === mode ? ' active' : ''}`}
-              onClick={() => setSyncMode(mode)}
-            >
-              {mode === 'solve'
-                ? tr({ zh: '把数', en: 'Solves'
-                                      })
-                : tr({ zh: '日期', en: 'Date' })}
-            </button>
-          ))}
-        </div>
+        <LiquidGlassChips ariaLabel={t('同步方式', 'Sync by')} value={syncMode} onChange={setSyncMode}
+          items={[{ value: 'solve', label: t('把数', 'Solves') }, { value: 'date', label: t('日期', 'Date') }]} />
       )}
     </div>
   );

@@ -7,7 +7,7 @@ import type { VizState } from '../_stores/viz_store';
 import { MARGIN } from '../_stores/viz_store';
 import { mean } from '../_engine/kde';
 import {
-  playerLabel, rawToVal, playerHSL, getShiftedHSL, fmtVal, isMBLD,
+  playerLabel, rawToVal, playerHSL, fmtVal, isMBLD,
 } from '../_engine/data_fetch';
 import { ROUND_NAMES, ROUND_ZH } from '../_engine/data_fetch';
 import { computePlayerFrame, getWindowTimes } from '../_engine/sync';
@@ -25,6 +25,28 @@ export interface LineFrameResult {
   progress: number;
 }
 
+// 折线展示每次成绩，纵轴须容纳可见范围内的峰值。缩放和拖拽共用绘图坐标。
+export function lineValueRange(state: VizState): [number, number] {
+  const { players, activePlayerIdx, currentEventId, lineXStart, lineXEnd, userXMin, userXMax } = state;
+  if (userXMin !== null && userXMax !== null) return [userXMin, userXMax];
+  const start = Math.max(0, Math.floor(lineXStart ?? 1) - 1);
+  const end = Math.ceil(lineXEnd ?? players[activePlayerIdx]?.channelData.length ?? 0);
+  let low = Infinity;
+  let high = -Infinity;
+  for (const { channelData } of players) {
+    for (let i = start; i < Math.min(end, channelData.length); i++) {
+      const raw = channelData[i][0];
+      if (raw <= 0) continue;
+      const value = rawToVal(raw, currentEventId);
+      low = Math.min(low, value);
+      high = Math.max(high, value);
+    }
+  }
+  if (!Number.isFinite(low)) return [state.xMin, state.xMax];
+  const pad = (high - low) * 0.06 || 0.5;
+  return [low - pad, high + pad];
+}
+
 /**
  * NOTE: 折线图的完整渲染
  * 1:1 翻译自 viz.js drawFrameLine()
@@ -35,7 +57,7 @@ export function drawLineView(
 ): LineFrameResult | null {
   const {
     players, activePlayerIdx, currentEventId, currentFrame, maxFrame,
-    windowSize, xMin, xMax, userXMin, userXMax,
+    windowSize,
     lineXStart, lineXEnd, showLayers, syncMode, dataMode,
     lineHoverX, lineHoverY, cw, ch,
   } = state;
@@ -53,32 +75,9 @@ export function drawLineView(
     ? Math.round((currentFrame / maxFrame) * (totalSolves - 1))
     : -1;
 
-  // NOTE: Y 轴范围 — 复用 xMin/xMax（成绩范围），支持用户缩放
-  let viewYMin = userXMin !== null ? userXMin : xMin;
-  let viewYMax = userXMax !== null ? userXMax : xMax;
-
-  // NOTE: X 轴可见范围（支持横向缩放/平移）
-  const visStart = lineXStart !== null ? lineXStart : 1;
-  const visEnd = lineXEnd !== null ? lineXEnd : totalSolves;
-
-  // NOTE: 横向缩放时 Y 轴自适应可见数据范围（用户未手动设置 Y 时才启用）
-  if (userXMin === null && lineXStart !== null) {
-    let dataMin = Infinity, dataMax = -Infinity;
-    for (let pi = 0; pi < players.length; pi++) {
-      const data = players[pi].channelData;
-      for (let i = 0; i < data.length; i++) {
-        const solveNo = i + 1;
-        if (solveNo < visStart - 1 || solveNo > visEnd + 1) continue;
-        const v = rawToVal(data[i][0], currentEventId);
-        if (data[i][0] > 0) { dataMin = Math.min(dataMin, v); dataMax = Math.max(dataMax, v); }
-      }
-    }
-    if (dataMin < dataMax) {
-      const pad = (dataMax - dataMin) * 0.05;
-      viewYMin = dataMin - pad;
-      viewYMax = dataMax + pad;
-    }
-  }
+  const visStart = lineXStart ?? 1;
+  const visEnd = lineXEnd ?? totalSolves;
+  const [viewYMin, viewYMax] = lineValueRange(state);
 
   // 坐标映射
   const lsx = (n: number) => ml + ((n - visStart) / Math.max(1, visEnd - visStart)) * pw;
@@ -86,6 +85,11 @@ export function drawLineView(
 
   // 1. 网格
   drawLineGrid(ctx, lsx, lsy, ml, mt, pw, ph, viewYMin, viewYMax, totalSolves, currentEventId, visStart, visEnd);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ml, mt, pw, ph);
+  ctx.clip();
 
   // 2. 绘制每位选手的全量折线
   interface PlayerTimesData {
@@ -95,7 +99,6 @@ export function drawLineView(
     entries: typeof players[0]['solveEntries'];
   }
   const allPlayerTimes: PlayerTimesData[] = [];
-  const meanPositions: { pi: number; mean: number; name: string }[] = [];
 
   for (let pi = 0; pi < players.length; pi++) {
     const p = players[pi];
@@ -119,18 +122,17 @@ export function drawLineView(
     allPlayerTimes.push({ times: fullTimes, indices: origIndices, pbFlags: pbArr, entries: p.solveEntries });
 
     // 绘制折线
-    drawLineChart(ctx, fullTimes, lsx, lsy, pi, activePlayerIdx, progressIdx, ch, players, currentEventId);
+    drawLineChart(ctx, fullTimes, lsx, lsy, pi, activePlayerIdx, progressIdx, mt + ph);
 
     // 均值水平线
     const validTimes = fullTimes.filter(t => t !== null) as number[];
     if (validTimes.length > 0) {
       const currentMean = mean(validTimes);
-      meanPositions.push({ pi, mean: currentMean, name: playerLabel(p) });
 
       if (showLayers.meanLine) {
         const meanPy = lsy(currentMean);
         ctx.save();
-        ctx.strokeStyle = getShiftedHSL(pi, 0.4, currentMean, players, currentEventId);
+        ctx.strokeStyle = playerHSL(pi, 0.4);
         ctx.lineWidth = 1;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
@@ -156,19 +158,6 @@ export function drawLineView(
     ctx.restore();
   }
 
-  // 3. 均值标签（右侧）
-  ctx.save();
-  ctx.textBaseline = 'middle';
-  ctx.font = '600 11px ui-monospace, monospace';
-  for (const mp of meanPositions) {
-    const py = lsy(mp.mean);
-    const namePrefix = players.length > 1 ? mp.name.slice(0, 3) + ' ' : '';
-    ctx.fillStyle = playerHSL(mp.pi, 0.8);
-    ctx.textAlign = 'left';
-    ctx.fillText(namePrefix + fmtVal(mp.mean, currentEventId), ml + pw + 4, py);
-  }
-  ctx.restore();
-
   // 4.5 PB 红色标记点 — 主选手所有模式
   {
     const apData = allPlayerTimes[activePlayerIdx];
@@ -190,6 +179,8 @@ export function drawLineView(
       ctx.restore();
     }
   }
+
+  ctx.restore();
 
   // 5. hover tooltip — 卡片式
   if (lineHoverX !== null && allPlayerTimes.length > 0) {

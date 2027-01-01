@@ -9,7 +9,6 @@ import { tr } from '@/i18n/tr';
 interface StatsBarProps {
   mean: string;
   std: string;
-  syncLabel: string;
   syncValue: string;
   compName: string;
   delta: number;
@@ -24,39 +23,19 @@ export default function StatsBar(props: StatsBarProps) {
     ? Math.round(Math.abs(props.delta)) + (isMBLD(eventId) ? ' pts' : ' moves')
     : Math.abs(props.delta).toFixed(2) + 's';
 
-  const deltaClass = props.improved ? 'stat-value mono improving'
-    : props.regressed ? 'stat-value mono regressing'
-    : 'stat-value mono';
-
-  const syncLabelDisplay = props.syncLabel === 'date'
-    ? tr({ zh: '日期', en: 'Date' })
-    : tr({ zh: '把数', en: 'Solves' });
-
+  const change = props.improved ? tr({ zh: '进步', en: 'Improved' }) : tr({ zh: '退步', en: 'Regressed' });
   return (
     <div className="stats-bar">
-      <div className="stat-item">
-        <span className="stat-label">{tr({ zh: '均值', en: 'Mean' })}</span>
-        <span className="stat-value mono">{props.mean || '--'}</span>
+      <div className="viz-metrics">
+        <span>{tr({ zh: '均值', en: 'Mean' })}<strong>{props.mean}</strong></span>
+        <span>{tr({ zh: '标准差', en: 'Std dev' })}<b>{props.std}</b></span>
+        {(props.improved || props.regressed) && (
+          <span className={props.improved ? 'improving' : 'regressing'}>{change} {deltaText}</span>
+        )}
       </div>
-      <div className="stat-item">
-        <span className="stat-label">{tr({ zh: '标准差', en: 'Stddev'
-        })}</span>
-        <span className="stat-value mono">{props.std || '--'}</span>
-      </div>
-      <div className="stat-item">
-        <span className="stat-label">{syncLabelDisplay}</span>
-        <span className="stat-value mono">{props.syncValue || '--'}</span>
-      </div>
-      <div className="stat-item stat-comp">
-        <span className="stat-label">{tr({ zh: '比赛', en: 'Comp'
-        })}</span>
-        <span className="stat-value">{props.compName || '--'}</span>
-      </div>
-      <div className="stat-item">
-        <span className="stat-label">
-          {props.regressed ? tr({ zh: '退步', en: 'Regress' }) : tr({ zh: '进步', en: 'Progress' })}
-        </span>
-        <span className={deltaClass}>{deltaText}</span>
+      <div className="viz-context">
+        <span title={props.compName}>{props.compName}</span>
+        <span>{props.syncValue}</span>
       </div>
     </div>
   );

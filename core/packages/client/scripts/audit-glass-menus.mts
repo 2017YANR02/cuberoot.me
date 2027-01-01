@@ -35,6 +35,7 @@ const fixtures: Fixture[] = [
   } },
   { name: 'person-distribution', path: '/zh/wca/persons/2017YANR02?tab=results', panel: '.viz-page .wca-pp-results', open: async p => {
     await p.getByRole('button', { name: '分布', exact: true }).click();
+    await p.locator('.viz-page .viz-compare').click();
     await p.locator('.viz-page .wca-pp-input').fill('Feliks');
     await p.locator('.viz-page .wca-pp-item').first().waitFor();
   } },

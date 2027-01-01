@@ -55,7 +55,7 @@ export const ROUND_ZH: Record<string, string> = {
 
 // NOTE: 4 色方案 — HSL 基色，用于 KDE 曲线、均值线、chip 标签
 export const PLAYER_COLORS = [
-  { h: 190, s: 90, l: 55, label: '青' },   // 青色（主色调，延续原风格）
+  { h: 211, s: 88, l: 54, label: '蓝' },
   { h: 25,  s: 90, l: 55, label: '橙' },   // 橙色
   { h: 280, s: 70, l: 60, label: '紫' },   // 紫色
   { h: 130, s: 70, l: 50, label: '绿' },   // 绿色
@@ -90,9 +90,9 @@ export interface ShowLayers {
 export const DEFAULT_SHOW_LAYERS: ShowLayers = {
   currentVal: false,
   meanLine: false,
-  ghost: true,
-  trail: true,
-  bimodal: true,
+  ghost: false,
+  trail: false,
+  bimodal: false,
   followMean: false,
   histBars: true,
 };
@@ -265,37 +265,6 @@ export function playerHSL(idx: number, a?: number): string {
   const c = PLAYER_COLORS[idx % PLAYER_COLORS.length];
   if (a !== undefined) return `hsla(${c.h}, ${c.s}%, ${c.l}%, ${a})`;
   return `hsl(${c.h}, ${c.s}%, ${c.l}%)`;
-}
-
-/**
- * NOTE: 单选手变色 — 根据当前均值与初始均值的差异插值 hue
- * 1:1 翻译自 viz.js getShiftedHSL()
- */
-export function getShiftedHSL(
-  pi: number,
-  alpha: number,
-  currentMean: number,
-  players: PlayerData[],
-  eventId: string,
-): string {
-  const p = players[pi];
-  if (players.length > 1 || !p.ghostMean || p.ghostMean <= 0) {
-    return playerHSL(pi, alpha);
-  }
-  const c = PLAYER_COLORS[pi % PLAYER_COLORS.length];
-  // delta 占初始均值的比例，clamp 到 [-0.3, 0.3]
-  let ratio = Math.max(-0.3, Math.min(0.3, (currentMean - p.ghostMean) / p.ghostMean));
-  // NOTE: MBLD 得分越高越好，ratio 反转使正方向=绿色
-  if (isHigherBetter(eventId)) ratio = -ratio;
-  // ratio < 0 → 改善 → hue 往绿(130)偏；ratio > 0 → 退步 → hue 往红(0)偏
-  const t = ratio / 0.3;  // [-1, 1]
-  let targetHue: number;
-  if (t <= 0) {
-    targetHue = c.h + (-t) * (130 - c.h);  // 基色→绿
-  } else {
-    targetHue = c.h * (1 - t);              // 线性插值到 0
-  }
-  return `hsla(${Math.round(targetHue)}, ${c.s}%, ${c.l}%, ${alpha})`;
 }
 
 // ─── HTML 转义 ───

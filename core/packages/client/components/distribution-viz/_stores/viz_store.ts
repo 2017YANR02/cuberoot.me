@@ -24,7 +24,7 @@ import {
 } from '../_engine/sync';
 
 // ─── 常量 ───
-const MARGIN = { top: 50, right: 40, bottom: 55, left: 65 };
+const MARGIN = { top: 38, right: 22, bottom: 50, left: 52 };
 
 // ─── Store 类型 ───
 
@@ -246,7 +246,10 @@ export const useVizStore = create<VizState>((set, get) => ({
     get().rebuildAllChannels();
   },
 
-  setViewMode: (mode: ViewMode) => set({ viewMode: mode }),
+  setViewMode: (mode: ViewMode) => set(s => {
+    if (mode === s.viewMode) return s;
+    return { viewMode: mode, userXMin: null, userXMax: null, lineXStart: null, lineXEnd: null };
+  }),
   setSyncMode: (mode: SyncMode) => set({ syncMode: mode }),
   setFrame: (frame: number) => set({ currentFrame: frame }),
   setPlaying: (v: boolean) => set({ isPlaying: v }),
@@ -264,7 +267,15 @@ export const useVizStore = create<VizState>((set, get) => ({
   },
 
   setLineXRange: (start: number | null, end: number | null) => {
-    set({ lineXStart: start, lineXEnd: end });
+    const s = get();
+    const total = s.players[s.activePlayerIdx]?.channelData.length ?? 0;
+    if (start === null || end === null || end - start >= total - 1) {
+      set({ lineXStart: null, lineXEnd: null });
+      return;
+    }
+    const span = end - start;
+    const left = Math.max(1, Math.min(start, total - span));
+    set({ lineXStart: left, lineXEnd: left + span });
   },
 
   resetZoom: () => {
@@ -306,20 +317,22 @@ export const useVizStore = create<VizState>((set, get) => ({
     const dt = buildDateTimeline(s.players);
 
     // ─── recalcModeParams() ───
-    const vals: number[] = [];
-    for (const p of s.players) {
-      for (const d of p.channelData) {
-        if (d[0] > 0) vals.push(rawToVal(d[0], eventId));
-      }
+    // 每位选手各自取 97 分位，避免少量对比成绩被主选手的大样本挤出画面。
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const player of s.players) {
+      const values = player.channelData
+        .filter(([value]) => value > 0)
+        .map(([value]) => rawToVal(value, eventId))
+        .sort((a, b) => a - b);
+      if (!values.length) continue;
+      lo = Math.min(lo, values[0]);
+      hi = Math.max(hi, values[Math.floor(values.length * 0.97)]);
     }
-    if (vals.length === 0) {
+    if (!Number.isFinite(lo)) {
       set({ dateTimeline: dt, currentFrame: 0, maxFrame: 0, driverIdx: 0, globalMaxY: 0 });
       return;
     }
-    vals.sort((a, b) => a - b);
-    const lo = vals[0] || 0;
-    const p97Idx = Math.min(Math.floor(vals.length * 0.97), vals.length - 1);
-    const hi = vals[p97Idx] || lo + 1;
     const margin = Math.max(0.5, (hi - lo) * 0.15);
     let newXMin = Math.floor((lo - margin) * 2) / 2;
     const newXMax = Math.ceil((hi + margin) * 2) / 2;

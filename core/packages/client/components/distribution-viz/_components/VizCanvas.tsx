@@ -8,22 +8,20 @@
 import { useRef, useEffect, useCallback } from 'react';
 import { useVizStore, MARGIN } from '../_stores/viz_store';
 import { drawHistogramView } from '../_renderers/histogram_view';
-import { drawLineView } from '../_renderers/line_view';
+import { drawLineView, lineValueRange } from '../_renderers/line_view';
 import { drawCumHistView } from '../_renderers/cumhist_view';
 import { stddev } from '../_engine/kde';
 import { fmtVal, isFMC, isMBLD, isHigherBetter, formatCompName } from '../_engine/data_fetch';
-import { vizSurfaceBg } from '../_renderers/draw_utils';
 import { applyVizPalette, watchVizTheme } from '../theme-sync';
 
 // NOTE: 对外暴露统计回调类型
 export const EMPTY_STATS = {
-  mean: '--', std: '--', syncLabel: 'solve', syncValue: '--',
+  mean: '--', std: '--', syncValue: '--',
   compName: '--', delta: 0, improved: false, regressed: false,
 };
 export type StatsCallback = (stats: {
   mean: string;
   std: string;
-  syncLabel: string;
   syncValue: string;
   compName: string;
   delta: number;
@@ -31,15 +29,11 @@ export type StatsCallback = (stats: {
   regressed: boolean;
 }) => void;
 
-// NOTE: 对外暴露脊线图联动回调
-export type RidgeHighlightCallback = (solveEndIdx: number) => void;
-
 interface VizCanvasProps {
   onStats?: StatsCallback;
-  onRidgeHighlight?: RidgeHighlightCallback;
 }
 
-export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps) {
+export default function VizCanvas({ onStats }: VizCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
@@ -51,13 +45,12 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
   // NOTE: 把 props 回调存到 ref 里，避免 drawFrame 闭包过时
   const onStatsRef = useRef(onStats);
   onStatsRef.current = onStats;
-  const onRidgeRef = useRef(onRidgeHighlight);
-  onRidgeRef.current = onRidgeHighlight;
 
   // NOTE: rAF 节流 — 防止 subscribe 回调在一帧内触发多次 drawFrame
   const rafPendingRef = useRef(false);
   // NOTE: delta 历史放在 ref 里而不是 store 里，避免写 store 触发 subscribe 循环
   const deltaHistRef = useRef<number[]>([]);
+  const lastFrame = useRef(-1);
 
   // ─── Canvas 尺寸适配 ───
   // NOTE: 不依赖 React state，只用 ref + getState，因此不会触发重渲染循环
@@ -69,7 +62,7 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
     const dpr = window.devicePixelRatio || 1;
     const w = wrapper.clientWidth;
     const h = wrapper.closest('.viz-presentation[data-fullscreen]')
-      ? wrapper.clientHeight : Math.min(Math.round(w * 0.5), 480);
+      ? wrapper.clientHeight : Math.max(230, Math.min(Math.round(w * 0.39), 390));
 
     const s = useVizStore.getState();
     // NOTE: 既看 store(逻辑尺寸)也看 canvas 元素自身像素尺寸。切走 tab 再回来时 store 的
@@ -104,16 +97,11 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    if (s.players.length === 0) {
+    ctx.clearRect(0, 0, s.cw, s.ch);
+    if (!s.players.length) {
       onStatsRef.current?.(EMPTY_STATS);
-      ctx.fillStyle = vizSurfaceBg();
-      ctx.fillRect(0, 0, s.cw, s.ch);
       return;
     }
-
-    // 清屏
-    ctx.fillStyle = vizSurfaceBg();
-    ctx.fillRect(0, 0, s.cw, s.ch);
 
     let result: { apTimes?: number[]; apMean?: number; apDate?: string; apFrame?: number; apEndIdx?: number; progress?: number } | null = null;
 
@@ -135,11 +123,16 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
 
       // NOTE: delta 计算 — 用本地 ref，不写 store，避免触发 subscribe 循环
       const dh = deltaHistRef.current;
-      dh.push(currentMean);
-      if (dh.length > 200) dh.splice(0, dh.length - 200);
+      // 鼠标悬浮和容器缩放只重绘，不推进成绩变化的比较窗口。
+      if (s.currentFrame < lastFrame.current) dh.length = 0;
+      if (lastFrame.current !== s.currentFrame || !dh.length) {
+        dh.push(currentMean);
+        lastFrame.current = s.currentFrame;
+      }
       const DELTA_LAG = 30;
-      const prevMean = dh.length > DELTA_LAG ? dh[dh.length - 1 - DELTA_LAG] : dh[0];
-      const delta = currentMean - prevMean;
+      if (dh.length > DELTA_LAG + 1) dh.shift();
+      const prevMean = dh[0];
+      const delta = Number((currentMean - prevMean).toFixed(isFMC(eventId) || isMBLD(eventId) ? 0 : 2));
       const improved = isHigherBetter(eventId) ? delta > 0 : delta < 0;
       const regressed = isHigherBetter(eventId) ? delta < 0 : delta > 0;
 
@@ -147,35 +140,26 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
       const ap = s.players[s.activePlayerIdx];
       const apFrame = result.apFrame ?? 0;
       const apEndIdx = result.apEndIdx ?? 0;
-      let syncLabel = 'solve';
       let syncValue = `#${apFrame + 1}–#${apEndIdx + 1}`;
       if (s.viewMode === 'cumHist') {
         syncValue = `#1-#${apEndIdx}`;
       } else if (s.syncMode === 'date') {
-        syncLabel = 'date';
         syncValue = result.apDate || '--';
       }
 
       // 比赛名
-      const compIdx = ap.channelData[apEndIdx]?.[1] ?? 0;
+      const compIdx = ap.channelData[s.viewMode === 'cumHist' ? apEndIdx - 1 : apEndIdx]?.[1] ?? 0;
       const compName = ap.competitions[compIdx] || '';
 
       cbStats({
         mean: fmtVal(currentMean, eventId),
-        std: result.apTimes.length === 1 ? '--' : isFMC(eventId) || isMBLD(eventId) ? 'σ ' + sd.toFixed(1) : 'σ ' + sd.toFixed(2) + 's',
-        syncLabel,
+        std: result.apTimes.length === 1 ? '--' : isFMC(eventId) || isMBLD(eventId) ? sd.toFixed(1) : sd.toFixed(2) + 's',
         syncValue,
         compName: formatCompName(compName),
         delta,
         improved,
         regressed,
       });
-
-      // 脊线图联动
-      const cbRidge = onRidgeRef.current;
-      if (cbRidge && ap && s.viewMode === 'histogram') {
-        cbRidge(apEndIdx);
-      }
     } else {
       cbStats?.(EMPTY_STATS);
     }
@@ -202,7 +186,7 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
     // 修复：用 rAF 合并同一帧内的多次 subscribe 通知
     const unsub = useVizStore.subscribe((state, previous) => {
       if (state.players !== previous.players || state.activePlayerIdx !== previous.activePlayerIdx ||
-          state.dataMode !== previous.dataMode) deltaHistRef.current = [];
+          state.dataMode !== previous.dataMode || state.viewMode !== previous.viewMode || state.syncMode !== previous.syncMode) deltaHistRef.current = [];
       if (!rafPendingRef.current) {
         rafPendingRef.current = true;
         requestAnimationFrame(() => {
@@ -233,7 +217,7 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
         isRunning = false;
         return;
       }
-      s.setFrame(s.currentFrame + s.playSpeed);
+      s.setFrame(Math.min(s.maxFrame, s.currentFrame + s.playSpeed));
       rafId = requestAnimationFrame(tick);
     };
 
@@ -264,19 +248,20 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
   // ─── 交互事件 ───
 
   // 滚轮缩放
-  const onWheel = useCallback((e: React.WheelEvent<HTMLCanvasElement>) => {
+  const onWheel = useCallback((e: WheelEvent) => {
+    // 普通滚动交给页面。触控板捏合或按住修饰键时缩放图表。
+    if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) return;
     e.preventDefault();
     const s = useVizStore.getState();
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
-    const ratio = canvas.width / rect.width;
+    const ratio = s.cw / rect.width;
     const factor = e.deltaY > 0 ? 1.15 : 1 / 1.15;
 
     if (s.viewMode === 'line') {
       if (e.shiftKey) {
         // Y 轴缩放
-        const vMin = s.userXMin ?? s.xMin;
-        const vMax = s.userXMax ?? s.xMax;
+        const [vMin, vMax] = lineValueRange(s);
         const py = (e.clientY - rect.top) * ratio;
         const { top: mt, bottom: mb } = MARGIN;
         const ph = s.ch - mt - mb;
@@ -314,19 +299,26 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
     }
   }, []);
 
+  useEffect(() => {
+    const canvas = canvasRef.current!;
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, [onWheel]);
+
   // 拖拽平移
   const onMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const s = useVizStore.getState();
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
-    const ratio = canvas.width / rect.width;
+    const ratio = s.cw / rect.width;
     const ap = s.players[s.activePlayerIdx];
     const total = ap ? ap.channelData.length : 100;
+    const [origXMin, origXMax] = s.viewMode === 'line'
+      ? lineValueRange(s) : [s.userXMin ?? s.xMin, s.userXMax ?? s.xMax];
     dragRef.current = {
       startPx: (e.clientX - rect.left) * ratio,
       startPy: (e.clientY - rect.top) * ratio,
-      origXMin: s.userXMin ?? s.xMin,
-      origXMax: s.userXMax ?? s.xMax,
+      origXMin, origXMax,
       origLineXStart: s.lineXStart ?? 1,
       origLineXEnd: s.lineXEnd ?? total,
     };
@@ -338,7 +330,7 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
       const s = useVizStore.getState();
       const canvas = canvasRef.current!;
       const rect = canvas.getBoundingClientRect();
-      const ratio = canvas.width / rect.width;
+      const ratio = s.cw / rect.width;
       const dx = (e.clientX - rect.left) * ratio - dragRef.current.startPx;
       const dy = (e.clientY - rect.top) * ratio - dragRef.current.startPy;
       const { left: ml4, right: mr4, top: mt4, bottom: mb4 } = MARGIN;
@@ -354,7 +346,7 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
         const vMin = dragRef.current.origXMin;
         const vMax = dragRef.current.origXMax;
         const yShift = dy / ph * (vMax - vMin);
-        s.setUserZoom(vMin + yShift, vMax + yShift);
+        if (Math.abs(dy) > 3) s.setUserZoom(vMin + yShift, vMax + yShift);
       } else {
         const pw = s.cw - ml4 - mr4;
         const range = dragRef.current.origXMax - dragRef.current.origXMin;
@@ -382,7 +374,7 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
     if (s.viewMode !== 'line') return;
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
-    const ratio = canvas.width / rect.width;
+    const ratio = s.cw / rect.width;
     const x = (e.clientX - rect.left) * ratio;
     const y = (e.clientY - rect.top) * ratio;
     s.setLineHover(x, y);
@@ -397,7 +389,6 @@ export default function VizCanvas({ onStats, onRidgeHighlight }: VizCanvasProps)
       <canvas
         ref={canvasRef}
         id="kdeCanvas"
-        onWheel={onWheel}
         onMouseDown={onMouseDown}
         onDoubleClick={onDoubleClick}
         onMouseMove={onMouseMoveCanvas}
