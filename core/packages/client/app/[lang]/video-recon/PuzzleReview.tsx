@@ -227,9 +227,10 @@ export function PuzzleReviewPanel({ view, workspace, statusAbove, onDraftReady, 
     if (result.status === 'matched') return result.solution;
   }, [result]);
   const label = t('复盘结果', 'Reconstruction');
+  if (statusAbove === 'running') return null;
   if (!source || !result) return <aside className="video-recon-result-notation video-puzzle-review" aria-label={label}>
     {progress && <>
-      {statusAbove !== 'running' && <PuzzleProgress event={view.videoEvent} progress={progress} startedAt={view.reviewStartedAt} />}
+      <PuzzleProgress event={view.videoEvent} progress={progress} startedAt={view.reviewStartedAt} />
       <div className="video-recon-actions">
         <button type="button" className="btn-secondary" onClick={onEditRange ?? (() => void workspace.editSolveRange())}>
           {t('取消复盘', 'Cancel reconstruction')}

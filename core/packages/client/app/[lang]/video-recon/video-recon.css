@@ -1,6 +1,7 @@
 @import '@cuberoot/timer-ui/video/review.css';
 
 .video-recon-page {
+  --video-preview-width: min(100%, 106dvh, 60rem);
   display: grid;
   gap: 16px;
   width: min(100%, 1200px);
@@ -287,6 +288,8 @@
 .video-recon-stage [hidden] {
   display: none;
 }
+
+.video-recon-stage[data-file-picker] { cursor: pointer; }
 
 .video-recon-empty {
   display: grid;
@@ -812,6 +815,9 @@
   max-width: 32rem;
 }
 .video-recon-empty .video-puzzle-picker .video-recon-actions { justify-content: center; }
+.video-recon-page:has(.video-review-origin) .video-recon-empty > .video-puzzle-picker:not(:has(.video-fto-notation, p)) {
+  display: none;
+}
 .video-recon-empty:has(> .video-puzzle-picker) {
   max-height: 100%;
   overflow-y: auto;
@@ -988,6 +994,62 @@
   padding-inline: max(0px, 16px - var(--fc-gap, 12px));
 }
 .video-four-verified { color: var(--signal-success); }
+.video-review-header { display: contents; }
+.video-review-origin, .video-review-origin a, .video-review-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.video-review-origin { justify-content: center; }
+.video-review-origin a {
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 400;
+}
+.video-review-origin strong {
+  font: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.video-review-origin a > :not(strong) { flex: none; }
+.video-review-origin a:is(:hover, :focus-visible) { color: var(--accent); }
+.video-review-header[data-running] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  width: var(--video-preview-width);
+  margin-inline: auto;
+}
+.video-review-header[data-running] > .btn-secondary {
+  grid-area: 1 / 2;
+  min-height: 34px;
+  font-size: .8125rem;
+}
+.video-review-header[data-running] .video-review-origin { justify-content: flex-start; }
+.video-review-header[data-running] .video-review-running {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 4px 12px;
+}
+.video-review-header[data-running] .video-review-running:not(:first-child) { grid-column: 1 / -1; }
+.video-review-header[data-running] .video-recon-progress-heading { gap: 8px; }
+.video-review-info { gap: 12px; font-size: .8125rem; }
+.fc-review[data-mode="detector"] .video-recon-page[data-puzzle-running] .video-recon-results {
+  width: var(--video-preview-width);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "source";
+  grid-template-rows: auto;
+  --video-stage-height: 60dvh;
+}
 .video-background-review,
 .video-review-running {
   display: grid;
@@ -1030,23 +1092,11 @@
 }
 .video-review-preview figcaption { margin-block-start: 6px; font-size: .875rem; color: var(--muted-foreground); }
 /* Keep the player mounted for replay. Replace it only once a tracked frame is ready. */
-.video-recon-page .video-recon-results:has(> .video-review-preview) {
-  grid-template-areas: "source" "notation";
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto;
-}
 .video-recon-results:has(> .video-review-preview) > .video-recon-source-panel { display: none; }
-.video-recon-results:has(> .video-review-preview) > .video-puzzle-review {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
 .video-recon-results > .video-review-preview {
   grid-area: source;
   justify-self: center;
-  width: min(100%, 106dvh, 60rem);
+  width: 100%;
   min-width: 0;
 }
 .video-background-review { margin-block: 24px; gap: 16px; }

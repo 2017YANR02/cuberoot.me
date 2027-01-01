@@ -1,6 +1,15 @@
 import { isIdentityVideoTransform, type VideoImageTransform } from '@cuberoot/timer-ui/video/image-tools';
 import {cropPixels, type PixelCrop, type SourceCrop} from './source-crop';
 
+export type OpeningFrame = HTMLVideoElement | HTMLCanvasElement;
+export type FrameSource = HTMLImageElement | ImageBitmap | OffscreenCanvas | OpeningFrame;
+
+export function frameDimensions(source: FrameSource) {
+  if ('videoWidth' in source) return { width: source.videoWidth, height: source.videoHeight };
+  if ('naturalWidth' in source) return { width: source.naturalWidth, height: source.naturalHeight };
+  return source;
+}
+
 export type OverlayPainter = (
   context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
   width: number,
@@ -31,11 +40,8 @@ export class FramePresenter {
   }
 
   /** Detached raw frame: its pixels cannot be overwritten by later admissions. */
-  captureFrame(source: HTMLImageElement | ImageBitmap | OffscreenCanvas, crop?: PixelCrop, transform?: VideoImageTransform) {
-    const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
-    const srcH = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
-    const sw = crop?.width ?? srcW;
-    const sh = crop?.height ?? srcH;
+  captureFrame(source: FrameSource, crop?: PixelCrop, transform?: VideoImageTransform) {
+    const { width: sw, height: sh } = crop ?? frameDimensions(source);
     const transformed = !isIdentityVideoTransform(transform);
     const rotation = transform?.rotation ?? 0;
     const quarter = rotation % 180 !== 0;

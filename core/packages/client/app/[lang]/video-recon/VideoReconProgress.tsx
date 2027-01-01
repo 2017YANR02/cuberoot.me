@@ -36,21 +36,22 @@ export function VideoReconAnalysisProgress({ value }: {
   return <VideoReconProgress label={label} value={value} showPercentage={false} />;
 }
 
-function ReviewElapsed({ elapsedMs, running }: { elapsedMs: number; running?: boolean }) {
+function ReviewElapsed({ elapsedMs, running, title }: { elapsedMs: number; running?: boolean; title?: string }) {
   const t = useT();
   const seconds = running ? Math.floor(elapsedMs / 1000) : Math.round(elapsedMs / 1000);
-  return <span>{t(`用时 ${seconds} 秒`, `${seconds} s elapsed`)}</span>;
+  return <span title={title}>{t(`用时 ${seconds} 秒`, `${seconds} s elapsed`)}</span>;
 }
 
 /** A time limit is not a measure of how much of the video has been processed. */
-export function ReviewTimingText({ event, elapsedMs, running = false }: {
-  event: VideoEvent; elapsedMs: number; running?: boolean;
+export function ReviewTimingText({ event, elapsedMs, running = false, compact = false }: {
+  event: VideoEvent; elapsedMs: number; running?: boolean; compact?: boolean;
 }) {
   const t = useT();
   const limit = reviewCubeEvent(event) && reviewTimeLimitMs(Number(event[0])) / 1000;
+  const limitText = limit ? t(`上限 ${limit} 秒`, `${limit} s limit`) : undefined;
   return <>
-    <ReviewElapsed elapsedMs={elapsedMs} running={running} />
-    {limit && <span>{t(`上限 ${limit} 秒`, `${limit} s limit`)}</span>}
+    <ReviewElapsed elapsedMs={elapsedMs} running={running} title={compact ? limitText : undefined} />
+    {!compact && limitText && <span>{limitText}</span>}
   </>;
 }
 
@@ -79,11 +80,13 @@ export function PuzzleProgress({ event, progress, startedAt, elapsedMs, showPrev
   };
   const value = puzzleProgressPercent(progress);
   const preview = showPreview && timed && progress.preview;
+  const frames = progress.frames ? t(`${progress.frames} 帧`, `${progress.frames} frames`) : undefined;
   return <>
     <VideoReconProgress label={labels[progress.phase]} onFrame={!showPreview || !!preview} value={value}
-      detail={progress.frames ? t(`${progress.frames} 帧`, `${progress.frames} frames`) : undefined} />
-    {timed && <div className="video-review-metrics video-recon-muted">
-      <ReviewTimingText event={event} elapsedMs={elapsedMs ?? elapsed} running />
+      detail={showPreview ? frames : undefined} />
+    {(timed || (!showPreview && frames)) && <div className={showPreview ? 'video-review-metrics video-recon-muted' : 'video-review-info'}>
+      {!showPreview && frames && <span>{frames}</span>}
+      {timed && <ReviewTimingText event={event} elapsedMs={elapsedMs ?? elapsed} running compact={!showPreview} />}
     </div>}
     {preview && <CubeProgressPreview order={Number(event[0])} sample={preview}
       frameDecoration={<VideoFrameProgressRing label={labels[progress.phase]} progress={value} runnerSrc={reviewRunnerSrc} />} />}

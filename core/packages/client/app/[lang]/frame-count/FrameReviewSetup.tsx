@@ -49,7 +49,7 @@ function previewScramble({ event, ftoNotation }: ComponentProps<typeof VideoEven
   return text;
 }
 
-export default function FrameReviewSetup({ active, file, initial, onReplace, onBegin, picker, scramble, onScrambleChange, onRecord, onClose, children, manual }: {
+export default function FrameReviewSetup({ active, file, initial, onReplace, onBegin, picker, scramble, onScrambleChange, onRecord, onClose, children, manual, reviewingExisting }: {
   active: boolean;
   file: File;
   initial?: VideoReconHandoff;
@@ -62,6 +62,7 @@ export default function FrameReviewSetup({ active, file, initial, onReplace, onB
   onClose: () => void;
   children?: ReactNode;
   manual?: boolean;
+  reviewingExisting?: boolean;
 }) {
   const t = useT();
   const header = useContext(ReviewHeaderSlot);
@@ -70,16 +71,22 @@ export default function FrameReviewSetup({ active, file, initial, onReplace, onB
     {active && header && createPortal(
       <ClearButton variant="standalone" ariaLabel={t('关闭', 'Close')} onClick={onClose} />, header)}
     <FrameVideoWorkspace active={active} cutting={false} onReconstruct={onBegin}
-      review={{ file, initial, manual, onReplace, sidebar: controls => (
+      review={{ file, initial, manual, inlineTimeline: reviewingExisting, onReplace, sidebar: controls => (
         <aside className="fc-solve-col fc-review-controls fc-panel" data-site-surface="panel">
           <div className="video-recon-page">
-            <VideoEventPicker {...picker} />
-            <label className="video-recon-field">
-              {t('打乱（选填）', 'Scramble (optional)')}
-              <textarea className="fc-review-scramble" dir="ltr" rows={5} spellCheck={false} autoComplete="off" autoCapitalize="none"
-                value={scramble} readOnly={!onScrambleChange}
-                onChange={event => onScrambleChange?.(event.currentTarget.value)} />
-            </label>
+            {!reviewingExisting && <VideoEventPicker {...picker} />}
+            {onScrambleChange ? (
+              <label className="video-recon-field">
+                {t('打乱（选填）', 'Scramble (optional)')}
+                <textarea className="fc-review-scramble" dir="ltr" rows={5} spellCheck={false} autoComplete="off" autoCapitalize="none"
+                  value={scramble} onChange={event => onScrambleChange(event.currentTarget.value)} />
+              </label>
+            ) : scramble.trim() && (
+              <div className="fc-review-scramble-text" dir="ltr">{scramble}</div>
+            )}
+            {preview && <div className="fc-scramble-net">
+              <ScramblePreview2D event={picker.event} scramble={preview} size={136} enlargeable />
+            </div>}
             {manual
               ? <button type="button" className="btn-primary" disabled={controls.disabled} onClick={controls.onBegin}>
                   {t('编辑字幕', 'Edit captions')}
@@ -92,9 +99,6 @@ export default function FrameReviewSetup({ active, file, initial, onReplace, onB
               {controls.trimmed && <button type="button" className="btn-secondary" disabled={controls.disabled} onClick={controls.resetRange}>
                 {t('重置区间', 'Reset range')}
               </button>}
-            </div>}
-            {preview && <div className="fc-scramble-net">
-              <ScramblePreview2D event={picker.event} scramble={preview} size={136} enlargeable />
             </div>}
             {children}
           </div>

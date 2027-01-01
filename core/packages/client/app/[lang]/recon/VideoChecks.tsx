@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { parseAsBoolean, parseAsStringEnum, useQueryState } from 'nuqs';
-import { Check, CircleDashed, Clock3, RefreshCw, VideoOff, X, TriangleAlert, ListFilter } from '@app-foundation/icons/lucide';
+import { Check, CircleDashed, Clock3, Film, RefreshCw, VideoOff, X, TriangleAlert, ListFilter } from '@app-foundation/icons/lucide';
 import type { ReconSolve } from '@cuberoot/shared/types';
 import { hasVideoDifference, summarizeVideoRun, videoRunState, videoScramble,
   type VideoRunState, type VideoRunSummary } from '@cuberoot/shared/recon-video-run';
 import { CompactSelect } from '@/components/CompactSelect';
+import AppLink from '@/components/AppLink';
+import { trialEvent } from '@/lib/video-recon/review-target';
 import { Tooltip } from '@/components/Tooltip';
 import { useIsAdmin } from '@/lib/auth-store';
 import { useReconViewerRevision } from '@/lib/recon-cache';
@@ -166,8 +168,17 @@ function History({ solve, onClose }: { solve: ReconSolve; onClose?: () => void }
 }
 
 export function DetailVideoCheck({ solve }: { solve: ReconSolve }) {
+  const t = useT();
   const admin = useIsAdmin();
   const revision = useReconViewerRevision();
-  return admin && solve.recordType !== 'timing' ? <History key={revision + '-' + solve.id} solve={solve} /> : null;
+  if (!admin || solve.recordType === 'timing') return null;
+  const event = trialEvent(solve);
+  return <span className="recon-check-actions">
+    <History key={revision + '-' + solve.id} solve={solve} />
+    {event && <AppLink className="btn-secondary" target="_blank" rel="noopener" prefetch={false}
+      href={`/frame-count?mode=detector&event=${event}&reviewRecon=${solve.id}`}>
+      <Film size={16} aria-hidden />{t('视频复盘', 'Video reconstruction')}
+    </AppLink>}
+  </span>;
 }
 

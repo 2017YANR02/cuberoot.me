@@ -77,6 +77,7 @@
 }
 
 /* ── 顶部导航栏 ── */
+.fc-top-bar:empty { display: none; }
 .fc-top-bar {
   display: flex;
   flex-wrap: wrap;
@@ -156,7 +157,7 @@
 
 /* Share the frame counter's columns while choosing a file. Results
    and the camera retain their own layouts and never affect other hosts. */
-.fc-review[data-mode="detector"]:has(> .video-recon-page:not([hidden]) .video-recon-empty, > .fc-review-loading) {
+.fc-review[data-mode="detector"]:has(> .fc-review-guide):has(> .video-recon-page:not([hidden]) .video-recon-empty, > .fc-review-loading) {
   display: grid;
   flex: 1;
   grid-template-columns: var(--fc-columns);
@@ -191,6 +192,14 @@
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
   padding: 0;
+}
+
+.fc-review-scramble-text {
+  font: .9rem/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .fc-review-controls .video-recon-field .fc-review-scramble {
@@ -1972,7 +1981,7 @@
   }
   .fc-review[data-mode="detector"] > .fc-workspace:not([hidden]) { height: auto; }
   .fc-main:has(.fc-drop-hint),
-  .fc-review[data-mode="detector"]:has(> .video-recon-page:not([hidden]) .video-recon-empty, > .fc-review-loading) {
+  .fc-review[data-mode="detector"]:has(> .fc-review-guide):has(> .video-recon-page:not([hidden]) .video-recon-empty, > .fc-review-loading) {
     grid-template-rows: var(--fc-empty-rows, var(--fc-empty-height) auto);
   }
   /* solve 面板回到 DOM 自然顺序 — 放在视频下面 */

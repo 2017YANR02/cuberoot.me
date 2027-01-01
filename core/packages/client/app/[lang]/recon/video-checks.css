@@ -49,8 +49,26 @@
 }
 .recon-check-badge { font-size: .83rem; letter-spacing: normal; font-weight: 600; white-space: nowrap; }
 .recon-check-badge:is(:hover,:focus-visible) .recon-check-mark { color: var(--accent); }
-.detail-heading-info:has(.recon-check-detail) { align-self: stretch; }
-.recon-check-detail { margin-inline-start: auto; padding-inline: .5rem; min-height: 34px; }
+.detail-heading-info:has(.recon-check-actions) { align-self: stretch; }
+.recon-check-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+  gap: 8px;
+  letter-spacing: normal;
+}
+.recon-check-actions .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: .875rem;
+  min-height: 34px;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+.recon-check-detail { padding-inline: .5rem; min-height: 34px; }
 .recon-check-card {
   justify-content: center;
   min-width: 32px;

@@ -3,7 +3,7 @@
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { Clapperboard, Film, HelpCircle, MonitorDown, Scissors, Timer } from '@app-foundation/icons/lucide';
 import dynamic from 'next/dynamic';
-import { parseAsStringEnum, useQueryState } from 'nuqs';
+import { parseAsInteger, parseAsStringEnum, useQueryState } from 'nuqs';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import Link from '@/components/AppLink';
 import HeaderToggles from '@/components/HeaderToggles';
@@ -74,6 +74,8 @@ export function VideoToolsWorkspace({ title, mode, setMode, hydrated = true, rev
   const [hasOpenedFilm, setHasOpenedFilm] = useState(false);
   const film = mode === 'film';
   const editing = mode === 'frames' || mode === 'cut';
+  const [reviewRecon] = useQueryState('reviewRecon', parseAsInteger);
+  const reviewingExisting = reviewRecon !== null && reviewRecon > 0;
   const embedded = !!submission;
   const selecting = mode === 'detector' && !children;
 
@@ -106,7 +108,7 @@ export function VideoToolsWorkspace({ title, mode, setMode, hydrated = true, rev
 
   const Root = submission ? 'div' : 'main';
   return <Root className={editing ? 'video-tools-page frame-count-page' : 'video-tools-page'}>
-    <div className="fc-top-bar" ref={setReviewBarSlot}>
+    {!(reviewingExisting && mode === 'detector') && <div className="fc-top-bar" ref={setReviewBarSlot}>
       <header className="fc-header">
         <PageBackLink target={submission ? '_blank' : undefined} />
         <h1 className="fc-title">
@@ -132,7 +134,7 @@ export function VideoToolsWorkspace({ title, mode, setMode, hydrated = true, rev
       </header>
       {submission && !selecting &&
         <ClearButton variant="standalone" ariaLabel={t('关闭', 'Close')} onClick={submission.onClose} />}
-    </div>
+    </div>}
     {(editing || hasOpenedFrames) && <FrameVideoWorkspace active={editing} cutting={mode === 'cut'} reviewBarSlot={reviewBarSlot}
       initialFile={submission?.file} onReconstruct={next => {
         submission?.onEditRange();
@@ -157,11 +159,11 @@ export function VideoToolsWorkspace({ title, mode, setMode, hydrated = true, rev
                 onSelectFile: acceptRecording, captureOptions: <button type="button" className="btn-secondary"
                   onClick={() => setMode('detector')}>{t('返回视频复盘', 'Back to video reconstruction')}</button> }} />}
           </> : ((!editing && !film) || hasOpenedRecon) && <VideoReconWorkspace mode={editing || film ? null : mode}
-            handoff={handoff} fileSetup={FrameReviewSetup} onModeChange={setMode} onTimerBusyChange={setTimerBusy}
+            handoff={handoff} reviewingExisting={reviewingExisting} fileSetup={FrameReviewSetup} onModeChange={setMode} onTimerBusyChange={setTimerBusy}
             reviewEvent={reviewEvent} onEventChange={onEventChange} />}
         </ReviewHeaderSlot.Provider>
       </SendToFilm.Provider>
-      <aside className="fc-panel fc-review-guide" data-site-surface="panel">
+      {!reviewingExisting && <aside className="fc-panel fc-review-guide" data-site-surface="panel">
         <div className="fc-marks-empty">
           <h2 className="fc-marks-empty-heading">{t('怎么复盘', 'How to reconstruct a solve')}</h2>
           <ol className="fc-marks-empty-steps">
@@ -170,7 +172,7 @@ export function VideoToolsWorkspace({ title, mode, setMode, hydrated = true, rev
             <li>{t('开始复盘，点击每一步回看原片。', 'Start reconstruction and select a move to check it in the video.')}</li>
           </ol>
         </div>
-      </aside>
+      </aside>}
     </div>
   </Root>;
 }

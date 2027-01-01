@@ -10,7 +10,7 @@ import {
   type VideoImageTransform,
 } from '@cuberoot/timer-ui/video/image-tools';
 import { HandSkeleton, type HandStatus } from './engine/hand-skeleton';
-import { FramePresenter, type OverlayPainter } from "./engine/frame-presenter";
+import { FramePresenter, frameDimensions, type FrameSource, type OpeningFrame, type OverlayPainter } from "./engine/frame-presenter";
 import type { RecordingContext } from "./engine/detection-recording";
 import type {
   FrameResult,
@@ -912,10 +912,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     decodedRange = { key, timestamps: [], complete: false };
     return false;
   }
-  function inputCrop(source: HTMLImageElement | ImageBitmap | OffscreenCanvas) {
-    if (state.sourceKind === 'camera') return;
-    return cropPixels(state.sourceCrop, source instanceof HTMLImageElement ? source.naturalWidth : source.width,
-      source instanceof HTMLImageElement ? source.naturalHeight : source.height);
+  function inputCrop(source: FrameSource) {
+    if (!state.sourceCrop || state.sourceKind === 'camera') return;
+    const { width, height } = frameDimensions(source);
+    return cropPixels(state.sourceCrop, width, height);
   }
   let cropRequest = 0;
   function closeCrop() {
@@ -1022,6 +1022,19 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   let pendingPreview: { timestamp: number; direction?: -1 | 1 } | undefined;
   let previewing = false;
   let checkedVideoBars = false;
+
+  // Copy the visible setup frame before yielding to the file decoder. Neither
+  // the player element nor this display copy is sent to the tracking worker.
+  function presentOpeningFrame(source: OpeningFrame) {
+    if ('readyState' in source && source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+    const { width, height } = frameDimensions(source);
+    if (!width || !height) return;
+    try {
+      const frame = presenter.captureFrame(source, cropPixels(state.sourceCrop, width, height), activeTransform());
+      presenter.presentFrame(stage, frame);
+    } catch { /* The setup player may have unloaded. previewTrim will render from the file. */ }
+  }
+
   async function previewTrim(timestamp: number, direction?: -1 | 1) {
     const source = fileSource;
     if (!source || !state.trimming || !Number.isFinite(timestamp)) return;
@@ -1034,7 +1047,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       const frame = direction ? await source.previewAdjacent(timestamp, direction) : await source.preview(timestamp);
       if (!frame) return;
       try {
-        if (request !== previewVersion || token !== generation || !state.trimming) return;
+        if (request !== previewVersion || token !== generation) return;
+        // Auto-start can run before the selected frame finishes decoding.
+        // Show the selected start until the first tracking sample takes over.
+        if (!state.trimming && (!state.multiProgress || state.multiProgress.preview)) return;
         if (direction && (frame.timestamp >= state.solveEnd || frame.timestamp < state.solveStart)) return;
         if (!checkedVideoBars && !state.sourceCrop) {
           checkedVideoBars = true;
@@ -1042,10 +1058,15 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
           presenter.previewCrop = bars ? mapSourceCropToTransformed(bars, state.sourceTransform) : undefined;
         }
         presenter.presentFrame(stage, presenter.captureFrame(frame.bitmap, inputCrop(frame.bitmap), activeTransform()), overlays(frame.timestamp));
-        state.position = frame.timestamp; state.result = undefined;
+        if (state.trimming) {
+          state.position = frame.timestamp;
+          state.result = undefined;
+        }
       } finally { frame.bitmap.close(); }
-    } catch (cause) { if (token === generation) state.mediaError = cause instanceof Error ? cause.message : String(cause); }
-    finally {
+    } catch (cause) {
+      if (token === generation && request === previewVersion && state.trimming)
+        state.mediaError = cause instanceof Error ? cause.message : String(cause);
+    } finally {
       previewing = false;
       const next = pendingPreview;
       pendingPreview = undefined;
@@ -1138,7 +1159,6 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     state.reviewInitialized = false;
     state.videoInputComplete = false;
     state.running = false;
-    previewVersion++;
     try {
       const { reviewMultiVideo } = await import('./multi/client');
       if (signal.aborted) return;
@@ -1872,8 +1892,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     }
   }
 
-  function openLocalReview({ file, scramble, autoStart = false, range, crop, transform, exclusions }: {
+  function openLocalReview({ file, scramble, autoStart = false, range, crop, transform, exclusions, openingFrame }: {
     file: File; scramble: string; autoStart?: boolean; crop?: SourceCrop; transform?: VideoImageTransform; range?: { start: number; end: number }; exclusions?: SourceCrop[];
+    openingFrame?: OpeningFrame;
   }) {
     // A stopped take may still be reported as busy by the last React snapshot.
     // Switch ownership synchronously: a later selectTab('detector') must not
@@ -1881,7 +1902,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     state.activeTab = 'detector';
     state.initialScramble = scramble;
     const opening = openFile(file, crop, range, !autoStart, performance.now(), transform, exclusions);
-    if (autoStart) autoReviewFile = file;
+    if (autoStart && !disposed) {
+      autoReviewFile = file;
+      if (openingFrame && isMulti()) presentOpeningFrame(openingFrame);
+    }
     return opening;
   }
 

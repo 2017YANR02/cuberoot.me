@@ -11,8 +11,10 @@ vi.mock('@/lib/video-recon/engine/frame-stream', async original => ({
   openVideoFile: vi.fn(),
 }));
 vi.mock('@/lib/video-recon/multi/client', () => ({ reviewMultiVideo: vi.fn() }));
-vi.mock('@/lib/video-recon/engine/frame-presenter', () => ({
-  FramePresenter: class { clear() {} captureFrame() {} presentFrame() {} },
+const paint = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/video-recon/engine/frame-presenter', async original => ({
+  ...await original<typeof import('@/lib/video-recon/engine/frame-presenter')>(),
+  FramePresenter: class { clear() {} captureFrame() {} presentFrame = paint; },
 }));
 
 function decoder(duration: number) {
@@ -48,6 +50,43 @@ it('covers touched pixels and only clips an exclusion at the original image boun
     { x: 0, y: 35, width: 9, height: 15 },
     { x: 0, y: 0, width: 100, height: 50 },
   ]);
+});
+
+it.each(['locating', 'tracked', 'replaced'])('keeps the right preview when auto-start outruns decoding (%s)', async phase => {
+  const workspace = createVideoWorkspace(document.createElement('canvas'), 'detector');
+  const source = decoder(6);
+  const frame = Promise.withResolvers<{ timestamp: number; bitmap: { width: number; height: number; close(): void } }>();
+  const review = Promise.withResolvers<MultiResult>();
+  source.preview.mockReturnValueOnce(frame.promise);
+  vi.mocked(openVideoFile).mockResolvedValueOnce(source).mockResolvedValueOnce(decoder(6));
+  vi.mocked(reviewMultiVideo).mockReturnValueOnce(review.promise);
+  try {
+    workspace.setVideoEvent('444');
+    const openingFrame = phase === 'locating' ? undefined : document.createElement('canvas');
+    const opening = workspace.openLocalReview({
+      file: movie, scramble: 'Rw', range: { start: 1, end: 5 }, autoStart: true, openingFrame,
+      crop: { x: .1, y: .1, width: .8, height: .8 },
+    });
+    expect(paint).toHaveBeenCalledTimes(openingFrame ? 1 : 0);
+    paint.mockClear();
+    await vi.waitFor(() => expect(reviewMultiVideo).toHaveBeenCalledOnce());
+    const [request, progress, signal] = vi.mocked(reviewMultiVideo).mock.calls[0];
+    expect(request).not.toHaveProperty('openingFrame');
+    progress({ phase: 'tracking', fraction: .3, frames: 500, preview: phase === 'tracked' ? {
+      time: 1.1, reverse: false, state: '', rgb: '',
+      pose: { x: .5, y: .5, scale: .1, right: [1, 0, 0], up: [0, 1, 0], toward: [0, 0, 1], perspective: 0 },
+    } : undefined });
+    if (phase === 'replaced') await workspace.openFile(new File(['next'], 'next.mp4', { type: 'video/mp4' }));
+    expect(signal.aborted).toBe(phase === 'replaced');
+    const close = vi.fn();
+    frame.resolve({ timestamp: 1, bitmap: { width: 1280, height: 720, close } });
+    await opening;
+    expect(paint).toHaveBeenCalledTimes(phase === 'locating' ? 1 : 0);
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
+    workspace.cleanup();
+    review.resolve(result('444'));
+  }
 });
 
 it('discards a pending 3×3 first frame if a different event is selected during decoding', async () => {

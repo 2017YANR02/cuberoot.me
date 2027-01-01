@@ -515,6 +515,7 @@ interface FrameReviewControls {
 }
 
 interface FrameReviewSource {
+  inlineTimeline?: boolean;
   file: File;
   manual?: boolean;
   initial?: VideoReconHandoff;
@@ -2116,8 +2117,10 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
 
   function reconstruct() {
     if (!canReconstruct || !videoFile || (review && reviewFile !== videoFile)) return;
+    const openingFrame = useCanvasDisplay && canvasRef.current?.width ? canvasRef.current : videoRef.current;
     onReconstruct({
       file: videoFile,
+      ...(review && !review.manual && openingFrame ? { openingFrame } : {}),
       range: selectedRange(),
       crop: sourceCrop,
       ...(exclusions.length ? { exclusions } : {}),
@@ -2151,7 +2154,8 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
     },
   };
   const range = review && canReconstruct && selectedRange();
-  const stripVisible = !!review && showReviewStrip;
+  const canToggleStrip = !!review && !review.inlineTimeline;
+  const stripVisible = canToggleStrip && showReviewStrip;
   const stripLabel = showReviewStrip
     ? tr({ zh: '收起缩略图', en: 'Collapse thumbnails' })
     : tr({ zh: '展开缩略图', en: 'Expand thumbnails' });
@@ -2483,7 +2487,7 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
                       style={{ '--volume': `${audibleVolume * 100}%` } as React.CSSProperties}
                       onChange={event => changeVolume(event.currentTarget.valueAsNumber)} />
                   </div>}
-                  afterTime={review && <button type="button" className="lesson-video-button lesson-video-icon"
+                  afterTime={canToggleStrip && <button type="button" className="lesson-video-button lesson-video-icon"
                     title={stripLabel} aria-label={stripLabel} aria-expanded={showReviewStrip}
                     onClick={() => setShowReviewStrip(visible => !visible)}>
                     <Film aria-hidden />
