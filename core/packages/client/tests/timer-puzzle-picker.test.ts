@@ -57,7 +57,7 @@ describe('shared timer puzzle picker', () => {
     expect(onChange.mock.calls).toEqual(result ? [[result]] : []);
   });
 
-  it('sends both LSLL branches to UIKit without checkmarks and routes the chosen leaf once', async () => {
+  it('sends both LSLL branches and the current leaf to UIKit and routes the chosen leaf once', async () => {
     const onChange = vi.fn();
     const nativeMenu = vi.fn(async (_anchor: HTMLElement, _menu: unknown) => 'memo:rounds');
     act(() => root.render(createElement(TimerPracticeMethodPicker, {
@@ -70,7 +70,7 @@ describe('shared timer puzzle picker', () => {
     expect(menu.groups[0].items.map(item => item.children.map(child => child.label))).toEqual([
       ['随机训练', '选定情况', '分轮训练'], ['选定情况', '分轮训练'],
     ]);
-    expect(menu).not.toHaveProperty('selected');
+    expect(menu).toHaveProperty('selected', 'train:cases');
     expect(onChange).toHaveBeenCalledExactlyOnceWith('memo', 'rounds');
   });
 

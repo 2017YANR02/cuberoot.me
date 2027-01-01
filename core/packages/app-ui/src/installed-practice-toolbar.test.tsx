@@ -16,7 +16,13 @@ vi.mock('@cuberoot/timer-ui/practice/StandardTrainer', () => ({ StandardTrainer:
 let root: Root;
 let wide = true;
 const method = () => document.querySelector<HTMLButtonElement>('[aria-label="Practice method"]');
-const source = () => document.querySelector<HTMLButtonElement>('[aria-label="Scramble source"]');
+const options = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+const option = (label: string) => options().find(item => item.textContent === label);
+async function openTraining() {
+  await act(async () => method()!.click());
+  await act(async () => option('Training')!.click());
+}
+const selectedSource = () => document.querySelector('.pp-cascade-options [aria-current="page"]')?.textContent;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -49,9 +55,8 @@ it('returns standalone shape recognition to the Square-1 timer without offering 
   const startTimer = await render('/sq1/cs/name/train');
   expect(method()?.textContent).toBe('Recognition');
   await act(async () => method()!.click());
-  const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-  expect(options.map(option => option.textContent)).toEqual(['Training', 'Recognition']);
-  await act(async () => options[0].click());
+  expect(options().map(option => option.textContent)).toEqual(['Training', 'Recognition']);
+  await act(async () => option('Training')!.click());
   expect(startTimer).toHaveBeenCalledWith({ event: 'sq1' }, 'random');
 });
 
@@ -59,31 +64,34 @@ it('shows a linked case only after its own set, selection and scope agree', asyn
   await render('/alg/3x3/oll/run?cases=1');
   await act(async () => useTrainerStore.setState({ puzzle: '3x3', set: 'pll', doubleZbll: true,
     selected: ['G|One'], scope: ['G|One'], cases: [{ subgroup: 'G', name: 'One', id: 1 }] as ReturnType<typeof useTrainerStore.getState>['cases'] }));
-  expect(source()?.textContent).toBe('Selected');
-  expect(method()).toBeTruthy();
+  await openTraining();
+  expect(selectedSource()).toBe('Selected cases');
   await act(async () => useTrainerStore.setState({ set: 'oll', doubleZbll: false }));
-  expect(source()?.textContent).toBe('Only One');
+  expect(selectedSource()).toBe('Only One');
   await act(async () => useTrainerStore.setState({ selected: [] }));
-  expect(source()?.textContent).toBe('Selected');
+  expect(selectedSource()).toBe('Selected cases');
 });
 
 it.each([true, false])('locks the method only when split is usable (wide %s)', async viewport => {
   wide = viewport;
   await render('/alg/3x3/oll/run?split=1');
   await act(async () => useTrainerStore.setState({ puzzle: '3x3', set: 'oll', selected: ['A'] }));
-  expect(method()).toBeTruthy();
+  await openTraining();
+  expect(option('Recall')?.disabled).toBe(false);
   await act(async () => useTrainerStore.setState({ selected: ['A', 'B'] }));
-  expect(!!method()).toBe(!wide);
-  expect(source()?.disabled).toBe(false);
+  expect(!!option('Recall')).toBe(!wide);
+  expect(!!option('Recognition')).toBe(!wide);
+  expect(option('Selected cases')?.disabled).toBe(false);
 });
 
 it('guards invited rooms, recovers after a failed join and respects double ZBLL', async () => {
   await render('/alg/3x3/zbll/run?room=1234');
-  expect(method()).toBeNull();
-  expect(source()?.disabled).toBe(true);
+  expect(method()?.disabled).toBe(true);
   await act(async () => useTrainerStore.setState({ puzzle: '3x3', set: 'zbll', roomError: 'not found' }));
   expect(method()?.disabled).toBe(false);
+  await openTraining();
+  expect(option('Recall')?.disabled).toBe(false);
   await act(async () => useTrainerStore.setState({ doubleZbll: true }));
-  expect(method()).toBeNull();
-  expect(source()?.disabled).toBe(false);
+  expect(option('Recall')).toBeUndefined();
+  expect(option('Selected cases')?.disabled).toBe(false);
 });

@@ -145,6 +145,20 @@ const move = (token: string, at: number) => {
   setRadio({ ...radio, facelets, lastMove: token });
   options.onMove(token, at, facelets);
 };
+async function chooseManualScrambles() {
+  const method = container.querySelector<HTMLButtonElement>('[aria-label="Practice method"]');
+  if (method) {
+    await act(async () => method.click());
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      .find(button => button.textContent === 'Training')!.click());
+  } else {
+    await act(async () => container.querySelector<HTMLButtonElement>('.timer-scramble-source-trigger')!.click());
+  }
+  const selector = method ? '.pp-cascade-options [role="menuitem"]' : '.timer-scramble-source-option';
+  const manual = [...document.querySelectorAll<HTMLButtonElement>(selector)]
+    .find(button => button.textContent?.includes(TIMER_SCRAMBLE_SOURCE_COPY.manualOption.en))!;
+  await act(async () => manual.click());
+}
 const settle = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 30)); }); };
 
 // AccountHome loads lazily on the first visit, including isolated test runs.
@@ -316,9 +330,7 @@ describe('installed App GAN lifecycle integration', () => {
     root = createRoot(container);
     await act(async () => root.render(<App host={host} />));
     await settle();
-    await act(async () => container.querySelector<HTMLButtonElement>('.timer-scramble-source-trigger')!.click());
-    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.timer-scramble-source-option')]
-      .find(button => button.textContent?.includes(TIMER_SCRAMBLE_SOURCE_COPY.manualOption.en))!.click());
+    await chooseManualScrambles();
     await settle();
     await act(async () => setRadio({ ...radio, phase: 'connected', deviceName: 'GAN16ui', facelets: SOLVED_3X3 }));
     await act(async () => move('R', 1_100));
@@ -1532,7 +1544,8 @@ describe('installed App GAN lifecycle integration', () => {
     expect((memory.data as TimerStoreData).settings.event).toBe('333');
     if (method === 'Recall' || method === 'Recognition') {
       await act(async () => container.querySelector<HTMLButtonElement>('.installed-practice [aria-label="Practice method"]')!.click());
-      await clickText('[role="option"]', method);
+      await clickText('[role="menuitem"]', method);
+      if (method === 'Recall') await clickText('[role="menuitem"]', 'Selected cases');
       if (method === 'Recognition') {
         await settle();
         const start = container.querySelector<HTMLButtonElement>('.installed-practice .training-page .btn-primary')!;
@@ -1555,24 +1568,37 @@ describe('installed App GAN lifecycle integration', () => {
         return;
       }
     } else {
-      await act(async () => container.querySelector<HTMLButtonElement>('.installed-practice [aria-label="Scramble source"]')!.click());
+      await act(async () => container.querySelector<HTMLButtonElement>('.installed-practice [aria-label="Practice method"]')!.click());
+      await clickText('[role="menuitem"]', 'Training');
       if (method === 'Random state' || method === 'Custom scrambles') {
-        await clickText('[role="option"]', method);
+        if (method === 'Random state') {
+          // Start from the selector to prove that random restores the full pool.
+          await clickText('[role="menuitem"]', 'Selected cases');
+          await vi.waitFor(async () => { await settle(); expect(container.querySelector('.trainer-start-btn')).toBeTruthy(); });
+          await act(async () => container.querySelector<HTMLButtonElement>('.installed-practice [aria-label="Practice method"]')!.click());
+          await clickText('[role="menuitem"]', 'Training');
+        }
+        await clickText('[role="menuitem"]', method);
         await settle();
+        if (method === 'Random state') {
+          await vi.waitFor(async () => { await settle(); expect(container.querySelector('.installed-practice .trainer-timer')).toBeTruthy(); });
+          expect(useTrainerStore.getState().randomPairKeys).toHaveLength(1);
+          expect((memory.data as TimerStoreData).settings.event).toBe('333');
+          expect(useTrainerStore.getState().set).toBe('pll');
+          return;
+        }
         expect(container.querySelector('.installed-practice')).toBeNull();
         expect((memory.data as TimerStoreData).settings.event).toBe('pll');
-        expect(Boolean(container.querySelector('[aria-label="Manual scrambles"]'))).toBe(method === 'Custom scrambles');
+        expect(container.querySelector('[aria-label="Manual scrambles"]')).toBeTruthy();
         return;
       }
-      await clickText('[role="option"]', 'Selected cases');
+      await clickText('[role="menuitem"]', 'Selected cases');
     }
     // InstalledPractice is lazy. Finish loading it inside act before interacting
     // or tearing down the app so a cold import cannot leak into the next case.
     await act(async () => vi.dynamicImportSettled());
-    if (method !== 'Recall') {
-      await vi.waitFor(async () => { await settle(); expect(container.querySelector('.trainer-start-btn')).toBeTruthy(); }, { timeout: 5_000 });
-      await act(async () => container.querySelector<HTMLButtonElement>('.trainer-start-btn')!.click());
-    }
+    await vi.waitFor(async () => { await settle(); expect(container.querySelector('.trainer-start-btn')).toBeTruthy(); }, { timeout: 5_000 });
+    await act(async () => container.querySelector<HTMLButtonElement>('.trainer-start-btn')!.click());
     await vi.waitFor(async () => {
       await settle();
       expect(container.querySelector(method === 'Recall' ? '.srs-root' : '.trainer-timer')).toBeTruthy();
@@ -1587,11 +1613,16 @@ describe('installed App GAN lifecycle integration', () => {
       const practice = container.querySelector('.installed-practice')!;
       const stage = practice.querySelector('.timer-training-workspace__content')!;
       for (const selector of ['.pp-trigger', '.timer-practice-control--content button',
-        '[aria-label="Practice method"]', '[aria-label="Scramble source"]']) {
+        '[aria-label="Practice method"]']) {
         const button = practice.querySelector<HTMLButtonElement>(selector)!;
         const before = useTrainerStore.getState();
         await act(async () => button.click());
         expect(stage.hasAttribute('inert'), selector).toBe(true);
+        if (selector === '[aria-label="Practice method"]') {
+          await clickText('[role="menuitem"]', 'Training');
+          expect(document.querySelector('.pp-cascade-options')).toBeTruthy();
+          expect(stage.hasAttribute('inert')).toBe(true);
+        }
         await pressKey('Space');
         await act(async () => {
           document.body.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space', bubbles: true }));
@@ -1665,9 +1696,7 @@ describe('installed App GAN lifecycle integration', () => {
     root = createRoot(container);
     await act(async () => root.render(<App host={host} />));
     await settle();
-    await act(async () => container.querySelector<HTMLButtonElement>('.timer-scramble-source-trigger')!.click());
-    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.timer-scramble-source-option')]
-      .find(button => button.textContent?.includes(TIMER_SCRAMBLE_SOURCE_COPY.manualOption.en))!.click());
+    await chooseManualScrambles();
     await settle();
     await act(async () => setRadio({ ...radio, phase: 'connected', deviceName: 'GAN16ui', facelets: SOLVED_3X3 }));
     await expectExternalStartBlocked();
@@ -1704,10 +1733,7 @@ describe('installed App GAN lifecycle integration', () => {
     root = createRoot(container);
     await act(async () => root.render(<App host={host} />));
     await settle();
-    await act(async () => container.querySelector<HTMLButtonElement>('.timer-scramble-source-trigger')!.click());
-    const manual = [...document.querySelectorAll<HTMLButtonElement>('.timer-scramble-source-option')]
-      .find(button => button.textContent?.includes(TIMER_SCRAMBLE_SOURCE_COPY.manualOption.en))!;
-    await act(async () => manual.click());
+    await chooseManualScrambles();
     await settle();
     await act(async () => setRadio({ ...radio, phase: 'connected', deviceName: 'GAN16ui', facelets: SOLVED_3X3 }));
     await act(async () => move('D', 2_000));
@@ -2556,6 +2582,7 @@ it.each(['.pp-trigger', '.timer-scramble-source-trigger', '.shell-device-center-
     let dismiss!: () => void;
     const menu = vi.fn(() => new Promise<undefined>(resolve => { dismiss = () => resolve(undefined); }));
     await act(async () => root.render(<App host={{ ...host, nativeTimerEventMenu: menu }} />));
+    const scramble = await displayedScramble();
     const inSettings = selector.startsWith('.shell-players-select');
     if (inSettings) await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
     const button = document.querySelector<HTMLButtonElement>(selector + '.timer-native-menu-trigger')!;
@@ -2565,17 +2592,17 @@ it.each(['.pp-trigger', '.timer-scramble-source-trigger', '.shell-device-center-
       const shortcut = new KeyboardEvent(type, { code: 'KeyF', key: 'f', cancelable: true, bubbles: true });
       expect(button.dispatchEvent(shortcut)).toBe(false);
     }
-    await act(async () => move('R', 1100));
+    await act(async () => move(scramble, 1100));
     await act(async () => move('U', 1200));
     expect(phase).toBe('idle');
     expect(stackmatListeners.size).toBeGreaterThan(0);
     await act(async () => { for (const listener of stackmatListeners) listener({ state: 'RUNNING' }); });
     expect(phase).toBe('idle');
     await act(async () => move("U'", 1250));
-    await act(async () => move("R'", 1270));
+    await act(async () => move(scramble + "'", 1270));
     await act(async () => dismiss());
     if (inSettings) await act(async () => document.querySelector<HTMLButtonElement>('.settings-modal-close')!.click());
-    await act(async () => move('R', 1300));
+    await act(async () => move(scramble, 1300));
     expect(phase).toBe('ready');
     await act(async () => move('U', 1400));
     expect(phase).toBe('running');

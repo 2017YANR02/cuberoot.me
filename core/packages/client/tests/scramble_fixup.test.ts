@@ -14,6 +14,9 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { TimerScrambleStrip } from '@cuberoot/timer-ui';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 
@@ -238,13 +241,20 @@ describe('复制反馈不能骑在修正路径上(2026-08-04)', () => {
     join(dirname(fileURLToPath(import.meta.url)), '..', 'app', '[lang]', 'timer', '_shell', 'SoloView.tsx'),
     'utf8',
   );
-  const stripSrc = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'timer-ui', 'src', 'TimerScrambleStrip.tsx'),
-    'utf8',
-  );
 
   it('绿勾在 fixup 亮着时不渲染', () => {
-    expect(stripSrc).toMatch(/const copiedCheck = copied && !correctionActive/);
+    const render = (correctionActive: boolean) => renderToStaticMarkup(createElement(TimerScrambleStrip, {
+      scramble: 'R U',
+      copied: true,
+      copiedLabel: 'Copied',
+      correctionActive,
+      hint: { done: [], current: 'R', pending: ['U'], complete: false },
+      verificationLabels: { copiedCorrection: 'Copied the scramble' },
+    }));
+    expect(render(false)).toContain('scramble-copied-check');
+    const correcting = render(true);
+    expect(correcting).not.toContain('scramble-copied-check');
+    expect(correcting).toContain('Copied the scramble');
   });
 
   it('改成一条说清楚复制了什么的绿标', () => {

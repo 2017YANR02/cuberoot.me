@@ -75,7 +75,7 @@ describe('Android Back priority', () => {
     expect(app).toContain('open={openOverlay === TIMER_OVERLAY_IDS.practiceMethod}');
     expect(app).toContain("handleTimerOverlayOpenChange(open, { id: TIMER_OVERLAY_IDS.practiceMethod, reason: 'trigger' })");
     // Competition browsing now lives inside the controlled scramble-source menu.
-    expect(app).toContain('realMenuContent={<div ref={setWcaSourceSlot} />}');
+    expect(app).toContain('realMenuContent={<div ref={setWcaSourceSlot} hidden={!!host.nativeCompetitionPicker} />}');
     expect(app).toContain('wcaSourceSlot && createPortal(<TimerWcaSourceConfig');
     expect(app).toContain('popupContainer={wcaSourceSlot}');
     expect(app).toContain('open={openOverlay === TIMER_OVERLAY_IDS.sessionSwitcher}');

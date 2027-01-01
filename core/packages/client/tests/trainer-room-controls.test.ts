@@ -118,6 +118,9 @@ beforeEach(() => {
   cubeConnection.canAbandon = false;
   cubeConnection.abandonAttempt.mockReset();
   const state = useTrainerStore.getState();
+  // Unmount releases the previous surface. Own a scope while seeding this
+  // fixture, then let the mounted trainer take over the same warm session.
+  const release = state.activateSessionScope();
   originalKeyboardActions = { getTimerReady: state.getTimerReady, nextScramble: state.nextScramble };
   localStorage.clear();
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -132,6 +135,7 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
+  return release;
 });
 afterEach(async () => {
   await act(async () => root.unmount());
