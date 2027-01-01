@@ -23,10 +23,15 @@ API_AVAILABLE(macos(11.0), ios(15.0))
 @property(nonatomic) NSInteger epoch;
 @property(nonatomic) BOOL toolsVisible;
 @property(nonatomic) BOOL canRestoreToolbar;
+@property(nonatomic, strong) WKFrameInfo *segmentSource;
+- (void)selectSegment:(NSString *)key index:(NSInteger)index choice:(NSString *)choice;
 #if TARGET_OS_OSX
 @property(nonatomic, copy) NSDictionary<NSString *, NSImage *> *icons;
 @property(nonatomic, strong) NSView *bar;
 @property(nonatomic, strong) NSStackView *buttons;
+@property(nonatomic, strong) NSView *segmentClip;
+@property(nonatomic, copy) NSDictionary<NSString *, NSControl *> *localControls;
+@property(nonatomic, copy) NSDictionary<NSString *, NSDictionary *> *localGroups;
 #else
 @property(nonatomic, strong) UIToolbar *bar;
 #if TARGET_OS_IOS
@@ -34,13 +39,53 @@ API_AVAILABLE(macos(11.0), ios(15.0))
 // Strong so the observed scroll view cannot be freed while this object still observes it.
 @property(nonatomic, strong) UIScrollView *segmentScroll;
 @property(nonatomic, strong) UIView *segmentClip;
-@property(nonatomic, strong) WKFrameInfo *segmentSource;
 - (void)changeSegment:(UISegmentedControl *)sender;
+- (void)changeToggle:(UISwitch *)sender;
 #endif
 #endif
 @end
 
+static CRImage *CRAppearanceImage(NSDictionary *item) API_AVAILABLE(macos(11.0), ios(15.0)) {
+    NSString *symbol = item[@"symbol"];
+    CRColor *color = CRHomeTint(item[@"tint"]);
 #if TARGET_OS_OSX
+    if (symbol.length) return [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
+    if (!color) return nil;
+    return [NSImage imageWithSize:NSMakeSize(16, 16) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        NSBezierPath *circle = [NSBezierPath bezierPathWithOvalInRect:NSInsetRect(rect, 2, 2)];
+        [color setFill];
+        [circle fill];
+        [NSColor.separatorColor setStroke];
+        [circle stroke];
+        return YES;
+    }];
+#else
+    if (symbol.length) return [UIImage systemImageNamed:symbol];
+    if (!color) return nil;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(16, 16)];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        UIBezierPath *circle = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(2, 2, 12, 12)];
+        [color setFill];
+        [circle fill];
+        [UIColor.separatorColor setStroke];
+        [circle stroke];
+    }];
+#endif
+}
+
+#if TARGET_OS_OSX
+// Keep WebKit hit-testing outside the controls, including under the header.
+@interface CRSegmentClip : NSView
+@end
+@implementation CRSegmentClip
+- (BOOL)isFlipped { return self.superview.isFlipped; }
+- (NSView *)hitTest:(NSPoint)point {
+    if (!NSPointInRect(point, self.frame)) return nil;
+    NSView *hit = [super hitTest:point];
+    return hit == self ? nil : hit;
+}
+@end
+
 @interface CRSectionButton : NSButton
 @property(nonatomic, copy) void (^hover)(NSString *);
 @property(nonatomic, strong) NSTrackingArea *hoverArea;
@@ -61,6 +106,9 @@ API_AVAILABLE(macos(11.0), ios(15.0))
 // A long row (e.g. English results tabs on a phone) scrolls independently.
 @interface CRSegmentRow : UIScrollView <UIGestureRecognizerDelegate>
 @property(nonatomic, strong) UISegmentedControl *control;
+@property(nonatomic, strong) UISwitch *toggle;
+@property(nonatomic, strong) UIButton *menuButton;
+@property(nonatomic) NSInteger menuIndex;
 @property(nonatomic, strong) UITapGestureRecognizer *overflowTap;
 @property(nonatomic, weak) UIScrollView *documentScroll;
 @property(nonatomic, strong) UIPanGestureRecognizer *verticalPan;
@@ -138,7 +186,89 @@ API_AVAILABLE(macos(11.0), ios(15.0))
     [self.control sendActionsForControlEvents:UIControlEventValueChanged];
 }
 
-- (void)configure:(NSDictionary *)group target:(id)target {
+- (void)configureMenu:(NSDictionary *)group target:(CRHomeToolbar *)target {
+    NSArray *items = group[@"items"];
+    NSInteger index = [group[@"selected"] integerValue];
+    if (!self.menuButton) {
+        self.menuButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        self.menuButton.showsMenuAsPrimaryAction = YES;
+        [self addSubview:self.menuButton];
+    }
+    self.menuButton.frame = self.bounds;
+    self.menuButton.accessibilityLabel = group[@"name"];
+    if (self.menuIndex == index && [self.items isEqual:items]) return;
+
+    self.menuIndex = index;
+    self.items = items;
+    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    NSString *key = group[@"id"];
+    __weak CRHomeToolbar *owner = target;
+    for (NSUInteger i = 0; i < items.count; i++) {
+        NSDictionary *item = items[i];
+        UIAction *action = [UIAction actionWithTitle:item[@"label"] image:CRAppearanceImage(item)
+            identifier:nil handler:^(UIAction *action) {
+                CRHomeToolbar *toolbar = owner;
+                if (toolbar.segmentSource && [toolbar.segmentRows[key].items isEqual:items])
+                    [toolbar selectSegment:key index:i choice:item[@"key"]];
+            }];
+        if (i == index) action.state = UIMenuElementStateOn;
+        if ([item[@"disabled"] boolValue]) action.attributes = UIMenuElementAttributesDisabled;
+        [actions addObject:action];
+    }
+    self.menuButton.menu = [UIMenu menuWithChildren:actions];
+    UIButtonConfiguration *config;
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
+    if (@available(iOS 26.0, *)) config = UIButtonConfiguration.glassButtonConfiguration;
+    else
+#endif
+        config = UIButtonConfiguration.grayButtonConfiguration;
+    config.title = actions[index].title;
+    config.image = actions[index].image;
+    config.imagePadding = 5;
+    config.baseForegroundColor = UIColor.labelColor;
+    config.contentInsets = NSDirectionalEdgeInsetsMake(0, 6, 0, 6);
+    if (@available(iOS 16.0, *)) config.indicator = UIButtonConfigurationIndicatorPopup;
+    self.menuButton.configuration = config;
+    self.menuButton.accessibilityValue = config.title;
+    self.menuButton.titleLabel.adjustsFontSizeToFitWidth = YES;
+    self.menuButton.titleLabel.minimumScaleFactor = 0.8;
+}
+
+- (void)configure:(NSDictionary *)group target:(CRHomeToolbar *)target {
+    self.fixed = [group[@"fixed"] boolValue];
+    if (self.documentScroll && !self.verticalPan) {
+        self.verticalPan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panDocument:)];
+        // Once UISegmentedControl starts tracking, it takes over the drag.
+        // Resolve the direction first, then release taps and horizontal drags to it.
+        self.verticalPan.delaysTouchesBegan = YES;
+        self.verticalPan.maximumNumberOfTouches = 1;
+        self.verticalPan.delegate = self;
+        [self addGestureRecognizer:self.verticalPan];
+    }
+    self.verticalPan.enabled = self.documentScroll != nil;
+    CGRect box = CGRectMake([group[@"x"] doubleValue], [group[@"y"] doubleValue],
+                            [group[@"width"] doubleValue], [group[@"height"] doubleValue]);
+    if (group[@"kind"]) {
+        self.documentBox = box;
+        self.frame = box;
+        self.scrollEnabled = NO;
+        if ([group[@"kind"] isEqual:@"menu"]) {
+            [self configureMenu:group target:target];
+        } else {
+            if (!self.toggle) {
+                self.toggle = [UISwitch new];
+                self.toggle.accessibilityIdentifier = group[@"id"];
+                [self.toggle addTarget:target action:@selector(changeToggle:) forControlEvents:UIControlEventValueChanged];
+                [self addSubview:self.toggle];
+            }
+            self.items = group[@"items"];
+            self.toggle.accessibilityLabel = group[@"name"];
+            self.toggle.on = [group[@"selected"] boolValue];
+            self.toggle.center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+            self.clipsToBounds = NO;
+        }
+        return;
+    }
     NSArray *items = group[@"items"];
     BOOL rebuild = ![self.items isEqual:items];
     if (rebuild) {
@@ -162,19 +292,6 @@ API_AVAILABLE(macos(11.0), ios(15.0))
         }
     }
     self.control.accessibilityLabel = group[@"name"];
-    self.fixed = [group[@"fixed"] boolValue];
-    if (self.documentScroll && !self.verticalPan) {
-        self.verticalPan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panDocument:)];
-        // Once UISegmentedControl starts tracking, it takes over the drag.
-        // Resolve the direction first, then release taps and horizontal drags to it.
-        self.verticalPan.delaysTouchesBegan = YES;
-        self.verticalPan.maximumNumberOfTouches = 1;
-        self.verticalPan.delegate = self;
-        [self addGestureRecognizer:self.verticalPan];
-    }
-    self.verticalPan.enabled = self.documentScroll != nil;
-    CGRect box = CGRectMake([group[@"x"] doubleValue], [group[@"y"] doubleValue],
-                            [group[@"width"] doubleValue], [group[@"height"] doubleValue]);
     CGFloat width = MAX(box.size.width, [group[@"contentWidth"] doubleValue]);
     // Let short titles give space to long ones before resorting to scrolling.
     self.control.apportionsSegmentWidthsByContent = width > box.size.width + 1;
@@ -289,7 +406,11 @@ static char CRScrollContext;
         self.segmentClip = [CRSegmentClip new];
         self.segmentClip.clipsToBounds = YES;
     }
-    self.segmentClip.frame = viewport;
+    NSDictionary *clip = state[@"clipBox"];
+    CGRect bounds = clip ? CGRectMake([clip[@"x"] doubleValue], [clip[@"y"] doubleValue],
+                                       [clip[@"width"] doubleValue], [clip[@"height"] doubleValue]) : viewport;
+    self.segmentClip.frame = bounds;
+    self.segmentClip.bounds = CGRectOffset(bounds, -viewport.origin.x, -viewport.origin.y);
     self.segmentClip.overrideUserInterfaceStyle = [state[@"dark"] boolValue] ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
     if (!self.segmentClip.superview) [self.webView addSubview:self.segmentClip];
     NSMutableDictionary *rows = [NSMutableDictionary dictionary];
@@ -316,17 +437,127 @@ static char CRScrollContext;
     return YES;
 }
 
+- (void)changeToggle:(UISwitch *)sender {
+    NSString *key = sender.accessibilityIdentifier;
+    CRSegmentRow *row = self.segmentRows[key];
+    if (row.toggle != sender || !self.segmentSource) return;
+    NSInteger index = sender.on ? 1 : 0;
+    [self selectSegment:key index:index choice:row.items[index][@"key"]];
+}
+
 - (void)changeSegment:(UISegmentedControl *)sender {
     NSInteger index = sender.selectedSegmentIndex;
     NSString *key = sender.accessibilityIdentifier;
     CRSegmentRow *row = self.segmentRows[key];
     if (row.control != sender || !self.segmentSource || index < 0 || index >= row.items.count) return;
+    [self selectSegment:key index:index choice:row.items[index][@"key"]];
+}
+#elif TARGET_OS_OSX
+- (void)hideSegments {
+    for (NSControl *control in self.localControls.allValues) [control removeFromSuperview];
+    [self.segmentClip removeFromSuperview];
+    self.segmentClip = nil;
+    self.localControls = nil;
+    self.localGroups = nil;
+    self.segmentSource = nil;
+}
+
+// AppKit uses viewport coordinates for the local sign-in and settings pages.
+- (BOOL)showSegments:(NSDictionary *)state inFrame:(WKFrameInfo *)frame {
+    NSArray *groups = state[@"segments"];
+    if (!groups.count || !self.webView.superview) return NO;
+    NSRect clip = self.webView.frame;
+    if (state[@"clipBox"] && !CRNavigationFrame(self.webView, [state[@"frameHeight"] doubleValue], state[@"clipBox"], &clip)) return NO;
+    if (!self.segmentClip) {
+        self.segmentClip = [CRSegmentClip new];
+        if (@available(macOS 14.0, *)) self.segmentClip.clipsToBounds = YES;
+        [self.webView.superview addSubview:self.segmentClip];
+    }
+    self.segmentClip.frame = clip;
+    self.segmentClip.bounds = clip;
+    NSMutableDictionary *controls = [NSMutableDictionary dictionary];
+    NSMutableDictionary *models = [NSMutableDictionary dictionary];
+    for (NSDictionary *group in groups) {
+        NSString *key = group[@"id"];
+        NSArray *items = group[@"items"];
+        NSInteger selected = [group[@"selected"] integerValue];
+        NSRect box;
+        if (![group[@"fixed"] boolValue] || items.count < 2 || selected < 0 || (NSUInteger)selected >= items.count ||
+            !CRNavigationFrame(self.webView, [state[@"frameHeight"] doubleValue], group, &box)) return NO;
+        NSControl *control = self.localControls[key];
+        BOOL rebuild = ![self.localGroups[key][@"items"] isEqual:items];
+        if ([group[@"kind"] isEqual:@"menu"]) {
+            NSPopUpButton *popup = (NSPopUpButton *)control ?: [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+            if (rebuild) {
+                [popup removeAllItems];
+                popup.autoenablesItems = NO;
+                for (NSDictionary *item in items) {
+                    [popup addItemWithTitle:item[@"label"]];
+                    popup.lastItem.image = CRAppearanceImage(item);
+                    popup.lastItem.enabled = ![item[@"disabled"] boolValue];
+                }
+            }
+            [popup selectItemAtIndex:selected];
+            control = popup;
+        } else if ([group[@"kind"] isEqual:@"toggle"]) {
+            NSSwitch *toggle = (NSSwitch *)control ?: [NSSwitch new];
+            toggle.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
+            control = toggle;
+        } else {
+            NSSegmentedControl *segments = (NSSegmentedControl *)control ?: [NSSegmentedControl new];
+            if (rebuild) {
+                segments.segmentCount = items.count;
+                segments.trackingMode = NSSegmentSwitchTrackingSelectOne;
+                for (NSUInteger i = 0; i < items.count; i++) {
+                    [segments setLabel:items[i][@"label"] forSegment:i];
+                    [segments setEnabled:![items[i][@"disabled"] boolValue] forSegment:i];
+                }
+            }
+            segments.selectedSegment = selected;
+            control = segments;
+        }
+        control.identifier = key;
+        control.target = self;
+        control.action = @selector(changeLocalControl:);
+        control.accessibilityLabel = group[@"name"];
+        control.appearance = [NSAppearance appearanceNamed:[state[@"dark"] boolValue] ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+        NSSize size = control.intrinsicContentSize;
+        if ([control isKindOfClass:NSSegmentedControl.class]) size.width = box.size.width;
+        control.frame = NSMakeRect(NSMaxX(box) - size.width, NSMidY(box) - size.height / 2, size.width, size.height);
+        controls[key] = control;
+        models[key] = group;
+    }
+    for (NSString *key in self.localControls) {
+        if (!controls[key]) [self.localControls[key] removeFromSuperview];
+    }
+    for (NSControl *control in controls.allValues) {
+        if (!control.superview) [self.segmentClip addSubview:control];
+    }
+    self.segmentSource = frame;
+    self.localGroups = models;
+    self.localControls = controls;
+    return YES;
+}
+
+- (void)changeLocalControl:(NSControl *)sender {
+    NSString *key = sender.identifier;
+    if (sender != self.localControls[key] || !self.segmentSource) return;
+    NSInteger index;
+    if ([sender isKindOfClass:NSPopUpButton.class]) index = [(NSPopUpButton *)sender indexOfSelectedItem];
+    else if ([sender isKindOfClass:NSSwitch.class]) index = [(NSSwitch *)sender state] == NSControlStateValueOn;
+    else index = [(NSSegmentedControl *)sender selectedSegment];
+    NSArray *items = self.localGroups[key][@"items"];
+    if (index < 0 || (NSUInteger)index >= items.count) return;
+    [self selectSegment:key index:index choice:items[index][@"key"]];
+}
+#endif
+
+- (void)selectSegment:(NSString *)key index:(NSInteger)index choice:(NSString *)choice {
     [self.webView callAsyncJavaScript:@"globalThis.cubeRootSelectSegment?.(key,index,choice)"
-                            arguments:@{@"key": key, @"index": @(index), @"choice": row.items[index][@"key"]}
+                            arguments:@{@"key": key, @"index": @(index), @"choice": choice}
                               inFrame:self.segmentSource inContentWorld:WKContentWorld.defaultClientWorld completionHandler:nil];
 }
 
-#endif
 - (void)select:(CRItem *)sender {
 #if TARGET_OS_OSX
     NSString *key = sender.identifier;
@@ -504,7 +735,7 @@ static char CRScrollContext;
             self.menu = nil;
         } else if (![state[@"reuse"] boolValue]) self.canRestoreToolbar = NO;
         self.bar.hidden = !self.toolsVisible || !self.canRestoreToolbar;
-#if TARGET_OS_IOS
+#if TARGET_OS_IOS || TARGET_OS_OSX
         if (!self.toolsVisible && [state[@"segments"] isKindOfClass:NSArray.class]) {
             BOOL mounted = [self showSegments:state inFrame:frame];
             if (!mounted) [self hideSegments];
@@ -590,7 +821,9 @@ static CRHomeToolbar *CRInstallHomeToolbar(WKWebView *view, NSString *script) AP
 #if TARGET_OS_IOS
     // Keep competition views on the web Glisse segmented control so modals
     // dim and dismiss without swapping between HTML and a UIKit overlay.
-    script = [@"globalThis.cubeRootSegmentScope = 'timer';\n" stringByAppendingString:script];
+    script = [@"globalThis.cubeRootSegmentScope = 'timer+signin+appearance';\n" stringByAppendingString:script];
+#elif TARGET_OS_OSX
+    script = [@"globalThis.cubeRootSegmentScope = 'signin+appearance';\n" stringByAppendingString:script];
 #endif
     WKContentWorld *world = WKContentWorld.defaultClientWorld;
     CRHomeToolbar *handler = [CRHomeToolbar new];

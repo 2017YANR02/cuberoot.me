@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { publicBackgroundAsset } from './background-asset';
 import { WallpaperPicker } from './WallpaperPicker';
 import { useWallpaperId } from './wallpaper';
@@ -9,6 +9,7 @@ import { useDropSound } from './scenes/drop-sound';
 import { Check, Monitor, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import { HexColorPicker } from 'react-colorful';
 import { CompactSelect } from '@cuberoot/timer-ui/compact-select';
+import { TimerPillToggle } from '@cuberoot/timer-ui';
 import BoolToggle from '@cuberoot/timer-ui/bool-toggle';
 import LiquidGlassChips from '@cuberoot/timer-ui/liquid-glass-chips';
 import {
@@ -24,30 +25,55 @@ type Language = AppearancePreferences['locale'];
 type Patch = Partial<AppearancePreferences>;
 type Preview = (patch: Patch | null) => void;
 
+type AppearanceOption = { value: string; name: string; swatch?: string; icon?: string };
+
+// Only the installed Apple settings page requests this model. Keep the web
+// picker as the layout anchor and use the same callbacks for both presenters.
+function useAppearanceMenu(name: string, options: AppearanceOption[], value: string, select: (value: string) => void) {
+  const row = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const host = row.current?.querySelector<HTMLElement>('.accent-color-select-value');
+    if (!host || host.dispatchEvent(new Event('cuberoot:appearance-menu:v1', { bubbles: true, cancelable: true }))) return;
+    const items = options.map(({ value: key, name: label, swatch, icon = '' }) => ({ key, label, swatch, icon, disabled: false }));
+    host.dataset.crMenu = JSON.stringify({ name, items, selected: items.findIndex(item => item.key === value) });
+    const choose = (event: Event) => {
+      const key = (event as CustomEvent<string>).detail;
+      if (items.some(item => item.key === key)) select(key);
+    };
+    host.addEventListener('cuberoot:appearance-choice', choose);
+    return () => {
+      host.removeEventListener('cuberoot:appearance-choice', choose);
+      delete host.dataset.crMenu;
+    };
+  });
+  return row;
+}
+
 export function AppearanceThemeControl({ language, theme, palette, onChange, onPreview }: {
   language: Language; theme: AppearancePreferences['theme']; palette: AppearancePreferences['palette'];
   onChange: (patch: Patch) => void; onPreview?: Preview;
 }) {
   const options = [
-    { value: 'system', label: <span className="accent-color-label"><Monitor size={18} />{{ zh: '跟随系统', en: 'System' }[language]}</span> },
-    { value: 'dark', label: <span className="accent-color-label"><Moon size={18} />{{ zh: '深色', en: 'Dark' }[language]}</span> },
-    { value: 'light', label: <span className="accent-color-label"><Sun size={18} />{{ zh: '浅色', en: 'Light' }[language]}</span> },
-    ...PALETTES.map(item => ({ value: item.id, label: <span className="accent-color-label">
-      <i className="accent-color-select-swatch" style={{ background: item.swatch[1] }} aria-hidden="true" />{item[language]}
-    </span> })),
-  ];
+    { value: 'system', name: { zh: '跟随系统', en: 'System' }[language], icon: 'monitor', image: <Monitor size={18} /> },
+    { value: 'dark', name: { zh: '深色', en: 'Dark' }[language], icon: 'moon', image: <Moon size={18} /> },
+    { value: 'light', name: { zh: '浅色', en: 'Light' }[language], icon: 'sun', image: <Sun size={18} /> },
+    ...PALETTES.map(item => ({ value: item.id, name: item[language], swatch: item.swatch[1],
+      image: <i className="accent-color-select-swatch" style={{ background: item.swatch[1] }} aria-hidden="true" /> })),
+  ].map(item => ({ ...item, label: <span className="accent-color-label">{item.image}{item.name}</span> }));
   const value = palette ?? theme;
   const patch = (selected: string): Patch => selected === 'system' || selected === 'light' || selected === 'dark'
     ? { theme: selected, palette: null } : { palette: PALETTES.find(item => item.id === selected)!.id };
   const label = { zh: '外观', en: 'Appearance' }[language];
-  return <div className="accent-color-select"><span>{label}</span>
+  const select = (selected: string) => onChange(patch(selected));
+  const row = useAppearanceMenu(label, options, value, select);
+  return <div ref={row} className="accent-color-select"><span>{label}</span>
     <CompactSelect className="accent-color-select-value" popupClassName="settings-typography accent-color-menu"
       ariaLabel={label} value={value} label={options.find(item => item.value === value)?.label}
       mobileSheet showArrow
       items={options.map(item => ({ value: item.value, label: <span className="accent-color-option">
         <Check className="accent-color-check" aria-hidden="true" />{item.label}</span> }))}
       onPreview={selected => onPreview?.(selected === null ? null : patch(selected))}
-      onOpenChange={open => { if (!open) onPreview?.(null); }} onChange={selected => onChange(patch(selected))} />
+      onOpenChange={open => { if (!open) onPreview?.(null); }} onChange={select} />
   </div>;
 }
 
@@ -69,14 +95,16 @@ export function AppearanceAccentControl({ language, value, onChange, onPreview }
   </span>;
   const resolve = (selected: string) => findAccentColor(selected === 'custom' ? customHex : selected)?.id ?? null;
   const label = { zh: '强调色', en: 'Accent color' }[language];
-  return <div className="accent-color-select"><span>{label}</span><div className="accent-color-controls">
+  const select = (selected: string) => onChange(resolve(selected));
+  const row = useAppearanceMenu(label, options, current.value, select);
+  return <div ref={row} className="accent-color-select"><span>{label}</span><div className="accent-color-controls">
     <CompactSelect className="accent-color-select-value" popupClassName="settings-typography accent-color-menu"
       label={colorLabel(current)} value={custom ? 'custom' : value ?? ''} ariaLabel={label}
       mobileSheet showArrow
       items={options.map(option => ({ value: option.value, label: <span className="accent-color-option">
         <Check className="accent-color-check" aria-hidden="true" />{colorLabel(option)}</span> }))}
       onPreview={selected => onPreview?.(selected === null ? undefined : resolve(selected))}
-      onOpenChange={open => { if (!open) onPreview?.(undefined); }} onChange={selected => onChange(resolve(selected))} />
+      onOpenChange={open => { if (!open) onPreview?.(undefined); }} onChange={select} />
     {custom && <div className="accent-color-custom">
       <CompactSelect className="accent-color-picker-trigger" popupClassName="settings-typography accent-color-menu accent-color-picker"
         ariaLabel={{ zh: '自定义强调色', en: 'Custom accent color' }[language]}
@@ -111,6 +139,9 @@ export function AppearanceBackdropControls({ language, enabled, contrast, onEnab
       onChange={mode => onEnabledChange(mode === 'image')}
     /></div>
     <BoolToggle value={contrast === 'soft'} onChange={enabled => onContrastChange(enabled ? 'soft' : 'normal')}
+      renderSwitch={props => <span style={{ display: 'inline-flex' }} data-cr-toggle={props.value}>
+        <TimerPillToggle {...props} />
+      </span>}
       label={{ zh: '低对比度', en: 'Low contrast' }[language]} />
   </>;
 }
