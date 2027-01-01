@@ -253,11 +253,10 @@ function cameraBranch(
     return base + gain - regular(p);
   }
   const candidates = seeds(anchor, parent, i);
-  // `nearestCubePose` deliberately preserves the previous basis. During a
-  // whole-cube regrip that basis can be more than a quarter turn away, so the
-  // nearest variant is the wrong one. Keep all rigid variants for 6x6/7x7
-  // and let the colour read choose the one that actually projects the grid.
-  if (n >= 6 && raw.pose) {
+  // A complementary wide turn plus a rigid rotation can produce the
+  // exact same sticker image. Keep a continuous basis for the forward
+  // pass and explore all 24 bases only during explicit regrip recovery.
+  if (n >= 6 && raw.pose && options.regrip) {
     for (const variant of cubePoseVariants({ ...raw.pose, perspective: .014 })) {
       candidates.push({ ...variant, x: raw.x, y: raw.y, scale: pose.scale });
     }

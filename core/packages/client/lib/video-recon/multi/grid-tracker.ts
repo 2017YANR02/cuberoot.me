@@ -140,13 +140,12 @@ export function createGridTracker(puzzle: PuzzleGeometry, event: VideoEvent, dur
   // oversized inputs, so this does not allocate an unbounded second film.
   const opening = !short && setup ? createGridOpening(puzzle, setup, Math.ceil(duration * 30) + 3) : undefined;
 
-  let origin: number | undefined, truncated = false, bytes = 0, total = 0;
+  let origin: number | undefined, bytes = 0, total = 0;
   const rewindSeconds = Math.max(REWIND_SECONDS, duration);
   function add(frame: PixelFrame) {
     total++;
     origin ??= frame.time;
     const early = !short && frame.time - origin < duration - TAIL - .002;
-    if (early) truncated = true;
     const rewind = frame.time - origin >= duration - rewindSeconds;
     if (early && !opening?.active && !rewind) return;
     const sample = gridFrame(frame, edge, undefined, order);
@@ -160,7 +159,6 @@ export function createGridTracker(puzzle: PuzzleGeometry, event: VideoEvent, dur
     while (bytes > SAMPLE_BYTES || frames.length > count) {
       const first = frames.shift()!;
       bytes -= first.ink.byteLength + first.light.byteLength;
-      truncated = true;
       archive.add(first);
     }
   }
@@ -179,7 +177,10 @@ export function createGridTracker(puzzle: PuzzleGeometry, event: VideoEvent, dur
       // stream instead of restricting the primary pass to the final 126
       // frames and reserving the rest for a fragile reverse-only recovery.
       const full = history.length ? history.concat(frames) : frames;
-      const exactFullTake = !!text && full.length === total;
+      // Moving a frame into the rewind archive only clips the tail. Once
+      // restored, a complete recording must still verify its supplied setup.
+      const truncated = full.length !== total;
+      const exactFullTake = !!text && !truncated;
       if (gridOptions.debug) console.error('FULL_PASS', JSON.stringify({
         history: history.length, frames: frames.length, full: full.length, total, exactFullTake, truncated,
       }));

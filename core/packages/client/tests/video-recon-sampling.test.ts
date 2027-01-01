@@ -11,6 +11,7 @@ const clip = () => new NodeFile(['mp4'], 'cut.mp4') as unknown as File;
 vi.mock('mp4box', () => ({
   Log: { error: vi.fn() },
   createFile: () => ({
+    buildTrakSampleLists() {},
     onReady: (_info: unknown) => {},
     appendBuffer() {
       const edits = [0, 40].map(media_time => ({
