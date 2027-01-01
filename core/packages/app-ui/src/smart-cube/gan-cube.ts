@@ -86,7 +86,6 @@ export class GanCubeConnection {
   private deviceId: string | null = null;
   private protocol: GanCubeProtocol | 'giiker' | null = null;
   private stopNotifications: (() => Promise<void>) | null = null;
-  private sendCommand: ((command: Uint8Array) => Promise<void>) | null = null;
   private requestStateCommand: (() => Promise<void>) | null = null;
   private disposeTimers: (() => void) | null = null;
   private generation = 0;
@@ -130,7 +129,6 @@ export class GanCubeConnection {
       this.deviceId = null;
       this.protocol = null;
       this.stopNotifications = null;
-      this.sendCommand = null;
       this.requestStateCommand = null;
       this.disposeTimers?.();
       this.disposeTimers = null;
@@ -274,7 +272,6 @@ export class GanCubeConnection {
     const send = this.createSender(
       device, current, GAN_V2_SERVICE_UUID, GAN_V2_WRITE_CHARACTERISTIC_UUID, cipher,
     );
-    this.sendCommand = (command) => send(command);
     let stateReady = false;
     const decodeState = createGanV2DecodeState({
       onState: (facelets) => {
@@ -326,7 +323,6 @@ export class GanCubeConnection {
     const send = this.createSender(
       device, current, GAN_V3_SERVICE_UUID, GAN_V3_WRITE_CHARACTERISTIC_UUID, cipher,
     );
-    this.sendCommand = (command) => send(command);
     let stateReady = false;
     let protocolError = { value: false };
     const decodeState = createGanV3DecodeState({
@@ -426,7 +422,6 @@ export class GanCubeConnection {
     this.deviceId = null;
     this.protocol = null;
     this.generation++;
-    this.sendCommand = null;
     this.requestStateCommand = null;
     this.disposeTimers?.();
     this.disposeTimers = null;
