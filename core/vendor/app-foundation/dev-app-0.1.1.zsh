@@ -12,6 +12,47 @@ function dev_app_current() {
     /usr/bin/codesign --verify --strict "$dest" 2>/dev/null
 }
 
+function dev_app_configure_obs_hotkeys() {
+  local profiles="$HOME/Library/Application Support/obs-studio/basic/profiles"
+  [[ -d "$profiles" ]] || return 0
+  /usr/bin/python3 - "$profiles" <<'PYOBS'
+from datetime import datetime
+from pathlib import Path
+import shutil
+import sys
+
+profiles = Path(sys.argv[1])
+start = 'OBSBasic.StartRecording={"bindings":[{"control":true,"key":"OBS_KEY_Z"}]}'
+stop = 'OBSBasic.StopRecording={"bindings":[{"control":true,"key":"OBS_KEY_Z"}]}'
+for config in sorted(profiles.glob('*/basic.ini')):
+    lines = config.read_text().splitlines()
+    changed = False
+    output = []
+    for line in lines:
+        if line.startswith('OBSBasic.StartRecording='):
+            output.append(start)
+            changed |= line != start
+        elif line.startswith('OBSBasic.StopRecording='):
+            output.append(stop)
+            changed |= line != stop
+        else:
+            output.append(line)
+    if not changed:
+        continue
+    backup_dir = config.parents[3] / 'repair-backups'
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+    backup = backup_dir / f'{stamp}-before-control-z-{config.parent.name}.basic.ini'
+    suffix = 1
+    while backup.exists():
+        backup = backup_dir / f'{stamp}-before-control-z-{config.parent.name}-{suffix}.basic.ini'
+        suffix += 1
+    shutil.copy2(config, backup)
+    config.write_text('\n'.join(output) + '\n')
+    print(f'Configured OBS Control-Z hotkey in {config}')
+PYOBS
+}
+
 function dev_app_team_window() {
   local archive=$1
   (cd "${archive:h}" && grep -F "  ${archive:t}" SHA256SUMS | /usr/bin/shasum -a 256 -c - >/dev/null)

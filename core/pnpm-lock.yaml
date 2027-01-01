@@ -695,12 +695,18 @@ importers:
       '@app-foundation/registration-ui':
         specifier: file:../../vendor/app-foundation/app-foundation-registration-ui-0.1.0.tgz
         version: file:vendor/app-foundation/app-foundation-registration-ui-0.1.0.tgz(react@19.2.4)
+      '@app-foundation/space-viewer':
+        specifier: file:../../vendor/app-foundation/app-foundation-space-viewer-0.3.3.tgz
+        version: file:vendor/app-foundation/app-foundation-space-viewer-0.3.3.tgz(react@19.2.4)(three@0.183.2)
       '@app-foundation/workspace-policy':
         specifier: https://github.com/2017YANR02/app-foundation/releases/download/v0.6.0/app-foundation-workspace-policy-0.1.0.tgz
         version: https://github.com/2017YANR02/app-foundation/releases/download/v0.6.0/app-foundation-workspace-policy-0.1.0.tgz(patch_hash=5ce2edfb78beaeed3d5ceea263ec0e8bd2c08e563bcb0932efe34011f394b583)
       '@app-foundation/workspace-ui':
         specifier: https://github.com/2017YANR02/app-foundation/releases/download/v0.7.0/app-foundation-workspace-ui-0.1.0.tgz
         version: https://github.com/2017YANR02/app-foundation/releases/download/v0.7.0/app-foundation-workspace-ui-0.1.0.tgz(patch_hash=a02c9328fe1891d5fbb7aa3b4fff664e1f82428429a83d582de93ef8a5e90f0a)(@app-foundation/workspace-policy@https://github.com/2017YANR02/app-foundation/releases/download/v0.6.0/app-foundation-workspace-policy-0.1.0.tgz(patch_hash=5ce2edfb78beaeed3d5ceea263ec0e8bd2c08e563bcb0932efe34011f394b583))(react@19.2.4)
+      '@bjorn3/browser_wasi_shim':
+        specifier: 0.4.2
+        version: 0.4.2
       '@codemirror/lang-markdown':
         specifier: ^6.5.0
         version: 6.5.0
@@ -1530,6 +1536,14 @@ packages:
     version: 0.1.1
     engines: {node: '>=16.13'}
 
+  '@app-foundation/space-viewer@file:vendor/app-foundation/app-foundation-space-viewer-0.3.3.tgz':
+    resolution: {integrity: sha512-yL5lBFg2Nov5yznHHyvPCkw9V1xbVI+o0/edGTPi7NORvmoA/u7VIhh+keooFreGcJ/bBV41X+tTIfFw3vIzSw==, tarball: file:vendor/app-foundation/app-foundation-space-viewer-0.3.3.tgz}
+    version: 0.3.3
+    engines: {node: '>=22'}
+    peerDependencies:
+      react: '>=19'
+      three: '>=0.183.2 <0.188'
+
   '@app-foundation/ui-controls@file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz':
     resolution: {integrity: sha512-iE0wxWafyxQMmBDXjxyt8gQv2JiDc49vyIwwo8RJXoavlqMJ1zB+rNTHTjAgmdtkj2sErEHySRd/K63g4VAY4A==, tarball: file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz}
     version: 0.2.13
@@ -1619,6 +1633,9 @@ packages:
   '@babel/types@7.29.8':
     resolution: {integrity: sha512-Vj1jF3cPfxg7OAfoI7QnVKLoILlm2JF9pnVHrX8qx7AHMiYWT+NDAA7jChlNgRS4WTLc/fD1lXLmPixluj+3Gg==}
     engines: {node: '>=6.9.0'}
+
+  '@bjorn3/browser_wasi_shim@0.4.2':
+    resolution: {integrity: sha512-/iHkCVUG3VbcbmEHn5iIUpIrh7a7WPiwZ3sHy4HZKZzBdSadwdddYDZAII2zBvQYV0Lfi8naZngPCN7WPHI/hA==}
 
   '@bramus/specificity@2.4.2':
     resolution: {integrity: sha512-ctxtJ/eA+t+6q2++vj5j7FYX3nRu311q1wfYH3xjlLOsczhlhxAg2FWNUXhpGvAw3BWo1xBcvOV6/YLc2r5FJw==}
@@ -7184,6 +7201,11 @@ snapshots:
 
   '@app-foundation/sms@https://github.com/2017YANR02/app-foundation/releases/download/v0.3.1/app-foundation-sms-0.1.1.tgz': {}
 
+  '@app-foundation/space-viewer@file:vendor/app-foundation/app-foundation-space-viewer-0.3.3.tgz(react@19.2.4)(three@0.183.2)':
+    dependencies:
+      react: 19.2.4
+      three: 0.183.2
+
   '@app-foundation/ui-controls@file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz(patch_hash=3ce5be10541552982c32d0a6df021a8db611d0847e0f59e15cfeabee8e63aa9d)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
     dependencies:
       glisse: 1.0.2(patch_hash=eb7ced6ed6ef5fd6cdca51fc71d3ca83423288cbecc20bc28843cc5d70c6397b)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
@@ -7293,6 +7315,8 @@ snapshots:
     dependencies:
       '@babel/helper-string-parser': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
+
+  '@bjorn3/browser_wasi_shim@0.4.2': {}
 
   '@bramus/specificity@2.4.2':
     dependencies:

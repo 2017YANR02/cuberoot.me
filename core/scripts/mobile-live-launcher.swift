@@ -22,22 +22,9 @@ private func refreshLauncher() throws -> URL? {
           let executable = Bundle.main.executableURL else {
         throw CommandError(message: "找不到启动器的仓库位置，请重新运行安装器。")
     }
-    let installer = URL(fileURLWithPath: checkout).appendingPathComponent("core/scripts/安装 CubeRoot Dev.command")
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-    process.arguments = [installer.path, Bundle.main.bundleURL.deletingLastPathComponent().path, "--if-needed"]
-    process.environment = environment
-    let output = Pipe()
-    process.standardOutput = output
-    process.standardError = output
-    try process.run()
-    let data = output.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    let lines = String(decoding: data, as: UTF8.self).split(separator: "\n")
-    guard process.terminationStatus == 0 else {
-        throw CommandError(message: lines.suffix(6).joined(separator: "\n"))
-    }
-    return lines.last == "updated" ? executable : nil
+    return DevLiveUpdate.refreshLauncher(checkout: checkout,
+                                         installer: "core/scripts/安装 CubeRoot Dev.command",
+                                         environment: environment) == nil ? nil : executable
 }
 
 private let prefersChinese = (Locale.preferredLanguages.first ?? "en").hasPrefix("zh")

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync, renameSync, rmSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, renameSync, rmSync } from 'node:fs';
+import { dirname, resolve, join } from 'node:path';
 import { watchStructure } from '../next-dev.mts';
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -42,4 +43,55 @@ test('stylesheet paths and exports restart; JS/TS modules, edits and generated o
     rmSync(join(root, 'src/new/a.css')); await changed(3);
     assert.deepEqual(errors, []);
   } finally { close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a restart survives Next disappearing before and during shutdown', { skip: process.platform === 'win32' }, async () => {
+  const scratch = resolve(import.meta.dirname, '../../../.tmp/scratch');
+  mkdirSync(scratch, { recursive: true });
+  const root = mkdtempSync(join(scratch, 'next-relink-'));
+  const bin = join(root, 'node_modules/next/dist/bin/next');
+  const cache = join(root, '.next/dev/keep');
+  mkdirSync(dirname(bin), { recursive: true });
+  mkdirSync(dirname(cache), { recursive: true });
+  writeFileSync(cache, '');
+  writeFileSync(join(root, 'package.json'), '{}');
+  writeFileSync(bin, `
+    const fs = require('node:fs');
+    process.on('SIGTERM', () => {
+      if (fs.existsSync(__filename)) fs.renameSync(__filename, __filename + '.moving');
+      process.exit(0);
+    });
+    console.log('fixture started');
+    setInterval(() => {}, 1000);
+  `);
+  const moduleUrl = new URL('../next-dev.mts', import.meta.url).href;
+  const runner = spawn(process.execPath, ['--input-type=module', '-e', `
+    import { runNextDev } from ${JSON.stringify(moduleUrl)};
+    await runNextDev({ client: process.cwd(), roots: () => [process.cwd()] });
+  `], { cwd: root, env: { ...process.env, CI: '1', NEXT_DEV_DIST_DIR: '.next' } });
+  let output = '';
+  runner.stdout.on('data', data => output += data);
+  runner.stderr.on('data', data => output += data);
+  const closed = new Promise(resolve => runner.once('close', resolve));
+  async function until(ready: () => boolean) {
+    for (let i = 0; i < 250 && !ready() && runner.exitCode === null; i++) await pause(20);
+    assert.ok(ready(), output);
+    assert.equal(runner.exitCode, null, output);
+  }
+  try {
+    await until(() => output.includes('fixture started'));
+    renameSync(bin, bin + '.installing');
+    writeFileSync(join(root, 'package.json'), '{"exports":{}}');
+    await until(() => output.includes('Waiting for Next'));
+    assert.ok(existsSync(cache));
+    renameSync(bin + '.installing', bin);
+    await until(() => output.split('Waiting for Next').length === 3);
+    assert.ok(!existsSync(cache));
+    renameSync(bin + '.moving', bin);
+    await until(() => output.split('fixture started').length === 3);
+  } finally {
+    runner.kill();
+    await closed;
+    rmSync(root, { recursive: true, force: true });
+  }
 });
