@@ -1,5 +1,6 @@
 // Scan the checkout in CI or on demand.
 // Only inspect automation and server code. Browser clients must retain their UA.
+import { automationAgent, automationTasks } from '../core/packages/shared/src/site-automation.ts';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -8,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const requireClient = createRequire(new URL('../core/packages/client/package.json', import.meta.url));
-const site = /https?:\/\/(?:[\w-]+\.)*cuberoot\.me(?=[:/?#\s'"`$]|$)/i;
-const label = /^CubeRoot\/1\.0(?: \([a-z0-9-]+\))?$/;
+const site = /(?:https?|wss?):\/\/(?:[\w-]+\.)*cuberoot\.me(?=[:/?#\s'"`$]|$)/i;
+const label = /^CubeRoot\/1\.0(?: \([a-z0-9-]{1,48}\))?$/;
+const signedLabels = new Set(automationTasks.map(automationAgent));
 const scripts = /^(?:\.github\/|scripts\/|ops\/|core\/(?:jobs\/|scripts\/|cube555-daemon\/|(?:apps|packages)\/[^/]+\/scripts\/))/;
 const server = /^core\/(?:apps\/api\/src\/|packages\/client\/(?:app\/|lib\/))/;
 // Origins in these first-party clients come from configuration, queues or
@@ -18,15 +20,26 @@ const internalClients = new Set([
   'core/apps/api/scripts/remote-access-host.ts',
   'core/apps/api/scripts/prepare-assistant-paired-data.mjs',
   'core/apps/desktop/scripts/windows-store-materials.ts',
+  'core/apps/miniprogram/tests/assistant-pdf.test.ts',
+  'core/jobs/trail-film/mini-media.mts',
   'core/jobs/trail-film/queue.mts',
   'core/jobs/stats-build/src/bin/fetch_comp_names_zh.ts',
   'core/jobs/stats-build/src/bin/fetch_upcoming_comps.ts',
   'core/packages/client/scripts/backfill-mirror-annotations.mts',
+  'core/packages/client/scripts/fto-sources/installed.ts',
+  'core/packages/client/tests/competition-retry.browser.test.ts',
+  'core/packages/client/tests/frame_count_scroll.browser.test.ts',
+  'core/packages/client/tests/teacher-identity-layout.browser.test.ts',
+  'core/packages/client/tests/wca-table.browser.test.ts',
   'core/scripts/dev-preview/cli.ts',
   'core/scripts/dev-preview/client.ts',
+  'core/scripts/recon-capture.mts',
+  'core/scripts/recon-intake.mts',
 ]);
 
 function eligible(path) {
+  // Only the explicitly configured live checks above opt in from test directories.
+  if (internalClients.has(path)) return true;
   if (/(?:^|\/)(?:fixtures|tests?|__tests__|vendor|node_modules)\/|\.(?:test|spec|integration)\./.test(path)) return false;
   return (scripts.test(path) || server.test(path)) && /\.(?:[cm]?[jt]sx?|sh|bash|ya?ml|py)$/.test(path);
 }
@@ -51,9 +64,9 @@ export function missingLabels(path, source) {
     }
     return errors;
   }
-  if (!/\b(?:fetch|newPage|newContext|goto)\s*\(/.test(source)) return errors;
+  if (!/\b(?:automationFetch|fetch|WebSocket|newPage|newContext|goto)\s*\(/.test(source)) return errors;
   const internal = internalClients.has(path);
-  if (!internal && !site.test(source) && !/\b(?:apiUrl|statsUrl|staticUrl)\(|\.goto\(/.test(source)) return errors;
+  if (!internal && !/automationFetch|CubeRoot\/1\.0/.test(source) && !site.test(source) && !/\b(?:apiUrl|statsUrl|staticUrl)\(|\.goto\(/.test(source)) return errors;
   if (/^core\/packages\/client\/(app|lib)\//.test(path) &&
       (/^\s*['"]use client['"]/m.test(source) ||
        (!/server-only|generateMetadata|next\/headers/.test(source) && !path.endsWith('/route.ts')))) return errors;
@@ -85,9 +98,10 @@ export function missingLabels(path, source) {
         (kind === 'agent' && n.text === 'WCA_STATS_USER_AGENT');
     }
     if (ts.isAsExpression(n) || ts.isParenthesizedExpression(n) || ts.isNonNullExpression(n)) return has(n.expression);
-    if (kind === 'headers' && ts.isNewExpression(n) && n.expression.getText(file) === 'Headers') return has(n.arguments?.[0]);
+    if ((kind === 'headers' || kind === 'signedHeaders') && ts.isNewExpression(n) && n.expression.getText(file) === 'Headers') return has(n.arguments?.[0]);
     if (ts.isConditionalExpression(n)) return has(n.whenTrue) || has(n.whenFalse);
     if (ts.isBinaryExpression(n)) return has(n.left) || has(n.right);
+    if (kind === 'signedAgent') return ts.isStringLiteralLike(n) && signedLabels.has(n.text);
     if (ts.isStringLiteralLike(n)) return kind === 'url' ? site.test(n.text) : kind === 'agent' && label.test(n.text);
     if (kind === 'url') {
       if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'replace')
@@ -105,6 +119,8 @@ export function missingLabels(path, source) {
       if (!ts.isPropertyAssignment(p) && !ts.isShorthandPropertyAssignment(p)) return false;
       const name = p.name.text?.toLowerCase();
       const value = ts.isShorthandPropertyAssignment(p) ? p.name : p.initializer;
+      if (kind === 'signedOptions' && name === 'headers') return matches(value, 'signedHeaders', depth + 1);
+      if (kind === 'signedHeaders' && name === 'user-agent') return matches(value, 'signedAgent', depth + 1);
       if (kind === 'options' && name === 'headers') return matches(value, 'headers', depth + 1);
       if ((kind === 'browser' && name === 'useragent') || (kind === 'headers' && name === 'user-agent'))
         return matches(value, 'agent', depth + 1);
@@ -112,16 +128,29 @@ export function missingLabels(path, source) {
     });
   }
   // The login fixture aborts every request outside its in-process test server.
-  const checksSite = scripts.test(path) && /\.goto\(/.test(source) && !source.includes('origin === site ? route.continue() : route.abort()') &&
-    (site.test(source) || /https?:\/\/(?:127\.0\.0\.1|localhost):\d+/.test(source));
+  const checksSite = internal || (scripts.test(path) && /\.goto\(/.test(source) && !source.includes('origin === site ? route.continue() : route.abort()') &&
+    (site.test(source) || /https?:\/\/(?:127\.0\.0\.1|localhost):\d+/.test(source)));
   // These relays deliberately forward the visitor's original challenge identity.
   const relay = /\/app\/v1\/competition-access\/(check|verify)\/route\.ts$/.test(path) &&
     /for \(const name of \[[^\]]*'user-agent'/.test(source) && source.includes('headers.set(name, value)');
   function check(n) {
+    if (scripts.test(path) && ts.isNewExpression(n) && n.expression.getText(file) === 'WebSocket' &&
+        (internal || matches(n.arguments?.[0], 'url')) && !matches(n.arguments?.[1], 'options'))
+      report(file.getLineAndCharacterOfPosition(n.getStart(file)).line + 1);
     if (ts.isCallExpression(n)) {
       const name = n.expression.getText(file);
+      const line = file.getLineAndCharacterOfPosition(n.getStart(file)).line + 1;
+      if (name === 'automationFetch' && n.arguments[0] && ts.isStringLiteralLike(n.arguments[0]) && !automationTasks.includes(n.arguments[0].text)) {
+        errors.push(path + ':' + line + ' 未登记的自动化读取任务，见 site-automation.ts');
+      }
       if (/^(?:globalThis\.)?fetch$/.test(name)) {
         const target = n.arguments[0]?.getText(file) ?? '';
+        const options = n.arguments[1];
+        const method = ts.isObjectLiteralExpression(options ?? n) &&
+          options.properties.find(p => ts.isPropertyAssignment(p) && p.name.text === 'method')?.initializer;
+        if ((!method || (ts.isStringLiteralLike(method) && /^(GET|HEAD)$/i.test(method.text))) && matches(options, 'signedOptions')) {
+          errors.push(path + ':' + line + ' 已登记的自动化读取应复用 automationFetch，不能只写标识');
+        }
         const visitor = relay && /^apiUrl\(['"]\/v1\/competition-access\/(check|verify)['"]\)$/.test(target);
         const configured = internal && !/^['"`]https?:\/\/(?:dns\.google|127\.0\.0\.1)[:/]/.test(target);
         if (!visitor && (configured || matches(n.arguments[0], 'url')) && !matches(n.arguments[1], 'options'))
