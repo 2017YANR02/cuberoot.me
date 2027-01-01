@@ -20,7 +20,7 @@
  * --set public/development-high/manifest-666 selects manifest-666.json.
  * Disjoint reliable portions are scored independently in benchmark-multi-path.mts. */
 import { execFileSync, fork } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -41,6 +41,7 @@ const { values } = parseArgs({ options: {
   group: { type: 'string', default: new Date().toISOString().slice(0, 10).replaceAll('-', '') },
   events: { type: 'string' }, ids: { type: 'string' }, mode: { type: 'string', default: 'both' },
   'dense-fps': { type: 'string' },
+  'local-review': { type: 'boolean' },
   resume: { type: 'boolean' }, worker: { type: 'boolean' }, help: { type: 'boolean' },
 } });
 if (values.help) {
@@ -52,6 +53,7 @@ if (values.help) {
     '--manifest path/to/manifest.json adds one local evaluation set',
     '--events 222,pyram --ids cr-1370 --mode both|blind|known',
     '--dense-fps 60|120 optional supplemental stream where supported. Other clips retain 30 fps.',
+    '--local-review shares the desktop video recognizer resource monitor and lock for a new evaluation set.',
     '--resume continues a stopped, unchanged plan. Completed runs are never replaced.',
   ].join('\n'));
   process.exit(0);
@@ -68,8 +70,11 @@ if (!values.name || !sets.length || !/^\d{8}$/.test(values.group)) throw new Err
 if (!['both', 'known', 'blind'].includes(values.mode)) throw new Error('Expected --mode both|blind|known');
 const modes: Mode[] = values.mode === 'both' ? ['blind', 'known'] : [values.mode as Mode];
 const group = join(root, '.local-data/recon-multievent', values.group);
-const job = join(group, 'benchmark');
-const output = runDirectory(join(job, 'runs'), values.name);
+// A desktop batch and an interactive four-layer retry must not run at the same time.
+// Both use the existing local reader baseline, stop marker and process lock.
+const localReview = values['local-review'];
+const job = localReview ? join(root, '.local-data/video-recon/four') : join(group, 'benchmark');
+const output = runDirectory(join(localReview ? join(group, 'local-review') : job, 'runs'), values.name);
 const file = (name: string) => join(output, name);
 const write = (name: string, data: string) => writeFileSync(file(name), data, { flag: 'wx' });
 const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
@@ -223,10 +228,12 @@ if (values.worker) {
 } else {
   if (values.resume && (!existsSync(file('plan.json')) || existsSync(file('report.json')))) throw new Error('Expected an unfinished plan');
   const monitor = values.resume ? output + '-resume-' + Date.now() : output;
+  if (localReview) mkdirSync(join(group, 'local-review/runs'), { recursive: true });
   const args = ['--import', tsx, import.meta.filename, '--group', values.group, '--name', values.name, '--mode', values.mode, '--worker'];
   if (values.set) args.push('--set', values.set);
   if (values.events) args.push('--events', values.events);
   if (values.ids) args.push('--ids', values.ids);
+  if (localReview) args.push('--local-review');
   if (dense) args.push('--dense-fps', dense);
   if (manifest) args.push('--manifest', manifest);
   if (values.resume) args.push('--resume');
