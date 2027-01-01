@@ -57,23 +57,36 @@ export function countryConfig(csv: string, month: string): string {
   return `# DB-IP country lite ${month}; https://db-ip.com; CC BY 4.0\n# ${cn4} IPv4 and ${cn6} IPv6 CN ranges\n${cidrs.map(cidr => `${cidr} 1;`).join('\n')}\n`;
 }
 
+export async function downloadCountry(now: Date, request = fetch) {
+  const current = now.toISOString().slice(0, 7);
+  const previous = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+  for (const month of [current, previous]) {
+    const response = await request(`https://download.db-ip.com/free/dbip-country-lite-${month}.csv.gz`, { signal: AbortSignal.timeout(120_000) });
+    if (response.ok) return { month, compressed: new Uint8Array(await response.arrayBuffer()) };
+    await response.body?.cancel();
+    // DB-IP may publish after UTC midnight. Keep the real month so the daily timer retries.
+    if (response.status !== 404 || month !== current) throw new Error(`Country database ${month} download HTTP ${response.status}`);
+    console.warn(`DB-IP ${current} unavailable, trying ${previous}`);
+  }
+  throw new Error('No country database available');
+}
+
 async function main() {
-  const month = new Date().toISOString().slice(0, 7);
+  const now = new Date();
+  const current = now.toISOString().slice(0, 7);
   const args = process.argv.slice(2);
   const output = args.includes('--output') ? args[args.indexOf('--output') + 1] : '/etc/nginx/cuberoot-cn-ranges.conf';
   if (!output) throw new Error('Missing output path');
   const apply = args.includes('--apply');
   const previous = await readFile(output, 'utf8').catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; return null; });
-  if (previous?.startsWith(`# DB-IP country lite ${month};`) && !args.includes('--force')) { console.log('CN ranges already current'); return; }
+  if (previous?.startsWith(`# DB-IP country lite ${current};`) && !args.includes('--force')) { console.log('CN ranges already current'); return; }
   const inputIndex = args.indexOf('--input');
-  let compressed: Uint8Array;
-  if (inputIndex >= 0) compressed = await readFile(args[inputIndex + 1]);
-  else {
-    const response = await fetch(`https://download.db-ip.com/free/dbip-country-lite-${month}.csv.gz`, { signal: AbortSignal.timeout(120_000) });
-    if (!response.ok) throw new Error(`Country database download HTTP ${response.status}`);
-    compressed = new Uint8Array(await response.arrayBuffer());
-  }
+  const { month, compressed } = inputIndex >= 0
+    ? { month: current, compressed: await readFile(args[inputIndex + 1]) }
+    : await downloadCountry(now);
+  if (month !== current && previous?.startsWith(`# DB-IP country lite ${current};`)) throw new Error('Refusing to downgrade current CN ranges');
   const config = countryConfig(gunzipSync(compressed, { maxOutputLength: 100 * 1024 * 1024 }).toString('utf8'), month);
+  if (config === previous) { console.log(`CN ranges unchanged (${month})`); return; }
   const temporary = `${output}.${process.pid}.tmp`;
   await writeFile(temporary, config, { mode: 0o644 });
   if (previous !== null && apply) {

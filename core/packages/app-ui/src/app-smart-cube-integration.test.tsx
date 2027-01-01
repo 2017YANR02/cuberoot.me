@@ -229,9 +229,10 @@ describe('installed App GAN lifecycle integration', () => {
 
   it.each(['333', '222'] as const)('keeps imported %s replay bound to its own history and scramble', async event => {
     // JSDOM has no Worker. Compute the real notation on the test thread.
+    let analysis: Promise<void> | undefined;
     vi.spyOn(reconstructionAnalyzer, 'subscribe').mockImplementation((input, publish) => {
       let active = true;
-      void buildReconText(input.text).then(text => {
+      analysis = buildReconText(input.text).then(text => {
         if (active) publish({ text, reference: null, slotReference: null, status: 'complete' });
       });
       return () => { active = false; };
@@ -257,6 +258,8 @@ describe('installed App GAN lifecycle integration', () => {
     await act(async () => document.querySelector<HTMLButtonElement>('.timer-replay-import button[type=submit]')!.click());
     await act(async () => vi.dynamicImportSettled());
     await vi.waitFor(async () => { await settle(); expect(document.querySelector('.reconstruct-modal')).toBeTruthy(); });
+    // The report shell can open before the first analysis finishes on a cold runner.
+    if (event === '333') await act(async () => { await analysis; });
     const use = [...document.querySelectorAll<HTMLButtonElement>('.reconstruct-modal button')].find(el => el.textContent?.includes('Use this scramble'));
     if (event === '222') { expect(use).toBeUndefined(); return; }
     await vi.waitFor(async () => { await settle(); expect(document.querySelector('.reconstruct-modal .rc-feedback-btn')).toBeTruthy(); });

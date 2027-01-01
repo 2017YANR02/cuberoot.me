@@ -616,7 +616,7 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
    state.notify.mockResolvedValue(event);
    const response = await write('/v1/platform/payments/wechat/notify',{});
    expect(response.status, await response.clone().text()).toBe(200);
-   return db`SELECT discount_amount_minor::int discount, line_total_amount_minor::int net, l.delta_amount_minor::int share
+   return db`SELECT i.discount_amount_minor::int AS discount, i.line_total_amount_minor::int AS net, l.delta_amount_minor::int AS "share"
      FROM platform_order_items i LEFT JOIN platform_instructor_revenue_ledger l ON l.order_item_id=i.id
      WHERE i.order_id=${order.id} ORDER BY line_number`;
   };

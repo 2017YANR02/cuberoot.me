@@ -1,6 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ipNumber, rangeCidrs, countryConfig } from './update-cn-ranges.ts';
+import { ipNumber, rangeCidrs, countryConfig, downloadCountry } from './update-cn-ranges.ts';
+
+test('an unpublished January database falls back to December without relabelling it', async () => {
+  const now = new Date('2027-01-01T00:01:00Z');
+  const urls = [];
+  const result = await downloadCountry(now, async url => {
+    urls.push(url);
+    return urls.length === 1 ? new Response(null, { status: 404 }) : new Response('data');
+  });
+  assert.deepEqual(urls.map(url => url.split('/').pop()), ['dbip-country-lite-2027-01.csv.gz', 'dbip-country-lite-2026-12.csv.gz']);
+  assert.equal(result.month, '2026-12');
+  assert.equal(new TextDecoder().decode(result.compressed), 'data');
+});
+
+test('country download stops on server errors or a missing previous month', async () => {
+  for (const status of [503, 404]) {
+    let calls = 0;
+    await assert.rejects(downloadCountry(new Date('2027-01-01T00:01:00Z'), async () => {
+      calls++;
+      return new Response(null, { status });
+    }), new RegExp(`HTTP ${status}`));
+    assert.equal(calls, status === 404 ? 2 : 1);
+  }
+});
 
 test('CIDRs cover exact IPv4 boundaries without exempting neighbours', () => {
   assert.deepEqual(rangeCidrs('1.0.1.1', '1.0.1.6'), ['1.0.1.1/32', '1.0.1.2/31', '1.0.1.4/31', '1.0.1.6/32']);
