@@ -910,26 +910,33 @@ accountAuthRoutes.post('/auth/phone/verify', async (c) => {
   return c.json({ token, user: publicUser(user), isNew });
 });
 
-// ── 邮箱 + 密码登录(账号已存在且已设密码即可;不依赖邮件服务)──
-// 失败一律返回同一句 generic 文案 + 相同耗时(loginWithPassword 含假哈希兜底),不区分
-// 「邮箱未注册 / 未设密码 / 密码错」,避免用户枚举。前端在密码 pane 常挂「改用验证码」出口。
-accountAuthRoutes.post('/auth/email/password', async (c) => {
-  c.header('Cache-Control', 'no-store');
-  checkRateLimit(getIp(c));
-  const { email, password } = await c.req.json<{ email?: string; password?: string }>().catch(() => ({ email: undefined, password: undefined }));
-  const norm = normalizeEmail(email ?? '');
-  if (!isValidEmail(norm) || typeof password !== 'string' || !password) return c.json({ error: 'invalid input' }, 400);
-  const user = await loginWithPassword(norm, password);
-  if (!user) return c.json({ error: 'wrong email or password' }, 401);
-  await captureAccountDevice(user.id, c.req.header('User-Agent'));
-  const token = signSession({ uid: user.id, wcaId: user.wca_id, name: user.display_name });
-  return c.json({ token, user: publicUser(user) });
-});
+// 两个入口共用账号密码。仅验证当前绑定的身份，不创建账号，也不授予验证码重置权限。
+function passwordSignIn(provider: 'email' | 'phone') {
+  return async (c: Context) => {
+    c.header('Cache-Control', 'no-store');
+    checkRateLimit(getIp(c));
+    const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+    const identifier = body?.[provider];
+    const password = body?.password;
+    if (typeof identifier !== 'string' || typeof password !== 'string' || !password) return c.json({ error: 'invalid input' }, 400);
+    const norm = provider === 'phone' ? normalizePhone(identifier) : normalizeEmail(identifier);
+    if (provider === 'phone' ? !/^\+?[\d\s()-]+$/.test(identifier.trim()) || !isValidPhone(norm) : !isValidEmail(norm)) {
+      return c.json({ error: 'invalid input' }, 400);
+    }
+    const user = await loginWithPassword(provider, norm, password);
+    if (!user) return c.json({ error: provider === 'email' ? 'wrong email or password' : 'wrong phone or password' }, 401);
+    await captureAccountDevice(user.id, c.req.header('User-Agent'));
+    const token = signSession({ uid: user.id, wcaId: user.wca_id, name: user.display_name });
+    return c.json({ token, user: publicUser(user) });
+  };
+}
+accountAuthRoutes.post('/auth/email/password', passwordSignIn('email'));
+accountAuthRoutes.post('/auth/phone/password', passwordSignIn('phone'));
 
 // ── 设置 / 修改 / 重置密码(登录态)──
 // 业界(GitHub / Figma / Notion)把这件事分成两条路,凭据要求不同:
 //   修改(知道旧密码)  → 必须先验旧密码,防「会话被劫持者直接换密码」。
-//   重置(忘了 / 没设) → 邮件通道证明邮箱所有权即可,不问旧密码。
+//   重置(忘了 / 没设) → 通过邮箱验证或专用短信找回验证后不问旧密码。
 // 邮箱验证码或「找回密码」用途的手机验证码会话就是后者的凭据,故 grant 在手时跳过旧密码校验。
 accountAuthRoutes.post('/auth/password/set', async (c) => {
   c.header('Cache-Control', 'no-store');

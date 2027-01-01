@@ -18,6 +18,15 @@ import { SecureAuthStore } from './SecureAuthStore';
 
 interface TimerFileChunk { data: string; size: number; }
 interface TimerPatch { expected: string; revision: string; put: string[][]; remove: string[]; }
+interface CodeBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  label: string;
+}
+export interface CodeInputRequest { id: number; bounds?: CodeBounds; }
+
 interface SystemAppearance { dark?: boolean; background?: string; }
 
 // Each executeSql crosses into ArkData. Bound both the parameter count and the
@@ -153,13 +162,15 @@ export class HarmonyBridge {
   private readonly storage: SecureAuthStore = new SecureAuthStore();
   private controller: webview.WebviewController | undefined = undefined;
   private previewSink: ((active: boolean) => void) | undefined = undefined;
+  private codeInputSink?: (request: CodeInputRequest) => void;
   private appearanceSink: ((background: string) => void) | undefined = undefined;
   private timerDb: Promise<relationalStore.RdbStore> | undefined = undefined;
   private timerTail: Promise<void> = Promise.resolve();
 
   bind(context: common.UIAbilityContext, getNetworkStatus: () => boolean, eventSink: BleEventSink,
     controller?: webview.WebviewController, appearanceSink?: (background: string) => void,
-    previewSink?: (active: boolean) => void): void {
+    previewSink?: (active: boolean) => void, codeInputSink?: (request: CodeInputRequest) => void): void {
+    this.codeInputSink = codeInputSink;
     this.previewSink = previewSink;
     this.context = context;
     this.controller = controller;
@@ -172,6 +183,7 @@ export class HarmonyBridge {
 
   async release(): Promise<void> {
     this.eventSink = undefined;
+    this.codeInputSink = undefined;
     this.previewSink = undefined;
     this.appearanceSink = undefined;
     this.controller = undefined;
@@ -549,6 +561,22 @@ export class HarmonyBridge {
     try {
       const mainWindow = await this.mainWindow();
       await mainWindow.setWindowKeepScreenOn(enabled === 'true');
+      return success();
+    } catch (_) {
+      return failure();
+    }
+  }
+
+  async syncCodeInput(payload: string): Promise<string> {
+    try {
+      const request = JSON.parse(payload) as CodeInputRequest;
+      if (!this.codeInputSink || !Number.isSafeInteger(request.id) || request.id < 1) return failure();
+      const box = request.bounds;
+      if (box && (!Number.isFinite(box.x) || !Number.isFinite(box.y) || !Number.isFinite(box.width) ||
+        !Number.isFinite(box.height) || box.width <= 0 || box.height <= 0 || typeof box.label !== 'string')) {
+        return failure();
+      }
+      this.codeInputSink(request);
       return success();
     } catch (_) {
       return failure();

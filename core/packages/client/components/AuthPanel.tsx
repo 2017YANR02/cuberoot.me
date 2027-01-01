@@ -90,18 +90,11 @@ type OnSignedIn = (info?: SignedIn) => void;
 
 const webCredentialPort: CredentialFormPort = {
   rememberPassword: rememberBrowserPassword,
-  async passwordLoginEmail() {
-    const uid = getAuthUser()?.uid;
-    const { identities } = await fetchIdentities();
-    return uid && getAuthUser()?.uid === uid
-      ? identities.find(identity => identity.provider === 'email')?.providerUid
-      : undefined;
-  },
   sendEmailCode, verifyEmailCode, sendPhoneCode, verifyPhoneCode,
   sendPhonePasswordResetCode, verifyPhonePasswordResetCode, apiSetPassword,
-  loginPassword(username, password, signal) {
+  loginPassword(channel, username, password, signal) {
     const login = localUsernameLogin && /^(?:user|admin|teacher)\d+$/i.test(username) ? `${username}@cuberoot.test` : username;
-    return loginPassword(login, password, signal);
+    return loginPassword(login, password, signal, channel);
   },
   applySession: (token, user, signal) => applySession(token, user, () => !signal.aborted),
   async handleChoice(error, signal) {
@@ -145,12 +138,6 @@ const PROVIDER_GLYPH: Record<string, (p: { size?: number }) => React.ReactNode> 
 function ProviderGlyph({ provider }: { provider: string }) {
   const G = PROVIDER_GLYPH[provider];
   return <span className="auth-idicon">{G ? <G size={16} /> : null}</span>;
-}
-
-/** 「或」分隔线(两侧发丝线 + 居中文字),分隔主凭据区与第三方登录。 */
-function OrDivider() {
-  const lang = useLang();
-  return <div className="auth-divider"><span>{lang === 'zh' ? '或' : 'or'}</span></div>;
 }
 
 /** 第三方「用 X 登录」按钮:整行、图标定位左侧、文字居中(Google/Apple 官方按钮范式)。 */
@@ -521,8 +508,25 @@ function LoginFormFields({
   }
 
   const activeSocials = SOCIALS.filter((s) => s.key === 'apple' ? avail.apple : !!avail.social[s.key]);
-  const hasCred = avail.email || avail.phone;
   const hasSso = !localUsernameLogin && !recovering && !firstPartyOnly && (avail.wca || googleOn || activeSocials.length > 0);
+
+  const otherMethods = hasSso && (
+    <div className="auth-sso-list">
+      {avail.wca && (
+        <SsoButton icon={<providerGlyphs.wca size={ICON} />} label={t('用 WCA 登录', 'Continue with WCA')} mobileAuthProvider="wca" onClick={() => {
+          // A previous binding attempt may have ended with browser Back.
+          try { sessionStorage.removeItem('wca_oauth_intent'); authActions.loginWithWca(); }
+          catch { setSocialError(authErrorText('session storage failed', t)); }
+        }} />
+      )}
+      {googleOn && (
+        <SsoButton icon={<providerGlyphs.google size={ICON} />} busy={gBusy} label={t('用 Google 登录', 'Continue with Google')} mobileAuthProvider="google" onClick={() => void handleGoogleLogin()} />
+      )}
+      {activeSocials.map((s) => (
+        <SsoButton key={s.key} icon={<s.Glyph size={ICON} />} busy={socialBusy === s.key} label={s.key === 'apple' ? t('通过 Apple 登录', 'Continue with Apple') : t(`用${s.name.zh}登录`, `Continue with ${s.name.en}`)} mobileAuthProvider={s.key} onClick={() => void startSocial(s.key)} />
+      ))}
+    </div>
+  );
 
   return (
     <>
@@ -530,27 +534,7 @@ function LoginFormFields({
         {localUsernameLogin ? t('登录', 'Sign in') : recovering ? t('找回密码', 'Reset password') : signInTitle}
       </h2>
 
-      <WebCredentialForms><FirstPartyLogin recovering={recovering} onRecoveryChange={changeRecovery} email={avail.email} phone={avail.phone} onDone={onDone} usernameOnly={localUsernameLogin} /></WebCredentialForms>
-
-      {hasCred && hasSso && <OrDivider />}
-
-      {hasSso && (
-        <div className="auth-sso-list">
-          {avail.wca && (
-            <SsoButton icon={<providerGlyphs.wca size={ICON} />} label={t('用 WCA 登录', 'Continue with WCA')} mobileAuthProvider="wca" onClick={() => {
-              // A previous binding attempt may have ended with browser Back.
-              try { sessionStorage.removeItem('wca_oauth_intent'); authActions.loginWithWca(); }
-              catch { setSocialError(authErrorText('session storage failed', t)); }
-            }} />
-          )}
-          {googleOn && (
-            <SsoButton icon={<providerGlyphs.google size={ICON} />} busy={gBusy} label={t('用 Google 登录', 'Continue with Google')} mobileAuthProvider="google" onClick={() => void handleGoogleLogin()} />
-          )}
-          {activeSocials.map((s) => (
-            <SsoButton key={s.key} icon={<s.Glyph size={ICON} />} busy={socialBusy === s.key} label={s.key === 'apple' ? t('通过 Apple 登录', 'Continue with Apple') : t(`用${s.name.zh}登录`, `Continue with ${s.name.en}`)} mobileAuthProvider={s.key} onClick={() => void startSocial(s.key)} />
-          ))}
-        </div>
-      )}
+      <WebCredentialForms><FirstPartyLogin recovering={recovering} onRecoveryChange={changeRecovery} email={avail.email} phone={avail.phone} onDone={onDone} usernameOnly={localUsernameLogin} otherMethods={otherMethods} /></WebCredentialForms>
       {(gError || socialError) && <p className="auth-error auth-sso-error">{gError || socialError}</p>}
       {socialBusy && <button type="button" className="auth-textbtn" onClick={socialRedirect.cancel}>{t('取消等待', 'Cancel waiting')}</button>}
     </>
@@ -731,7 +715,6 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
 
   const hasWca = (identities ?? []).some((i) => i.provider === 'wca');
   const hasGoogle = (identities ?? []).some((i) => i.provider === 'google');
-  // 密码登录 = 邮箱 + 密码,故仅当账号有邮箱身份时才给密码入口(无邮箱设了也用不上)。
   const hasEmail = (identities ?? []).some((i) => i.provider === 'email');
   const hasPhone = (identities ?? []).some((i) => i.provider === 'phone');
   const boundProviders = new Set((identities ?? []).map((i) => i.provider));
@@ -1079,7 +1062,7 @@ function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin 
         <CodeFlow channel={linking} mode="link" onDone={() => { setLinking(null); void reload(); }} />
       )}
 
-      {hasEmail && (
+      {(hasEmail || hasPhone) && (
         <div className="auth-linklist">
           <div className="auth-idrow">
             <ProviderGlyph provider="password" />

@@ -12,7 +12,9 @@ export function authErrorText(raw: string, t: AccountTranslate): string {
   const m = raw.toLowerCase();
   if (m.includes('too frequent')) return t('操作太频繁,请 60 秒后再试', 'Too many requests — please wait a minute');
   if (m.includes('wrong or expired')) return t('验证码错误或已过期', 'Wrong or expired code');
-  if (m.includes('wrong email or password')) return t('邮箱或密码错误,或该邮箱未设密码', 'Wrong email or password (or no password set)');
+  if (m.includes('wrong email or password') || m.includes('wrong phone or password')) {
+    return t('账号或密码不正确，请重试或用验证码登录。', 'Incorrect account or password. Try again or sign in with a code.');
+  }
   if (m.includes('wrong current password')) return t('当前密码不正确', 'Current password is incorrect');
   if (m.includes('phone not linked to an account')) return t('该手机号未绑定账号', 'No account is linked to this phone number');
   if (m.includes('confirmation does not match')) return t('输入的内容与账号标识不一致', "That doesn't match your account identifier");

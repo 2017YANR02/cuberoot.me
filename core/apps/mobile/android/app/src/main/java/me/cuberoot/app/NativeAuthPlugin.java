@@ -26,9 +26,35 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Native Google Sign-In via Android Jetpack Credential Manager. */
+/** Installed sign-in and system code autofill. */
 @CapacitorPlugin(name = "NativeAuth")
 public class NativeAuthPlugin extends Plugin {
+    private final OneTimeCodeInput codeInput = new OneTimeCodeInput();
+
+    private boolean listeningForNavigation;
+
+    @PluginMethod
+    public void syncCodeInput(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.unavailable();
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            // Capacitor replaces its initial listener list after plugin load().
+            if (!listeningForNavigation) {
+                bridge.addWebViewListener(codeInput);
+                listeningForNavigation = true;
+            }
+            if (activity.isDestroyed() || !codeInput.sync(activity, bridge.getWebView(),
+                    call.getInt("id", 0), call.getObject("bounds"))) {
+                call.unavailable();
+                return;
+            }
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void signInWithSocial(PluginCall call) {
         Activity activity = getActivity();
@@ -60,6 +86,8 @@ public class NativeAuthPlugin extends Plugin {
     @Override protected void handleOnDestroy() {
         clearPendingCancel();
         leftForSocial = false;
+        bridge.removeWebViewListener(codeInput);
+        codeInput.close();
         super.handleOnDestroy();
     }
 

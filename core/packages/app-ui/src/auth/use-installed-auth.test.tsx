@@ -182,7 +182,7 @@ describe('useInstalledAuth', () => {
     await act(async () => root.render(<Harness />));
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Could not read your account');
     expect(container.textContent).not.toContain('Sign in / up');
-    expect(container.textContent).toContain('Settings');
+    expect(container.querySelector('.installed-account-header button[aria-label="Settings"]')).not.toBeNull();
     const clickRetry = () => Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Retry')!.click();
     await act(async () => clickRetry());
     expect(container.querySelector('[role="alert"]')).not.toBeNull();

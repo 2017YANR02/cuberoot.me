@@ -105,9 +105,8 @@ describe('installed app native feel polish', () => {
 
     // Open Appearance settings from Account home and verify compliance footer links are preserved
     const settingsBtn = await vi.waitFor(() => {
-      const btn = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
-        .find(item => item.textContent?.trim() === 'Settings');
-      expect(btn).toBeDefined();
+      const btn = container.querySelector<HTMLButtonElement>('.installed-account-header button[aria-label="Settings"]');
+      expect(btn).not.toBeNull();
       return btn!;
     });
     await act(async () => settingsBtn.click());
@@ -282,9 +281,8 @@ describe('installed app native feel polish', () => {
     // Open Settings from Account home and tap Appearance -> opens mobile bottom sheet
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[data-destination="account"]')!.click());
     const settingsBtn = await vi.waitFor(() => {
-      const btn = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
-        .find(item => item.textContent?.trim() === 'Settings');
-      expect(btn).toBeDefined();
+      const btn = container.querySelector<HTMLButtonElement>('.installed-account-header button[aria-label="Settings"]');
+      expect(btn).not.toBeNull();
       return btn!;
     });
     await act(async () => settingsBtn.click());
@@ -414,8 +412,7 @@ describe('installed app native feel polish', () => {
 
       // Open Settings and switch from System (light) to Dark while startViewTransition defers DOM commit
       await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[data-destination="account"]')!.click());
-      const settingsBtn = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
-        .find(btn => btn.textContent?.trim() === 'Settings')!;
+      const settingsBtn = container.querySelector<HTMLButtonElement>('.installed-account-header button[aria-label="Settings"]')!;
       await act(async () => settingsBtn.click());
       await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Appearance"].compact-select-trigger')!.click());
       const darkOption = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
@@ -446,21 +443,20 @@ describe('installed app native feel polish', () => {
     }
   });
 
-  it('shows a unified two-card guest Account home and opens Sign in as a dedicated backable subpage', async () => {
+  it('opens Sign in from the standalone guest button and returns to My account', async () => {
     vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
     await act(async () => root.render(<App host={createHost({ floatingNavigation: 'draggable' })} />));
     await act(async () => { await new Promise(done => setTimeout(done, 40)); });
     const shell = container.querySelector('.app-shell')!;
 
-    // Switching to Me while signed out lands on the unified 2-card home (not auto-redirected to the raw sign-in form)
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[data-destination="account"]')!.click());
     expect(container.querySelector('.installed-account h1')?.textContent).toBe('My account');
-    expect(container.querySelector('.installed-account-guest')).not.toBeNull();
+    expect(container.querySelector('.installed-account-content > .installed-account-signin-cta')?.textContent).toBe('Sign in');
     expect(container.querySelector('.installed-account-signin')).toBeNull();
     expect(container.querySelector('.installed-account-actions')).not.toBeNull();
     expect(shell.hasAttribute('data-navigation-covered')).toBe(false);
 
-    // Tapping Sign in / Register pushes the dedicated Sign in subpage with a back button, hides floating nav, and removes the duplicate action card
+    // Sign in opens the dedicated page with a back button and hides the floating navigation.
     const cta = container.querySelector<HTMLButtonElement>('.installed-account-signin-cta')!;
     await act(async () => cta.click());
     expect(container.querySelector('.installed-account h1')?.textContent).toBe('Sign in');
@@ -472,7 +468,7 @@ describe('installed app native feel polish', () => {
     // Android Back returns from Sign in to the guest Account home and restores floating nav rather than leaving the tab
     await act(async () => backListener?.());
     expect(container.querySelector('.installed-account h1')?.textContent).toBe('My account');
-    expect(container.querySelector('.installed-account-guest')).not.toBeNull();
+    expect(container.querySelector('.installed-account-content > .installed-account-signin-cta')?.textContent).toBe('Sign in');
     expect(shell.hasAttribute('data-navigation-covered')).toBe(false);
 
     // Re-entering and tapping the header back arrow also returns cleanly to Account home

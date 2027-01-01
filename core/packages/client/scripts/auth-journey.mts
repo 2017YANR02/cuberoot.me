@@ -110,7 +110,8 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch, contin
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const email = 'journey@example.com';
     const identifier = page.locator('.auth-flow input[autocomplete=username]');
-    const code = page.locator('input[autocomplete=one-time-code]');
+    // The keyboard is ready before the delivery fixture has received a code.
+    const code = page.locator('.auth-flow[aria-busy=false] input[autocomplete=one-time-code]');
     const uid = () => page.evaluate(() => JSON.parse(localStorage.getItem('wca_user') ?? 'null')?.uid);
     const reloadAccount = async (expected: number) => {
       // The dev page and chunks can take longer to reload than a normal form action.

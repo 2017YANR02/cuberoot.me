@@ -3,6 +3,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { InstalledNativeAuth } from '@cuberoot/app-ui';
 
 interface NativeAuthBridge {
+  syncCodeInput: NonNullable<InstalledNativeAuth['syncCodeInput']>;
   openAuthSession(options: { url: string }): Promise<{ url: string } | { cancelled: true }>;
   signInWithSocial: NonNullable<InstalledNativeAuth['signInWithSocial']>;
   signInWithApple(options: { nonce: string }): Promise<{ identityToken: string; authorizationCode: string } | { cancelled: true }>;
@@ -26,8 +27,10 @@ export function createMobileNativeAuth(): InstalledNativeAuth | undefined {
     },
     signInWithSocial: options => nativeAuthPlugin.signInWithSocial(options),
     signInWithGoogle: options => nativeAuthPlugin.signInWithGoogle(options),
-    ...(platform === 'ios' ? {
+    ...(platform === 'android' ? {
+      syncCodeInput: options => nativeAuthPlugin.syncCodeInput(options),
+    } : {
       signInWithApple: (nonce: string) => nativeAuthPlugin.signInWithApple({ nonce }),
-    } : {}),
+    }),
   };
 }

@@ -339,17 +339,37 @@ for (const kind of ['email','phone'] as const) {
     assert.deepEqual(await s.fixture.users(),[]);
   });
   test(kind+'-reset',kind+' 找回密码后旧密码失效',async s => {
-    const a = await s.create('email');
-    if (kind === 'phone') await s.link(kind,a);
+    const a = await s.create(kind);
     const password = pin();
     await s.request('password/set',{password},a);
+    await s.same(await s.request(kind+'/password',{[kind]:target,password}),a.user.uid);
+    await s.link(kind === 'email' ? 'phone' : 'email',a);
+    s.step('绑定另一种登录方式后共用原密码');
+    const byPhone = await s.request('phone/password',{phone:'+86 '+phone,password});
+    await s.same(byPhone,a.user.uid);
+    await s.same(await s.request('email/password',{email:address,password}),a.user.uid);
+    await s.request('password/set',{password:pin()},byPhone,401);
     await s.fixture.advanceCooldown();
     s.step('跨端找回，旧密码失效');
     const grant = await s.request(kind+'/verify',await s.otp(kind,target,undefined,kind === 'phone' ? 'password_reset' : undefined));
     const next = pin();
     await s.request('password/set',{password:next},grant);
     await s.request('email/password',{email:address,password},undefined,401);
+    await s.request('phone/password',{phone,password},undefined,401);
     await s.same(await s.request('email/password',{email:address,password:next}),a.user.uid);
+    const current = await s.request('phone/password',{phone,password:next});
+    await s.same(current,a.user.uid);
+    if (kind === 'phone') {
+      s.step('解绑手机号后，只有邮箱能继续用密码登录');
+      await s.request('unlink',{provider:'phone'},current);
+      await s.request('phone/password',{phone,password:next},undefined,401);
+      await s.same(await s.request('email/password',{email:address,password:next}),a.user.uid);
+    } else {
+      s.step('移除密码后两种方式都不能使用旧密码');
+      await s.request('password/remove',{currentPassword:next},current);
+      await s.request('phone/password',{phone,password:next},undefined,401);
+      await s.request('email/password',{email:address,password:next},undefined,401);
+    }
     assert.deepEqual(await s.fixture.users(),[a.user.uid]);
   });
 }

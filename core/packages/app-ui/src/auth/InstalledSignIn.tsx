@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { MobileAuthProvider, PendingIdentity, WebSession } from '@cuberoot/shared/auth/web-session';
 import type { SupportedLanguage } from '../copy';
 import type { InstalledAppAuth, InstalledNativeAuth, InstalledNativePlatform } from '../platform';
@@ -85,6 +85,7 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
   const verifyExisting = choice?.stage === 'authenticate';
   const existingOnly = verifyExisting ? { existingOnly: true } : {};
   const port: CredentialFormPort = {
+    syncCodeInput: nativeAuth?.syncCodeInput,
     rememberPassword: rememberBrowserPassword,
     sendEmailCode: (email) => accountRequest('/email/send', language, { body: { email } }),
     verifyEmailCode: (email, code, options) => credentialSession('/email/verify', language, {
@@ -95,7 +96,7 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
     sendPhonePasswordResetCode: (phone) => accountRequest('/phone/send', language, { body: { phone, purpose: 'password_reset' } }),
     verifyPhonePasswordResetCode: (phone, code, signal) =>
       credentialSession('/phone/verify', language, { phone, code, purpose: 'password_reset' }, signal),
-    loginPassword: (email, password, signal) => credentialSession('/email/password', language, { email, password }, signal),
+    loginPassword: (channel, username, password, signal) => credentialSession(`/${channel}/password`, language, { [channel]: username, password }, signal),
     async applySession(token, user, signal) {
       if (!active.current || signal.aborted) return false;
       candidate.current = { token, user };
@@ -179,11 +180,6 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
     if (choice?.stage === 'confirm' && candidate.current) void saveSession();
     else candidate.current = null;
   };
-  useLayoutEffect(() => {
-    if (!choiceBack || !canReturn || recovering || saving) return;
-    choiceBack.current = clearChoice;
-    return () => { choiceBack.current = null; };
-  });
   const signInWithProvider = (provider: MobileAuthProvider) => {
     if (nativeBusy || auth.busy || saving) return;
     const authorize = nativeAuthorization(provider, nativeAuth, providers);
@@ -249,51 +245,52 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
   const FeaturedGlyph = featuredProvider ? providerGlyphs[featuredProvider] : null;
   const socialDisabled = auth.busy || nativeBusy || saving;
 
+  const otherMethods = !recovering && providers.social.length > 0 && (
+    <div className="installed-account-social">
+      {featuredProvider && FeaturedGlyph && (
+        <button key={featuredProvider} data-mobile-auth-provider={featuredProvider} className="auth-sso" type="button"
+          disabled={socialDisabled} onClick={() => signInWithProvider(featuredProvider)}>
+          <FeaturedGlyph size={17} />
+          {featuredProvider === 'apple'
+            ? t('通过 Apple 登录', 'Sign in with Apple')
+            : t(`用 ${PROVIDER_NAMES[featuredProvider][0]} 登录`, `Continue with ${PROVIDER_NAMES[featuredProvider][1]}`)}
+        </button>
+      )}
+      {otherSocialProviders.length > 0 && (
+        <div className="installed-account-social-row">
+          {otherSocialProviders.map((provider) => {
+            const Glyph = providerGlyphs[provider];
+            const name = PROVIDER_NAMES[provider][language === 'zh' ? 0 : 1];
+            return (
+              <button key={provider} data-mobile-auth-provider={provider} className="installed-account-social-tile"
+                type="button" disabled={socialDisabled} onClick={() => signInWithProvider(provider)}>
+                <span className="installed-account-social-icon" aria-hidden="true">
+                  <Glyph size={22} />
+                </span>
+                <span className="installed-account-social-name">
+                  <span className="sr-only">{language === 'zh' ? '用 ' : 'Continue with '}</span>
+                  {name}
+                  {language === 'zh' && <span className="sr-only"> 登录</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
   const forms = <CredentialFormsProvider t={t} port={port}>
-    {(hasFirstParty || verifyExisting) && (
+    {hasFirstParty || verifyExisting ? (
       <div className="installed-account-signin-card">
         {verifyExisting && <p className="auth-hint installed-account-verify-hint">{choiceCopy?.verify}</p>}
         <FirstPartyLogin recovering={recovering} onRecoveryChange={open => {
           if (!open) candidate.current = null;
           onRecoveryChange(open);
-        }} key={verifyExisting ? 'existing' : 'sign-in'} email={providers.email} phone={providers.phone} onDone={completeCredentials} />
+        }} key={verifyExisting ? 'existing' : 'sign-in'} email={providers.email} phone={providers.phone} onDone={completeCredentials}
+          otherMethods={otherMethods} backRef={choiceBack} onBack={canReturn && !recovering ? clearChoice : undefined} />
       </div>
-    )}
-    {!recovering && providers.social.length > 0 && (
-      <div className="installed-account-social">
-        {hasFirstParty && <div className="auth-divider"><span>{t('其他登录方式', 'Or continue with')}</span></div>}
-        {featuredProvider && FeaturedGlyph && (
-          <button key={featuredProvider} data-mobile-auth-provider={featuredProvider} className="auth-sso" type="button"
-            disabled={socialDisabled} onClick={() => signInWithProvider(featuredProvider)}>
-            <FeaturedGlyph size={17} />
-            {featuredProvider === 'apple'
-              ? t('通过 Apple 登录', 'Sign in with Apple')
-              : t(`用 ${PROVIDER_NAMES[featuredProvider][0]} 登录`, `Continue with ${PROVIDER_NAMES[featuredProvider][1]}`)}
-          </button>
-        )}
-        {otherSocialProviders.length > 0 && (
-          <div className="installed-account-social-row">
-            {otherSocialProviders.map((provider) => {
-              const Glyph = providerGlyphs[provider];
-              const name = PROVIDER_NAMES[provider][language === 'zh' ? 0 : 1];
-              return (
-                <button key={provider} data-mobile-auth-provider={provider} className="installed-account-social-tile"
-                  type="button" disabled={socialDisabled} onClick={() => signInWithProvider(provider)}>
-                  <span className="installed-account-social-icon" aria-hidden="true">
-                    <Glyph size={22} />
-                  </span>
-                  <span className="installed-account-social-name">
-                    <span className="sr-only">{language === 'zh' ? '用 ' : 'Continue with '}</span>
-                    {name}
-                    {language === 'zh' && <span className="sr-only"> 登录</span>}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    )}
+    ) : otherMethods}
   </CredentialFormsProvider>;
 
   return (

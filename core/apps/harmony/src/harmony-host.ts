@@ -106,6 +106,9 @@ export const harmonyHost: InstalledAppHost = {
   nativePlatform: 'harmony',
   nativeAuth: {
     socialPlatform: 'harmony',
+    async syncCodeInput(options) {
+      await bridgeCall<void>(nativeBridge().syncCodeInput(JSON.stringify(options)));
+    },
     async signInWithSocial({ provider, appId, state }) {
       if (provider !== 'wechat' || !nativeBridge().wechatLogin) throw new Error('UNAVAILABLE');
       return bridgeCall<{ code: string; state: string } | { cancelled: true }>(

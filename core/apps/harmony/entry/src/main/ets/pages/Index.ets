@@ -7,7 +7,7 @@ import { connection } from '@kit.NetworkKit';
 import { display, window as appWindow } from '@kit.ArkUI';
 
 import { DeepLinkInbox } from '../bridge/DeepLinkInbox';
-import { HarmonyBridge } from '../bridge/HarmonyBridge';
+import { CodeInputRequest, HarmonyBridge } from '../bridge/HarmonyBridge';
 import { DirectDownloads } from '../web/DirectDownloads';
 import { RawfileResponder, readAppRawfileText } from '../web/RawfileResponder';
 
@@ -87,6 +87,7 @@ struct Index {
   @State fullscreen: boolean = false;
   private renderExits: number[] = [];
   @State shellColor: ResourceColor = $r('app.color.start_window_background');
+  @State private codeInput: CodeInputRequest | undefined = undefined;
   @State mutedPreview: boolean = false;
   @State documentStartScripts: Array<ScriptItem> = [];
   @State scriptsReady: boolean = false;
@@ -216,6 +217,7 @@ struct Index {
   private restartRenderer(): void {
     this.setFullscreen();
     this.mutedPreview = false;
+    this.codeInput = undefined;
     this.downloads?.cancel();
     const now = Date.now();
     this.renderExits = this.renderExits.filter((time: number): boolean => now - time < RENDER_RESTART_WINDOW_MS);
@@ -252,7 +254,11 @@ struct Index {
     this.rawfiles = new RawfileResponder(context);
     this.bridge.bind(context, () => this.hasInternet(), (name: string, detail: Object) => this.dispatch(name, detail),
       this.controller, (background: string) => { this.shellColor = background; },
-      (active: boolean) => { this.mutedPreview = active; });
+      (active: boolean) => { this.mutedPreview = active; },
+      (request: CodeInputRequest) => {
+        if (request.bounds) this.codeInput = request;
+        else if (request.id === this.codeInput?.id) this.codeInput = undefined;
+      });
     void this.loadDocumentStartScripts(context);
     DeepLinkInbox.shared().setListener((url: string) => {
       if (url.startsWith('me.cuberoot.app://notification/')) this.dispatch('cuberoot:notification-open', true);
@@ -265,6 +271,7 @@ struct Index {
   aboutToDisappear(): void {
     this.setFullscreen();
     this.mutedPreview = false;
+    this.codeInput = undefined;
     this.downloads?.cancel();
     this.webReady = false;
     try { this.mainWindow?.off('windowSizeChange', this.updateFold); } catch (_) {}
@@ -354,8 +361,18 @@ struct Index {
     }
   }
 
+  // Keep each edit local to the current sign-in field. Never broadcast or persist the code.
+  private codeListener(id: number): (value: string) => void {
+    return (value: string) => {
+      if (this.codeInput?.id !== id || !/^[0-9]{0,6}$/.test(value)) return;
+      const script = `document.querySelector('input[data-cr-otp="${id}"]')?.dispatchEvent(` +
+        `new CustomEvent('cuberoot:otp-input',{detail:'${value}'}))`;
+      this.controller.runJavaScript(script).catch(() => undefined);
+    };
+  }
+
   build() {
-    Column() {
+    Stack({ alignContent: Alignment.TopStart }) {
       if (this.scriptsReady) {
         Web({ src: LOCAL_ENTRY, controller: this.controller })
           .id('cubeRootWeb')
@@ -428,6 +445,7 @@ struct Index {
               'setBackHandlerReady',
               'setMutedPreview',
               'setKeepScreenOn',
+              'syncCodeInput',
               'syncSystemAppearance',
               'triggerHaptic',
               'bleInitialize',
@@ -457,6 +475,7 @@ struct Index {
             if (!event || !this.rawfiles) return null;
             return this.rawfiles.intercept(event.request.getRequestUrl());
           })
+          .onPageBegin(() => { this.codeInput = undefined; })
           .onPageEnd(() => {
             this.webReady = true;
             this.updateFold();
@@ -466,6 +485,26 @@ struct Index {
             this.dispatch('cuberoot:timer-file', true);
             this.emitNetwork();
           })
+      }
+      if (this.codeInput?.bounds) {
+        TextInput()
+          .id('cubeRootCode')
+          .type(InputType.ONE_TIME_CODE)
+          .maxLength(6)
+          .inputFilter('[0-9]')
+          .enableAutoFill(true)
+          .accessibilityText(this.codeInput.bounds.label)
+          .backgroundColor(Color.Transparent)
+          .fontColor(Color.Transparent)
+          .caretColor(Color.Transparent)
+          .width(this.getUIContext().px2vp(this.codeInput.bounds.width))
+          .height(this.getUIContext().px2vp(this.codeInput.bounds.height))
+          .offset({
+            x: this.getUIContext().px2vp(this.codeInput.bounds.x),
+            y: this.getUIContext().px2vp(this.codeInput.bounds.y)
+          })
+          .onAppear(() => { this.getUIContext().getFocusController().requestFocus('cubeRootCode'); })
+          .onChange(this.codeListener(this.codeInput.id))
       }
     }
     .width('100%')

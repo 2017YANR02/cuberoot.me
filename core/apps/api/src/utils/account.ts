@@ -294,8 +294,7 @@ export async function setPassword(userId: number, pw: string): Promise<void> {
 }
 
 /**
- * 移除密码(退回纯 passwordless)。密码从来不是登录方式的最后一根稻草 —— 邮箱验证码永远在,
- * 故移除它不会让账号失联(不像 removeIdentity 需要「最后一个身份」保护)。
+ * 移除账号密码不删除任何已绑定身份，仍可通过验证码或第三方登录。
  */
 export async function clearPassword(userId: number): Promise<void> {
   await query(
@@ -305,15 +304,15 @@ export async function clearPassword(userId: number): Promise<void> {
 }
 
 /**
- * 邮箱 + 密码登录:按 email 身份找账号 → 验密码。成功返 AppUser;无账号 / 未设密码 / 密码错都返 null
+ * 按当前绑定的手机号或邮箱查找账号，验证同一份账号密码。无账号 / 未设密码 / 密码错都返 null
  * (统一走一次 scrypt,含假哈希兜底,不泄露具体失败原因 + 无时序侧信道)。
  */
-export async function loginWithPassword(email: string, pw: string): Promise<AppUser | null> {
+export async function loginWithPassword(provider: 'phone' | 'email', identifier: string, pw: string): Promise<AppUser | null> {
   const rows = await query<AppUserRow & { password_hash: string | null }>(
     `SELECT u.id, u.display_name, u.avatar_url, u.avatar_source, u.avatar_preset, u.wca_id, u.is_admin, u.password_hash
      FROM auth_identities i JOIN app_users u ON u.id = i.user_id
-     WHERE i.provider = 'email' AND i.provider_uid = ?`,
-    [email],
+     WHERE i.provider = ? AND i.provider_uid = ? AND u.merged_into_user_id IS NULL`,
+    [provider, identifier],
   );
   const row = rows[0];
   const ok = await verifyPassword(pw, row?.password_hash ?? DUMMY_PASSWORD_HASH);

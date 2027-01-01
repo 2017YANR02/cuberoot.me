@@ -154,6 +154,10 @@ export interface SystemAppearanceState {
 export type InstalledNativePlatform = 'ios' | 'macos' | 'android' | 'windows' | 'harmony';
 
 export interface InstalledNativeAuth {
+  /** Bounds are relative to the visible WebView in physical pixels. Omit them to detach. */
+  syncCodeInput?(options: { id: number; bounds?: {
+    x: number; y: number; width: number; height: number; channel: 'phone' | 'email'; label: string;
+  } }): Promise<void>;
   socialPlatform?: 'ios' | 'android' | 'huawei' | 'harmony';
   signInWithSocial?(options: { provider: 'wechat' | 'douyin'; appId: string; state: string }):
     Promise<{ code: string; state: string } | { cancelled: true }>;
@@ -215,7 +219,6 @@ export interface InstalledAppHost {
   useTimerEffects(phase: TimerPhase): void;
   version: string;
   icpFilingNumber?: string;
-  communityRestricted?: boolean;
   generativeAiDisabled?: boolean;
   toolsPetChat?: boolean;
   /** Native version/channel; absent on hosts without an Android update channel. */

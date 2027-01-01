@@ -11,7 +11,9 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/account-api', async (original) => ({ ...await original(),
   issueIdentityLinkCode: mocks.issueIdentityLinkCode, issueAccountMergeCode: mocks.issueAccountMergeCode, mergeAccount: mocks.mergeAccount,
-  fetchIdentities: async () => ({ identities: [{ provider: 'email', providerUid: 'existing@example.test', createdAt: '' }], hasPassword: mocks.smsReset, canResetPassword: mocks.smsReset, canRemovePassword: false }),
+  fetchIdentities: async () => ({ identities: mocks.smsReset
+    ? [{ provider: 'phone', providerUid: '+8613800000001', createdAt: '' }]
+    : [{ provider: 'email', providerUid: 'existing@example.test', createdAt: '' }], hasPassword: mocks.smsReset, canResetPassword: mocks.smsReset, canRemovePassword: false }),
   fetchAuthProviders: async () => ({ email: true, phone: false, wca: false, apple: false, googleClientId: null, googleRelayUrl: null, social: {} }),
 }));
 vi.mock('@/lib/auth-store', () => ({

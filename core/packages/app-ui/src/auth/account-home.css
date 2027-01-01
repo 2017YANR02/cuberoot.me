@@ -28,6 +28,9 @@
   font-weight: 600;
   letter-spacing: 0;
 }
+.installed-account-settings { margin-inline-start: auto; }
+.installed-account-settings:focus-visible { color: var(--accent); outline: none; }
+.installed-account-settings,
 .installed-account-back {
   display: inline-grid;
   place-items: center;
@@ -42,7 +45,7 @@
   cursor: pointer;
   transition: background-color 120ms ease, transform 120ms ease;
 }
-.installed-account-back:active {
+:is(.installed-account-back, .installed-account-settings):active {
   background: var(--shell-hover, var(--muted));
   transform: scale(0.94);
 }
@@ -95,7 +98,7 @@
 .installed-account-membership:active { opacity: 0.7; transform: scale(0.96); }
 @media (prefers-reduced-motion: reduce) {
   .installed-account-membership:active,
-  .installed-account-back:active { transform: none; }
+  :is(.installed-account-back, .installed-account-settings):active { transform: none; }
 }
 .installed-account-identity > div > span { color: var(--muted-foreground); font-size: 0.9rem; }
 .installed-account-avatar {
@@ -109,34 +112,7 @@
   background: var(--muted);
   color: var(--muted-foreground);
 }
-.installed-account-identity.installed-account-guest {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 14px;
-  padding: 16px;
-}
-.installed-account-identity.installed-account-guest > .installed-account-guest-top {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.installed-account-guest-copy {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.installed-account-guest-copy > strong {
-  font-size: 1.0625rem;
-  font-weight: 650;
-  line-height: 1.3;
-  color: var(--foreground);
-}
-.installed-account-guest-copy > span {
-  font-size: 0.85rem;
-  line-height: 1.4;
-  color: var(--muted-foreground);
-}
+.installed-account-content > .installed-account-signin-cta { margin-bottom: 14px; }
 .installed-account-signin-cta {
   width: 100%;
   min-height: 44px;
@@ -210,9 +186,6 @@
 .installed-account-social .auth-sso[data-mobile-auth-provider="google"]:not(:disabled):active {
   background: var(--shell-hover, var(--muted));
   transform: scale(0.985);
-}
-.installed-account-signin .auth-divider {
-  margin: 20px 0 0;
 }
 .installed-account-social-row {
   display: flex;

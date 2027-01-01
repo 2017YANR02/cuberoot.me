@@ -90,7 +90,7 @@ async function signIn(first: boolean, password?: string) {
   } else {
     await fill('.auth-clearfield input', email);
     await click('发送验证码');
-    await wait(() => container.querySelector('[autocomplete=one-time-code]'));
+    await wait(() => container.querySelector('.auth-flow[aria-busy=false] [autocomplete=one-time-code]'));
     await fill('[autocomplete=one-time-code]', await (await endpoint('/delivery')).text());
   }
   if (first) {

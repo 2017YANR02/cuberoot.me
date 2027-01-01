@@ -51,9 +51,14 @@ function button(text: string) {
   return item;
 }
 
+async function showOtherMethods() {
+  await act(async () => { button('Other options').click(); });
+}
+
 // Web Crypto completes outside React's act queue. Wait for each native
 // request and the button to settle before simulating another user action.
 async function clickNative(provider: string, native: ReturnType<typeof vi.fn>, attempt: number) {
+  if (attempt === 1) await showOtherMethods();
   const control = () => container.querySelector<HTMLButtonElement>(`[data-mobile-auth-provider="${provider}"]`)!;
   expect(control().disabled).toBe(false);
   await act(async () => {
@@ -71,7 +76,7 @@ function enter(selector: string, value: string) {
 }
 
 async function render(
-  handler: (path: string, body: Record<string, unknown>) => Response,
+  handler: (path: string, body: Record<string, unknown>) => Response | Promise<Response>,
   options: { nativePlatform?: InstalledNativePlatform; nativeAuth?: InstalledNativeAuth; authError?: boolean } = {},
 ) {
   const request = vi.fn(handler);
@@ -106,9 +111,8 @@ describe('bundled Account sign-in', () => {
     expect(input.inputMode).toBe('email');
     expect(button('Phone').getAttribute('aria-checked')).toBe('true');
     expect(container.querySelector('.auth-phoneprefix')?.textContent).toBe('+86');
-    for (const provider of ['wca', 'apple']) {
-      expect(container.querySelector(`[data-mobile-auth-provider="${provider}"] :is(img,svg)`)).not.toBeNull();
-    }
+    expect(container.querySelector('[data-mobile-auth-provider]')).toBeNull();
+    expect(button('Other options').disabled).toBe(false);
     expect(input.getAttribute('autocapitalize')).toBe('none');
     expect(input.getAttribute('autocorrect')).toBe('off');
     expect(input.getAttribute('spellcheck')).toBe('false');
@@ -129,19 +133,38 @@ describe('bundled Account sign-in', () => {
     });
     expect(request).not.toHaveBeenCalled();
     await act(async () => { button('Sign in with a password').click(); });
-    expect(document.activeElement).toBe(container.querySelector('input[type=email]'));
+    expect(document.activeElement).toBe(container.querySelector('input[autocomplete=username]'));
+  });
+
+  it('signs in with a phone password, including autofill that bypasses React change events', async () => {
+    const { auth, request } = await render(() => Response.json(session));
+    await act(async () => { button('Sign in with a password').click(); });
+    const input = container.querySelector<HTMLInputElement>('input[autocomplete=username]')!;
+    expect(button('Phone').getAttribute('aria-checked')).toBe('true');
+    await act(async () => { enter('input[autocomplete=username]', 'user@example.invalid'); });
+    expect(button('Email').getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(input);
+    input.value = '+86 130-0000-0000';
+    container.querySelector<HTMLInputElement>('input[autocomplete=current-password]')!.value = 'test-only-password';
+    await act(async () => { input.form!.requestSubmit(); });
+    expect(request).toHaveBeenCalledExactlyOnceWith('/v1/auth/phone/password', {
+      phone: '+86 130-0000-0000', password: 'test-only-password',
+    });
+    expect(auth.installCredentialSession).toHaveBeenCalledExactlyOnceWith(session, expect.any(Function));
   });
 
   it('installs a password session directly and keeps third-party authorization on the host', async () => {
     const { auth, onClose, request } = await render(() => Response.json(session));
+    await showOtherMethods();
     await act(async () => { button('Continue with WCA').click(); });
     expect(auth.login).toHaveBeenCalledExactlyOnceWith('wca');
     auth.login.mockClear();
+    await act(async () => { button('Back to sign-in').click(); });
     await act(async () => { button('Email').click(); });
 
     await act(async () => { button('Sign in with a password').click(); });
     await act(async () => {
-      enter('input[type=email]', 'test@example.invalid');
+      enter('input[autocomplete=username]', 'test@example.invalid');
       enter('input[type=password]', 'test-only-password');
     });
     await act(async () => { button('Sign in').click(); });
@@ -170,6 +193,71 @@ describe('bundled Account sign-in', () => {
     expect(auth.login).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])('focuses immediately and gates early AutoFill on delivery (success: %s)', async delivered => {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { finish = resolve; });
+    const { request, auth } = await render(path => path.endsWith('/send') ? pending : Response.json(session));
+    const phone = '13000000000';
+    await act(async () => { enter('input[autocomplete=username]', phone); });
+    await act(async () => { button('Send code').click(); });
+    const otp = container.querySelector<HTMLInputElement>('input[autocomplete=one-time-code]')!;
+    expect(document.activeElement).toBe(otp);
+    await act(async () => {
+      otp.value = '012345';
+      otp.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }));
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(delivered ? Response.json({ ok: true }) : Response.json({ error: 'send failed' }, { status: 502 })); });
+    if (delivered) {
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenLastCalledWith('/v1/auth/phone/verify', { phone, code: '012345' });
+      expect(auth.installCredentialSession).toHaveBeenCalledOnce();
+    } else {
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(container.querySelector('input[autocomplete=one-time-code]')).toBeNull();
+      expect(container.querySelector<HTMLInputElement>('input[autocomplete=username]')?.value).toBe(phone);
+      expect(auth.installCredentialSession).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each(['android', 'harmony'] as const)('scopes native autofill to the current %s field', async nativePlatform => {
+    const bounds = vi.spyOn(HTMLInputElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(10, 120, 300, 56));
+    const syncCodeInput = vi.fn<NonNullable<InstalledNativeAuth['syncCodeInput']>>(async () => {});
+    try {
+      const { request } = await render(path => Response.json(path.endsWith('/send') ? { ok: true } : session),
+        { nativePlatform, nativeAuth: { syncCodeInput } });
+      const send = async (target: string) => {
+        await act(async () => { enter('input[autocomplete=username]', target); });
+        await act(async () => { button('Send code').click(); });
+        return container.querySelector<HTMLInputElement>('input[data-cr-otp]')!;
+      };
+      const fill = (field: HTMLInputElement, detail: string) => act(async () => {
+        field.dispatchEvent(new CustomEvent('cuberoot:otp-input', { detail }));
+      });
+      const old = await send('13000000000');
+      const id = Number(old.dataset.crOtp);
+      expect(syncCodeInput).toHaveBeenCalledWith({ id, bounds: expect.objectContaining({ channel: 'phone' }) });
+      await act(async () => { button('Use a different number').click(); });
+      expect(syncCodeInput).toHaveBeenLastCalledWith({ id });
+      const email = 'test@example.invalid';
+      const current = await send(email);
+      expect(syncCodeInput).toHaveBeenLastCalledWith({
+        id: Number(current.dataset.crOtp), bounds: expect.objectContaining({ channel: 'email' }),
+      });
+      await fill(old, '123456');
+      await fill(current, '0000123');
+      await fill(current, '01');
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(current.value).toBe('01');
+      await fill(current, '012345');
+      expect(request).toHaveBeenCalledTimes(3);
+      expect(request).toHaveBeenLastCalledWith('/v1/auth/email/verify', { email, code: '012345' });
+    } finally {
+      bounds.mockRestore();
+    }
+  });
+
   it('discards a pending code on manual switch and keeps edits over remembered accounts', async () => {
     localStorage.setItem('cuberoot_login_email', 'saved@example.invalid');
     const { request } = await render(() => Response.json({ ok: true }));
@@ -185,7 +273,7 @@ describe('bundled Account sign-in', () => {
     expect(container.querySelector<HTMLInputElement>(field)?.value).toBe('saved@example.invalid');
   });
 
-  it('uses a top channel switcher, inline forgot-password link, and at most one centered footer action per state', async () => {
+  it('keeps other sign-in methods beside password sign-in and out of recovery', async () => {
     const { request } = await render(() => Response.json({ ok: true }));
     expect(container.querySelector('.auth-channel-switch')).not.toBeNull();
     const channels = container.querySelector('[role="radiogroup"][aria-label="Sign-in method"]');
@@ -195,23 +283,32 @@ describe('bundled Account sign-in', () => {
     expect(container.querySelectorAll('.auth-footer-action')).toHaveLength(1);
     expect(container.querySelector('.auth-footer-action')?.textContent).toBe('Sign in with a password');
 
+    expect(button('Sign in with a password').nextElementSibling).toBe(button('Other options'));
+    await act(async () => { enter('input[autocomplete=username]', 'saved@example.invalid'); });
+    await showOtherMethods();
+    expect(container.querySelector('.auth-channel-switch, .auth-primary, input')).toBeNull();
+    expect(container.querySelector('[data-mobile-auth-provider="wca"] img')).not.toBeNull();
+    await act(async () => { button('Back to sign-in').click(); });
+    expect(container.querySelector<HTMLInputElement>('input[autocomplete=username]')?.value).toBe('saved@example.invalid');
+    expect(container.querySelector('[data-mobile-auth-provider]')).toBeNull();
+
     // Password state places Forgot password inline on the password label row and keeps only one footer link
     await act(async () => { button('Sign in with a password').click(); });
     expect(container.querySelector('.auth-label-row .auth-inline-link')?.textContent).toBe('Forgot your password?');
     expect(container.querySelectorAll('.auth-footer-action')).toHaveLength(1);
     expect(container.querySelector('.auth-footer-action')?.textContent).toBe('Sign in with a code');
 
-    // Phone state keeps the top switcher and places the region note under the input with no stray footer buttons
+    // Switching identifiers stays in password mode and keeps the region hint.
     await act(async () => { button('Phone').click(); });
     expect(container.querySelector('input[autocomplete=username]')).not.toBeNull();
     expect(container.querySelector('.auth-field-hint')?.textContent).toContain('+86');
-    expect(container.querySelectorAll('.auth-footer-action')).toHaveLength(0);
+    expect(container.querySelector('input[autocomplete=current-password]')).not.toBeNull();
+    expect(container.querySelector('.auth-footer-action')?.textContent).toBe('Sign in with a code');
 
-    // Password recovery still allows switching to Phone in the top segmented switcher to send a reset code
-    await act(async () => { button('Email').click(); });
-    await act(async () => { button('Sign in with a password').click(); });
+    // Password recovery opens directly on the phone channel.
     await act(async () => { button('Forgot your password?').click(); });
-    await act(async () => { button('Phone').click(); });
+    expect(container.querySelector('.auth-methods-toggle')).toBeNull();
+    expect(button('Phone').getAttribute('aria-checked')).toBe('true');
     await act(async () => { enter('input[type=tel]', '13000000000'); });
     await act(async () => { button('Send code').click(); });
     expect(request).toHaveBeenLastCalledWith('/v1/auth/phone/send', { phone: '13000000000', purpose: 'password_reset' });
@@ -271,7 +368,9 @@ describe('bundled Account sign-in', () => {
       await act(async () => { button('Skip').click(); });
       expect(container.textContent).toContain('Link email');
       await act(async () => { button('Use another account').click(); });
+      await showOtherMethods();
       expect(container.querySelector('[data-mobile-auth-provider="apple"]')).not.toBeNull();
+      await act(async () => { button('Back to sign-in').click(); });
       await verify('existing@example.invalid');
     }
     expect(request).toHaveBeenLastCalledWith('/v1/auth/email/verify', {
@@ -292,6 +391,7 @@ describe('bundled Account sign-in', () => {
     ['android', 'google', 'apple'],
   ] as const)('features %s first on %s and puts %s in the compact icon row', async (nativePlatform, featured, secondary) => {
     await render(() => Response.json({ ok: true }), { nativePlatform });
+    await showOtherMethods();
     const fullWidth = container.querySelector<HTMLButtonElement>('.installed-account-social > .auth-sso');
     expect(fullWidth?.dataset.mobileAuthProvider).toBe(featured);
     const tile = container.querySelector<HTMLButtonElement>(`.installed-account-social-row [data-mobile-auth-provider="${secondary}"]`);
@@ -300,6 +400,7 @@ describe('bundled Account sign-in', () => {
 
   it.each(['windows', 'harmony'] as const)('keeps Apple available without featuring it on %s', async nativePlatform => {
     await render(() => Response.json({ ok: true }), { nativePlatform });
+    await showOtherMethods();
     expect(container.querySelector('.installed-account-social > .auth-sso')).toBeNull();
     expect(container.querySelector('.installed-account-social-row [data-mobile-auth-provider="apple"]')).not.toBeNull();
   });
@@ -332,6 +433,7 @@ describe('bundled Account sign-in', () => {
 
   it.each(['ios','android','windows','macos','harmony'] as const)('uses browser handoff without an SDK on %s', async nativePlatform => {
     const { auth, request } = await render(() => Response.json(session), { nativePlatform });
+    await showOtherMethods();
     const methods = ['wca','apple','google','wechat','douyin','alipay'];
     for (const provider of methods) {
       const trigger = container.querySelector<HTMLButtonElement>(`[data-mobile-auth-provider="${provider}"]`)!;
