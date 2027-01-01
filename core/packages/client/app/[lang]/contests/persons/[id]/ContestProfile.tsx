@@ -10,12 +10,12 @@ import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import { Flag } from '@/components/Flag';
 import { tr } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
-import { countryName } from '@/lib/country-name';
-import { getContestCareer, type ContestCatalog, type ContestPersonDetail, type ContestPersonBests, type ContestSummary } from '@/lib/contests-api';
+import { getContestCareer, type ContestCatalog, type ContestPersonDetail, type ContestPersonBests, type ContestEvent, type ContestResult, type ContestSummary } from '@/lib/contests-api';
 import { contestPickerGroups, CONTEST_GROUPS, contestEventName } from '../../catalog';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { formatDateRangeIso } from '@/lib/wca-date';
+import { countryName } from '@/lib/country-name';
 
-import { CompetitionList, ContestEventLink, External, Pagination, ResultTable, localizeResult, useData, contestPersonName } from '../../ContestViews';
+import { ContestLink, ContestEventLink, External, Pagination, ResultTable, localizeResult, useData, contestPersonName } from '../../ContestViews';
 import { usePathname } from 'next/navigation';
 import PageBackLink from '@/components/PageBackLink';
 import { RankCell } from '@/components/persons/RankCell';
@@ -43,14 +43,13 @@ export default function ContestProfile() {
   const catalog = useData<ContestCatalog>({ view: 'catalog' });
   const career = useData<ContestPersonDetail>(id ? { view: 'person', id } : null, getContestCareer);
   const profile = career.data;
-  const attended = useData<ContestSummary[]>(id && profileSection === 'contests' ? { view: 'competitions' } : null);
   const events = catalog.data?.events ?? [];
   const eventId = params.event;
   const groups = [...new Set(events.map(e => e.category.categoryId))];
-  const selectedGroup = params.profileGroup ?? events.find(e => e.eventId === eventId)?.category.categoryId ?? 'main';
+  const selectedGroup = params.profileGroup ?? events.find(e => e.eventId === eventId)?.category.categoryId ?? 'all';
   const filteredEvents = events.filter(e => !selectedGroup || selectedGroup === 'all' || e.category.categoryId === selectedGroup);
   const pickerGroups = contestPickerGroups(filteredEvents, isZh);
-  pickerGroups.unshift({ id: 'all', label: '', items: [{ id: '', label: t('全部项目', 'All events'), searchText: '' }] });
+  pickerGroups.unshift({ id: 'all', label: '', items: [{ id: '', label: t('全项目', 'All events'), searchText: '' }] });
   const update = (next: Partial<typeof params>) => void setParams({ offset: 0, ...next });
   const sources = [['competitions', t('比赛', 'Competitions')], ['meetups', t('聚会', 'Meetups')], ['online', t('线上', 'Online')]] as const;
   const profileEvents = new Set(filteredEvents.map(e => e.eventId));
@@ -69,14 +68,14 @@ export default function ContestProfile() {
     event, single: single?.bestText ? { text: single.bestText, worldRank: null } : null,
     average: average?.averageText ? { text: average.averageText, worldRank: null } : null,
   })) : [];
-  const attendedIds = new Set(profileRows.map(r => r.competitionId));
+  const contestCount = new Set(profile?.results.map(r => r.competitionId).filter(id => id != null)).size;
   const person = profile?.person;
   const name = person ? contestPersonName(person, isZh) : '';
   useDocumentTitle(name ? name + ' CC 选手档案' : 'CC 选手档案', name ? name + ' CC profile' : 'CC profile');
   const tabs = [
     { value: 'bests', label: t('个人最佳', 'Personal bests') },
     { value: 'records', label: t('纪录历史', 'Record history') },
-    { value: 'contests', label: t('参赛记录', 'Contests') },
+    { value: 'contests', label: t('活动记录', 'Activity history') },
     { value: 'results', label: t('全部成绩', 'All results') },
   ] as const;
   const error = catalog.error ?? career.error;
@@ -87,14 +86,15 @@ export default function ContestProfile() {
           <span className="wp-hero-name-flag">{person?.wcaId && <WcaPersonTeamBadge wcaId={person.wcaId} />}{person && <Flag iso2={person.regionCode} className="wp-flag" />}</span>
           <h1 className="wp-hero-name">{name || t('CC 选手档案', 'CC profile')}</h1>
           <div className="wp-hero-id cc-profile-id">{person && <>
-            <span>{countryName(person.regionCode, isZh)}</span>
             <External href={`https://cubingcontests.com/persons/${person.id}`}>CC #{person.id}</External>
             {person.wcaId && <AppLink className="wp-hero-id-link" href={`/wca/persons/${person.wcaId}`}>{person.wcaId}</AppLink>}
           </>}</div>
         </div>
       </div>
       {profile && <dl className="wp-hero-table cc-profile-stats">
-        {[[t('参赛场数', 'Contests attended'), profile.contests.length], [t('参加项目', 'Events entered'), new Set(profile.results.map(r => r.eventId)).size],
+        {[
+          ...(contestCount || !profile.results.length ? [[t('参赛场数', 'Contests attended'), contestCount]] : []),
+          [t('成绩项目', 'Events with results'), new Set(profile.results.map(r => r.eventId)).size],
           [t('成绩记录', 'Results'), profile.results.length]].map(([label, count]) => <div className="wp-hero-cell" key={label}>
             <dt className="wp-hero-cell-label">{label}</dt><dd className="wp-hero-cell-value">{count}</dd>
           </div>)}
@@ -137,10 +137,61 @@ export default function ContestProfile() {
               contests={profile.contests} isZh={isZh} recordMarks />
             <Pagination offset={profileOffset} size={100} more={profileOffset + 100 < historyRows.length} change={offset => update({ offset })} />
           </>}
-          {profileSection === 'contests' && (attended.loading ? <LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator>
-            : attended.data && <CompetitionList rows={attended.data.filter(c => attendedIds.has(c.competitionId))} isZh={isZh} />)}
-            {profileSection === 'contests' && attended.error && <button onClick={attended.retry}>{t('重试加载比赛', 'Retry loading contests')}</button>}
+          {profileSection === 'contests' && <ActivityHistory rows={profileRows} events={events} contests={profile.contests} isZh={isZh} />}
         </div>
       </section>}
   </main></div>;
+}
+
+function ActivityHistory({ rows, events, contests, isZh }: {
+  rows: ContestResult[]; events: ContestEvent[]; contests: ContestSummary[]; isZh: boolean;
+}) {
+  const t = useT();
+  const hasContests = rows.some(r => r.competitionId);
+  const directory = useData<ContestSummary[]>(hasContests ? { view: 'competitions' } : null);
+  const byId = new Map([...contests, ...(directory.data ?? [])].map(c => [c.competitionId, c]));
+  const byEvent = new Map(events.map(e => [e.eventId, e]));
+  // A submission has its own date and video, even if several share the same day.
+  const groups = new Map<string, ContestResult[]>();
+  for (const [index, row] of rows.entries()) {
+    const key = row.competitionId ? `contest-${row.competitionId}` : `submission-${row.id ?? index}`;
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  const activities = Array.from(groups, ([key, results]) => {
+    const first = results[0];
+    const contest = first.competitionId ? byId.get(first.competitionId) ?? first.contest : undefined;
+    return { key, results, contest, date: (contest?.startDate || first.date).slice(0, 10) };
+  }).sort((a, b) => b.date.localeCompare(a.date));
+  if (!activities.length) return <p className="contests-empty">{t('没有符合条件的活动。', 'No activities match these filters.')}</p>;
+  return <div className="sticky-scroll contests-table-scroll">
+    <table className="sticky-thead contests-table">
+      <thead><tr><th>{t('日期', 'Date')}</th><th>{t('来源', 'Source')}</th>
+        <th>{t('项目', 'Event')}</th><th>{t('成绩', 'Result')}</th></tr></thead>
+      {activities.map(({ key, results, contest, date }) => <tbody key={key}>
+        {results.map((row, index) => {
+          const event = byEvent.get(row.eventId);
+          const score = localizeResult(row.bestText || row.resultText || '—');
+          const source = row.recordCategory === 'meetups' || contest?.type === 'meetup' ? t('聚会', 'Meetup')
+            : row.competitionId ? t('比赛', 'Competition')
+            : row.videoLink ? t('视频提交', 'Video submission') : t('线上', 'Online');
+          return <tr key={row.id ?? index}>
+            {index === 0 && <>
+              <td rowSpan={results.length} className="contests-date">{formatDateRangeIso(date, contest?.endDate?.slice(0, 10))}</td>
+              <td rowSpan={results.length}>
+                <span className="cc-activity-source">{source}</span>
+                {contest && <div><ContestLink contest={contest} /></div>}
+                {contest?.city && <small>{countryName(contest.regionCode, isZh)} {contest.city}</small>}
+                {contest?.participants != null && <div><small>{t('人数', 'Competitors')} {contest.participants}</small></div>}
+              </td>
+            </>}
+            <td><ContestEventLink id={row.eventId} name={event ? contestEventName(event, isZh) : row.eventId} category={row.recordCategory} showName /></td>
+            <td className="contests-result">{row.videoLink && /^https?:\/\//i.test(row.videoLink)
+              ? <External href={row.videoLink}>{score}</External> : score}</td>
+          </tr>;
+        })}
+      </tbody>)}
+    </table>
+  </div>;
 }
