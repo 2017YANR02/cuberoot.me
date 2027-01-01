@@ -2,6 +2,7 @@ import { chromium } from '@playwright/test';
 import { expect, it } from 'vitest';
 
 const preview = process.env.COMPETITION_PREVIEW;
+const userAgent = 'CubeRoot/1.0 (competition-retry)';
 const competition = {
   id: 'paid', slug: 'paid', titleZh: '往期测试', titleEn: 'Past event', status: 'completed', format: 'advancement', hasResults: true,
   startsAt: '2026-11-04T12:00:00Z', endsAt: '2026-11-05T12:00:00Z', finalizedAt: '2026-11-06T12:00:00Z',
@@ -17,7 +18,7 @@ it.runIf(preview)('retries archived brackets, static weekly standings and the se
   const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome' });
   try {
     for (const lang of ['zh', 'en']) for (const colorScheme of ['dark', 'light'] as const) for (const width of [390, 1280]) {
-      const page = await browser.newPage({ viewport: { width, height: 860 }, colorScheme, locale: lang, timezoneId: 'UTC', serviceWorkers: 'block' });
+      const page = await browser.newPage({ userAgent, viewport: { width, height: 860 }, colorScheme, locale: lang, timezoneId: 'UTC', serviceWorkers: 'block' });
       page.setDefaultTimeout(7000);
       const errors: string[] = [];
       page.on('pageerror', e => errors.push(e.message));
@@ -81,7 +82,7 @@ it.runIf(preview)('recovers weekly personal progress in place and removes the er
   const user = { uid: 7, name: 'Test', wcaId: '', avatar: '', country: 'CN' };
   try {
     for (const lang of ['en', 'zh']) for (const width of [1280, 390]) {
-      const page = await browser.newPage({ viewport: { width, height: 860 }, locale: lang,
+      const page = await browser.newPage({ userAgent, viewport: { width, height: 860 }, locale: lang,
         colorScheme: width === 390 ? 'dark' : 'light', serviceWorkers: 'block' });
       page.setDefaultTimeout(10000);
       const errors: string[] = [];

@@ -26,7 +26,9 @@ beforeEach(()=>{
   mocks.request.mockImplementation(async options=>{
     if(!process.env.ASSISTANT_PDF_ASSET_ORIGIN) {options.fail(new Error('Unexpected network'));return;}
     try {
-      const response=await fetch(new URL(new URL(options.url).pathname,process.env.ASSISTANT_PDF_ASSET_ORIGIN));
+      const response=await fetch(new URL(new URL(options.url).pathname,process.env.ASSISTANT_PDF_ASSET_ORIGIN), {
+        headers: { 'User-Agent': 'CubeRoot/1.0 (assistant-pdf)' },
+      });
       options.success({statusCode:response.status,data:await response.arrayBuffer()});
     } catch(error) {options.fail(error);}
   });

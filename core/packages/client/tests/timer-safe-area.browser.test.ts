@@ -5,10 +5,11 @@ import { expect, it } from 'vitest';
 // Run against the Mobile preview and/or the website's /zh/timer page.
 // Chromium controls env(), while Capacitor updates the root properties independently.
 for (const [host, url] of [['App', process.env.TIMER_APP_URL], ['Web', process.env.TIMER_WEB_URL]] as const) {
+  const userAgent = host === 'Web' ? 'CubeRoot/1.0 (timer-layout)' : undefined;
   it.runIf(url)(`${host} keeps ZBLL controls on one row without overlap`, async () => {
     const browser = await chromium.launch();
     try {
-      const page = await browser.newPage({ viewport: { width: 1337, height: 935 }, locale: 'zh-CN' });
+      const page = await browser.newPage({ userAgent, viewport: { width: 1337, height: 935 }, locale: 'zh-CN' });
       const data = new URL('../public/data/double-zbll/', import.meta.url);
       const { casesFile } = JSON.parse(readFileSync(new URL('manifest.json', data), 'utf8'));
       await page.route('**/v1/alg/sets/3x3/zbll*', route => route.fulfill({
@@ -54,7 +55,7 @@ for (const [host, url] of [['App', process.env.TIMER_APP_URL], ['Web', process.e
   it.runIf(url)(`${host} keeps the timer toolbar below the cutout exactly once`, async () => {
     const browser = await chromium.launch();
     try {
-      const page = await browser.newPage({ viewport: { width: 412, height: 910 } });
+      const page = await browser.newPage({ userAgent, viewport: { width: 412, height: 910 } });
       const session = await page.context().newCDPSession(page);
       if (host === 'App') await page.addInitScript(androidGuest);
       await page.goto(url!, { waitUntil: 'domcontentloaded' });

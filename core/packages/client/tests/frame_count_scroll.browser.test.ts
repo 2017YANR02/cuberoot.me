@@ -4,12 +4,13 @@ import { expect, it } from 'vitest';
 // Use the running preview and a local portrait clip. Wheel input catches a
 // locked document even when script-driven scrollTo() can still move it.
 const url = process.env.FRAME_COUNT_URL;
+const userAgent = 'CubeRoot/1.0 (frame-count)';
 const clip = process.env.FRAME_COUNT_VIDEO;
 
 it.runIf(url && clip)('scrolls to the bottom of both stacked editing panels', async () => {
   const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome' });
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 680 } });
+    const page = await browser.newPage({ userAgent, viewport: { width: 390, height: 680 } });
     await page.goto(url!);
     await page.locator('.fc-file-input').first().setInputFiles(clip!);
     await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2);
@@ -33,7 +34,7 @@ it.runIf(url && clip)('scrolls to the bottom of both stacked editing panels', as
 it.runIf(url && clip)('ends forward and reverse holds when focus is lost without keyup', async () => {
   const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome' });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ userAgent });
     await page.goto(url!);
     await page.locator('.fc-file-input').first().setInputFiles(clip!);
     const video = page.locator('video').first();

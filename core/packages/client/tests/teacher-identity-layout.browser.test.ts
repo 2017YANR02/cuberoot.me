@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 import { identityLayoutSpec, tileSize } from '@cuberoot/shared/platform';
 
 const base = process.env.IDENTITY_LAYOUT_URL;
+const userAgent = 'CubeRoot/1.0 (teacher-layout)';
 const formats = [
   [2, .5], [1, 1], [2, 1], [1, 1.5], [1, 2], [2, 1.5], [2, 2],
   [2, 1, 'cover'], [2, 1.5, 'cover'], [2, 2, 'cover'],
@@ -138,7 +139,7 @@ async function inspectCard(page: Page) {
 it.skipIf(!base)('checks all identity sizes in the real desktop and mobile visitor page', async () => {
   const url = new URL('/zh/platform/teachers/1', base).href;
   const directory = new URL('/zh/platform/teachers', base).href;
-  const directoryResponse = await fetch(new URL('/v1/teachers?v=7', base));
+  const directoryResponse = await fetch(new URL('/v1/teachers?v=7', base), { headers: { 'User-Agent': userAgent } });
   expect(directoryResponse.ok).toBe(true);
   const directoryData = await directoryResponse.text();
   const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome' });
@@ -151,7 +152,7 @@ it.skipIf(!base)('checks all identity sizes in the real desktop and mobile visit
     await Promise.all(oldFiles.filter(file => file.isFile() && file.name.endsWith('.png'))
       .map(file => unlink(resolve(artifactPath, file.name))));
     await Promise.all(Array.from({ length: 6 }, async () => {
-      const page = await browser.newPage({ reducedMotion: 'reduce' });
+      const page = await browser.newPage({ userAgent, reducedMotion: 'reduce' });
       try {
         for (let sample = cases.shift(); sample; sample = cases.shift()) {
           const width = sample.device === 'desktop' ? 1440 : 390;
@@ -188,7 +189,7 @@ it.skipIf(!base)('checks all identity sizes in the real desktop and mobile visit
         await page.close();
       }
     }));
-    const overview = await browser.newPage({ viewport: { width: 1920, height: 1600 }, deviceScaleFactor: 1 });
+    const overview = await browser.newPage({ userAgent, viewport: { width: 1920, height: 1600 }, deviceScaleFactor: 1 });
     const cells = await Promise.all(formats.flatMap(format => devices.map(async device => {
       const images = await Promise.all([true, false].flatMap(complete => variants.map(async theme => {
         const file = fileName({ format, complete, theme, device });

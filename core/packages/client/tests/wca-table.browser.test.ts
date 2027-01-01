@@ -2,6 +2,7 @@ import { chromium, type Page } from '@playwright/test';
 import { expect, it } from 'vitest';
 
 const preview = process.env.WCA_TABLE_PREVIEW;
+const userAgent = 'CubeRoot/1.0 (wca-table)';
 const rows = Array.from({ length: 52 }, (_, index) => ({
   rank: index + 1, resultId: String(index), wcaId: '2020TEST' + String(index + 10), name: 'Player ' + index,
   value: 803, compName: 'Example 2025', compDate: '2025-01-04', compId: 'Example2025', countryId: 'China',
@@ -26,7 +27,7 @@ async function fixtures(page: Page) {
 it.skipIf(!preview)('rejects stale multi-blind average sorts while keeping single rankings sortable', async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ serviceWorkers: 'block' });
+    const page = await browser.newPage({ userAgent, serviceWorkers: 'block' });
     await fixtures(page);
     for (const type of ['average', 'single']) {
       const req = page.waitForRequest('**/wca/sum-of-ranks?*');
@@ -46,7 +47,7 @@ it.skipIf(!preview).each(['results?show=results', 'records?show=history&event=33
   const browser = await chromium.launch();
   try {
     for (const [lang, colorScheme] of [['zh', 'dark'], ['en', 'light']] as const) {
-      const page = await browser.newPage({ serviceWorkers: 'block', colorScheme });
+      const page = await browser.newPage({ userAgent, serviceWorkers: 'block', colorScheme });
       await fixtures(page);
       await page.goto(preview + (lang === 'zh' ? '/zh' : '') + '/wca/' + path, { waitUntil: 'domcontentloaded' });
       if (path.startsWith('records')) await page.locator('.records-column-toggle').getByRole('switch').click();
