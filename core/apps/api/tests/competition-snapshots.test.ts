@@ -202,6 +202,52 @@ it.runIf(process.env.COMPETITION_SNAPSHOTS_TEST_SOCKET)('keeps identical rows, w
   }
 });
 
+it('follows website WCIF scores without a GraphQL ID until official results arrive', async () => {
+  const slug = 'WebsiteLive2026';
+  setup(null, today);
+  vi.setSystemTime(Date.parse(first));
+  const url = '/cubing-live/' + slug + '?v=5';
+  const score = { personId: 10, best: 1593, average: 0, attempts: [{ result: 1593 }, { result: -1 }] };
+  const wcif = {
+    id: slug, name: slug,
+    persons: [4, 10].map(registrantId => ({ registrantId, name: 'Person ' + registrantId,
+      registration: { status: 'accepted', eventIds: ['fto'] } })),
+    events: [{ id: 'fto', rounds: [{ id: 'fto-r1', format: 'a', results: [
+      { personId: 4, best: 0, average: 0, attempts: [] }, score,
+    ] }] }],
+  };
+  let published = false;
+  vi.mocked(wcaFetch).mockImplementation(async input => {
+    const path = String(input);
+    if (path.endsWith('/api')) return Response.json({ data: { competitions: [] } });
+    if (path.endsWith('/wcif/public')) return Response.json(wcif);
+    if (path.endsWith('/results')) return Response.json(published ? [{
+      id: 123, event_id: 'fto', round_type_id: 'f', format_id: 'a', wca_id: '2020TEST01',
+      name: 'Person 10', best: 1593, average: 1900, attempts: [1593, -1, 1800, 1900, 2000],
+    }] : []);
+    throw new Error(path);
+  });
+  const read = async () => (await cubingLiveRoutes.request(url)).json();
+  expect(await read()).toMatchObject({
+    source: 'wca_live', users: { 10: { name: 'Person 10' } },
+    events: [{ rs: [{ i: 'f', rn: 1, s: 2 }] }],
+    resultsByRound: { 'fto:f': [{ n: 10, b: 1593, a: 0, v: [1593, -1] }] },
+  });
+  score.attempts.push({ result: 1800 }, { result: 1900 }, { result: 2000 });
+  score.average = 1900;
+  vi.setSystemTime(Date.now() + 61_000);
+  expect(await read()).toMatchObject({ stale: true });
+  await vi.waitFor(async () => expect(await read()).toMatchObject({
+    source: 'wca_live', stale: false, resultsByRound: { 'fto:f': [{ a: 1900 }] },
+  }));
+  published = true;
+  vi.setSystemTime(Date.now() + 61_000);
+  expect(await read()).toMatchObject({ stale: true });
+  await vi.waitFor(async () => expect(await read()).toMatchObject({
+    source: 'wca', stale: false, events: [{ rs: [{ s: 1 }] }], resultsByRound: { 'fto:f': [{ i: 123 }] },
+  }));
+});
+
 it('skips decoding and refetching fresh future competitions on the slow sweep', async () => {
   setup(null, today);
   await prewarmHotComps();

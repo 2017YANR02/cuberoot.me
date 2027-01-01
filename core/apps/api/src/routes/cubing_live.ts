@@ -452,8 +452,12 @@ async function syncPersonLiveResults(data: CompData): Promise<void> {
 const WCA_API_BASE = 'https://www.worldcubeassociation.org/api/v0';
 
 interface WcifPublic {
+  id?: string;
   name: string;
-  events?: { id: string; rounds?: { id: string; format: string }[] }[];
+  events?: { id: string; rounds?: {
+    id: string; format: string;
+    results?: { personId: number; best: number; average: number; attempts: { result: number }[] }[];
+  }[] }[];
   // WCA 注册系统的报名(国际比赛)在 WCIF persons[].registration 公开;
   // cubing.com 报名的中国比赛此处无 registration(eventIds 空)→ 落回 /competitors 抓取.
   persons?: {
@@ -800,15 +804,48 @@ async function wcaResults(wcaId: string): Promise<WcaResultRow[]> {
   return results;
 }
 
-async function loadFromWca(wcaId: string, onProgress?: ProgressFn, knownResults?: WcaResultRow[]): Promise<CompData> {
+// The WCA website publishes provisional scores in WCIF before /results.
+// Keep these snapshots on the live cadence, without inventing GraphQL round IDs.
+function readWcifScores(wcif: WcifPublic, users: CompData['users'], events: Map<string, EventMeta>) {
+  const scores: CompData['resultsByRound'] = {};
+  for (const event of wcif.events ?? []) {
+    const meta = events.get(event.id)!;
+    for (const [index, round] of (event.rounds ?? []).entries()) {
+      if (!round.results) continue;
+      const rd = meta.rs[index];
+      const rows: LiveResult[] = [];
+      const seen = new Set<number>();
+      for (const result of round.results) {
+        const n = result.personId;
+        const v = result.attempts.map(a => a.result);
+        if (!hasPersonLiveResult(result.best, result.average, v)) continue;
+        if (!Number.isSafeInteger(n) || n <= 0 || !users[n] || seen.has(n)
+          || ![result.best, result.average, ...v].every(Number.isSafeInteger)) {
+          throw new Error('Invalid WCIF result in ' + round.id);
+        }
+        seen.add(n);
+        rows.push({ i: n, c: 0, n, e: rd.e, r: rd.i, f: rd.f,
+          b: result.best, a: result.average, v, sr: '', ar: '' });
+      }
+      scores[`${rd.e}:${rd.i}`] = rows;
+      if (!rows.length) continue;
+      rd.rn = rd.tt = rows.length;
+      rd.s = 2; // WCIF has no round closure flag. Keep accepting corrections.
+    }
+  }
+  return scores;
+}
+
+async function loadFromWca(wcaId: string, onProgress?: ProgressFn, knownResults?: WcaResultRow[] | 'wcif-live'): Promise<CompData> {
   onProgress?.({ step: 'wca.fetch', done: 0, total: 2 });
   const [wcif, results] = await Promise.all([
     wcaFetch(`${WCA_API_BASE}/competitions/${encodeURIComponent(wcaId)}/wcif/public`).then(async res => {
       requireWcaResponse(res, 'WCA WCIF');
       return await res.json() as WcifPublic;
     }),
-    knownResults ?? wcaResults(wcaId),
+    knownResults === 'wcif-live' ? [] : knownResults ?? wcaResults(wcaId),
   ]);
+  if (wcif.id && wcif.id !== wcaId) throw new Error('Unexpected WCIF competition');
   onProgress?.({ step: 'wca.fetch', done: 2, total: 2 });
   onProgress?.({ step: 'wca.transform', done: 0, total: 1 });
 
@@ -836,6 +873,8 @@ async function loadFromWca(wcaId: string, onProgress?: ProgressFn, knownResults?
     for (const p of wcif.persons ?? []) {
       const reg = p.registration;
       if (!reg || reg.status !== 'accepted' || !(reg.eventIds?.length)) continue;
+      // A synthetic roster number must never be matched to a WCIF personId.
+      if (knownResults === 'wcif-live' && (!p.registrantId || p.registrantId <= 0)) continue;
       const n = (typeof p.registrantId === 'number' && p.registrantId > 0)
         ? p.registrantId : numByWcaId.size + 1;
       users[String(n)] = {
@@ -905,7 +944,7 @@ async function loadFromWca(wcaId: string, onProgress?: ProgressFn, knownResults?
   }
 
   // resultsByRound
-  const resultsByRound: Record<string, LiveResult[]> = {};
+  const resultsByRound: CompData['resultsByRound'] = knownResults === 'wcif-live' ? readWcifScores(wcif, users, eventMap) : {};
   for (const r of results) {
     const key = `${r.event_id}:${r.round_type_id}`;
     if (!resultsByRound[key]) resultsByRound[key] = [];
@@ -922,7 +961,7 @@ async function loadFromWca(wcaId: string, onProgress?: ProgressFn, knownResults?
 
   const data: CompData = {
     slug: wcaId,
-    source: 'wca',
+    source: knownResults === 'wcif-live' && hasCompResults({ resultsByRound }) ? 'wca_live' : 'wca',
     compId: 0,
     name: wcif.name,
     type: 'WCA',
@@ -1236,10 +1275,7 @@ async function savedWcaLiveCompetition(wcaId: string): Promise<CompData | undefi
   if (data?.source === 'wca_live' && data.slug === wcaId && !data.partial && data.wcaLiveId) return data;
 }
 
-async function loadFromWcaLive(wcaId: string, onProgress?: ProgressFn, prefetchedInternalId?: string): Promise<CompData> {
-  const internalId = prefetchedInternalId ?? await probeWcaLive(wcaId);
-  if (!internalId) throw new Error('Not on WCA Live');
-
+async function loadFromWcaLive(wcaId: string, onProgress: ProgressFn | undefined, internalId: string): Promise<CompData> {
   onProgress?.({ step: 'meta', done: 0, total: 1 });
   const metaData = await wcaLiveQuery<{ competition: { id: string; wcaId: string; name: string; competitionEvents: WcaLiveCompEvent[] } }>(
     `query Q($id: ID!) {
@@ -1556,15 +1592,23 @@ async function refreshSources(
     return data;
   };
   if (choice === 'wca') return finish(await loadFromWca(id, onProgress, upcoming ? [] : undefined));
-  if (choice === 'wca_live') return finish(await loadFromWcaLive(id, onProgress, prior?.wcaLiveId));
+  const wcifLive = prior?.source === 'wca_live' && !prior.wcaLiveId;
+  if (choice === 'wca_live') {
+    const internalId = wcifLive ? null : prior?.wcaLiveId ?? await probeWcaLive(id);
+    if (internalId) return finish(await loadFromWcaLive(id, onProgress, internalId));
+    const live = await loadFromWca(id, onProgress, 'wcif-live');
+    if (!hasCompResults(live)) throw new Error('Not on WCA Live');
+    return finish(live);
+  }
   if (choice === 'cubing') {
     const meta = prior?.cubingSlug ? await scrapeMeta(prior.cubingSlug) : (await probeSources(id)).cubingMeta;
     if (!meta) throw new Error('No data on cubing');
     return finish(await loadFromCubing(id, onProgress, meta));
   }
 
-  if (prior?.source === 'wca' && hasCompResults(prior)) {
+  if (wcifLive || (prior?.source === 'wca' && hasCompResults(prior))) {
     const results = await wcaResults(id);
+    if (wcifLive && !results.length) return finish(await loadFromWca(id, onProgress, 'wcif-live'));
     if (!results.length) throw new Error('Official results unavailable');
     return finish(await loadFromWca(id, onProgress, results));
   }
@@ -1585,7 +1629,7 @@ async function refreshSources(
     }
     return finish(prior.source === 'cubing'
       ? await loadFromCubing(id, onProgress, await scrapeMeta(prior.cubingSlug!))
-      : await loadFromWcaLive(id, onProgress, prior.wcaLiveId));
+      : await loadFromWcaLive(id, onProgress, knownLive));
   }
   if (upcoming && dates.start) {
     // No result/round probes before the first scheduled round. A Chinese
@@ -1634,7 +1678,7 @@ async function refreshSources(
     if (live) return finish(live);
     throw failure ?? new Error('Not found on cubing.com / WCA Live / WCA');
   }
-  const roster = await loadFromWca(id, onProgress, []);
+  const roster = await loadFromWca(id, onProgress, 'wcif-live');
   if (Object.keys(roster.users).length) return finish(roster);
   if (live && Object.keys(live.users).length) return finish(live);
   await fillMissingRoster(roster, onProgress);
@@ -1704,8 +1748,10 @@ function upgradeSnapshot(data: CompData): Promise<void> {
   return task;
 }
 
-function missingCubingRounds(previous: CompData, data: CompData): boolean {
-  if (previous.source !== 'cubing' || data.source !== 'cubing') return false;
+function missingLiveRounds(previous: CompData, data: CompData): boolean {
+  if (previous.source !== data.source) return false;
+  const wcif = data.source === 'wca_live' && !previous.wcaLiveId && !data.wcaLiveId;
+  if (data.source !== 'cubing' && !wcif) return false;
   const fetched = new Set(data.events.flatMap(e => e.rs
     .filter(r => Array.isArray(data.resultsByRound[`${e.i}:${r.i}`]))
     .map(r => `${e.i}:${r.liveId ?? r.i}`)));
@@ -1733,7 +1779,7 @@ async function loadComp(id: string, choice: SourceChoice = 'auto', onProgress?: 
       ? calendarDates(id, dates) : Promise.resolve(dates);
     refresh = effectiveDates.then(current => refreshSources(id, choice, current, prior, prior ? undefined : onProgress, background || !!prior))
       .then(async data => {
-        if (prior && missingCubingRounds(prior, data)) throw new Error('Missing previously populated cubing.com round');
+        if (prior && missingLiveRounds(prior, data)) throw new Error('Missing previously populated live round');
         if (prior && ((hasCompResults(prior) && !hasCompResults(data))
           || (Object.keys(prior.users).length && !Object.keys(data.users).length))) {
           throw new Error('Empty replacement for a populated snapshot');

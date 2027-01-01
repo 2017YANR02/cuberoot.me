@@ -1195,7 +1195,8 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
     onRoundUpdate: onWcaLiveUpdate,
   });
   const wsStatus = isWcaLive ? wcaLiveStatus : cubingWsStatus;
-  const waitingForResults = inProgress && (!hasResults || (isWcaLive && (wsStatus === 'closed' || !wcaRound || wcaRound.s === 1)));
+  // Website WCIF rounds have no GraphQL liveId. Keep polling the competition after the first score.
+  const waitingForResults = inProgress && (!hasResults || (isWcaLive && (wsStatus === 'closed' || !wcaRound?.liveId || wcaRound.s === 1)));
   useCompetitionRecheck(data, hasResults,
     fullLoaded && !blocked && wsStatus !== 'blocked' && !refreshing && (!!data?.stale || waitingForResults),
     acceptSnapshot, () => setBlocked(true), {
@@ -1465,8 +1466,9 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
   }, [scheduleEventIds, schedEventParam]);
   const schedSelectedSet = useMemo(() => new Set(schedEventIds), [schedEventIds]);
 
+  const wcaUrl = `https://www.worldcubeassociation.org/competitions/${encodeURIComponent(slug)}`;
   const wcaLink = slug && (
-    <a href={`https://www.worldcubeassociation.org/competitions/${encodeURIComponent(slug)}`} target="_blank" rel="noopener noreferrer" className="comp-title-icon" title="WCA">
+    <a href={wcaUrl} target="_blank" rel="noopener noreferrer" className="comp-title-icon" title="WCA">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/icons/upstream/wca.svg" alt="" /> WCA
     </a>
@@ -1694,11 +1696,12 @@ function Competition({ rawSlug, pathname, resultPath, onResultPathChange }: {
               // compFlagIso2 还没数据,会丢旗 + 丢 cubing.com 图标,故用 compInfo 兜底。
               const iso2 = compIso2;
               const cubingSlug = data.cubingSlug || nameToCubingSlug(data.name) || wcaIdToCubingSlug(data.slug);
-              // WCA Live 链接用内部数字 id(不含比赛名):有比赛 id 时深链到当前选中的轮次
-              // (/competitions/<compLiveId>/rounds/<roundLiveId>),否则回退首页。
+              // 官网直播按 WCIF 轮次编号，旧版直播按内部数字 ID。
+              const wcifRound = currentRound
+                ? `/rounds/${currentRound.ev.i}-r${roundTypeIdToNum(data, currentRound.ev.i, currentRound.rd.i)}` : '';
               const wcaLiveUrl = data.wcaLiveId
                 ? `https://live.worldcubeassociation.org/competitions/${data.wcaLiveId}${currentRound?.rd.liveId ? `/rounds/${currentRound.rd.liveId}` : ''}`
-                : 'https://live.worldcubeassociation.org/';
+                : isWcaLive ? `${wcaUrl}/live${wcifRound}` : 'https://live.worldcubeassociation.org/';
               // 未开始的比赛 WCA Live 上没有页面(404),已知 start_date 且晚于今天才隐藏。
               const notStartedYet = timing.beforeVenueDay && !hasResults;
               const cubingUrl = `https://cubing.com/competition/${cubingSlug}${notStartedYet ? '' : '/live'}`;
