@@ -70,6 +70,37 @@ function review(r: Rig, success: boolean) {
 
 export function desktopAction(id: string, r: Rig) {
   if (id.startsWith('recon-')) return review(r,id === 'recon-success');
+  if (id === 'review-stride' || id === 'review-brake') return (t: number) => {
+    // One stride, or a single stop with the front paws planted on the line.
+    r.actor.rotation.y -= .48;
+    r.body.rotation.y = .19;
+    r.lookX = -.9;
+    r.lids = 0;
+    if (id === 'review-stride') {
+      gallop(r, t, 1);
+      const lift = Math.sin(TAU * t) ** 2;
+      r.actor.position.y += .055 * lift;
+      r.body.position.y -= .03 * (1 - lift);
+      r.tail.rotation.z -= .14 * lift;
+      r.body.rotation.z = .085 * Math.sin(TAU * t);
+      r.open = .25 + .32 * lift;
+      return;
+    }
+    // The tail overshoots the stop. Look back at the viewer, then hold.
+    const dip = pulse(0, .16, .42, t);
+    const glance = ease(.33, .79, t);
+    r.body.scale.y = 1 - .105 * dip - .08 * glance;
+    r.body.position.y = .94 - .16 * dip - .12 * glance;
+    r.body.rotation.x = .055 * dip - .045 * glance;
+    r.body.rotation.y += .44 * glance;
+    r.body.rotation.z = -.13 * pulse(.39, .67, 1, t) - .055 * glance;
+    r.left.position.z += .12;
+    r.right.position.z += .12;
+    r.tail.rotation.z = .76 * dip - .42 * pulse(.18, .4, .65, t) + .13 * pulse(.45, .67, .9, t);
+    r.lids = pulse(.02, .16, .29, t);
+    r.lookX += 1.5 * ease(.21, .49, t);
+    r.blush = glance;
+  };
   if (id === 'run') return (t: number) => {
     gallop(r, 4*t, 1);
     r.actor.rotation.y -= .56;

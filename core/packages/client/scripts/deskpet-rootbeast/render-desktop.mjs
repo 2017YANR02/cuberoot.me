@@ -34,6 +34,25 @@ try {
     const png = await page.evaluate(([name, time])=>window.draw(name, time),[id,t]);
     return sharp(Buffer.from(png,'base64'));
   }
+  if (!ids.length || ids.includes('motion') || ids.includes('motion/review-stride')) {
+    // Static strip for VideoFrameProgressRing. 0–11 cycle, 12–24 settle, 24 is rest.
+    const side = 144;
+    const frames = [];
+    for (let i=0; i<=24; i++) {
+      const image = i < 12 ? await frame('motion/review-stride', i/12)
+        : await frame('motion/review-brake', (i-12)/12);
+      const rgba = await image.resize(side).ensureAlpha().raw().toBuffer();
+      // A clipped tail can bleed into the previous pose when the strip is scaled.
+      for (let x=3; x<side*4; x+=4) {
+        if (rgba[x] > 16 || rgba[rgba.length-side*4+x] > 16) throw new Error('Cropped review pose '+i);
+      }
+      frames.push(rgba);
+    }
+    const result = await sharp(Buffer.concat(frames), {
+      raw:{width:side,height:side*frames.length,channels:4},
+    }).webp({quality:92,alphaQuality:96}).toFile(output+'motion/review-stride.webp');
+    console.log('motion/review-stride',result.size);
+  }
   if (!ids.length || ids.includes('cover')) {
     for (const name of ['cover','cover-small']) {
       const image = await frame(name,0);
