@@ -5,7 +5,7 @@ import { TIMER_TRAINING_COPY } from '@cuberoot/shared/timer/training-settings';
 import { TIMER_RESULTS_TABS_COPY, toggleTimerResultsPanel } from '@cuberoot/shared/timer/history';
 import { timerSoloStatRailSessionLabel } from '@cuberoot/shared/timer/persistence';
 import { TIMER_SOLO_STAT_RAIL_KEYS, timerSoloStatRailRows } from '@cuberoot/shared/timer/solo-layout';
-import { Bluetooth, ChartColumn, Mic } from 'lucide-react';
+import { Bluetooth, Mic } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { CompactSelect } from './CompactSelect';
 import './compact-select.css';
@@ -159,7 +159,7 @@ export interface TimerStatRailProps {
     ao12: string;
   };
   trainingSummaries?: TimerStatRailProps['summary'][];
-  panelActions?: { openTimes(): void; openStats?(): void; statsOpen?: boolean; close(): void };
+  panelActions?: { openTimes(): void; statsOpen?: boolean; close(): void };
 }
 
 const STAT_RAIL_COPY = {
@@ -188,7 +188,7 @@ export function TimerStatRail({
       data-no-timer
       disabled={disabled}
       onClick={panelActions && (() => toggleTimerResultsPanel(!!timesOpen, panelActions.openTimes, panelActions.close))}
-      title={panelActions?.openStats ? TIMER_RESULTS_TABS_COPY.times[language] : copy.title}
+      title={panelActions?.statsOpen !== undefined ? TIMER_RESULTS_TABS_COPY.times[language] : copy.title}
       type="button"
     >
       {trimmedSession && <span className="shell-stat-session">{trimmedSession}</span>}
@@ -210,19 +210,8 @@ export function TimerStatRail({
       ))}
     </button>
   );
-  if (!panelActions?.openStats) return rail;
-  const label = TIMER_RESULTS_TABS_COPY.stats[language];
-  return (
-    <div className="timer-results-entry" data-no-timer>
-      {rail}
-      <button type="button" className="timer-results-stats"
-        disabled={disabled} aria-label={label} aria-expanded={!!panelActions.statsOpen}
-        onClick={panelActions.statsOpen ? panelActions.close : panelActions.openStats}>
-        <ChartColumn size={16} aria-hidden />
-        <span className="timer-results-entry-label">{label}</span>
-      </button>
-    </div>
-  );
+  if (panelActions?.statsOpen === undefined) return rail;
+  return <div className="timer-results-entry" data-no-timer>{rail}</div>;
 }
 
 export interface TimerDeviceActionsProps {

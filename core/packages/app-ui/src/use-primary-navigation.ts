@@ -164,7 +164,7 @@ export function useTimerNavigationAvoidance(nav: RefObject<HTMLElement | null>, 
 
     const gap = 8;
     // The statistics shortcut beside the results rail has its own hit target.
-    const obstaclesSelector = '.shell-stat-rail, .timer-results-entry > button, .shell-device-center, .timer-stage-rankings, .timer-stage-preview';
+    const obstaclesSelector = '.shell-stat-rail, .shell-device-center, .timer-stage-rankings, .timer-stage-preview';
     const update = () => {
       const { top, bottom, width } = capsule.getBoundingClientRect();
       const frame = shell.getBoundingClientRect();

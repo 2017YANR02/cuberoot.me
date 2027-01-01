@@ -7180,12 +7180,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                   ariaExpanded={showHistoryPanel}
                   panelActions={{
                     statsOpen: showHistoryPanel && historyTab === 'stats',
-                    openStats: () => {
-                      historyWorkspaceRef.current?.dismiss();
-                      setHistoryTab('stats');
-                      if (foldPaneVisible) selectFoldSolver(false, 'history');
-                      else setView('history');
-                    },
                     openTimes: () => {
                       setHistoryTab('history');
                       if (foldPaneVisible) selectFoldSolver(false, 'history');

@@ -161,7 +161,7 @@ for (const [host, url] of [['Android', process.env.TIMER_APP_URL], ['Harmony', p
         if (axis === 'cover') {
           await page.locator('.app-shell:not([data-side-navigation])').waitFor();
           expect((await toolbar.boundingBox())!.x).toBe(0);
-          const stats = page.locator('.timer-results-entry > button:last-child');
+          const stats = page.locator('.timer-results-entry > .shell-stat-rail');
           await stats.waitFor();
           await expect.poll(async () => {
             const button = (await stats.boundingBox())!;

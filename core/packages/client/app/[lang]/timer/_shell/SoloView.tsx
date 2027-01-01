@@ -3919,7 +3919,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
             sessionName={trainingOrg && trainingAssignment ? tr({ zh: '本机成绩', en: 'On device' }) : undefined}
             summary={stats}
             trainingSummaries={trainingStatistics}
-            panelActions={{ openTimes: () => setPanelTab('times'), openStats: () => openResultsTab('stats'),
+            panelActions={{ openTimes: () => setPanelTab('times'),
               statsOpen: panelTab === 'stats', close: closeResultsPanel }}
           />,
         }}
