@@ -452,8 +452,15 @@ it('pairs legacy business licenses by the evidence in their notes and image name
   expect(host.querySelector('.vault-editor input, .vault-editor textarea')).toBeNull();
   expect([...host.querySelectorAll('.vault-image-name')].map(el => el.textContent)).toEqual([firstImage.name, secondImage.name]);
   expect(host.querySelectorAll('.vault-information-group.af-glass-surface[data-site-surface="panel"]')).toHaveLength(2);
-  const readOnlyNotes = [...host.querySelectorAll('.vault-information-group button.vault-notes [id$="-copy-text"]')];
-  expect(readOnlyNotes.map((note) => note.textContent)).toEqual([firstNotes, secondNotes]);
+  const savedGroups = host.querySelectorAll('.vault-information-group');
+  expect(savedGroups).toHaveLength(2);
+  for (const [index, notes] of [firstNotes, secondNotes].entries()) {
+    const group = savedGroups[index];
+    const lines = group.querySelectorAll('button.vault-notes [id$="-copy-text"]');
+    expect([...lines].map(line => line.textContent)).toEqual(notes.split('\n'));
+    await act(async () => group.querySelector<HTMLButtonElement>('.vault-copy-all')!.click());
+    expect(writeClipboardText).toHaveBeenLastCalledWith(notes);
+  }
 });
 
 it('adds and removes accounts without changing the other accounts or the platform item', async () => {

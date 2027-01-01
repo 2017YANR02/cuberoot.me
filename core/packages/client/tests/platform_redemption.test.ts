@@ -17,7 +17,7 @@ it('keeps one visible redemption title and an accessible required code field', a
       params: {}, busy: null, runAction: vi.fn(),
     })));
     await act(async () => { await vi.dynamicImportSettled(); });
-    expect(host.querySelector('h2')?.textContent).toBe('兑换课程码');
+    expect([...host.querySelectorAll('h2:not(.sr-only)')].map(title => title.textContent)).toEqual(['兑换课程或会员']);
     expect(host.querySelector('label > span')?.className).toBe('sr-only');
     expect(host.querySelector('label > span')?.textContent).toBe('兑换码');
     const input = host.querySelector('input')!;
