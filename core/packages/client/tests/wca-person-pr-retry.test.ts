@@ -47,6 +47,8 @@ vi.mock('@/i18n/tr', () => ({
 
 import PersonPRTable from '@/components/persons/sections/PersonPRTable';
 
+const rankingControls = { onInclCancelledChange: vi.fn(), onModeChange: vi.fn() };
+
 const PROFILE: WcaPersonProfile = {
   person: {
     id: '2017TEST01',
@@ -106,6 +108,7 @@ describe('PersonPRTable historical ranks error guard', () => {
           results: [],
           isZh: false,
           inclCancelled: false,
+          ...rankingControls,
           mode: 'historical',
         }));
       });
@@ -149,7 +152,7 @@ it('shows unofficial Mo3 only for the event with three completed attempts', asyn
   });
   const average = (id: string) => host.querySelector(`[data-event="${id}"]`)?.closest('tr')?.querySelectorAll('.wp-cell-result')[1].textContent;
   const render = async (legacy: number[]) => act(async () => {
-    root.render(createElement(PersonPRTable, { profile, mode: 'current', inclCancelled: true, isZh: false,
+    root.render(createElement(PersonPRTable, { profile, ...rankingControls, mode: 'pr', inclCancelled: true, isZh: false,
       results: [round('333mbf', 890300000), round('333mbo', 970100000, legacy)] }));
   });
   try {
@@ -173,7 +176,7 @@ it('stops both subset requests and the progress clock on timeout, then recovers 
   mocks.fetchPlayerBest.mockResolvedValue({ best: { single: { combos: [['333', '222']] } } });
   mocks.fetchPersonSubset.mockImplementation(() => new Promise(() => {}));
   try {
-    await act(async () => root.render(createElement(PersonPRTable, { profile: PROFILE, mode: 'current', inclCancelled: false, isZh: false, results: [] })));
+    await act(async () => root.render(createElement(PersonPRTable, { profile: PROFILE, ...rankingControls, mode: 'pr', inclCancelled: false, isZh: false, results: [] })));
     await act(async () => vi.advanceTimersByTimeAsync(20449).then(() => {}));
     expect(host.querySelector('.wp-sor-custom-progress')).toBeTruthy();
     await act(async () => vi.advanceTimersByTimeAsync(1).then(() => {}));
@@ -199,7 +202,7 @@ it.each(['HTTP 500', 'offline'])('retries the same selection after a subset requ
   mocks.fetchPersonSubset.mockRejectedValueOnce(new Error(message))
     .mockResolvedValue({ sowr: { total: 123, rank: 456 } });
   try {
-    await act(async () => root.render(createElement(PersonPRTable, { profile: PROFILE, mode: 'current', inclCancelled: false, isZh: false, results: [] })));
+    await act(async () => root.render(createElement(PersonPRTable, { profile: PROFILE, ...rankingControls, mode: 'pr', inclCancelled: false, isZh: false, results: [] })));
     await act(async () => { await vi.advanceTimersByTimeAsync(450); });
     expect(host.querySelector('[role=alert]')?.textContent).toContain('Failed to load custom ranking');
     expect(host.querySelector('.wp-sor-custom-progress')).toBeNull();
