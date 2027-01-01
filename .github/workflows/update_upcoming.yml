@@ -75,6 +75,7 @@ jobs:
         env:
           WCA_API_BASE: https://api.cuberoot.me/v1/wca-proxy/api/v0
           WCA_PROXY_SECRET: ${{ secrets.WCA_PROXY_SECRET }}
+          CUBEROOT_AUTOMATION_KEYS: ${{ secrets.WCA_UPCOMING_AUTOMATION_KEYS }}
           CATALOG_ONLY: ${{ inputs.catalog_only }}
         run: |
           if [ "$CATALOG_ONLY" = "true" ]; then

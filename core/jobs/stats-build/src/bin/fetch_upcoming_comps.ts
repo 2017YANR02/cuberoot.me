@@ -19,6 +19,7 @@
 //   npx tsx src/bin/fetch_upcoming_comps.ts --incremental [--output-dir /tmp/upcoming] [--cold-limit 100]
 //   npx tsx src/bin/fetch_upcoming_comps.ts --catalog-only [--output /tmp/all_upcoming_comps.json]
 
+import { fetchCompetitionSource } from '../competition-source.js';
 import {
   existsSync,
   mkdirSync,
@@ -105,7 +106,6 @@ async function fetchCompInfo(id: string): Promise<Record<string, unknown> | unde
 // 默认直连 WCA;CI 上被 WCA 403(GH runner IP 段),改经服务器代理:
 // WCA_API_BASE=https://api.cuberoot.me/v1/wca-proxy/api/v0 + WCA_PROXY_SECRET(密钥头)。
 const WCA_API_BASE = process.env.WCA_API_BASE || 'https://www.worldcubeassociation.org/api/v0';
-const WCA_PROXY_SECRET = process.env.WCA_PROXY_SECRET;
 // NOTE: cubing.com（粗饼网）管理中国内地比赛报名，WCA API 不返回这些比赛
 const MAX_RETRIES = 3;
 // NOTE: 429 限流独立于失败重试——遵守 Retry-After 多等几次，别因限流就丢掉一场比赛
@@ -164,7 +164,6 @@ const SHORT_TO_EVENT_ID: Record<string, string> = {};
 for (const [eid, short] of EVENT_DISPLAY_ORDER) {
   SHORT_TO_EVENT_ID[short] = eid;
 }
-const USER_AGENT = 'WCA-Stats-Bot/1.0 (cuberoot.me)';
 // ==================================================
 
 // 选手数据类型: { wca_id: { name, events: { event_id: { ranking, wr, current_wr } } } }
@@ -403,8 +402,7 @@ function buildEventTags(cuberInfo: CuberInfo): EventTag[] {
 
 // NOTE: 最近一次 fetchWithRetry 终止失败的具体原因(403/429限流耗尽/HTTP错误/网络异常)。
 // 每次调用开头重置,调用方在紧跟着的一次失败判断后立即读取才准确(不要跨异步操作缓存读取)。
-// 用于关键调用点(如 buildAllUpcomingComps 首页失败)拼出准确的失败通知——429 限流耗尽和
-// 403 被拒是完全不同的故障(前者通常几分钟到几小时自愈,后者才真指向 IP 被封),不能笼统混报。
+// 403 可能来自本站入口、代理或上游，仅凭状态码无法判断是否封禁。
 let lastFetchFailureReason: string | null = null;
 
 /**
@@ -428,17 +426,9 @@ async function fetchWithRetry(url: string, raw = false, timeoutMs = 10_000, opti
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     let text: string;
     try {
-      const headers: Record<string, string> = {
-        ...options.headers,
-        'User-Agent': new URL(url).origin === 'https://api.cuberoot.me' ? 'CubeRoot/1.0 (wca-upcoming)' : USER_AGENT,
-      };
-      // 仅对经代理的 WCA 请求带密钥头;cubing.com 等其它 host 直连,不泄露 secret。
-      if (WCA_PROXY_SECRET && url.startsWith(WCA_API_BASE)) headers['X-Proxy-Secret'] = WCA_PROXY_SECRET;
-      const resp = await fetch(url, {
-        headers,
-        signal: ctrl.signal,
-      });
-
+      const target = new URL(url);
+      const isSiteApi = target.origin === 'https://api.cuberoot.me';
+      const resp = await fetchCompetitionSource('wca-upcoming', url, ctrl.signal, options.headers);
       if (options.response) Object.assign(options.response, {
         status: resp.status,
         etag: resp.headers.get('etag') ?? undefined,
@@ -449,12 +439,17 @@ async function fetchWithRetry(url: string, raw = false, timeoutMs = 10_000, opti
       // urllib 对非 2xx 抛 HTTPError；fetch 不抛，手动按 status 分支（在读 body 前）。
       if (!resp.ok) {
         clearTimeout(timer);
-        if (resp.status === 404 || resp.status === 403) {
-          // NOTE: 404 = 无 WCA 账号；403 = 端点需要认证，重试无意义
-          lastFetchFailureReason =
-            resp.status === 403
-              ? 'HTTP 403(请求被拒绝——可能是出口 IP 被 WCA/Cloudflare 封锁，也可能是该端点本就需要登录)'
-              : 'HTTP 404(资源不存在)';
+        if (resp.status === 403) {
+          const crawl = isSiteApi && resp.headers.get('X-CubeRoot-Crawl');
+          lastFetchFailureReason = crawl
+            ? `HTTP 403(本站入口拦截，crawl=${crawl}，请检查任务标识和入口日志)`
+            : isSiteApi
+              ? 'HTTP 403(请核对 WCA 代理鉴权和上游响应)'
+              : `HTTP 403(${target.hostname} 拒绝请求)`;
+          return {};
+        }
+        if (resp.status === 404) {
+          lastFetchFailureReason = 'HTTP 404(资源不存在)';
           return {};
         }
         if (resp.status === 429) {

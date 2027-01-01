@@ -51,6 +51,8 @@ jobs:
       - name: Fetch recon data from API
         working-directory: core
         run: pnpm --filter @cuberoot/stats-build backup:recon
+        env:
+          CUBEROOT_AUTOMATION_KEYS: ${{ secrets.RECON_BACKUP_AUTOMATION_KEYS }}
 
       # NOTE: 从 WCA 公开 API 预构建同轮次成绩数据（只含有复盘的选手）
       - name: Build WCA attempts data
