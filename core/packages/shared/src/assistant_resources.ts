@@ -136,6 +136,7 @@ export const assistantResources: readonly AssistantResource[] = [
   entry("/v1/wca/rank-for", "public", "wca", "read", "centis country event exclude_comp type", "某成绩在当下的名次", "Live rank for a result"),
   entry("/v1/wca/recent-records", "public", "wca/records", "read", "", "近期纪录(WCA Live 轮询)", "Recent records (WCA Live poll)"),
   entry("/v1/wca/regulations", "public", "regulation", "read", "chapter clause limit q", "WCA 规则英中双语条款按编号、章节与关键词检索", "Search aligned English and Chinese WCA Regulation clauses by ID, chapter or text"),
+  entry("/v1/wca/result-watch/media", "public", "wca/results", "media", "", "公开成绩复盘与已审核视频", "Public result reconstructions and approved videos"),
   entry("/v1/wca/result-watch/changes", "public", "wca/result-watch", "read", "compId limit status wcaId", "已记录的成绩变更", "Recorded result changes"),
   entry("/v1/wca/result-watch/status", "public", "wca/result-watch", "read", "", "往期成绩监控状态", "Result-watch status"),
   entry("/v1/wca/success-rate", "public", "wca/success-rate", "read", "country event minAttempted page size", "成功率统计", "Success rate"),

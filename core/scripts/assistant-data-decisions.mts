@@ -77,6 +77,7 @@ export const decisions = {
     'admin /v1/remote-access/host/keys',
   ],
   asset: [
+    'public /v1/wca/result-watch/media',
     'public /v1/timing-reports/image/:id/:slot',
     'login /v1/timing-reviews/files/:file/:part',
     'login /v1/timing-photos/media/:grant/:file/:part',
