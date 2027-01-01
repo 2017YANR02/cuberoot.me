@@ -77,7 +77,7 @@ for (const key of ['IDENTITY_NAME', 'PUBLISHER', 'PUBLISHER_DISPLAY_NAME', 'VERS
 const online: Array<{ url: string; status: number; checkedAt: string }> = [];
 if (process.argv.includes('--online')) {
   const fetchPublic = async (url: string) => {
-    const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    const response = await fetch(url, { headers: { 'User-Agent': 'CubeRoot/1.0 (store-check)' }, signal: AbortSignal.timeout(20_000) });
     assert.ok(response.ok, `${url}: HTTP ${response.status}`);
     online.push({ url, status: response.status, checkedAt: new Date().toISOString() });
     return response;

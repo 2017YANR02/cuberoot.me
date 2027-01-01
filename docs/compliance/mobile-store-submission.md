@@ -1,5 +1,7 @@
 # CubeRoot 移动端商店提交资料
 
+> 2026-12-31 iOS 视频复盘诊断（本地源码，未发布）。复盘失败、取消或进程中断时，正式包通过已有诊断接口自动上报，范围和保留期限见[隐私政策](../../core/packages/shared/src/privacy.ts)。上架前同步在线政策，核对 App Store Connect 的诊断数据披露和最终包隐私报告。没有接入第三方崩溃 SDK。管理员可在 `/admin/disk?tab=boot` 筛选 iOS 视频复盘，或用 `GET /v1/app/boot-diagnostics?code=TMR-RUNTIME-VREVIEW&limit=100` 查询。中断仅证明任务未完成，需结合苹果崩溃报告判断原因。
+
 > 2026-12-22 登录增量（本地源码）。iOS 引入 Google Sign-In，iOS 和 Android 可选微信及抖音 SDK，鸿蒙引入微信 SDK，Mac App Store 版增加 Apple 登录权限。见[配置和验收清单](../product/apps/installed-login.md)。按最终构建核对第三方 SDK、隐私清单、应用信息及各渠道数据披露，特别是 iOS 同时链接的两款可选 SDK、微信剪贴板提示和 Android 合并清单。未进行签名包授权验收。
 
 > 支付渠道增量（2026-10-13，源码）：Android `play` 保留 Google Play Billing；官网 `direct` 包复用网站支付宝／微信 H5 单次购买。原生读取包内渠道配置，direct 不注册或同步 Billing（当前依赖仍打包），通过系统浏览器经商户域名收银中转页支付，回到 App 后查服务端订单；不传递账号登录凭据，不把回跳当成支付成功。订单、金额、支付方交易记录与必要网络信息的数据流已补入网站隐私政策。既有 Play 订阅须在 Play 管理，换包不取消。此增量不代表 direct 已签名、发布或完成真机支付；证据和阻塞仅在路线图记账。

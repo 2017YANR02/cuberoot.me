@@ -360,6 +360,15 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
     "tag": "p",
     "children": [
       {
+        "zh": "在 iPhone 或 iPad 上开始视频复盘后，App 会在本机记录处理进度。成功后删除记录。如果复盘失败、取消或意外中断，App 会自动向 CubeRoot 发送诊断信息，用于排查故障。信息包括本次任务的随机编号、开始时间、设备型号、系统和 App 版本、视频来源类型、时长、帧率、画面尺寸、是否提供打乱、模型推理方式、处理阶段、耗时、统计计数和错误代码。诊断不包含视频、文件名、打乱内容、还原步骤或账号信息。中断记录在下次启动时补报，离线时稍后重试。本机保留最近 32 条待发送记录，超过 7 天的记录会在清理时删除。服务器保留诊断记录 90 天。",
+        "en": "When you start a video review on an iPhone or iPad, the app saves progress on your device and deletes the record on success. If the review fails, is cancelled or is interrupted, the app automatically sends diagnostics to CubeRoot for troubleshooting. These include a random ID for that attempt, start time, device model, system and app versions, video source type, duration, frame rate, dimensions, whether a scramble was supplied, inference backend, processing stage, elapsed time, counters and error codes. Reports exclude video, file names, scramble text, moves and account information. The app reports interruptions at the next launch and retries offline reports later. It keeps up to 32 pending reports on your device and removes reports older than 7 days during cleanup. The server retains reports for 90 days."
+      }
+    ]
+  },
+  {
+    "tag": "p",
+    "children": [
+      {
         "zh": "Android App 的 Stackmat 音频计时功能在你主动连接时申请麦克风权限。该功能的输入音频用于在本机解码计时器信号，不上传音频；断开音频计时器时停止采集并释放音频输入。拒绝麦克风权限不影响触摸普通计时和本地历史记录。",
         "en": "The Android app requests microphone permission for Stackmat audio timing when you choose to connect an audio timer. Audio captured by this feature is decoded on your device to read timer signals and is not uploaded. Disconnecting the audio timer stops capture and releases the audio input. Denying microphone permission does not affect ordinary touch timing or local solve history."
       }
