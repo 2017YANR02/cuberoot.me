@@ -208,3 +208,29 @@ it('keeps the global results gate independent when site-wide protection exempts 
   expect((await app.request('/v1/cubing-live/Test', { headers: cn }, peer)).status).toBe(200);
   expect((await app.request(check, { headers: cn }, peer)).status).toBe(204);
 });
+
+it('accepts only single-use, scoped read proofs from local nginx and never as competition credentials', async () => {
+  const { verifyAutomation } = await import('../src/utils/automation');
+  const { automationHeaders, AUTOMATION_HEADER } = await import('@cuberoot/shared/site-automation');
+  vi.stubEnv('CUBEROOT_AUTOMATION_KEYS', JSON.stringify({ 'recon-to-timer': '24'.repeat(32) }));
+  const target = 'https://api.cuberoot.me/v1/recon/52?lang=zh';
+  const signed = automationHeaders('recon-to-timer', target);
+  const verifier = new Hono().get('/_internal/verify-automation', verifyAutomation);
+  const check = (change: Record<string, string>, peer = '127.0.0.1') =>
+    verifier.request('/_internal/verify-automation', { headers: {
+      Host: 'localhost', 'X-Read-Method': 'GET', 'X-Read-Url': target, ...signed, ...change,
+    } }, env(peer));
+  expect((await check({}, '192.0.2.10')).status).toBe(403);
+  for (const change of [{ 'X-Read-Method': 'HEAD' }, { 'X-Read-Url': target + '2' },
+    { 'User-Agent': 'CubeRoot/1.0' }, { Host: 'api.cuberoot.me' }]) {
+    expect((await check(change)).status).toBe(403);
+  }
+  expect((await check({})).status).toBe(204);
+  expect((await check({})).status).toBe(403);
+  vi.stubEnv('COMPETITION_ACCESS_SECRET', secret);
+  vi.stubEnv('COMPETITION_ACCESS_ENFORCE', '1');
+  const response = await app.request('/v1/cubing-live/Example', { headers: {
+    [COMPETITION_SERVICE_HEADER]: signed[AUTOMATION_HEADER],
+  } }, env('192.0.2.10'));
+  expect(response.status).toBe(403);
+});

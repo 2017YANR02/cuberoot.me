@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import { contestsRoutes } from './routes/contests.js';
 import { RateLimitError } from './utils/rate_limit.js';
 import { bodyLimit } from 'hono/body-limit';
+import { verifyAutomation } from './utils/automation.js';
 import { checkCompetitionAccess, requireCompetitionAccess, verifyWalkSample } from './utils/competition_access.js';
 import { issueCompetitionCaptcha, submitCompetitionCaptcha, VERIFICATION_BODY_LIMIT } from './utils/competition_captcha.js';
 import { startRecordPushSweep } from './utils/record_push.js';
@@ -185,6 +186,7 @@ const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
 // *.vercel.app 用 function 形式兜底,Vercel preview 每 PR 一个新 URL 全开。
 app.use('*', apiCors);
 app.get('/_internal/verify-walk', verifyWalkSample);
+app.get('/_internal/verify-automation', verifyAutomation);
 app.get('/v1/competition-access/check', checkCompetitionAccess);
 app.get('/v1/competition-access/challenge', issueCompetitionCaptcha);
 app.post('/v1/competition-access/verify', bodyLimit({ maxSize: VERIFICATION_BODY_LIMIT }), submitCompetitionCaptcha);

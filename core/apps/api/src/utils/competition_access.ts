@@ -25,7 +25,7 @@ function resultProtection(resultRequest: boolean): 'site' | 'competition' | 'ope
   } catch { return 'unavailable'; }
 }
 
-function fromLocalNginx(c: Context) {
+export function fromLocalNginx(c: Context) {
   try {
     const address = getConnInfo(c).remote.address;
     return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
@@ -112,7 +112,7 @@ export async function verifyWalkSample(c: Context) {
   const sample = c.req.header(WALK_SAMPLE_HEADER) ?? '';
   const proof = c.req.header(COMPETITION_SERVICE_HEADER) ?? '';
   const secret = process.env.COMPETITION_ACCESS_SECRET ?? '';
-  const match = /^(Windows|Linux|Macintosh)\|\d{1,4}\|([a-fA-F0-9.:]{2,45})\|(person|comp|recon|alg):[\w/-]{1,120}$/.exec(sample);
+  const match = /^(Windows|Linux|Macintosh|Automation)\|\d{1,4}\|([a-fA-F0-9.:]{2,45})\|(person|comp|recon|alg):[\w/-]{1,120}$/.exec(sample);
   if (!fromLocalNginx(c) || !match || !isIP(match[2]) || secret.length < 32 ||
       !await verifyCompetitionProof(secret, proof, 'service', walkSampleContext(sample))) {
     return c.body(null, 403);
