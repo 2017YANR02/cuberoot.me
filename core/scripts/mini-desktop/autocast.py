@@ -17,7 +17,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from relay import WINDOWS_SSH, windows_bridge
+from relay import BOOK_SSH, WINDOWS_SSH, ClipboardImages, receive, stop_bridge, windows_bridge
 
 APP = Path(__file__).resolve().parents[2]
 HOME = Path.home() / 'Library/Application Support/CubeRoot Mini/Studio'
@@ -136,10 +136,7 @@ with (root / 'project.lock').open('r+') as lock:
 def cast(state):
     if state != 'wired':
         return session()
-    command = ['/usr/bin/ssh', '-T', '-oBatchMode=yes', '-oStrictHostKeyChecking=yes',
-               '-oConnectTimeout=4', '-oServerAliveInterval=2', '-oServerAliveCountMax=2',
-               '-oControlPath=none', '-oClearAllForwardings=yes', 'cuberoot-macbook-cable',
-               '/usr/bin/python3 -I -u -c ' + shlex.quote(RESERVE)]
+    command = BOOK_SSH + ['/usr/bin/python3 -I -u -c ' + shlex.quote(RESERVE)]
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, bufsize=0) as lease:
         try:
@@ -161,21 +158,6 @@ def send(channel, start=False, receiver_input=False):
     payload = json.dumps(dict(action='ping', x=0, y=0, button=0, clicks=1, dx=0, dy=0,
                               key=0, flags=0, repeated=False, startWindows=start, receiverInput=receiver_input)).encode()
     channel.sendall(struct.pack('!I', len(payload)) + payload)
-
-
-def receive(channel):
-    def read(n):
-        data = bytearray()
-        while len(data) < n:
-            block = channel.recv(n - len(data))
-            if not block:
-                raise EOFError()
-            data.extend(block)
-        return data
-    size, = struct.unpack('!I', read(4))
-    if not 0 < size <= 128:
-        raise ValueError()
-    return read(size).decode('ascii')
 
 
 def session(check=False, lease=None):
@@ -211,16 +193,6 @@ def session(check=False, lease=None):
                     return maintain(channel, bridge, expected, lease)
                 finally:
                     stop_bridge(bridge)
-
-
-def stop_bridge(bridge):
-    if bridge.poll() is None:
-        bridge.terminate()
-        try:
-            bridge.wait(1)
-        except subprocess.TimeoutExpired:
-            bridge.kill()
-            bridge.wait()
 
 
 def project(extend):
@@ -259,37 +231,6 @@ def windows_view(command):
 
 
 restore_local = False
-
-
-class ClipboardImages:
-    """Keep the Pro's independent PNG channel tied to the Studio pointer."""
-    def __init__(self):
-        self.processes = []
-        self.enabled = False
-        self.retry = 0
-
-    def close(self):
-        while self.processes:
-            stop_bridge(self.processes.pop())
-
-    def poll(self, now):
-        if not self.enabled:
-            self.close()
-            self.retry = 0
-            return
-        if now < self.retry or (self.processes and all(p.poll() is None for p in self.processes)):
-            return
-        self.retry = now + 4
-        self.close()
-        try:
-            link = subprocess.Popen(WINDOWS_SSH + [r'%LOCALAPPDATA%\CubeRootCross\CubeRootCross.exe images'],
-                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-            self.processes.append(link)
-            with link.stdin, link.stdout:
-                self.processes.append(subprocess.Popen([APP / 'Contents/Helpers/ImageClipboard'],
-                                                       stdin=link.stdout, stdout=link.stdin))
-        except OSError:
-            self.close()
 
 
 def maintain(channel, bridge, expected, lease):

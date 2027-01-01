@@ -99,24 +99,38 @@ def pointerReader(p,events):
         events.put((p,line.strip()))
     events.put((p,b'end'))
 
+class WindowsImages:
+    """One independent SSH pipe. Never queue PNG data behind pointer or video."""
+    def __init__(self,option):
+        self.option=option
+        self.link=self.helper=None
+        self.retry=0
+    def close(self):
+        stop(self.helper)
+        stop(self.link)
+        self.link=self.helper=None
+    def poll(self,now):
+        if now<self.retry or (self.helper and self.helper.poll() is None and self.link.poll() is None):return
+        self.close()
+        self.retry=now+4
+        try:
+            self.link=connect('images')
+            with self.link.stdout,self.link.stdin:
+                self.helper=sp.Popen([home/'ImageClipboard',self.option],stdin=self.link.stdout,stdout=self.link.stdin)
+        except OSError:self.close()
+
 def independent(link,events):
     # No capture child or virtual display is kept alive in this session.
     pointer=None
     state=''
     retry=ack=0;lastBeat=-1;enabled=False
-    image_link=images=None
-    retry_images=0
+    images=WindowsImages('--windows')
     last=time.monotonic()
     def write(*fields):
         link.stdin.write(struct.pack('!'+'i'*len(fields),*fields))
         link.stdin.flush()
-    def close_images():
-        nonlocal image_link, images
-        stop(images)
-        stop(image_link)
-        image_link=images=None
     def close():
-        close_images()
+        images.close()
         if pointer:
             pointer.stdin.close()
             try:pointer.wait(.4)
@@ -173,16 +187,7 @@ def independent(link,events):
                     except BrokenPipeError:pass
                 # A separate full-duplex SSH stream carries only clipboard
                 # images. Its lifetime follows the paired pointer heartbeat.
-                if pointer and state and now>=retry_images and (not images or
-                        images.poll() is not None or image_link.poll() is not None):
-                    close_images()
-                    retry_images=now+4
-                    try:
-                        image_link=connect('images')
-                        images=sp.Popen([home/'ImageClipboard'],stdin=image_link.stdout,stdout=image_link.stdin)
-                        image_link.stdout.close()
-                        image_link.stdin.close()
-                    except OSError:close_images()
+                if pointer and state:images.poll(now)
     finally:close()
 
 def warm_lease():
@@ -207,6 +212,8 @@ def run():
     paused=threading.Event()
     pump=None
     layout=edges=None
+    images=WindowsImages('--windows-screenshots')
+    capture_supported=False
     local_until=0
     pointer_state=''
     last=time.monotonic()
@@ -223,6 +230,7 @@ def run():
             now=time.monotonic()
             if now-last>8:break
             if casting():
+                images.close()
                 if not warm_lease():break
                 # Suppress input before tearing down the virtual display. Wait for
                 # its writer to finish so no patch crosses the mode boundary.
@@ -287,6 +295,9 @@ def run():
                             threading.Thread(target=pointerReader,args=(edges,events),daemon=True).start()
                     except OSError as exc:
                         print('Display layout unavailable:',exc,file=sys.stderr)
+                if capture_supported and edges and edges.poll() is None and lastAllowed and received and get('share-pointer','1')=='1':
+                    images.poll(now)
+                else:images.close()
                 phase=('connecting' if not viewer else 'off' if current=='off' else 'permission' if not ready
                        else 'live' if received else 'starting')
                 status(phase,frames,pointer_state if now<local_until else '',mirror=mirrored)
@@ -296,6 +307,12 @@ def run():
             if isinstance(line,tuple):
                 owner,message=line
                 if owner is not edges:continue
+                if message==b'capture':
+                    if capture_supported and now<local_until and pointer_state=='remote' and lastAllowed:
+                        with lock:
+                            link.stdin.write(struct.pack('!II',8,len(message))+message)
+                            link.stdin.flush()
+                    continue
                 if message in (b'end',b'release'):
                     fields=(-1,0,0,0,0)
                     pointer_state='local' if message==b'release' and now<local_until else ''
@@ -312,12 +329,14 @@ def run():
             last=time.monotonic()
             if line==b'hello':
                 viewer=True;lastBeat=-1
+            elif line==b'screen-capture':
+                capture_supported=True
             elif edges and line in (b'local-pointer',b'viewer'):
                 local=line==b'local-pointer' and allowed() and get('share-pointer','1')=='1'
                 local_until=last+1.15 if local else 0
                 pointer_state=(pointer_state or 'local') if local else ''
                 try:
-                    edges.stdin.write(b'.' if local else b'-')
+                    edges.stdin.write((b'+' if capture_supported else b'.') if local else b'-')
                     edges.stdin.flush()
                 except BrokenPipeError:pass
             elif line in (b'auto',b'on',b'off'):
@@ -332,6 +351,7 @@ def run():
             elif child and (line==b'r' or (lastAllowed and re.fullmatch(rb'[kmw]( -?[0-9]{1,5}){3,5}',line))):
                 child.stdin.write(line+b'\n');child.stdin.flush()
     finally:
+        images.close()
         stop(prepared)
         stop(edges)
         stop(layout)

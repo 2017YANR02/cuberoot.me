@@ -863,6 +863,7 @@ partial class Cross : Form {
         var now=DateTime.UtcNow;
         if(quitting||(shown&&!localPointer)||projecting||pressed!=0||(now-lastCapture).TotalMilliseconds<400)return;
         lastCapture=now;
+        ArmScreenshot();
         try{
             string tool=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"ShareX","ShareX.exe");
             if(File.Exists(tool)){
@@ -1240,6 +1241,7 @@ partial class Cross : Form {
                     pipe.WaitForConnection();replies.WaitForConnection();
                     lock(gate){channel=replies;connected=true;lastBeat=Environment.TickCount;}
                     Send("hello");
+                    bool advertisedCapture=false;
                     while(!quitting){
                         Read(pipe,h,4);int n=Number(h,0);
                         if(n==2 && state==0){Send("mini-input");Send("mini-keys");Send("mini-clipboard");}
@@ -1275,9 +1277,16 @@ partial class Cross : Form {
                         }
                         if(n==8){
                             Read(pipe,h,4);int len=Number(h,0);
-                            if(len<1||len>16000||!pointerEnabled||state!=3)throw new InvalidDataException();
+                            if(len<1||len>16000)throw new InvalidDataException();
                             Read(pipe,buffer,len);
                             string msg=Encoding.ASCII.GetString(buffer,0,len);
+                            if(state==1||state==2){
+                                if(msg=="capture")BeginInvoke((Action)(()=>{
+                                    if((state==1||state==2)&&driving&&AcceptPointer&&LocalSurface())CaptureRegion();
+                                }));
+                                continue;
+                            }
+                            if(!pointerEnabled||state!=3)continue;
                             BeginInvoke((Action)(()=>DragMessage(msg)));continue;
                         }
                         if(n==7){
@@ -1289,6 +1298,10 @@ partial class Cross : Form {
                             if(!localPointer||(n!=17&&n!=18))EndPointer();
                             lastBeat=Environment.TickCount;
                             ChangeSource(n&15,(n&16)!=0);
+                            if(!advertisedCapture&&(n==17||n==18)){
+                                Send("screen-capture");
+                                advertisedCapture=true;
+                            }
                             continue;
                         }
                         if(n<=20||n>buffer.Length)throw new InvalidDataException();

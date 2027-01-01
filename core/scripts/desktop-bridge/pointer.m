@@ -1,4 +1,4 @@
-// Mini receives keyboard events across the edge. Independent Windows receives
+// Mini receives keyboard events across the edge. Windows receives
 // only capture and confirmed image paste actions here, never the keystrokes.
 #import <ApplicationServices/ApplicationServices.h>
 #import <AppKit/AppKit.h>
@@ -231,6 +231,21 @@ static void leave(void){
     if(!remote)return;
     releasePointer();sendLine("release\n");state();
 }
+// A Windows desktop can be independent or in front of a live Mac extension.
+// In either case send a single action, never a Windows Undo keystroke.
+static bool captureShortcut(CGEventType type,CGEventRef event,bool active){
+    if(CGEventGetIntegerValueField(event,kCGKeyboardEventKeycode)!=6)return false;
+    if(type==kCGEventKeyUp){
+        bool handled=captureKeyDown;
+        captureKeyDown=false;
+        return handled;
+    }
+    if(CGEventGetIntegerValueField(event,kCGKeyboardEventAutorepeat))return captureKeyDown;
+    CGEventFlags mods=CGEventGetFlags(event)&(kCGEventFlagMaskControl|kCGEventFlagMaskCommand|kCGEventFlagMaskAlternate|kCGEventFlagMaskShift);
+    captureKeyDown=active&&mods==kCGEventFlagMaskControl;
+    if(captureKeyDown&&!buttons)sendLine("capture\n");
+    return captureKeyDown;
+}
 // Enabled only while the pointer is remote. The workspace keyboard route
 // consumes its own events upstream, so a chord has exactly one recipient.
 static CGEventRef remoteKey(CGEventTapProxy proxy,CGEventType type,CGEventRef event,void *context){
@@ -244,21 +259,19 @@ static CGEventRef remoteKey(CGEventTapProxy proxy,CGEventType type,CGEventRef ev
         leave();return NULL;
     }
     if(!mini){
-        if(code!=6&&code!=9)return event;
-        bool *held=code==6?&captureKeyDown:&pasteKeyDown;
-        if(type==kCGEventKeyUp&&*held){*held=false;return NULL;}
+        if(code==6)return captureShortcut(type,event,true)?NULL:event;
+        if(code!=9)return event;
+        if(type==kCGEventKeyUp&&pasteKeyDown){pasteKeyDown=false;return NULL;}
         if(type!=kCGEventKeyDown)return event;
-        if(CGEventGetIntegerValueField(event,kCGKeyboardEventAutorepeat))return *held?NULL:event;
+        if(CGEventGetIntegerValueField(event,kCGKeyboardEventAutorepeat))return pasteKeyDown?NULL:event;
         CGEventFlags mods=flags&(kCGEventFlagMaskControl|kCGEventFlagMaskCommand|kCGEventFlagMaskAlternate|kCGEventFlagMaskShift);
-        if(code==6&&mods==kCGEventFlagMaskControl){
-            if(!buttons)sendLine("capture\n");
-        }else if(code==9&&mods==kCGEventFlagMaskCommand&&sharedImage&&!buttons&&
+        if(mods==kCGEventFlagMaskCommand&&sharedImage&&!buttons&&
                  (uint32_t)NSPasteboard.generalPasteboard.changeCount==sharedImage){
             char line[48];
             snprintf(line,sizeof line,"paste-image %u\n",sharedImage);
             sendLine(line);
         }else return event;
-        *held=true;
+        pasteKeyDown=true;
         return NULL;
     }
     if(code<0||code>=128)return event;
@@ -539,6 +552,7 @@ static void refreshExtension(void){
 // Keep the virtual display as the native position and swipe target while
 // Windows is visible. Consume its clicks before a hidden Mac app sees them.
 static double localUntil;
+static bool captureEnabled;
 static void endLocalPointer(void){
     if(remote)sendLine("release\n");
     remote=false;buttons=0;
@@ -560,6 +574,10 @@ static CGEventRef crossExtension(CGEventTapProxy proxy,CGEventType type,CGEventR
         endLocalPointer();
         if(tap)CGEventTapEnable(tap,true);
         return e;
+    }
+    if(type==kCGEventKeyDown||type==kCGEventKeyUp){
+        bool active=captureEnabled&&remote&&extensionID&&now()<localUntil;
+        return captureShortcut(type,e,active)?NULL:e;
     }
     if(type!=kCGEventMouseMoved&&type!=kCGEventLeftMouseDragged&&
        type!=kCGEventRightMouseDragged&&type!=kCGEventOtherMouseDragged)return localPointerEvent(type,e);
@@ -606,7 +624,8 @@ static void updateExtension(void){
         return;
     }
     if(!needed||!AXIsProcessTrusted())return;
-    tap=CGEventTapCreate(kCGSessionEventTap,kCGTailAppendEventTap,kCGEventTapOptionDefault,CRExtensionMask(),crossExtension,NULL);
+    CGEventMask mask=CRExtensionMask()|CGEventMaskBit(kCGEventKeyDown)|CGEventMaskBit(kCGEventKeyUp);
+    tap=CGEventTapCreate(kCGSessionEventTap,kCGHeadInsertEventTap,kCGEventTapOptionDefault,mask,crossExtension,NULL);
     if(!tap)return;
     CFRunLoopSourceRef source=CFMachPortCreateRunLoopSource(NULL,tap,0);
     CFRunLoopAddSource(CFRunLoopGetMain(),source,kCFRunLoopCommonModes);
@@ -619,7 +638,8 @@ static int runExtension(void){
     dispatch_source_set_event_handler(input,^{
         char b[64];ssize_t n=read(0,b,sizeof b);
         if(n<=0)exit(0);
-        localUntil=b[n-1]=='.'?now()+1.15:0;
+        captureEnabled=b[n-1]=='+';
+        localUntil=(captureEnabled||b[n-1]=='.')?now()+1.15:0;
         updateExtension();
     });
     dispatch_resume(input);

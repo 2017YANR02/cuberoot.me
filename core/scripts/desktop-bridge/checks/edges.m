@@ -198,6 +198,20 @@ int main(){@autoreleasepool{
     pulse=now();remote=true;buttons=0;controlPressed=true;escapePressed=false;
     CGEventRef z=CGEventCreateKeyboardEvent(NULL,6,true);
     CGEventSetFlags(z,kCGEventFlagMaskControl);
+    // A connected Mac extension alone must never intercept a Mac screenshot.
+    extensionID=3;localUntil=now()+1;
+    assert(crossExtension(NULL,kCGEventKeyDown,z,NULL)==z);
+    captureEnabled=true;remote=false;
+    assert(crossExtension(NULL,kCGEventKeyDown,z,NULL)==z);
+    remote=true;localUntil=now()-1;
+    assert(crossExtension(NULL,kCGEventKeyDown,z,NULL)==z);
+    localUntil=now()+1;
+    assert(crossExtension(NULL,kCGEventKeyDown,z,NULL)==NULL&&captureKeyDown);
+    CGEventSetIntegerValueField(z,kCGKeyboardEventAutorepeat,1);
+    assert(crossExtension(NULL,kCGEventKeyDown,z,NULL)==NULL);
+    assert(crossExtension(NULL,kCGEventKeyUp,z,NULL)==NULL&&!captureKeyDown);
+    CGEventSetIntegerValueField(z,kCGKeyboardEventAutorepeat,0);
+    extensionID=0;localUntil=0;captureEnabled=false;
     assert(!returnChord()&&remoteKey(NULL,kCGEventKeyDown,z,NULL)==NULL&&remote&&captureKeyDown);
     CGEventSetIntegerValueField(z,kCGKeyboardEventAutorepeat,1);
     assert(remoteKey(NULL,kCGEventKeyDown,z,NULL)==NULL&&remote);

@@ -33,9 +33,13 @@ Mac 在内存中对比光标附近带光标和不带光标的画面。Windows �
 
 Control + Esc 释放跨屏控制。独立 Windows 上按 Mac 的 Control + Z 框选截图。只共享鼠标时，Pointer 在跨屏期间拦截该组合，通过现有通道发送单条 capture 指令。共享键盘时，工作台先在 HID 层接收按键，Windows 接收端识别映射后的组合。两条路径都优先调起已运行的 ShareX，未运行时调用系统截图工具。验证时检查单按 Control 留在原屏、长按 Z 只启动一次、滑回 Mac 后由系统处理，以及 Command + C/V 仍可用。
 
-独立 Windows 的跨屏鼠标心跳有效时，agent.py 将 ImageClipboard 的标准输入输出接到独立的 images SSH 会话。Windows 在已登录用户的 STA 线程读写剪贴板，使用同一账户、进程和有线连接检查。两端只交换新图片，断开时丢弃连接状态。每条消息先发三个大端 UInt32（本地版本、上次观察到的对端版本、PNG 字节数），再发送 PNG，首轮只交换版本。接收时再次核对本地版本，写入后记住新版本以避免回传。单图限制为 64 MiB、3200 万像素，单边不超过 16384 像素。Mac 提供 PNG 和 TIFF，Windows 提供 PNG 和位图。
+保留 Pro 扩展屏并切回 Windows 本机桌面时，接收端声明 screen-capture 能力。Pointer --extended 仅在本机桌面心跳有效且鼠标已交给 Windows 时消费 Mac 的 Control + Z。接收端再次确认桌面和控制权，只执行框选指令。切回 Mac 扩展画面、滑回 Mac 和断连后由 macOS 处理。验证这两种桌面及独立 Windows，分别检查短按、长按和本机撤销。
 
-回归时用 Mac 系统截图和 ShareX 各截一张测试图，在另一端的富文本编辑器中粘贴，核对像素尺寸、颜色和单次粘贴。只共享鼠标时，Windows 收到 Mac 图片后回报版本，Mac 的 Command + V 仅在两端仍是该图片且鼠标在 Windows 时转发。共享键盘走原有按键通道。复制文字、文件或重新连接不能覆盖另一端剪贴板。
+agent.py 将 ImageClipboard 的标准输入输出接到独立的 images SSH 会话。Windows 在已登录用户的 STA 线程读写剪贴板。独立 Windows 开启跨屏鼠标时交换新图片和文字，扩展模式下交换文字、系统截图和从 Mac 发起的 Windows 截图。连接可控制的 Mini 桌面时，relay.py 通过独立雷雳连接交换两台 Mac 的文字和截图。Pro 负责转发到第三台。只读会话、权限查询和重连时已有的内容不触发传输。
+
+消息头是三个大端 UInt32，分别表示本地版本、上次观察到的对端版本和带类型的字节数。最高位标记 Windows 截图，次高位标记 UTF-8 纯文本，两者互斥。首轮只交换版本。Pro 与 Windows 在首轮对端版本字段互认 CLP1 后才交换文字，旧版 SCR2 只支持带标记的图片。两台 Mac 先互验 MCP1，再交换消息头，写入后回传版本。双方同时复制时各自保留本机内容。接收时再次核对版本，写入后记住新版本以避免回传。文字限制 4 MiB，单图限制 64 MiB、3200 万像素，单边不超过 16384 像素。Mac 提供 PNG 和 TIFF，Windows 提供 PNG 和位图。协议变更需一起更新 Pro 的 ImageClipboard、Windows 接收器和 Mini 签名程序。
+
+回归时用 Mac 系统截图和 ShareX 各截一张测试图，在另一端的富文本编辑器中粘贴，核对像素尺寸、颜色和单次粘贴。只共享鼠标时，Windows 收到 Mac 图片后回报版本，Mac 的 Command + V 仅在两端仍是该图片且鼠标在 Windows 时转发。共享键盘走原有按键通道。用含中文、表情和换行的文本轮流在三台电脑上复制，在另外两端粘贴，检查连续复制、重新连接和同时复制。文件、标记为保密的文本和连接前的内容不能覆盖对端剪贴板。
 
 两台 Mac 的 Dev.app 共用 ../workspace-routing。场景保存当前屏幕排列和已就绪的路由，按设备身份恢复。切换时保留后来接入的设备。自动切换需在 Studio Display 直连 Mini 时验证拔走和重新接入 MacBook，两台 Mac 同时在线时允许 Mini 投屏的选项单独保留。
 

@@ -12,13 +12,40 @@ partial class Cross {
     const string ImagePipe=PipeName+".PNG1";
     const int MaxImageBytes=64*1024*1024;
     [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();
+    const uint MarkScreenshots=0x53435232; // SCR2 in the otherwise unused initial peer field
+    const uint ClipboardProtocol=0x434c5031; // CLP1: explicit opt-in for UTF-8
+    const uint TextFlag=0x40000000;
+    const int MaxTextBytes=4*1024*1024;
+    const string ReceivedText="CubeRoot.ReceivedText";
+    const uint ScreenshotFlag=0x80000000;
+    volatile uint captureBefore;
+    volatile int captureStart;
+    void ArmScreenshot(){
+        captureBefore=GetClipboardSequenceNumber();
+        captureStart=Environment.TickCount;
+    }
+    bool IsCapture(uint sequence){
+        int start=captureStart;
+        if(start==0||sequence==captureBefore||unchecked(Environment.TickCount-start)>120000)return false;
+        uint pid;
+        if(GetWindowThreadProcessId(GetClipboardOwner(),out pid)==0)return false;
+        try{
+            using(var owner=System.Diagnostics.Process.GetProcessById((int)pid)){
+                switch(owner.ProcessName.ToLowerInvariant()){
+                    case "sharex":case "snippingtool":case "screenclippinghost":case "screensketch":return true;
+                }
+            }
+        }catch(ArgumentException){}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+        return false;
+    }
+    bool ProDisplay {get{return input&&(state==1||state==2);}}
 
     bool ImageSession(){
-        return !quitting&&connected&&((pointerEnabled&&state==3)||(localPointer&&input&&state==10))&&!projecting&&
+        return !quitting&&connected&&(ProDisplay||(pointerEnabled&&state==3)||(localPointer&&input&&state==10))&&!projecting&&
             unchecked(Environment.TickCount-lastBeat)<1700&&DesktopAvailable();
     }
-    // Studio text is only exchanged on an explicit editing shortcut.
-    // A sequence change alone never authorizes sending clipboard contents.
+    // The direct Mini Studio stream retains its explicit editing shortcuts.
     const int MaxStudioText=256*1024;
     readonly UTF8Encoding studioUTF8=new UTF8Encoding(false,true);
     uint studioSequence,copySource,copyBefore;
@@ -64,6 +91,31 @@ partial class Cross {
             return true;
         }catch(ExternalException){return false;}catch(ArgumentException){return false;}
     }
+    static bool PrivateOrFile(IDataObject item){
+        return item==null||item.GetDataPresent(DataFormats.FileDrop,false)||
+            item.GetDataPresent("FileGroupDescriptorW",false)||item.GetDataPresent("FileGroupDescriptor",false)||
+            item.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing",false)||
+            item.GetDataPresent("CanIncludeInClipboardHistory",false)||
+            item.GetDataPresent("CanUploadToCloudClipboard",false);
+    }
+    byte[] ReadSharedText(IDataObject item){
+        if(PrivateOrFile(item)||item.GetDataPresent(ReceivedText,false)||
+           !item.GetDataPresent(DataFormats.UnicodeText))return null;
+        string value=item.GetData(DataFormats.UnicodeText) as string;
+        if(String.IsNullOrEmpty(value)||value.Length>MaxTextBytes||value.IndexOf((char)0)>=0||
+           studioUTF8.GetByteCount(value)>MaxTextBytes)return null;
+        return studioUTF8.GetBytes(value);
+    }
+    bool WriteSharedText(byte[] bytes,uint expected){
+        string text=studioUTF8.GetString(bytes);
+        if(String.IsNullOrEmpty(text)||text.IndexOf((char)0)>=0)return false;
+        var item=new DataObject(DataFormats.UnicodeText,text);
+        // OLE may advance the sequence again when a format is rendered.
+        item.SetData(ReceivedText,false,new MemoryStream(new byte[]{1}));
+        if(!ImageSession()||expected!=GetClipboardSequenceNumber())return false;
+        Clipboard.SetDataObject(item,true,0,0);
+        return true;
+    }
     static bool ImageSize(int w,int h){
         return w>0&&h>0&&w<=16384&&h<=16384&&(long)w*h<=32000000;
     }
@@ -72,11 +124,8 @@ partial class Cross {
             Number(data,4)==0x0d0a1a0a&&Number(data,8)==13&&Number(data,12)==0x49484452&&
             ImageSize(Number(data,16),Number(data,20));
     }
-    static byte[] ReadClipboardPNG(){
-        var obj=Clipboard.GetDataObject();
-        if(obj==null||obj.GetDataPresent(DataFormats.FileDrop,false)||
-           obj.GetDataPresent(DataFormats.UnicodeText,false)||obj.GetDataPresent(DataFormats.Text,false)||
-           obj.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing",false))return null;
+    static byte[] ReadClipboardPNG(IDataObject obj){
+        if(PrivateOrFile(obj)||obj.GetDataPresent(DataFormats.UnicodeText,false)||obj.GetDataPresent(DataFormats.Text,false))return null;
         foreach(string name in new[]{"PNG","image/png"}){
             if(!obj.GetDataPresent(name,false))continue;
             var stream=obj.GetData(name,false) as MemoryStream;
@@ -133,26 +182,49 @@ partial class Cross {
     void ExchangeImages(Stream pipe,Stream ack){
         var header=new byte[12];
         uint peer=0,seen=GetClipboardSequenceNumber();
-        bool first=true;
+        bool first=true,mark=false,allowText=false;
         while(ImageSession()){
             Read(pipe,header,12);
             uint source=(uint)Number(header,0),expected=(uint)Number(header,4);
-            int length=Number(header,8);
-            if(length<0||length>MaxImageBytes||(first&&length!=0))return;
+            if(first){
+                allowText=expected==ClipboardProtocol&&(ProDisplay||state==3);
+                mark=expected==MarkScreenshots||allowText;
+                if(allowText)peer=ClipboardProtocol;
+            }
+            if(ProDisplay&&!mark)return;
+            uint tagged=(uint)Number(header,8);
+            bool text=(tagged&TextFlag)!=0;
+            int length=(int)(tagged&~TextFlag);
+            if(length<0||length>(text?MaxTextBytes:MaxImageBytes)||(first&&tagged!=0)||
+               (text&&(!allowText||length==0)))return;
             byte[] incoming=null,outgoing=null;
             if(length>0){incoming=new byte[length];Read(pipe,incoming,length);}
             if(!ImageSession())return;
             uint current=GetClipboardSequenceNumber();
+            uint flag=0;
             if(current!=seen)ForgetImage();
             try{
-                if(incoming!=null&&WriteClipboardPNG(incoming,expected)){
+                if(incoming!=null&&(text?WriteSharedText(incoming,expected):WriteClipboardPNG(incoming,expected))){
                     current=seen=GetClipboardSequenceNumber();
-                    imageSource=source;imageSequence=current;
-                    Send("image "+source);
+                    if(text)ForgetImage();
+                    else{
+                        imageSource=source;imageSequence=current;
+                        Send("image "+source);
+                    }
                 }else if(!first&&current!=seen){
-                    outgoing=ReadClipboardPNG();
+                    bool screenshot=mark&&IsCapture(current);
+                    var item=Clipboard.GetDataObject();
+                    if(allowText)outgoing=ReadSharedText(item);
+                    if(outgoing!=null)flag=TextFlag;
+                    else if(!ProDisplay||screenshot){
+                        outgoing=ReadClipboardPNG(item);
+                        if(screenshot)flag=ScreenshotFlag;
+                    }
                     if(current!=GetClipboardSequenceNumber())outgoing=null;
-                    seen=current;
+                    else if(item!=null){
+                        if(flag==ScreenshotFlag&&outgoing!=null)captureStart=0;
+                        seen=current;
+                    }
                 }
             }catch(ExternalException){
                 // Another application may still own the clipboard. A local
@@ -161,7 +233,7 @@ partial class Cross {
             if(!ImageSession())return;
             ImageField(header,0,current);
             ImageField(header,4,peer);
-            ImageField(header,8,outgoing==null?0:(uint)outgoing.Length);
+            ImageField(header,8,outgoing==null?0:(uint)outgoing.Length|flag);
             ack.Write(header,0,header.Length);
             if(outgoing!=null)ack.Write(outgoing,0,outgoing.Length);
             first=false;peer=source;
