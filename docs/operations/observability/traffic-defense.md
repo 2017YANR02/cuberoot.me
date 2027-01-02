@@ -46,6 +46,8 @@ const response = await automationFetch('recon-backup', 'https://api.cuberoot.me/
 
 新版验证页在自动验证未完成时提供重试和手动切换图片的选项。遇到 503 或直接出现图片，按[Turnstile 故障排查](request-observability.md#turnstile-故障排查)用查询编号或时间查服务端记录。
 
+2027-01-01 19:58 PST 本地调整。为减少快速验证时的干扰，自动验证只显示一行状态，开始 3 秒后才提供图片验证码，自动验证失败或超时立即提供。预留按钮高度，原有 20 秒超时不变。`core/packages/client/tests/competition-verify-page.test.ts` 的 8 个用例通过，含 2999 毫秒和 3000 毫秒边界。未发布，未实测线上验证。
+
 ## 比赛成绩验证
 
 2026-11-27 对 03:53–04:08（洛杉矶时间）日志中确认要封的 425 个来源，阿里云按连接 IP 加入 `/etc/nginx/cuberoot-permanent-comp-bans.conf`。Vercel 原有 WAF 名单接近容量上限，这批地址另外存放在项目 CDN 的三条 `Competition source denial 2026-11-27` 路由中。路由在成绩回源规则前按平台写入的客户端地址精确匹配，拒绝比赛详情和成绩相关路径并返回 403。核对两端名单时，Vercel 侧合并 WAF 与已发布的 CDN 路由后去重。两端各覆盖 20,587 个地址，当中 5 个在本批追加前已封。

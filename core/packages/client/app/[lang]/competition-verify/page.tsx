@@ -38,6 +38,12 @@ export default function CompetitionVerifyPage() {
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const [browserPath, setBrowserPath] = useState<string | null>(null);
   const [showImage, setShowImage] = useState(false);
+  const [offerImage, setOfferImage] = useState(false);
+  useEffect(() => {
+    if (!challenge || !('sitekey' in challenge) || busy) return;
+    const timer = setTimeout(() => setOfferImage(true), 3_000);
+    return () => clearTimeout(timer);
+  }, [challenge, busy]);
   const [autoFailure, setAutoFailure] = useState<{ reference?: string } | null>(null);
   function automaticFailure(response?: Response) {
     const id = response?.headers.get('x-request-id');
@@ -59,6 +65,7 @@ export default function CompetitionVerifyPage() {
     setBrowserPath(null);
     setAutoFailure(null);
     setShowImage(imageOnly);
+    setOfferImage(false);
     setBusy(true); setError(''); setChallenge(null); setAnswer(''); setNeedsRefresh(false);
     try {
       // Old links and tabs can still land here after the operator reopens access.
@@ -150,8 +157,7 @@ export default function CompetitionVerifyPage() {
   return <main className="competition-verification">
     <section>
       {automaticCheck && <LightBridge active={!!challenge && 'sitekey' in challenge} />}
-      {!showImage && !autoFailure && <h1>{t('CubeRoot 安全验证', 'CubeRoot verification')}</h1>}
-      {automaticCheck && challenge && <p>{t('验证通过后将自动返回原页面。', 'You’ll return to the previous page after verification.')}</p>}
+      {error && !showImage && !autoFailure && <h1>{t('CubeRoot 安全验证', 'CubeRoot verification')}</h1>}
       {challenge && 'sitekey' in challenge ? <>
         {error ? <>
             <p role="alert">{error}</p>
@@ -162,13 +168,15 @@ export default function CompetitionVerifyPage() {
               <p role="alert">{t('请重试，或改用图片验证码。', 'Try again or use an image code.')}</p>
               {autoFailure.reference && <p className="competition-verification-note">{t('查询编号', 'Reference')} {autoFailure.reference}</p>}
             </> : <Turnstile challenge={challenge} checking={busy} onToken={token => void submit(token)} onError={automaticFailure} />}
-            {!busy && <div className="competition-verification-options">
-              {autoFailure && <button className="competition-verification-action" type="button" onClick={() => window.location.reload()}>{t('重新自动验证', 'Retry automatic verification')}</button>}
-              <button className="btn-secondary" type="button" onClick={() => void refresh(true)}>
-                <ImageIcon size={16} aria-hidden="true" />
-                {t('改用图片验证码', 'Use an image code instead')}
-              </button>
-            </div>}
+            <div className="competition-verification-options">
+              {!busy && (autoFailure || offerImage) && <>
+                {autoFailure && <button className="competition-verification-action" type="button" onClick={() => window.location.reload()}>{t('重新自动验证', 'Retry automatic verification')}</button>}
+                <button className="btn-secondary" type="button" onClick={() => void refresh(true)}>
+                  <ImageIcon size={16} aria-hidden="true" />
+                  {t('改用图片验证码', 'Use an image code instead')}
+                </button>
+              </>}
+            </div>
           </>}
       </> : !showImage ? <>
         <p role="status">{error || t('正在确认访问状态…', 'Checking access…')}</p>

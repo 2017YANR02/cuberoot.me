@@ -53,8 +53,8 @@ export function Turnstile({ challenge, checking, onToken, onError }: {
       setInteractive(false);
       finish(token);
     }
-    // Allow slow connections to finish. The visitor can choose an image at
-    // any time, and the watchdog stops once a checkbox is shown.
+    // Offering the image code doesn't interrupt Turnstile. Stop the
+    // watchdog once a checkbox is shown so the visitor has time to respond.
     const timer = setTimeout(() => settle(), 20_000);
     const api = (window as Window & { turnstile?: TurnstileApi }).turnstile;
     let widget: string | undefined;
@@ -99,7 +99,7 @@ export function Turnstile({ challenge, checking, onToken, onError }: {
       onReady={() => setScript('ready')} onError={() => setScript('failed')} />
     <div className="competition-verification-widget">
       {!interactive && <LoadingIndicator>
-        {checking ? t('正在确认验证结果…', 'Checking verification…') : t('正在自动验证…', 'Verifying automatically…')}
+        {checking ? t('正在确认结果…', 'Checking result…') : t('根号兽正在检查通行证…', 'Root Beast is checking your pass…')}
       </LoadingIndicator>}
       <div ref={container} data-size={size} />
     </div>

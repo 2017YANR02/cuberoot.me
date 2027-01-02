@@ -9,7 +9,7 @@ vi.mock('@/hooks/useIsMobile', () => ({ useMediaQuery: () => true }));
 vi.mock('@/components/HeaderToggles', () => ({ default: () => null }));
 vi.mock('@/lib/api-base', () => ({ apiUrl: (path: string) => path }));
 import CompetitionVerifyPage from '@/app/[lang]/competition-verify/page';
-afterEach(() => { route.returnTo = '/zh'; vi.unstubAllGlobals(); });
+afterEach(() => { route.returnTo = '/zh'; vi.useRealTimers(); vi.unstubAllGlobals(); });
 it('explains an nginx IP ban without treating it as a broken image, then renders a successful retry', async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const fetcher = vi.fn()
@@ -80,6 +80,7 @@ vi.mock('next/script', async () => {
 
 it.each(['pass', 'blocked-cookie', 'blocked-app', 'script-error', 'provider-down'] as const)('handles Turnstile %s without a redirect loop', async scenario => {
   const replace = vi.fn();
+  if (scenario === 'pass') vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const reload = vi.fn();
   let resize!: (width: number) => void;
   vi.stubGlobal('ResizeObserver', class {
@@ -114,10 +115,15 @@ it.each(['pass', 'blocked-cookie', 'blocked-app', 'script-error', 'provider-down
     const options = render.mock.calls[0][1];
     expect(options.size).toBe(width === 280 ? 'compact' : 'flexible');
     expect(options).toMatchObject({ sitekey: 'site', cData: 'nonce', action: 'competition_access', appearance: 'interaction-only' });
-    expect(host.textContent).toContain('正在自动验证');
+    expect(host.textContent).toContain('根号兽正在检查通行证…');
+    expect(host.querySelector('button')).toBeNull();
     if (scenario === 'pass') {
+      await act(async () => { vi.advanceTimersByTime(2999); });
+      expect(host.querySelector('button')).toBeNull();
+      await act(async () => { vi.advanceTimersByTime(1); });
+      expect(host.querySelector('button')?.textContent).toContain('改用图片验证码');
       await act(async () => options['before-interactive-callback']());
-      expect(host.textContent).not.toContain('正在自动验证');
+      expect(host.textContent).not.toContain('根号兽正在检查通行证…');
       await act(async () => options['after-interactive-callback']());
     }
     await act(async () => {
@@ -129,7 +135,7 @@ it.each(['pass', 'blocked-cookie', 'blocked-app', 'script-error', 'provider-down
     if (scenario !== 'script-error') expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({ id: 'nonce', turnstileToken: 'one-use-token' });
     if (scenario === 'pass') {
       // Keep the widget mounted until navigation, even if the challenge hides itself.
-      expect(host.textContent).toContain('正在确认验证结果');
+      expect(host.textContent).toContain('正在确认结果');
       expect(remove).not.toHaveBeenCalled();
       expect(host.contains(render.mock.calls[0][0])).toBe(true);
       expect(host.querySelector('button')).toBeNull();

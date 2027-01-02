@@ -75,7 +75,7 @@
   clip-path: inset(1.5px 1.5px 1px round 10px);
 }
 .competition-verification-widget > div[data-size="compact"] { max-width: 150px; }
-.competition-verification-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: var(--verification-gap); }
+.competition-verification-options { min-height: 44px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: var(--verification-gap); }
 @media (max-height: 560px) {
   .competition-verification { --verification-gap: 12px; }
   .competition-verification-bridge { width: min(100%, 43svh); margin-bottom: 8px; }
