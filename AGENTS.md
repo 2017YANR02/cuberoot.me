@@ -39,6 +39,7 @@
 | 任务 | 必读入口 |
 | --- | --- |
 | 文档归属、合并、迁移、Agent 阅读顺序 | [文档总入口](docs/README.md)；[文档维护](docs/contributing/documentation.md) |
+| 视频复盘、自动跟踪、动作识别、离线对照与构建（禁用 Python） | [视频复盘专项规则](.agents/skills/video-recon/SKILL.md#技术栈) |
 | 代码修改、命令、启动/预览、构建/测试、设备测试、代码量、流量排查、智能魔方验证 | [开发与验证](docs/contributing/development.md)；安装环境另读[本地配置](docs/contributing/local-setup.md) |
 | CubeRoot Dev / MiraFans Dev（macOS 原生控件与设备页同步） | [macOS Dev.app 原生优先](docs/contributing/development.md#macos-devapp-原生优先) |
 | 跨设备联调、屏幕共享、跨屏拖放与文件传输 | [桌面联动](core/scripts/desktop-bridge/README.md) |
