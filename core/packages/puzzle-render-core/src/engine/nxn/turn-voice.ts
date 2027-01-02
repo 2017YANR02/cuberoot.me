@@ -79,8 +79,9 @@ export class TurnVoice {
     // than pitch, since the same pieces remain installed at every setting.
     const size = !tuning && hw
       ? Math.pow(56 / (hw.mm ?? 56), .32) * Math.pow(74 / (hw.grams ?? 74), .08) : 1;
+    // Non-NxN puzzles use order 0. Without a hardware profile, keep the reference pitch.
     const pitch = forces ? Math.max(.76, Math.min(1.22, size)) * (1 - loose * .035 - forces.friction * .35)
-      : .92 * Math.pow(3 / order, .14);
+      : .92 * Math.pow(3 / (order > 0 ? order : 3), .14);
     const strikeRate = hit ? (tone.wheel ? random(.83, 1.095) : random(.966, 1.031)) : random(.89, 1.02);
     src.playbackRate.value = pitch * (pin ? random(1.34, 1.44) : strikeRate);
     const contactMs = fast ? tone.contact : tone.stop ?? tone.contact;
