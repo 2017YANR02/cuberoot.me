@@ -62,6 +62,7 @@ export const EVENT_NAME_BY_ID: Record<string, string> = {
   pyram: 'Pyraminx',
   skewb: 'Skewb',
   sq1: 'Square-1',
+  fto: 'FTO',
   '444bf': '4x4x4 Blindfolded',
   '555bf': '5x5x5 Blindfolded',
   '333mbf': '3x3x3 Multi-Blind',
@@ -307,13 +308,19 @@ export function enrich(evIn: RecordEvent): RecordEvent {
 
 // === 主格式化函数 ===
 
+function recordEventName({ event_id, event_name }: RecordEvent): string {
+  // 部分推送源直接把项目 ID 填入名称字段。
+  if (event_name && event_name !== event_id) return event_name;
+  return EVENT_NAME_BY_ID[event_id] ?? event_id;
+}
+
 /** 参数化纪录消息(1:1 record_format.format_record_message)。 */
 export function formatRecordMessage(ev: RecordEvent, getRank: RankFn): FormattedRecord {
   const {
     tag, rec_type, attempt_result, event_id,
     person_name, person_iso2, comp_name, comp_iso2, url,
   } = ev;
-  const eventName = ev.event_name ?? event_id;
+  const eventName = recordEventName(ev);
   const compFlag = countryFlag(comp_iso2);
   const personFlag = countryFlag(person_iso2);
   const [cnName, enName] = splitName(person_name);
@@ -452,7 +459,7 @@ function combineSameTag(eventsIn: RecordEvent[], getRank: RankFn): FormattedReco
 
   const tag = single.tag;
   const eventId = single.event_id;
-  const eventName = single.event_name ?? eventId;
+  const eventName = recordEventName(single);
   const personIso2 = single.person_iso2;
   const compFlag = countryFlag(single.comp_iso2);
   const cnCompLabel = `${single.comp_name}${compFlag}`;
