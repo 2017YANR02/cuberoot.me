@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[dependencies]
+recon-kernel = { path = "../../../lib/video-recon/pose-fitter/kernel" }
+
 [features]
 default = ["nxn", "four"]
 nxn = []

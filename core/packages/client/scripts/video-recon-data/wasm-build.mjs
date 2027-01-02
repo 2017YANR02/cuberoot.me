@@ -17,6 +17,8 @@ export const sparse = [
 
 function revision(reader) {
   const h = createHash('sha256').update(JSON.stringify({ target, flags, reader }));
+  const common = resolve(crate, '../../../lib/video-recon/pose-fitter/kernel');
+  for (const path of ['Cargo.toml', 'src/lib.rs']) h.update(path).update(readFileSync(resolve(common, path)));
   const files = readdirSync(resolve(crate, 'src'), { recursive: true })
     .map(file => file.replaceAll('\\', '/'))
     .filter(file => file.endsWith('.rs') && !file.startsWith(reader.feature === 'nxn' ? 'four/' : 'nxn/'))

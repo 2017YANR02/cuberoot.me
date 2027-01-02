@@ -1,0 +1,16 @@
+[package]
+name = "recon-kernel"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+camera = []
+
+[profile.release]
+lto = true
+panic = "abort"
+codegen-units = 1

@@ -25,6 +25,7 @@ name = "final_flat_probe"
 required-features = ["cpu-pipeline"]
 
 [dependencies]
+recon-kernel = { path = "kernel" }
 nalgebra = { version = "0.34", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }

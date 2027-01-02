@@ -61,12 +61,12 @@ impl Op {
 
     #[inline]
     pub fn apply(&self, s: &State) -> State {
-        std::array::from_fn(|i| s[self.src[i] as usize])
+        recon_kernel::fixed(s, &self.src)
     }
 
     #[inline]
     pub fn undo(&self, s: &State) -> State {
-        std::array::from_fn(|i| s[self.to[i] as usize])
+        recon_kernel::fixed(s, &self.to)
     }
 }
 

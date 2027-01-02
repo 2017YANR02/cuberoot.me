@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
+name = "recon-kernel"
+version = "0.1.0"
+
+[[package]]
 name = "video-recon-reader"
 version = "0.1.0"
+dependencies = [
+ "recon-kernel",
+]

@@ -61,9 +61,7 @@ impl Mapping {
 
     pub(crate) fn apply(&self, board: &Board, length: usize) -> Board {
         let mut result = [0; MAX];
-        for j in 0..length {
-            result[self.to[j] as usize] = board[j];
-        }
+        recon_kernel::scatter(&board[..length], &self.to[..length], &mut result);
         result
     }
 

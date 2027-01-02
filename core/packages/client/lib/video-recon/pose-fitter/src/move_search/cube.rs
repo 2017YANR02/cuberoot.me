@@ -70,7 +70,7 @@ impl Tables {
                 .moves
                 .get(&token)
                 .ok_or_else(|| format!("Unknown scramble move: {token}"))?;
-            colors = sources.iter().map(|&i| colors[i].clone()).collect();
+            colors = recon_kernel::gather(&colors, sources);
         }
         // Colors are keyed by encoded identity label, not by position.
         let mut result = vec![String::new(); 54];
@@ -97,7 +97,7 @@ impl Tables {
         let mut moves = vec![];
         for group in groups {
             let spec = self.groups.iter().find(|g| g.group == *group).unwrap();
-            sources = spec.sources.iter().map(|&i| sources[i]).collect();
+            sources = recon_kernel::gather(&sources, &spec.sources);
             moves.extend(spec.moves.clone());
         }
         let value = (intern(&self.source_arrays, sources), intern(&self.move_arrays, moves));
@@ -124,14 +124,14 @@ impl Tables {
         for token in normalized.split_whitespace().rev() {
             let inverse = inverse_move(token);
             let sources = self.moves.get(&inverse).ok_or_else(|| format!("Unknown scramble move: {token}"))?;
-            state = sources.iter().map(|&i| state[i]).collect();
+            state = recon_kernel::gather(&state, sources);
         }
         let mut states = vec![state];
         let mut seen = std::collections::HashSet::from([states[0].clone()]);
         let mut index = 0;
         while index < states.len() {
             for name in ["x", "y", "z"] {
-                let next: Vec<_> = self.moves[name].iter().map(|&i| states[index][i]).collect();
+                let next: Vec<_> = recon_kernel::gather(&states[index], &self.moves[name]);
                 if seen.insert(next.clone()) { states.push(next); }
             }
             index += 1;
@@ -147,7 +147,7 @@ impl Tables {
                 return Some(path);
             }
             for name in ["x", "x2", "x'", "y", "y2", "y'", "z", "z2", "z'"] {
-                let next: Vec<_> = self.moves[name].iter().map(|&i| current[i]).collect();
+                let next: Vec<_> = recon_kernel::gather(&current, &self.moves[name]);
                 if seen.insert(next.clone()) {
                     let mut path = path.clone();
                     path.push(name.to_string());
