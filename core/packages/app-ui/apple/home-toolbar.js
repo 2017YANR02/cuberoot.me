@@ -24,7 +24,7 @@
     return schedule;
   };
 
-  // "timer", "signin" and "appearance" are local to the app, "competitions" accepts WCA
+  // "timer", "trainer", "signin" and "appearance" are local to the app, "competitions" accepts WCA
   // competition pages, and "all" includes other pages using the versioned model.
   const scope = new Set((globalThis.cubeRootSegmentScope ?? '').split('+'));
   const appearanceRoot = '.app-shell--appearance .app-appearance-settings';
@@ -205,10 +205,13 @@
     const session = crypto.getRandomValues(new Uint32Array(4)).join('-');
     const loadedFrames = new WeakSet();
     const timerEnabled = scope.has('timer') || scope.has('all');
+    // AppKit opts into the draw settings only. UIKit already owns the full timer.
+    const trainerSelector = '.trainer-draw-mode > [data-cr-segments]';
+    const trainerEnabled = scope.has('trainer');
     const signInEnabled = scope.has('signin') || scope.has('all');
     const appearanceEnabled = scope.has('appearance');
     const signInSelector = '.app-shell--account .installed-account-signin .auth-channel-switch[data-cr-segments]';
-    const localSegments = (timerEnabled || signInEnabled || appearanceEnabled) &&
+    const localSegments = (timerEnabled || trainerEnabled || signInEnabled || appearanceEnabled) &&
       createSegments(true, () => schedule(), () => { previous = undefined; schedule(); });
     let previous, lastWindow, epoch = 0, presentedEpoch = 0;
     let reusableViewport, reusableWindow;
@@ -235,11 +238,11 @@
       // Keep native rows inside the current surface. Parked frames and unrelated
       // segmented controls must never take over the sign-in switch.
       const signIn = !visible && signInEnabled && document.querySelector(signInSelector);
-      const timer = !visible && timerEnabled && document.querySelector('[data-cr-segments]') && document.querySelector(
+      const timer = !visible && (timerEnabled || trainerEnabled) && document.querySelector('[data-cr-segments]') && document.querySelector(
         ':is(.app-shell--timer,.app-shell--history):not(.is-solving):not([data-timer-hide-ui])');
       const appearance = !visible && appearanceEnabled && document.querySelector(appearanceRoot);
       const rows = localSegments && localSegments.measure(signIn || appearance || timer, null,
-        signIn ? signInSelector : appearance ? appearanceSelector : undefined);
+        signIn ? signInSelector : appearance ? appearanceSelector : timerEnabled ? undefined : trainerSelector);
       const key = JSON.stringify(rows || viewport);
       const child = frame?.contentWindow;
       if (!force && previous === key && lastWindow === child) return;

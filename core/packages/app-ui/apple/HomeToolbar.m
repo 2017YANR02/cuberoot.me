@@ -462,7 +462,7 @@ static char CRScrollContext;
     self.segmentSource = nil;
 }
 
-// AppKit uses viewport coordinates for the local sign-in and settings pages.
+// AppKit uses viewport coordinates for local sign-in, settings and training controls.
 - (BOOL)showSegments:(NSDictionary *)state inFrame:(WKFrameInfo *)frame {
     NSArray *groups = state[@"segments"];
     if (!groups.count || !self.webView.superview) return NO;
@@ -823,7 +823,7 @@ static CRHomeToolbar *CRInstallHomeToolbar(WKWebView *view, NSString *script) AP
     // dim and dismiss without swapping between HTML and a UIKit overlay.
     script = [@"globalThis.cubeRootSegmentScope = 'timer+signin+appearance';\n" stringByAppendingString:script];
 #elif TARGET_OS_OSX
-    script = [@"globalThis.cubeRootSegmentScope = 'signin+appearance';\n" stringByAppendingString:script];
+    script = [@"globalThis.cubeRootSegmentScope = 'signin+appearance+trainer';\n" stringByAppendingString:script];
 #endif
     WKContentWorld *world = WKContentWorld.defaultClientWorld;
     CRHomeToolbar *handler = [CRHomeToolbar new];
