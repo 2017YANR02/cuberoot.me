@@ -286,14 +286,7 @@ export default function PersonDetailClient() {
           </>
         ) : (
           <>
-            <PersonUpcomingComps wcaId={profile.person.wca_id} isZh={isZh} title={null} />
-            <PersonStudents
-              teacherWcaId={profile.person.wca_id}
-              teacherCountryIso2={profile.person.country_iso2}
-              isZh={isZh}
-            />
             <div className="wp-achievements-rankings">
-              {achievements}
               <PersonPRTable
                 profile={profile}
                 results={results}
@@ -303,6 +296,15 @@ export default function PersonDetailClient() {
                 mode={resultView}
                 onModeChange={view => { void setResultView(view); }}
               />
+              <div className="wp-person-sidebar">
+                <PersonUpcomingComps wcaId={profile.person.wca_id} isZh={isZh} title={null} />
+                <PersonStudents
+                  teacherWcaId={profile.person.wca_id}
+                  teacherCountryIso2={profile.person.country_iso2}
+                  isZh={isZh}
+                />
+                {achievements}
+              </div>
             </div>
             <PersonBestCombos wcaId={profile.person.wca_id} inclCancelled={inclCancelled} />
             <PersonResultChanges wcaId={profile.person.wca_id} isZh={isZh} results={results} comps={comps} />

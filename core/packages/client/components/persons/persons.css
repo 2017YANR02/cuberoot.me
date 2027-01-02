@@ -421,9 +421,32 @@ html[data-theme=dark] .wp-page {
     gap: 8px 16px;
     margin-bottom: 12px;
 }
-.wp-achievements-rankings { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
-.wp-achievements-rankings > .wp-achievements { flex: 1 1 20rem; min-width: 0; }
-.wp-achievements-rankings > .wp-pr-card { flex: 1 1 46rem; min-width: 0; max-width: 100%; }
+.wp-achievements-rankings { display: flex; flex-direction: column; gap: 16px; }
+.wp-achievements-rankings > .wp-pr-card { order: 1; min-width: 0; padding-top: 0; }
+.wp-person-sidebar:empty { display: none; }
+.wp-person-sidebar > * + * { margin-top: 16px; }
+/* 宽屏让徽章按行绕过右浮动的成绩表，表格结束后自然占满整行。 */
+@media (min-width: 70rem) {
+    .wp-achievements-rankings { display: flow-root; }
+    .wp-achievements-rankings > .wp-pr-card { float: right; width: calc(50% + 12.5rem); }
+    .wp-person-sidebar > .wp-card { display: flow-root; margin-right: 16px; }
+    .wp-person-sidebar .wp-achievements-list { display: block; }
+    .wp-person-sidebar .wp-achievement { display: inline-flex; vertical-align: top; margin: 0 16px 16px 0; }
+}
+.wp-person-sidebar .wp-upcoming-card { padding-inline: 0; container-type: inline-size; }
+@container (min-width: 336px) and (max-width: 390px) {
+    .wp-person-sidebar .reg-cards:has(> :nth-child(3):last-child) > .rc-card {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    .wp-person-sidebar .wp-upcoming-card .rc-name { white-space: normal; overflow-wrap: anywhere; }
+    .wp-person-sidebar .wp-upcoming-card .rc-date { font-size: .75rem; }
+}
+.wp-person-sidebar .wp-upcoming-card .reg-cards { gap: 6px; }
+.wp-person-sidebar .wp-upcoming-card .rc-main { padding-inline: 5px; }
+.wp-person-sidebar .wp-upcoming-card .rc-title { gap: 4px; }
+.wp-person-sidebar .wp-student-overview-head,
+.wp-person-sidebar .wp-student-name-list { margin-inline: 0; }
 .wp-table-scroll { overflow-x: auto; }
 
 .wp-pb-card { display: flex; flex-direction: column; gap: 10px; }
@@ -711,6 +734,8 @@ html[data-theme=dark] .wp-page {
     list-style: none;
 }
 .wp-student-name-list > li { min-width: 0; }
+.wp-student-name-list .wp-student-link,
+.wp-student-name-list .wp-student-unregistered-name { font-weight: 300; }
 .wp-student-identity { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .wp-student-link { color: var(--wp-text); font-weight: 500; text-decoration: none; }
 .wp-student-link:hover { color: var(--wp-accent); text-decoration: underline; }
