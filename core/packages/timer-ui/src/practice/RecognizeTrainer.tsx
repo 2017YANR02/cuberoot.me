@@ -24,6 +24,9 @@ import styles from './RecognizeTrainer.module.css';
 import { ArrowLeft, Pause, Play } from 'lucide-react';
 import { RECOGNITION_TRAINING_SETS } from '@cuberoot/shared/timer/training-set-metadata';
 import { PracticeProgress } from './PracticeProgress';
+import { RoomEntry } from './RoomCodeInput';
+import { useRecognitionRoom } from './useRecognitionRoom';
+import './trainer.css';
 
 type BilingualText = { zh: string; en: string };
 
@@ -94,9 +97,8 @@ function RecognitionSession({
 }) {
   const host = useTrainingHost();
   const recog = recognizeSetFor(algSetId);
-  const useStore = sessionStoreFor(recog.id);
-
-  const hydrated = useSessionHydrated(useStore);
+  const solo = sessionStoreFor(recog.id);
+  const hydrated = useSessionHydrated(solo);
   // PLL 和 OLL 随包提供，其余题库按需加载。
   const [dataReady, setDataReady] = useState(!recog.load);
   const [dataError, setDataError] = useState(false);
@@ -113,14 +115,14 @@ function RecognitionSession({
     return () => { cancelled = true; };
   }, [recog, reloadKey]);
 
+  const { room, waiting, busy, error, leave, load, pausePlay, resumePlay } = useRecognitionRoom(recog, solo, active);
+  const useStore = room?.store ?? solo;
   const gameState = useStore((s) => s.gameState);
   const trainMode = useStore((s) => s.trainMode);
   const queue = useStore((s) => s.queue);
   const results = useStore((s) => s.results);
   const mistake = useStore((s) => s.mistake);
-  const setInitial = useStore((s) => s.setInitial);
-  const pausePlay = useStore((s) => s.pausePlay);
-  const resumePlay = useStore((s) => s.resumePlay);
+  const setInitial = solo((s) => s.setInitial);
   const submitAnswer = useStore((s) => s.submitAnswer);
   const giveUpOnCase = useStore((s) => s.giveUpOnCase);
   const restartEvaluation = useStore((s) => s.restartEvaluation);
@@ -176,7 +178,7 @@ function RecognitionSession({
   const hint = useRef<HTMLDivElement>(null);
   const handleKeyPress = useCallback(
     (e: KeyboardEvent) => {
-      if (scopeOpen || host?.inputBlocked || e.defaultPrevented || e.isComposing) return;
+      if (waiting || scopeOpen || host?.inputBlocked || e.defaultPrevented || e.isComposing) return;
       if (e.altKey || e.ctrlKey || e.metaKey || (e.shiftKey && !/^\S$/.test(e.key))) return;
       if (typeof document !== 'undefined' && (document.querySelector('.modal.show') || document.querySelector('.noteInput:focus'))) {
         return;
@@ -237,7 +239,7 @@ function RecognitionSession({
       }
       if (pending && (e.key.length === 1 || e.key === 'Enter')) e.preventDefault();
     },
-    [setPendingKey, pausePlay, resumePlay, submitAnswer, giveUpOnCase, recog, scopeOpen, host?.inputBlocked, useStore]
+    [setPendingKey, pausePlay, resumePlay, submitAnswer, giveUpOnCase, recog, scopeOpen, host?.inputBlocked, useStore, waiting]
   );
 
   useEffect(() => {
@@ -298,7 +300,26 @@ function RecognitionSession({
     );
   }
 
-  if (gameState === 'evaluationDone') {
+  const roomControls = (
+    <>
+      <div className="trainer-opts-row trainer-room-row">
+        {room ? (
+          <>
+            <span className="trainer-room-badge-code">{tr({ zh: '房间', en: 'Room' })} {room.code}</span>
+            <button type="button" className="trainer-opts-btn is-ghost" onClick={leave}>
+              {tr({ zh: '离开', en: 'Leave' })}
+            </button>
+            {error && !room.done && <button type="button" className="trainer-opts-btn" disabled={busy} onClick={() => void load('more')}>
+              {tr({ zh: '重试', en: 'Retry' })}
+            </button>}
+          </>
+        ) : <RoomEntry busy={busy} onCreate={() => void load('enter')} onJoin={code => void load('enter', code)} />}
+      </div>
+      {error && <div className="trainer-room-err" role="alert">{error}</div>}
+    </>
+  );
+
+  if (gameState === 'evaluationDone' && (!room || room.done)) {
     const mistakeCount = results.filter((r) => r.mistake !== '').length;
     const correctCount = results.filter((r) => r.mistake === '').length;
     return (
@@ -318,16 +339,25 @@ function RecognitionSession({
             })}
           </p>
         )}
+        {roomControls}
         <div className={styles.doneActions}>
-          <button className="btn-secondary" type="button" onClick={openScope}>
-            {tr({ zh: '训练范围', en: 'Training scope' })}
-          </button>
-          <button className="btn-primary" type="button" onClick={startPersonalized}>
-            {tr({ zh: '个性化训练（弱项加强）', en: 'Focus on weak cases' })}
-          </button>
-          <button className="btn-secondary" type="button" onClick={restartEvaluation}>
-            {tr({ zh: '重新评估', en: 'Restart evaluation' })}
-          </button>
+          {room ? (
+            <button className="btn-primary" type="button" disabled={busy} onClick={() => void load('next')}>
+              {tr({ zh: '继续下一轮', en: 'Next round' })}
+            </button>
+          ) : (
+            <>
+              <button className="btn-secondary" type="button" disabled={busy} onClick={openScope}>
+                {tr({ zh: '训练范围', en: 'Training scope' })}
+              </button>
+              <button className="btn-primary" type="button" disabled={busy} onClick={startPersonalized}>
+                {tr({ zh: '个性化训练（弱项加强）', en: 'Focus on weak cases' })}
+              </button>
+              <button className="btn-secondary" type="button" disabled={busy} onClick={restartEvaluation}>
+                {tr({ zh: '重新评估', en: 'Restart evaluation' })}
+              </button>
+            </>
+          )}
           <Link className="btn-secondary" href={completionHref}>
             <ArrowLeft size={18} aria-hidden /> <span className="sr-only">{host ? tr({ zh: '返回计时器', en: 'Back to timer' }) : tr({ zh: '返回首页', en: 'Home' })}</span>
           </Link>
@@ -345,11 +375,11 @@ function RecognitionSession({
   return (
     <TrainerShell backHref={backHref} title={pageTitle} intro={pageIntro} showSq1Tools={showSq1Tools}>
       <div className={`${styles.trainer} training-page`} data-set={recog.id}>
-        <PracticeProgress completed={completed} total={totalCases}>
+        <PracticeProgress completed={room ? room.claimed - queue.length + (mistake ? 1 : 0) : completed} total={room?.total ?? totalCases}>
           <div className={styles.guideRow}>
-            <button type="button" onClick={openScope}>
+            {!room && <button type="button" disabled={busy} onClick={openScope}>
               {tr({ zh: '训练范围', en: 'Training scope' })}
-            </button>
+            </button>}
             {recognitionGuideHref && (
               <Link href={recognitionGuideHref} prefetch={false}>
                 {tr({ zh: '识别指南', en: 'Recognition guide' })}
@@ -361,7 +391,8 @@ function RecognitionSession({
         {!playing ? (
           <div className={styles.start}>
             {!pageTitle && <h2>{tr(RECOGNITION_TRAINING_SETS[recog.id])}</h2>}
-            <button className={`btn-primary ${styles.primaryAction}`} type="button" onClick={resumePlay}
+            {roomControls}
+            <button className={`btn-primary ${styles.primaryAction}`} type="button" disabled={waiting || !queue.length} onClick={resumePlay}
               aria-keyshortcuts="Space">
               <Play size={17} fill="currentColor" aria-hidden />
               {results.length === 0 ? tr({ zh: '开始', en: 'Start' }) : tr({ zh: '继续', en: 'Resume' })}

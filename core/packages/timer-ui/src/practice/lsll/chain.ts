@@ -195,6 +195,17 @@ export function sampleChain(seed: AlgCase) {
   return randomPair(libraries.get(seed)!);
 }
 
+// A room needs a finite queue. Pair every first step with a distinct random
+// ending, without enumerating the Cartesian product or reusing solo history.
+export function randomChainRoomKeys(seed: AlgCase) {
+  const lib = libraries.get(seed)!;
+  const endings = [...last];
+  return first.map(z => {
+    const index = Math.floor(Math.random() * endings.length);
+    return caseKey(makePair(lib, z, endings.splice(index, 1)[0]));
+  });
+}
+
 export function pairHref(pair: Pair, recall = false) {
   return '/timer?content=lsll&source=cases&train.pair=' + pairScope([pair.z], [pair.l])
     + (recall ? '&method=recall' : '');
@@ -262,8 +273,11 @@ export async function resolveChain(c: AlgCase) {
   if (!setup) {
     try { setup = await setupForCase(state); }
     catch {
-      if (!pair) return null;
-      setup = solutionForSetup(join(lib.z.get(pair.z)!.moves, lib.l.get(pair.l)?.moves ?? ''));
+      // A key claimed from a room may not have been generated on this device.
+      // Reconstruct its two steps even when the optimal API and worker are offline.
+      const restored = chainFromCube(embedLsll(state), lib, pair);
+      if (!restored) return null;
+      setup = solutionForSetup(join(restored.first.alg, restored.last?.alg || restored.auf));
     }
   }
   const chain = chainFor(setup, lib, pair);

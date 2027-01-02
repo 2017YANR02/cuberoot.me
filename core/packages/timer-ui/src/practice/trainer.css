@@ -698,7 +698,6 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   width: 100%;
 }
 .trainer-draw-mode > .segment-viewport { justify-self: end; }
-.trainer-draw-mode:disabled .segment-viewport { opacity: 1; }
 .trainer-draw-mode > .trainer-opts-hint { grid-column: 1 / -1; }
 /* 概率说明与逐个模式的轮末开关占同一行，切换时保持上方胶囊的位置。 */
 .trainer-draw-mode + .trainer-draw-mode > .trainer-opts-hint {

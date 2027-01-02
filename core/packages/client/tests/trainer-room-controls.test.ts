@@ -210,6 +210,23 @@ it('changes hosted practice method in place without replacing the session or its
   expect(useTrainerStore.getState().solves).toBe(solves);
 });
 
+it('creates an LSLL room from training settings and receives its first assignment', async () => {
+  const items = ['A', 'B', 'C'].map(name => ({ ...cases[0], name }));
+  useTrainerStore.getState().loadSession('3x3', 'lsll:zbls', items, { defaultAll: true, noAufDefault: true });
+  await renderTrainer('lsll');
+  vi.mocked(roomApi.createRoom).mockResolvedValueOnce({
+    code: '0123', puzzle: '3x3', set: 'lsll_zbls', order: 'shuffle', round: 1, total: items.length,
+  });
+  vi.mocked(roomApi.claimRoomBatch).mockResolvedValueOnce({
+    kind: 'cases', cases: [{ caseKey: caseKey(items[1]), index: 0 }], round: 1, total: items.length,
+  });
+  expect(container.querySelector('.trainer-room-row input')).not.toBeNull();
+  await act(async () => container.querySelector<HTMLButtonElement>('.trainer-room-row .trainer-opts-btn')!.click());
+  expect(roomApi.createRoom).toHaveBeenCalledWith('3x3', 'lsll_zbls', expect.any(String), items.map(caseKey), 0);
+  expect(container.querySelector('.trainer-room-badge-code')?.textContent).toBe('0123');
+  expect(useTrainerStore.getState().currentKey).toBe(caseKey(items[1]));
+});
+
 it('keeps both timing controls available in LSLL and advances only the visible cases', async () => {
   const items = ['A', 'B', 'C', 'D', 'E'].map(name => ({ ...cases[0], name }));
   useTrainerStore.getState().loadSession('3x3', 'lsll:zbls', items, { defaultAll: true, noAufDefault: true });
@@ -671,7 +688,7 @@ it('keeps the shared room and split settings visible in double practice', async 
   await act(async () => { useTrainerStore.setState({ doubleZbll: false }); });
 });
 
-it('keeps randomPair=1 in train mode across Split View toggles and hides room controls', async () => {
+it('keeps randomPair=1 in train mode across Split View toggles and offers rooms in single view', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
   const f2lCases: AlgCase[] = [
     { name: 'F2L 1', subgroup: '', setup: 'R U', standard: "U' R'", algs: [[{ alg: "U' R'" }]], sticker: { kind: 'face', us: '', ub: '', uf: '', ul: '', ur: '' } },
@@ -716,15 +733,25 @@ it('keeps randomPair=1 in train mode across Split View toggles and hides room co
     expect(useTrainerStore.getState().set).toBe('f2l');
     expect(useTrainerStore.getState().randomPairKeys).toEqual(f2lCases.map(caseKey));
 
-    // Room controls are hidden in randomPair mode and mode stays 'train'.
+    // Opening settings must not force a random session into recap.
     expect(useTrainerStore.getState().mode).toBe('train');
-    expect(container.querySelector('.trainer-room-row')).toBeNull();
+    expect(container.querySelector('.trainer-room-row')).not.toBeNull();
 
     // Toggling Split View ON then OFF must restore mode='train' (never corrupting to 'recap').
     await act(async () => { await setSplitParam('1'); });
     await act(async () => { await setSplitParam(null); });
     expect(useTrainerStore.getState().mode).toBe('train');
     expect(useTrainerStore.getState().randomPairKeys).toEqual(f2lCases.map(caseKey));
+
+    vi.mocked(roomApi.createRoom).mockResolvedValueOnce({
+      code: '0123', puzzle: '3x3', set: 'f2l', order: 'shuffle', round: 1, total: 2,
+    });
+    await act(async () => container.querySelector<HTMLButtonElement>('.trainer-room-row .trainer-opts-btn')!.click());
+    expect(roomApi.createRoom).toHaveBeenCalledWith('3x3', 'f2l', 'shuffle', f2lCases.map(caseKey), 0);
+    await act(async () => container.querySelector<HTMLButtonElement>('.trainer-room-row .is-ghost')!.click());
+    expect(useTrainerStore.getState().mode).toBe('train');
+    expect(useTrainerStore.getState().randomPairKeys).toEqual(f2lCases.map(caseKey));
+    expect(useTrainerStore.getState().selected).toEqual([caseKey(f2lCases[0])]);
   } finally {
     // Restore the shared pll session while a scope is active so subsequent tests stay warm.
     await act(async () => root.render(null));

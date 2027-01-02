@@ -3,7 +3,7 @@
 
 import { practiceStorage } from './services';
 import { useEffect, useState } from 'react';
-import { create } from 'zustand';
+import { create, type StateCreator } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { PllCaseInstance } from './scramble-generator';
 import { petReact } from './services';
@@ -59,9 +59,12 @@ interface SessionActions {
 const generateEvaluationQueue = (
   recog: RecognizeSet, allowedCrossColors: string[], selectedKeys: string[] | null,
 ): PllCaseInstance[] => {
-  const keys = shuffle(availableKeys(recog, selectedKeys));
-  return keysToCases(keys.slice(0, recog.roundLimit), allowedCrossColors, recog.includeNoAuf, recog.turnOptions);
+  const keys = evaluationKeys(recog, selectedKeys);
+  return keysToCases(keys, allowedCrossColors, recog.includeNoAuf, recog.turnOptions);
 };
+
+export const evaluationKeys = (recog: RecognizeSet, selectedKeys: string[] | null) =>
+  shuffle([...availableKeys(recog, selectedKeys)]).slice(0, recog.roundLimit);
 
 const availableKeys = (recog: RecognizeSet, selectedKeys: string[] | null): string[] => {
   const all = recog.allKeys();
@@ -71,14 +74,7 @@ const availableKeys = (recog: RecognizeSet, selectedKeys: string[] | null): stri
   return valid.length > 0 ? valid : all;
 };
 
-/**
- * 一个识别训练器 = 一个独立的持久化 store。PLL 和 OLL 各存各的 localStorage key,
- * 在两个页面之间来回切不会把对方的评估结果冲掉 —— 合成一个 store 再加个 `set` 字段的话,
- * 切页要么清空要么就得替旧数据写迁移,两条都不如各存各的干净。
- */
-function createSessionStore(recog: RecognizeSet) {
-  return create<SessionState & SessionActions>()(
-  persist(
+const sessionState = (recog: RecognizeSet): StateCreator<SessionState & SessionActions> =>
     (set, get) => ({
       gameState: 'paused',
       trainMode: 'recognition',
@@ -307,7 +303,17 @@ function createSessionStore(recog: RecognizeSet) {
           });
         }
       },
-    }),
+    });
+
+// A room owns its queue and results only until leave. Never hydrate or persist
+// those assignments under the user's individual evaluation key.
+export const createRoomSession = (recog: RecognizeSet) =>
+  create<SessionState & SessionActions>()(sessionState(recog));
+
+function createSessionStore(recog: RecognizeSet) {
+  return create<SessionState & SessionActions>()(
+  persist(
+    sessionState(recog),
     {
       name: recog.storageKey,
       storage: createJSONStorage(() => practiceStorage),

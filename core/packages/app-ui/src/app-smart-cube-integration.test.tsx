@@ -1566,6 +1566,48 @@ describe('installed App GAN lifecycle integration', () => {
     expect(saved()).toHaveLength(0);
   });
 
+  it.each(['cases', 'random'])('creates a room from installed LSLL training settings (%s)', async source => {
+    let keys: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/trainer/rooms')) {
+        const request = JSON.parse(String(init?.body));
+        keys = request.keys;
+        return Response.json({ code: '0123', puzzle: request.puzzle, set: request.set, order: request.order, round: 1, total: keys.length });
+      }
+      if (String(url).endsWith('/trainer/rooms/0123/claim')) {
+        return Response.json({ round: 1, total: keys.length, cases: keys.slice(0, 2).map((caseKey, index) => ({ caseKey, index })) });
+      }
+      return new Response('{}', { status: 503 });
+    }));
+    await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Assistant"]')!.click());
+    const frame = container.querySelector<HTMLIFrameElement>('.web-surface[aria-label="Assistant"]:not([hidden]) iframe')!;
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { origin: 'https://cuberoot.me', source: frame.contentWindow,
+        data: { type: 'cuberoot:mobile:practice', href: 'https://cuberoot.me/timer?content=lsll&source=' + source } }));
+    });
+    await act(async () => vi.dynamicImportSettled());
+    await vi.waitFor(async () => {
+      await settle();
+      expect(container.querySelector('.installed-practice .trainer-opts-gear')).toBeTruthy();
+    }, { timeout: 5000 });
+    await act(async () => container.querySelector<HTMLButtonElement>('.installed-practice .trainer-opts-gear')!.click());
+    expect(document.querySelector('.trainer-room-row input')).toBeTruthy();
+    await act(async () => document.querySelector<HTMLButtonElement>('.trainer-room-row .trainer-opts-btn')!.click());
+    expect(keys).toHaveLength(302);
+    const { useTrainerStore } = await import('@cuberoot/timer-ui/practice/trainer-store');
+    expect(useTrainerStore.getState().room?.code).toBe('0123');
+    expect(useTrainerStore.getState().currentKey).toBe(keys[0]);
+    await vi.waitFor(async () => {
+      await settle();
+      const st = useTrainerStore.getState();
+      expect(st.caseResolveErrors[keys[0]]).toBeFalsy();
+      expect(st.currentScramble).toBeTruthy();
+    }, { timeout: 2000 });
+    await act(async () => document.querySelector<HTMLButtonElement>('.trainer-room-row .is-ghost')!.click());
+    expect(useTrainerStore.getState().room).toBeNull();
+    expect(useTrainerStore.getState().mode).toBe(source === 'random' ? 'train' : 'recap');
+  });
+
   it.each(['Recall', 'Recognition', 'manual', 'virtual', 'Random state', 'Custom scrambles'])('opens recall or the installed trainer in Timer for PLL (%s)', async method => {
     const { useTrainerStore } = await import('@cuberoot/timer-ui/practice/trainer-store');
     useTrainerStore.getState().resetProfile();

@@ -66,7 +66,7 @@ import {
   TimerDisplay, ScrambleHeader, SolveCard, StatsList, HistoryList, CaseMarkBar, DoubleZbllThumb, formatSolveTime, TrainerSummary, TrainerLoadError,
 } from './trainer-components';
 import { RoomQrModal } from './RoomQrModal';
-import { RoomCodeInput, normalizeRoomCode, ROOM_CODE_LENGTH } from './RoomCodeInput';
+import { RoomEntry } from './RoomCodeInput';
 import DoubleZbllOptions from './DoubleZbllOptions';
 import { loadDoubleZbll } from './double-zbll';
 import MemoryTrainer from './MemoryTrainer';
@@ -408,7 +408,8 @@ export function StandardTrainer<C extends PracticeCube>({
   const roundLabel = isVirtualDrill || weakKeys ? null : (virtual?.roundLabel?.(virtualScope) ?? null);
   const roundNumber = isVirtualDrill ? null : (virtual?.roundNumber?.(virtualScope) ?? null);
   const totalRounds = isVirtualDrill ? null : (virtual?.totalRounds ?? null);
-  const nextRoundScope = isVirtualDrill || weakKeys ? null : (virtual?.nextRoundScope?.(virtualScope) ?? null);
+  const room = useTrainerStore(s => s.room);
+  const nextRoundScope = room || isVirtualDrill || weakKeys ? null : (virtual?.nextRoundScope?.(virtualScope) ?? null);
   const nextRoundHref = nextRoundScope
     ? `/alg/${puzzleParam}/${setSlug}/run?scope=${encodeURIComponent(nextRoundScope)}`
     : null;
@@ -558,7 +559,6 @@ export function StandardTrainer<C extends PracticeCube>({
   const canGradeSolves = useTrainerStore(canGradeTrainerSolve);
   const srsFromSolves = useTrainerStore(s => s.srsFromSolves);
   const setSrsFromSolves = useTrainerStore(s => s.setSrsFromSolves);
-  const room = useTrainerStore(s => s.room);
   const { available: splitScreenAvailable, eligible: splitEligible } = useTrainerSplitScreen({
     requested: !virtual && splitParam === '1', sessionReady, doubleZbll, room: !!room,
     caseCount: trainerPool(selected, scope).length,
@@ -1007,7 +1007,6 @@ export function StandardTrainer<C extends PracticeCube>({
   // ── Radial gesture wheel (shared with /timer) ───────────────────
   const stageRef = useRef<HTMLDivElement | null>(null);
   const { copied, copy: copyTrainerScramble } = useCopy();
-  const [joinCode, setJoinCode] = useState('');
 
   // 邀请链接 = 当前页 URL + ?room=CODE(队友粘到浏览器 / 扫码打开即自动加入本房间)。
   // 当前在用三条一屏(不计时)时带上 ?multi=1,让队友打开也套用同一视图。复制与二维码同一份。
@@ -1027,11 +1026,10 @@ export function StandardTrainer<C extends PracticeCube>({
   }, [roomInviteUrl, copyCode]);
 
   // 房间码输满即加入;成功后清输入框并把码写进 ?room=,使地址栏成为可分享链接。
-  const joinWithCode = useCallback((rawCode: string) => {
-    const code = normalizeRoomCode(rawCode);
-    if (code.length !== ROOM_CODE_LENGTH || roomBusy) return;
+  const joinWithCode = useCallback((code: string) => {
+    if (roomBusy) return;
     const activity = activityRef.current;
-    void joinRoom(code).then(r => { if (r.ok && activity === activityRef.current) { setJoinCode(''); void setRoomParam(code); } });
+    void joinRoom(code).then(r => { if (r.ok && activity === activityRef.current) void setRoomParam(code); });
   }, [joinRoom, roomBusy, setRoomParam]);
 
   // 齿轮设置弹出面板(训练选项全收在里面)，打开状态仍供常驻计时监听读取；
@@ -1253,12 +1251,12 @@ export function StandardTrainer<C extends PracticeCube>({
   // ── 过遍进度(口径见 lib/alg-sweep.ts)────────────────────────────
   // 合练不记:`?scope=` 是某一套内部的分组,跨集合练没有「范围」这回事。
   useEffect(() => {
-    if (!sessionReady || !virtual || !virtualScope || isVirtualDrill || roomParam) return;
+    if (!sessionReady || !virtual || !virtualScope || isVirtualDrill || roomParam || room || roomBusy) return;
     rememberLsll(virtualScope, mode, drawParam);
     const save = () => useTrainerStore.getState().saveChainCursor();
     window.addEventListener('pagehide', save);
     return () => window.removeEventListener('pagehide', save);
-  }, [sessionReady, virtual, virtualScope, isVirtualDrill, roomParam, mode, drawParam]);
+  }, [sessionReady, virtual, virtualScope, isVirtualDrill, roomParam, room, roomBusy, mode, drawParam]);
   const sweepScope = isMix ? null : (virtual ? virtualScope : scopeSlug);
   const skipSweep = isMix || (!!virtual && (!!weakKeys || isVirtualDrill || !sweepScope?.startsWith('zbls')));
   const loadSweep = useAlgSweep(s => s.loadSweep);
@@ -1781,7 +1779,7 @@ export function StandardTrainer<C extends PracticeCube>({
               {roundNumber && totalRounds && virtual?.scopeForRound ? (
                 <span className="trainer-recap-round">
                   {tr({ zh: '第', en: 'Round' })}{' '}
-                  <select className="trainer-round-input" value={roundNumber}
+                  <select className="trainer-round-input" value={roundNumber} disabled={!!room || roomBusy}
                     aria-label={tr({ zh: '选择训练轮次', en: 'Choose training round' })}
                     onChange={e => void setScopeParam(virtual.scopeForRound!(Number(e.target.value)))}>
                     {Array.from({ length: totalRounds }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
@@ -1887,13 +1885,13 @@ export function StandardTrainer<C extends PracticeCube>({
                 {!isMemo && (
                   <>
                     {!virtual && !randomPair && (
-                      <fieldset className="trainer-draw-mode segment-fieldset" disabled={drawModeLocked}>
+                      <div className="trainer-draw-mode">
                         <span>{drawModeLabel}</span>
                         <LiquidGlassChips<'recap' | 'train'>
                           ariaLabel={drawModeLabel}
                           items={[
-                            { value: 'recap', label: tr({ zh: '逐个', en: 'One by one' }) },
-                            { value: 'train', label: tr({ zh: '随机', en: 'Random' }) },
+                            { value: 'recap', label: tr({ zh: '逐个', en: 'One by one' }), disabled: drawModeLocked },
+                            { value: 'train', label: tr({ zh: '随机', en: 'Random' }), disabled: drawModeLocked },
                           ]}
                           value={mode}
                           onChange={next => {
@@ -1908,7 +1906,7 @@ export function StandardTrainer<C extends PracticeCube>({
                             ? tr({ zh: '每轮练完所有选定情况，每种只出一次。', en: 'Each selected case appears once per round.' })
                             : tr({ zh: '每次随机抽取一种情况，可能重复。', en: 'Cases are drawn at random and may repeat.' })}
                         </div>
-                      </fieldset>
+                      </div>
                     )}
                     {!virtual && probSupported && mode === 'train' && (
                       <div className="trainer-draw-mode">
@@ -2032,7 +2030,7 @@ export function StandardTrainer<C extends PracticeCube>({
                 </>
               )}
               {/* 在线房间:后端共享队列,多设备原子领取 —— 不重不漏、动态均衡、真·合并进度 */}
-              {(!virtual || room) && mode === 'recap' && !splitActive && !randomPair && (
+              {!isMemo && !splitActive && (
                 <>
                   <div className="trainer-opts-row trainer-room-row">
                     {room ? (
@@ -2072,30 +2070,14 @@ export function StandardTrainer<C extends PracticeCube>({
                         </button>
                       </>
                     ) : (
-                      <>
-                        <button
-                          type="button"
-                          className="trainer-opts-btn"
-                          // 建完就把二维码摆出来:开房的下一步必然是喊人进来,
-                          // 不该还要自己去点上头那个「房间」徽章。
-                          onClick={() => { const activity = activityRef.current; void createRoom().then(r => {
-                            if (!r.ok || !r.code || activity !== activityRef.current) return;
-                            void setRoomParam(r.code);
-                            setQrOpen(true);
-                          }); }}
-                          disabled={roomBusy}
-                        >
-                          {tr({ zh: '创建房间', en: 'Create room' })}
-                        </button>
-                        <span className="trainer-opts-label">{tr({ zh: '或', en: 'or' })}</span>
-                        <RoomCodeInput
-                          className="trainer-coop-code"
-                          value={joinCode}
-                          onValueChange={setJoinCode}
-                          onComplete={joinWithCode}
-                          disabled={roomBusy}
-                        />
-                      </>
+                      <RoomEntry busy={roomBusy} onJoin={joinWithCode} onCreate={() => {
+                        const activity = activityRef.current;
+                        void createRoom().then(r => {
+                          if (!r.ok || !r.code || activity !== activityRef.current) return;
+                          void setRoomParam(r.code);
+                          setQrOpen(true);
+                        });
+                      }} />
                     )}
                   </div>
                   {roomError && <div className="trainer-opts-hint trainer-room-err">{roomError}</div>}
@@ -2600,7 +2582,7 @@ export function StandardTrainer<C extends PracticeCube>({
                 <button type="button" className="trainer-opts-btn is-ghost" onClick={() => practiceSubset(weak)}>
                   {tr({zh:`重练薄弱项（${weak.length}）`, en:`Retry weak spots (${weak.length})`})}
                 </button>}
-              {weakKeys && <button type="button" className="trainer-opts-btn is-ghost" onClick={() => practiceSubset(null)}>
+              {!room && weakKeys && <button type="button" className="trainer-opts-btn is-ghost" onClick={() => practiceSubset(null)}>
                 {tr({zh:'练习全部组合',en:'All combinations'})}
               </button>}
               {!room && (

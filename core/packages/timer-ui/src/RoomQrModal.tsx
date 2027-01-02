@@ -29,7 +29,8 @@ export function RoomQrCode({ url }: { url: string }) {
 
 export function RoomQrModal({ code, labels, language, onClose, url, writeClipboardText }: RoomQrModalProps) {
   const { copy, feedback } = useClipboardFeedback(JSON.stringify([code, url]), writeClipboardText);
-  return <TimerRoomDialog title={labels.scanToJoin} language={language} className="room-qr-modal" onClose={onClose}>
+  return <TimerRoomDialog title={labels.scanToJoin} language={language} className="room-qr-modal"
+    overlayClassName="room-qr-backdrop" onClose={onClose}>
     <RoomQrCode url={url} />
     <button type="button" className="room-qr-code-text" aria-label={`${labels.copyCode}: ${code}`}
       onClick={() => void copy(code, 'code')}>

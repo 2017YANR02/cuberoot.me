@@ -1,3 +1,19 @@
+.timer-room-overlay.room-qr-backdrop {
+  background: var(--timer-settings-scrim);
+  background: color-mix(in srgb, var(--timer-settings-scrim) 40%, transparent);
+}
+
+/* Frost the underlying settings separately so the dialog keeps its own glass layer. */
+.room-qr-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  -webkit-backdrop-filter: var(--af-glass-frost, none);
+  backdrop-filter: var(--af-glass-frost, none);
+}
+
 .timer-room-dialog.room-qr-modal {
   width: min(100%, 340px);
   box-sizing: border-box;
