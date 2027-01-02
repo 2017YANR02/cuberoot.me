@@ -18,6 +18,12 @@ describe('public practice URL contract', () => {
           expect(restored.get('training')).toBe(state.get('training'));
           expect(restored.get('train.pool')).toBe('all');
           expect(restored.get('train.mode')).toBe(method ? 'memo' : 'train');
+          if (!method) {
+            state.set('train.room', '0123');
+            const invite = decode(encode(state));
+            expect(invite.get('train.room')).toBe('0123');
+            expect(invite.get('training')).toBe(state.get('training'));
+          }
         }
       }
     }

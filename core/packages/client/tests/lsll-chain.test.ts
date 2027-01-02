@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as roomApi from '@cuberoot/timer-ui/practice/trainer-room-api';
 import { chainFor, chainLibrary, firstLooks, loadChainCases, pairScope, selection, targetOf } from '@cuberoot/timer-ui/practice/lsll/chain';
 import { practiceTurn, replayChain } from '@cuberoot/timer-ui/practice/lsll/attempt';
 import { listedZblsCases, solvedZbllKey, zbllRoundKeys } from '@/lib/lsll/class3';
@@ -137,6 +138,39 @@ describe('LSLL continuous practice', () => {
         expect(zbllRoundKeys()).toContain(target?.l);
       }
     } finally { release(); }
+  });
+
+  it('shares a full random round and reconstructs unseen combinations without changing solo selection', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(Error('offline')));
+    const seed = await loadChainCases('random');
+    const release = useTrainerStore.getState().activateSessionScope();
+    try {
+      useTrainerStore.getState().loadSession('3x3', 'lsll:random', seed, { defaultAll: true, noAufDefault: true });
+      const solo = useTrainerStore.getState();
+      const total = firstLooks().length;
+      const create = vi.spyOn(roomApi, 'createRoom').mockResolvedValue({
+        code: '0012', puzzle: '3x3', set: 'lsll_random', order: 'shuffle', round: 1, total,
+      });
+      const claim = vi.spyOn(roomApi, 'claimRoomBatch').mockImplementation(async () => ({
+        kind: 'cases', round: 1, total,
+        cases: create.mock.calls[0][3].filter(key => !solo.selected.includes(key)).slice(0, 3)
+          .map((caseKey, index) => ({ caseKey, index })),
+      }));
+      await solo.createRoom();
+      const keys = create.mock.calls[0][3];
+      expect(new Set(keys).size).toBe(total);
+      expect(keys.every(key => lsllCaseFromStoredKey(key))).toBe(true);
+      await vi.waitFor(() => expect(useTrainerStore.getState().roomBusy).toBe(false));
+      const room = useTrainerStore.getState();
+      expect(room.selected).toEqual(solo.selected);
+      expect(claim).toHaveBeenCalled();
+      expect(room.currentKey).toBe(keys.find(key => !solo.selected.includes(key)));
+      expect(room.peek?.key).toBeTruthy();
+      expect(room.mode).toBe('recap');
+      room.leaveRoom();
+      expect(useTrainerStore.getState().mode).toBe('train');
+
+    } finally { release(); vi.restoreAllMocks(); }
   });
 
   it('merges the two first-round histories once without erasing the old record', () => {

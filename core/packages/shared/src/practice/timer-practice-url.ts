@@ -51,7 +51,9 @@ function formulaRoute(path: string) {
 }
 
 export function allowsRandomPracticePool(params: URLSearchParams): boolean {
-  return !params.has('room') && (!params.has('players') || params.get('players') === '1') && !params.has('trainingRoom');
+  // A trainingRoom invite needs the same trainer as its host. Only battle
+  // rooms and multiplayer timing use a different surface.
+  return !params.has('room') && (!params.has('players') || params.get('players') === '1');
 }
 
 /** Read both generations of links into the existing engine contract. No data loading. */

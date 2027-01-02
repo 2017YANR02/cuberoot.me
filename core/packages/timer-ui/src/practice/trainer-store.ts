@@ -16,7 +16,7 @@ import {
 import { psf2lExtraReady } from './psf2l-extra-scramble';
 import { loadDoubleZbll, doubleZbllTrainingPair, doubleZbllSupports, doubleZbllPllCases, isDoubleZbllPllCase } from './double-zbll';
 import { lsllCasesFromStoredKeys } from './lsll/trainer-set';
-import { sampleChain, targetOf } from './lsll/chain';
+import { randomChainRoomKeys, sampleChain, targetOf } from './lsll/chain';
 import { practiceTurn, replayChain, type ChainAttempt, type Turn } from './lsll/attempt';
 import { caseKey, findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
 import {
@@ -66,6 +66,8 @@ export type TrainerRecapOrder = 'shuffle' | 'seq';
  * 不落 prefs / localStorage(刷新即离开;要续会话再重新加入)。
  */
 export interface TrainerRoom {
+  soloMode?: TrainerMode;
+  soloPairKeys?: string[] | null;
   code: string;
   order: RoomOrder;
   round: number;
@@ -338,7 +340,7 @@ const prefsOf = (st: TrainerState): TrainerPrefs => ({
   psf2lExtraScramble: st.psf2lExtraScramble,
   psf2lSlots: st.psf2lSlots,
   randomFinalAuf: st.randomFinalAuf, f2lSlots: st.f2lSlots,
-  oriSel: st.oriSel, timing: false, mode: st.mode,
+  oriSel: st.oriSel, timing: false, mode: st.room?.soloMode ?? st.mode,
   probMode: st.probMode, recapOrder: st.recapOrder, showRecapRoundEnd: st.showRecapRoundEnd,
   showPrevCard: st.showPrevCard, showStats: st.showStats,
   showStageThumb: st.showStageThumb, pureScramble: st.pureScramble,
@@ -1226,14 +1228,28 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       set({ room: { ...st2.room, total: res.total }, roomClaimed: res.total });
       return { cases: [], terminal: 'done' };
     }
+    // Teammates may never have drawn the host's LSLL combinations.
+    let catalog = st2.cases;
+    if (st2.set?.startsWith('lsll:')) {
+      const missing = res.cases.map(c => c.caseKey).filter(k => !findCaseByKey(catalog, k));
+      if (missing.length) {
+        const extra = lsllCasesFromStoredKeys(missing);
+        if (extra.length !== new Set(missing).size) {
+          set({ roomError: 'claimed cases not in this set' });
+          return { cases: [], terminal: 'error' };
+        }
+        catalog = [...catalog, ...extra];
+        set({ cases: catalog });
+      }
+    }
     const cases: TrainerHistEntry[] = [];
     let maxClaimed = st2.roomClaimed;
     for (let i = 0; i < res.cases.length; i += st2.doubleZbll ? 2 : 1) {
       const { caseKey: k, index } = res.cases[i];
       const bottom = st2.doubleZbll ? (res.cases[i + 1] ?? res.cases[i]) : undefined;
-      if (!findCaseByKey(st2.cases, k) || (bottom && !findCaseByKey(st2.cases, bottom.caseKey))) continue;
+      if (!findCaseByKey(catalog, k) || (bottom && !findCaseByKey(catalog, bottom.caseKey))) continue;
       const pair = bottom ? doubleZbllTrainingPair(k, bottom.caseKey) : undefined;
-      const c = findCaseByKey(st2.cases, pair?.key ?? k);
+      const c = findCaseByKey(catalog, pair?.key ?? k);
       if (!c) continue;
       const f2lFinalAdjustment = c.sticker.kind === 'f2l' ? nextF2LFinalAdjustment(st2) : undefined;
       const scramble = pair?.scramble ?? generateTrainerScramble(c, st2, f2lFinalAdjustment);
@@ -1322,6 +1338,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       // 本轮领完 / 领取失败:后台不动声色(错误也咽回去 —— 用户这一下点击根本没等它)
       if (terminal) { set({ roomError: prevError }); return; }
       set(spreadAhead([...roomAheadList(now), ...cases]));
+      fillPending();
     } finally {
       if (ownsRoomWork(epoch, roomGeneration)) roomRefilling = false;
     }
@@ -1633,11 +1650,11 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         invalidateSessionWork();
         sessionActive = false;
         const st = get();
-        const resume = st.room ? resumeRoundFromHist(st) : null;
+        const resume = st.room && st.room.soloMode !== 'train' ? resumeRoundFromHist(st) : null;
         set({
           timerState: TimerState.NOT_RUNNING, timerStarted: 0,
           room: null, roomBusy: false, roomClaimed: 0, roomError: null, roomBuf: [],
-          randomPairKeys: null,
+          mode: st.room?.soloMode ?? st.mode, randomPairKeys: null,
           ...(st.room || st.randomPairKeys ? {
             hist: EMPTY_HIST, currentKey: null, currentName: null, currentScramble: null,
             peek: null, peek2: null, recapRoundDone: false,
@@ -2009,7 +2026,9 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       const st = get();
       if (!st.puzzle || !st.set) return { ok: false, error: 'no set loaded' };
       const pool = new Set(st.randomPairKeys ?? trainerPool(st.selected, st.scope));
-      const poolKeys = st.cases.map(caseKey).filter(k => pool.has(k)); // 规范序全集
+      const poolKeys = st.set === 'lsll:random' && st.cases.length
+        ? randomChainRoomKeys(st.cases[0])
+        : st.cases.map(caseKey).filter(k => pool.has(k));
       // 房间题库 = 全集(都入,total 不变);建房者已单机刷到 recapPos ⟹ 用 start=recapPos-1 让房间从
       // 第 recapPos 格派发:前 start 格记为建房者已完成、永不派发,队友接着分工,进度接着显示 recapPos/总数。
       // 为让「跳过的前缀」正好是已刷的那几个,直接把本机复习队列(已按 seq/shuffle 排好的全集)整条交给房间
@@ -2026,7 +2045,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       const rqMatchesPool = rq.length === poolKeys.length && rq.every(k => pool.has(k));
       const useQueue = st.mode === 'recap' && rqMatchesPool && curPos > 1;
       const keys = useQueue ? rq : poolKeys;
-      const order: RoomOrder = useQueue ? 'seq' : st.recapOrder;
+      const order: RoomOrder = useQueue ? 'seq' : st.mode === 'train' ? 'shuffle' : st.recapOrder;
       const start = useQueue ? Math.min(curPos - 1, keys.length - 1) : 0;
       if (keys.length === 0) return { ok: false, error: 'empty pool' };
       invalidateRoomWork();
@@ -2040,7 +2059,10 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
         set({
           mode: 'recap',
           randomPairKeys: null,
-          room: { code: info.code, order: info.order, round: info.round, total: info.total },
+          room: {
+            code: info.code, order: info.order, round: info.round, total: info.total,
+            soloMode: st.room?.soloMode ?? st.mode, soloPairKeys: st.room?.soloPairKeys ?? st.randomPairKeys,
+          },
           roomClaimed: start, recapRoundDone: false, roomBusy: false,
           hist: EMPTY_HIST, currentKey: null, currentName: null, currentScramble: null, peek: null, peek2: null, roomBuf: [],
         });
@@ -2090,7 +2112,10 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
           ...(doubleRoom !== st.doubleZbll ? { randomPracticed: 0, solves: loadPersisted(st.puzzle, doubleRoom ? 'zbll:double' : st.set).solves } : {}),
           mode: 'recap',
           randomPairKeys: null,
-          room: { code: info.code, order: info.order, round: info.round, total: info.total },
+          room: {
+            code: info.code, order: info.order, round: info.round, total: info.total,
+            soloMode: st.room?.soloMode ?? st.mode, soloPairKeys: st.room?.soloPairKeys ?? st.randomPairKeys,
+          },
           roomClaimed: info.claimed, recapRoundDone: false, roomBusy: false,
           hist: EMPTY_HIST, currentKey: null, currentName: null, currentScramble: null, peek: null, peek2: null, roomBuf: [],
         });
@@ -2110,10 +2135,11 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       const st = get();
       // 房间里刷过的不该白刷:退房后接着本机这一轮走(见 resumeRoundFromHist)。
       // 不在房间里时(测试 / UI 复位调它)照旧整轮重来。
-      const resume = st.room ? resumeRoundFromHist(st) : null;
+      const resume = st.room && st.room.soloMode !== 'train' ? resumeRoundFromHist(st) : null;
       set({
         timerState: TimerState.NOT_RUNNING, timerStarted: 0,
         room: null, roomBusy: false, roomClaimed: 0, roomError: null, recapRoundDone: false, roomBuf: [],
+        mode: st.room?.soloMode ?? st.mode, randomPairKeys: st.room?.soloPairKeys ?? null,
         hist: EMPTY_HIST, currentKey: null, currentName: null, currentScramble: null, peek: null, peek2: null,
         ...(resume ?? { recapQueue: [], recapPos: 0, recapSig: '' }),
       });
