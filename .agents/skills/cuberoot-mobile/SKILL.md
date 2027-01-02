@@ -94,6 +94,8 @@ description: "Use for CubeRoot installed-client work (Android, iOS, HarmonyOS NE
 
 ## 验证与进度记账
 
+iPhone 预览、调试和验收默认使用 **iPhone Duo 模拟器**。先按[设备测试入口](../../../docs/contributing/development.md#设备测试入口)核对设备，复用已启动的 Duo。即使 Duo 正在预览，也不要自行换机。用户指定其他设备、机型专项测试或必须真机验证时按对应目标执行。
+
 日常 UI 改动遵循[开发与验证](../../../docs/contributing/development.md#测试)。需要完整宿主验收时，先跑 `@cuberoot/app-ui` typecheck/test，再跑验收范围内宿主的 typecheck/test/Web build 与原生构建：Mobile 做 Capacitor sync 和目标 Android/iOS 构建，Desktop 在 Windows/macOS 分别做 Tauri native build，Harmony 先同步本地 Web bundle再用当前官方 Hvigor 构建 HAP。CI job 已写入但未实际运行时只能记“定义已存在”；`--no-bundle`、Vite build、unsigned HAP、`.app` 或 `.dmg` 也不能替代安装、设备、BLE、签名/公证或发布证据。权限、分享、后台、升级与登录还要在目标平台实测；SDK、数据流或付费变化要复核商店隐私声明。
 
 五端总体状态只有在 Android/iOS/HarmonyOS NEXT/Windows/macOS 都具备各自 build、安装、系统 adapter、设备/实体电脑和发布证据后才能完成。某一端通过、PWA 可安装、Android 兼容层运行或共享代码存在，都不能替代其他平台证据。
