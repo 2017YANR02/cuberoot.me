@@ -1,5 +1,7 @@
 # CubeRoot 商店截图
 
+iOS 另有 [2027-01-02 iPhone Duo 增补清单](2027-01-02/manifest.csv)和 [SHA-256](2027-01-02/SHA256SUMS)。使用独立的 `APP_IPHONE_DUO` 组，每种语言 5 张 2007 × 2853 RGB PNG。依次为半折计时、合拢横竖屏、展开公式库、比赛和教程。普通 iPhone 图组继续保留。各形态共用 Duo 组，参见[苹果截图规范](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)。[1.0.12 后台核对记录](../mobile-store-submission.md#2027-01-02-ios-1012-补充-iphone-duo-截图北京时间)。
+
 下次提审、更新商店页面或发布时，优先使用 [2026-12-26 双语截图](2026-12-26/)。9 组共 120 张 PNG 已随 Git 保存。该批次交接时尚未上传。历史版本的上传记录只适用于对应版本。
 
 ## 找到本次要用的图片

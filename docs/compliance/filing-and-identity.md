@@ -4,6 +4,40 @@
 
 办理公司认证、备案或上架时，优先从 `~/Documents/Sync/公司证件/` 按主体全称和材料类型取用。魔方根公司与教育科技工作室的营业执照分别存放，按申请主体选择。
 
+## 2027-01-02 iOS 商店改名与重送受阻
+
+**已于 1 月 2 日 13:29（北京时间）重新排队。** 处理步骤已收录在[大陆 ICP 校验与恢复送审](README.md#大陆-icp-校验与恢复送审)。以下按时间保留失败与恢复过程。
+
+北京时间 1 月 2 日，[App Store Connect](https://appstoreconnect.apple.com/apps/6816632957/distribution/info) 的 iOS 1.0.12（19）已撤回审核单 bf4214a7。简体中文“魔方根”、英文“CubeRoot”已保存回读，保留 AFTER_APPROVAL。加入审核单时 appIcpNumberDetails 返回 “Your developer name does not match MIIT's records.”。Apple 会员仍为个人，大陆 ICP 主体为上海魔方根科技有限公司。版本 DEVELOPER_REJECTED，未重新排队，线上仍为 1.0.11。工作台已更新并回读。
+
+北京时间 1 月 2 日，维护者以本人账号向 Apple Developer Support 新开[案例 103060617482](https://developer.apple.com/contact/recent-cases)，引用持有人此前的催办案例 103052777869。Apple 网页已确认收件，待答复。见[催办正文、回执与续办入口](history/correspondence.md#103060617482)。当前维护者为 App Store Connect 管理员，尚无签名配置权限。转组织后复核团队权限及 Xcode 云签，主体校验通过后再重送。
+
+后续涉及大陆商店改名时，撤审前先核对开发者名称、备案主体和简体中文名，预检成功不代表 Apple 已通过 ICP 校验。
+
+北京时间 1 月 2 日 12:11，按维护者要求沿用之前的个人开发者团队。用维护者本人的管理员账号回读[App 信息](https://appstoreconnect.apple.com/apps/6816632957/distribution/info)，仍为原个人团队，页面明示提供商名称与工信部记录不符。[App 合规](https://appstoreconnect.apple.com/apps/6816632957/distribution/compliance)现有沪ICP备2025130431号-2A，与公司生效备案一致，未找到该 App 另有匹配个人的有效备案。复用原团队配置向空草稿 `d1f03173` 加入 iOS 1.0.12（19），仍报开发者名称不符。回读 0 项，版本仍为 `DEVELOPER_REJECTED`，工作台所记状态不变。未登录合伙人账号，未改名、换备案号、调整地区或撤回 Mac 送审。大陆公开版本仍为 CubeRoot 1.0.11，候选名仍为魔方根 / CubeRoot。后续待案例 103060617482 提供处理办法或主体校验状态变化再重试。
+
+北京时间 1 月 2 日 12:13 至 12:14，按维护者要求把简体中文商店名改回 CubeRoot 并[重试 1.0.12（19）](mobile-store-submission.md#2027-01-02-ios-1012-补充-iphone-duo-截图北京时间)。Apple 返回 “Your app name does not match MIIT's records.”。此前用魔方根报开发者名称不符，这次用 CubeRoot 报 App 名称不符，不能据此认定主体已通过。已复核当前中英文均为 CubeRoot，iOS 审核草稿仍为空，Mac 仍等待审核，工作台已保存并刷新核对。等案例 103060617482 的处理意见或主体变更后，再核对备案名称、开发者主体和维护者的改名安排。未重复发信。
+
+北京时间 1 月 2 日 12:21 只读复盘。11 月首发前已保存同一备案号。12 月 29 日公司名下的 App 改名已核实生效（提交 `246a30ddb0` 于北京时间 16:53 保存记录），[1.0.11 审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/275e070b-15a3-49b7-a96b-cbcea43f1a1f) 当晚 20:22 提交，项目为 `APPROVED`，中美区公开查询显示 12 月 30 日 02:14 发布。1 月 2 日 09:18 [1.0.12 原审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/bf4214a7-bc9d-4d81-9fc1-a80d3b7075b6) 进入等待审核。10:56 发起撤回，10:57 回读中文名魔方根，10:58 在加入审核单时首次核到提供商名称不符，早于 Duo 增图。原项目为 `REMOVED`，同一版本构建 19 仍为 `VALID`。改回 CubeRoot 后网页和接口都报 App 名称不符。
+
+更正此前“商店改名不用等转公司”的判断。名称保存成功不代表可以重新进入队列。[Apple 合规说明](https://developer.apple.com/cn/help/app-store-connect/reference/app-information/app-and-compliance-information)要求备案信息一致，[移出审核说明](https://developer.apple.com/cn/help/app-store-connect/manage-submissions-to-app-review/remove-a-submission-from-review/)要求重新提交。后台未说明原先放行的原因，也未证实由哪次操作触发复核。待案例 103060617482 回复，必要时请 Apple 比对两份审核单并说明转换期间能否继续更新。此次未操作送审、未发信，工作台状态不变。
+
+北京时间 1 月 2 日 13:07，维护者明确要求**绝不下架**。本次恢复更新只考虑保持现有上架状态和销售范围的方案。不得为试送审移除中国大陆或其他地区，也不清空已保存的备案号。[Apple 销售范围说明](https://developer.apple.com/cn/help/app-store-connect/manage-your-apps-availability/manage-availability-for-your-app-on-the-app-store/)说明移除地区即在当地下架。
+
+复查 2026 年 11 月 20 日首发时的实际操作记录（北京时间 16:26、17:09 至 17:14，Pro 本机历史会话 `01a1f7fb-ca99-7101-9930-bac1b21fca3b`）。同一团队和备案号，当时也有提供商名称不符。Apple 网页曾显示“确认 ICP 备案号信息”，要求确认 App 所有权、个人提供商为备案注册提供商或附属于该提供商。维护者当时说明有合伙及授权关系，随后反馈已确认，后台回读备案号保存成功。这是历史处理依据，不证明目前仍满足声明、当前管理员可代为声明或同一入口仍可用。此前认为只能等转组织的判断过于绝对。
+
+现状与备选处理。已在[App 合规](https://appstoreconnect.apple.com/apps/6816632957/distribution/compliance)只读核对原号仍在，未改动时“保存”禁用，没有独立重新确认按钮。大陆公开查询仍为 CubeRoot 1.0.11，1.0.12 构建 19 有效，审核草稿仍为空。若获授权，先按备案将共享简体中文名对齐魔方根，英文保留 CubeRoot，核对 Mac 审核状态和网页提示。若出现关联声明，由有权且了解事实的人核对所有权及隶属关系后决定。若无入口，优先通过原案例 103060617482 请求 Apple 提供保留上架的重新确认入口，询问管理员权限与所需证明。不要仅凭授权推断隶属关系。此次未改名、改备案、送审或发信。
+
+北京时间 1 月 2 日 13:09，维护者授权恢复中文名魔方根、英文保留 CubeRoot，并尝试重新触发备案确认，严禁下架。已用原团队只修改候选 App 信息的 `zh-Hans` 名称，回读中英文符合要求，其他本地化字段未变。对比全部 175 个地区的销售开关完全一致，含中国大陆在内 148 个开放。大陆公开页仍为 CubeRoot 1.0.11，Mac 仍等待审核。Pro 的 `.local-data/duo-appstore-20270102/reconfirm-1309/` 存前后快照。下一步在网页核对原号及确认入口，未获确认前不代作所有权和隶属关系声明。
+
+北京时间 1 月 2 日 13:11，**已重新触发，未完成声明，未重送**。简体中文名匹配后，用维护者管理员账号进入[App 信息](https://appstoreconnect.apple.com/apps/6816632957/distribution/info)，从“无法在中国工业和信息化部 (MIIT) 识别提供商名称”下点“确认信息”，进入[App 合规](https://appstoreconnect.apple.com/apps/6816632957/distribution/compliance)即自动打开“确认 ICP 备案号信息”。原号沪ICP备2025130431号-2A 自动带出。直接访问合规页的“编辑”不是本次触发入口。无需改动原号，严禁删除备案、下架或调整地区。已更新并刷新回读工作台排期。
+
+弹窗要求确认 App 所有权和个人提供商为备案注册提供商或附属于该提供商。留给有权且了解事实的人核实，未代点“确认”。若弹窗消失，从 App 信息的“确认信息”链接重新进入。获确认后再查警告、原号、销售范围、国区公开页和 iOS 审核单，按授权决定续办。弹窗打开后已比对 `regions-before.json` 与 `regions-dialog.json` 完全一致，CHN 仍开放，大陆公开仍为 CubeRoot 1.0.11。iOS 草稿仍为 0 项。
+
+北京时间 1 月 2 日 13:28 至 13:29，维护者反馈已亲自点击确认，授权继续送审。重新打开 App 信息，提供商名称不符警告已消失，App 合规仍显示原备案号。核对候选名魔方根 / CubeRoot、有效构建 19、50 张截图和 148 个开放地区均未变。按候选 App 信息 ID 单独核对分级声明。原空审核单 `d1f03173` 成功加入唯一项目 iOS 1.0.12，回读 `READY_FOR_REVIEW`。本次 ICP 阻塞已解除，未等待转组织，个人会员转换进度另计。该操作不代表大陆 AI 和安全评估已通过。
+
+北京时间 2027-01-02 13:29:47，**iOS 1.0.12（19）重送成功**。[新审核单 d1f03173](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/d1f03173-55f4-4240-ad7e-9a08f94b0600) 和版本均回读为 `WAITING_FOR_REVIEW`，保留 `AFTER_APPROVAL`。13:30 确认大陆 1.0.11 仍在架，销售范围、截图和 Mac 审核单未变。工作台已更新并刷新回读。此次恢复路径为简体中文名与备案一致，在 App 信息页点“确认信息”，由维护者本人核实并完成声明，复查警告消失后再提交原草稿。今后遇到类似问题先核对该入口，不将转组织视为唯一处理办法，绝不下架。转组织催办 103060617482 另行跟进。等待审核结果，获批后核对中美区公开版本及名称。
+
 ## 2026-12-29 华为云真机、APP 改名和网信办主体
 
 上海魔方根科技有限公司「魔方根」，中国大陆，北京时间。[工作台总排期](https://cuberoot.me/zh/admin/team?section=schedule&schedule=bb5a92ca-79f6-4b19-a548-9af52de60225)已回读版本 215。证据在本机 `.local-data/compliance/2026-12-29/华为与备案/`。仅提交公安 APP 变更及阿里云鸿蒙增补。未提交商店、公安安全评估或网信办审核，未发咨询邮件。

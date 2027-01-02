@@ -1,5 +1,17 @@
 # CubeRoot 移动端商店提交资料
 
+## 2027-01-02 iOS 1.0.12 补充 iPhone Duo 截图（北京时间）
+
+11:42 回读 App Store Connect，构建 19 仍关联版本 `f4e46dad`，状态 `DEVELOPER_REJECTED`，保留审核通过后自动发布。原审核单已撤回，[大陆 ICP 主体校验仍待解决](filing-and-identity.md#2027-01-02-ios-商店改名与重送受阻)。维护者要求先增加 Duo 预览，本轮只做了送审预检，未重送。中英文各有 iPhone 8、iPad 8、Watch 4 张，无 Duo 组。拟单独新增 `APP_IPHONE_DUO`，保留原图组。
+
+11:59 [1.0.12（19）后台](https://appstoreconnect.apple.com/apps/6816632957/distribution/ios/version/inflight) 新增[双语 Duo 截图](app-store-screenshots/2027-01-02/manifest.csv)。仅向空组追加，简体中文组 `e88b836b`、英语组 `d4f73476` 各 5 张。回读 10 张均为 `COMPLETE`，按顺序比对 MD5 全部匹配，原 40 张 ID、顺序、校验值和状态未变。Pro 的 `.local-data/duo-appstore-20270102/` 保留原图、排版脚本、预览和前后快照。截图取自 iOS 27.2 Duo 模拟器已安装的 1.0.12 开发构建 3，不代表分发构建 19 真机验收。已恢复模拟器原训练设置。未更改销售地区。
+
+11:59 预检确认构建 19 已关联，发布方式为 `AFTER_APPROVAL`。有两份 App 信息，按候选 `4ffdd009` 单独核实用户生成内容、聊天与社交媒体申报。向已有 iOS 空草稿 `d1f03173` 加入版本时，Apple 再次返回 `appIcpNumberDetails` 错误 “Your developer name does not match MIIT's records.”。回读审核项目 0 个，版本仍为 `DEVELOPER_REJECTED`，未重新排队。大陆公开页仍为 CubeRoot 1.0.11。12:00 已保存并重新打开工作台排期核对。跟进[转组织案例 103060617482](history/correspondence.md#103060617482)，主体一致后，复核版本、中英文名、50 张截图、审核单和自动发布选项，再按授权重送。不要重复上传或新建空审核单。
+
+12:13 维护者要求试用原商店名。只将共享 App 信息 `4ffdd009` 的简体中文名称从魔方根改回 CubeRoot，回读两种语言均为 CubeRoot。50 张截图的 ID、顺序、校验值和状态均未变。Mac 审核单 `3df75c2d` 仍在等待审核，未撤审。iOS 构建 19 仍关联，发布方式为 `AFTER_APPROVAL`。按候选 App 信息单独核实分级声明后预检通过，实际加入原 iOS 空草稿 `d1f03173` 时，Apple 返回 “Your app name does not match MIIT's records.”。回读审核单仍为 0 项，iOS 版本仍为 `DEVELOPER_REJECTED`。Pro 的 `.local-data/duo-appstore-20270102/restore-name-1212/` 保存前后对照和回执。未更改备案号、销售地区或设备上的 App 名称。
+
+13:29:47 [iOS 1.0.12（19）已重新送审](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/d1f03173-55f4-4240-ad7e-9a08f94b0600)。[维护者确认 ICP 关系后](filing-and-identity.md#2027-01-02-ios-商店改名与重送受阻)，复用仅含该版本的草稿，正式提交并回读审核单与版本均为 `WAITING_FOR_REVIEW`，构建 `VALID`，审核通过后自动发布。候选中文魔方根、英文 CubeRoot，50 张图含 Duo 双语各 5 张，与送审前一致。全部 175 个地区的开关逐项比对无变化，含中国大陆在内开放 148 个地区。大陆公开仍为 CubeRoot 1.0.11。Mac 0.1.7 仍等待审核，未动。工作台已回读。Pro 本机 `.local-data/duo-appstore-20270102/reconfirm-1309/review-1328/` 留存提交回执、地区、名称及截图核对结果。后续查审核单，获批后再核实中美区公开版本和名称，勿重复提交。
+
 ## 2027-01-01 发布跟踪（洛杉矶时间）
 
 上海魔方根科技有限公司的本批发布对应 `96341638d2`。网页与 API 已上线。中英文隐私页均已确认显示实时分享范围、4 小时有效期、短链接存储及音视频权限。以下商店状态独立核对。
