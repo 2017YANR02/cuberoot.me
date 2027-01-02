@@ -1,5 +1,5 @@
 /** Run the same client deadline, worker and verification as the video tool.
- * No web server, page session, saved moves or earlier camera data is needed. */
+ * No existing server, page session, saved moves or earlier camera data is needed. */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 import type { Input, recognize } from './review-page.ts';
 import { referenceSource, type MultiResult } from '../../lib/video-recon/multi/types.ts';
 import { canRecognize } from './selection.mjs';
+import { withReviewAssets } from './review-assets.mts';
 import { runLocal } from './training-monitor.mts';
 
 const client = resolve(import.meta.dirname, '../..');
@@ -56,39 +57,18 @@ async function read(local: Local): Promise<MultiResult> {
     globalName: 'review',
     write: false,
   });
-  const origin = 'http://localhost';
   const browser = await chromium.launch({ headless: true, args: ['--use-angle=metal'] });
   try {
     const page = await browser.newPage({ serviceWorkers: 'block', userAgent: 'CubeRoot/1.0 (video-recon-local)' });
-    await page.context().route('**/*', (route) => {
-      const { origin: host, pathname } = new URL(route.request().url());
-      if (host !== origin || route.request().method() !== 'GET') return route.abort();
-      if (pathname === '/')
-        return route.fulfill({
-          contentType: 'text/html',
-          body: '<input type="file"><script src="/review.js"></script>',
-        });
-      if (pathname === '/review.js')
-        return route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0].text });
-      const file = resolve(client, 'public' + pathname);
-      if (!file.startsWith(assets + '/') || !existsSync(file) || !realpathSync(file).startsWith(assets + '/'))
-        return route.abort();
-      return route.fulfill({
-        path: file,
-        contentType: file.endsWith('js')
-          ? 'text/javascript'
-          : file.endsWith('wasm')
-            ? 'application/wasm'
-            : 'application/octet-stream',
-      });
-    });
     page.on('console', (msg) => {
       if (msg.text().startsWith('review ')) console.log(msg.text());
     });
-    await page.goto(origin);
-    confirm(local);
-    await page.locator('input').setInputFiles(local.file);
-    return await page.evaluate((input) => (globalThis as Runner).review.recognize(input), local.input);
+    return await withReviewAssets(bundle.outputFiles[0].text, async (origin) => {
+      await page.goto(origin);
+      confirm(local);
+      await page.locator('input').setInputFiles(local.file);
+      return page.evaluate((input) => (globalThis as Runner).review.recognize(input), local.input);
+    });
   } finally {
     await browser.close();
   }

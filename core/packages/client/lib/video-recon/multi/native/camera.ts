@@ -90,12 +90,28 @@ async function surveyCube(
     options === 'opencv',
   );
   const { stride, width: w, height: h } = survey;
-  const workers: Worker[] = [];
+  type Lane = { worker: Worker; failed: boolean; receive?: (values?: Float32Array) => void };
+  const workers: Lane[] = [];
   try {
     const count = gpu ? 2 : Math.min(sparse ? 3 : 6, Math.max(1, Math.floor((navigator.hardwareConcurrency || 4) / 3)));
     for (let i = 0; i < count; i++) {
       const worker = createVideoWorker('inference');
-      workers.push(worker);
+      // The script can fail before the first frame finishes decoding.
+      // Keep that failure across requests so a dead worker cannot stall a review.
+      const lane: Lane = { worker, failed: false };
+      workers.push(lane);
+      const fail = (event: Event) => {
+        event.preventDefault();
+        lane.failed = true;
+        lane.receive?.();
+        lane.receive = undefined;
+      };
+      worker.onerror = fail;
+      worker.onmessageerror = fail;
+      worker.onmessage = ({ data }) => {
+        lane.receive?.(data);
+        lane.receive = undefined;
+      };
       worker.postMessage({
         type: 'init-bbox',
         baseUrl: base,
@@ -129,11 +145,11 @@ async function surveyCube(
       async function queue(pixels?: PixelFrame) {
         const i = index + pending.length;
         const { values, shape } = survey.tensor(i, pixels?.data);
-        const worker = workers[i % count];
+        const lane = workers[i % count];
+        if (lane.failed) throw new DetectorFailure('Cube detector unavailable');
         const detection = new Promise<Float32Array | undefined>((resolve) => {
-          worker.onmessage = ({ data }) => resolve(data);
-          worker.onerror = worker.onmessageerror = () => resolve(undefined);
-          worker.postMessage({ type: 'bbox', values, shape } satisfies DetectorInput, [values.buffer]);
+          lane.receive = resolve;
+          lane.worker.postMessage({ type: 'bbox', values, shape } satisfies DetectorInput, [values.buffer]);
         });
         // Keep a small picture with its own prediction, even if workers finish out of order.
         let picture: ImageData | undefined;
@@ -158,7 +174,7 @@ async function surveyCube(
     }
     return survey.finish();
   } finally {
-    for (const worker of workers) worker.terminate();
+    for (const { worker } of workers) worker.terminate();
     jpeg?.close();
   }
 }
