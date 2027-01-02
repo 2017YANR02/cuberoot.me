@@ -6,15 +6,17 @@ import { loadModelBytes } from './engine/model-cache';
 import { hasWebGpuAdapter } from './engine/runtime-config';
 import { EXCLUSION_GRAY, type SourceCrop } from './engine/source-crop';
 import { createVideoWorker, VIDEO_RECON_ASSETS } from './engine/worker-assets';
-import { createColorModel } from './multi/color-model';
+import { createColorModel, OCCLUDED } from './multi/color-model';
 
-type Sample = { x: number; y: number; size: number; score: number; colors: number[]; index: number };
+type Sample = { x: number; y: number; size: number; score: number; colors: Uint8Array; index: number };
 type Track = Sample[];
 export type CropChoice = { crop: SourceCrop; centers: { x: number; y: number }[]; score: number; count: number };
 
 const fractions = [0, .06, .19, .34, .49, .64, .79, .93, .99];
 const trackRadius = 2.4;
 const classify = createColorModel(WCA_COLORS);
+const grid = 20;
+const margin = 4;
 
 function sampleTimes(start: number, end: number) {
   const times = fractions.map(f => start + (end - start) * f);
@@ -45,14 +47,43 @@ function candidates(raw: Float32Array, pixels: Uint8ClampedArray, t: Transform, 
     if ((l + r) / 2 < padX || (l + r) / 2 > padX + t.resizedWidth ||
         (top + b) / 2 < padY || (top + b) / 2 > padY + t.resizedHeight) continue;
     if (size < 10 || Math.min(r - l, b - top) < .4 * size) continue;
-    const colors: number[] = [];
-    for (let v = 1; v <= 10; v++) for (let u = 1; u <= 10; u++) {
-      const offset = (Math.floor(top + (b - top) * v / 11) * w + Math.floor(l + (r - l) * u / 11)) * 4;
-      colors.push(classify(pixels[offset], pixels[offset + 1], pixels[offset + 2]) & 255);
+    // Square sampling keeps the same pixel scale on both axes even when
+    // the detector includes a stand or a hand on one side of the cube.
+    const colors = new Uint8Array(grid * grid).fill(OCCLUDED);
+    for (let v = 0; v < grid; v++) for (let u = 0; u < grid; u++) {
+      const x = Math.floor((l + r) / 2 + ((u + .5) / grid - .5) * size);
+      const y = Math.floor((top + b) / 2 + ((v + .5) / grid - .5) * size);
+      if (x < l || x >= r || y < top || y >= b) continue;
+      const offset = (y * w + x) * 4;
+      colors[v * grid + u] = classify(pixels[offset], pixels[offset + 1], pixels[offset + 2]) & 255;
     }
     result.push({ x: (l + r) / 2 - padX, y: (top + b) / 2 - padY, size, score: hit.score, colors, index });
   }
   return result;
+}
+
+// Test the stationary explanation first. Compare the smaller patch at the
+// same source-pixel spacing in the larger box, allowing for centre jitter.
+// A camera pan moves the whole patch but does not rearrange its stickers.
+function stickerChange(a: Sample, b: Sample): number {
+  if (a.size > b.size) return stickerChange(b, a);
+  const scale = a.size / b.size;
+  const project = (i: number) => Math.floor(grid / 2 + (i + .5 - grid / 2) * scale);
+  let best = Infinity;
+  for (let dy = -margin; dy <= margin; dy++) for (let dx = -margin; dx <= margin; dx++) {
+    let compared = 0, changed = 0;
+    for (let y = margin; y < grid - margin; y++) {
+      const row = (project(y) + dy) * grid + dx;
+      for (let x = margin; x < grid - margin; x++) {
+        const c = a.colors[y * grid + x], d = b.colors[row + project(x)];
+        if (c >= 6 || d >= 6) continue;
+        compared++;
+        if (c !== d) changed++;
+      }
+    }
+    if (compared >= 20) best = Math.min(best, changed / compared);
+  }
+  return Number.isFinite(best) ? best : 0;
 }
 
 function append(tracks: Track[], hits: Sample[]) {
@@ -73,7 +104,7 @@ function append(tracks: Track[], hits: Sample[]) {
 
 // Opening colour proportions are a weak tie-breaker, never a pose or solve verdict.
 // Opposite pairs in the simulator are D/U, L/R and B/F.
-function openingMatch(colors: number[], state: Uint8Array) {
+function openingMatch(colors: Uint8Array, state: Uint8Array) {
   const counts = Array<number>(6).fill(0);
   const visible = colors.filter(c => c < 6);
   if (visible.length < 20) return 0;
@@ -98,17 +129,16 @@ function rank(tracks: Track[], w: number, h: number, order: number, scramble: st
     const size = sizes[Math.floor(sizes.length / 2)];
     let activity = 0;
     for (let i = 1; i < track.length; i++) {
-      const a = track[i - 1], b = track[i];
-      const changes = b.colors.filter((c, j) => c < 6 && a.colors[j] < 6 && c !== a.colors[j]).length;
-      // Ignore a few pixels of box jitter on stationary logos and spare cubes.
-      const motion = Math.hypot(a.x - b.x, a.y - b.y) / size;
-      activity += Math.max(0, Math.min(1, (changes - 5) / 20)) + .25 * Math.min(1, Math.max(0, motion - .08));
+      // Small residuals from resampling a stationary pattern should not
+      // accumulate enough evidence to select it when the solver is hidden.
+      activity += stickerChange(track[i - 1], track[i]) ** 2;
     }
     const opening = state && track[0].index === 0 ? openingMatch(track[0].colors, state) : 0;
     const confidence = track.reduce((sum, p) => sum + p.score, 0);
-    // Confidence alone can be high for a white cover on the table.
+    // Once the stickers are resolvable, being closer to the lens is not
+    // evidence that this is the cube in use.
     const score = activity * (.6 + .4 * confidence / track.length + .08 * opening)
-      * Math.min(1.5, size / (.14 * Math.min(w, h)));
+      * Math.min(1, size / (.14 * Math.min(w, h)));
     // A stationary cube can go undetected until it is lifted. Around an
     // unobserved endpoint keep at least the track's search radius, without
     // adding votes or increasing the margin along the rest of the path.
