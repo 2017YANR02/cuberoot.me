@@ -41,7 +41,6 @@ export async function buildSparse() {
       name: 'four-layer-browser-io',
       setup(builder) {
         builder.onResolve({ filter: /^\.\.?\/reader-host\.mjs$/ }, () => ({ path: resolve(here, 'sparse-host.mjs') }));
-        builder.onResolve({ filter: /^\.\/capture-host\.mjs$/ }, () => ({ path: resolve(here, 'sparse-capture.mjs') }));
         builder.onResolve({ filter: /^\.\/host\.mjs$/ }, ({ resolveDir }) =>
           resolveDir === resolve(here, 'reverse') ? { path: resolve(here, 'sparse-reverse-host.mjs') } : undefined);
       },

@@ -2,7 +2,7 @@
  * too small. Only the search itself receives the initial facelet state. */
 import { assert, fs, path, opening, read } from './reader-host.mjs';
 import { reproject } from './locations.mjs';
-import { steadyView, observations } from './capture-host.mjs';
+import { steadyView, observations } from './sparse-capture.mjs';
 import { openAnchor } from '../../../lib/video-recon/multi/grid-open-locate.ts';
 import { openingModel } from '../../../lib/video-recon/multi/grid-open-votes.ts';
 import { openPickup } from './open.mjs';

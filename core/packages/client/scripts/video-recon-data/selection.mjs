@@ -34,7 +34,7 @@ export function canRecognize(review, entry) {
     entry.start < entry.end && view.start === entry.start && view.end === entry.end;
 }
 
-// The local Python launcher checks the same manifest immediately before starting a reader.
+// The local review launcher checks the same manifest immediately before starting a reader.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const review = JSON.parse(readFileSync(process.argv[2], 'utf8'));
   process.exitCode = canRecognize(review, JSON.parse(readFileSync(0, 'utf8'))) ? 0 : 1;

@@ -54,7 +54,7 @@ export function beginLocalReview({ run, work, ...meta }) {
       status.phase = phase;
       status.fraction = Math.min(.99, Math.max(status.fraction, fraction));
       status.frames = frames;
-      // track.py writes 320 × 320 BGR crops before the next stage marker.
+      // Older capture logs contain 320 × 320 BGR crops before the next stage marker.
       if (phase === 'tracking' && !frames) {
         const pixels = statSync(join(work, 'cache/pixels.part'), { throwIfNoEntry: false });
         if (pixels) status.frames = Math.floor(pixels.size / (320 * 320 * 3));

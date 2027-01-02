@@ -18,7 +18,12 @@ For 4x4 through 7x7, both the video tool and the submission dialog start
 [one browser worker per review](multi/client.ts), including retries in development.
 The worker uses the full frame for localization and reads turns from crops that
 follow the cube. The [shared reader](../../scripts/video-recon-data/four/README.md)
-runs as Rust/WASM in the browser and as a native binary for offline comparisons.
+uses Rust/WASM. The [local review CLI](../../scripts/video-recon-data/review-local.mts)
+loads the same worker in an isolated browser. It checks the approved camera,
+input and time interval before scheduling and before opening the recording.
+The shared [Rust kernel](pose-fitter/kernel/src/lib.rs) implements state
+permutations and the camera ABI. The 3x3 pose fitter, high-order readers
+and event-specific trackers retain their own search strategies.
 
 The grid search projects every legal outer, wide and inner
 layer candidate onto the reduced boundary model. The selected sequence is then

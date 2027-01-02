@@ -1,5 +1,5 @@
 /** Low-rate four-layer reader. Keep the 25 Hz internal clock while restoring
- * every original timestamp during finalize(), exactly as in reader.mjs. */
+ * every original timestamp during finalize(). */
 import { previewSamples, trackingPreview } from '../../../lib/video-recon/multi/cube-preview.ts';
 import { gridFrame, locateGrid } from '../../../lib/video-recon/multi/grid-observation.ts';
 import { recorder } from '../../../lib/video-recon/multi/native/blocks.ts';

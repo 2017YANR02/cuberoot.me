@@ -1,7 +1,7 @@
 /** Recover a single pickup turn only when a measured scramble and a
  * sustained held state from a solved-end scan constrain it. */
 import { assert, fs, path, read, write, sha } from './reader-host.mjs';
-import { expandedView } from './capture-host.mjs';
+import { expandedView } from './sparse-capture.mjs';
 import { applyTurn } from '../../../lib/video-recon/multi/geometry.ts';
 import { G, turns } from './turns.mjs';
 import { fuse } from './fuse.mjs';

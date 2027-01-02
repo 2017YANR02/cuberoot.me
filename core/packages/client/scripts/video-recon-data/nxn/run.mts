@@ -1,18 +1,16 @@
-/** One run, fresh tracking, no reference input. Only the main job owns the resource lock. */
-import { mkdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { runLocal } from '../training-monitor.mts';
+/** One fresh worker job with the same resource lock as the four-layer CLI. */
+import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { runReview } from '../review-local.mts';
 
-const [movie, work, request, python] = process.argv.slice(2);
-const root = resolve(import.meta.dirname, '../../../../../..');
-const base = join(root, '.local-data/video-recon');
-const logs = join(base, 'nxn');
-mkdirSync(logs, { recursive: true, mode: 0o700 });
-const log = join(logs, Date.now() + '-' + process.pid);
-await runLocal(join(base, 'four'), log, [{
-  name: 'recognize', binary: python,
-  reviewOrder: Number(JSON.parse(readFileSync(request, 'utf8')).order),
-  args: ['-B', join(import.meta.dirname, 'recognize.py'), movie, work, log, request],
-  expected: join(work, 'result.json'),
-}]);
-
+const {
+  values: { id, selection },
+  positionals,
+} = parseArgs({
+  allowPositionals: true,
+  options: { id: { type: 'string' }, selection: { type: 'string' } },
+});
+if (!id || !selection || positionals.length !== 3)
+  throw Error('Use MOVIE OUT REQUEST.json --id ID --selection review.json');
+const [file, out, request] = positionals;
+await runReview({ id, selection, file, out, input: JSON.parse(readFileSync(request, 'utf8')) });

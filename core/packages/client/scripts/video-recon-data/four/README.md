@@ -4,8 +4,8 @@
 
 ## 四至七阶共用识别流程
 
-- 有打乱时，两端复用 [取景](../nxn/track.py)、[运动估计](../nxn/motion.py)、[搜索顺序](../nxn/reader_plan.py)、[双向读取](../reader/src/nxn/read.rs)和[时间范围、路径合并与回放验证](../nxn/shared.mts)。算法改动在这些源文件里维护。四阶低帧率或未知起手可用[四阶跟随流程](sparse-review.mjs)，适用条件见[浏览器调度](../../../lib/video-recon/multi/native/review.ts)。
-- [浏览器入口](../../../lib/video-recon/engine/multi.worker.ts)通过 WebCodecs 读帧，用 Pyodide 运行 Python，用 WebAssembly 执行[同一个 Rust 核心](../reader/src/lib.rs)，由 Worker 管理分块存储和取消。更新 Rust 后需安装 `wasm32-wasip1` 目标，运行对应的 [NxN 构建](../nxn/build-web.mjs)或[四阶构建](build-sparse.mjs)（仅更新二进制用 `--wasm-only`）。在仓库根目录运行 `node core/scripts/build-video-recon-workers.mjs` 校验依赖并同步脚本与 Worker。
+- 网页与本机命令行都调用 [reviewMultiVideo](../../../lib/video-recon/multi/client.ts)。[Worker](../../../lib/video-recon/engine/multi.worker.ts) 通过 WebCodecs 取帧，复用 [ONNX 推理](../../../lib/video-recon/engine/inference.worker.ts)、[跟踪](../../../lib/video-recon/multi/native/survey.ts)、[光流](../../../lib/video-recon/multi/native/flow.ts)、[搜索顺序](../../../lib/video-recon/multi/native/trials.ts)、[双向读取](../reader/src/nxn/read.rs)和[回放核验](../nxn/shared.mts)。四阶低帧率读法见 [sparse-review.mjs](sparse-review.mjs)。使用统一的[时限](../../../lib/video-recon/multi/time-budget.ts)。
+- 视频复盘全流程禁用 Python。共享的 [Rust 核心](../../../lib/video-recon/pose-fitter/kernel/src/lib.rs)来自三阶。修改计算代码后，按需重建三阶和高阶模块。高阶在客户端目录运行 `node scripts/video-recon-data/nxn/build-web.mjs` 和 `node scripts/video-recon-data/four/build-sparse.mjs --wasm-only`，需要 Cargo 目标 `wasm32-unknown-unknown` 和 `wasm32-wasip1`。最后在仓库根目录运行 `node core/scripts/build-video-recon-workers.mjs`，校验已固定的 OpenCV 等预编译资源并生成 Worker。
 - [网页入口](../../../lib/video-recon/multi/client.ts)为每次复盘创建独立 Worker，包括开发环境里的重试。验证移植时应在没有本机复盘接口的浏览器环境中，按相同原片、打乱、起止帧及裁框重新识别。用[回归检查](../regression-nxn.mts)核验构建、输入和整把终态，再按时间顺序比较贴纸状态。两端的解码、取景和浮点运算存在差异，终态还原不能证明每一步一致。
 
 ## 网页复盘
@@ -20,40 +20,24 @@
 
 ## 命令行
 
-需要 Python（含 cv2.dnn 和 numpy）、Rust 和 Cargo、ffmpeg 和 ffprobe、工作区的 tsx、esbuild 与 Playwright Chromium。Mac 上遵循[计算保护](../../../../../../docs/contributing/compute.md)，命令使用现有资源监控器串行执行。本文验证过 Node 24、Python 3.13、OpenCV 5.1、NumPy 2.5 和 Apple Silicon。
+在 Mac 上使用 Node、tsx 和 Playwright Chromium。遵循[机位确认规则](../../../../../../.agents/skills/video-recon/SKILL.md#选片与确认)和[计算保护](../../../../../../docs/contributing/compute.md)。先生成 Worker，然后在 `core/packages/client` 目录选择一个命令。先后两次核对同一份确认记录、原片标识和首尾时间。未确认的机位不会启动识别。
 
-从仓库根目录执行。以下示例只给原片及第一把的时间段。每次冷启动使用一个新的输出目录。`--threads` 可设为 1 到 4，默认 3。
+~~~sh
+node --import tsx scripts/video-recon-data/four/run.mts --video "$MOVIE" --out "$OUT" --selection "$SELECTION" --id "$ID" --scramble "$SCRAMBLE" --start "$START" --end "$END"
+node --import tsx scripts/video-recon-data/nxn/run.mts "$MOVIE" "$OUT" "$REQUEST" --selection "$SELECTION" --id "$ID"
+~~~
 
-```sh
-cd core
-export VIDEO_RECON_PYTHON="$PWD/../.local-data/recon-synthetic/c8f7f96/.venv/bin/python"
-node --import tsx packages/client/scripts/video-recon-data/four/run.mts \
-  --video "$HOME/Movies/8d-GJ-5T3q0.mp4" --start 2.96 --end 22.96 \
-  --threads 4 --out "$PWD/../.local-data/video-recon/four/first-blank"
-```
+高阶请求 JSON 指定 order、scramble、start、end。可选 seconds 表示已知成绩，crop 和 exclusions 以原片像素表示裁框和排除区域，每个框依次为横坐标、纵坐标、宽、高。末帧按播放器规则计入。每次使用全新输出目录。命令只向隔离的本地浏览器提供文件和参数，禁止外部请求，重新读取原片。搜索和重试共用单把预算。
 
-当视觉路径因遮挡无法拼接，而已有独立来源复盘时，可显式传入 `--reference reference.json`。结果会保留来源链接、原始公式和 `reference-backed` 标记。默认复盘不读取该文件，也不会因为来源公式存在而放宽视觉通过条件。
-
-给定打乱时使用 `--scramble "..."` 传入对应打乱，撇号使用 ASCII 直撇号。无打乱的命令不传此参数。只支持自动跟随，可省略 `--view follow`。录制单把视频时可以省略起止时间。
-
-同一目录只支持同一视频和区间，复用前检查原片校验值。更改程序、模型、输入打乱或测试冷启动时另选空目录。仅使用自己生成且可信的缓存。可能有数百 MB 的本机中间文件，长期保留原片、输入选区、结果和审核记录即可。
-
-| 文件 | 用途 |
-| --- | --- |
-| `source.json`、`selection.json` | 原片校验值、时间选区、定位范围和显示尺寸 |
-| `boxes.json` | 每帧中心、估计宽度、实际跟随框 |
-| `unknown-follow/initial.json` | 无打乱时从结尾倒推得到的初态候选 |
-| `given-follow/result.json` 或 `unknown-follow/result.json` | 首选动作、转体、贴纸状态、等价改写、估计时刻及阶段耗时 |
-| 同目录下 `playback.json` | 网页格式的时间轴、每帧裁框、姿态及可回放打乱 |
-| 同目录下 `trace.json`、`ranked.json` 和 `*.dat` | 选中前的搜索过程、排序、按帧保留的原始判读 |
+结果为 result.json，四阶便捷入口写入 given-follow 子目录并保留 playback.json。四阶可显式指定 --reference 在自动识别失败后另存 reference.json，仅供人工对照，不覆盖自动结果或计入通过率。资源与进度记录在仓库的 .local-data/video-recon/four/runs 下。
 
 ## 如何读画面
 
 - [实时取景](../../../lib/video-recon/multi/four-focus.ts)在短边和长边均不超过 384 像素的图像里检测成片的颜色边界和运动，用速度预测短时位置。可疑跳变需要后续帧确认，短时遮挡时放宽框，长时间没有证据就撤下提示。预览与原视频分开。四阶 1× 直录相机轨道，开始录制前主动选择数字变焦时保留手动变焦。
-- [视频时钟](reader.mjs)保留标准 25 fps 原片。对 24 至 60.5 fps、选区内 75 至 2400 帧且时间摆动不超过 120 毫秒的录制，按解码画面顺序搜索，输出时映射到原始时间戳。符合条件的恒定帧率 H.264 视频优先只改 MP4 时间轴，逐包核对时间和 SHA-256。封装不受支持、核对失败或初次取景无法解码时，改用原有的无损转码。设置 `CUBEROOT_FOUR_RETIME=0` 可禁用重封装。超过上述帧数或时间限制的输入先重采样至 25 fps。录制时已经丢失的画面无法恢复。
+- [视频时钟](../../../lib/video-recon/multi/native/source.ts)按原片时间戳选区，稀疏四阶搜索在内部保留 25 Hz 步长，回放使用原始时间。
 - [选手视角](../../../lib/video-recon/multi/four-grip.ts)根据逐帧姿态和 24 种整体朝向恢复起手与转体，逐步核对 96 枚编号贴纸的置换。原始识别动作保存在 `diagnostics.playerView.sourceMoves`。转体不计入 STM。
 - [播放器](playback.mjs)从最后一步附近选择至少两个面有足够颜色证据的画面，供“跳到末尾”显示。选帧不改动动作时间、步数或验收结果。旧数据没有取景证据时，仍定位到最后一步的结束时刻。
-- [离线跟随](follow.py)复用 Magic Stew 的 `cube-bbox-640`。在整帧和稳定区域中查找候选，结合色块、边缘和四阶几何特征。动态规划惩罚中心突跳和面积突变，从整段回溯一条连续轨迹。近景统一成 256 × 256 像素。默认使用 OpenCV。若当前 Python 环境已安装 `onnxruntime`，可设置 `CUBEROOT_FOUR_BACKEND=ort` 在 CPU 上运行同一组权重。取消该设置即可恢复默认后端。
+- [自动跟随](../../../lib/video-recon/multi/native/tracking.ts)结合检测框、颜色与运动信息，在稳定区域再次查找魔方。Rust 核心对整段候选轨迹评分，近景视图供四阶网格识别。
 - [网格与转动](../reader/src/four/lattice.rs)将四阶的朝向、投影大小、每面 16 个贴纸位置与色块证据对齐。尝试相机变化和不同层宽、角度的合法转动，每帧保留多条可能路径。三阶原版关键点模型可以找出部分色块，但三阶每面 9 格的几何关系无法直接描述四阶。
 - [双向搜索](search.mjs)先确认结尾复原。已知打乱时用它约束开头，未知时从复原状态倒推，比较起始稳定度、开头和全程的图像吻合度。确定初态后，再让正向、反向和不同跟随尺度的路径在相同时刻附近衔接。[合并](fuse.mjs)检查状态一致性并排序。[记谱整理](turns.mjs)只允许等价的整段贴纸置换。`asSeen`、`interpretation` 和 `estimated` 保留推断依据。
 - 无打乱时，如果从尾部倒推还不能确认初态，保留至多两条全程吻合度较高的轨迹，从约第 3 和第 4 秒向开头重新搜索。短片的起点不超过一半。只有至少两条稳定轨迹支持同一初态才接受重试结果。

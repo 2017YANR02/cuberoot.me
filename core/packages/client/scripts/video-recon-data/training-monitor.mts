@@ -13,9 +13,19 @@ function resources(pgid = 0) {
   const free = (value(/Pages free:\s+(\d+)/) + value(/Pages inactive:\s+(\d+)/)) * value(/page size of (\d+)/);
   const pressure = Number(read('sysctl', '-n', 'kern.memorystatus_vm_pressure_level').trim());
   let rss = 0;
-  if (pgid) for (const row of read('ps', '-axo', 'pgid=,rss=').trim().split('\n')) {
-    const [group, kb] = row.trim().split(/\s+/).map(Number);
-    if (group === pgid) rss += kb * 1024;
+  if (pgid) {
+    // Chromium uses its own process group. Count its renderer and GPU processes
+    // against the same cap, even when Playwright launches outside the job group.
+    const processes = read('ps', '-axo', 'pid=,ppid=,pgid=,rss=').trim().split('\n')
+      .map(row => row.trim().split(/\s+/).map(Number));
+    const members = new Set([pgid]);
+    let prior = 0;
+    while (prior < members.size) {
+      prior = members.size;
+      for (const [pid, parent, group] of processes)
+        if (group === pgid || members.has(parent)) members.add(pid);
+    }
+    for (const [pid, , , kb] of processes) if (members.has(pid)) rss += kb * 1024;
   }
   return { at: new Date().toISOString(), boot, swapouts: value(/Swapouts:\s+(\d+)/), pressure, free, rss, pgid };
 }
