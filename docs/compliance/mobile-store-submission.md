@@ -8,13 +8,16 @@
 | --- | --- | --- |
 | [iOS、iPadOS、Apple Watch 1.0.12 (19)](https://appstoreconnect.apple.com/apps/6816632957/distribution/ios/version/inflight) | 版本 `f4e46dad` 已关联有效构建。双语合计 40 张截图已核对。回读 `AFTER_APPROVAL` | 未送审，见下方 Apple 核对项 |
 | [Mac App Store 0.1.7 (14)](https://appstoreconnect.apple.com/apps/6816632957/distribution/macos/version/inflight) | 版本 `8406c7bc` 已关联有效构建。双语合计 14 张截图已核对。回读 `AFTER_APPROVAL` | 未送审，见下方 Apple 核对项 |
+| [Mac 官网 0.1.7 (14)](https://static.cuberoot.me/downloads/macos/latest.json) | [通用 ZIP](https://static.cuberoot.me/downloads/macos/CubeRoot-0.1.7-universal.zip) 已上线，Apple 公证 `b1f63834` 通过。公网 22,090,892 字节，SHA-256 前缀 `819b22261c7f`，全文比对和 Range 通过。解压后双架构、签名、公证票据、Gatekeeper 与系统分发检查通过 | 外层缺签名的 DMG 未发布。Mac App Store 状态另计 |
 | [Android 官网 1.0.17 (1000017)](https://static.cuberoot.me/downloads/android/latest.json) | 已上线。正式签名，版本包和 latest.apk 的 SHA-256 前缀均为 `b695be85e72a`。两个 APK 地址和两份模型的内容、大小、Range 均已核验 | 未做真机升级验收 |
 | [Google Play 1.0.17 (1000017)](https://play.google.com/console/u/1/developers/6323828446405834634/app/4976362312165645983/publishing/submission-activity/12/details) | [发布流水线](https://github.com/2017YANR02/cuberoot.me/actions/runs/53189292921) 于 12:00 提交正式版，自管式发布已关闭。第 12 号提交审核通过，12:37 全面发布。13:17 核实[美国区公开页](https://play.google.com/store/apps/details?id=me.cuberoot.app&hl=en_US&gl=US)显示 1.0.17 和安装按钮 | 未做真机升级验收 |
 | 华为 Android 1.0.17 (1000017) 和原生鸿蒙 0.1.5 (1005) | 已分别验签。安装包 SHA-256 前缀依次为 `81043ef9da00`、`62fa62e51977`。鸿蒙已核对内层 HAP，包名及 7 项权限与 0.1.4 草稿一致 | 未提交。登录 AppGallery Connect 后复核上架资料、测试结果和立即上架选项 |
 
-两端 Apple 审核账号与提交资料一致。已确认非管理员可登录，生产与沙盒会员接口均返回绑定信息和两项商品。未进行真实购买。已更新审核备注，包含大陆助手、公开社区、联机与分享。两端 `asc validate` 均提示 `build.encryption.missing`。需按候选包核定加密声明，复核大陆 AI 声明、商店隐私问卷、社区过滤与屏蔽、举报处置和设备端审核路径。原有年龄分级、网页隐私文案和好友黑名单不能单独证明这些项目已通过。
+两端 Apple 审核账号与提交资料一致。已确认非管理员可登录，生产与沙盒会员接口均返回绑定信息和两项商品。未进行真实购买。已更新审核备注，包含大陆助手、公开社区、联机与分享。本次同步调整两个候选版本的英文关键词，删除与副标题重复的词，补充联机、多人和回放。已回读确认此次只修改英文关键词，重复警告消失。两端 `asc validate` 均提示 `build.encryption.missing`。需按候选包核定加密声明，复核大陆 AI 声明、商店隐私问卷、社区过滤与屏蔽、举报处置和设备端审核路径。原有年龄分级、网页隐私文案和好友黑名单不能单独证明这些项目已通过。
 
 ### 构建及审核路径核对
+
+- iOS 27.2 的 iPhone 18 Pro 模拟器开发版已打开「计时 → 设置 → 人数」，确认「1人」至「4人」及「联机」均可见。选择「联机」后可见创建房间、加入房间和房间码输入框。设置中可见实时分享及生成分享链接。未创建实际房间或分享链接，未测试真机和商店安装包。
 
 - 华为 Android 仅使用带 HMS 的候选包。使用 JDK 21、专属个推配置和无密钥版 AGC 配置，显式启用 `ANDROID_HMS_PUSH=true`。上传前比对已签 APK 的包名、版本、证书及权限清单，核对只有一个华为应用标识、推送自动初始化关闭，且没有引入生物识别权限。本次与华为和通用 Android 各自的 1.0.15 草稿对照，签名证书和权限清单一致。尚未验证 HMS 离线送达。
 
