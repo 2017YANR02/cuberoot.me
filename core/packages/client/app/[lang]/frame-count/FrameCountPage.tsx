@@ -512,8 +512,6 @@ function ShortcutsDialog({ onClose, playbackOnly }: { onClose: () => void; playb
 }
 
 interface FrameReviewControls {
-  resetRange: () => void;
-  trimmed: boolean;
   disabled: boolean;
   onBegin: () => void;
 }
@@ -2590,8 +2588,6 @@ export default function FrameVideoWorkspace({ active, cutting, onReconstruct, re
 
         {review ? active && review.sidebar({
           disabled: !canReconstruct || videoFile !== reviewFile || !!scanDuration || locating || !!selectionTool || mediaFailed || exporting,
-          trimmed,
-          resetRange: () => { setRangeSet('manual'); setTrimStart(0); setTrimEnd(0); },
           onBegin: reconstruct,
         }) : cutting ? <CutPanel key={videoSrc} file={readyFile === videoFile ? videoFile : null}
           segments={segments} current={currentCut} history={cuts} edit={edit}

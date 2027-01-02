@@ -2,7 +2,7 @@
 
 import { createContext, useContext, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { RotateCcw, Video } from '@app-foundation/icons/lucide';
+import { Video } from '@app-foundation/icons/lucide';
 import { ClearButton } from '@/components/ClearButton';
 import { ScramblePreview2D } from '@/components/ScramblePreview2D';
 import { translateFtoFaceConvention } from '@cuberoot/puzzle-render-core/engine/fto/ftoEifMoves';
@@ -96,14 +96,10 @@ export default function FrameReviewSetup({ active, file, initial, onReplace, onB
                   {t('编辑字幕', 'Edit captions')}
                 </button>
               : <ReviewStartButton onBegin={controls.onBegin} disabled={controls.disabled} t={t} />}
-            {(onRecord || controls.trimmed) && <div className="video-recon-actions">
-              {onRecord && <button type="button" className="btn-secondary" onClick={onRecord}>
+            {onRecord && <div className="video-recon-actions">
+              <button type="button" className="btn-secondary" onClick={onRecord}>
                 <Video size={16} aria-hidden />{t('录制视频', 'Record video')}
-              </button>}
-              {controls.trimmed && <button type="button" className="btn-secondary" aria-label={t('重置区间', 'Reset range')}
-                disabled={controls.disabled} onClick={controls.resetRange}>
-                <RotateCcw size={16} aria-hidden />
-              </button>}
+              </button>
             </div>}
             {children}
           </div>
