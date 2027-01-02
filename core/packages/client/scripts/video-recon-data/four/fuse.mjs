@@ -84,6 +84,9 @@ const single = /^2[UDRLFB]/;
 // exact fusion fails, with frames and actions so the first divergence can be
 // inspected in the source video. This never relaxes the exact splice rule.
 function nearestPair(forward, back) {
+  // Compare in forward sticker order so the reported indices stay stable.
+  // Rotate the indices once instead of allocating a new cube for every pair.
+  const orientations = G.map(g => ({ token: g.token, from: applyTurn(identity, g) }));
   const keep = [];
   const remember = (candidate) => {
     keep.push(candidate);
@@ -92,26 +95,29 @@ function nearestPair(forward, back) {
   };
   for (const f of forward) {
     for (const fa of f.items) {
-      const fState = Uint8Array.from(fa.after, Number);
       for (const r of back) {
         for (const ra of r.items) {
           if (ra.i <= fa.i) continue;
-          const rState = Uint8Array.from(ra.after, Number);
-          for (const g of G) {
-            const rotated = applyTurn(rState, g);
+          const frameGap = ra.i - fa.i;
+          for (const { token, from } of orientations) {
+            const worst = keep[7];
+            const limit = worst ? worst.mismatch - Number(frameGap >= worst.frameGap) : from.length;
             let mismatch = 0;
+            for (let i = 0; i < from.length && mismatch <= limit; i++) {
+              if (ra.after[from[i]] !== fa.after[i]) mismatch++;
+            }
+            if (mismatch > limit) continue;
             const faces = [0, 0, 0, 0, 0, 0];
             const first = [];
-            for (let i = 0; i < rotated.length; i++) {
-              if (rotated[i] === fState[i]) continue;
-              mismatch++;
+            for (let i = 0; i < from.length; i++) {
+              if (ra.after[from[i]] === fa.after[i]) continue;
               faces[i >> 4]++;
               if (first.length < 16) first.push(i);
             }
             remember({
               mismatch,
-              frameGap: ra.i - fa.i,
-              orientation: g.token,
+              frameGap,
+              orientation: token,
               forward: { key: f.key, frame: fa.i, time: fa.at, action: fa.token },
               reverse: { key: r.key, frame: ra.i, time: ra.at, action: ra.token },
               mismatchesByFace: faces,
@@ -347,7 +353,6 @@ export function fuse(start, tracks) {
     .filter((c) => c.items.every((item, i, a) => !i || item.at + 1e-4 >= a[i - 1].at))
     .map(measure)
     .sort((a, b) => b.score - a.score);
-  const diagnostics = ranked.length ? undefined : nearestPair(forward, back);
   // Consult uncompressed paths as well. Two profiles can have the same
   // intermediate observations even when written as one half turn.
   resolveWideSlices(ranked[0], start, (state, from, to, requireRun = false) => {
@@ -373,5 +378,10 @@ export function fuse(start, tracks) {
     return scores.filter((r) => r.count >= 2).sort((a, b) => b.fit - a.fit);
   });
   const ratings = ranked.map(({ words, items, ...r }) => r);
-  return { best: ranked[0], combinations, ratings, diagnostics };
+  // Intermediate attempts only need to know whether the two paths met.
+  // Defer the full mismatch report until the caller records a final failure.
+  return {
+    best: ranked[0], combinations, ratings,
+    get diagnostics() { return ranked.length ? undefined : nearestPair(forward, back); },
+  };
 }

@@ -33,9 +33,8 @@ export function geometry() {
   }
   return body.join('\n') + '\n';
 }
-// Playback may need a clear view just after the last flick. A solver
-// anchor is selected for temporal continuity and can precede that view.
-// Use the same sampled grid. None of these scores enters the move search.
+// Keep clear two-face observations of the solved grid for playback and
+// for re-registering the finish if the primary reverse search loses it.
 const caps = samplingCaps(cube);
 function finishView(frame, poses, typical) {
   let best;

@@ -87,6 +87,20 @@ async function mapBounded(list, fn, limit) {
   return result.filter(Boolean);
 }
 
+// The strongest solved view may be during release. Walk back to the first
+// supported pose in that same short burst, allowing one blurred frame.
+// Never cross a longer gap or look outside the selected moving crops.
+function earlierFinish(views, last, times) {
+  let first;
+  for (let j = (views?.length ?? 0) - 1; j >= 0; j--) {
+    const view = views[j];
+    if (view.i >= last) continue;
+    if ((first?.i ?? last) - view.i > 2 || times[last] - times[view.i] > .2) break;
+    first = view;
+  }
+  return first;
+}
+
 function inferInitial(tracks) {
   const groups = new Map();
   for (const t of tracks) {
@@ -292,6 +306,7 @@ export async function reconstruct({
         reverse,
         config,
         configId,
+        ...(restart?.finish && { finish: restart.finish }),
         digest: sha(fs.readFileSync(file)),
         ...(mode === 'pickup' ? {beam:sha(fs.readFileSync(output+'.beam'))} : {}),
         ms: performance.now() - now,
@@ -390,14 +405,17 @@ export async function reconstruct({
     if (!start) return fail('ambiguous-initial-state');
   }
   const heads = {}, anchors = {}, direct = {};
-  function saveOpening(v, anchor, name, cue) {
-    const { index, pose: q, weight, agreement } = anchor;
-    const file = path.join(dir, name + '.txt');
+  function writeAnchor(file, index, q, state) {
     fs.writeFileSync(
       file,
-      [index, q.x, q.y, q.scale, q.perspective, ...q.right, ...q.up, ...q.toward, start.join('')].join(' ') +
+      [index, q.x, q.y, q.scale, q.perspective, ...q.right, ...q.up, ...q.toward, state.join('')].join(' ') +
         '\n',
     );
+  }
+  function saveOpening(v, anchor, name, cue) {
+    const { index, pose, weight, agreement } = anchor;
+    const file = path.join(dir, name + '.txt');
+    writeAnchor(file, index, pose, start);
     note(name, {
       index, time: heads[v][index].time, cue, weight, agreement,
       pickup: !direct[v],
@@ -455,7 +473,7 @@ export async function reconstruct({
       if (refined) {
         const {index, pose:q, agreement} = refined;
         const file = path.join(dir, 'grip.anchor');
-        fs.writeFileSync(file,[index,q.x,q.y,q.scale,q.perspective,...q.right,...q.up,...q.toward,start.join('')].join(' ')+'\n');
+        writeAnchor(file, index, q, start);
         note('refine-opening',{view,index,agreement});
         extra.push(() => track(['grip', ...forward[2].slice(1)],false,{file}));
       }
@@ -496,6 +514,22 @@ export async function reconstruct({
       const file = saveOpening(viewMode, second, 'motion-open-follow', 'sustained-motion');
       const resumed = await mapBounded(forward, ([name, ...params]) =>
         track(['motion-' + name, ...params], false, { file }), threads);
+      tracks.push(...resumed);
+      combined = fuse(start, tracks);
+    }
+  }
+  // Preserve every existing direct match. Only retry the backward half
+  // when the registered opening still cannot meet the solved end.
+  if (!combined.best && scramble && lowRate && bidirectional) {
+    const last = Number(fs.readFileSync(finish.follow, 'utf8').split(' ')[0]);
+    const earlier = earlierFinish(images.follow.finishViews, last, frameTimes);
+    if (earlier) {
+      const file = path.join(dir, 'release.anchor');
+      writeAnchor(file, earlier.i, earlier.pose, cube.solved);
+      const summary = `finish before release best ${earlier.i} fit ${earlier.fit}`;
+      note('before-release', { index: earlier.i, last, summary });
+      const resumed = await mapBounded(backward, ([name, ...params]) =>
+        track(['release-' + name, ...params], true, { file, finish: summary }), threads);
       tracks.push(...resumed);
       combined = fuse(start, tracks);
     }
