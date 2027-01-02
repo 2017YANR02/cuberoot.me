@@ -298,7 +298,9 @@ jobs:
           ssh -i ~/.ssh/app_release -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "mkdir -m 700 '$stage'"
           scp -i ~/.ssh/app_release -o StrictHostKeyChecking=yes release-staging/* core/scripts/android-release/publish-server.mjs "$DEPLOY_HOST:$stage/"
           ssh -i ~/.ssh/app_release -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "mkdir -p /www/wwwroot/toolkit/downloads/$PLATFORM && flock /www/wwwroot/toolkit/downloads/$PLATFORM/.publish.lock node '$stage/publish-server.mjs' '$stage' '$PLATFORM'"
-          bash ops/ci/probe-https.sh -o published.json "https://static.cuberoot.me/downloads/$PLATFORM/latest.json"
+          # DNS timeouts return curl 28, not the probe's DNS lookup error 6.
+          # Retry only the public GET. Keep the signed artifact and exact manifest comparison.
+          bash ops/ci/probe-https.sh --retry 2 --retry-delay 2 -o published.json "https://static.cuberoot.me/downloads/$PLATFORM/latest.json"
           node -e 'require("node:assert/strict").deepEqual(require("./published.json"),require("./release-staging/latest.json"))'
           ssh -i ~/.ssh/app_release -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "rm -r -- '$stage'"
 
