@@ -2,6 +2,12 @@
 
 决策日期：2026-11-15。Windows 使用公司账号、免费 MSIX 应用和既有 CubeRoot 会员体系，首版不接 Microsoft Store IAP。Windows/macOS 仍共用 `core/apps/desktop` 与 `@cuberoot/app-ui`，不新增业务工程。当前分层证据只见[App 路线图](../product/apps/mobile-app-roadmap.md)。
 
+## 2027-01-01 官网发布（洛杉矶时间）
+
+上海魔方根科技有限公司的 CubeRoot Windows x64 官网版 1.0.18 于 12:15 上线。[发布流水线 53189312389](https://github.com/2017YANR02/cuberoot.me/actions/runs/53189312389) 已通过，[公网清单](https://static.cuberoot.me/downloads/windows/latest.json) 指向 `96341638d2`。安装版和便携版均已核对完整 SHA-256、大小及 HTTP 206 续传。两份哈希前缀分别为 `1f9d6c786648` 和 `45c7c6aaa77d`。按[官网分发流程](../product/apps/app-downloads.md)沿用未签名构建。两个公网 EXE 的 PE 证书表均为空，未配置 Authenticode。未做 Windows 真机安装或升级验收。
+
+Microsoft Store 尚未提交。待核实 [Partner Center 雇佣验证工单](https://engagecenter.microsoft.com/#view/Microsoft_AzureCXP_EngageHub_Support/CaseDetailsMenu.MenuView/~/communications/case/2612210010001285) 处理结果，取得正式 Identity Name 和 Publisher 后再构建 MSIX。
+
 ## 发行入口
 
 - 官网 EXE：继续使用 `.github/workflows/app_release.yml`，版本、发布和更新 feed 保持原流程。

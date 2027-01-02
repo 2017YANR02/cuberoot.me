@@ -1,6 +1,27 @@
 # CubeRoot 移动端商店提交资料
 
-## 2027-01-01 联机与分享更新（本地，未提审）
+## 2027-01-01 发布跟踪（洛杉矶时间）
+
+上海魔方根科技有限公司的本批发布对应 `96341638d2`。网页与 API 已上线。中英文隐私页均已确认显示实时分享范围、4 小时有效期、短链接存储及音视频权限。以下商店状态独立核对。
+
+| 渠道与版本 | 已核实 | 待办 |
+| --- | --- | --- |
+| [iOS、iPadOS、Apple Watch 1.0.12 (19)](https://appstoreconnect.apple.com/apps/6816632957/distribution/ios/version/inflight) | 版本 `f4e46dad` 已关联有效构建。双语合计 40 张截图已核对。回读 `AFTER_APPROVAL` | 未送审，见下方 Apple 核对项 |
+| [Mac App Store 0.1.7 (14)](https://appstoreconnect.apple.com/apps/6816632957/distribution/macos/version/inflight) | 版本 `8406c7bc` 已关联有效构建。双语合计 14 张截图已核对。回读 `AFTER_APPROVAL` | 未送审，见下方 Apple 核对项 |
+| [Android 官网 1.0.17 (1000017)](https://static.cuberoot.me/downloads/android/latest.json) | 已上线。正式签名，版本包和 latest.apk 的 SHA-256 前缀均为 `b695be85e72a`。两个 APK 地址和两份模型的内容、大小、Range 均已核验 | 未做真机升级验收 |
+| [Google Play 1.0.17 (1000017)](https://play.google.com/console/u/1/developers/6323828446405834634/app/4976362312165645983/publishing/submission-activity/12/details) | [发布流水线](https://github.com/2017YANR02/cuberoot.me/actions/runs/53189292921) 于 12:00 提交正式版，自管式发布已关闭。第 12 号提交审核通过，12:37 全面发布。13:17 核实[美国区公开页](https://play.google.com/store/apps/details?id=me.cuberoot.app&hl=en_US&gl=US)显示 1.0.17 和安装按钮 | 未做真机升级验收 |
+| 华为 Android 1.0.17 (1000017) 和原生鸿蒙 0.1.5 (1005) | 已分别验签。安装包 SHA-256 前缀依次为 `81043ef9da00`、`62fa62e51977`。鸿蒙已核对内层 HAP，包名及 7 项权限与 0.1.4 草稿一致 | 未提交。登录 AppGallery Connect 后复核上架资料、测试结果和立即上架选项 |
+
+两端 Apple 审核账号与提交资料一致。已确认非管理员可登录，生产与沙盒会员接口均返回绑定信息和两项商品。未进行真实购买。已更新审核备注，包含大陆助手、公开社区、联机与分享。两端 `asc validate` 均提示 `build.encryption.missing`。需按候选包核定加密声明，复核大陆 AI 声明、商店隐私问卷、社区过滤与屏蔽、举报处置和设备端审核路径。原有年龄分级、网页隐私文案和好友黑名单不能单独证明这些项目已通过。
+
+### 构建及审核路径核对
+
+- 华为 Android 仅使用带 HMS 的候选包。使用 JDK 21、专属个推配置和无密钥版 AGC 配置，显式启用 `ANDROID_HMS_PUSH=true`。上传前比对已签 APK 的包名、版本、证书及权限清单，核对只有一个华为应用标识、推送自动初始化关闭，且没有引入生物识别权限。本次与华为和通用 Android 各自的 1.0.15 草稿对照，签名证书和权限清单一致。尚未验证 HMS 离线送达。
+
+- 对照生产 API 第 `53189246537` 次部署的源映射与 `96341638d2`，论坛路由、助手入口、安全模块、计算模块和计时统计的 SHA-256 均一致。生产构建已含 `reviewAssistantRequest` 调用，纠正了 [12 月 29 日复核](filing-and-identity.md#2026-12-29-华为云真机app-改名和网信办主体)时发现的生产版本差异。安全和计算模块与 12 月 28 日专项复测版一致，但助手入口和计时统计已变，不能将旧样本结果直接记作线上实测。
+- 本地助手安全与计算 55 项、论坛举报与管理员封禁等 17 项定向检查通过。仍需按线上版本核实真实模型响应、普通用户屏蔽、后台处置与设备权限拒绝路径。
+
+## 2027-01-01 联机与分享更新（送审核对清单）
 
 本轮按维护者决定恢复安装版内容，取代旧版地区开关和首发排除清单。审核范围包括 App 内打开的网站。部署 `/api/installed-forum` 的改动也会让仍轮询此接口的已发行 Apple 客户端收到可用状态，因此网站发布前也要核对影响，不能只看新版安装包。
 
