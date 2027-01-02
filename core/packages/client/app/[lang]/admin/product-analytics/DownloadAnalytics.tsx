@@ -33,7 +33,7 @@ export default function DownloadAnalytics() {
   const [value, setValue] = useState('');
   const [save, setSave] = useState<'idle' | 'saving' | 'error' | 'done'>('idle');
   const names: Record<DownloadChannel | StoreChannel, string> = {
-    apk: 'Android APK', dmg: 'macOS DMG',
+    apk: 'Android APK', dmg: t('macOS 官网直装', 'macOS direct'),
     'windows-installer': t('Windows 安装版', 'Windows installer'),
     'windows-portable': t('Windows 免安装版', 'Windows portable'),
     ios: 'iOS / iPadOS', macos: 'Mac App Store', play: 'Google Play',

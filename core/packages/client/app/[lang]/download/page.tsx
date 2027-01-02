@@ -122,7 +122,7 @@ export default function DownloadPage() {
         <div className="download-alternative">
           {id === 'macos' && mac && <>
             <a className="download-text-link" href={mac.url} onClick={() => trackDownload('dmg', language)}>
-              <Download size={16} aria-hidden="true" />{tr({ zh: '下载 DMG', en: 'Download DMG' })}
+              <Download size={16} aria-hidden="true" />{tr({ zh: `下载 ${mac.format}`, en: `Download ${mac.format}` })}
             </a>
             <MoreToggle className="download-mac-help" expanded={showMacHelp}
               aria-controls="mac-installation" onToggle={() => setShowMacHelp(open => !open)}>
@@ -137,8 +137,11 @@ export default function DownloadPage() {
         {id === 'macos' && mac && (
           <MoreTogglePanel id="mac-installation" expanded={showMacHelp}>
             <div className="download-mac-instructions">
-              <span className="download-version">DMG {mac.version} ({(mac.size / 1_000_000).toFixed(1)} MB)</span>
-              <p className="download-requirement">{tr({
+              <span className="download-version">{mac.format} {mac.version} ({(mac.size / 1_000_000).toFixed(1)} MB)</span>
+              <p className="download-requirement">{mac.format === 'ZIP' ? tr({
+                zh: '适用于 macOS 12 及以上的 Apple 芯片和 Intel Mac。解压 ZIP，将 CubeRoot Direct 拖入「应用程序」。',
+                en: 'For Apple silicon and Intel Macs running macOS 12 or later. Unzip the file and drag CubeRoot Direct into Applications.',
+              }) : tr({
                 zh: '适用于 macOS 12 及以上的 Apple 芯片和 Intel Mac。打开 DMG，将 CubeRoot Direct 拖入「应用程序」。',
                 en: 'For Apple silicon and Intel Macs running macOS 12 or later. Open the DMG and drag CubeRoot Direct into Applications.',
               })}</p>

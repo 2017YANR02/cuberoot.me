@@ -56,8 +56,9 @@ export async function scanDownloadLog(path: string, source: Source, sizes: Map<s
         if (DOWNLOAD_PLATFORMS[channel] !== row.platform || !['zh', 'en'].includes(row.language)) continue;
         kind = 'clicks';
       } else {
-        const m = /^[^"]+"GET \/downloads\/(android\/(?:CubeRoot-[\w.-]+|latest)\.apk|macos\/CubeRoot-[\w.-]+\.dmg|windows\/CubeRoot-[\w.-]+-(installer|portable)\.exe)(?:\?[^ "]*?)? HTTP\/[\d.]+" (200|206) (\d+) /.exec(line);
+        const m = /^[^"]+"GET \/downloads\/(android\/(?:CubeRoot-[\w.-]+|latest)\.apk|macos\/CubeRoot-[\w.-]+\.(?:dmg|zip)|windows\/CubeRoot-[\w.-]+-(installer|portable)\.exe)(?:\?[^ "]*?)? HTTP\/[\d.]+" (200|206) (\d+) /.exec(line);
         if (!m) continue;
+        // The historical dmg channel covers both formats of the direct Mac download.
         channel = m[2] === 'portable' ? 'windows-portable' : m[2] === 'installer' ? 'windows-installer' : m[1].endsWith('.apk') ? 'apk' : 'dmg';
         if (m[3] === '206') kind = 'ranges';
         else {
@@ -95,7 +96,7 @@ async function collect() {
       for (const platform of ['android','windows','macos']) {
         try {
           for (const entry of await readdir(join(packages, platform))) {
-            if (!/^(?:CubeRoot-[\w.-]+\.(?:apk|exe|dmg)|latest\.apk)$/.test(entry)) continue;
+            if (!/^(?:CubeRoot-[\w.-]+\.(?:apk|exe|dmg|zip)|latest\.apk)$/.test(entry)) continue;
             const file = platform + '/' + entry;
             sizes.set(file, (await stat(join(packages, file))).size);
           }

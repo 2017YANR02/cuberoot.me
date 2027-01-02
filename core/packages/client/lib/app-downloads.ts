@@ -15,7 +15,7 @@ export const GOOGLE_PLAY_URL = GOOGLE_PLAY_APP_URL;
 export const ANDROID_APK_URL: string | null = 'https://static.cuberoot.me/downloads/android/latest.apk';
 
 const macDownloadBase = 'https://static.cuberoot.me/downloads/macos/';
-export type MacRelease = { version: string; url: string; size: number };
+export type MacRelease = { version: string; url: string; size: number; format: 'DMG' | 'ZIP' };
 
 export async function fetchMacRelease(signal: AbortSignal): Promise<MacRelease | null> {
   const options = { cache: 'no-store', credentials: 'omit', signal } as const;
@@ -27,10 +27,13 @@ export async function fetchMacRelease(signal: AbortSignal): Promise<MacRelease |
   const data = await response.json();
   if (data?.platform !== 'macos' || data.arch !== 'universal' || data.notarized !== true
     || typeof data.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(data.version)
-    || !Number.isSafeInteger(data.size) || data.size <= 0 || !/^[a-f0-9]{64}$/.test(data.sha256)) return null;
-  const filename = `CubeRoot-${data.version}-universal.dmg`;
-  if (data.url !== macDownloadBase + filename) return null;
-  return { version: data.version, url: preview?.ok ? '/downloads/macos/' + filename : data.url, size: data.size };
+    || !Number.isSafeInteger(data.size) || data.size <= 0
+    || typeof data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.sha256)) return null;
+  const stem = `CubeRoot-${data.version}-universal`;
+  const format = (['DMG', 'ZIP'] as const).find(ext => data.url === macDownloadBase + stem + '.' + ext.toLowerCase());
+  if (!format) return null;
+  const url = preview?.ok ? '/downloads/macos/' + stem + '.' + format.toLowerCase() : data.url;
+  return { version: data.version, url, size: data.size, format };
 }
 
 /** Best-effort click counts; the ordinary link remains independent of this request. */
