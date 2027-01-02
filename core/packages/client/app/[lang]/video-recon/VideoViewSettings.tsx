@@ -6,9 +6,10 @@ import { RotateCcw, Settings } from 'lucide-react';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import { useT } from '@/hooks/useT';
 
-export function VideoViewSettings({ host, onReset, children }: {
+export function VideoViewSettings({ host, onReset, followSetting, children }: {
   host?: HTMLDivElement | null;
   onReset?: () => void;
+  followSetting?: ReactNode;
   children: ReactNode;
 }) {
   const t = useT();
@@ -30,13 +31,14 @@ export function VideoViewSettings({ host, onReset, children }: {
       <Settings size={18} aria-hidden />
     </button>
     {open && <div ref={panel} className="video-four-settings" role="group" aria-label={label}>
+      {children}
       {onReset && <button className="video-four-reset" type="button" onClick={() => {
         onReset();
         close();
       }}>
         <RotateCcw size={16} aria-hidden />{t('重置视角', 'Reset view')}
       </button>}
-      {children}
+      {followSetting}
     </div>}
   </div>;
   return host ? createPortal(settings, host) : settings;

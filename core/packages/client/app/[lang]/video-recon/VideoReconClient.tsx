@@ -873,7 +873,7 @@ export function VideoReconWorkspace({ mode, trial, handoff, fileSetup: FileSetup
               {eventPicker || <Film size={34} strokeWidth={1.5} aria-hidden />}
               <div className="video-recon-actions">
                 <button type="button" className="btn-primary" disabled={!workspace} onClick={() => fileInput.current?.click()}>
-                  <Upload size={17} aria-hidden />{t('选择文件', 'Choose file')}
+                  <Upload size={17} aria-hidden />{t('上传视频', 'Upload video')}
                 </button>
                 {switchSourceActions}
                 {recordedFile && <SaveRecordingButton file={recordedFile} />}

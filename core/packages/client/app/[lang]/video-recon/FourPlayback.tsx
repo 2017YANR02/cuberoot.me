@@ -89,11 +89,12 @@ export default function FourPlayback({ result, track, label, position, playing, 
       {!outside && <VideoViewSettings host={settingsHost} onReset={() => {
         setFollowing(false);
         player.current?.resetView?.();
-      }}>
-        {!!views.length && <BoolToggle label={t('跟随视角', 'Follow orientation')} value={following} onChange={value => {
+      }} followSetting={
+        !!views.length && <BoolToggle label={t('跟随视角', 'Follow orientation')} value={following} onChange={value => {
           setFollowing(value);
           if (!value) player.current?.resetView?.(240);
-        }} />}
+        }} />
+      }>
         {sourceSettings}
       </VideoViewSettings>}
     </div>

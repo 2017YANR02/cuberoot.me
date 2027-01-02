@@ -40,6 +40,7 @@ export default function ReconPlayerCanvas({
       showScrambleNet={showScrambleNet}
       scramble={scramble}
       solution={displayText}
+      showSegmentCounts={false}
       anchorAtEnd={!scramble}
       playerRef={playerRef}
       fillPane={fillPane}
