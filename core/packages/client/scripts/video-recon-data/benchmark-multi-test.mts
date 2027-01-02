@@ -1,8 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
+import { Kernel } from '../../lib/video-recon/multi/native/kernel';
+import { EMPTY } from '../../lib/video-recon/multi/geometry';
 import type { MultiResult, VideoTurn } from '../../lib/video-recon/multi/types';
 import { supportsExtraFrames } from '../../lib/video-recon/multi/review-sampling';
 import { digest, loadClips, root } from './benchmark-multi-cases.mts';
@@ -421,4 +423,28 @@ test('nonzero variable PTS, 60 fps bursts, display rotation then crop, and repea
       assert.equal(dense.denseFrameTimes?.length, first.frameTimes.length + extra.length);
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('shared search preserves tied arcs, empty slots and shape-dependent cuts in both directions', async () => {
+  const kernel = await Kernel.fromBytes(readFileSync(join(import.meta.dirname, '../../public/vendor/video-recon/nxn/kernel.wasm')));
+  const before = Uint8Array.of(0, 1, EMPTY);
+  const after = Uint8Array.of(EMPTY, 0, 1);
+  const turn = { token: 'a', inverse: 'b', to: Uint16Array.of(1, 2, 0), spins: [] };
+  const delta = Float32Array.of(2, 0, 0, 1, 99, 99);
+  const action = { turn, slots: [0, 1, 2], forward: delta, reverse: delta, penalty: .5 };
+  const tied = { ...action, turn: { ...turn, token: 'other' } };
+  const blocked = { ...action, penalty: 0, turn: { ...turn, legal: () => false } };
+  const edge = { values: new Float32Array(6), counts: new Float32Array(3), visible: new Float32Array(3), colors: 2 };
+  const span = { interval: { from: 0, to: 1, peak: 1 }, start: edge, end: edge, colors: 2,
+    hold: edge.values, choices: [action, tied, blocked] };
+  for (const backwards of [false, true]) {
+    const paths = [{ score: 4, state: backwards ? after : before }];
+    const { total, next } = kernel.advance(paths, span, backwards, 2, true);
+    assert.equal(total, 3);
+    assert.equal(next.length, 2);
+    assert.deepEqual(next[0], { parent: 0, turn, score: 6.5, gain: 2.5, margin: 0, state: backwards ? before : after });
+    assert.equal(next[1].turn, undefined);
+    assert.equal(next[1].margin, -2.5);
+    assert.deepEqual(kernel.advance(paths, span, backwards, 2, false).next, next.slice(0, 1));
+  }
 });

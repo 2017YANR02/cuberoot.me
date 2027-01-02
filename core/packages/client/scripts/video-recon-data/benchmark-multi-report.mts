@@ -31,6 +31,7 @@ const issueText: Record<MultiIssue, string> = {
   'invalid-scramble': '打乱记号与项目不符', 'no-puzzle': '未定位魔方', 'no-motion': '未检测到清晰转动',
   'no-finish': '结尾还原状态不清', ambiguous: '多种转动均可能', inconsistent: '动作与画面或打乱冲突',
   insufficient: '清晰画面不足', decode: '无法读取选区', limit: '超出处理上限', engine: '程序错误',
+  timeout: '识别超时', 'local-stop': '本机复盘已停止', 'local-limit': '超出本机处理上限', 'local-engine': '本机复盘程序错误',
 };
 const escapeCell = (s: string) => s.replaceAll('|', '\\|').replace(/\s+/g, ' ');
 function quantile(times: number[], q: number) {

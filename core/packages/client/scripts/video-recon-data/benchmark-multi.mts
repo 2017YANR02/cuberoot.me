@@ -90,7 +90,7 @@ async function freezeAnalyzer() {
   const packageResult = await build({
     absWorkingDir: root, entryPoints: [join(import.meta.dirname, 'benchmark-multi-infer.mts')],
     bundle: true, platform: 'node', format: 'esm', target: 'node22', charset: 'utf8',
-    metafile: true, write: false,
+    loader: { '.wasm': 'binary' }, metafile: true, write: false,
   });
   const [module] = Object.values(packageResult.metafile.outputs);
   if (packageResult.outputFiles.length !== 1 || module.imports.some(i => !isBuiltin(i.path))) {

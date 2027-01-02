@@ -81,13 +81,13 @@ type BrowserReader = {
   run(file: File, seconds: number, scramble: string, speed: number, shake: number): Promise<MultiResult | undefined>;
 };
 async function evaluate() {
-  const entry = (values.general ? 'import { createAnalyzer } from "./analysis";' :
+  const entry = (values.general ? 'import { createAnalyzer } from "./analysis"; import { loadKernel } from "./native/kernel";' :
     'import { createFtoTracker } from "./fto-tracker";') +
     'import { reviewFrames } from "./decode";' +
     'import { shakeFtoFrame } from "../../../scripts/video-recon-data/fto-motion-stress.mts";' +
     'export async function run(file, seconds, scramble, speed, shake) {' +
     'const duration = seconds / speed; let i = 0;' +
-    (values.general ? 'const tracker = createAnalyzer("fto", scramble, () => {}, duration);' :
+    (values.general ? 'const tracker = createAnalyzer("fto", scramble, () => {}, duration, await loadKernel());' :
       'const tracker = createFtoTracker(duration);') +
     'for await (const frame of reviewFrames({ file, event: "fto", start: 0, end: seconds, scramble })) {' +
     'if (!(i++ % speed)) tracker.add(speed === 1 ? shakeFtoFrame(frame, shake) : { ...frame, time: frame.time / speed }); }' +
@@ -101,6 +101,8 @@ async function evaluate() {
   try {
     const page = await browser.newPage();
     await page.route('**/*', r => r.fulfill({ contentType: 'text/html', body: '<input type="file">' }));
+    if (values.general) await page.route('**/vendor/video-recon/nxn/kernel.wasm', r =>
+      r.fulfill({ contentType: 'application/wasm', path: join(client, 'public/vendor/video-recon/nxn/kernel.wasm') }));
     await page.goto('https://localhost/');
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
     for (const { media, duration: seconds, scramble, reference, ...clip } of inputs()) {

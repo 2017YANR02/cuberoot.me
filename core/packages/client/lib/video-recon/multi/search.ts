@@ -1,6 +1,7 @@
 import { meetFrontiers } from './cube-frontier';
 import { applyTurn, type PuzzleGeometry, type Turn } from './geometry';
-import { evidenceOf, holdScore, spanEvidence, turnGain, type samplingCaps, type SpanEvidence, type Transition } from './evidence';
+import { evidenceOf, spanEvidence, type samplingCaps, type SpanEvidence } from './evidence';
+import type { Kernel } from './native/kernel';
 import type { Interval, Track } from './motion';
 
 /** The recognizer only receives image-derived likelihoods, physical moves
@@ -21,13 +22,6 @@ interface Path {
   score: number;
   head?: Link;
   grip?: string;
-}
-interface Proposal {
-  path: Path;
-  action?: Transition;
-  gain: number;
-  margin: number;
-  score: number;
 }
 
 export function sameState(a: Uint8Array, b: Uint8Array) {
@@ -58,57 +52,20 @@ function startingGrips(puzzle: PuzzleGeometry, opening: Uint8Array) {
   return states;
 }
 
-function changeState(state: Uint8Array, turn: Turn, backwards: boolean) {
-  if (!backwards) return applyTurn(state, turn);
-  const before = new Uint8Array(state.length);
-  for (let i = 0; i < state.length; i++) before[i] = state[turn.to[i]];
-  return before;
-}
-
 function advance(
-  paths: Path[], span: SpanEvidence, backwards: boolean, width: number, counter: { total: number },
-  allowHold = true,
-) {
-  const proposals: Proposal[] = [];
-  for (const path of paths) {
-    const score = path.score + holdScore(span, path.state);
-    const start = proposals.length;
-    proposals.push({ path, score, gain: 0, margin: 0 });
-    let best = start, runner = -Infinity;
-    for (const action of span.choices) {
-      // The only state-dependent turn in this geometry is the self-inverse
-      // Square-1 slice. A bridged cut is invalid in either direction.
-      if (action.turn.legal && !action.turn.legal(path.state)) continue;
-      const gain = turnGain(action, path.state, span.colors, backwards);
-      if (gain > proposals[best].gain) {
-        runner = proposals[best].gain;
-        best = proposals.length;
-      } else if (gain > runner) runner = gain;
-      proposals.push({ path, score: score + gain, action, gain, margin: 0 });
-    }
-    for (let i = start; i < proposals.length; i++) {
-      proposals[i].margin = proposals[i].gain - (i === best ? runner : proposals[best].gain);
-    }
-  }
-  counter.total += proposals.length;
-  proposals.sort((a, b) => b.score - a.score);
-  const next: Path[] = [];
-  const seen = new Set<string>();
-  for (const { path, score, action, gain, margin } of proposals) {
-    if (!allowHold && !action) continue;
-    const turn = action?.turn;
-    const state = turn ? changeState(path.state, turn, backwards) : path.state;
-    const key = keyOf(state);
-    if (seen.has(key)) continue;
-    seen.add(key);
+  kernel: Kernel, paths: Path[], span: SpanEvidence, backwards: boolean, width: number,
+  counter: { total: number }, allowHold = true,
+): Path[] {
+  const { total, next } = kernel.advance(paths, span, backwards, width, allowHold);
+  counter.total += total;
+  return next.map(({ parent, turn, gain, margin, score, state }) => {
+    const path = paths[parent];
     const { agreement, coverage } = evidenceOf(state, backwards ? span.start : span.end);
-    next.push({
+    return {
       state, score, grip: path.grip,
       head: { previous: path.head, turn, gain, margin, agreement, coverage, span: span.interval },
-    });
-    if (next.length >= width) break;
-  }
-  return next;
+    };
+  });
 }
 
 /** When adjacent fast turns share a motion peak, the peaks alone cannot
@@ -116,7 +73,7 @@ function advance(
  * presentation clock. Score each interior frame once and each common
  * endpoint twice at half weight so shorter segments have no free votes. */
 export function jointIntervals(
-  puzzle: PuzzleGeometry, caps: ReturnType<typeof samplingCaps>, track: Track[], last: number,
+  kernel: Kernel, puzzle: PuzzleGeometry, caps: ReturnType<typeof samplingCaps>, track: Track[], last: number,
   actions: Turn[], onProgress: (fraction: number) => void,
 ) {
   const width = actions.length > 110 ? 12 : 24;
@@ -134,7 +91,7 @@ export function jointIntervals(
       // the neighbour supply it unless this is a genuinely slower source.
       const tooShort = track[j].frame.time - track[i].frame.time < .047;
       const span = spanEvidence(puzzle, caps, track, { from: i, to: j, peak }, tooShort ? [] : actions, true);
-      paths.push(...advance(frontiers[j], span, true, width, counter, j === i + 1));
+      paths.push(...advance(kernel, frontiers[j], span, true, width, counter, j === i + 1));
     }
     paths.sort((a, b) => b.score - a.score);
     const keys = new Set<string>();
@@ -185,7 +142,7 @@ export interface SearchResult {
  * the backward beam from a solved puzzle. Retain just state frontiers:
  * projections for a long clip can be discarded as soon as they are used. */
 export function searchTurns(
-  puzzle: PuzzleGeometry, opening: Uint8Array | undefined, count: number,
+  kernel: Kernel, puzzle: PuzzleGeometry, opening: Uint8Array | undefined, count: number,
   getSpan: (index: number) => SpanEvidence, progress: (value: number) => void,
   observe?: (index: number, state: Uint8Array, reverse: boolean) => void,
 ): SearchResult {
@@ -196,7 +153,7 @@ export function searchTurns(
   const frontiers: Path[][] = [];
   for (let i = count - 1; i >= 0; i--) {
     if (opening) frontiers[i + 1] = reverse;
-    reverse = advance(reverse, getSpan(i), true, width, counter);
+    reverse = advance(kernel, reverse, getSpan(i), true, width, counter);
     observe?.(i, reverse[0].state, true);
     if ((i & 3) === 0) progress((1 - i / count) * budget);
   }
@@ -221,7 +178,7 @@ export function searchTurns(
     }
   }
   for (let i = 0; i < count; i++) {
-    forward = advance(forward, getSpan(i), false, width, counter);
+    forward = advance(kernel, forward, getSpan(i), false, width, counter);
     observe?.(i, forward[0].state, false);
     const hit = meetFrontiers(forward, frontiers[i + 1], row => keyOf(row.state),
       (left, right) => left.score + right.score).best;

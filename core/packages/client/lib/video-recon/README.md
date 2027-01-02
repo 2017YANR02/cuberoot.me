@@ -22,8 +22,12 @@ uses Rust/WASM. The [local review CLI](../../scripts/video-recon-data/review-loc
 loads the same worker in an isolated browser. It checks the approved camera,
 input and time interval before scheduling and before opening the recording.
 The shared [Rust kernel](pose-fitter/kernel/src/lib.rs) implements state
-permutations and the camera ABI. The 3x3 pose fitter, high-order readers
-and event-specific trackers retain their own search strategies.
+permutations and the camera ABI. Its [generic search](pose-fitter/kernel/src/beam.rs)
+scores forward and reverse moves, keeps stable tie ordering, and deduplicates
+the next states. Puzzle geometry supplies legal moves, including the Square-1
+slice constraint. The browser and frozen benchmark use the same kernel bytes.
+The 3x3 pose fitter, high-order readers and event-specific trackers retain
+their own search strategies.
 
 The grid search projects every legal outer, wide and inner
 layer candidate onto the reduced boundary model. The selected sequence is then

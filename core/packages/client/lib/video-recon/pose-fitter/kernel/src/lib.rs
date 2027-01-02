@@ -23,3 +23,6 @@ pub fn scatter(state: &[u8], destinations: &[u16], out: &mut [u8]) {
 
 #[cfg(feature = "camera")]
 mod camera;
+
+#[cfg(feature = "camera")]
+mod beam;

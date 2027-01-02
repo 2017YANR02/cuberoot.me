@@ -18,7 +18,7 @@ fn view<T>(v: &mut [u64], n: usize) -> &mut [T] {
     assert!(n <= std::mem::size_of_val(v) / std::mem::size_of::<T>());
     unsafe { std::slice::from_raw_parts_mut(v.as_mut_ptr().cast(), n) }
 }
-fn run<I, O>(n: usize, m: usize, f: impl FnOnce(&[I], &mut [O])) -> *const u64 {
+pub(super) fn run<I, O>(n: usize, m: usize, f: impl FnOnce(&[I], &mut [O])) -> *const u64 {
     INPUT.with_borrow_mut(|a| {
         OUTPUT.with_borrow_mut(|b| {
             assert!(m <= (128 << 20) / std::mem::size_of::<O>());

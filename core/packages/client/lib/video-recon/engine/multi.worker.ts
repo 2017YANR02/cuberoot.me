@@ -37,10 +37,9 @@ self.onmessage = async ({ data }: MessageEvent<MultiReviewRequest>) => {
     let sampledAt = -Infinity;
     let samples: ReturnType<typeof previewSamples> | undefined;
     const kernel = await loadKernel();
-    const replay = kernel.play.bind(kernel);
-    const retry = skewbRetry(data, progress, replay);
-    const analyzer = createAnalyzer(event, scramble, retry.progress, end - start, showGrid
-      ? (...args) => samples?.observe(...args) : undefined, replay);
+    const retry = skewbRetry(data, progress, kernel);
+    const analyzer = createAnalyzer(event, scramble, retry.progress, end - start, kernel, showGrid
+      ? (...args) => samples?.observe(...args) : undefined);
     if (showGrid) samples = previewSamples(end - start, analyzer.puzzle, sample => {
       preview = sample;
       if (previous) progress({ ...previous, phase: sample.candidate ? 'searching' : 'tracking' });

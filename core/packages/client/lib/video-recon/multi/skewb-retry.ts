@@ -1,5 +1,5 @@
 import type { InputCrop } from '../engine/source-crop';
-import type { playTurns } from './geometry';
+import type { Kernel } from './native/kernel';
 import { createAnalyzer, verifiedRetry } from './analysis';
 import { reviewFrames } from './decode';
 import { supportsExtraFrames, type ReviewSampling } from './review-sampling';
@@ -21,7 +21,7 @@ function restoreView(d: NonNullable<MultiResult['diagnostics']>, crop: InputCrop
 /** A distant diagonal can be smaller than one sample on the first pass.
  * Read the pixels again from the original movie, retaining only the region
  * estimate. Never overwrite a user selection or a successful primary read. */
-export function skewbRetry(request: MultiReviewRequest, update: (progress: MultiProgress) => void, replay?: typeof playTurns) {
+export function skewbRetry(request: MultiReviewRequest, update: (progress: MultiProgress) => void, kernel: Kernel) {
   const { event, start, end, scramble, transform } = request;
   const eligible = event === 'skewb' && !!scramble.trim() && supportsExtraFrames(event, end - start) &&
     !request.crop && !transform?.rotation && !transform?.flipH && !transform?.flipV;
@@ -38,7 +38,7 @@ export function skewbRetry(request: MultiReviewRequest, update: (progress: Multi
     const report = (p: MultiProgress) => {
       if (p.phase !== 'verifying') update({ ...p, fraction: 1 - (1 - p.fraction) * retryShare });
     };
-    const second = createAnalyzer(event, scramble, report, end - start, undefined, replay);
+    const second = createAnalyzer(event, scramble, report, end - start, kernel);
     let frames = 0;
     for await (const frame of reviewFrames({ ...request, crop }, sampling)) {
       second.addDense?.(frame);

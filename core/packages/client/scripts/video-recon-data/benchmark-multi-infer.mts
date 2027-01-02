@@ -1,5 +1,6 @@
 /** Isolated per-attempt process. The only incoming messages are an allowed
  * request, sampled pixels with source PTS, then the end marker. */
+import { Kernel } from '../../lib/video-recon/multi/native/kernel';
 import { createAnalyzer } from '../../lib/video-recon/multi/analysis';
 import { MULTI_ISSUES, videoPuzzle, type MultiIssue, type MultiResult, type VideoEvent } from '../../lib/video-recon/multi/types';
 import type { ReviewFrame } from '../../lib/video-recon/multi/decode';
@@ -7,6 +8,8 @@ import { supportsExtraFrames, type ReviewSampling } from '../../lib/video-recon/
 
 export type Input = { event: VideoEvent; duration: number; scramble: string } & Partial<ReviewSampling>;
 export type Output = { result: MultiResult; analyzeMs: number; error?: string };
+// esbuild embeds the same bytes in the frozen, self-contained analyzer.
+const kernel = await Kernel.fromBytes(require('../../public/vendor/video-recon/nxn/kernel.wasm'));
 let analyzer: ReturnType<typeof createAnalyzer> | undefined;
 let request: Input, started = 0, analyzeMs = 0, frames = 0;
 let failure: { issue: MultiIssue; error: string } | undefined;
@@ -35,7 +38,7 @@ process.on('message', (message: Input | ReviewFrame | 'end') => {
     process.send!(reply, () => process.disconnect());
   } else if ('event' in message) {
     request = message;
-    analyzer = measure(() => createAnalyzer(request.event, request.scramble, () => {}, request.duration));
+    analyzer = measure(() => createAnalyzer(request.event, request.scramble, () => {}, request.duration, kernel));
     if (request.denseFps && analyzer && (!supportsExtraFrames(request.event, request.duration, request.denseFps) || !analyzer.addDense)) {
       throw new Error('Analyzer does not support the requested dense stream');
     }

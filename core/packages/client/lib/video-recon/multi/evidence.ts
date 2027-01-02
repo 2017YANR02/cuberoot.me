@@ -228,9 +228,3 @@ export function turnGain(transition: Transition, state: Uint8Array, colors: numb
   }
   return score;
 }
-
-export function holdScore(span: SpanEvidence, state: Uint8Array) {
-  let score = 0;
-  for (let i = 0; i < state.length; i++) if (state[i] !== EMPTY) score += span.hold[i * span.colors + state[i]];
-  return score;
-}

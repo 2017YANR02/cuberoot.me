@@ -1,3 +1,4 @@
+import type { Kernel } from './native/kernel';
 import type { InputCrop } from '../engine/source-crop';
 import type { ObserveCube } from './cube-preview';
 import { createColorModel } from './color-model';
@@ -172,9 +173,9 @@ export function preferGridSegment(current: MultiResult, candidate: MultiResult):
  * and ground-truth annotations stay out of this interface. */
 export function createAnalyzer(
   event: VideoEvent, text: string, onProgress: (progress: MultiProgress) => void, duration: number,
-  observe?: ObserveCube,
-  replay: typeof playTurns = playTurns,
+  kernel: Kernel, observe?: ObserveCube,
 ) {
+  const replay = kernel.play.bind(kernel);
   const started = performance.now();
   if (!VIDEO_EVENTS.includes(event)) stop('engine');
   if (!(duration > 0 && duration <= 300.001)) stop('limit');
@@ -266,7 +267,7 @@ export function createAnalyzer(
     // On separated movements the interior samples can distinguish the
     // two directions of a half turn, even though their permutations agree.
     const actions = fixed ? model.turns.filter(t => !t.setupOnly || t.token.startsWith('(')) : actionsFor(model);
-    const joint = mode === 'joint' || mode === 'flow-joint' ? jointIntervals(puzzle, caps, track, anchor, actions,
+    const joint = mode === 'joint' || mode === 'flow-joint' ? jointIntervals(kernel, puzzle, caps, track, anchor, actions,
       f => progress('searching', start + share * (mode === 'joint' ? .61 * f : .61 + .15 * f))) : undefined;
     let pauses = mode === 'edges' && (specialist?.name === 'nxn-grid' || puzzle.id === 'minx')
       ? settledIntervals(track, anchor) : undefined;
@@ -305,14 +306,14 @@ export function createAnalyzer(
       observe(frame.time, frame.width, pose, state, reverse);
     });
     progress('searching', start + share * .61);
-    let found = searchTurns(model, opening, intervals.length, getSpan, f => progress('searching', start + share * (.61 + .29 * f)), show);
+    let found = searchTurns(kernel, model, opening, intervals.length, getSpan, f => progress('searching', start + share * (.61 + .29 * f)), show);
     cache.clear();
     const reduced = coalesceSweeps(track, intervals, found.decisions, actions);
     let additional = 0;
     if (reduced.length < intervals.length) {
       additional = found.candidates;
       intervals = reduced;
-      found = searchTurns(model, opening, intervals.length, getSpan, f => progress('searching', start + share * (.9 + .09 * f)), show);
+      found = searchTurns(kernel, model, opening, intervals.length, getSpan, f => progress('searching', start + share * (.9 + .09 * f)), show);
       cache.clear();
     }
     progress('verifying', start + share);
