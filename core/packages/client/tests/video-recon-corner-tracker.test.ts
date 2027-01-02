@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { testKernel } from './video-recon-kernel';
 import { createAnalyzer } from '@/lib/video-recon/multi/analysis';
 import { cubeGeometry } from '@/lib/video-recon/multi/cube-geometry';
 import { playTurns } from '@/lib/video-recon/multi/geometry';
@@ -193,7 +194,7 @@ it.each([
 });
 
 it('recovers a measured solved view followed by 1.5 seconds of occlusion', () => {
-  const clip = createAnalyzer('222', opening, () => {}, 69 / 30);
+  const clip = createAnalyzer('222', opening, () => {}, 69 / 30, testKernel);
   const blank = new Uint8ClampedArray(152 * 152 * 4);
   const sequence = [...images.slice(0, -1), images.at(-1)!, images.at(-1)!];
   for (let i = 0; i < 69; i++) clip.add({

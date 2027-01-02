@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { measureFrame, observationEdge, PIXEL_BUDGET } from '@/lib/video-recon/multi/pixels';
+import { testKernel } from './video-recon-kernel';
 import { createAnalyzer } from '@/lib/video-recon/multi/analysis';
 import { camera, viewpoint } from '@/lib/video-recon/multi/camera-fit';
 import { cubeGeometry, rigidOrientations } from '@/lib/video-recon/multi/cube-geometry';
@@ -29,10 +30,10 @@ it('rejects malformed clips and invalid setups before accumulating evidence', ()
   expect(VIDEO_EVENTS).not.toContain('clock');
   expect(videoPuzzle('444bf')).toBe('444');
   expect(videoPuzzle('555bf')).toBe('555');
-  expect(() => createAnalyzer('clock' as VideoEvent, '', () => {}, 4)).toThrow('engine');
-  expect(() => createAnalyzer('444bf', 'Q2', () => {}, 4)).toThrow('invalid-scramble');
-  expect(() => createAnalyzer('fto', '', () => {}, 361)).toThrow('limit');
-  const clip = createAnalyzer('555bf', '', () => {}, 3);
+  expect(() => createAnalyzer('clock' as VideoEvent, '', () => {}, 4, testKernel)).toThrow('engine');
+  expect(() => createAnalyzer('444bf', 'Q2', () => {}, 4, testKernel)).toThrow('invalid-scramble');
+  expect(() => createAnalyzer('fto', '', () => {}, 361, testKernel)).toThrow('limit');
+  const clip = createAnalyzer('555bf', '', () => {}, 3, testKernel);
   const frame = { data: new Uint8ClampedArray(32 * 32 * 4), width: 32, height: 32, time: 10 };
   clip.add(frame);
   expect(() => clip.add(frame)).toThrow('decode');
@@ -48,7 +49,7 @@ it('cannot turn a known scramble into moves without video evidence', () => {
     data.set(x < 48 ? [246, 30, 21, 255] : [255, 240, 9, 255], i);
   }
   for (const setup of ['', "R U F2 L'"]) {
-    const clip = createAnalyzer('444', setup, () => {}, 1);
+    const clip = createAnalyzer('444', setup, () => {}, 1, testKernel);
     for (let i = 0; i < 10; i++) clip.add({ width: 96, height: 96, time: 10 + i / 10, data });
     const result = clip.finish();
     expect(result.status).toBe('failed');

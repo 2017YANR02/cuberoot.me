@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { testKernel } from './video-recon-kernel';
 import { createAnalyzer } from '@/lib/video-recon/multi/analysis';
 import { createVideoColorModel } from '@/lib/video-recon/multi/color-balance';
 import { createColorModel } from '@/lib/video-recon/multi/color-model';
@@ -37,7 +38,7 @@ it('reads a fast stationary grid with signed half turns, two separate U turns an
   const seed = 903210, model = compile('444', seed, setup, target);
   const render = renderer(model, seed);
   const n = model.steps.length * 3;
-  const readers = [setup, ''].map(s => createAnalyzer('444', s, () => {}, (n + 9) / 25));
+  const readers = [setup, ''].map(s => createAnalyzer('444', s, () => {}, (n + 9) / 25, testKernel));
   const balance = createVideoColorModel(createColorModel(puzzle.palette));
   const frames: Observation[] = [];
   for (let i = -4; i <= n + 4; i++) {

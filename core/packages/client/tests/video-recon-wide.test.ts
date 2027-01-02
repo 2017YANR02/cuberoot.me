@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { testKernel } from './video-recon-kernel';
 import { createAnalyzer } from '@/lib/video-recon/multi/analysis';
 import { cubeGeometry } from '@/lib/video-recon/multi/cube-geometry';
 import { playTurns } from '@/lib/video-recon/multi/geometry';
@@ -15,7 +16,7 @@ import clips from './fixtures/video-recon-known-grid.json';
 it.each(clips)('recovers wide turns from a known order $order setup', sample => {
   const { order, size, seed, perTurn, scramble, observed, initialGrip, expected } = sample;
   const puzzle = cubeGeometry(order);
-  const clip = createAnalyzer(puzzle.id, scramble, () => {}, 2);
+  const clip = createAnalyzer(puzzle.id, scramble, () => {}, 2, testKernel);
   const tokens = observed.split(' ');
   // The renderer starts with five still frames. For the 7x7 clip, hold the
   // opening and each settled turn for another 100 ms at the same 30 fps.

@@ -101,11 +101,11 @@
     {
       "id": "video-review-build-cli",
       "from": "packages/client/scripts/video-recon-data",
-      "to": "./configure, cargo, curl, emcc, make, rustc, tar, zip",
+      "to": "cargo, rustc",
       "phase": "subprocess-native",
       "mechanism": "Local CLI subprocesses with argument arrays, scoped by script, invocation method and count.",
       "owner": "client tooling",
-      "rationale": "Build the native and WebAssembly readers and package their codec dependencies with Rust and Emscripten.",
+      "rationale": "Compile the native readers and WebAssembly kernels with the pinned Rust toolchain. Image libraries are verified from pinned assets.",
       "replacement": "Keep these tools outside the browser bundle and server request path. Remove their contracts when the scripts retire.",
       "subprocessCalls": [
         {
@@ -129,67 +129,7 @@
         {
           "file": "packages/client/scripts/video-recon-data/nxn/build-web.mjs",
           "mechanism": "execFileSync",
-          "target": "curl",
-          "count": 1
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/nxn/dis/build.mjs",
-          "mechanism": "execFileSync",
-          "target": "<dynamic>",
-          "count": 1
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/nxn/dis/build.mjs",
-          "mechanism": "execFileSync",
-          "target": "emcc",
-          "count": 1
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/nxn/jpeg/build.mjs",
-          "mechanism": "execFileSync",
-          "target": "<dynamic>",
-          "count": 1
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/nxn/jpeg/build.mjs",
-          "mechanism": "execFileSync",
-          "target": "emcc",
-          "count": 1
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
-          "mechanism": "execFileSync",
-          "target": "./configure",
-          "count": 1
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
-          "mechanism": "execFileSync",
-          "target": "curl",
-          "count": 1
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
-          "mechanism": "execFileSync",
-          "target": "emcc",
-          "count": 2
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
-          "mechanism": "execFileSync",
-          "target": "make",
-          "count": 2
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
-          "mechanism": "execFileSync",
-          "target": "tar",
-          "count": 1
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
-          "mechanism": "execFileSync",
-          "target": "zip",
+          "target": "cargo",
           "count": 1
         },
         {
@@ -214,18 +154,6 @@
         },
         {
           "file": "core/packages/client/scripts/video-recon-data/nxn/build-web.mjs",
-          "contains": "execFileSync"
-        },
-        {
-          "file": "core/packages/client/scripts/video-recon-data/nxn/dis/build.mjs",
-          "contains": "execFileSync"
-        },
-        {
-          "file": "core/packages/client/scripts/video-recon-data/nxn/jpeg/build.mjs",
-          "contains": "execFileSync"
-        },
-        {
-          "file": "core/packages/client/scripts/video-recon-data/nxn/pixels/build.mjs",
           "contains": "execFileSync"
         },
         {
@@ -343,30 +271,6 @@
           "count": 1
         },
         {
-          "file": "packages/client/scripts/video-recon-data/four/observe.mjs",
-          "mechanism": "execFileSync",
-          "target": "ffmpeg",
-          "count": 1
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/four/observe.mjs",
-          "mechanism": "execFileSync",
-          "target": "ffprobe",
-          "count": 1
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/four/reader.mjs",
-          "mechanism": "execFileSync",
-          "target": "ffmpeg",
-          "count": 2
-        },
-        {
-          "file": "packages/client/scripts/video-recon-data/four/reader.mjs",
-          "mechanism": "execFileSync",
-          "target": "ffprobe",
-          "count": 3
-        },
-        {
           "file": "packages/client/scripts/video-recon-data/fto-pose-evaluate.mts",
           "mechanism": "execFileSync",
           "target": "ffmpeg",
@@ -401,6 +305,12 @@
           "mechanism": "execFileSync",
           "target": "ffmpeg",
           "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/review-intervals.mjs",
+          "mechanism": "execFileSync",
+          "target": "ffprobe",
+          "count": 1
         }
       ],
       "evidence": [
@@ -421,14 +331,6 @@
           "contains": "spawn"
         },
         {
-          "file": "core/packages/client/scripts/video-recon-data/four/observe.mjs",
-          "contains": "execFileSync"
-        },
-        {
-          "file": "core/packages/client/scripts/video-recon-data/four/reader.mjs",
-          "contains": "execFileSync"
-        },
-        {
           "file": "core/packages/client/scripts/video-recon-data/fto-pose-evaluate.mts",
           "contains": "execFileSync"
         },
@@ -447,6 +349,10 @@
         {
           "file": "core/packages/client/scripts/video-recon-data/locator-views.mts",
           "contains": "execFileSync"
+        },
+        {
+          "file": "core/packages/client/scripts/video-recon-data/review-intervals.mjs",
+          "contains": "execFileSync('ffprobe'"
         }
       ]
     },
@@ -675,24 +581,6 @@
       ]
     },
     {
-      "id": "video-recon-opencv-wasm-build",
-      "from": "packages/client/lib/video-recon/pose-fitter/tools/build-opencv-wasm.mjs",
-      "to": "CMake and the operator-provided Emscripten SDK",
-      "phase": "subprocess-native",
-      "mechanism": "One shell-free spawnSync adapter runs emcmake, cmake and em++ to configure, build and link the OpenCV 5.0.0 pose kernels.",
-      "owner": "video reconstruction maintainers",
-      "rationale": "The offline rebuild CLI produces the pinned PnP bindings consumed by the browser worker.",
-      "replacement": "Keep tool execution in the opt-in offline rebuild CLI and use the generated WASM and JavaScript in the product.",
-      "subprocessCalls": [
-        { "file": "packages/client/lib/video-recon/pose-fitter/tools/build-opencv-wasm.mjs", "mechanism": "spawnSync", "target": "<dynamic>", "count": 1 }
-      ],
-      "evidence": [
-        { "file": "core/packages/client/lib/video-recon/pose-fitter/tools/build-opencv-wasm.mjs", "contains": "run(join(emscripten, 'emcmake'), ['cmake'" },
-        { "file": "core/packages/client/lib/video-recon/pose-fitter/tools/build-opencv-wasm.mjs", "contains": "run('cmake', ['--build'" },
-        { "file": "core/packages/client/lib/video-recon/pose-fitter/tools/build-opencv-wasm.mjs", "contains": "run(join(emscripten, 'em++')," }
-      ]
-    },
-    {
       "id": "server-static-music-manifest-lock",
       "from": "apps/api/src/utils/music_static_library.ts",
       "to": "Linux advisory lock shared with the music publisher",
@@ -757,20 +645,31 @@
     {
       "id": "video-recon-offline-data-tools",
       "from": "packages/client/scripts/video-recon-data",
-      "to": "local render, media and model tools plus macOS resource probes",
+      "to": "local training process and macOS resource probes",
       "phase": "subprocess-native",
-      "mechanism": "Offline dataset CLI runs render and media commands and Node with argument arrays. The training monitor samples vm_stat, sysctl and ps and starts the local model process.",
+      "mechanism": "The training monitor samples vm_stat, sysctl and ps and starts the local process with an argument array.",
       "owner": "video reconstruction maintainers",
-      "rationale": "Generate labeled frames and monitor local training and evaluation outside the product runtime.",
+      "rationale": "Bound local resource use during offline training and evaluation.",
       "replacement": "Keep these calls scoped to offline tools and their local environment.",
       "subprocessCalls": [
-        { "file": "packages/client/scripts/video-recon-data/run.mts", "mechanism": "execFileSync", "target": "<dynamic>", "count": 3 },
-        { "file": "packages/client/scripts/video-recon-data/training-monitor.mts", "mechanism": "execFileSync", "target": "<dynamic>", "count": 1 },
-        { "file": "packages/client/scripts/video-recon-data/training-monitor.mts", "mechanism": "spawn", "target": "<dynamic>", "count": 1 }
+        {
+          "file": "packages/client/scripts/video-recon-data/training-monitor.mts",
+          "mechanism": "execFileSync",
+          "target": "<dynamic>",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/video-recon-data/training-monitor.mts",
+          "mechanism": "spawn",
+          "target": "<dynamic>",
+          "count": 1
+        }
       ],
       "evidence": [
-        { "file": "core/packages/client/scripts/video-recon-data/run.mts", "contains": "sim-hands.ts" },
-        { "file": "core/packages/client/scripts/video-recon-data/training-monitor.mts", "contains": "kern.memorystatus_vm_pressure_level" }
+        {
+          "file": "core/packages/client/scripts/video-recon-data/training-monitor.mts",
+          "contains": "kern.memorystatus_vm_pressure_level"
+        }
       ]
     },
     {
