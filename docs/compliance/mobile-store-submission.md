@@ -6,14 +6,21 @@
 
 | 渠道与版本 | 已核实 | 待办 |
 | --- | --- | --- |
-| [iOS、iPadOS、Apple Watch 1.0.12 (19)](https://appstoreconnect.apple.com/apps/6816632957/distribution/ios/version/inflight) | 版本 `f4e46dad` 已关联有效构建。双语合计 40 张截图已核对。回读 `AFTER_APPROVAL` | 未送审，见下方 Apple 核对项 |
-| [Mac App Store 0.1.7 (14)](https://appstoreconnect.apple.com/apps/6816632957/distribution/macos/version/inflight) | 版本 `8406c7bc` 已关联有效构建。双语合计 14 张截图已核对。回读 `AFTER_APPROVAL` | 未送审，见下方 Apple 核对项 |
+| [iOS、iPadOS、Apple Watch 1.0.12 (19)](https://appstoreconnect.apple.com/apps/6816632957/distribution/ios/version/inflight) | 版本 `f4e46dad` 已关联有效构建。双语合计 40 张截图已核对。回读 `AFTER_APPROVAL` | 审核单 `bf4214a7` 已于 17:18:05 提交，等待审核。通过后核对大陆和美国区公开版本 |
+| [Mac App Store 0.1.7 (14)](https://appstoreconnect.apple.com/apps/6816632957/distribution/macos/version/inflight) | 版本 `8406c7bc` 已关联有效构建。双语合计 14 张截图已核对。回读 `AFTER_APPROVAL` | 审核单 `3df75c2d` 已于 17:18:13 提交，等待审核。通过后核对大陆和美国区公开版本 |
 | [Mac 官网 0.1.7 (14)](https://static.cuberoot.me/downloads/macos/latest.json) | [通用 ZIP](https://static.cuberoot.me/downloads/macos/CubeRoot-0.1.7-universal.zip) 已上线，Apple 公证 `b1f63834` 通过。公网 22,090,892 字节，SHA-256 前缀 `819b22261c7f`，全文比对和 Range 通过。解压后双架构、签名、公证票据、Gatekeeper 与系统分发检查通过 | 外层缺签名的 DMG 未发布。Mac App Store 状态另计 |
 | [Android 官网 1.0.17 (1000017)](https://static.cuberoot.me/downloads/android/latest.json) | 已上线。正式签名，版本包和 latest.apk 的 SHA-256 前缀均为 `b695be85e72a`。两个 APK 地址和两份模型的内容、大小、Range 均已核验 | 未做真机升级验收 |
 | [Google Play 1.0.17 (1000017)](https://play.google.com/console/u/1/developers/6323828446405834634/app/4976362312165645983/publishing/submission-activity/12/details) | [发布流水线](https://github.com/2017YANR02/cuberoot.me/actions/runs/53189292921) 于 12:00 提交正式版，自管式发布已关闭。第 12 号提交审核通过，12:37 全面发布。13:17 核实[美国区公开页](https://play.google.com/store/apps/details?id=me.cuberoot.app&hl=en_US&gl=US)显示 1.0.17 和安装按钮 | 未做真机升级验收 |
 | 华为 Android 1.0.17 (1000017) 和原生鸿蒙 0.1.5 (1005) | 已分别验签。安装包 SHA-256 前缀依次为 `81043ef9da00`、`62fa62e51977`。鸿蒙已核对内层 HAP，包名及 7 项权限与 0.1.4 草稿一致 | 未提交。登录 AppGallery Connect 后复核上架资料、测试结果和立即上架选项 |
 
-两端 Apple 审核账号与提交资料一致。已确认非管理员可登录，生产与沙盒会员接口均返回绑定信息和两项商品。未进行真实购买。已更新审核备注，包含大陆助手、公开社区、联机与分享。本次同步调整两个候选版本的英文关键词，删除与副标题重复的词，补充联机、多人和回放。已回读确认此次只修改英文关键词，重复警告消失。两端 `asc validate` 均提示 `build.encryption.missing`。需按候选包核定加密声明，复核大陆 AI 声明、商店隐私问卷、社区过滤与屏蔽、举报处置和设备端审核路径。原有年龄分级、网页隐私文案和好友黑名单不能单独证明这些项目已通过。
+两端 Apple 审核账号与提交资料一致。已确认非管理员可登录，生产与沙盒会员接口均返回绑定信息和两项商品。未进行真实购买。已更新审核备注，包含大陆助手、公开社区、联机与分享。本次同步调整两个候选版本的英文关键词，删除与副标题重复的词，补充联机、多人和回放。已回读确认此次只修改英文关键词，重复警告消失。
+
+### 2027-01-01 Apple 申报进度（洛杉矶时间）
+
+- 两个构建已在 App Store Connect 填写标准加密算法，按当前销售地区回答不在法国分发。175 个地区中 148 个已启用，法国未启用，中国大陆已启用。本次未改销售地区。两端重新运行 `asc validate` 均为零错误、零阻断，剩余两条订阅图片建议。网页核对已发布的 App 隐私问卷共 18 类，含音频、照片或视频、用户内容、用户 ID 及产品交互，未修改问卷。
+- [App 合规](https://appstoreconnect.apple.com/apps/6816632957/distribution/compliance)原有的大陆 AI 和安全评估声明均为 2026-11-20 选择的「否」。本次已将 AI 声明改为「是」，填报达摩院交互式多能型合成算法（网信算备330110507206401230035号），第三方技术选择「是」，上传 12 月 15 日双方签章的[通义千问合作证明](filing-and-identity.md#当前进度与下一步2026-11-26)，回读「待验证」。
+- 安全评估改为「是」。[公安平台历史安全评估](https://beian.mps.gov.cn/web/business/safeEval/history)显示上海魔方根科技有限公司的 CubeRoot iOS 1.0.4 和 macOS 0.1.4 均为「审核通过」。已提交两条记录同屏的原始截图。报告栏限单文件，按 iOS、macOS 顺序合并两份四页盖章扫描件，逐页渲染与原件一致。Apple 回读「待验证」。这是历史评估材料，尚未取得 Apple 对本次版本的验证结果。
+- 两端正式提交前分别确认审核单仅含目标版本且发布模式为 `AFTER_APPROVAL`。17:18 提交后，审核单与版本均回读 `WAITING_FOR_REVIEW`。苹果[大陆合规说明](https://developer.apple.com/help/app-store-connect/manage-compliance-information/view-china-mainland-compliance-information)及后台提示均说明材料随版本审核。两项声明提交和两端版本送审均已同步工作台。审核结果、合规验证与各地区实际可用性分开核对。
 
 ### 构建及审核路径核对
 
