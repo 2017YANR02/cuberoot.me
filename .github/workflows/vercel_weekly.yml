@@ -1,0 +1,45 @@
+name: Vercel weekly release
+on:
+  schedule:
+    # Sunday 20:00 UTC = Monday 04:00 Asia/Shanghai.
+    - cron: '0 20 * * 0'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Check the release without updating vercel-weekly'
+        type: boolean
+        default: false
+
+concurrency:
+  group: vercel-weekly-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: read
+  deployments: read
+
+jobs:
+  release:
+    if: github.repository == '2017YANR02/cuberoot.me' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.run_attempt == 1)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.node-version
+            /.github/workflows/deploy_next.yml
+            /.github/scripts/vercel-weekly.mjs
+            /core/scripts/ci/wait-web-checks.ts
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Verify web changes and advance Vercel production branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: node .github/scripts/vercel-weekly.mjs
