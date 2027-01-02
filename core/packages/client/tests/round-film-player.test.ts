@@ -26,7 +26,7 @@ test('a new attempt waits for metadata, seeks before playing and cancels pending
   const root = createRoot(host);
   const project: Project = { format: 'Bo2', competition: '', event: '333', person: '', iso2: '', round: '', rank: '', note: '', mute: false,
     clips: [2, 5].map(from => ({ ...newClip({ file: new File([], from + '.mp4'), duration: 12, timeline: null }), score: '3.00', stop: 10, from })) };
-  const props = { project, active: true, disabled: false, play: vi.fn(), next: vi.fn(), edit: vi.fn(), art: { ...filmTheme(), zh: false } };
+  const props = { project, active: true, disabled: false, play: vi.fn(), next: vi.fn(), edit: vi.fn(), art: { ...filmTheme(host), zh: false } };
   const show = async (index: number, playing = true) => act(async () => {
     root.render(createElement(Player, { ...props, key: index, index, playing }));
   });
@@ -82,7 +82,7 @@ test('unmuting or changing a running preview schedules sound without another pla
   const root = createRoot(host);
   const clip = { ...newClip({ file: new File([], 'preview.mp4'), duration: 14, timeline: null }),
     score: '3.00', stop: 10, from: 2, replay: { scramble: 'R', solution: "R'" } };
-  const props = { index: 0, active: true, disabled: false, playing: true, play: vi.fn(), next: vi.fn(), edit: vi.fn(), art: { ...filmTheme(), zh: false } };
+  const props = { index: 0, active: true, disabled: false, playing: true, play: vi.fn(), next: vi.fn(), edit: vi.fn(), art: { ...filmTheme(host), zh: false } };
   const show = async (mute: boolean, to = 12) => act(async () => {
     const project: Project = { format: 'Single', competition: '', event: '333', person: '', iso2: '', round: '', rank: '', note: '',
       mute, clips: [{ ...clip, to }] };

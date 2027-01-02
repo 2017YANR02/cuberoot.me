@@ -1,4 +1,5 @@
 .rf { width: min(100%, 1080px); margin: auto; font-variant-numeric: tabular-nums; }
+.rf-material { --site-glisse-frost: regular; }
 .rf [hidden], .rf[hidden] { display: none; }
 .rf-empty, .rf-view, .rf-options, .rf-options fieldset, .rf-transport { display: flex; flex-direction: column; min-width: 0; }
 .rf-empty { align-items: center; justify-content: center; min-height: 62dvh; text-align: center; gap: 1rem; }

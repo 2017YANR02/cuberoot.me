@@ -71,7 +71,8 @@ export default function FilmEditor({ active, incoming, consume }: {
   const [flag, setFlag] = useState<HTMLImageElement>();
   const flagEl = useRef<HTMLSpanElement>(null);
   const [theme, setTheme] = useState<ReturnType<typeof filmTheme>>();
-  useEffect(() => { setTheme(filmTheme()); }, []);
+  const material = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (material.current) setTheme(filmTheme(material.current)); }, []);
   const art = useMemo(() => theme && ({ ...theme, zh, flag }), [theme, zh, flag]);
   const [previewArt, setPreviewArt] = useState<Artwork>();
   useEffect(() => {
@@ -311,13 +312,13 @@ export default function FilmEditor({ active, incoming, consume }: {
       void add(Array.from(e.target.files ?? []), replace.current);
       e.target.value = '';
     }} />
+    <span hidden ref={material} className="rf-material" data-theme="light" />
     <span hidden ref={flagEl}>{p.iso2 && <Flag iso2={p.iso2} />}</span>
     {!clip ? <div className="rf-empty">
       <Film size={42} strokeWidth={1.4} />
       <h2>{t('比赛成片', 'Competition film')}</h2>
-      <p>{recon ? t('选择这把的原视频，自动带入复盘和成绩', 'Choose the original video to import this reconstruction and result')
-        : attempt ? t('选择这一把的录像，或按顺序选择整轮视频', 'Choose this solve or all clips in round order')
-        : t('一段完整录像，或按顺序选择多把视频', 'One full recording or separate clips in solve order')}</p>
+      {!recon && <p>{attempt ? t('选择这一把的录像，或按顺序选择整轮视频', 'Choose this solve or all clips in round order')
+        : t('一段完整录像，或按顺序选择多把视频', 'One full recording or separate clips in solve order')}</p>}
       <button className="rf-button rf-primary" disabled={busy} onClick={() => choose(null)}><Plus size={18} />{loading ? t('读取中', 'Loading') : t('选择视频', 'Choose videos')}</button>
       {keys.length > 0 && <h3>{t('本机草稿', 'Local drafts')}</h3>}
       {keys.map(k => <div className="rf-row rf-draft" key={k}>

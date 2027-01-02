@@ -11,25 +11,30 @@ import { bounds, scoreboard, type Project } from './project';
 
 // Snapshot the classic site palette. The editor itself follows the device,
 // while a saved film should look the same on a different device or theme.
-export function filmTheme() {
+export function filmTheme(material: HTMLElement) {
+  const glass = getComputedStyle(material);
+  const filter = glass.getPropertyValue('--af-glass-frost').trim();
+  const tint = glass.getPropertyValue('--site-frost-tint').trim();
+  const edge = glass.getPropertyValue('--lg-edge').trim();
   const css = getComputedStyle(document.documentElement);
   const token = (name: string, fallback: string) => css.getPropertyValue('--' + name).trim() || fallback;
   const paper = token('classic-light-background', '#fafafa');
   const ink = token('classic-light-foreground', '#171717');
   const mix = (percent: number) => 'color-mix(in srgb, ' + ink + ' ' + percent + '%, ' + paper + ')';
-  return { paper, ink, muted: mix(62), rule: mix(15), accent: token('classic-light-accent', '#c15f3c'),
+  return { paper, ink, filter, tint, edge, muted: mix(62), rule: mix(15), accent: token('classic-light-accent', '#c15f3c'),
     sans: token('font-sans', 'system-ui'), mono: token('font-mono', 'monospace'), serif: token('font-serif', 'serif') };
 }
 export type Artwork = ReturnType<typeof filmTheme> & { flag?: HTMLImageElement; logo?: HTMLImageElement; zh: boolean };
 
 export async function prepareArtwork(art: Artwork, { person, signature, logo }: Project): Promise<Artwork> {
-  const mark = logo ? new Image() : undefined;
-  if (mark && logo) mark.src = logo;
+  const src = logo || (!signature?.trim() && '/brand/CubeRoot-mark.png');
+  const mark = src ? new Image() : undefined;
+  if (mark && src) mark.src = src;
   await Promise.allSettled([
     document.fonts.load('500 52px ' + art.mono, '0123456789DNF'),
     document.fonts.load('500 42px ' + art.sans, 'S1'),
     document.fonts.load('600 42px ' + art.sans, 'S1'),
-    document.fonts.load('600 76px ' + art.serif, person + (signature || 'CubeRoot')),
+    document.fonts.load('600 76px ' + art.serif, person + (signature ?? '')),
     mark?.decode(),
   ]);
   return { ...art, logo: mark?.naturalWidth ? mark : undefined };
@@ -49,11 +54,46 @@ export function makePainter(p: Project, art: Artwork) {
     return [stm + ' STM', tps ? tps.toFixed(2) + ' TPS' : ''].filter(Boolean).join('     ');
   });
   const labels = {
-    seat: tr({ zh: '选手视角', en: 'Solver view' }),
     best: tr({ zh: '最佳', en: 'BEST' }), rank: tr({ zh: '名次', en: 'RANK' }),
     avg: tr({ zh: '平均', en: 'AVG' }), ready: tr({ zh: '准备', en: 'READY' }),
     solving: tr({ zh: '还原中', en: 'SOLVING' }), result: tr({ zh: '单次', en: 'RESULT' }),
   };
+  // Mirror the aligned video edges into the two portrait bands. Blur a small
+  // reusable sample so the export never filters a full-resolution frame.
+  let frost: CanvasRenderingContext2D | null | undefined;
+  function glass(ctx: CanvasRenderingContext2D, top: number, height: number, bottom: number) {
+    if (frost === undefined) {
+      const sample = document.createElement('canvas');
+      // Apply Glisse's CSS filter at a fixed logical width for preview and export.
+      sample.width = 360;
+      sample.height = Math.round(height * sample.width / layout.width);
+      frost = sample.getContext('2d');
+      if (frost && 'filter' in frost) frost.filter = art.filter;
+    }
+    if (!frost || !art.tint || !art.filter || !('filter' in frost)) return;
+    const { canvas } = frost;
+    const scale = ctx.canvas.height / layout.height;
+    frost.clearRect(0, 0, canvas.width, canvas.height);
+    frost.drawImage(ctx.canvas, 0, top * scale, ctx.canvas.width, height * scale, 0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.scale(1, -1);
+    const base = top + height;
+    const rows = canvas.height / height;
+    const band = (sourceY: number, y: number, size: number) => {
+      ctx.drawImage(canvas, 0, sourceY, canvas.width, size * rows, 0, y, 1080, size);
+      ctx.fillStyle = art.tint;
+      ctx.fillRect(0, y, 1080, size);
+      if (art.edge) {
+        const rim = .5 * layout.width / canvas.width;
+        ctx.fillStyle = art.edge;
+        ctx.fillRect(0, y, 1080, rim);
+        ctx.fillRect(0, y + size - rim, 1080, rim);
+      }
+    };
+    band(0, -top, top);
+    band(canvas.height - bottom * rows, -base - bottom, bottom);
+    ctx.restore();
+  }
   // While dragging over a paused preview, reuse the bare table before any overlays.
   let still: { table: FilmCube; time: number; frame: HTMLCanvasElement } | undefined;
   return (ctx: CanvasRenderingContext2D, image: HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas, index: number, time: number, cube?: FilmCube, cover = false, moving?: Project['inset']) => {
@@ -87,12 +127,12 @@ export function makePainter(p: Project, art: Artwork) {
     const label = [sequence, state, s.plus ? '+2' : ''].filter(Boolean).join('  ');
     const rank = s.complete && p.rank ? '  #' + p.rank : '';
     const cue = s.running && !cover ? table?.caption(time) : undefined;
-    const signature = p.signature?.trim() || 'CubeRoot';
+    const signature = p.signature?.trim() ?? '';
+    const logoWidth = art.logo ? Math.min(250, 72 * art.logo.width / art.logo.height) : 0;
     function credit(right: number, center: number) {
       if (art.logo) {
-        const k = Math.min(250 / art.logo.width, 72 / art.logo.height);
-        const width = art.logo.width * k, height = art.logo.height * k;
-        ctx.drawImage(art.logo, right - width, center - height / 2, width, height);
+        const height = logoWidth * art.logo.height / art.logo.width;
+        ctx.drawImage(art.logo, right - logoWidth, center - height / 2, logoWidth, height);
       } else text(signature, right, center, 48, accent, 250, 'right', serif, 600);
     }
     // Keep the live inset on the same 1080 × 608 crop used for alignment.
@@ -196,15 +236,17 @@ export function makePainter(p: Project, art: Artwork) {
       }
       ctx.restore();
       ctx.font = '600 48px ' + serif;
-      const markWidth = Math.min(250, art.logo ? 72 * art.logo.width / art.logo.height : ctx.measureText(signature).width);
-      const markLeft = layout.width - markWidth - 80;
-      const overlaps = table && inset.x + inset.width + 16 > markLeft && inset.y < 36 + 86 + 16;
-      const leftEdge = overlaps ? 36 : markLeft;
-      ctx.fillStyle = paper;
-      ctx.beginPath();
-      ctx.roundRect(leftEdge, 36, markWidth + 44, 86, 16);
-      ctx.fill();
-      credit(leftEdge + markWidth + 22, 79);
+      const markWidth = logoWidth || Math.min(250, ctx.measureText(signature).width);
+      if (markWidth) {
+        const markLeft = layout.width - markWidth - 80;
+        const overlaps = table && inset.x + inset.width + 16 > markLeft && inset.y < 36 + 86 + 16;
+        const leftEdge = overlaps ? 36 : markLeft;
+        ctx.fillStyle = paper;
+        ctx.beginPath();
+        ctx.roundRect(leftEdge, 36, markWidth + 44, 86, 16);
+        ctx.fill();
+        credit(leftEdge + markWidth + 22, 79);
+      }
       ctx.fillStyle = accent;
       if (!cover) ctx.fillRect(0, base - 7, layout.width * progress, 7);
       const flag = p.person && art.flag;
@@ -222,21 +264,30 @@ export function makePainter(p: Project, art: Artwork) {
         const pitch = 920 / n;
         s.cells.forEach((value, i) => text(value, 500 + (i + .5) * pitch, base + 70, 48,
           i === index && !s.summary ? accent : ink, pitch - 14, 'center', mono));
-      } else moves(960, base + 70, labels.seat);
+      } else moves(960, base + 70, '');
       text(cue?.name || label + rank, 1876, base + 31, 31, muted, 392, 'right', sans, 600);
       text(s.value, 1876, base + 91, 72, s.done ? accent : ink, 396, 'right', mono);
       ctx.restore();
       return;
     }
 
+    // Give a landscape single the same crop budget as a full round. Spend
+    // the remaining height on the clock instead of blurred duplicate footage.
+    const single = n === 1 && (cover || !cues[index].length);
+    const top = table ? 116 : 292, height = table ? 608 : single ? Math.min(1150, Math.max(926, Math.floor(1080 * 1.62 * dims.height / dims.width))) : 926;
+    live(top, height);
+    const base = top + height;
+    const tableTop = 932;
     if (table) {
+      glass(ctx, top, height, tableTop - base);
       const left = p.person && art.flag ? 125 : 44;
       if (p.person && art.flag) ctx.drawImage(art.flag, 44, 34, 64, 48);
       text(p.person || title, left, 58, 53, ink, 370, 'left', serif, 600);
       // A short name leaves more space for long competition and round names.
       // Reserve the full signature/logo width, including a readable gutter.
       const infoLeft = left + Math.min(370, ctx.measureText(p.person || title).width) + 32;
-      text([p.competition, p.person ? title : ''].filter(Boolean).join('  '), infoLeft, 59, 32, muted, 744 - infoLeft);
+      const infoRight = 1024 - (logoWidth || 250) - 30;
+      text([p.competition, p.person ? title : ''].filter(Boolean).join('  '), infoLeft, 59, 32, muted, infoRight - infoLeft);
     } else text(p.competition || (p.person ? title : ''), 56, 87, 41, muted, 684);
     credit(1024, table ? 58 : 86);
     if (!table) {
@@ -246,20 +297,13 @@ export function makePainter(p: Project, art: Artwork) {
       text(p.person || title, left, 194, 86, ink, (p.person && p.competition ? 666 : 1024) - left, 'left', serif, 600);
       if (p.person && p.competition) text(title, 1024, 197, 49, ink, 332, 'right', sans, 600);
     }
-    // Give a landscape single the same crop budget as a full round. Spend
-    // the remaining height on the clock instead of blurred duplicate footage.
-    const single = n === 1 && (cover || !cues[index].length);
-    const top = table ? 116 : 292, height = table ? 608 : single ? Math.min(1150, Math.max(926, Math.floor(1080 * 1.62 * dims.height / dims.width))) : 926;
-    live(top, height);
-    const base = top + height;
     ctx.fillStyle = accent;
     if (!cover) ctx.fillRect(0, base - 9, 1080 * progress, 9);
     if (table) {
-      text(labels.seat, 45, base + 54, 36, accent, 255, 'left', sans, 600);
       text(cue?.name || label + rank, 540, base + 54, 38, ink, 450, 'center', sans, 600);
       text(s.value, 1035, base + 54, 68, ink, 253, 'right', mono);
       moves(540, base + 145, title);
-      ctx.translate(0, 932);
+      ctx.translate(0, tableTop);
       table.drawTable(ctx, time);
       ctx.restore();
       return;
