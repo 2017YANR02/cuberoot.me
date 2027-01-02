@@ -380,7 +380,7 @@ async function detectBox(data: DetectorInput) {
     try {
       outputs = await session.run({ [session.inputNames[0]]: input });
       const output = outputs[session.outputNames[0]];
-      if (output.dims[1] !== 5 || !(output.data instanceof Float32Array)) throw Error('Invalid detection');
+      if (output.dims[1] !== (data.type === 'stickers' ? 10 : 5) || !(output.data instanceof Float32Array)) throw Error('Invalid detection');
       const values = output.data.slice();
       scope.postMessage(values, [values.buffer]);
     } finally {
@@ -393,7 +393,7 @@ async function detectBox(data: DetectorInput) {
 }
 
 scope.onmessage = async ({ data }) => {
-  if (data.type === 'init-bbox' || data.type === 'bbox') return detectBox(data);
+  if (data.type === 'init-bbox' || data.type === 'bbox' || data.type === 'stickers') return detectBox(data);
   let cropped: ImageBitmap | undefined;
   try {
     if (data.type === 'native-pose-result') {

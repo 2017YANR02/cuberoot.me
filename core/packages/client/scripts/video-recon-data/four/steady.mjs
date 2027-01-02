@@ -24,17 +24,17 @@ function networkRefiner(network, size, count) {
   };
 }
 
-export async function steadyForward({ root, dir, images, initial, note, python, video }, search) {
+export async function steadyForward({ root, dir, images, initial, note, cameraRuntime, video }, search) {
   const work = fs.mkdtempSync(path.join(dir, 'steady-'));
   try {
-    const report = await steadyView(video, python, root, work);
+    const report = await steadyView(video, cameraRuntime, root, work);
     note('steady-flow', report);
     if (report.skipped) return;
     const clip = read(path.join(work, 'boxes.json'));
     assert.equal(clip.frameCount, images.follow.frames);
     assert.equal(clip.size, 256);
     assert.equal(clip.sha256, report.pixels);
-    const follow = await observations(work, clip, networkRefiner, video, python);
+    const follow = await observations(work, clip, networkRefiner, video, cameraRuntime);
     note('steady-observations', follow);
     const head = opening(work, 'follow', follow);
     const model = openingModel(cube);

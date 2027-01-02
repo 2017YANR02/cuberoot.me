@@ -93,10 +93,10 @@
     "section": "practice"
   },
   {
-    "name": "Pyodide / CPython / NumPy / OpenCV",
+    "name": "OpenCV",
     "url": "/vendor/video-recon/nxn/licenses/SOURCES.txt",
-    "zh": "视频复盘通过 Pyodide 在浏览器中运行与本机共用的 Python 代码。NumPy 提供数组运算，OpenCV 用于处理视频帧和跟踪魔方。",
-    "en": "Pyodide lets Video Reconstruction run the desktop version’s Python code in the browser. NumPy handles array operations and OpenCV processes video frames and tracks the cube.",
+    "zh": "视频复盘用 OpenCV 处理视频帧、估计运动并跟踪魔方。",
+    "en": "Video Reconstruction uses OpenCV to process frames, estimate motion and track the cube.",
     "section": "practice"
   },
   {

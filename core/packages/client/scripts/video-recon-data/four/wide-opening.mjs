@@ -118,7 +118,7 @@ function storeTrack(dir, track, diagnostics) {
 
 // Reuse the ordinary grid observation, reverse reader, action merger, and
 // segmenter. No database lookup or comparison with a reference occurs here.
-export async function wideOpening({ root, dir, images, video, python, start, tracks, anchors, starts, note }) {
+export async function wideOpening({ root, dir, images, video, cameraRuntime, start, tracks, anchors, starts, note }) {
   if (!starts.follow || !(anchors.follow?.agreement >= 0.8 && anchors.follow.weight >= 0.65)) return;
   const anchor = fs.readFileSync(starts.follow, 'utf8').trim().split(/\s+/);
   assert.equal(anchor.at(-1), start.join(''));
@@ -134,7 +134,7 @@ export async function wideOpening({ root, dir, images, video, python, start, tra
     write(path.join(dest, 'boxes.json'), wide);
     write(path.join(dest, 'selection.json'), selection);
     note('expanded-follow', { frames, source: 'follow', atFrame: +anchor[0] });
-    const field = await expandedView(video, python, dest);
+    const field = await expandedView(video, cameraRuntime, dest);
     const guide = locations(dest, field, path.join(dest, 'guide'));
     // Start with the native tracker's layer-slip and early-motion defaults.
     // The tighter, immediate-start search remains available if neither a

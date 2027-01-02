@@ -18,7 +18,7 @@ type Solved={
 };
 type Segment = (order: number, scramble: string, moves: string[]) => Promise<string>;
 
-export async function verifyReplay(job: Job, folder: string, elapsed: number, segment?: Segment) {
+export async function verifyReplay(job: Job, folder: string, elapsed: number, segment?: Segment, play: typeof playTurns = playTurns) {
   const read = (name: string) => json(job, name);
   const joined=read(folder+'/joined') as Solved;
   assert(joined.replay==='solved'&&joined.uniform&&joined.join.differences===0);
@@ -79,7 +79,7 @@ export async function verifyReplay(job: Job, folder: string, elapsed: number, se
   assert(replay.diagnostics?.playerView,'Could not verify the player orientation');
   const rotated=replay.moves.map(m=>m.token);
   const body=[replay.initialGrip,...rotated].filter(Boolean).join(' ');
-  const final=playTurns(puzzle,puzzle.parse(scramble+' '+body));
+  const final=play(puzzle,puzzle.parse(scramble+' '+body));
   assert(orientations.some(t=>applyTurn(puzzle.solved,t).every((v,i)=>v===final[i])));
   assert(!/(?:^|\s)\d*b(?=$|[\s2'])/.test(body));
   const lines=segment

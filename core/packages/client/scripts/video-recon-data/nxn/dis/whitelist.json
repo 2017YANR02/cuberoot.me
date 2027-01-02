@@ -1,10 +1,29 @@
 {
   "video": {
     "whitelist": {
-      "": ["remap"],
+      "": [
+        "remap",
+        "resize",
+        "cvtColor",
+        "goodFeaturesToTrack",
+        "calcOpticalFlowPyrLK",
+        "GaussianBlur",
+        "blur",
+        "getRectSubPix",
+        "boxFilter"
+      ],
       "Algorithm": [],
-      "DenseOpticalFlow": ["calc"],
-      "DISOpticalFlow": ["create", "setFinestScale", "setPatchSize", "setPatchStride", "setVariationalRefinementIterations", "setGradientDescentIterations"]
+      "DenseOpticalFlow": [
+        "calc"
+      ],
+      "DISOpticalFlow": [
+        "create",
+        "setFinestScale",
+        "setPatchSize",
+        "setPatchStride",
+        "setVariationalRefinementIterations",
+        "setGradientDescentIterations"
+      ]
     }
   }
 }

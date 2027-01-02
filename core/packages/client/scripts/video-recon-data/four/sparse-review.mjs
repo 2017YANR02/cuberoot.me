@@ -79,7 +79,7 @@ async function inspect(start, open) {
   }
 }
 
-export async function review(request, source, locate, progress, openInspection, python) {
+export async function review(request, source, locate, progress, openInspection, cameraRuntime) {
   const tic = performance.now();
   const { times: frameTimes, width, height } = source;
   const frames = frameTimes.length;
@@ -146,7 +146,7 @@ export async function review(request, source, locate, progress, openInspection, 
     let completed = 0;
     video = { source, pack, crops: new Map() };
     const proposal = await reconstruct({
-      root, images, executable, frameTimes, scramble, python, video,
+      root, images, executable, frameTimes, scramble, cameraRuntime, video,
       threads: Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 3))),
       log: label => {
         // The time limit can terminate this worker before it writes a final trace.

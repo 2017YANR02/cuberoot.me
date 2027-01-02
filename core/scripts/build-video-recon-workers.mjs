@@ -2,7 +2,7 @@ import { checkScale, scaleFiles } from '../packages/client/scripts/video-recon-d
 import { checkDis, disFiles } from '../packages/client/scripts/video-recon-data/nxn/dis/build.mjs';
 import { checkJpeg, jpegFiles } from '../packages/client/scripts/video-recon-data/nxn/jpeg/build.mjs';
 import { buildSparse, sparseFiles } from '../packages/client/scripts/video-recon-data/four/build-sparse.mjs';
-import { checkRuntimeFiles, pythonFiles, readerFiles, checkGridReader } from '../packages/client/scripts/video-recon-data/nxn/build-web.mjs';
+import { readerFiles, checkGridReader } from '../packages/client/scripts/video-recon-data/nxn/build-web.mjs';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { copyFile, cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -34,15 +34,8 @@ checkGridReader();
 checkScale();
 checkJpeg();
 checkDis();
-checkRuntimeFiles();
-await buildSparse();
-const python = ['four/follow.py', 'four/sparse_adapter.py',
-  ...['cadence', 'opening', 'release', 'track_hold'].map(name => 'nxn/pickup/' + name + '.py'),
-  ...['browser', 'track', 'motion', 'camera_colors', 'reader_plan', 'gap_fusion'].map(name => 'nxn/' + name + '.py')];
-await writeFile(path.join(nxn, 'sources.json'), JSON.stringify(Object.fromEntries(await Promise.all(
-  python.map(async file => [file, await readFile(path.join(client, 'scripts/video-recon-data', file), 'utf8')]),
-))));
 
+await buildSparse();
 const { metafile } = await build({
   absWorkingDir: client,
   bundle: true,
@@ -104,10 +97,21 @@ await Promise.all(ortFiles.map(async file => {
 const pose = JSON.parse(await readFile(path.join(assets, 'pose/pipeline.json'), 'utf8'));
 const runtimeFiles = [
   'models/detector.json', 'pose/pipeline.json',
-  ...[...sparseFiles, ...pythonFiles, ...scaleFiles, ...jpegFiles, ...disFiles, 'sources.json', ...readerFiles].map(file => 'nxn/' + file),
+  ...[...sparseFiles, ...scaleFiles, ...jpegFiles, ...disFiles, ...readerFiles].map(file => 'nxn/' + file),
   ...[pose.rust, pose.opencvModule, pose.opencvWasm, pose.geometry].map(file => `pose/${file}`),
   ...ortFiles.map(file => `runtime/${runtimeAsset(file)}`),
   ...Object.keys(metafile.outputs).map(file => `workers/${path.basename(file)}`),
   'workers/fingerprints.json',
 ];
+// Cover lazy camera imports and separate bundles as well as static imports.
+const prohibited = /(?:pyodide|python_stdlib|opencv_python|\.whl$|\.py[cw]?$|(?:^|\/)(?:sparse-)?sources\.json$)/i;
+for (const file of [...Object.keys(metafile.inputs), ...runtimeFiles, ...await readdir(nxn)]) {
+  if (prohibited.test(file)) throw Error('Unexpected interpreter dependency in video reconstruction: ' + file);
+}
+for (const relative of runtimeFiles.filter(file => /^(workers|nxn)\/.*\.m?js$/.test(file))) {
+  const code = await readFile(path.join(assets, relative), 'utf8');
+  if (/pyodide|loadPackage\(['"](?:numpy|opencv-python)|\.pyimport\(|\.runPython(?:Async)?\(|(?:sparse-)?sources\.json/i.test(code)) {
+    throw Error('Unexpected interpreter loader in ' + relative);
+  }
+}
 await writeFile(path.join(output, 'assets.json'), JSON.stringify(runtimeFiles));

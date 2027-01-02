@@ -153,7 +153,7 @@ export async function reconstruct({
   images,
   executable,
   video,
-  python,
+  cameraRuntime,
   frameTimes,
   scramble = '',
   threads = 3,
@@ -204,7 +204,7 @@ export async function reconstruct({
     }
   }
   await cameraFinish(viewMode);
-  const canGuide = !!(video && python);
+  const canGuide = !!(video && cameraRuntime);
   if (!Object.keys(finish).length && !(canGuide && scramble)) return fail('no-finish');
   // A clip that already starts with a legible, stationary cube can
   // use the last stable solved interval as its backward anchor. An
@@ -422,7 +422,7 @@ export async function reconstruct({
   // it back into the primary moving crop before comparing any paths.
   async function guide() {
     if (!canGuide || recovered?.track) return;
-    guided = await guidedForward({ root, dir, video, python, frameTimes, images, initial: start,
+    guided = await guidedForward({ root, dir, video, cameraRuntime, frameTimes, images, initial: start,
       seed: starts.follow, executable, shape, note, lowRate });
     if (guided) {
       tracks.push(guided);
@@ -432,7 +432,7 @@ export async function reconstruct({
   }
   async function expanded() {
     try {
-      return await wideOpening({ root, dir, images, video, python, start, tracks, anchors, starts, note });
+      return await wideOpening({ root, dir, images, video, cameraRuntime, start, tracks, anchors, starts, note });
     } catch (error) {
       if (!error.stderr?.includes('No stable solved anchor')) throw error;
       note('no-finish-expanded', {});

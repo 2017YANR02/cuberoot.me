@@ -2,14 +2,15 @@ import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
 import { EXCLUSION_GRAY } from '../../engine/source-crop';
 import { orientFourReplay } from '../four-grip';
 import { referenceSource, type MultiResult, type MultiReviewRequest } from '../types';
+import type { Selection } from './survey';
 import { locate, nxn, type Camera, type Progress } from './camera';
 import { openRecording, type Recording } from './source';
 
 type SparseModule = {
   review(request: MultiReviewRequest, source: Recording,
-    detect: (selection: object) => ReturnType<typeof locate>,
+    detect: (selection: Selection) => ReturnType<typeof locate>,
     progress: Progress, inspection: (start: number, end: number) => Promise<Recording>,
-    python: Camera['py']): Promise<MultiResult>;
+    camera: Camera): Promise<MultiResult>;
 };
 
 /** Match the CLI's OpenCV detector and moving crops. The camera pilot
@@ -25,7 +26,7 @@ function displayRecording(source: Recording): Recording {
 // Keep ONNX detection on its original camera grid. The detector filters
 // proposals by the selection before ranking them, then returns crop-local
 // measurements. Only the resulting moving squares reach the turn reader.
-async function locateSelection(camera: Camera, source: Recording, report: Progress, selection: object) {
+async function locateSelection(camera: Camera, source: Recording, report: Progress, selection: Selection) {
   const { sensor } = source;
   if (!sensor) return locate(camera, source, report, { selection });
   const { x, y, width, height } = sensor;
@@ -63,7 +64,7 @@ export async function reviewSparseFour(camera: Camera, source: Recording, reques
       progress({ ...p, frames, fraction: .04 + .44 * p.fraction / .37,
         trackingFrame: !source.tracking || inRange ? p.trackingFrame : undefined });
     }, source.tracking ? { ...selection, selectedStart: source.first, last: tracking.times.length } : selection), progress,
-    async (start, end) => displayRecording(await openRecording({ ...request, start, end })), camera.py);
+    async (start, end) => displayRecording(await openRecording({ ...request, start, end })), camera);
   if (raw.status !== (input ? 'matched' : 'inferred') || !raw.scramble.trim() || (input && raw.scramble !== input)
       || raw.frames !== frames || !raw.moves.length || referenceSource(raw) || raw.segment || raw.savedReview) return;
   const result = orientFourReplay(raw);

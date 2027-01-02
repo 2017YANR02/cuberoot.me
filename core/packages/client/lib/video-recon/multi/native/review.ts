@@ -1,10 +1,12 @@
+import { background as backgroundField, calibrate } from './observations';
+import { trials } from './trials';
 import { cubeGeometry } from '../cube-geometry';
 import { measuredGaps } from './gaps';
 import { parallelReaders, readers } from './readers';
 import { sparseRate } from './reader-order.mjs';
 import { measure, replay, stitch, type Files } from '../../../../scripts/video-recon-data/nxn/shared.mts';
 import { bytes, json, write } from '../../../../scripts/video-recon-data/nxn/job.mts';
-import { type Camera, copy, loadCamera, locate, observe, type Progress, previewFrame, readFrame, trials } from './camera';
+import { type Camera, loadCamera, locate, observe, type Progress, previewFrame, readFrame } from './camera';
 import { openRecording, type Recording } from './source';
 import type { MultiResult, MultiReviewRequest } from '../types';
 import { pickup } from './pickup';
@@ -39,19 +41,19 @@ async function readGrid(camera: Camera, source: Recording, request: MultiReviewR
     const frame = corrected?.frame ?? readFrame(pixels);
     // Calibrate on the original timeline even if only the opening was
     // remeasured or the motion search skips repeated exposures.
-    const ink = copy(camera.api.ink(frames, frame), 'u8').values;
+    const ink = calibrate(camera.images,camera.kernel,frames,frame);
     measure(files, frame, corrected ? undefined : officialSeconds, preview => record({ phase: 'tracking', fraction: .55, frames, preview }));
     const { first, last } = json(files, 'window');
-    const all = corrected ? [corrected.plan(files)] : trials(camera, fps, first, last, order);
+    const all = corrected ? [corrected.plan(files)] : trials(fps, first, last, order);
     const plans = opencv ? all.filter(plan => plan.name === 'camera') :
       retry ? all.filter(plan => plan.stabilize === stabilized) : all;
     const start = corrected || opencv || stabilized ? .68 : .6;
     const end = corrected || opencv ? .69 : retry && !stabilized ? .64 : .96;
-    const background = () => copy(camera.api.background(JSON.stringify(view.boxes), frame), 'u8').values;
+    const background = () => backgroundField(camera.images,view.boxes,frame);
     const preparedMs = performance.now() - started;
     let stopReaders!: () => void;
     const verified = new Promise<void>(resolve => { stopReaders = resolve; });
-    const gaps = order === 5 && mode === 'initial' ? measuredGaps(camera, files, frames) : undefined;
+    const gaps = order === 5 && mode === 'initial' ? measuredGaps(files, frames) : undefined;
     const pending = readers(plans, files, { pixels, motion, ink, background, gaps }, (step, sample) => {
       const index = sample ? corrected?.kept[sample.index] ?? sample.index : 0;
       const fraction = start + (end - start) * (step + index / frames) / plans.length;
@@ -86,7 +88,7 @@ async function readGrid(camera: Camera, source: Recording, request: MultiReviewR
         if (joined.scramble === scramble && joined.order === order && joined.frames === frames &&
             joined.replay === 'solved' && joined.uniform && joined.join.differences === 0 &&
             (!officialSeconds || joined.last - joined.first >= .8 * officialSeconds * fps)) {
-          const result = await replay(files, method, Math.round(performance.now() - started));
+          const result = await replay(files, method, Math.round(performance.now() - started), camera.kernel.play.bind(camera.kernel));
           if (result.status === 'matched' && result.steps > 0 && result.moves.length && result.frames === frames &&
               result.scramble === scramble && !result.referenceSource && !result.referenceOnly && !result.segment && !result.savedReview) {
             progress({ phase: 'verifying', fraction: .98, frames });

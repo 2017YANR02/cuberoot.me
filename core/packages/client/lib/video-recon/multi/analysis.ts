@@ -33,13 +33,13 @@ function stop(issue: MultiIssue): never {
   throw Object.assign(new Error(issue), { issue });
 }
 
-function readSetup(puzzle: PuzzleGeometry, scramble: string) {
+function readSetup(puzzle: PuzzleGeometry, scramble: string, replay: typeof playTurns) {
   if (!scramble) return;
   try {
     if (scramble.length > 12000) throw new RangeError('Scramble too long');
     const tokens = puzzle.parse(scramble);
     if (!tokens.length || tokens.length > 2048) throw new RangeError('Invalid setup length');
-    return playTurns(puzzle, tokens);
+    return replay(puzzle, tokens);
   } catch {
     stop('invalid-scramble');
   }
@@ -173,13 +173,14 @@ export function preferGridSegment(current: MultiResult, candidate: MultiResult):
 export function createAnalyzer(
   event: VideoEvent, text: string, onProgress: (progress: MultiProgress) => void, duration: number,
   observe?: ObserveCube,
+  replay: typeof playTurns = playTurns,
 ) {
   const started = performance.now();
   if (!VIDEO_EVENTS.includes(event)) stop('engine');
   if (!(duration > 0 && duration <= 300.001)) stop('limit');
   const puzzle = puzzleGeometry(videoPuzzle(event));
   const scramble = text.trim();
-  const opening = readSetup(puzzle, scramble);
+  const opening = readSetup(puzzle, scramble, replay);
   const colors = createColorModel(puzzle.palette);
   const balance = createVideoColorModel(colors);
   const specialist = trackerFor(event, puzzle, duration, scramble, opening, observe);
@@ -354,12 +355,12 @@ export function createAnalyzer(
     // checks legality and exact state, not whether the video was read well.
     let legal = false;
     try {
-      const before = playTurns(puzzle, puzzle.parse((setup + ' ' + (grip ?? '')).trim()));
+      const before = replay(puzzle, puzzle.parse((setup + ' ' + (grip ?? '')).trim()));
       // A few glimpses of a single monochrome face can alternate between
       // two fits when a hand passes. A guessed solved-to-solved loop is
       // not enough to claim the complete reconstruction of a solve.
       if (!mixedOpening(puzzle, before)) return result({ status: 'failed', issue: 'ambiguous' });
-      legal = sameState(playTurns(puzzle, moves.map(m => m.token), before), model.solved);
+      legal = sameState(replay(puzzle, moves.map(m => m.token), before), model.solved);
     } catch { /* A replay mismatch can only yield a draft. */ }
     // A black cap in shadow can lower the mean while every slice is
     // individually visible. Require two pose estimators, both time-lattice

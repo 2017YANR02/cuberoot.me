@@ -2,7 +2,7 @@ import { createVideoWorker } from '../../engine/worker-assets';
 import type { Camera } from './camera';
 
 // Keep prepared motion images bounded regardless of clip length. Use the
-// same Python implementation in the main review if a helper cannot start.
+// same DIS implementation in the main review if a helper cannot start.
 export function motionQueue(camera: Camera, write: (data: Uint8Array) => void) {
   const lanes = Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 4));
   const workers: Worker[] = [];
@@ -13,10 +13,7 @@ export function motionQueue(camera: Camera, write: (data: Uint8Array) => void) {
   let fallback: Awaited<ReturnType<Camera['motion']>> | undefined;
   const local = async (bytes: Uint8Array) => {
     fallback ??= await camera.motion();
-    const result = fallback.batch(bytes);
-    const buffer = result.getBuffer('u8');
-    try { write(buffer.data); }
-    finally { buffer.release(); result.destroy(); }
+    write(fallback.batch(bytes));
   };
 
   async function dispatch() {

@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 const here = import.meta.dirname;
 const dest = resolve(here, '../../../public/vendor/video-recon/nxn');
 export const sparseFiles = ['sparse-review.mjs', 'sparse-side.mjs', 'sparse-grid.mjs', ...sparse.map(r => r.name + '.wasm'),
-  'sparse-stickers.onnx', 'sparse-sources.json', 'sparse-pixels.wasm'];
+  'sparse-stickers.onnx', 'sparse-pixels.wasm'];
 
 // Like locator-simd, this camera adapter has no allocator or host imports.
 // Regenerate with --pixels-only. Normal worker builds verify the source,
@@ -31,9 +31,6 @@ export async function buildSparse() {
   sparse.forEach(checkReader);
   if (readFileSync(stamp, 'utf8').trim() !== pixelVersion()) throw Error('Rebuild four-layer camera pixels');
   // Only the optional stabilized moving crop needs the sticker network.
-  const scripts = ['sparse_recapture', 'steady', 'sticker_mask'];
-  writeFileSync(resolve(dest, 'sparse-sources.json'), JSON.stringify(Object.fromEntries(scripts.map(name =>
-    [name + '.py', readFileSync(resolve(here, name + '.py'), 'utf8')]))));
   copyFileSync(resolve(here, 'stickers.onnx'), resolve(dest, 'sparse-stickers.onnx'));
   await build({
     absWorkingDir: here, platform: 'browser', target: 'es2022', bundle: true,

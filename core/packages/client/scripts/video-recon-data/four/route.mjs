@@ -399,14 +399,14 @@ export async function forward({
   track,
   note,
   catalog,
-  python,
+  cameraRuntime,
   video,
   hasSeed,
   lowRate,
 }) {
   const args = { root, dir, initial, images, track, note, catalog };
   const closeUp = () =>
-    steadyForward({ ...args, python, video }, (steady) => route({ ...args, profile: 'steady', steady, sustained: true }));
+    steadyForward({ ...args, cameraRuntime, video }, (steady) => route({ ...args, profile: 'steady', steady, sustained: true }));
   if (!hasSeed) return closeUp();
   if (!lowRate) {
     const stable = await closeUp();

@@ -1,3 +1,4 @@
+import { loadKernel } from '../multi/native/kernel';
 import { previewSamples, trackingPreview } from '../multi/cube-preview';
 import { createAnalyzer } from '../multi/analysis';
 import type { MultiPacket } from '../multi/client';
@@ -35,9 +36,11 @@ self.onmessage = async ({ data }: MessageEvent<MultiReviewRequest>) => {
     const showGrid = !!scramble.trim() && hasCubePreview(event);
     let sampledAt = -Infinity;
     let samples: ReturnType<typeof previewSamples> | undefined;
-    const retry = skewbRetry(data, progress);
+    const kernel = await loadKernel();
+    const replay = kernel.play.bind(kernel);
+    const retry = skewbRetry(data, progress, replay);
     const analyzer = createAnalyzer(event, scramble, retry.progress, end - start, showGrid
-      ? (...args) => samples?.observe(...args) : undefined);
+      ? (...args) => samples?.observe(...args) : undefined, replay);
     if (showGrid) samples = previewSamples(end - start, analyzer.puzzle, sample => {
       preview = sample;
       if (previous) progress({ ...previous, phase: sample.candidate ? 'searching' : 'tracking' });
