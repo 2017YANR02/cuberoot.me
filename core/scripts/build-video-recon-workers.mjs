@@ -23,8 +23,11 @@ const nxn = path.join(assets, 'nxn');
 // New readers must be usable from both Cargo targets. Keep the pinned
 // upstream pose fitter outside these project-owned source directories.
 for (const dir of [path.join(client, 'scripts/video-recon-data'), source]) {
-  const legacy = (await readdir(dir, { recursive: true }))
-    .map(file => file.split(path.sep).join('/'))
+  const files = (await readdir(dir, { recursive: true }))
+    .map(file => file.split(path.sep).join('/'));
+  const interpreter = files.find(file => /\.(?:py|pyw|pyx|whl|pyz|ipynb)$/i.test(file));
+  if (interpreter) throw Error('Video reconstruction must be Python-free: ' + interpreter);
+  const legacy = files
     .filter(file => dir !== source || (!file.startsWith('pose-fitter/vendor/opencv/') &&
       file !== 'pose-fitter/tools/opencv-pnp.cpp'))
     .find(file => /\.(?:cpp|cc|cxx|hpp|hh|hxx)$/i.test(file));
@@ -95,6 +98,10 @@ await Promise.all(ortFiles.map(async file => {
 }));
 
 const pose = JSON.parse(await readFile(path.join(assets, 'pose/pipeline.json'), 'utf8'));
+for (const name of [pose.opencvModule, pose.opencvWasm]) {
+  const digest = createHash('sha256').update(await readFile(path.join(assets, 'pose', name))).digest('hex');
+  if (!name.includes('.' + digest.slice(0, 16) + '.')) throw Error('Incorrect OpenCV asset hash: ' + name);
+}
 const runtimeFiles = [
   'models/detector.json', 'pose/pipeline.json',
   ...[...sparseFiles, ...scaleFiles, ...jpegFiles, ...disFiles, ...readerFiles].map(file => 'nxn/' + file),

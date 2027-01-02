@@ -1,17 +1,11 @@
-/** Square-1 waist and pose training. All states are generated independently
- * of any solve or camera recording. The browser only reads the int8 export.
- * Within core/ run this entry with node --import tsx:
- *   --name pose --seed 45071 --epochs 78
- *   --name motion --motion --seed 218765 --epochs 42
- *   --name burst --motion --burst --seed 789365 --epochs 56
- * After validation, copy export.json as square-{pose,motion,burst}.generated.json.
- */
-import { existsSync, writeFileSync } from 'node:fs';
+/** Generate Square-1 states under the shared resource monitor. No model training. */
+import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { applyTurn } from '../../lib/video-recon/multi/geometry';
 import { sq1Geometry } from '../../lib/video-recon/multi/sq1-geometry';
 import { runDirectory } from './sets.mts';
+import { requireMonitor } from './locator-views.mts';
 import { runLocal } from './training-monitor.mts';
 
 function states(seed: number, count: number) {
@@ -63,35 +57,24 @@ function states(seed: number, count: number) {
 
 const { values: opt } = parseArgs({ options: {
   name: { type: 'string' }, job: { type: 'string', default: 'recon-square' },
-  seed: { type: 'string', default: '74652' }, epochs: { type: 'string', default: '45' },
-  resume: { type: 'string' }, device: { type: 'string', default: 'mps' }, geometry: { type: 'boolean' },
-  motion: { type: 'boolean' }, burst: { type: 'boolean' },
+  seed: { type: 'string', default: '74652' },
+  geometry: { type: 'boolean' },
 } });
-if (opt.burst && !opt.motion) throw new Error('--burst requires --motion');
 const base = resolve(import.meta.dirname, '../../../../../.local-data');
 const job = resolve(base, opt.job);
 if (!job.startsWith(base + '/') || !opt.name) throw new Error('Use --name RUN and a job under .local-data/');
 const out = runDirectory(join(job, 'runs'), opt.name);
-const seed = Number(opt.seed), epochs = Number(opt.epochs);
-if (!Number.isInteger(seed) || seed < 0 || seed > 2147483647 ||
-    !Number.isInteger(epochs) || epochs < 1 || epochs > 80 || !['mps', 'cpu'].includes(opt.device)) {
-  throw new Error('Expected a 31-bit seed, 1–80 epochs and cpu or mps');
-}
+const seed = Number(opt.seed);
+if (!Number.isInteger(seed) || seed < 0 || seed > 0x7fffffff) throw new Error('Expected a 31-bit seed');
 const source = join(out, 'geometry.json');
 if (opt.geometry) {
+  requireMonitor(job);
   writeFileSync(source, JSON.stringify(states(seed, 4096)), { flag: 'wx' });
 } else {
-  const python = join(base, 'recon-synthetic/grip-training-333/.venv/bin/python');
-  if (!existsSync(python)) throw new Error('Set up the small video PyTorch environment first.');
-  const args = ['-B', '-u', join(import.meta.dirname, 'square-train.py'), out, opt.device, String(seed), String(epochs)];
-  if (opt.motion) args.push('--motion');
-  if (opt.burst) args.push('--burst');
-  if (opt.resume) args.push('--resume', join(runDirectory(join(job, 'runs'), opt.resume), 'last.pt'));
   await runLocal(job, out, [
     { name: 'generate', binary: process.execPath, args: [
       '--import', import.meta.resolve('tsx'), import.meta.filename, '--geometry', '--job', opt.job,
       '--name', opt.name, '--seed', String(seed),
     ], expected: source },
-    { name: 'train', binary: python, args, expected: join(out, 'export.json') },
   ]);
 }

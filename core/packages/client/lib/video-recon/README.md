@@ -1,9 +1,9 @@
 # Video reconstruction engine
 
-For local Blender training images and time-aligned synthetic solves, see the
-[offline dataset generator](../../scripts/video-recon-data/README.md).
-It uses a separately pinned Magic Stew training pipeline and leaves the browser
-model and search tables unchanged.
+Use the [offline data tools](../../scripts/video-recon-data/README.md) for
+time-aligned synthetic solves. Video reconstruction uses Rust, TypeScript
+and pinned native modules. Do not run Python, including through a build
+tool, a training environment or an upstream binding generator.
 
 ## Multi-event video review
 
@@ -231,16 +231,14 @@ machine and report concurrent workloads if timings vary. `analysisProfile`
 sums newly processed observations only. Detector round trips include model
 calls and can overlap pose fitting. Do not add these counters to wall time.
 
-To rebuild the numerical pipeline, install the Rust
-`wasm32-unknown-unknown` target, CMake, Ninja and Emscripten 4.0.20. From the
-`pose-fitter/` directory:
+Build the numerical pipeline from `pose-fitter/` with the Rust
+`wasm32-unknown-unknown` target installed.
 
 ```sh
-node tools/build-opencv-wasm.mjs --source "$OPENCV_SOURCE"
 cargo build --release --locked --features cpu-pipeline --target wasm32-unknown-unknown --lib
 ```
 
-Use OpenCV 5.0.0 for `OPENCV_SOURCE`. Copy the release WASM, the OpenCV module
-and WASM, and their matching geometry into `public/vendor/video-recon/pose/`.
-Update the content-hash filenames and `pipeline.json` together. Keep the
-numerical and OpenCV notices with the distributed assets.
+Keep the matching geometry and prebuilt OpenCV 5.0.0 camera module under
+`public/vendor/video-recon/pose/`. Update the content-hash filenames and
+`pipeline.json` together. The worker build verifies the pinned OpenCV files.
+Keep the numerical and OpenCV notices with the distributed assets.

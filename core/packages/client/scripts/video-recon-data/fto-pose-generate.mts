@@ -1,9 +1,5 @@
-/** Small, monitored FTO pose training. From core/:
- * node --import tsx packages/client/scripts/video-recon-data/fto-pose-train.mts --name run1 --blender --epochs 60
- * The existing locator trainer encodes the fourth moment in vertex coordinates.
- * User videos and the holdout sets are not training sources.
- */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+/** Generate FTO pose views under the shared resource monitor. No model training. */
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { vertexFrame } from '../../lib/video-recon/multi/fto-pose-frame';
@@ -15,15 +11,13 @@ import { runLocal } from './training-monitor.mts';
 
 const { values } = parseArgs({ options: {
   name: { type: 'string' }, job: { type: 'string', default: 'recon-fto-pose' },
-  seed: { type: 'string', default: '653831' }, epochs: { type: 'string', default: '52' },
-  device: { type: 'string', default: 'mps' }, resume: { type: 'string' },
+  seed: { type: 'string', default: '653831' },
   blender: { type: 'boolean' }, geometry: { type: 'boolean' },
 } });
 const job = resolve(dataRoot, values.job);
-const seed = Number(values.seed), epochs = Number(values.epochs);
+const seed = Number(values.seed);
 if (!job.startsWith(dataRoot + '/') || !values.name) throw new Error('Use --name RUN and a --job under .local-data');
-if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0x7fffffff || !Number.isInteger(epochs) ||
-    epochs < 1 || epochs > 60 || !['mps', 'cpu'].includes(values.device)) throw new Error('Check seed, epochs and device');
+if (!Number.isInteger(seed) || seed < 0 || seed > 0x7fffffff) throw new Error('Expected a 31-bit seed');
 const runs = join(job, 'runs'), out = runDirectory(runs, values.name);
 const source = join(out, 'views.json');
 
@@ -70,16 +64,10 @@ function generate() {
 if (values.geometry) {
   generate();
 } else {
-  const python = join(synthetic, 'grip-training-333/.venv/bin/python');
-  if (!existsSync(python)) throw new Error('Set up the existing small PyTorch environment first');
-  const args = ['-B', '-u', join(import.meta.dirname, 'locator-train.py'), out, values.device, String(seed), String(epochs), '--pose'];
-  if (values.blender) args.push('--blender', synthetic);
-  if (values.resume) args.push('--resume', join(runDirectory(runs, values.resume), 'last.pt'));
   await runLocal(job, out, [
     { name: 'generate', binary: process.execPath, args: [
       '--import', import.meta.resolve('tsx'), import.meta.filename, '--geometry', '--job', values.job,
       '--name', values.name, '--seed', String(seed), ...(values.blender ? ['--blender'] : []),
     ], expected: source },
-    { name: 'train', binary: python, args, expected: join(out, 'export.json') },
   ]);
 }

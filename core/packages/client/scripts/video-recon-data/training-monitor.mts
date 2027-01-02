@@ -53,16 +53,15 @@ export function webReviewEnvironment(job: string) {
 type Task = { name: string; binary: string; args: string[]; expected: string; reviewOrder?: number };
 /** Tasks in a run are sequential. Independent web reviews have private run directories. */
 export async function runLocal(job: string, out: string, tasks: Task[]) {
+  if (tasks.some(task => task.binary !== process.execPath)) throw new Error('Only Node tasks are allowed in video review');
   const web = tasks.length === 1 && tasks[0].reviewOrder !== undefined && process.env.CUBEROOT_WEB_REVIEW_START;
   // Keep the shared stop and the CLI's exclusive lock. A browser monitor
   // that exits abruptly can only leave a lock inside its own run.
   const scope = web ? out : job;
   const lock = join(scope, 'train.lock'), stopped = join(job, 'resource-stop.json');
   const env = {
-    ...process.env, YOLO_CONFIG_DIR: join(scope, 'yolo-settings'), MPLCONFIGDIR: join(scope, 'mpl'),
+    ...process.env,
     ...(web && { CUBEROOT_WEB_REVIEW_LOCK: lock }),
-    YOLO_OFFLINE: 'true', YOLO_AUTOINSTALL: 'false', PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1',
-    PYTORCH_MPS_HIGH_WATERMARK_RATIO: '0.055', PYTORCH_MPS_LOW_WATERMARK_RATIO: '0.04',
     OMP_NUM_THREADS: '6', OPENBLAS_NUM_THREADS: '1',
   };
   if (process.platform !== 'darwin') throw new Error('This local monitor requires macOS');

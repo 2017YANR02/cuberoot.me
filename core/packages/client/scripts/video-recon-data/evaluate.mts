@@ -1,24 +1,25 @@
-/** Compare frozen pose checkpoints at fixed thresholds. A sparse real check only measures recall. */
+/** Rescore frozen pose labels in a new directory. Never run a training environment. */
 import { createHash } from 'node:crypto';
-import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { runDirectory } from './sets.mts';
-import { runLocal } from './training-monitor.mts';
 import { pixelColor } from './pixel-color.mts';
 
 const { values: v } = parseArgs({options: {
-  name: {type:'string'}, runs: {type:'string'}, test: {type:'string'}, real: {type:'boolean'},
+  name: {type:'string'}, output: {type:'string'}, runs: {type:'string'}, test: {type:'string'}, real: {type:'boolean'},
   'real-only': {type:'string'}, diagnostics: {type:'boolean'},
 }});
 const realOnly = v['real-only'];
-if (!v.name || !v.runs || (!v.test && !realOnly) || (realOnly && (v.test || v.real))) {
-  throw new Error('Expected --name COMPARISON --runs RUN[,RUN] with --test PAIR [--real] or --real-only LOCAL_SET');
+if (!v.name || !v.output || !v.runs || (!v.test && !realOnly) || (realOnly && (v.test || v.real))) {
+  throw new Error('Expected --name EXISTING_COMPARISON --output NEW_REPORT --runs RUN[,RUN] with --test PAIR [--real] or --real-only LOCAL_SET');
 }
 const base = resolve(import.meta.dirname, '../../../../../.local-data/recon-synthetic');
 const job = join(base, 'grip-training-333'), real = runDirectory(job, realOnly ?? 'real-check');
 const test = v.test ? runDirectory(base, v.test) : undefined;
-const out = runDirectory(join(job, 'runs'), v.name);
+const frozen = runDirectory(join(job, 'runs'), v.name);
+const out = runDirectory(join(job, 'runs'), v.output);
+if (!existsSync(join(frozen, 'completed.json'))) throw new Error('Expected a complete prediction run');
 const input = runDirectory(join(job, 'check-inputs'), v.name);
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const pair = test ? read(join(test, 'pair.json')) : undefined;
@@ -47,27 +48,26 @@ const tasks = v.runs.split(',').flatMap(run => {
   }
   const models: string[] = train.tasks?.map((t:{name:string}) => t.name) ?? sources;
   return models.map(source => {
-    const name = run + '-' + source, weights = join(dir,source,'weights','best.pt');
+    const name = run + '-' + source;
     const names = read(join(dataset,source+'.yaml')).names;
     classes ??= names;
     if (JSON.stringify(classes) !== JSON.stringify(names)) {
       throw new Error('Unexpected class order');
     }
-    return {name, binary:join(job,'.venv/bin/yolo'), expected:join(out,name,'labels'), args:[
-      'pose','predict','model='+weights,'source='+input,'project='+out,'name='+name,'imgsz=224','device=cpu',
-      'batch=8','verbose=False','save=False','save_txt=True','save_conf=True','agnostic_nms=True',
-      'conf='+settings.minBoxConfidence,'iou='+settings.nmsIoU,'max_det='+settings.maxPredictions,
-    ]};
+    const labels = join(runDirectory(frozen, name), 'labels');
+    if (!existsSync(labels)) throw new Error('Missing frozen labels for ' + name);
+    return { name, labels };
   });
 });
 
 type Point = { c:number; x:number; y:number };
 type Sample = { group:string; stem:string; truth:Point[] };
 const frames:Sample[] = [];
-mkdirSync(join(job,'check-inputs'), {recursive:true});
-mkdirSync(input);
 function add(group:string, stem:string, image:string, truth:Point[]) {
-  copyFileSync(image,join(input,stem+'.png'),constants.COPYFILE_FICLONE|constants.COPYFILE_EXCL);
+  if (v.diagnostics) {
+    const digest = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
+    if (digest(image) !== digest(join(input, stem + '.png'))) throw new Error('Changed input: ' + stem);
+  }
   frames.push({group,stem,truth});
 }
 if (test) for (const side of sources) {
@@ -93,8 +93,12 @@ if (v.real || realOnly) for (const {image,source,frame,size} of read(join(real,'
   });
   add('real-'+source,'real-'+source+'-'+frame,join(real,image),truth);
 }
-writeFileSync(join(input,'truth.json'),JSON.stringify({test,settings,frames},null,2));
-await runLocal(job,out,tasks);
+const truth = read(join(input, 'truth.json'));
+if (JSON.stringify(truth) !== JSON.stringify({test,settings,frames})) {
+  throw new Error('The requested samples or thresholds differ from the prediction run');
+}
+mkdirSync(out);
+for (const {name} of tasks) mkdirSync(join(out, name));
 
 function hits(truth:Point[], predicted:Point[], byColor:boolean) {
   // Maximum one-to-one matching within a fixed fraction of the square crop.
@@ -117,8 +121,8 @@ type Row = {group:string; stem:string; points:number; predictions:number; locate
 const comparisons = v.diagnostics ? ['raw','pixel','equal','equal-pixel'] : ['raw'];
 const tables = new Map(comparisons.map(mode=>[mode, new Map(tasks.map(t=>[t.name, [] as Row[]]))]));
 for (const {group,stem,truth} of frames) {
-  const predictions = tasks.map(({name}) => {
-    const path=join(out,name,'labels',stem+'.txt');
+  const predictions = tasks.map(({name,labels}) => {
+    const path=join(labels,stem+'.txt');
     const pred:Prediction[] = [];
     if (existsSync(path)) for (const line of readFileSync(path,'utf8').trim().split('\n').filter(Boolean)) {
       const fields=line.trim().split(/\s+/).map(Number);

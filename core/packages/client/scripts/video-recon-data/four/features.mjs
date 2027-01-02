@@ -54,7 +54,7 @@ function finishView(frame, poses, typical) {
 }
 
 // The binary layout and opening grids must stay byte-for-byte identical.
-// The browser also sends the small metadata records to the Python tracker.
+// The browser also sends the small metadata records to the tracker.
 export function encodeViews(frames, name, loc, fitted, refineInk, push) {
   const w = frames[0].width,
     h = frames[0].height;
